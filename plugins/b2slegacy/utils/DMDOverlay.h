@@ -1,16 +1,20 @@
+// license:GPLv3+
+
 #pragma once
+
+#include "plugins/ResURIResolver.h"
+#include "plugins/VPXPlugin.h"
 
 #include <future>
 
-#include "../common.h"
-#include "plugins/ResURIResolver.h"
 
-namespace B2SLegacy {
-   
+namespace DMDOverlay
+{
+
 class DMDOverlay final
 {
 public:
-   DMDOverlay(PinballPlugin::ResURIResolver& resURIResolver, VPXTexture& dmdTex, VPXTexture backImage, VPXPluginAPI* vpxApi);
+   DMDOverlay(const VPXPluginAPI* const vpxApi, PinballPlugin::ResURIResolver& resURIResolver, VPXTexture& dmdTex, VPXTexture backImage);
    ~DMDOverlay();
    void Render(VPXRenderContext2D* context);
 
@@ -20,23 +24,38 @@ public:
    void UpdateBackgroundImage(VPXTexture backImage);
 
 private:
-   ivec4 SearchDmdSubFrame(VPXTexture image, float dmdAspectRatio) const;
+   template <class T> class vec4 final
+   {
+   public:
+      constexpr vec4() { }
+      constexpr vec4(T px, T py, T pz, T pw)
+         : x(px)
+         , y(py)
+         , z(pz)
+         , w(pw)
+      {
+      }
+
+      T x = static_cast<T>(0), y = static_cast<T>(0), z = static_cast<T>(0), w = static_cast<T>(0);
+   };
+
+   vec4<int> SearchDmdSubFrame(VPXTexture image, const VPXTextureInfo* const texInfo, float dmdAspectRatio) const;
 
    PinballPlugin::ResURIResolver& m_resURIResolver;
    VPXTexture& m_dmdTex;
-   VPXPluginAPI* m_vpxApi = nullptr;
+   const VPXPluginAPI* const m_vpxApi;
 
-   ivec4 m_frame;
+   vec4<int> m_frame;
    bool m_enable = false;
 
    bool m_detectDmdFrame = false;
    VPXTexture m_backImage = nullptr;
-   CtlResId m_detectSrcId {};
+   CtlResId m_detectSrcId { };
    bool m_stopSearching = false;
-   std::future<ivec4> m_frameSearch;
+   std::future<vec4<int>> m_frameSearch;
 
    // Identity of the frame last uploaded to the texture, to avoid a full copy plus a GPU re-upload every frame
-   DisplaySrcId m_uploadedSrc {};
+   DisplaySrcId m_uploadedSrc { };
    unsigned int m_uploadedFrameId = 0;
    bool m_hasUploadedFrame = false;
 };
