@@ -8,6 +8,8 @@
 #include "physics/collideex.h"
 #include "physics/cabinet/PlumbHandler.h"
 
+class CuppedInserts; // physics/CuppedInserts.h, kept out of this header since it is part of the precompiled header
+
 class PhysicsEngine final
 {
 public:
@@ -55,8 +57,11 @@ public:
 
    VPX::Physics::PlumbHandler m_plumbHandler;
 
+   CuppedInserts& GetCuppedInserts() const { return *m_cuppedInserts; } // worn playfield inserts
+
 private:
    void AddCabinetBoundingHitShapes(PinTable *const table);
+   void SetupCuppedInserts(PinTable *const table);
    void PhysicsSimulateCycle(float dtime); // Perform continuous collision detection for the given amount of delta time
 
    void ReleaseVHO(const vector<HitObject *> &vho, bool isUI);
@@ -86,6 +91,8 @@ public:
 private:
    HitPlane m_hitPlayfield; // HitPlanes cannot be part of octree (infinite size)
    HitPlane m_hitTopGlass;
+
+   std::unique_ptr<CuppedInserts> m_cuppedInserts;
 
    vector<MoverObject *> m_vmover; // moving objects for physics simulation
 

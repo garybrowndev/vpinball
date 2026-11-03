@@ -11,6 +11,7 @@ static std::mutex mtx;
 
 #include "parts/Collection.h"
 #include "parts/hittarget.h"
+#include "physics/CuppedInserts.h"
 
 float c_hardScatter = 0.0f;
 
@@ -608,6 +609,10 @@ void DoHitTest(const HitBall*const pball, const HitObject *const pho, CollisionE
 {
    if (pho == nullptr || pball == nullptr
       || (pho->m_ObjType == eHitTarget && ((HitTarget*)pho->m_obj)->m_d.m_isDropped)) //!! why is this done here and not in corresponding HitTest()?
+      return;
+
+   // Over a cupped insert, the insert's own collider replaces the playfield surface
+   if (pho->m_isPlayfieldSurface && g_pplayer->m_physics->GetCuppedInserts().IsOverCup(pball->m_d.m_pos))
       return;
 
    #ifdef DEBUGPHYSICS
