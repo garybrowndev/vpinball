@@ -132,6 +132,8 @@ public:
 
    bool  m_enabled = true;
 
+   bool  m_isPlayfieldSurface = false; // flat playfield surface (implicit plane or playfield_mesh at height 0), bypassed over cupped inserts
+
 protected:
    HitObject() { } // Hacky constructor used by HitBall which is still mixing the defining object (Ball) and the physics object (HitBall). This will be fixed but is a remaining of the previous state where Ball did not exist as a part of the data model but only as physics object
 };
