@@ -144,6 +144,10 @@ void GameSession::ConfigureTableSession(Player &host, const bool isInitial)
 {
    // Prepare table for playing
 
+   // Ball History: rebuild for this session's table (it captures the table's physics defaults, before the script runs)
+   std::destroy_at(&host.m_BallHistory);
+   std::construct_at(&host.m_BallHistory, *host.m_ptable);
+
    if (!isInitial)
       host.m_loadProgress->SetProgress("Starting Table Session..."s, 0.f);
 
@@ -557,6 +561,13 @@ void GameSession::CompleteSession(Player &host)
    m_tableSessionStartTime = (m_trackTableSessionStats && host.m_playing) ? SDL_GetTicksNS() / 1000 : 0;
    if (m_trackTableSessionStats)
       host.m_ptable->UpdateInfoFileOnGameStart();
+
+   // Ball History only runs on sessions that play a real table
+   if (!host.IsEditorMode() && (host.m_playMode != Player::PlayMode::CaptureAttract) && (host.m_playMode != Player::PlayMode::Frontend))
+   {
+      host.m_BallHistory.Init(host, 0, true);
+      host.m_BallHistory.m_SessionActive = true;
+   }
 }
 
 void GameSession::ShutdownTableSession(Player& host)
@@ -607,6 +618,20 @@ void GameSession::ShutdownTableSession(Player& host)
    host.m_pauseMusicRefCount = 0;
    if (host.m_audioLaneMixer)
       host.m_audioLaneMixer->ClearLanes();
+
+   // Ball History: remove its drawn parts while physics and the renderer are still alive, then flush the pending GPU resources
+   if (host.m_BallHistory.m_SessionActive)
+   {
+      host.m_BallHistory.m_SessionActive = false;
+      host.m_BallHistory.UnInit(host);
+      // A table switch already owns the render frame, the player teardown does not
+      const bool lockFrame = !host.m_frameMutexHeld;
+      if (lockFrame)
+         host.LockRenderThread();
+      host.m_renderer->m_renderDevice->SubmitRenderFrame();
+      if (lockFrame)
+         host.UnlockRenderThread();
+   }
 
    delete m_physics;
    m_physics = nullptr;

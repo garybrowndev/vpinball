@@ -599,6 +599,9 @@ void LiveUI::NewFrame()
    }
 
    // Late mouse position update to latest (async) global state (needed when dragging main windows)
+   // Skip on non-desktop platforms: touch input has no system cursor, SDL_GetGlobalMouseState returns
+   // garbage on Android/iOS, which stomps finger-tap positions and breaks in-game UI interactions.
+#ifndef __STANDALONE__
    {
       SDL_Point windowPos { 0, 0 };
       SDL_FPoint globalMouse;
@@ -607,6 +610,7 @@ void LiveUI::NewFrame()
          SDL_GetWindowPosition(sdlWnd, &windowPos.x, &windowPos.y);
       AddMousePosEvent(false, globalMouse.x - static_cast<float>(windowPos.x), globalMouse.y - static_cast<float>(windowPos.y));
    }
+#endif
 
 // VR controller pointer: the aim pose raycast against the UI quad
 // is computed per frame by the VRDevice; it drives ImGui like a mouse, the
@@ -1054,6 +1058,40 @@ void LiveUI::RenderOverlayVR(const ModelViewProj &playfieldMVP)
 }
 #endif
 
+void LiveUI::UpdateBallHistory()
+{
+   BallHistory& ballHistory = m_player->m_BallHistory;
+   const uint32_t tick = msec();
+
+   // Dispatch flipper/plunger input to Ball History for menu navigation.
+   // (V menu / R recall are handled via InputManager actions registered in InputManager.cpp.)
+   // Read the real flipper/plunger InputActions via IsPressed() rather than hardcoded ImGui
+   // keyboard scancodes: those actions honor the user's mapping (keyboard OR joystick), so the menu
+   // navigates with whatever the flippers are bound to. Hardcoding LeftShift/RightShift only worked
+   // because those are the default flipper keys, it left the menu unnavigable on joystick-mapped cabinets.
+   const struct { unsigned int actionId; EnumAssignKeys action; } bhNavActions[] = {
+      { m_player->m_pininput.GetLeftFlipperActionId(),  eLeftFlipperKey },
+      { m_player->m_pininput.GetRightFlipperActionId(), eRightFlipperKey },
+      { m_player->m_pininput.GetLaunchBallActionId(),   ePlungerKey },
+   };
+   // Edge-detect press/release so a held flipper fires its MenuAction once (hold-to-scroll is handled
+   // separately inside ProcessKeys via the skip-key timestamps). App-lifetime static prev-state self-corrects
+   // on the next transition.
+   static bool bhNavPrev[3] = { false, false, false };
+   for (int i = 0; i < 3; ++i)
+   {
+      const bool pressed = m_player->m_pininput.IsPressed(bhNavActions[i].actionId);
+      if (pressed != bhNavPrev[i])
+         ballHistory.ProcessKeys(*m_player, bhNavActions[i].action, pressed, tick, true);
+      bhNavPrev[i] = pressed;
+   }
+
+   ballHistory.DrawMenu = true;
+   ballHistory.Process(*m_player, tick);
+   ballHistory.DrawMenu = false;
+   ballHistory.ProcessKeys(*m_player, EnumAssignKeys::eNone, false, tick, true);
+}
+
 void LiveUI::BuildMainUI(const int width, const int height)
 {
    if (m_player->m_playMode != Player::PlayMode::CaptureAttract)
@@ -1087,7 +1125,13 @@ void LiveUI::BuildMainUI(const int width, const int height)
       else if (!m_inGameUI.IsOpened() && m_player->m_playMode != Player::PlayMode::Frontend)
       { // No UI displayed: process ball control & throw balls
          m_ballControl.Update(width, height);
+
+         if (ImGui::IsMouseClicked(ImGuiMouseButton_Left) && m_player->m_BallHistory.m_SessionActive && m_player->m_BallHistory.Control())
+            m_player->m_BallHistory.ProcessMouse(*m_player, msec());
       }
+
+      if (m_player->m_BallHistory.m_SessionActive)
+         UpdateBallHistory();
    }
 
    ImGui::PopFont();

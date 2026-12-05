@@ -297,7 +297,7 @@ void InputAction::SuppressCompletedBindings(uint32_t deviceAndButtonId, const st
          binding.suppressed = true;
 }
 
-void InputAction::OnInputChanged(ButtonMapping*)
+void InputAction::OnInputChanged(ButtonMapping* mapping)
 {
    const bool wasPressed = m_isPressed;
    m_isPressed = false;
@@ -325,6 +325,8 @@ void InputAction::OnInputChanged(ButtonMapping*)
 
    if (m_isPressed != wasPressed)
    {
+      // SDL arrival of the mapping that flipped, for PerfUI's latency breakdown (0 for direct state changes)
+      m_sdlArrivalUs = mapping ? mapping->GetLastChangeArrivalUs() : 0;
       m_lastOnChangeUs = SDL_GetTicksNS() / 1000;
       if (m_eventManager->OnInputActionStateChanged(this))
          m_onStateChange(*this, wasPressed, m_isPressed);

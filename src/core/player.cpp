@@ -121,6 +121,7 @@ Player::Player(PinTable *const table, const PlayMode playMode, LoadProgress &loa
         static_cast<VPX::SoundConfigTypes>(table->GetSettings().GetPlayer_Sound3D()), static_cast<VPX::BackglassConfigTypes>(table->GetSettings().GetPlayer_Sound3DBackglass()),
         table->GetSettings().GetPlayer_SoundDeviceHaptic(), static_cast<VPX::SoundConfigTypes>(table->GetSettings().GetPlayer_Sound3DHaptic())))
    , m_resURIResolver(m_pluginManager.GetMsgAPI(), m_pluginAPI.GetVPXEndPointId(), true, true, true)
+   , m_BallHistory(*table)
 {
    if (captureOptions != nullptr)
       m_captureOptions = *captureOptions;
@@ -1274,6 +1275,7 @@ void Player::OnFocusChanged()
    }
    else
    {
+      m_BallHistory.ResetTrainerRunStartTime();
 #ifdef _MSC_VER
       HWND foregroundWnd = GetForegroundWindow();
       if (foregroundWnd)
@@ -1555,9 +1557,17 @@ SDL_Window *Player::GetInputEventWindow(SDL_WindowID &windowID) const
 
 void Player::ProcessOSMessages(const bool isInitialized)
 {
-   // Only process OS messages on OS thread
+   // SDL_PollEvent is main-thread only. SubmitRenderFrame (BGFX) intentionally calls
+   // this from its non-render-thread wait loop -- including from ThreadPool workers
+   // doing parallel texture uploads in Player's ctor. The wait loop doesn't need OS
+   // message pumping from those workers; silently bail instead of asserting.
    if (std::this_thread::get_id() != m_osThreadId)
       return;
+   // During teardown, Player::~Player sets m_closing = CS_CLOSED first thing, then deletes
+   // m_liveUI (destroying the global ImGui context). SubmitRenderFrame's wait loop can still
+   // re-enter here after that. Drain events but don't dispatch -- any UI/input dispatch would
+   // deref a null ImGui context or dangling m_liveUI. Matches the isInitialized=false path.
+   const bool dispatch = isInitialized && (m_closing != CS_CLOSED);
 
    const uint64_t startTick = SDL_GetTicksNS() / 1000;
    SDL_Event e;
@@ -1707,7 +1717,7 @@ void Player::ProcessOSMessages(const bool isInitialized)
          break;
       }
 
-      if (!isInitialized)
+      if (!dispatch)
          continue;
 
       // Forward events to ImGui, including touch/pen events which are forwarded as mouse events

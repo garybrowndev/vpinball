@@ -46,6 +46,7 @@ public:
       , m_isPressed(other.m_isPressed)
       , m_axisThreshold(other.m_axisThreshold)
       , m_isAxisReversed(other.m_isAxisReversed)
+      , m_lastChangeArrivalUs(other.m_lastChangeArrivalUs)
    {
       if (m_eventManager)
          m_eventManager->Register(this);
@@ -64,6 +65,7 @@ public:
          m_isPressed = other.m_isPressed;
          m_axisThreshold = other.m_axisThreshold;
          m_isAxisReversed = other.m_isAxisReversed;
+         m_lastChangeArrivalUs = other.m_lastChangeArrivalUs;
          m_buttonCaptureStartMs = other.m_buttonCaptureStartMs;
          m_buttonCapturePos = other.m_buttonCapturePos;
          if (m_eventManager)
@@ -110,13 +112,14 @@ public:
 
    bool ComputeAxisPressed(float position) const { return m_isAxisReversed ? position <= m_axisThreshold : position >= m_axisThreshold; }
 
-   void SetAxisPosition(float position) { SetPressed(ComputeAxisPressed(position)); }
+   void SetAxisPosition(float position, uint64_t sdlArrivalUs = 0) { SetPressed(ComputeAxisPressed(position), sdlArrivalUs); }
 
-   void SetPressed(bool pressed)
+   void SetPressed(bool pressed, uint64_t sdlArrivalUs = 0)
    {
       if (pressed != m_isPressed)
       {
          m_isPressed = pressed;
+         m_lastChangeArrivalUs = sdlArrivalUs;
          if (m_mappingHandler)
             m_mappingHandler->OnInputChanged(this);
       }
@@ -126,6 +129,9 @@ public:
    {
       return m_isPressed;
    }
+
+   // Timestamp of the SDL event that caused the last state change, in microseconds. 0 if unknown.
+   uint64_t GetLastChangeArrivalUs() const { return m_lastChangeArrivalUs; }
 
    uint16_t GetDeviceId() const { return m_deviceId; }
    uint16_t GetAxisOrButtonId() const { return m_axisOrButtonId; }
@@ -148,4 +154,5 @@ private:
    bool m_isPressed;
    float m_axisThreshold;
    bool m_isAxisReversed;
+   uint64_t m_lastChangeArrivalUs = 0;
 };
