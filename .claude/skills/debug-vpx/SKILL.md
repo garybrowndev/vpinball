@@ -70,23 +70,25 @@ Build via **CMake** — the old `create_vs_solution.bat` / VS-solution path is d
 cmake -G "Visual Studio 17 2022" -A x64 -B build -DRENDERER=BGFX -DPLATFORM=windows -DARCH=x64
 ```
 
-Debug builds need the **Debug-flavor** prebuilt deps present (download the `dev-third-party-windows-x64-Debug` artifact alongside Release — see CLAUDE.md step 1). Only Debug configs emit the PDBs cdb needs for resolved stacks.
+**Build Release, not Debug.** Release emits a full PDB (`GenerateDebugInformation = DebugFull`, ~93 MB next to the exe), and cdb resolves our frames to `file:line` with it — verified 2026-10-12 (`Player::MultithreadedGameLoop+0x80 [player.cpp @ 1928]`). The **Debug config does not link** against the CI deps: neither the fork's nor upstream's CI publishes a Debug deps artifact (only `-Release` zips), and `bimg64.lib` is `MT_StaticRelease`, which gives 42 × `LNK2038` against the Debug exe's `MTd_StaticDebug`. The one cost of Release is `/O2`: some locals show as optimized away in `dv`.
 
-Build the Debug config, capping parallelism at `/m:9` (75% of Gary's 12 cores — full parallel pegs the laptop and trips C1076 heap-limit errors):
+Build, capping parallelism at `/m:9` (75% of Gary's 12 cores — full parallel pegs the laptop and trips C1076 heap-limit errors):
 ```powershell
-cmake --build build --config Debug --target vpinball -- /m:9 /p:CL_MPCount=9 | Select-Object -Last 5
+cmake --build build --config Release --target vpinball -- /m:9 /p:CL_MPCount=9 | Select-Object -Last 5
 ```
+A change to any header reachable from `core/stdafx.h` (e.g. `Settings_properties.inl`, `player.h`, `PhysicsEngine.h`, `collide.h`) rebuilds the precompiled header, i.e. everything: ~50 min. Keep new headers out of that chain (forward-declare in `PhysicsEngine.h`, include in the `.cpp`) so iterating on them recompiles a handful of files.
 
-Sanity-check the PE header (catches the stack-reserve=0 class of bug — see `references/known-bugs.md`):
+Sanity-check the PE header (catches the stack-reserve=0 class of bug — see `references/known-bugs.md`). Locate `dumpbin` rather than hard-coding the MSVC version folder:
 ```powershell
-& 'C:\Program Files\Microsoft Visual Studio\2022\Community\VC\Tools\MSVC\14.44.35207\bin\Hostx64\x64\dumpbin.exe' /headers 'build\Debug\VPinballX_BGFX64.exe' | Select-String 'stack reserve|stack commit'
+$dumpbin = Get-ChildItem "C:\Program Files\Microsoft Visual Studio\2022\*\VC\Tools\MSVC\*\bin\Hostx64\x64\dumpbin.exe" | Select-Object -First 1 -ExpandProperty FullName
+& $dumpbin /headers 'build\Release\VPinballX_BGFX64.exe' | Select-String 'stack reserve|stack commit'
 ```
 Expected: `100000` and `1000`.
 
 Deploy:
 ```powershell
-Copy-Item 'build\Debug\VPinballX_BGFX64.exe' 'Z:\Visual Pinball\debug\VPinballX_BGFX64.exe' -Force
-Copy-Item 'build\Debug\VPinballX_BGFX64.pdb' 'Z:\Visual Pinball\debug\VPinballX_BGFX64.pdb' -Force
+Copy-Item 'build\Release\VPinballX_BGFX64.exe' 'Z:\Visual Pinball\debug\VPinballX_BGFX64.exe' -Force
+Copy-Item 'build\Release\VPinballX_BGFX64.pdb' 'Z:\Visual Pinball\debug\VPinballX_BGFX64.pdb' -Force
 ```
 
 If copy fails with "file in use", the cabinet still has VPX or cdb running — preflight-kill first (next step) and retry.
@@ -162,6 +164,14 @@ Copy-Item '.claude\skills\debug-vpx\scripts\*' 'Z:\Dumps\' -Force
 | `probeNow.cmd` | Quick thread-0 stack dump on a running process (non-invasive) |
 | `probe-allthreads.cmd` | All-threads stack dump + key module list (non-invasive) |
 | `cdb-bp-template.txt` | Starting point for custom watch/break scripts — copy and edit |
+| `launch-cupped-test.cmd` | **Unattended play test.** Black Pyramid under cdb with a private settings file (`-Ini C:\Dumps\cupped-test.ini`), then runs `cupped-drive.ps1`. Gary's real `VPinballX.ini` is never written. |
+| `launch-cupped-vpx.cmd` | Same launch with no input driver — for UI checks with `cab-keys.ps1` |
+| `cupped-drive.ps1` | Plays a game with no player: coins, starts, plunges every 12 s, random flips (fixed seed), playfield screenshots to `C:\Dumps\cupped-*.png`, log in `C:\Dumps\cupped-drive.log` |
+| `cab-keys.ps1` | Send a key sequence to the running VPX and screenshot in between: `-Steps "F12,wait:1500,shot:ui-01"`. Used to drive the F12 menu remotely. |
+
+**Remote tests: run VPX from a private settings file.** `VPinballX.exe -Ini <file>` (`AppCommands.cpp`) uses that file instead of `%APPDATA%\VPinballX\10.8\VPinballX.ini`. Build it from a *copy* of the live ini, change what the test needs (feature switches, keyboard flipper mappings — the cabinet's flippers are joystick-mapped, so injected keys can't flip otherwise), and launch with `-Ini`. VPX writes its exit state back to that file, not to Gary's.
+
+**Remote screenshots work.** `Graphics.CopyFromScreen` from a PAExec `-i 1` process captures BGFX fullscreen fine. The cabinet desktop is 7680×2160 with the playfield TV as the left 3840×2160; capture that half and scale to 1280×720, then `Read` the PNG from `Z:\Dumps`.
 
 ## Reference docs (in `references/`)
 
@@ -186,6 +196,10 @@ Read these on demand:
 10. **VBScript objects are STA-bound.** Calling them from a worker thread crashes with access violation. Don't dispatch FireDispID off-thread.
 11. **First-chance exceptions are silent without a debugger.** A crash/divide-by-zero/AV that CLR's SEH catches and retries leaves no log entry, no dump file — just a "hang". This is why the default launch is **always under cdb with `sxe` filters armed**. Without that, you'll spend hours guessing.
 12. **`bu Foo "..."` quoting.** Inside the cdb command string, semicolons separate commands and the outer string can't contain raw double-quotes that aren't paired. Easiest path: put the bp script in a file and load via `$<file`. Saves three layers of shell-escape pain (PowerShell → PAExec → cmd → cdb).
+13. **Injected keys go to the foreground window, which is often not VPX's playfield.** VPX runs one window per display in one process, and a smaller VPX window (seen at 494,494–1727,1333) regularly holds the foreground. Game keys still worked from there, but the **F12 menu only reacts on the playfield window**. `cab-keys.ps1` finds the playfield by its rect (left/top at 0, ≥3800 wide) and focuses it. Windows only allows `SetForegroundWindow` right after the caller produced input, hence the Alt tap first. Note Alt is mapped to **Lockbar** in VPX.
+14. **Start cdb's console minimized** (`start "" /min cdb.exe ...`) and run driver scripts with `-WindowStyle Hidden`. Otherwise a console window lands on the playfield TV, takes focus, and every injected key goes nowhere. The first unattended run failed exactly this way: three minutes of identical screenshots.
+15. **Ball History's Auto Control Locations take over unattended play.** Black Pyramid's BH config has ACLs active. A ball rolling through one opens the BH menu, and the driver's random flips then navigate it (a 7-run Trainer session started by itself on 2026-10-12). Physics results stay valid — the ball still obeys normal physics — but screenshots and scores won't look like a normal game.
+16. **F12 menu navigation on this cabinet:** UI down = Right Ctrl, up = Left Ctrl, adjust/open = Right Shift / Left Shift. **Enter is not "select"** — it drops the menu out of flipper-navigation mode. After the focus step, the first up/down press only re-arms navigation, so send one extra. Float sliders are time-based (holding sweeps the value), so a single tap barely moves one.
 
 ## Verification — when to declare a fix complete
 

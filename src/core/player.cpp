@@ -16,6 +16,7 @@
 #include "parts/flasher.h"
 #include "parts/light.h"
 #include "parts/primitive.h"
+#include "physics/CuppedInserts.h"
 #include "plugins/MsgPlugin.h"
 #include "plugins/VPXPlugin.h"
 #include "renderer/Renderer.h"
@@ -996,6 +997,9 @@ Player::~Player()
 
    // FIXME remove or at least move legacy ushock to a plugin
    ushock_output_shutdown();
+
+   // Remove the parts drawing the cupped inserts before the final flush below
+   m_physics->GetCuppedInserts().ReleaseVisuals();
 
    m_BallHistory.UnInit(*this);
 #ifdef ENABLE_BGFX
