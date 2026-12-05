@@ -18,7 +18,7 @@ public:
 
    void Open(bool isBackwardAnimation) override;
    void Close(bool isBackwardAnimation) override;
-   void Render(float elapsed) override;
+   void CollectPanes(vector<InGameUIPane>& panes) override;
    void ResetToDefaults() override;
 
 private:
@@ -29,7 +29,6 @@ private:
 
    vec3 m_playerPos;
    bool m_staticPrepassDisabled = false;
-   unsigned int m_delayApplyNotifId = 0;
 
    CabinetRender m_cabinetRender;
 };

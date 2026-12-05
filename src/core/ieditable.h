@@ -2,7 +2,8 @@
 
 #pragma once
 
-#include "ui/win/resource.h"
+#include "core/resourceid.h"
+#include "core/SceneLayout.h"
 #include "utils/fileio.h"
 
 // These are used to identify parts for file I/O and must not be changed/reordered
@@ -43,6 +44,7 @@ class IScriptable;
 class Collection;
 class EventProxyBase;
 class HitTimer;
+class PhysicsEngine;
 class PinTable;
 
 class IFireEvents
@@ -93,8 +95,8 @@ public:
 #define _STANDARD_DISPATCH_EDITABLE_DECLARES(itemType) \
 	IFireEvents *GetIFireEvents() final {return (IFireEvents *)this;} \
 	EventProxyBase *GetEventProxyBase() final {return (EventProxyBase *)this;} \
-	STDMETHOD(get_Name)(/*[out, retval]*/ BSTR *pVal) { *pVal = SysAllocStringLen(m_wzName.c_str(), static_cast<UINT>(m_wzName.length())); return S_OK; } \
-	STDMETHOD(put_Name)(/*[in]*/ BSTR newVal) { SetName(newVal); return S_OK; } \
+	STDMETHOD(get_Name)(/*[out, retval]*/ BSTR *pVal) { *pVal = MakeWideBSTR(m_name); return S_OK; } \
+	STDMETHOD(put_Name)(/*[in]*/ BSTR newVal) { SetName(MakeString(newVal)); return S_OK; } \
 	STDMETHOD(get_TimerInterval)(/*[out, retval]*/ LONG *pVal) {*pVal = m_timerInterval; return S_OK;} \
 	STDMETHOD(put_TimerInterval)(/*[in]*/ LONG newVal) {return IEditable::put_TimerInterval(newVal, &m_timerInterval);} \
 	STDMETHOD(get_TimerEnabled)(/*[out, retval]*/ VARIANT_BOOL *pVal) {*pVal = FTOVB(m_timerEnabled); return S_OK;} \
@@ -157,34 +159,28 @@ public:
    static inline constexpr ItemTypeEnum ItemType = ItTy;                                                                                                                                     \
    static inline constexpr int TypeNameID = IDS_TB_##ResName;
 
-#define STANDARD_EDITABLE_COPY_FOR_PLAY_IMPL(type) \
-   type *dst = type::COMCreate(); \
-   dst->Init(0.f, 0.f, false, true); \
-   dst->m_wzName = m_wzName; \
-   dst->m_desktopBackdrop = m_desktopBackdrop; \
-   dst->SetUILock(IsUILocked()); \
-   dst->SetUIVisible(IsUIVisible(false)); \
-   dst->m_d = m_d; \
-   dst->m_timerInterval = m_timerInterval; \
+#define STANDARD_EDITABLE_COPY_FOR_PLAY_IMPL(type)                                                                                                                                           \
+   type *dst = type::COMCreate();                                                                                                                                                            \
+   dst->Init(0.f, 0.f, false, true);                                                                                                                                                         \
+   dst->m_name = m_name;                                                                                                                                                                     \
+   dst->m_desktopBackdrop = m_desktopBackdrop;                                                                                                                                               \
+   dst->SetUILock(IsUILocked());                                                                                                                                                             \
+   dst->SetUIVisible(IsUIVisible(false));                                                                                                                                                    \
+   dst->m_d = m_d;                                                                                                                                                                           \
+   dst->m_timerInterval = m_timerInterval;                                                                                                                                                   \
    dst->m_timerEnabled = m_timerEnabled;
 
 #define STANDARD_EDITABLE_WITH_DRAGPOINT_COPY_FOR_PLAY_IMPL(type, curve)                                                                                                                     \
    STANDARD_EDITABLE_COPY_FOR_PLAY_IMPL(type)                                                                                                                                                \
    dst->m_curve.ClearPoints();                                                                                                                                                               \
-   CComObject<DragPoint> *pdp;                                                                                                                                                               \
-   for (const auto dpt : curve.GetPoints())                                                                                                                                                    \
+   for (const auto &dpt : curve.GetPoints())                                                                                                                                                 \
    {                                                                                                                                                                                         \
-      CComObject<DragPoint>::CreateInstance(&pdp);                                                                                                                                           \
-      if (pdp)                                                                                                                                                                               \
-      {                                                                                                                                                                                      \
-         pdp->AddRef();                                                                                                                                                                      \
-         pdp->Init(&dst->curve, dpt->m_v.x, dpt->m_v.y, dpt->m_v.z, dpt->m_smooth);                                                                                                          \
-         pdp->m_slingshot = dpt->m_slingshot;                                                                                                                                                \
-         pdp->m_calcHeight = dpt->m_calcHeight;                                                                                                                                              \
-         pdp->m_autoTexture = dpt->m_autoTexture;                                                                                                                                            \
-         pdp->m_texturecoord = dpt->m_texturecoord;                                                                                                                                          \
-         dst->curve.PushPoint(pdp);                                                                                                                                                \
-      }                                                                                                                                                                                      \
+      auto pdp = std::make_unique<DragPoint>(&dst->curve, dpt->GetX(), dpt->GetY(), dpt->GetZ(), dpt->IsSmooth());                                                                           \
+      pdp->m_slingshot = dpt->m_slingshot;                                                                                                                                                   \
+      pdp->SetCalcHeight(dpt->GetCalcHeight());                                                                                                                                              \
+      pdp->SetAutoTextureCoordinate(dpt->IsAutoTextureCoordinate());                                                                                                                         \
+      pdp->SetTextureCoordinateU(dpt->GetTextureCoordinateU());                                                                                                                              \
+      dst->curve.PushPoint(std::move(pdp));                                                                                                                                                  \
    }
 
 
@@ -241,6 +237,9 @@ public:
    virtual void Save(IObjectWriter &writer, const bool saveForUndo) = 0;
    virtual void ClearForOverwrite() { }
    virtual void Load(IObjectReader &partReader) = 0;
+   // Called once the part has been added to its table, for the few load fix ups that need
+   // the table itself: m_ptable is only set by PinTable::AddPart, so it is still null while Load runs (see Surface)
+   virtual void InitPostLoad() { }
 
    // if legacy_bounds != nullptr, can return pre-10.8 bounds, too (depending on which editable exactly)
    virtual void GetBoundingVertices(vector<Vertex3Ds> &bounds, vector<Vertex3Ds> *const legacy_bounds) { }
@@ -270,14 +269,20 @@ protected:
    void SaveSharedEditableFields(IObjectWriter &writer);
 
 public:
-   wstring m_onLoadExpectedPartGroup; // Name of the part group, this object expects to be added to. Defined when loading a part (should be moved to the loading context)
+   string m_onLoadExpectedPartGroup; // Name of the part group, this object expects to be added to. Defined when loading a part (should be moved to the loading context)
 
-   string GetName() const;
-   const wstring& GetWName() const;
-   void SetName(const wstring& name);
+   const string& GetName() const; // Script name (UTF-8), empty if not scriptable
+   void SetName(const string& name);
 
    void SetPartGroup(class PartGroup *partGroup);
    class PartGroup* GetPartGroup() const { return m_partGroup; }
+   // The reference space the part's contents are expressed in: the resolved space of its parent group
+   // (playfield for ungrouped parts and the 2D desktop backdrop plane), overridden by PartGroup to
+   // return the group's own resolved space (the space its children are expressed in).
+   // The UI quadtree is a single quadtree with all the hit objects expressed in the playfield space: parts in a non
+   // playfield reference space must bake their space to playfield transform into the coordinates of their UI hit
+   // objects (see PinTable::m_sceneLayout)
+   virtual VPX::SpaceReference GetReferenceSpace() const;
    string GetPathString(const bool isDirOnly) const;
    bool IsChild(const PartGroup* group) const;
 
@@ -287,6 +292,10 @@ public:
    // UI visibility, optionally applying PartGroup visibility (i.e. a part is visible if it is flagged as such, and its parents are also visibles)
    bool IsUIVisible(const bool applyPartGroupVisibility) const;
    void SetUIVisible(const bool visible) { m_uiVisible = visible; }
+
+   // Editor support: when true, the part is rendered (shaded) instead of drawn as a wireframe when the
+   // editor is in a wireframe shade mode
+   virtual bool IsShownInEditor() const { return false; }
 
    HRESULT put_TimerEnabled(VARIANT_BOOL newVal, BOOL *pte);
    HRESULT put_TimerInterval(long newVal, int *pti);
@@ -298,6 +307,7 @@ public:
    HRESULT put_UserValue(VARIANT *newVal);
 
    PinTable *m_ptable = nullptr; // This may only be set by PinTable in AddPart/RemovePart (guarantee reverse reference with table's list of parts)
+   bool m_renderReleasePending = false; // A deferred (end of frame) render release is queued: the render resources are still set up until it runs
 
    bool m_desktopBackdrop = false; // if true, the element is part of the desktop backdrop
 

@@ -4,17 +4,17 @@
 
 #pragma once
 
+#include "core/resourceid.h"
 #include "parts/pintable.h"
 #include "renderer/Renderable.h"
-#include "ui/win/resource.h"
 #include "utils/eventproxy.h"
 
 class LightSeqData final
 {
 public:
-   Vertex2D      m_v; // UI position
-   Vertex2D      m_vCenter; // Center position used to compute light animations
-   std::wstring  m_wzCollection;
+   Vertex2D      m_v;          // UI position
+   Vertex2D      m_vCenter;    // Center position used to compute light animations
+   string        m_collection; // Name of the collection to animate
    int           m_updateinterval;
 };
 
@@ -77,10 +77,10 @@ class LightSeq :
    public IFireEvents,
    //public Hitable, // FIXME implement UI picking
    public IRenderable,
-   public IPerPropertyBrowsing     // Ability to fill in dropdown(s) in property browser
+   public IPerPropertyBrowsing // Ability to fill in dropdown(s) in property browser
 {
 public:
-#ifdef __STANDALONE__
+#ifdef VPX_MANUAL_SCRIPT_DISPATCH
    STDMETHOD(GetIDsOfNames)(REFIID /*riid*/, LPOLESTR* rgszNames, UINT cNames, LCID lcid,DISPID* rgDispId);
    STDMETHOD(Invoke)(DISPID dispIdMember, REFIID /*riid*/, LCID lcid, WORD wFlags, DISPPARAMS* pDispParams, VARIANT* pVarResult, EXCEPINFO* pExcepInfo, UINT* puArgErr);
    STDMETHOD(GetDocumentation)(MEMBERID index, BSTR *pBstrName, BSTR *pBstrDocString, DWORD *pdwHelpContext, BSTR *pBstrHelpFile);
@@ -125,8 +125,8 @@ private:
    uint32_t       m_timeNextUpdate;
    float          m_GridXCenter;
    float          m_GridYCenter;
-   int            m_lightSeqGridHeight;
-   int            m_lightSeqGridWidth;
+   int            m_lightSeqGridHeight = 0;
+   int            m_lightSeqGridWidth = 0;
    int            m_GridXCenterAdjust;
    int            m_GridYCenterAdjust;
    _tracer        m_th1, m_th2, m_tt1, m_tt2;
@@ -158,7 +158,8 @@ public:
    float    GetX() const { return m_d.m_vCenter.x; }
    void     SetX(const float value)
    {
-       if ((value < 0.f) || (value >= (float)EDITOR_BG_WIDTH))
+       const float maxX = (m_ptable != nullptr) ? (m_ptable->m_right - m_ptable->m_left) : (float)EDITOR_BG_WIDTH;
+       if ((value < 0.f) || (value >= maxX))
            return;
 
        m_d.m_vCenter.x = value;
@@ -169,7 +170,8 @@ public:
    float    GetY() const { return m_d.m_vCenter.y; }
    void     SetY(const float value)
    {
-       if ((value < 0.f) || (value >= (float)(2 * EDITOR_BG_WIDTH)))
+       const float maxY = (m_ptable != nullptr) ? (m_ptable->m_bottom - m_ptable->m_top) : (float)(2 * EDITOR_BG_WIDTH);
+       if ((value < 0.f) || (value >= maxY))
            return;
 
        m_d.m_vCenter.y = value;

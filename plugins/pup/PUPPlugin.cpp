@@ -1,17 +1,13 @@
 // license:GPLv3+
 
 #include "common.h"
-#include <future>
 
 #include "plugins/MsgPlugin.h"
 #include "plugins/ControllerPlugin.h"
-#include "pinmame/PinMAMEPlugin.h"
+#include "plugins/PagedUIPlugin.h"
 
 #include "PUPManager.h"
-#include "PUPScreen.h"
 #include "PUPPinDisplay.h"
-
-#include "LibAv.h"
 
 ///////////////////////////////////////////////////////////////////////////////
 // PinUp Player plugin
@@ -49,7 +45,9 @@ namespace PUP {
 
 static const MsgPluginAPI* msgApi = nullptr;
 static VPXPluginAPI* vpxApi = nullptr;
+MediaAPI* mediaApi = nullptr;
 static ScriptablePluginAPI* scriptApi = nullptr;
+static PagedUIPluginAPI* pagedUIApi = nullptr;
 static uint32_t endpointId;
 static unsigned int onControllersChangedId;
 static unsigned int getControllersId;
@@ -62,7 +60,7 @@ static std::unique_ptr<PUPManager> pupManager;
 
 LPI_IMPLEMENT_CPP // Implement shared log support
 
-MSGPI_STRING_VAL_SETTING(pupPathProp, "PUPFolder", "PinUp Player Folder", "", true, "", 1024);
+MSGPI_FOLDER_VAL_SETTING(pupPathProp, "PUPFolder", "PinUp Player Folder", "Folder that contains the 'pupvideos' folder (empty = only use the 'pupvideos' folder next to each table)", true, "", 1024);
 
 
 ///////////////////////////////////////////////////////////////////////////////
@@ -99,7 +97,6 @@ PSC_CLASS_START(PUP_PinDisplay, PUPPinDisplay)
    PSC_FUNCTION1(void, Hide, int)
    PSC_FUNCTION2(void, B2SInit, string, string)
    PSC_FUNCTION1(void, SendMSG, string)
-   PSC_FUNCTION1(void, Show, int)
    PSC_FUNCTION12(void, LabelNew, int, string, string, int, int, int, int, int, int, int, int, bool)
    PSC_FUNCTION5(void, LabelSet, int, string, string, bool, string)
    PSC_FUNCTION0(void, LabelSetEx)
@@ -132,6 +129,12 @@ void UpdateTexture(VPXTexture* texture, int width, int height, VPXTextureFormat 
 {
    if (vpxApi)
       vpxApi->UpdateTexture(texture, width, height, format, image);
+}
+
+void UpdateTextureFromFrame(Media media, MediaFrame frame, VPXTexture* texture)
+{
+   if (vpxApi)
+      vpxApi->UpdateTextureFromFrame(media, frame, texture);
 }
 
 VPXTexture CreateTexture(SDL_Surface* surf)
@@ -169,8 +172,7 @@ void UpdateAudioStream(AudioUpdateMsg* msg)
    if (msg->volume == 0.0f)
    {
       StopAudioStream(msg->streamId.resId);
-      if (LibAV::LibAV::GetInstance().isLoaded)
-         LibAV::LibAV::GetInstance()._av_free(msg->buffer);
+      free(msg->buffer);
    }
    else
    {
@@ -182,8 +184,7 @@ void UpdateAudioStream(AudioUpdateMsg* msg)
          {
             AudioUpdateMsg* msg = static_cast<AudioUpdateMsg*>(userData);
             msgApi->BroadcastMsg(endpointId, onAudioUpdateId, msg);
-            if (LibAV::LibAV::GetInstance().isLoaded)
-               LibAV::LibAV::GetInstance()._av_free(msg->buffer);
+            free(msg->buffer);
             delete msg;
          },
          msg);
@@ -210,16 +211,22 @@ void StopAudioStream(uint32_t streamId)
 
 static void OnControllersChanged(const unsigned int eventId, void* userData, void* msgData)
 {
-   // Enumerate and select the first controller exposing a PinMAME compatible game
+   // Select the controller for which we actually have a pupvideos folder, a
+   // pinmame:: one winning over other namespaces when several match the same
+   // game key (selection order is otherwise undefined).
+   ControllerDef selected {};
    string selectedGameId;
-   const string pinmamePrefix(PMPI_GAMEID_PREFIX);
    for (const auto& controller : PinballPlugin::Controller::GetCtrlItems<ControllerDef>(msgApi, endpointId, getControllersId))
    {
-      string gameId = controller.gameId;
-      if (gameId.starts_with(pinmamePrefix))
+      const std::string_view gameNs = PinballPlugin::Controller::CtrlGetGameNamespace(controller.gameId);
+      const std::string_view gameId = PinballPlugin::Controller::CtrlGetGameKey(controller.gameId);
+      if (gameId.empty() || pupManager->FindGameDir(gameNs, gameId).empty())
+         continue;
+      if (gameNs == "pinmame"sv || selected.endpointId == 0)
       {
-         selectedGameId = gameId.substr(pinmamePrefix.length());
-         if (!selectedGameId.empty())
+         selected = controller;
+         selectedGameId = controller.gameId;
+         if (gameNs == "pinmame"sv)
             break;
       }
    }
@@ -236,7 +243,8 @@ static void OnControllersChanged(const unsigned int eventId, void* userData, voi
          return;
       }
 
-      pupManager->LoadConfig(currentGameId);
+      selected.gameId = selectedGameId.c_str();
+      pupManager->LoadConfig(selected);
    }
 }
 
@@ -267,6 +275,10 @@ MSGPI_EXPORT void MSGPIAPI PUPPluginLoad(const uint32_t sessionId, const MsgPlug
    msgApi->BroadcastMsg(endpointId, getVpxApiId, &vpxApi);
    msgApi->ReleaseMsgID(getVpxApiId);
 
+   unsigned int getMediaApiId = msgApi->GetMsgID(MEDIAPI_NAMESPACE, MEDIAPI_MSG_GET_API);
+   msgApi->BroadcastMsg(endpointId, getMediaApiId, &mediaApi);
+   msgApi->ReleaseMsgID(getMediaApiId);
+
    msgApi->SubscribeMsg(endpointId, onGameEndId = msgApi->GetMsgID(VPXPI_NAMESPACE, VPXPI_EVT_ON_GAME_END), OnGameEnd, nullptr);
 
    onAudioUpdateId = msgApi->GetMsgID(CTLPI_NAMESPACE, CTLPI_AUDIO_ON_UPDATE_MSG);
@@ -274,6 +286,10 @@ MSGPI_EXPORT void MSGPIAPI PUPPluginLoad(const uint32_t sessionId, const MsgPlug
    const unsigned int getScriptApiId = msgApi->GetMsgID(SCRIPTPI_NAMESPACE, SCRIPTPI_MSG_GET_API);
    msgApi->BroadcastMsg(endpointId, getScriptApiId, &scriptApi);
    msgApi->ReleaseMsgID(getScriptApiId);
+
+   const unsigned int getPagedUIApiId = msgApi->GetMsgID(PAGEDUIPI_NAMESPACE, PAGEDUIPI_MSG_GET_API);
+   msgApi->BroadcastMsg(endpointId, getPagedUIApiId, &pagedUIApi);
+   msgApi->ReleaseMsgID(getPagedUIApiId);
    RegisterPUP_PinDisplay([](ScriptClassDef* scd) { scriptApi->RegisterScriptClass(scd); });
    PUP_PinDisplay_SCD->CreateObject = []()
    {
@@ -284,7 +300,7 @@ MSGPI_EXPORT void MSGPIAPI PUPPluginLoad(const uint32_t sessionId, const MsgPlug
    scriptApi->SetCOMObjectOverride("PinUpPlayer.PinDisplay", PUP_PinDisplay_SCD);
 
    msgApi->RegisterSetting(endpointId, &pupPathProp);
-   std::filesystem::path pupFolder = pupPathProp_Get();
+   std::filesystem::path pupFolder = PluginStrings::PathFromUTF8OrNative(pupPathProp_Get());
    std::filesystem::path rootPath = find_case_insensitive_directory_path(pupFolder / "pupvideos"sv);
    if (rootPath.empty())
    {
@@ -292,9 +308,9 @@ MSGPI_EXPORT void MSGPIAPI PUPPluginLoad(const uint32_t sessionId, const MsgPlug
          // No global folder configured: the per-table 'pupvideos' folder (next to each table) is the primary source.
          LOGI("No global PUP folder configured; per-table 'pupvideos' used when present");
       else
-         LOGW("PUP folder was not found (settings is '" + pupFolder.string() + "')");
+         LOGW("PUP folder was not found (settings is '" + PluginStrings::PathToUTF8(pupFolder) + "')");
    }
-   pupManager = std::make_unique<PUPManager>(msgApi, endpointId, rootPath);
+   pupManager = std::make_unique<PUPManager>(msgApi, endpointId, pagedUIApi, rootPath);
 
    onControllersChangedId = msgApi->GetMsgID(CTLPI_NAMESPACE, CTLPI_CONTROLLERS_ON_CHG_MSG);
    getControllersId = msgApi->GetMsgID(CTLPI_NAMESPACE, CTLPI_CONTROLLERS_GET_MSG);
@@ -305,7 +321,7 @@ MSGPI_EXPORT void MSGPIAPI PUPPluginLoad(const uint32_t sessionId, const MsgPlug
 MSGPI_EXPORT void MSGPIAPI PUPPluginUnload()
 {
    pupManager = nullptr;
-   
+
    scriptApi->SetCOMObjectOverride("PinUpPlayer.PinDisplay", nullptr);
    UnregisterPUP_PinDisplay([](ScriptClassDef* scd) { scriptApi->UnregisterScriptClass(scd); });
 
@@ -319,6 +335,8 @@ MSGPI_EXPORT void MSGPIAPI PUPPluginUnload()
 
    scriptApi = nullptr;
    vpxApi = nullptr;
+   mediaApi = nullptr;
+   pagedUIApi = nullptr;
    msgApi = nullptr;
 
    TTF_Quit();

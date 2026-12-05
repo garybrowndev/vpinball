@@ -6,6 +6,7 @@
 #include "parts/pintable.h"
 #include "physics/cabinet/GamepadNudge.h"
 #include "physics/cabinet/NudgeHandler.h"
+#include "physics/PhysicsEngine.h"
 #include "implot/implot.h"
 #include "ui/live/LiveUI.h"
 #include "ui/live/ingameui/NudgeSensorSettingsPage.h"
@@ -15,7 +16,7 @@ namespace VPX::InGameUI
 {
 
 NudgeSettingsPage::NudgeSettingsPage()
-   : InGameUIPage("Nudge Settings"s, ""s, SaveMode::Global)
+   : InGameUIPage("Nudge Settings"s, ""s, SaveMode::Both)
 {
    m_nudgeXPlot.m_rolling = true;
    m_nudgeXPlot.m_timeSpan = 5.f;
@@ -78,15 +79,10 @@ void NudgeSettingsPage::BuildPage()
 
    AddItem(std::make_unique<InGameUIItem>(InGameUIItem::LabelType::Header, "Visual nudge feedback"s));
 
-   // TODO this property is directly persisted. It does not follow the overall UI design: App/Table/Live state => Implement live state (will also enable table override)
    AddItem(std::make_unique<InGameUIItem>( //
       Settings::m_propPlayer_NudgeStrength, 100.f, "%4.1f %%"s, //
-      [this]() { return m_player->m_ptable->m_settings.GetPlayer_NudgeStrength(); }, //
-      [this](float, float v)
-      {
-         m_player->m_ptable->m_settings.SetPlayer_NudgeStrength(v, false);
-         m_notificationId = m_player->m_liveUI->PushNotification("This change will be applied after restarting the player."s, 3000, m_notificationId);
-      }));
+      [this]() { return m_player->m_renderer->GetVisualNudgeStrength(); }, //
+      [this](float, float v) { m_player->m_renderer->SetVisualNudgeStrength(v); }));
 
    ////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -131,7 +127,7 @@ void NudgeSettingsPage::Close(bool isBackwardAnimation)
 
 void NudgeSettingsPage::AppendPlot()
 {
-   const float t = static_cast<float>((double)msec() / 1000.);
+   const float t = GetPlotTime();
    constexpr float g = 9.80665f;
 
    Vertex2D nudge = m_player->m_pininput.m_nudgeHandler->GetCabinetAcceleration();
@@ -143,25 +139,39 @@ void NudgeSettingsPage::AppendPlot()
    m_cabYPlot.AddPoint(t, pos.y * 1000.f);
 }
 
-void NudgeSettingsPage::Render(float elapsed)
+void NudgeSettingsPage::Update(float elapsedS)
 {
-   InGameUIPage::Render(elapsed);
+   InGameUIPage::Update(elapsedS);
 
    AppendPlot();
+}
 
+void NudgeSettingsPage::CollectPanes(vector<InGameUIPane>& panes)
+{
+   InGameUIPage::CollectPanes(panes);
+
+   InGameUIPane pane;
+   pane.id = "nudgePlots"s;
+   pane.measure = [](float availW, float availH) { return ImVec2(availW, 400.f); };
+   pane.render = [this](const ImVec4& rect) { RenderNudgePlots(rect); };
+   panes.push_back(std::move(pane));
+}
+
+void NudgeSettingsPage::RenderNudgePlots(const ImVec4& rect)
+{
    const ImGuiStyle& style = ImGui::GetStyle();
 
-   const ImVec2 winSize = ImVec2(GetWindowSize().x, 400.f);
+   const ImVec2 winSize = ImVec2(rect.z, rect.w);
    const float plotWidth = (winSize.x - style.WindowPadding.x * 2.f);
    const float plotHeight = (winSize.y - style.WindowPadding.y * 2.f - style.ItemSpacing.y) / 2.f;
    constexpr ImGuiWindowFlags window_flags
       = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoNav;
-   ImGui::SetNextWindowPos(ImVec2(GetWindowPos().x, GetWindowPos().y - winSize.y - style.ItemSpacing.y));
+   ImGui::SetNextWindowPos(ImVec2(rect.x, rect.y));
    ImGui::SetNextWindowBgAlpha(0.666f);
    ImGui::SetNextWindowSize(winSize);
    ImGui::Begin("NudgeOverlay", nullptr, window_flags);
    ImPlot::PushStyleColor(ImPlotCol_LegendBg, ImVec4(0.11f, 0.11f, 0.14f, 0.03f));
-   ImGui::PushFont(nullptr, style.FontSizeBase * 0.5f); // Smaller font to keep graphics readable
+   ImGui::PushFont(nullptr, style.FontSizeBase); // Base font size for legible axis and legend text
 
    if (ImPlot::BeginPlot("##NudgeX", ImVec2(plotWidth, plotHeight), ImPlotFlags_None))
    {
@@ -201,5 +211,4 @@ void NudgeSettingsPage::Render(float elapsed)
    ImPlot::PopStyleColor();
    ImGui::End();
 }
-
 }

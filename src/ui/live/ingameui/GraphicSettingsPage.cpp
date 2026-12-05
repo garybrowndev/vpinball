@@ -14,6 +14,24 @@ GraphicSettingsPage::GraphicSettingsPage()
 {
 }
 
+void GraphicSettingsPage::Open(bool isBackwardAnimation)
+{
+   InGameUIPage::Open(isBackwardAnimation);
+   m_staticPrepassDisabled = false;
+   // Pending values are initialized from the stored settings: they are edited through the standard
+   // live/save flow but only applied on the next start as they impact device/buffer creation.
+   const Settings& settings = GetSettings();
+   m_pendingAAFactor = settings.GetPlayer_AAFactor();
+   m_pendingMSAASamples = settings.GetPlayer_MSAASamples();
+}
+
+void GraphicSettingsPage::Close(bool isBackwardAnimation)
+{
+   InGameUIPage::Close(isBackwardAnimation);
+   if (m_staticPrepassDisabled)
+      m_player->m_renderer->DisableStaticPrePass(false);
+}
+
 void GraphicSettingsPage::OnStaticRenderDirty()
 {
    if (!m_staticPrepassDisabled)
@@ -21,7 +39,7 @@ void GraphicSettingsPage::OnStaticRenderDirty()
       m_player->m_renderer->DisableStaticPrePass(true);
       m_staticPrepassDisabled = true;
    }
-   m_player->m_renderer->InitLayout();
+   m_player->m_renderer->InvalidateLayout();
 }
 
 void GraphicSettingsPage::BuildPage()
@@ -41,77 +59,84 @@ void GraphicSettingsPage::BuildPage()
 #endif
 
    //////////////////////////////////////////////////////////////////////////////////////////////////
-
-   AddItem(std::make_unique<InGameUIItem>(InGameUIItem::LabelType::Header, "View mode"s));
-
-   AddItem(std::make_unique<InGameUIItem>( //
-      VPX::Properties::EnumPropertyDef(*Settings::GetPlayer_BGSet_Property(), m_player->m_ptable->GetViewMode()), //
-      [this]() { return (int)m_player->m_ptable->GetViewMode(); }, // Live
-      [this](const Settings& settings) { return (int)settings.GetPlayer_BGSet(); }, // Stored
-      [this](int, int v)
-      {
-         m_player->m_ptable->SetViewSetupOverride((ViewSetupID)v);
-         m_player->SetCabinetAutoFitMode(m_player->m_ptable->m_settings.GetPlayer_CabinetAutofitMode());
-         m_player->SetCabinetAutoFitPos(m_player->m_ptable->m_settings.GetPlayer_CabinetAutofitPos());
-         OnStaticRenderDirty();
-         RequestRebuild();
-      },
-      [](Settings& settings) { settings.ResetPlayer_BGSet(); }, //
-      [this](int v, Settings& settings, bool asTableOverride)
-      {
-         settings.SetPlayer_BGSet(v, asTableOverride);
-         m_player->m_ptable->SetViewSetupOverride(ViewSetupID::BG_INVALID);
-      }));
-
-   if (m_player->m_ptable->GetViewMode() == ViewSetupID::BG_FULLSCREEN)
+   if (!m_player->IsVR())
    {
-      AddItem(std::make_unique<InGameUIItem>(
-         Settings::m_propPlayer_CabinetAutofitMode, //
-         [this]() { return m_player->GetCabinetAutoFitMode(); }, // Live
-         [this](int, int v)
+      AddItem(std::make_unique<InGameUIItem>(InGameUIItem::LabelType::Header, "View mode"s));
+
+      // The setting is not a ViewSetupID: 0 = Desktop (FSS if the table supports it), 1 = Cabinet, 2 = Desktop without FSS (see PinTable::UpdateCurrentBGSet)
+      const auto toBGSet = [this](ViewSetupID mode) { return mode == BG_FULLSCREEN ? 1 : (mode == BG_DESKTOP && m_player->m_ptable->IsFSSEnabled()) ? 2 : 0; };
+      const auto fromBGSet = [this](int v) { return v == 1 ? BG_FULLSCREEN : (v == 0 && m_player->m_ptable->IsFSSEnabled()) ? BG_FSS : BG_DESKTOP; };
+      AddItem(std::make_unique<InGameUIItem>( //
+         VPX::Properties::EnumPropertyDef(*Settings::GetPlayer_BGSet_Property(), toBGSet(m_player->m_ptable->GetViewMode())), //
+         [this, toBGSet]() { return toBGSet(m_player->m_ptable->GetViewMode()); }, // Live
+         [this](const Settings& settings) { return (int)settings.GetPlayer_BGSet(); }, // Stored
+         [this, fromBGSet](int, int v)
          {
-            m_player->SetCabinetAutoFitMode(v);
-            if (v != 0)
-               OnStaticRenderDirty();
+            m_player->m_ptable->SetViewSetupOverride(fromBGSet(v));
+            m_player->SetCabinetAutoFitMode(g_settingsService.GetActiveSettings().GetPlayer_CabinetAutofitMode());
+            m_player->SetCabinetAutoFitPos(g_settingsService.GetActiveSettings().GetPlayer_CabinetAutofitPos());
+            OnStaticRenderDirty();
+            RequestRebuild();
+         },
+         [](Settings& settings) { settings.ResetPlayer_BGSet(); }, //
+         [this](int v, Settings& settings, bool asTableOverride)
+         {
+            settings.SetPlayer_BGSet(v, asTableOverride);
+            m_player->m_ptable->SetViewSetupOverride(ViewSetupID::BG_INVALID);
          }));
-      if (m_player->GetCabinetAutoFitMode() == 1)
+
+      if (m_player->m_ptable->GetViewMode() == ViewSetupID::BG_FULLSCREEN)
       {
          AddItem(std::make_unique<InGameUIItem>(
-            Settings::m_propPlayer_CabinetAutofitPos, 100.f, "%4.1f %%"s, //
-            [this]() { return m_player->GetCabinetAutoFitPos(); },
-            [this](float, float v)
+            Settings::m_propPlayer_CabinetAutofitMode, //
+            [this]() { return m_player->GetCabinetAutoFitMode(); }, // Live
+            [this](int, int v)
             {
-               m_player->SetCabinetAutoFitPos(v);
-               OnStaticRenderDirty();
+               m_player->SetCabinetAutoFitMode(v);
+               if (v != 0)
+                  OnStaticRenderDirty();
             }));
+         if (m_player->GetCabinetAutoFitMode() == 1)
+         {
+            AddItem(std::make_unique<InGameUIItem>(
+               Settings::m_propPlayer_CabinetAutofitPos, 100.f, "%4.1f %%"s, //
+               [this]() { return m_player->GetCabinetAutoFitPos(); },
+               [this](float, float v)
+               {
+                  m_player->SetCabinetAutoFitPos(v);
+                  OnStaticRenderDirty();
+               }));
+         }
       }
    }
 
 
    //////////////////////////////////////////////////////////////////////////////////////////////////
 
-   AddItem(std::make_unique<InGameUIItem>(InGameUIItem::LabelType::Header, "Graphics backend"s));
-
 #ifdef ENABLE_BGFX
    // TODO this property is directly persisted. It does not follow the overall UI design: App/Table/Live state => Implement live state (will also enable table override)
    #if defined(ENABLE_XR) && BX_PLATFORM_ANDROID
    if (m_player->IsVR())
+   {
+      AddItem(std::make_unique<InGameUIItem>(InGameUIItem::LabelType::Header, "Graphics backend"s));
       AddItem(std::make_unique<InGameUIItem>(InGameUIItem::LabelType::Info, "The graphics backend is selected by the VR runtime: " + string(bgfx::getRendererName(bgfx::getRendererType()))));
+   }
    else
    #endif
    if (vector<string> renderers = RenderDevice::GetSelectableBackendNames(); !renderers.empty())
    {
+      AddItem(std::make_unique<InGameUIItem>(InGameUIItem::LabelType::Header, "Graphics backend"s));
       // "Default" first: an unset or unknown GfxBackend resolves to index 0 below (max(0, -1)), so without
       // it the dialog would show the first backend as selected.
       renderers.insert(renderers.begin(), "Default"s);
       AddItem(std::make_unique<InGameUIItem>(
          VPX::Properties::EnumPropertyDef(""s, ""s, "Graphics Backend"s, ""s, false, 0, 0, renderers),
-         [this, renderers]() { return max(0, FindIndexOf(renderers, m_player->m_ptable->m_settings.GetPlayer_GfxBackend())); }, // Live
+         [this, renderers]() { return max(0, FindIndexOf(renderers, g_settingsService.GetActiveSettings().GetPlayer_GfxBackend())); }, // Live
          [this, renderers](const Settings& settings) { return max(0, FindIndexOf(renderers, settings.GetPlayer_GfxBackend())); }, // Stored (same)
          [this, renderers](int, int v)
          {
-            m_player->m_ptable->m_settings.SetPlayer_GfxBackend(renderers[v], false);
-            m_notificationId = m_player->m_liveUI->PushNotification("This change will be applied after restarting the player."s, 3000, m_notificationId);
+            g_settingsService.GetActiveSettings().SetPlayer_GfxBackend(renderers[v], false);
+            NotifySavedForNextStart();
          },
          [](Settings&) { /* Nothing to do as this is directly persisted for the time being */ },
          [](int, Settings&, bool) { /* Nothing to do as this is directly persisted for the time being */ }));
@@ -237,11 +262,11 @@ void GraphicSettingsPage::BuildPage()
    // TODO this property is directly persisted. It does not follow the overall UI design: App/Table/Live state => Implement live state (will also enable table override)
    AddItem(std::make_unique<InGameUIItem>( //
       Settings::m_propPlayer_MaxPrerenderedFrames, "%4d Frames"s, //
-      [this]() { return m_player->m_ptable->m_settings.GetPlayer_MaxPrerenderedFrames(); }, //
+      [this]() { return g_settingsService.GetActiveSettings().GetPlayer_MaxPrerenderedFrames(); }, //
       [this](int, int v)
       {
-         m_player->m_ptable->m_settings.SetPlayer_MaxPrerenderedFrames(v, false);
-         m_notificationId = m_player->m_liveUI->PushNotification("This change will be applied after restarting the player."s, 3000, m_notificationId);
+         g_settingsService.GetActiveSettings().SetPlayer_MaxPrerenderedFrames(v, false);
+         NotifySavedForNextStart();
       }));
 #endif
 
@@ -250,25 +275,23 @@ void GraphicSettingsPage::BuildPage()
 
    AddItem(std::make_unique<InGameUIItem>(InGameUIItem::LabelType::Header, "Antialiasing quality"s));
 
-   // TODO this property is directly persisted. It does not follow the overall UI design: App/Table/Live state => Implement live state (will also enable table override)
    AddItem(std::make_unique<InGameUIItem>( //
       Settings::m_propPlayer_AAFactor, 100.f, "%4.1f %%"s, //
-      [this]() { return m_player->m_ptable->m_settings.GetPlayer_AAFactor(); }, //
+      [this]() { return m_pendingAAFactor; }, //
       [this](float, float v)
       {
-         m_player->m_ptable->m_settings.SetPlayer_AAFactor(v, false);
-         m_notificationId = m_player->m_liveUI->PushNotification("This change will be applied after restarting the player."s, 3000, m_notificationId);
+         m_pendingAAFactor = v;
+         NotifyApplyOnNextStart();
       }));
 
 #if defined(ENABLE_OPENGL) || defined(ENABLE_BGFX)
-   // TODO this property is directly persisted. It does not follow the overall UI design: App/Table/Live state => Implement live state (will also enable table override)
    AddItem(std::make_unique<InGameUIItem>( //
       Settings::m_propPlayer_MSAASamples, //
-      [this]() { return m_player->m_ptable->m_settings.GetPlayer_MSAASamples(); }, //
+      [this]() { return m_pendingMSAASamples; }, //
       [this](int, int v)
       {
-         m_player->m_ptable->m_settings.SetPlayer_MSAASamples(v, false);
-         m_notificationId = m_player->m_liveUI->PushNotification("This change will be applied after restarting the player."s, 3000, m_notificationId);
+         m_pendingMSAASamples = v;
+         NotifyApplyOnNextStart();
       }));
 #endif
 
@@ -284,31 +307,24 @@ void GraphicSettingsPage::BuildPage()
 
    //////////////////////////////////////////////////////////////////////////////////////////////////
 
-   AddItem(std::make_unique<InGameUIItem>(InGameUIItem::LabelType::Header, "Miscellaneous features"s));
-
    if (m_player->m_ptable->m_enableSSR && m_player->m_ptable->m_SSRScale > 0.f && m_player->m_renderer->m_renderDevice->DepthBufferReadBackAvailable())
+   {
+      AddItem(std::make_unique<InGameUIItem>(InGameUIItem::LabelType::Header, "Miscellaneous features"s));
       AddItem(std::make_unique<InGameUIItem>( //
          Settings::m_propPlayer_SSRefl, //
          [this]() { return m_player->m_renderer->HasAdditiveScreenSpaceReflection(); }, //
          [this](bool v) { m_player->m_renderer->EnableAdditiveScreenSpaceReflection(v); }));
+   }
 
    //////////////////////////////////////////////////////////////////////////////////////////////////
 
    AddItem(std::make_unique<InGameUIItem>(InGameUIItem::LabelType::Header, "Performance & Troubleshooting"s));
 
-   // TODO this property is directly persisted. It does not follow the overall UI design: App/Table/Live state => Implement live state (will also enable table override)
    AddItem(std::make_unique<InGameUIItem>(
       VPX::Properties::EnumPropertyDef(""s, ""s, "Ambient Occlusion"s,
          "Limit the quality of ambient occlusion for better performance.\r\nDynamic is the better with contact shadows for dynamic objects but higher performance requirements"s, false, 0, 0,
          vector { "Disabled"s, "Static"s, "Dynamic"s }),
-      [this]()
-      {
-         if (m_player->m_ptable->m_settings.GetPlayer_DisableAO())
-            return 0;
-         if (m_player->m_ptable->m_settings.GetPlayer_DynamicAO())
-            return 2;
-         return 1;
-      }, // Live
+      [this]() { return m_player->m_renderer->GetSelectedAOMode(); }, // Live
       [this](const Settings& settings)
       {
          if (settings.GetPlayer_DisableAO())
@@ -317,46 +333,43 @@ void GraphicSettingsPage::BuildPage()
             return 2;
          return 1;
       }, // Stored
-      [this](int, int v)
+      [this](int, int v) { m_player->m_renderer->SetAOMode(v); },
+      [](Settings& settings)
       {
-         m_player->m_ptable->m_settings.ResetPlayer_DisableAO();
-         m_player->m_ptable->m_settings.ResetPlayer_DynamicAO();
-         m_player->m_ptable->m_settings.SetPlayer_DisableAO(v == 0, false);
-         m_player->m_ptable->m_settings.SetPlayer_DynamicAO(v == 2, false);
+         settings.ResetPlayer_DisableAO();
+         settings.ResetPlayer_DynamicAO();
       },
-      [](Settings&) { /* Nothing to do as this is directly persisted for the time being */ },
-      [](int, Settings&, bool) { /* Nothing to do as this is directly persisted for the time being */ }));
+      [](int v, Settings& settings, bool asTableOverride)
+      {
+         settings.SetPlayer_DisableAO(v == 0, asTableOverride);
+         settings.SetPlayer_DynamicAO(v == 2, asTableOverride);
+      }));
 
    // TODO this property is directly persisted. It does not follow the overall UI design: App/Table/Live state => Implement live state (will also enable table override)
    // Maybe setup a combo with a few preset values ?
    AddItem(std::make_unique<InGameUIItem>( //
       Settings::m_propPlayer_MaxTexDimension, "%4d"s, //
-      [this]() { return m_player->m_ptable->m_settings.GetPlayer_MaxTexDimension(); }, //
+      [this]() { return g_settingsService.GetActiveSettings().GetPlayer_MaxTexDimension(); }, //
       [this](int, int v)
       {
-         m_player->m_ptable->m_settings.SetPlayer_MaxTexDimension(v, false);
-         m_notificationId = m_player->m_liveUI->PushNotification("This change will be applied after restarting the player."s, 3000, m_notificationId);
+         g_settingsService.GetActiveSettings().SetPlayer_MaxTexDimension(v, false);
+         NotifySavedForNextStart();
       }));
 
-   // TODO this property is directly persisted. It does not follow the overall UI design: App/Table/Live state => Implement live state (will also enable table override)
-   AddItem(std::make_unique<InGameUIItem>(
+   AddItem(std::make_unique<InGameUIItem>( //
       Settings::m_propPlayer_PFReflection, //
-      [this]() { return m_player->m_ptable->m_settings.GetPlayer_PFReflection(); }, //
-      [this](int, int v)
-      {
-         m_player->m_ptable->m_settings.SetPlayer_PFReflection(v, false);
-         m_notificationId = m_player->m_liveUI->PushNotification("This change will be applied after restarting the player."s, 3000, m_notificationId);
-      }));
+      [this]() { return (int)m_player->m_renderer->GetPFReflectionMode(); }, //
+      [this](int, int v) { m_player->m_renderer->SetPFReflectionMode((RenderProbe::ReflectionMode)v); }));
 
    // TODO this property is directly persisted. It does not follow the overall UI design: App/Table/Live state => Implement live state (will also enable table override)
    // Maybe setup a combo with a few preset values ?
    AddItem(std::make_unique<InGameUIItem>( //
       Settings::m_propPlayer_AlphaRampAccuracy, "%4d"s, //
-      [this]() { return m_player->m_ptable->m_settings.GetPlayer_AlphaRampAccuracy(); }, //
+      [this]() { return g_settingsService.GetActiveSettings().GetPlayer_AlphaRampAccuracy(); }, //
       [this](int, int v)
       {
-         m_player->m_ptable->m_settings.SetPlayer_AlphaRampAccuracy(v, false);
-         m_notificationId = m_player->m_liveUI->PushNotification("This change will be applied after restarting the player."s, 3000, m_notificationId);
+         g_settingsService.GetActiveSettings().SetPlayer_AlphaRampAccuracy(v, false);
+         NotifySavedForNextStart();
       }));
 
    AddItem(std::make_unique<InGameUIItem>( //
@@ -364,35 +377,97 @@ void GraphicSettingsPage::BuildPage()
       [this]() { return m_player->m_renderer->m_HDRforceDisableToneMapper; }, //
       [this](bool v) { m_player->m_renderer->m_HDRforceDisableToneMapper = v; }));
 
+   // Live, to compare the curves (only used with HDR output and 'Disable tonemapping on HDR display')
+   if (m_player->m_playfieldWnd->IsWCGBackBuffer())
+      AddItem(std::make_unique<InGameUIItem>( //
+         Settings::m_propPlayer_HDRHighlightMapping, //
+         [this]() { return m_player->m_renderer->m_HDRHighlightMapping; }, //
+         [this](int, int v) { m_player->m_renderer->m_HDRHighlightMapping = v; }));
+
    // TODO this property is directly persisted. It does not follow the overall UI design: App/Table/Live state => Implement live state (will also enable table override)
    AddItem(std::make_unique<InGameUIItem>( //
       Settings::m_propPlayer_HDRGlobalExposure, 1.f, "%4.2f"s, //
-      [this]() { return m_player->m_ptable->m_settings.GetPlayer_HDRGlobalExposure(); }, //
+      [this]() { return g_settingsService.GetActiveSettings().GetPlayer_HDRGlobalExposure(); }, //
       [this](float, float v)
       {
-         m_player->m_ptable->m_settings.SetPlayer_HDRGlobalExposure(v, false);
-         m_notificationId = m_player->m_liveUI->PushNotification("This change will be applied after restarting the player."s, 3000, m_notificationId);
+         g_settingsService.GetActiveSettings().SetPlayer_HDRGlobalExposure(v, false);
+         NotifySavedForNextStart();
       }));
+
+#if defined(ENABLE_BGFX)
+   // Color output: swapchains are created at startup (see RenderDevice), so these are directly persisted and applied on next start.
+   // Each one is only offered where it changes something with the current setup (they stay in the settings file otherwise)
+   {
+      const RenderDevice* const rd = m_player->m_renderer->m_renderDevice;
+      const std::array<const VPX::RenderOutput*, 3> ancillaryOutputs = { &m_player->m_backglassOutput, &m_player->m_scoreViewOutput, &m_player->m_topperOutput };
+
+      // The choices only differ when scRGB is available (otherwise all lead to HDR10 if available, SDR otherwise), and need HDR output
+      // to be allowed (playfield display in HDR mode at startup, no VR, anaglyph stereo or video capture)
+      if (rd->m_hdrOutputAllowed && rd->m_scRGBOutputSupported)
+         AddItem(std::make_unique<InGameUIItem>( //
+            Settings::m_propPlayer_HDROutputColorSpace, //
+            [this]() { return g_settingsService.GetActiveSettings().GetPlayer_HDROutputColorSpace(); }, //
+            [this](int, int v)
+            {
+               g_settingsService.GetActiveSettings().SetPlayer_HDROutputColorSpace(v, false);
+               NotifySavedForNextStart();
+            }));
+
+      // Tagging SDR output as sRGB only changes something under Metal, where an untagged output is not color managed, for a SDR playfield
+      // or ancillary window (the player's windows are used, as the render device window list may be modified by the render thread)
+      bool hasSDRWindow = m_player->m_playfieldWnd->GetBackBufferColorSpace() == VPX::BackBufferColorSpace::SRGB;
+      for (const VPX::RenderOutput* output : ancillaryOutputs)
+         hasSDRWindow |= output->GetMode() == VPX::RenderOutput::OM_WINDOW && output->GetWindow() != nullptr
+            && output->GetWindow()->GetBackBufferColorSpace() == VPX::BackBufferColorSpace::SRGB;
+      if (bgfx::getRendererType() == bgfx::RendererType::Metal && hasSDRWindow)
+         AddItem(std::make_unique<InGameUIItem>( //
+            Settings::m_propPlayer_ColorManagedSDR, //
+            [this]() { return g_settingsService.GetActiveSettings().GetPlayer_ColorManagedSDR(); }, //
+            [this](bool v)
+            {
+               g_settingsService.GetActiveSettings().SetPlayer_ColorManagedSDR(v, false);
+               NotifySavedForNextStart();
+            }));
+
+      // HDR ancillary windows need a HDR playfield output, and an ancillary window (not embedded) on a display in HDR mode
+      bool hasAncillaryWindowOnHDRDisplay = false;
+      for (const VPX::RenderOutput* output : ancillaryOutputs)
+         hasAncillaryWindowOnHDRDisplay |= output->GetMode() == VPX::RenderOutput::OM_WINDOW && output->GetWindow() != nullptr && output->GetWindow()->IsWCGDisplay();
+      if (m_player->m_playfieldWnd->IsWCGBackBuffer() && hasAncillaryWindowOnHDRDisplay)
+         AddItem(std::make_unique<InGameUIItem>( //
+            Settings::m_propPlayer_HDRAncillaryWindows, //
+            [this]() { return g_settingsService.GetActiveSettings().GetPlayer_HDRAncillaryWindows(); }, //
+            [this](bool v)
+            {
+               g_settingsService.GetActiveSettings().SetPlayer_HDRAncillaryWindows(v, false);
+               NotifySavedForNextStart();
+            }));
+   }
+#endif
 
    // TODO this property is directly persisted. It does not follow the overall UI design: App/Table/Live state => Implement live state (will also enable table override)
+#if defined(ENABLE_BGFX)
    AddItem(std::make_unique<InGameUIItem>( //
       Settings::m_propPlayer_CompressTextures, //
-      [this]() { return m_player->m_ptable->m_settings.GetPlayer_CompressTextures(); }, //
+      [this]() { return g_settingsService.GetActiveSettings().GetPlayer_CompressTextures(); }, //
       [this](bool v)
       {
-         m_player->m_ptable->m_settings.SetPlayer_CompressTextures(v, false);
-         m_notificationId = m_player->m_liveUI->PushNotification("This change will be applied after restarting the player."s, 3000, m_notificationId);
+         g_settingsService.GetActiveSettings().SetPlayer_CompressTextures(v, false);
+         NotifySavedForNextStart();
       }));
+#endif
 
+#ifdef ENABLE_DX9
    // TODO this property is directly persisted. It does not follow the overall UI design: App/Table/Live state => Implement live state (will also enable table override)
    AddItem(std::make_unique<InGameUIItem>( //
       Settings::m_propPlayer_UseNVidiaAPI, //
-      [this]() { return m_player->m_ptable->m_settings.GetPlayer_UseNVidiaAPI(); }, //
+      [this]() { return g_settingsService.GetActiveSettings().GetPlayer_UseNVidiaAPI(); }, //
       [this](bool v)
       {
-         m_player->m_ptable->m_settings.SetPlayer_UseNVidiaAPI(v, false);
-         m_notificationId = m_player->m_liveUI->PushNotification("This change will be applied after restarting the player."s, 3000, m_notificationId);
+         g_settingsService.GetActiveSettings().SetPlayer_UseNVidiaAPI(v, false);
+         NotifySavedForNextStart();
       }));
+#endif
 
    AddItem(std::make_unique<InGameUIItem>( //
       Settings::m_propPlayer_ForceAnisotropicFiltering, //
@@ -414,11 +489,11 @@ void GraphicSettingsPage::BuildPage()
    // TODO this property is directly persisted. It does not follow the overall UI design: App/Table/Live state => Implement live state (will also enable table override)
    AddItem(std::make_unique<InGameUIItem>( //
       Settings::m_propPlayer_SoftwareVertexProcessing, //
-      [this]() { return m_player->m_ptable->m_settings.GetPlayer_SoftwareVertexProcessing(); }, //
+      [this]() { return g_settingsService.GetActiveSettings().GetPlayer_SoftwareVertexProcessing(); }, //
       [this](bool v)
       {
-         m_player->m_ptable->m_settings.SetPlayer_SoftwareVertexProcessing(v, false);
-         m_notificationId = m_player->m_liveUI->PushNotification("This change will be applied after restarting the player."s, 3000, m_notificationId);
+         g_settingsService.GetActiveSettings().SetPlayer_SoftwareVertexProcessing(v, false);
+         NotifySavedForNextStart();
       }));
 #endif
 
@@ -436,6 +511,16 @@ void GraphicSettingsPage::BuildPage()
       [this]() { return m_player->m_renderer->IsBallLightingDisabled(); }, //
       [this](bool v) { m_player->m_renderer->DisableBallLighting(v); }));
 
+   // Applied when a table is loaded (PinTable::ApplyLoadedVersionFixups), so saved for the next start
+   AddItem(std::make_unique<InGameUIItem>( //
+      Settings::m_propPlayer_LegacyTableBallShadows, //
+      []() { return g_settingsService.GetActiveSettings().GetPlayer_LegacyTableBallShadows(); }, //
+      [this](bool v)
+      {
+         g_settingsService.GetActiveSettings().SetPlayer_LegacyTableBallShadows(v, false);
+         NotifySavedForNextStart();
+      }));
+
    AddItem(std::make_unique<InGameUIItem>( //
       Settings::m_propPlayer_BallTrail, //
       [this]() { return m_player->m_renderer->m_trailForBalls; }, //
@@ -449,38 +534,34 @@ void GraphicSettingsPage::BuildPage()
    AddItem(std::make_unique<InGameUIItem>( //
       Settings::m_propPlayer_OverwriteBallImage, //
       [this]() { return m_player->m_renderer->m_overwriteBallImages; }, //
-      [this](bool v) { 
-         m_player->m_renderer->m_overwriteBallImages = v;
-         if (m_player->m_renderer->m_overwriteBallImages)
-         {
-            m_player->m_renderer->m_ballImage = BaseTexture::CreateFromFile(m_player->m_ptable->m_settings.GetPlayer_BallImage(), m_player->m_ptable->m_settings.GetPlayer_MaxTexDimension());
-            m_player->m_renderer->m_decalImage = BaseTexture::CreateFromFile(m_player->m_ptable->m_settings.GetPlayer_DecalImage(), m_player->m_ptable->m_settings.GetPlayer_MaxTexDimension());
-         }
+      [this](bool v)
+      {
+         // Keeps the images in use (possibly edited, not saved yet); the balls follow live
+         Renderer *const renderer = m_player->m_renderer.get();
+         renderer->SetBallImageOverride(v, renderer->m_ballImagePath, renderer->m_decalImagePath);
          RequestRebuild();
       }));
 
    if (m_player->m_renderer->m_overwriteBallImages)
    {
-      // TODO this property is directly persisted. It does not follow the overall UI design: App/Table/Live state => Implement live state (will also enable table override)
+      // The items show and edit the images the renderer uses (the live value of the live/save flow)
       AddItem(std::make_unique<InGameUIItem>(
          Settings::m_propPlayer_BallImage, //
-         [this]() { return m_player->m_ptable->m_settings.GetPlayer_BallImage(); }, //
+         [this]() { return m_player->m_renderer->m_ballImagePath; }, //
          [this](const string&, const string& v)
          {
-            m_player->m_ptable->m_settings.SetPlayer_BallImage(v, false);
-            m_notificationId = m_player->m_liveUI->PushNotification("This change will be applied after restarting the player."s, 3000, m_notificationId);
+            Renderer *const renderer = m_player->m_renderer.get();
+            renderer->SetBallImageOverride(renderer->m_overwriteBallImages, v, renderer->m_decalImagePath);
          }));
 
-      // TODO this property is directly persisted. It does not follow the overall UI design: App/Table/Live state => Implement live state (will also enable table override)
       AddItem(std::make_unique<InGameUIItem>(
          Settings::m_propPlayer_DecalImage, //
-         [this]() { return m_player->m_ptable->m_settings.GetPlayer_DecalImage(); }, //
+         [this]() { return m_player->m_renderer->m_decalImagePath; }, //
          [this](const string&, const string& v)
          {
-            m_player->m_ptable->m_settings.SetPlayer_DecalImage(v, false);
-            m_notificationId = m_player->m_liveUI->PushNotification("This change will be applied after restarting the player."s, 3000, m_notificationId);
+            Renderer *const renderer = m_player->m_renderer.get();
+            renderer->SetBallImageOverride(renderer->m_overwriteBallImages, renderer->m_ballImagePath, v);
          }));
    }
 }
-
 }

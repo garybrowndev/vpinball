@@ -48,9 +48,21 @@ void BallControl::Update(const int width, const int height)
 {
    using enum Mode;
    const Player *const player = g_pplayer;
+   // Ball control is not supported in VR (it is mouse driven, and would otherwise spuriously
+   // trigger from the VR controller pointer feeding the main context's mouse state)
+   if (player->IsVR())
+      return;
    const bool leftFlipperPressed = player->m_pininput.IsPressed(player->m_pininput.GetLeftFlipperActionId());
    const bool leftFlipperJustPressed = leftFlipperPressed && !m_prevLeftFlipperPressed;
    m_prevLeftFlipperPressed = leftFlipperPressed;
+
+   // Ignore mouse when it is interacting with a UI window (e.g. debugger tool window)
+   if (ImGui::GetIO().WantCaptureMouse)
+   {
+      if (leftFlipperJustPressed)
+         ReleaseDragTarget();
+      return;
+   }
 
    switch (m_mode)
    {
@@ -80,7 +92,7 @@ static ImVec2 ToRenderPos(const ImVec2& pos, const int orientation, const int wi
    switch (orientation)
    {
    case 1: return ImVec2(static_cast<float>(width) - pos.y, pos.x);
-   case 2: return ImVec2(pos.x, static_cast<float>(height) - pos.y);
+   case 2: return ImVec2(static_cast<float>(width) - pos.x, static_cast<float>(height) - pos.y);
    case 3: return ImVec2(pos.y, static_cast<float>(height) - pos.x);
    default: return pos;
    }
@@ -192,6 +204,6 @@ void BallControl::HandleThrowBalls(const int width, const int height)
    {
       const float z = isPlayfieldThrow ? 0.f : live_table->m_glassTopHeight;
       player->CreateBall(throwCenter.x, throwCenter.y, z, vx, vy, 0,
-         (float)live_table->m_settings.GetEditor_ThrowBallSize() * 0.5f, live_table->m_settings.GetEditor_ThrowBallMass());
+         (float)live_table->GetSettings().GetEditor_ThrowBallSize() * 0.5f, live_table->GetSettings().GetEditor_ThrowBallMass());
    }
 }

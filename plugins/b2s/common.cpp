@@ -22,6 +22,8 @@ typedef int ssize_t;
 
 #include "base64.h"
 
+#include "plugins/PluginStrings.h"
+
 namespace B2S
 {
 
@@ -43,11 +45,6 @@ string trim_string(const string& str)
    return str.substr(start, end - start);
 }
 
-static inline bool StrCompareNoCase(const string& strA, const string& strB)
-{
-   return strA.length() == strB.length() && std::equal(strA.begin(), strA.end(), strB.begin(), [](char a, char b) { return cLower(a) == cLower(b); });
-}
-
 string string_to_lower(string str)
 {
    std::ranges::transform(str.begin(), str.end(), str.begin(), cLower);
@@ -56,36 +53,12 @@ string string_to_lower(string str)
 
 std::filesystem::path find_case_insensitive_file_path(const std::filesystem::path& searchedFile)
 {
-   auto fn = [](const auto& self, std::filesystem::path path)
+   const std::filesystem::path found = PluginStrings::FindPathNoCase(searchedFile, false);
+   if (std::error_code ec; !found.empty() && !std::filesystem::exists(searchedFile, ec))
    {
-      std::error_code ec;
-      path = path.lexically_normal();
-      if (std::filesystem::exists(path, ec))
-         return path;
-
-      const auto& parent = path.parent_path();
-      std::filesystem::path base = (parent.empty() || parent == path) ? std::filesystem::path("."s) : self(self, parent);
-      if (base.empty())
-         return base;
-
-      for (const auto& ent : std::filesystem::directory_iterator(base, ec))
-      {
-         if (!ec && StrCompareNoCase(ent.path().filename().string(), path.filename().string()))
-         {
-            const auto& found = ent.path();
-            if (found != path)
-            {
-               LOGI(std::format("Case insensitive file match: requested \"{}\", actual \"{}\"", path.string(), found.string()));
-            }
-            return found;
-         }
-      }
-
-      return std::filesystem::path();
-   };
-
-   const std::filesystem::path result = fn(fn, searchedFile);
-   return result.empty() ? result : std::filesystem::absolute(result);
+      LOGI(std::format("Case insensitive file match: requested \"{}\", actual \"{}\"", PluginStrings::PathToUTF8(searchedFile), PluginStrings::PathToUTF8(found)));
+   }
+   return found;
 }
 
 // Wraps up https://github.com/czkz/base64 public domain decoder (plus extensions/optimizations)
@@ -120,11 +93,105 @@ bool is_string_numeric(const string& str, int* const __restrict result)
    if (tmp.empty())
       return false;
    char* end = nullptr;
-   const double valued = std::strtod(tmp.c_str(), &end);
-   const int valuei = static_cast<int>(std::nearbyint(valued));
+   const double valued = std::nearbyint(std::strtod(tmp.c_str(), &end));
+   if (infNaN(valued) || valued < static_cast<double>(INT_MIN) || valued > static_cast<double>(INT_MAX))
+      return false;
+   const int valuei = static_cast<int>(valued);
    if (result)
       *result = valuei;
-   return (end == tmp.c_str() + tmp.length()) && !infNaN(valued) && (valuei >= INT_MIN) && (valuei <= INT_MAX);
+   return end == tmp.c_str() + tmp.length();
 }
 
+bool DecodeWav(const vector<uint8_t>& wav, WavData& out)
+{
+   if (wav.size() < 12 || memcmp(wav.data(), "RIFF", 4) != 0 || memcmp(wav.data() + 8, "WAVE", 4) != 0)
+      return false;
+
+   const auto read16 = [&wav](const size_t pos) { return static_cast<uint16_t>(wav[pos] | (wav[pos + 1] << 8)); };
+   const auto read32 = [&wav](const size_t pos) { return static_cast<uint32_t>(wav[pos] | (wav[pos + 1] << 8) | (wav[pos + 2] << 16) | (wav[pos + 3] << 24)); };
+
+   uint16_t format = 0, channels = 0, bitsPerSample = 0;
+   uint32_t sampleRate = 0;
+   const uint8_t* data = nullptr;
+   size_t dataSize = 0;
+   for (size_t pos = 12; pos + 8 <= wav.size();)
+   {
+      const uint32_t chunkSize = read32(pos + 4);
+      const size_t payload = pos + 8;
+      if (payload + chunkSize > wav.size())
+         return false;
+      if (memcmp(wav.data() + pos, "fmt ", 4) == 0 && chunkSize >= 16)
+      {
+         format = read16(payload);
+         channels = read16(payload + 2);
+         sampleRate = read32(payload + 4);
+         bitsPerSample = read16(payload + 14);
+      }
+      else if (memcmp(wav.data() + pos, "data", 4) == 0)
+      {
+         data = wav.data() + payload;
+         dataSize = chunkSize;
+      }
+      pos = payload + chunkSize + (chunkSize & 1);
+   }
+   if (data == nullptr || format == 0 || channels == 0 || channels > 2 || sampleRate == 0)
+      return false;
+
+   const size_t bytesPerSample = (bitsPerSample + 7) / 8;
+   const size_t nSamples = dataSize / bytesPerSample;
+   if (format == 1 && bitsPerSample == 16)
+   {
+      out.isFloat = false;
+      out.pcm.assign(data, data + dataSize - (dataSize % 2));
+   }
+   else if (format == 1 && bitsPerSample == 8)
+   {
+      out.isFloat = false;
+      out.pcm.resize(nSamples * 2);
+      int16_t* const dst = reinterpret_cast<int16_t*>(out.pcm.data());
+      for (size_t i = 0; i < nSamples; i++)
+         dst[i] = static_cast<int16_t>((static_cast<int>(data[i]) - 128) << 8);
+   }
+   else if (format == 1 && bitsPerSample == 24)
+   {
+      out.isFloat = false;
+      out.pcm.resize(nSamples * 2);
+      int16_t* const dst = reinterpret_cast<int16_t*>(out.pcm.data());
+      for (size_t i = 0; i < nSamples; i++)
+         dst[i] = static_cast<int16_t>(data[i * 3 + 1] | (data[i * 3 + 2] << 8));
+   }
+   else if (format == 1 && bitsPerSample == 32)
+   {
+      out.isFloat = false;
+      out.pcm.resize(nSamples * 2);
+      int16_t* const dst = reinterpret_cast<int16_t*>(out.pcm.data());
+      for (size_t i = 0; i < nSamples; i++)
+         dst[i] = static_cast<int16_t>(data[i * 4 + 2] | (data[i * 4 + 3] << 8));
+   }
+   else if (format == 3 && bitsPerSample == 32)
+   {
+      out.isFloat = true;
+      out.pcm.assign(data, data + dataSize - (dataSize % 4));
+   }
+   else
+      return false;
+
+   out.channels = channels;
+   out.sampleRate = static_cast<double>(sampleRate);
+   return true;
+}
+
+int B2SAnimationSlowDown(const string& list, const string& name)
+{
+   size_t pos = 0;
+   while (pos < list.size())
+   {
+      const size_t end = list.find(';', pos);
+      const string entry = trim_string(list.substr(pos, end == string::npos ? string::npos : end - pos));
+      if (const size_t eq = entry.find('='); eq != string::npos && trim_string(entry.substr(0, eq)) == name)
+         return std::max(1, string_to_int(trim_string(entry.substr(eq + 1)), 1));
+      pos = end == string::npos ? list.size() : end + 1;
+   }
+   return 1;
+}
 }

@@ -3,19 +3,32 @@
 #include "core/stdafx.h"
 
 #include <iomanip>
+#ifdef __EMSCRIPTEN__
+#include <emscripten.h>
+#endif
 #include <ctime>
 #include <fstream>
+#include <iostream>
 #include <sstream>
 #include <array>
 #include <filesystem>
 
+#include "audio/AudioPlayer.h"
+#include "audio/AudioStreamPlayer.h"
+#include "core/AttractCapture.h"
 #include "core/editablereg.h"
 #include "core/VPApp.h"
 #include "core/VPXPluginAPIImpl.h"
+#include "media/H264F4VEncoder.h"
 #include "parts/ball.h"
 #include "parts/flasher.h"
 #include "parts/light.h"
 #include "parts/primitive.h"
+#include "parts/Sound.h"
+#include "physics/cabinet/NudgeHandler.h"
+#include "physics/hittimer.h"
+#include "physics/PhysicsEngine.h"
+#include "plugins/ControllerPlugin.h"
 #include "plugins/MsgPlugin.h"
 #include "plugins/VPXPlugin.h"
 #include "renderer/Renderer.h"
@@ -23,14 +36,12 @@
 #include "renderer/trace.h"
 #include "renderer/typedefs3D.h"
 #include "renderer/VRDevice.h"
+#include "ui/CaptureProgressScreen.h"
 #include "ui/live/LiveUI.h"
 #include "ui/live/ingameui/HomePage.h"
+#include "ui/live/ingameui/StartupWizardModel.h"
 #include "ThreadPool.h"
 #include "tinyxml2/tinyxml2.h"
-#include "ui/win/codeview.h"
-#include "ui/win/PinTableWnd.h"
-#include "ui/win/worker.h"
-#include "ui/win/WinEditor.h"
 #include "unordered_dense.h"
 #include "utils/denormals.h"
 #include "utils/ushock_output.h"
@@ -41,13 +52,35 @@
 #pragma comment(lib, "Psapi")
 #endif
 
-#ifndef __STANDALONE__
-#define SDL_MAIN_NOIMPL
-#include <SDL3/SDL_main.h>
-#endif
-
 #ifdef __LIBVPINBALL__
 #include "lib/src/VPinballLib.h"
+#endif
+
+#ifdef __EMSCRIPTEN__
+MSGPI_EXPORT void MSGPIAPI AlphaDMDPluginLoad(const uint32_t sessionId, const MsgPluginAPI* api);
+MSGPI_EXPORT void MSGPIAPI AlphaDMDPluginUnload();
+MSGPI_EXPORT void MSGPIAPI AltSoundPluginLoad(const uint32_t sessionId, const MsgPluginAPI* api);
+MSGPI_EXPORT void MSGPIAPI AltSoundPluginUnload();
+MSGPI_EXPORT void MSGPIAPI B2SPluginLoad(const uint32_t sessionId, const MsgPluginAPI* api);
+MSGPI_EXPORT void MSGPIAPI B2SPluginUnload();
+MSGPI_EXPORT void MSGPIAPI FlexDMDPluginLoad(const uint32_t sessionId, const MsgPluginAPI* api);
+MSGPI_EXPORT void MSGPIAPI FlexDMDPluginUnload();
+MSGPI_EXPORT void MSGPIAPI InspectorPluginLoad(const uint32_t sessionId, const MsgPluginAPI* api);
+MSGPI_EXPORT void MSGPIAPI InspectorPluginUnload();
+MSGPI_EXPORT void MSGPIAPI NixiePluginLoad(const uint32_t sessionId, const MsgPluginAPI* api);
+MSGPI_EXPORT void MSGPIAPI NixiePluginUnload();
+MSGPI_EXPORT void MSGPIAPI PinMAMEPluginLoad(const uint32_t sessionId, const MsgPluginAPI* api);
+MSGPI_EXPORT void MSGPIAPI PinMAMEPluginUnload();
+MSGPI_EXPORT void MSGPIAPI PUPPluginLoad(const uint32_t sessionId, const MsgPluginAPI* api);
+MSGPI_EXPORT void MSGPIAPI PUPPluginUnload();
+MSGPI_EXPORT void MSGPIAPI SerumPluginLoad(const uint32_t sessionId, const MsgPluginAPI* api);
+MSGPI_EXPORT void MSGPIAPI SerumPluginUnload();
+MSGPI_EXPORT void MSGPIAPI UpscaleDMDPluginLoad(const uint32_t sessionId, const MsgPluginAPI* api);
+MSGPI_EXPORT void MSGPIAPI UpscaleDMDPluginUnload();
+MSGPI_EXPORT void MSGPIAPI VNIPluginLoad(const uint32_t sessionId, const MsgPluginAPI* api);
+MSGPI_EXPORT void MSGPIAPI VNIPluginUnload();
+MSGPI_EXPORT void MSGPIAPI WMPPluginLoad(const uint32_t sessionId, const MsgPluginAPI* api);
+MSGPI_EXPORT void MSGPIAPI WMPPluginUnload();
 #endif
 
 // MSVC Concurrency Viewer support
@@ -63,8 +96,6 @@ using namespace VPX;
 
 //
 
-#define RECOMPUTEBUTTONCHECK (WM_USER+100)
-
 #if (defined(_M_IX86) || defined(_M_X64) || defined(_M_AMD64) || defined(__i386__) || defined(__i386) || defined(__i486__) || defined(__i486) || defined(i386) || defined(__x86_64__))
 #ifdef _MSC_VER
  #define init_cpu_detection int regs[4]; __cpuid(regs, 1);
@@ -75,41 +106,47 @@ using namespace VPX;
 #endif
 #endif
 
-// leave as-is as e.g. VPM relies on this
-#define WIN32_PLAYER_WND_CLASSNAME _T("VPPlayer")
 
-
-Player::Player(PinTable *const table, const PlayMode playMode)
+Player::Player(PinTable *const table, const PlayMode playMode, LoadProgress &loadProgress, const VROverride vrOverride, const CaptureRuntimeOptions *captureOptions)
    : m_ptable(table)
    , m_playMode(playMode)
    , m_pluginAPI(m_pluginManager)
+   , m_loadProgress(&loadProgress)
    , m_osThreadId(std::this_thread::get_id())
    , m_backglassOutput(VPXWindowId::VPXWINDOW_Backglass)
    , m_scoreViewOutput(VPXWindowId::VPXWINDOW_ScoreView)
    , m_topperOutput(VPXWindowId::VPXWINDOW_Topper)
-   , m_pininput(this)
-   , m_audioPlayer(std::make_unique<VPX::AudioPlayer>(
-        table->m_settings.GetPlayer_SoundDeviceBG(), table->m_settings.GetPlayer_SoundDevice(), static_cast<VPX::SoundConfigTypes>(table->m_settings.GetPlayer_Sound3D())))
+   , m_pininput(this, g_settingsService.GetAppSettings())
+   , m_audioPlayer(std::make_unique<VPX::AudioPlayer>(table->GetSettings().GetPlayer_SoundDeviceBG(), table->GetSettings().GetPlayer_SoundDevice(),
+        static_cast<VPX::SoundConfigTypes>(table->GetSettings().GetPlayer_Sound3D()), static_cast<VPX::BackglassConfigTypes>(table->GetSettings().GetPlayer_Sound3DBackglass()),
+        table->GetSettings().GetPlayer_SoundDeviceHaptic(), static_cast<VPX::SoundConfigTypes>(table->GetSettings().GetPlayer_Sound3DHaptic())))
    , m_resURIResolver(m_pluginManager.GetMsgAPI(), m_pluginAPI.GetVPXEndPointId(), true, true, true)
-   , m_BallHistory(*m_ptable)
 {
+   if (captureOptions != nullptr)
+      m_captureOptions = *captureOptions;
+   m_creationConfig = CreationConfig::FromSettings(table->GetSettings());
+
    // For the time being, lots of access are made through the global singleton, so ensure we are unique, and define it as soon as needed
    assert(g_pplayer == nullptr);
    g_pplayer = this;
+   g_settingsService.SetTableOverride(&m_ptable->GetSettings());
+   if (m_playMode == PlayMode::CaptureAttract)
+      m_ptable->GetSettings().SetSaveEnabled(false);
    m_ptable->AddRef();
 
    constexpr float progressStartupLength = 5.f;
-   constexpr float progressRendererLength = 30.f;
-   constexpr float progressPhysicLength = 10.f;
-   constexpr float progressTextureLength = 40.f;
-   constexpr float progressVisualLength = 5.f;
-   constexpr float progressScriptLength = 10.f;
 
    // Initialize the SDL video subsystem before anything that needs a display. This is done here
    // (rather than at application startup) so headless commands, which never create a Player, run
-   // without a working video driver. It must happen before the Win32 SDL_RegisterApp / window
-   // creation below, hence at the very start of the Player. Released in the destructor.
+   // without a working video driver. It must happen before the window creation below, hence at
+   // the very start of the Player. Released in the destructor.
    SDL_SetHint(SDL_HINT_WINDOW_ALLOW_TOPMOST, "0");
+   SDL_SetHint(SDL_HINT_TRACKPAD_IS_TOUCH_ONLY, "1");
+   #ifdef _WIN32
+      // Window message key events carry the message time (~15.6 ms system tick steps): raw input reads them on a dedicated thread
+      // with precise timestamps. The SDL_WINDOWS_RAW_KEYBOARD environment variable overrides the setting
+      SDL_SetHint(SDL_HINT_WINDOWS_RAW_KEYBOARD, g_settingsService.GetAppSettings().GetInput_RawKeyboard() ? "1" : "0");
+   #endif
    if (!SDL_InitSubSystem(SDL_INIT_VIDEO))
    {
       PLOGE << "SDL_InitSubSystem(SDL_INIT_VIDEO) failed: " << SDL_GetError();
@@ -126,8 +163,29 @@ Player::Player(PinTable *const table, const PlayMode playMode)
 
    PLOGI << "Loading player plugins"; // For profiling
    
-#ifdef __LIBVPINBALL__
+#if defined(__LIBVPINBALL__)
    VPinballLib::VPinballLib::SetupStaticPlugins(m_pluginManager);
+#elif defined(__EMSCRIPTEN__)
+   static constexpr struct {
+      const char* id;
+      void (*load)(uint32_t, const MsgPluginAPI*);
+      void (*unload)();
+   } plugins[] = {
+      { "AlphaDMD",   &AlphaDMDPluginLoad,   &AlphaDMDPluginUnload   },
+      { "AltSound",   &AltSoundPluginLoad,   &AltSoundPluginUnload   },
+      { "B2S",        &B2SPluginLoad,        &B2SPluginUnload        },
+      { "FlexDMD",    &FlexDMDPluginLoad,    &FlexDMDPluginUnload    },
+      { "Inspector",  &InspectorPluginLoad,  &InspectorPluginUnload  },
+      { "Nixie",      &NixiePluginLoad,      &NixiePluginUnload      },
+      { "PinMAME",    &PinMAMEPluginLoad,    &PinMAMEPluginUnload    },
+      { "PUP",        &PUPPluginLoad,        &PUPPluginUnload        },
+      { "Serum",      &SerumPluginLoad,      &SerumPluginUnload      },
+      { "UpscaleDMD", &UpscaleDMDPluginLoad, &UpscaleDMDPluginUnload },
+      { "VNI",        &VNIPluginLoad,        &VNIPluginUnload        },
+      { "WMP",        &WMPPluginLoad,        &WMPPluginUnload        }
+   };
+   for (const auto& p : plugins)
+      m_pluginManager.RegisterPlugin(p.id, p.id, p.id, "", "", "", p.load, p.unload);
 #else
    class SDLModuleLoader final : public MsgPI::MsgModuleLoader
    {
@@ -136,9 +194,9 @@ Player::Player(PinTable *const table, const PlayMode playMode)
       void *Link(const std::string &directory, const std::string &file) override
       {
 #if defined(_MSC_VER) || defined(__MINGW32__)
-         SetDllDirectory(directory.c_str());
+         SetDllDirectoryW(MakeWString(directory).c_str()); // The paths are UTF-8
 #endif
-         void *dynamicModule = static_cast<void *>(SDL_LoadObject(file.c_str()));
+         void *dynamicModule = static_cast<void *>(SDL_LoadObject(file.c_str())); // SDL expects UTF-8
 #if defined(_MSC_VER) || defined(__MINGW32__)
          SetDllDirectory(NULL);
 #endif
@@ -153,8 +211,9 @@ Player::Player(PinTable *const table, const PlayMode playMode)
          return reinterpret_cast<void *>(SDL_LoadFunction(static_cast<SDL_SharedObject *>(dynamicModule), functionName.c_str()));
       }
    };
-   m_pluginManager.ScanPluginFolder(std::make_shared<SDLModuleLoader>(), g_app->m_fileLocator.GetAppPath(FileLocator::AppSubFolder::Plugins),
-      [](MsgPI::MsgPlugin &) { });
+   const auto loader = std::make_shared<SDLModuleLoader>();
+   for (const auto &folder : g_app->m_fileLocator.GetPluginFolders())
+      m_pluginManager.ScanPluginFolder(loader, folder, [](MsgPI::MsgPlugin &) { });
 #endif
 
    for (const auto& plugin : m_pluginManager.GetPlugins()) {
@@ -164,7 +223,9 @@ Player::Player(PinTable *const table, const PlayMode playMode)
       else
          enableId = Settings::GetRegistry().Register(
             std::make_unique<VPX::Properties::BoolPropertyDef>("Plugin." + plugin->m_id, "Enable"s, "Enable"s, "Enable/Disable plugin '" + plugin->m_name + '\'', true, false));
-      if (m_ptable->m_settings.GetBool(enableId))
+      const bool pluginEnabled = m_ptable->GetSettings().GetBool(enableId);
+      m_creationConfig.pluginEnables.emplace_back(enableId, pluginEnabled);
+      if (pluginEnabled)
       {
          plugin->Load(&m_pluginManager.GetMsgAPI());
       }
@@ -174,57 +235,19 @@ Player::Player(PinTable *const table, const PlayMode playMode)
       }
    }
 
-   // Prepare table for playing
-
-   PLOGI << "Compiling script"; // For profiling
-
-   // make sure the load directory is the active directory
-   SetCurrentDirectory(table->m_filename.parent_path().string().c_str());
-   
-   table->SetupLookUpTables(true);
-
-   // parse the (optional) override-physics-sets that can be set globally
-   if (table->m_overridePhysics)
-   {
-      table->m_fOverrideGravityConstant = GRAVITYCONST * table->m_settings.GetPlayer_TablePhysicsGravityConstant(table->m_overridePhysics - 1);
-      table->m_fOverrideContactFriction = table->m_settings.GetPlayer_TablePhysicsContactFriction(table->m_overridePhysics - 1);
-      table->m_fOverrideElasticity = table->m_settings.GetPlayer_TablePhysicsElasticity(table->m_overridePhysics - 1);
-      table->m_fOverrideElasticityFalloff = table->m_settings.GetPlayer_TablePhysicsElasticityFalloff(table->m_overridePhysics - 1);
-      table->m_fOverrideScatterAngle = table->m_settings.GetPlayer_TablePhysicsScatterAngle(table->m_overridePhysics - 1);
-      table->m_fOverrideMinSlope = table->m_settings.GetPlayer_TablePhysicsMinSlope(table->m_overridePhysics - 1);
-      table->m_fOverrideMaxSlope = table->m_settings.GetPlayer_TablePhysicsMaxSlope(table->m_overridePhysics - 1);
-      const float fOverrideContactScatterAngle = table->m_settings.GetPlayer_TablePhysicsContactScatterAngle(table->m_overridePhysics - 1);
-      c_hardScatter = ANGTORAD(table->m_overridePhysics ? fOverrideContactScatterAngle : table->m_defaultScatter);
-   }
-
-   if (!IsEditorMode())
-   {
-      for (int i = 0; i < 3; i++)
-         table->mViewSetups[i].ApplyTableOverrideSettings(table->m_settings, (ViewSetupID)i);
-   }
-
    m_logicProfiler.NewFrame(0);
    m_renderProfiler = new FrameProfiler();
    m_renderProfiler->NewFrame(0);
    g_frameProfiler = &m_logicProfiler;
 
-   // Only show the progress dialog in the not minimized Win32 editor mode
-   #ifndef __STANDALONE__
-   if (g_pvp && !g_pvp->IsIconic())
-   {
-      m_progressDialog.Create(g_pvp->GetHwnd());
-      m_progressDialog.ShowWindow(SW_SHOWNORMAL);
-   }
-   #endif
-
-   m_progressDialog.SetProgress("Creating Player..."s, 0.f);
+   m_loadProgress->SetProgress("Creating Player..."s, 0.f);
 
 #if (defined(_M_IX86) || defined(_M_X64) || defined(_M_AMD64) || defined(__i386__) || defined(__i386) || defined(__i486__) || defined(__i486) || defined(i386) || defined(__x86_64__))
    {
       init_cpu_detection
       // check for SSE and exit if not available, as some code relies on it by now
       if (detect_no_sse) { // No SSE?
-         ShowError("SSE is not supported on this processor");
+         ShowFatalError("SSE is not supported on this processor");
          exit(0);
       }
    }
@@ -235,10 +258,17 @@ Player::Player(PinTable *const table, const PlayMode playMode)
 
    bool useVR = false;
    #if defined(ENABLE_XR)
-      const int vrDetectionMode = m_ptable->m_settings.GetPlayerVR_AskToTurnOn();
+      // The live editor is not available in VR, so force VR off in the modes that open it (LiveEdit / FullEdit)
+   int vrDetectionMode;
+   switch (vrOverride)
+   {
+   case VROverride::ForceOn: vrDetectionMode = 0; break;
+   case VROverride::ForceOff: vrDetectionMode = 2; break;
+   default: vrDetectionMode = (m_playMode == PlayMode::LiveEdit || m_playMode == PlayMode::FullEdit) ? 2 : m_ptable->GetSettings().GetPlayerVR_AskToTurnOn(); break;
+   }
       if (vrDetectionMode != 2) // 2 is VR off (0 is VR on, 1 is autodetect)
       {
-         m_vrDevice = new VRDevice(m_ptable->m_settings);
+         m_vrDevice = new VRDevice(m_ptable->GetSettings());
          if (m_vrDevice->IsOpenXRReady())
          {
             m_vrDevice->SetupHMD();
@@ -246,7 +276,7 @@ Player::Player(PinTable *const table, const PlayMode playMode)
                useVR = true;
             else if (vrDetectionMode == 0) // 0 is VR on
             {
-               while (!m_vrDevice->IsOpenXRHMDReady() && (MessageBox(nullptr, "Retry connection ?", "Connection to VR headset failed", MB_YESNO) == IDYES))
+               while (!m_vrDevice->IsOpenXRHMDReady() && AskUser("Retry connection ?", "Connection to VR headset failed"))
                   m_vrDevice->SetupHMD();
                useVR = m_vrDevice->IsOpenXRHMDReady();
             }
@@ -264,31 +294,12 @@ Player::Player(PinTable *const table, const PlayMode playMode)
    #ifdef ENABLE_DX9
    const StereoMode stereo3D = STEREO_OFF;
    #else
-   const StereoMode stereo3D = useVR ? STEREO_VR : m_ptable->m_settings.GetPlayer_Stereo3D();
+   const StereoMode stereo3D = useVR ? STEREO_VR : m_ptable->GetSettings().GetPlayer_Stereo3D();
    #endif
-
-   m_detectScriptHang = m_ptable->m_settings.GetPlayer_DetectHang();
-
-   m_minphyslooptime = m_ptable->m_settings.GetPlayer_MinPhysLoopTime();
 
    PLOGI << "Creating main window"; // For profiling
    {
-      #if defined(_MSC_VER) && !defined(__STANDALONE__)
-         WNDCLASS wc = {};
-         wc.hInstance = g_app->GetInstanceHandle();
-         #ifdef _UNICODE
-         wc.lpfnWndProc = ::DefWindowProcW;
-         #else
-         wc.lpfnWndProc = ::DefWindowProcA;
-         #endif
-         wc.lpszClassName = WIN32_PLAYER_WND_CLASSNAME;
-         wc.hIcon = LoadIcon(g_app->GetInstanceHandle(), MAKEINTRESOURCE(IDI_TABLE));
-         wc.hCursor = LoadCursor(nullptr, IDC_ARROW);
-         ::RegisterClass(&wc);
-         SDL_RegisterApp(WIN32_PLAYER_WND_CLASSNAME, 0, g_app->GetInstanceHandle());
-      #endif
-      
-      const Settings& settings = g_app->m_settings; // Always use main application settings (not overridable per table)
+      const Settings& settings = g_settingsService.GetAppSettings(); // Always use main application settings (not overridable per table)
       if (stereo3D == STEREO_VR)
       {
          m_playfieldWnd = new VPX::Window(m_vrDevice->GetEyeWidth(), m_vrDevice->GetEyeHeight());
@@ -296,20 +307,25 @@ Player::Player(PinTable *const table, const PlayMode playMode)
          // Disable VSync for VR (sync is performed by the VR runtime)
          m_videoSyncMode = VideoSyncMode::VSM_NONE;
          m_maxFramerate = 10000.f;
+
+         // In VR the desktop display is not the main output and may lose focus while the game keeps
+         // playing (e.g. another person using the computer): keep receiving joystick/gamepad input,
+         // which SDL otherwise suppresses for unfocused applications (reverted in the destructor)
+         SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "1");
       }
       else
       {
          m_playfieldWnd = new VPX::Window("Visual Pinball Player"s, settings, VPXWindowId::VPXWINDOW_Playfield);
 
          const float pfRefreshRate = m_playfieldWnd->GetRefreshRate();
-         m_maxFramerate = m_ptable->m_settings.GetPlayer_MaxFramerate();
+         m_maxFramerate = m_ptable->GetSettings().GetPlayer_MaxFramerate();
          if (m_maxFramerate > 0.f && m_maxFramerate < 24.f) // at least 24 fps
             m_maxFramerate = 24.f;
          if (m_maxFramerate < 0.f) // Negative is display refresh rate
             m_maxFramerate = pfRefreshRate;
          if (m_maxFramerate == 0.f) // 0 is unbound refresh rate
             m_maxFramerate = 10000.f;
-         m_videoSyncMode = static_cast<VideoSyncMode>(m_ptable->m_settings.GetPlayer_SyncMode());
+         m_videoSyncMode = static_cast<VideoSyncMode>(m_ptable->GetSettings().GetPlayer_SyncMode());
          if (m_videoSyncMode != VideoSyncMode::VSM_NONE)
          {
             if (m_maxFramerate > pfRefreshRate)
@@ -340,412 +356,49 @@ Player::Player(PinTable *const table, const PlayMode playMode)
 
    set_lowest_possible_win_timer_resolution();
 
-   m_progressDialog.SetProgress("Initializing Renderer..."s, m_progressDialog.GetProgress() + progressStartupLength);
-
-   m_backglassVolume = dequantizeUnsignedPercent(m_ptable->m_settings.GetPlayer_MusicVolume());
-   m_playfieldVolume = dequantizeUnsignedPercent(m_ptable->m_settings.GetPlayer_SoundVolume());
-   UpdateVolume();
-
-   //
+   m_loadProgress->SetProgress("Initializing Renderer..."s, m_loadProgress->GetProgress() + progressStartupLength);
 
    PLOGI << "Initializing renderer (global states & resources)"; // For profiling
-
-   if (ViewSetup &viewSetup = m_ptable->GetViewSetup(); viewSetup.mMode == VLM_WINDOW)
-      viewSetup.SetWindowModeFromSettings(m_ptable);
 
    try
    {
       m_renderer = std::make_unique<Renderer>(m_ptable, m_playfieldWnd, m_videoSyncMode, stereo3D);
+      if (m_playMode == PlayMode::CaptureAttract)
+         m_renderer->EnableCapturePlayfieldOutput(m_captureOptions.playfieldWidth, m_captureOptions.playfieldHeight);
    }
    catch (HRESULT hr)
    {
-      ShowError(std::format("Renderer initialization error code: {:#010X}", static_cast<unsigned int>(hr)));
+      ShowFatalError(std::format("Renderer initialization error code: {:#010X}", static_cast<unsigned int>(hr)));
       throw hr;
    }
+#ifdef ENABLE_BGFX
+   m_frameMutexHeld = true; // The render device constructor locked the frame mutex for the game thread
+#endif
 
-   m_backglassOutput.SetMode(m_ptable->m_settings, static_cast<RenderOutput::OutputMode>(m_ptable->m_settings.GetWindow_Mode(VPXWindowId::VPXWINDOW_Backglass)));
-   m_scoreViewOutput.SetMode(m_ptable->m_settings, static_cast<RenderOutput::OutputMode>(m_ptable->m_settings.GetWindow_Mode(VPXWindowId::VPXWINDOW_ScoreView)));
-   m_topperOutput.SetMode(m_ptable->m_settings, static_cast<RenderOutput::OutputMode>(m_ptable->m_settings.GetWindow_Mode(VPXWindowId::VPXWINDOW_Topper)));
-   #if defined(ENABLE_BGFX)
-   if (m_vrDevice == nullptr) // Ancillary windows are not yet supported while in VR mode
-   {
-      if (m_backglassOutput.GetMode() == VPX::RenderOutput::OM_WINDOW)
-         m_renderer->m_renderDevice->AddWindow(m_backglassOutput.GetWindow());
-      if (m_scoreViewOutput.GetMode() == VPX::RenderOutput::OM_WINDOW)
-         m_renderer->m_renderDevice->AddWindow(m_scoreViewOutput.GetWindow());
-      if (m_topperOutput.GetMode() == VPX::RenderOutput::OM_WINDOW)
-         m_renderer->m_renderDevice->AddWindow(m_topperOutput.GetWindow());
-   }
-   #endif
+   SetupAncillaryOutputs(nullptr);
 
    // Disable static prerendering for VR
    if (stereo3D == STEREO_VR)
       m_renderer->DisableStaticPrePass(true);
 
+   // Undo the cursor hidden at construction: in VR it must only be hidden when the desktop display
+   // presents a game surface, otherwise it belongs to whoever is using the computer
+   if (IsVR() && !ShouldHideDesktopCursor())
+      SDL_ShowCursor();
+
    m_renderer->m_renderDevice->m_vsyncCount = 1;
 
-   PLOGI << "Initializing inputs & implicit objects"; // For profiling
-
-   Ball::ResetBallIDCounter();
-
-   // Add a playfield primitive if it is missing
-   bool hasExplicitPlayfield = false;
-   for (const IEditable *const pedit : m_ptable->GetParts())
-   {
-      if (pedit->GetItemType() == ItemTypeEnum::eItemPrimitive && ((const Primitive *)pedit)->IsPlayfield())
-      {
-         hasExplicitPlayfield = true;
-         break;
-      }
-   }
-   if (!hasExplicitPlayfield)
-   {
-      m_implicitPlayfieldMesh = (Primitive *)EditableRegistry::CreateAndInit(ItemTypeEnum::eItemPrimitive, m_ptable, 0, 0);
-      if (m_implicitPlayfieldMesh)
-      {
-         m_implicitPlayfieldMesh->SetName(L"playfield_mesh"s);
-         m_implicitPlayfieldMesh->m_desktopBackdrop = false;
-         m_implicitPlayfieldMesh->m_d.m_staticRendering = true;
-         m_implicitPlayfieldMesh->m_d.m_reflectionEnabled = true;
-         m_implicitPlayfieldMesh->m_d.m_collidable = false;
-         m_implicitPlayfieldMesh->m_d.m_toy = true;
-         m_implicitPlayfieldMesh->m_d.m_use3DMesh = true;
-         m_implicitPlayfieldMesh->m_d.m_vSize.Set(1.0f, 1.0f, 1.0f);
-         m_implicitPlayfieldMesh->m_d.m_depthBias = 100000.0f; // Draw before the other objects
-         m_implicitPlayfieldMesh->m_mesh.m_vertices.resize(4);
-         m_implicitPlayfieldMesh->m_d.m_disableLightingBelow = 1.0f;
-         for (unsigned int y = 0; y <= 1; ++y)
-            for (unsigned int x = 0; x <= 1; ++x)
-            {
-               const unsigned int offs = x + y * 2;
-               m_implicitPlayfieldMesh->m_mesh.m_vertices[offs].x = (x & 1) ? m_ptable->m_right : m_ptable->m_left;
-               m_implicitPlayfieldMesh->m_mesh.m_vertices[offs].y = (y & 1) ? m_ptable->m_bottom : m_ptable->m_top;
-               m_implicitPlayfieldMesh->m_mesh.m_vertices[offs].z = 0.0f;
-               m_implicitPlayfieldMesh->m_mesh.m_vertices[offs].tu = (x & 1) ? 1.f : 0.f;
-               m_implicitPlayfieldMesh->m_mesh.m_vertices[offs].tv = (y & 1) ? 1.f : 0.f;
-               m_implicitPlayfieldMesh->m_mesh.m_vertices[offs].nx = 0.f;
-               m_implicitPlayfieldMesh->m_mesh.m_vertices[offs].ny = 0.f;
-               m_implicitPlayfieldMesh->m_mesh.m_vertices[offs].nz = 1.f;
-            }
-         m_implicitPlayfieldMesh->m_mesh.m_indices.resize(6);
-         m_implicitPlayfieldMesh->m_mesh.m_indices[0] = 0;
-         m_implicitPlayfieldMesh->m_mesh.m_indices[1] = 1;
-         m_implicitPlayfieldMesh->m_mesh.m_indices[2] = 2;
-         m_implicitPlayfieldMesh->m_mesh.m_indices[3] = 2;
-         m_implicitPlayfieldMesh->m_mesh.m_indices[4] = 1;
-         m_implicitPlayfieldMesh->m_mesh.m_indices[5] = 3;
-         m_implicitPlayfieldMesh->m_mesh.m_validBounds = false;
-         m_ptable->AddPart(m_implicitPlayfieldMesh);
-         m_implicitPlayfieldMesh->Release();
-      }
-   }
-
-   if (IsVR())
-   {
-      m_implicitVRBackglass = (Flasher *)EditableRegistry::CreateAndInit(ItemTypeEnum::eItemFlasher, m_ptable, 0.5f * (m_ptable->m_right - m_ptable->m_left), 0.f);
-      if (m_implicitVRBackglass)
-      {
-         m_implicitVRBackglass->SetName(m_ptable->GetUniqueName(L"vr_backglass"s));
-         constexpr float flasherWidth = 100.f; // We should gather this from the object instead of guessing the default size
-         constexpr float flasherHeight = 100.f;
-         constexpr float backglassScale = 1.2f;
-         const float backglassWidth = backglassScale * (m_ptable->m_right - m_ptable->m_left);
-         const float backglassHeight = backglassWidth * (float)(3. / 4.);
-         m_implicitVRBackglass->Scale(backglassWidth / flasherWidth, backglassHeight / flasherHeight, Vertex2D {}, true);
-         m_implicitVRBackglass->m_d.m_rotX = -90.f;
-         m_implicitVRBackglass->m_d.m_height = backglassHeight * 0.5f + m_ptable->m_glassTopHeight;
-         m_implicitVRBackglass->m_d.m_renderMode = FlasherData::EXT_RENDER;
-         m_implicitVRBackglass->m_d.m_renderStyle = VPXWindowId::VPXWINDOW_Backglass;
-         m_implicitVRBackglass->m_d.m_depthBias = 10000.0f; // Draw before other objects
-         m_implicitVRBackglass->m_d.m_isVisible = m_ptable->m_settings.GetPlayerVR_AddBackglass();
-         m_ptable->AddPart(m_implicitVRBackglass);
-         m_implicitVRBackglass->Release();
-      }
-   }
-
-   // Adjust the implicit playfield reflection probe
-   RenderProbe *pf_reflection_probe = m_ptable->GetRenderProbe(RenderProbe::PLAYFIELD_REFLECTION_RENDERPROBE_NAME);
-   if (pf_reflection_probe)
-   {
-      constexpr vec4 plane{0.f, 0.f, 1.f, 0.f};
-      pf_reflection_probe->SetReflectionPlane(plane);
-   }
-
-   PLOGI << "Initializing physics"; // For profiling
-   m_progressDialog.SetProgress("Initializing Physics..."s, m_progressDialog.GetProgress() + progressRendererLength);
-   // Need to set timecur here, for init functions that set timers
-   m_physics = new PhysicsEngine(m_ptable);
-   const float minSlope = (m_ptable->m_overridePhysics ? m_ptable->m_fOverrideMinSlope : m_ptable->m_angletiltMin);
-   const float maxSlope = (m_ptable->m_overridePhysics ? m_ptable->m_fOverrideMaxSlope : m_ptable->m_angletiltMax);
-   const float slope = lerp(minSlope, maxSlope, m_ptable->m_globalDifficulty);
-   m_physics->SetGravity(slope, m_ptable->m_overridePhysics ? m_ptable->m_fOverrideGravityConstant : m_ptable->m_Gravity);
-
-   InitFPS();
-
    //----------------------------------------------------------------------------------
 
-   // We need to initialize the perf counter before creating the UI which uses it
-   wintimer_init();
    m_liveUI = new LiveUI(m_renderer->m_renderDevice);
-   m_liveUI->m_ballControl.LoadSettings(m_ptable->m_settings);
-   m_BallHistory.Init(*this, 0, true);
-
-   m_tblMirrorEnabled = m_ptable->m_settings.GetPlayer_Mirror();
-   #ifndef __STANDALONE__
-   {
-      const int vkLeftFlip = m_pininput.GetWindowVirtualKeyForAction(m_pininput.GetLeftFlipperActionId());
-      const int vkRightFlip = m_pininput.GetWindowVirtualKeyForAction(m_pininput.GetRightFlipperActionId());
-      const bool leftFlipPressed = (GetAsyncKeyState(VK_LSHIFT) & 0x8000) || ((vkLeftFlip != ~0u) && (GetAsyncKeyState(vkLeftFlip) & 0x8000));
-      const bool rightFlipPressed = (GetAsyncKeyState(VK_RSHIFT) & 0x8000) || ((vkRightFlip != ~0u) && (GetAsyncKeyState(vkRightFlip) & 0x8000));
-
-      // if both flippers are hold, then mirror table
-      if (leftFlipPressed && rightFlipPressed)
-      {
-         PLOGI << "Both flipper buttons detected as pressed during load, enabling table mirroring";
-         m_tblMirrorEnabled = true;
-      }
-
-      // if left flipper is hold during load, then swap DT/FS view (for quick testing)
-      if (m_ptable->GetViewMode() != BG_FSS && !m_tblMirrorEnabled && leftFlipPressed)
-      {
-         PLOGI << "Left flipper button detected as pressed during load, swapping playfield/backglass view";
-         switch (m_ptable->GetViewMode())
-         {
-         case BG_DESKTOP: m_ptable->SetViewSetupOverride(BG_FSS); break;
-         case BG_FSS: m_ptable->SetViewSetupOverride(BG_DESKTOP); break;
-         default: break;
-         }
-      }
-   }
-   #endif
-
-   if (m_tblMirrorEnabled)
-   {
-      m_audioPlayer->SetMirrored(true);
-      int rotation = (int)(m_ptable->GetViewSetup().GetRotation(m_renderer->m_stereo3D, m_playfieldWnd->GetWidth(), m_playfieldWnd->GetHeight())) / 90;
-      m_renderer->SetFlip(rotation == 0 || rotation == 2 ? ModelViewProj::FLIPX : ModelViewProj::FLIPY);
-   }
-
-   #ifdef ENABLE_BGFX
-   auto LockFrameMutex = [this]()
-   {
-      while (m_renderer->m_renderDevice->m_framePending || !m_renderer->m_renderDevice->m_frameMutex.try_lock())
-      {
-         ProcessOSMessages();
-         Sleep(0);
-      }
+   // Media capture renders to dedicated offscreen targets: the playfield window can therefore
+   // safely host the progress UI without contaminating the captured frames.
+   if (m_playMode == PlayMode::CaptureAttract)
+      m_captureProgressScreen = std::make_unique<CaptureProgressScreen>(this);
+   // Route the texture manager memory pressure notifications to the in-game UI
+   m_renderer->m_renderDevice->m_texMan.m_notify = [this](const string& message, int lengthMs, unsigned int reuseId) -> unsigned int {
+      return m_liveUI ? m_liveUI->PushNotification(message, lengthMs, reuseId) : 0u;
    };
-   #else
-   auto LockFrameMutex = []() { };
-   #endif
-
-   {
-      tinyxml2::XMLDocument xmlDoc;
-      tinyxml2::XMLElement *preloadCache = nullptr;
-      if ((m_ptable->m_settings.GetPlayer_CacheMode() > 0) && FileExists(m_ptable->m_filename))
-      {
-         try
-         {
-            std::filesystem::path path = g_app->m_fileLocator.GetTablePath(m_ptable, FileLocator::TableSubFolder::Cache, false) / "used_textures.xml"sv;
-            if (FileExists(path))
-            {
-               PLOGI << "Texture cache found at " << path;
-               std::stringstream buffer;
-               std::ifstream myFile(path);
-               buffer << myFile.rdbuf();
-               myFile.close();
-               const string& xml = buffer.str();
-               if (xmlDoc.Parse(xml.c_str()) == tinyxml2::XML_SUCCESS)
-                  preloadCache = xmlDoc.FirstChildElement("textures");
-            }
-         }
-         catch (...) // something failed while trying to preload images
-         {
-            PLOGE << "Failed to load texture preload cache";
-         }
-      }
-
-      std::mutex mutex;
-      int nLoadPerformed = 0;
-      int nLoadInProgress = 0;
-      vector<Texture *> failedPreloads;
-      const unsigned int maxTexDim = static_cast<unsigned int>(m_ptable->m_settings.GetPlayer_MaxTexDimension());
-      auto loadImage = [progressPos = m_progressDialog.GetProgress() + progressPhysicLength, maxTexDim, &mutex, &nLoadInProgress, &nLoadPerformed, preloadCache, this, &failedPreloads](
-                          Texture *image, bool resizeOnLowMem)
-      {
-         bool readyToLoad = false;
-         while (!readyToLoad)
-         {
-            {
-               const std::lock_guard<std::mutex> lock(mutex);
-               if (nLoadInProgress == 0)
-                  readyToLoad = true;
-               else
-               {
-                  size_t neededMem= image->GetEstimatedGPUSize() * 3; // 3x the estimated size is one for the image loader, one for the BaseTexture instance and one for the rendering API copy
-                  #ifdef _MSC_VER
-                     MEMORYSTATUSEX statex;
-                     statex.dwLength = sizeof(statex);
-                     GlobalMemoryStatusEx(&statex);
-                     readyToLoad = statex.ullAvailPhys > neededMem;
-                  #else
-                     // TODO implement for other platforms
-                     // struct sysinfo memInfo;
-                     // sysinfo(&memInfo);
-                     // readyToLoad = memInfo.freeram > neededMem;
-                     readyToLoad = true;
-                  #endif
-               }
-               if (readyToLoad)
-                  nLoadInProgress++;
-            }
-            if (!readyToLoad)
-               std::this_thread::sleep_for(std::chrono::milliseconds(100));
-            else
-            {
-               const auto buffer = image->GetRawBitmap(resizeOnLowMem, maxTexDim);
-               const std::lock_guard<std::mutex> lock(mutex);
-               if (buffer)
-               {
-                  image->IsOpaque();
-                  bool uploaded = false;
-                  if (preloadCache)
-                     for (auto node = preloadCache->FirstChildElement("texture"); node != nullptr; node = node->NextSiblingElement())
-                     {
-                        bool linearRGB = false;
-                        const char *name = node->GetText();
-                        if (name != nullptr && image->m_name == name && node->QueryBoolAttribute("linear", &linearRGB) == tinyxml2::XML_SUCCESS)
-                        {
-                           #ifdef ENABLE_OPENGL
-                           // Uploading texture in OpenGL uses the state machine which will be wrong if done concurrently
-                           const std::lock_guard<std::mutex> lock2(mutex);
-                           #endif
-                           m_renderer->m_renderDevice->UploadTexture(image, linearRGB);
-                           uploaded = true;
-                           break;
-                        }
-                     }
-                  if (!uploaded)
-                  {
-                     // We could upload all images, but this would need support for dynamic change of 'force linear' and would lead to load all VR textures on lower end systems
-                     // Instead we register it to the texture manager that will hold a strong reference and upload when needed
-                     m_renderer->m_renderDevice->m_texMan.AddPendingUpload(image);
-                  }
-                  if ((image->m_width > buffer->width()) || (image->m_height > buffer->height()))
-                  {
-                     PLOG(buffer->m_resizedOnLowMem ? plog::Severity::error : plog::Severity::info) << "Image '" << image->m_name << "' was downsized from " << image->m_width << 'x' << image->m_height << " to " << buffer->width() << 'x' << buffer->height()
-                        << (buffer->m_resizedOnLowMem ? " due to low memory " : " due to user settings");
-                     if (buffer->m_resizedOnLowMem)
-                        m_liveUI->PushNotification("Image '" + image->m_name + "' was downsized due to low memory", 5000);
-                  }
-                  //PLOGD << "Image '" << image->m_name << "' loaded to " << (uploaded ? "GPU" : "RAM");
-               }
-               else if (resizeOnLowMem)
-               {
-                  PLOGE << "Image '" << image->m_name << "' could not be loaded, skipping it";
-                  m_liveUI->PushNotification("Image '" + image->m_name + "' could not be loaded", 5000);
-                  m_renderer->m_renderDevice->m_texMan.AddPlaceHolder(image);
-               }
-               else
-               {
-                  failedPreloads.push_back(image);
-               }
-               nLoadPerformed++;
-               m_progressDialog.SetProgress("Loading Textures..."s, progressPos + progressTextureLength * static_cast<float>(nLoadPerformed) / (static_cast<float>(m_ptable->m_vimage.size()) - 1.f));
-            }
-         }
-         {
-            const std::lock_guard<std::mutex> lock(mutex);
-            nLoadInProgress--;
-         }
-      };
-
-      // Try to load all image concurrently. Note that this dramatically increases the amount of temporary memory needed, especially if Max Texture Dimension is set (as then all the additional conversion/rescale mem is also needed 'in parallel')
-      #ifdef ENABLE_BGFX
-      m_renderer->m_renderDevice->m_frameMutex.unlock();
-      #endif
-      ThreadPool pool(g_app->GetLogicalNumberOfProcessors());
-      for (auto image : m_ptable->m_vimage)
-         pool.enqueue(loadImage, image, false);
-      while (pool.has_work_in_flight())
-      {
-         ProcessOSMessages();
-         Sleep(0);
-      }
-      pool.wait_until_empty();
-      pool.wait_until_nothing_in_flight();
-      LockFrameMutex();
-
-      // Due to multithreaded loading and pre-allocation, check if some images could not be loaded, and perform a retry since more memory is available now
-      for (auto image : failedPreloads)
-         loadImage(image, true);
-   }
-
-   //----------------------------------------------------------------------------------
-
-   PLOGI << "Initializing renderer"; // For profiling
-   m_progressDialog.SetProgress("Initializing Visuals..."s);
-
-   // Setup rendering and timers
-   RenderState state;
-   state.SetRenderState(RenderState::CULLMODE, m_tblMirrorEnabled ? RenderState::CULL_CW : RenderState::CULL_CCW);
-   m_renderer->m_renderDevice->CopyRenderStates(false, state);
-   m_renderer->m_renderDevice->SetDefaultRenderState();
-   m_renderer->SetAnisoFiltering(m_ptable->m_settings.GetPlayer_ForceAnisotropicFiltering());
-   for (RenderProbe *probe : m_ptable->m_vrenderprobe)
-      probe->RenderSetup(m_renderer.get());
-   for (auto editable : m_ptable->GetParts())
-   {
-      if (editable->GetItemType() == ItemTypeEnum::eItemBall)
-         m_vball.push_back(static_cast<Ball *>(editable));
-
-      editable->TimerSetup(m_vht);
-
-      if (auto ph = editable->GetIRenderable(); ph)
-         ph->RenderSetup(m_renderer.get());
-   }
-
-   if (!IsEditorMode())
-   {
-      PLOGI << "Starting script"; // For profiling
-      m_progressDialog.SetProgress("Starting Game Scripts..."s, m_progressDialog.GetProgress() + progressVisualLength);
-
-      // Setup script interpreter and run the main script
-      CComObject<ScriptInterpreter>::CreateInstance(&m_scriptInterpreter);
-      m_scriptInterpreter->AddRef();
-      m_scriptInterpreter->SetScriptErrorHandler([this](ScriptInterpreter::ErrorType type, int line, int column, const string &description, const vector<string> &stackDump)
-         { OnScriptError(type, line, column, description, stackDump); });
-      m_scriptInterpreter->Start(m_ptable);
-      m_scriptInterpreter->Evaluate(m_pluginAPI.ApplyScriptCOMObjectOverrides(table->m_script_text), false);
-
-      // Fire Init event for table object itself and all table parts, also fire Animate event of parts having it, since initial setup is considered as the initial animation event
-      m_ptable->FireVoidEvent(DISPID_GameEvents_Init);
-      for (auto editable : m_ptable->GetParts())
-      {
-         editable->GetEventProxyBase()->FireVoidEvent(DISPID_GameEvents_Init);
-         const ItemTypeEnum type = editable->GetItemType();
-         if (type == ItemTypeEnum::eItemBumper || type == ItemTypeEnum::eItemDispReel || type == ItemTypeEnum::eItemFlipper || type == ItemTypeEnum::eItemGate
-          || type == ItemTypeEnum::eItemHitTarget || type == ItemTypeEnum::eItemLight || type == ItemTypeEnum::eItemSpinner || type == ItemTypeEnum::eItemTrigger)
-             editable->GetEventProxyBase()->FireVoidEvent(DISPID_AnimateEvents_Animate);
-      }
-      m_ptable->FireOptionEvent(PinTable::OptionEventType::Initialized);
-
-#ifndef __STANDALONE__
-      if (m_detectScriptHang && g_pvp)
-         g_pvp->PostWorkToWorkerThread(HANG_SNOOP_START, NULL);
-#endif
-   }
-
-   // Suspend play if started
-   SetPlayState(false);
-
-   // Apply cabinet autofit (after script startup as the script may change what is visible and therefore taken in account, like a VR cabinet model)
-   SetCabinetAutoFitMode(m_ptable->m_settings.GetPlayer_CabinetAutofitMode());
-   SetCabinetAutoFitPos(m_ptable->m_settings.GetPlayer_CabinetAutofitPos());
-   m_renderer->InitLayout();
-
-   // Initialize stereo rendering
-   m_renderer->UpdateStereoShaderState();
 
 #ifdef PLAYBACK
    if (m_playback)
@@ -755,20 +408,23 @@ Player::Player(PinTable *const table, const PlayMode playMode)
    const MsgPluginAPI *msgApi = &m_pluginManager.GetMsgAPI();
 
    m_onPrepareFrameMsgId = msgApi->GetMsgID(VPXPI_NAMESPACE, VPXPI_EVT_ON_PREPARE_FRAME);
-   m_onAudioUpdatedMsgId = msgApi->GetMsgID(CTLPI_NAMESPACE, CTLPI_AUDIO_ON_UPDATE_MSG);
-   m_onAudioSrcChangedMsgId = msgApi->GetMsgID(CTLPI_NAMESPACE, CTLPI_AUDIO_ON_SRC_CHG_MSG);
-   m_getAudioSrcMsgId = msgApi->GetMsgID(CTLPI_NAMESPACE, CTLPI_AUDIO_GET_SRC_MSG);
-   msgApi->SubscribeMsg(m_pluginAPI.GetVPXEndPointId(), m_onAudioUpdatedMsgId, OnAudioUpdated, this);
-   msgApi->SubscribeMsg(m_pluginAPI.GetVPXEndPointId(), m_onAudioSrcChangedMsgId, OnAudioSrcChanged, this);
-   OnAudioSrcChanged(m_onAudioSrcChangedMsgId, this, nullptr);
+   m_audioLaneMixer = std::make_unique<AudioLaneMixer>(m_pluginManager, m_pluginAPI, *m_audioPlayer);
 
    m_getAuxRendererId = msgApi->GetMsgID(VPXPI_NAMESPACE, VPXPI_MSG_GET_AUX_RENDERER);
    m_onAuxRendererChgId = msgApi->GetMsgID(VPXPI_NAMESPACE, VPXPI_EVT_AUX_RENDERER_CHG);
    msgApi->SubscribeMsg(m_pluginAPI.GetVPXEndPointId(), m_onAuxRendererChgId, OnAuxRendererChanged, this);
    OnAuxRendererChanged(m_onAuxRendererChgId, this, nullptr);
 
-   // Signal plugins before performing static prerendering. The only thing not fully initialized is the physics (is this ok ?)
-   m_pluginAPI.OnGameStart();
+   // Initialize the table session: physics, script, per part rendering and timers
+   m_gameSession.InitTableSession(*this, true, true);
+   m_loadingUI.EndStartupLoadingScreen(*this);
+
+#ifndef __EMSCRIPTEN__
+   // First-run machine setup: after the loading screen, before any session-specific UI
+   if ((playMode == PlayMode::Play || playMode == PlayMode::Frontend) && VPX::InGameUI::StartupWizardModel::ShouldAutoOpen(g_settingsService.GetAppSettings())
+      && m_liveUI->m_inGameUI.UsesDesktopRenderer() && !IsVR())
+      m_liveUI->OpenInGameUI("settings/startup_wizard"s);
+#endif
 
    // Open UI if requested (this also disables static prerendering, so must be done before performing it)
    if (playMode == PlayMode::EditPOV)
@@ -778,108 +434,722 @@ Player::Player(PinTable *const table, const PlayMode playMode)
       assert(m_renderer->m_stereo3D != STEREO_VR);
       m_liveUI->OpenEditorUI();
    }
-   if (playMode == PlayMode::FullEdit)
-   {
-      m_liveUI->PushNotification("** Saving should only be used on test tables as it may break table file **", 10000);
-      m_liveUI->PushNotification("This is a an early & unstable version of the Live Editor, only meant for testing.", 10000);
-   }
 
-   m_progressDialog.SetProgress("Starting..."s, 100);
+   m_loadProgress->SetProgress("Starting..."s, 100);
+   m_loadProgress = &m_defaultLoadProgress; // The caller's reporter only lives during construction, later session reloads (table switches) log
 
-   if (m_renderer->IsUsingStaticPrepass())
-   {
-      // Perform a quick render to avoid displaying a blank screen while the static prerendering will be performed
-      m_renderer->DisableStaticPrePass(true);
-      PrepareFrame();
-      SubmitFrame();
-      FinishFrame();
-      LockFrameMutex();
-      m_renderer->DisableStaticPrePass(false);
-   }
-
-#ifndef __STANDALONE__
-   m_progressDialog.Destroy();
-#endif
+   // Perform a quick render to avoid displaying a blank screen while starting
+   m_renderer->DisableStaticPrePass(true);
+   PrepareFrame();
+   SubmitFrame();
+   FinishFrame();
+   LockRenderThread();
+   m_renderer->DisableStaticPrePass(false);
 
    // Show the window (before rendering static part to avoid delaying too long)
-   m_playfieldWnd->Show();
-   m_playfieldWnd->RaiseAndFocus();
-
-   // Pre-render all non-changing elements such as static walls, rails, backdrops, etc. and also static playfield reflections
-   // This is done after starting the script and firing the Init event to allow script to adjust static parts on startup
-   if (m_renderer->IsUsingStaticPrepass())
+   if (!m_captureOptions.hideWindows)
    {
-      PrepareFrame();
-      SubmitFrame();
-      FinishFrame();
-      LockFrameMutex();
+      m_playfieldWnd->Show();
+      if (m_playMode == PlayMode::Play)
+         m_playfieldWnd->RaiseAndFocus();
    }
 
    m_physics->StartPhysics();
 
    PLOGI << "Startup done"; // For profiling
 
-#ifdef __LIBVPINBALL__
-   VPinballLib::VPinballLib::SendEvent(VPINBALL_EVENT_PLAYER_STARTED, nullptr);
-#endif
-
 #ifdef _MSC_VER
-   LockForegroundWindow(true);
-   // Broadcast a message to notify front-ends that it is time to reveal the playfield. 
+   if (m_playMode == PlayMode::Play)
+      LockForegroundWindow(true);
+   // Broadcast a message to notify front-ends that it is time to reveal the playfield.
    ::PostMessage(HWND_BROADCAST, RegisterWindowMessage(_T("VPTableStart")), NULL, NULL);
 #endif
 
    // Popup notification on startup
    if (m_renderer->m_stereo3D != STEREO_OFF && m_renderer->m_stereo3D != STEREO_VR && !m_renderer->m_stereo3Denabled)
       m_liveUI->PushNotification("3D Stereo is enabled but currently toggled off"s, 4000);
-   const int numberOfTimesToShowTouchMessage = g_app->m_settings.GetPlayer_NumberOfTimesToShowTouchMessage();
-   if (m_pininput.HasTouchInput() && numberOfTimesToShowTouchMessage != 0) //!! visualize with real buttons or at least the areas?? Add extra buttons?
-   {
-      g_app->m_settings.SetPlayer_NumberOfTimesToShowTouchMessage(max(numberOfTimesToShowTouchMessage - 1, 0), false);
-      m_liveUI->PushNotification("You can use Touch controls on this display: bottom left area to Start Game, bottom right area to use the Plunger\n"
-                                 "lower left/right for Flippers, upper left/right for Magna buttons, top left for Credits and (hold) top right to Exit"s, 12000);
-   }
+   // Touch screens detected later get the hint on first use (see InputManager::OnTouchScreenUsed)
+   if (m_pininput.HasTouchInput())
+      ShowTouchControlsHint();
 
    SetPlayState(true);
+}
+
+// First launches: present the touch controls by briefly showing their overlay (unless always shown)
+void Player::ShowTouchControlsHint()
+{
+   const int numberOfTimesToShowTouchMessage = g_settingsService.GetAppSettings().GetPlayer_NumberOfTimesToShowTouchMessage();
+   if (m_liveUI == nullptr || m_vrDevice || numberOfTimesToShowTouchMessage == 0 || g_settingsService.GetAppSettings().GetPlayer_TouchOverlay())
+      return;
+   g_settingsService.GetAppSettings().SetPlayer_NumberOfTimesToShowTouchMessage(max(numberOfTimesToShowTouchMessage - 1, 0), false);
+   constexpr int touchHintMs = 12000;
+   m_liveUI->ShowTouchOverlayHint(touchHintMs);
+   m_liveUI->PushNotification("This display supports touch controls, each highlighted area shows what it does.\n"
+                              "To show the areas permanently, open the Menu (top right area) and enable 'Touch Overlay' in 'Input Settings' > 'Touch'."s,
+      touchHintMs);
+}
+
+void Player::LockRenderThread()
+{
+// Wait for any pending render frame to be finished, then acquire the frame mutex on the game thread.
+// This gives the game thread exclusive access to all the render data (mutual exclusion).
+#ifdef ENABLE_BGFX
+   while (m_renderer->m_renderDevice->m_framePending || !m_renderer->m_renderDevice->m_frameMutex.try_lock())
+   {
+      ProcessOSMessages();
+#ifdef __EMSCRIPTEN__
+      emscripten_sleep(0);
+#else
+      Sleep(0);
+#endif
+   }
+   m_frameMutexHeld = true;
+#endif
+}
+
+void Player::UnlockRenderThread()
+{
+#ifdef ENABLE_BGFX
+   m_frameMutexHeld = false;
+   m_renderer->m_renderDevice->m_frameMutex.unlock();
+#endif
+}
+
+
+void Player::LoadUsedTextures()
+{
+   m_usedTextures.clear();
+   if ((m_ptable->GetSettings().GetPlayer_CacheMode() <= 0) || !m_ptable->IsOnDisk())
+      return;
+   try
+   {
+      const std::filesystem::path path = g_app->m_fileLocator.GetTablePath(m_ptable, FileLocator::TableSubFolder::Cache, false) / "used_textures.xml"sv;
+      if (!FileExists(path))
+         return;
+      PLOGI << "Texture cache found at " << path;
+      std::stringstream buffer;
+      buffer << std::ifstream(path).rdbuf();
+      tinyxml2::XMLDocument xmlDoc;
+      const tinyxml2::XMLElement *const root = xmlDoc.Parse(buffer.str().c_str()) == tinyxml2::XML_SUCCESS ? xmlDoc.FirstChildElement("textures") : nullptr;
+      if (root == nullptr)
+         return;
+      for (const tinyxml2::XMLElement *node = root->FirstChildElement("texture"); node != nullptr; node = node->NextSiblingElement("texture"))
+      {
+         const char *const name = node->GetText();
+         bool linear;
+         if (name == nullptr || node->QueryBoolAttribute("linear", &linear) != tinyxml2::XML_SUCCESS)
+            continue; // Invalid entries are dropped on next save
+         m_usedTextures[name] = { linear, node->IntAttribute("age", 0) }; // Duplicates are merged
+      }
+   }
+   catch (...)
+   {
+      PLOGE << "Failed to load the used textures cache";
+      m_usedTextures.clear();
+   }
+}
+
+void Player::SaveUsedTextures()
+{
+   if (!m_ptable->IsOnDisk())
+      return;
+
+   const bool usesTextureCache = m_ptable->GetSettings().GetPlayer_CacheMode() > 0 || m_renderer->m_renderDevice->m_compressTextures;
+   const std::filesystem::path cacheDir = usesTextureCache ? g_app->m_fileLocator.GetTablePath(m_ptable, FileLocator::TableSubFolder::Cache, true) : std::filesystem::path();
+   if (!cacheDir.empty())
+   {
+      const auto now = std::chrono::system_clock::now().time_since_epoch();
+      std::ofstream(cacheDir / "last_played"sv) << std::chrono::duration_cast<std::chrono::seconds>(now).count();
+   }
+
+   if (m_ptable->GetSettings().GetPlayer_CacheMode() <= 0)
+      return;
+
+   // Age all entries, renew the ones drawn by the player, and drop the ones not drawn for 100 saves
+   for (auto &[name, entry] : m_usedTextures)
+      entry.age++;
+   for (ITexManCacheable *const memtex : m_renderer->m_renderDevice->m_texMan.GetUsedTextures())
+      if (const auto image = std::ranges::find_if(m_ptable->m_vimage, [memtex](const Texture *x) { return x == memtex; }); image != m_ptable->m_vimage.end() && !(*image)->m_name.empty())
+         m_usedTextures[(*image)->m_name] = { m_renderer->m_renderDevice->m_texMan.IsLinearRGB(memtex), 0 };
+   for (auto it = m_usedTextures.begin(); it != m_usedTextures.end();)
+      it = it->second.age >= 100 ? m_usedTextures.erase(it) : std::next(it);
+
+   try
+   {
+      const std::filesystem::path dir = g_app->m_fileLocator.GetTablePath(m_ptable, FileLocator::TableSubFolder::Cache, true);
+      if (dir.empty())
+         return;
+      vector<std::pair<string, TexturePreloader::UsedTexture>> entries(m_usedTextures.begin(), m_usedTextures.end());
+      std::ranges::sort(entries, {}, &std::pair<string, TexturePreloader::UsedTexture>::first); // Stable file content
+      tinyxml2::XMLDocument xmlDoc;
+      xmlDoc.InsertEndChild(xmlDoc.NewDeclaration());
+      tinyxml2::XMLElement *const root = xmlDoc.NewElement("textures");
+      xmlDoc.InsertEndChild(root);
+      for (const auto &[name, entry] : entries)
+      {
+         tinyxml2::XMLElement *const node = xmlDoc.NewElement("texture");
+         node->SetText(name.c_str());
+         node->SetAttribute("linear", entry.linear);
+         node->SetAttribute("age", entry.age);
+         root->InsertEndChild(node);
+      }
+      tinyxml2::XMLPrinter prn;
+      xmlDoc.Print(&prn);
+      std::ofstream(dir / "used_textures.xml"sv) << prn.CStr();
+   }
+   catch (...)
+   {
+      PLOGE << "Failed to save the used textures cache";
+   }
+}
+
+
+Player::CreationConfig Player::CreationConfig::FromSettings(const Settings &settings)
+{
+   CreationConfig config;
+   config.stereo3D = static_cast<int>(settings.GetPlayer_Stereo3D());
+   config.msaaSamples = static_cast<int>(settings.GetPlayer_MSAASamples());
+   config.compressTextures = settings.GetPlayer_CompressTextures();
+   config.useNVidiaAPI = settings.GetPlayer_UseNVidiaAPI();
+   config.aaFactor = Settings::GetPlayer_AAFactor_Property()->GetValid(settings.GetPlayer_AAFactor());
+   config.soundDeviceBG = settings.GetPlayer_SoundDeviceBG();
+   config.soundDevice = settings.GetPlayer_SoundDevice();
+   config.soundDeviceHaptic = settings.GetPlayer_SoundDeviceHaptic();
+   config.sound3D = static_cast<int>(settings.GetPlayer_Sound3D());
+   config.sound3DBackglass = static_cast<int>(settings.GetPlayer_Sound3DBackglass());
+   config.sound3DHaptic = static_cast<int>(settings.GetPlayer_Sound3DHaptic());
+   config.hdrOutputColorSpace = settings.GetPlayer_HDROutputColorSpace();
+   config.colorManagedSDR = settings.GetPlayer_ColorManagedSDR();
+   config.hdrAncillaryWindows = settings.GetPlayer_HDRAncillaryWindows();
+   return config; // pluginEnables: filled by the plugin loading (see the constructor)
+}
+
+// Evaluates whether a session on the given table can be performed in-place, keeping the player and its render device
+// alive. This requires the new table to lead to the configuration the player was created with (VR, m_creationConfig).
+// When in doubt, the answer is no and the host recreates the player (the historical behavior).
+bool Player::CanSwitchTableInPlace(PinTable *const table, const PlayMode playMode, const VROverride vr) const
+{
+   // Suspended sessions of the current table can not be restored once switched away to an unrelated table (their
+   // restore is not validated against the render device configuration): keep the recreation path, which carries
+   // them over to the new player
+   if (!m_tableStack.empty())
+   {
+      PLOGI << "In-place table switch refused: suspended sessions are stacked";
+      return false;
+   }
+
+   // VR state can not change in-place (the VR device and its render configuration are bound at creation). The headset
+   // availability is assumed stable over the player lifetime: a VR-capable recreation is only compatible with an
+   // already-VR session, since a non-VR session may have lacked the headset at startup.
+   int vrDetectionMode;
+   switch (vr)
+   {
+   case VROverride::ForceOn: vrDetectionMode = 0; break;
+   case VROverride::ForceOff: vrDetectionMode = 2; break;
+   default: vrDetectionMode = (playMode == PlayMode::LiveEdit || playMode == PlayMode::FullEdit) ? 2 : table->GetSettings().GetPlayerVR_AskToTurnOn(); break;
+   }
+   if (IsVR() != (vrDetectionMode != 2))
+   {
+      PLOGI << "In-place table switch refused: VR state mismatch (session " << IsVR() << ", detection mode " << vrDetectionMode << ")";
+      return false;
+   }
+
+   const CreationConfig &current = m_creationConfig;
+   const Settings &newSettings = table->GetSettings();
+   const CreationConfig next = CreationConfig::FromSettings(newSettings);
+   if (!IsVR() && next.stereo3D != current.stereo3D) // The stereo setting does not apply to VR sessions
+   {
+      PLOGI << "In-place table switch refused: stereo mode mismatch (" << next.stereo3D << " vs " << current.stereo3D << ')';
+      return false;
+   }
+   if (next.msaaSamples != current.msaaSamples || next.compressTextures != current.compressTextures || next.useNVidiaAPI != current.useNVidiaAPI || next.aaFactor != current.aaFactor)
+   {
+      PLOGI << "In-place table switch refused: device settings mismatch (MSAA " << next.msaaSamples << '/' << current.msaaSamples << ", compression " << next.compressTextures << '/'
+            << current.compressTextures << ", NVidia API " << next.useNVidiaAPI << '/' << current.useNVidiaAPI << ", AA factor " << next.aaFactor << '/' << current.aaFactor << ')';
+      return false;
+   }
+   if (next.soundDeviceBG != current.soundDeviceBG || next.soundDevice != current.soundDevice || next.soundDeviceHaptic != current.soundDeviceHaptic || next.sound3D != current.sound3D
+      || next.sound3DBackglass != current.sound3DBackglass || next.sound3DHaptic != current.sound3DHaptic)
+   {
+      PLOGI << "In-place table switch refused: audio device settings mismatch";
+      return false;
+   }
+   for (const auto &[enableId, enabled] : current.pluginEnables)
+      if (newSettings.GetBool(enableId) != enabled)
+      {
+         PLOGI << "In-place table switch refused: plugin enable mismatch";
+         return false;
+      }
+#if defined(ENABLE_BGFX)
+   // Color output settings, which define the swapchains (see RenderDevice::m_hdrOutputMode)
+   if (next.hdrOutputColorSpace != current.hdrOutputColorSpace || next.colorManagedSDR != current.colorManagedSDR || next.hdrAncillaryWindows != current.hdrAncillaryWindows)
+   {
+      PLOGI << "In-place table switch refused: color output settings mismatch (HDR output format " << next.hdrOutputColorSpace << '/' << current.hdrOutputColorSpace
+            << ", color managed SDR " << next.colorManagedSDR << '/' << current.colorManagedSDR << ", HDR ancillary windows " << next.hdrAncillaryWindows << '/'
+            << current.hdrAncillaryWindows << ')';
+      return false;
+   }
+#endif
+   PLOGI << "Table switch converted to in-place transition";
+   return true;
+}
+
+// Records a session restart request as an in-place table transition when the render device configuration allows it,
+// avoiding the end of the session and the recreation of the player. Returns true when the request was converted.
+bool Player::TryRecordInPlaceRestart(PinTable *const table, const PlayMode playMode, const VROverride vr)
+{
+   if (!CanSwitchTableInPlace(table, playMode, vr))
+      return false;
+   if (m_pendingTable != nullptr) // A pending in-place transition is superseded by the restart
+   {
+      m_pendingTable->Release();
+      m_pendingTable = nullptr;
+      m_pendingTablePlayModeOverride = false;
+      m_pendingTableStack = false;
+   }
+   m_pendingTablePop = false; // A pending stacked session pop is superseded as well
+   m_pendingTable = table; // The adopted reference is transferred to the pending transition
+   m_pendingTableStack = false;
+   m_pendingTablePlayModeOverride = true;
+   m_pendingTablePlayMode = playMode;
+   return true;
+}
+
+void Player::SetTable(PinTable *const table, const TableTransition transition)
+{
+   if (table == nullptr)
+      return;
+   PinTable *const baseTable = m_ptable->m_liveBaseTable ? m_ptable->m_liveBaseTable : m_ptable;
+   if (table != baseTable && table->m_liveBaseTable != baseTable)
+   {
+      // Switching to a table of a different base table can not be done in-place: record the request and
+      // end this session, then the host takes it over (see TakeTableSwitch) and creates a new player
+      if (transition == TableTransition::Stack)
+      {
+         PLOGE << "Player::SetTable: stacking a session is not supported for tables of a different base table";
+         table->Release(); // Release the adopted reference
+         return;
+      }
+      if (m_pendingSwitch.table != nullptr)
+      {
+         PLOGE << "Player::SetTable: a table switch is already pending, dropping the new request";
+         table->Release(); // Release the adopted reference
+         return;
+      }
+      if (m_closing != CS_PLAYING && m_closing != CS_USER_INPUT)
+      {
+         // The session is already ending: the request can not be honored, drop it
+         table->Release(); // Release the adopted reference
+         return;
+      }
+      if (m_pendingTable != nullptr) // A pending in-place transition is superseded by the session switch
+      {
+         m_pendingTable->Release();
+         m_pendingTable = nullptr;
+         m_pendingTablePlayModeOverride = false;
+         m_pendingTableStack = false;
+      }
+      m_pendingTablePop = false; // A pending stacked session pop is superseded as well (the stack is released with the player)
+      if (TryRecordInPlaceRestart(table, m_playMode, VROverride::Auto))
+         return;
+      m_pendingSwitch.table = table;
+      m_pendingSwitch.playMode = m_playMode;
+      // Set the closing state directly, bypassing SetCloseState's stacked session handling which would
+      // pop back to the previous table instead of ending the session
+      m_closing = CS_STOP_PLAY;
+      return;
+   }
+   if (m_pendingTable != nullptr || m_pendingSwitch.table != nullptr)
+   {
+      PLOGE << "Player::SetTable: a table switch is already pending, dropping the new request";
+      table->Release(); // Release the adopted reference
+      return;
+   }
+   m_pendingTable = table;
+   m_pendingTableStack = (transition == TableTransition::Stack);
+}
+
+void Player::RequestSessionRestart(PinTable *const table, const PlayMode playMode, const VROverride vr, const bool suspend, const std::shared_ptr<CaptureSpec> &captureSpec)
+{
+   if (table == nullptr)
+      return;
+   if (m_pendingSwitch.table != nullptr)
+   {
+      PLOGE << "Player::RequestSessionRestart: a table switch is already pending, dropping the new request";
+      table->Release(); // Release the adopted reference
+      return;
+   }
+   if (m_closing != CS_PLAYING && m_closing != CS_USER_INPUT)
+   {
+      // The session is already ending: the request can not be honored, drop it
+      table->Release(); // Release the adopted reference
+      return;
+   }
+   if (m_pendingTable != nullptr) // A pending in-place transition is superseded by the session switch
+   {
+      m_pendingTable->Release();
+      m_pendingTable = nullptr;
+      m_pendingTablePlayModeOverride = false;
+      m_pendingTableStack = false;
+   }
+   m_pendingTablePop = false; // A pending stacked session pop is superseded as well (the stack is carried over below)
+   if (!suspend && captureSpec == nullptr && TryRecordInPlaceRestart(table, playMode, vr))
+      return;
+
+   if (suspend)
+   {
+      // Only sessions of the new session's base table / live copy pair can be carried over (restoring
+      // a session of a different base table would fail the same-base transition check)
+      PinTable *const baseTable = table->m_liveBaseTable ? table->m_liveBaseTable : table;
+      if (m_ptable == baseTable || m_ptable->m_liveBaseTable == baseTable)
+      {
+         const bool editorWasOpened = m_liveUI->IsEditorUIOpened();
+         m_ptable->AddRef(); // Reference owned by the stack
+         m_tableStack.push_back({ m_ptable, m_playMode, editorWasOpened, IsVR() });
+         m_pendingSwitch.suspended = std::move(m_tableStack);
+      }
+   }
+   m_pendingSwitch.table = table;
+   m_pendingSwitch.playMode = playMode;
+   m_pendingSwitch.vr = vr;
+   m_pendingSwitch.captureSpec = captureSpec;
+   if (captureSpec)
+   {
+      m_pendingSwitch.captureOptions.hideWindows = captureSpec->hide;
+      m_pendingSwitch.captureOptions.uiRotationQuarterTurns = m_liveUI != nullptr ? m_liveUI->GetUIOrientation() : 0;
+      for (const CaptureSpec::Display &display : captureSpec->displays)
+         if (display.id == CaptureSpec::DisplayId::Playfield)
+         {
+            m_pendingSwitch.captureOptions.playfieldWidth = display.width;
+            m_pendingSwitch.captureOptions.playfieldHeight = display.height;
+            break;
+         }
+   }
+   // Set the closing state directly, bypassing SetCloseState's stacked session handling which would
+   // pop back to the previous table instead of ending the session
+   m_closing = CS_STOP_PLAY;
+}
+
+bool Player::TakeTableSwitch(SessionSwitch &out)
+{
+   out = std::move(m_pendingSwitch);
+   m_pendingSwitch = SessionSwitch();
+   if (out.table == nullptr)
+      return false;
+   // Only honor the request if the session was ended for it: a later close request (e.g. QuitPlayer
+   // with CS_CLOSE_APP) overrides it and the references are released here
+   if (m_closing != CS_STOP_PLAY)
+   {
+      out.table->Release();
+      for (StackedTable &stacked : out.suspended)
+         stacked.table->Release();
+      out = SessionSwitch();
+      return false;
+   }
+   return true;
+}
+
+void Player::RequestCloseFromOS()
+{
+   // Let an open editor ask to discard its unsaved changes first
+   if (m_liveUI && m_liveUI->IsEditorUIOpened())
+      m_liveUI->m_editorUI.RequestClose(CS_STOP_PLAY);
+   else
+      SetCloseState(CS_STOP_PLAY);
+}
+
+void Player::SetCloseState(const CloseState state)
+{
+   if (m_closing == CS_CLOSED)
+      return;
+   // Ending a stacked table session pops back to the previous table instead of closing the player
+   if (state == CS_STOP_PLAY && !m_tableStack.empty())
+      m_pendingTablePop = true;
+   // Ending a play session of a frontend session chain returns to the frontend: switch back to its table in-place
+   // when the render device configuration allows it, keeping the visual chain alive; otherwise the session ends
+   // and the host recreates a frontend session (the historical behavior)
+   else if (state == CS_STOP_PLAY && m_frontendReturnTable != nullptr)
+   {
+      PinTable *const frontendTable = m_frontendReturnTable;
+      frontendTable->AddRef(); // Reference adopted by the restart request when converted
+      if (!TryRecordInPlaceRestart(frontendTable, PlayMode::Frontend, IsVR() ? VROverride::ForceOn : VROverride::ForceOff))
+      {
+         frontendTable->Release();
+         m_closing = state;
+      }
+   }
+   else
+      m_closing = state;
+}
+
+void Player::ProcessTableTransitions()
+{
+   // Transitions cannot be applied while the game thread owns the render frame mutex (e.g. when UpdateGameLogic
+   // is called from inside a frame section like PrepareFrame), nor before a recorded frame is submitted (single
+   // threaded loops): defer to the next update cycle
+   if (m_frameMutexHeld || m_framePrepared)
+      return;
+
+   if (m_pendingTablePop)
+   {
+      m_pendingTablePop = false;
+      if (!m_tableStack.empty())
+      {
+         StackedTable previous = m_tableStack.back();
+         m_tableStack.pop_back();
+         ApplyTableTransition(previous.table, false, &previous); // The stack's reference is adopted by the player
+      }
+   }
+   if (m_pendingTable)
+   {
+      PinTable *const table = m_pendingTable;
+      const bool stack = m_pendingTableStack;
+      m_pendingTable = nullptr;
+      m_pendingTableStack = false;
+      if (m_pendingTablePlayModeOverride)
+      {
+         const PlayMode mode = m_pendingTablePlayMode;
+         m_pendingTablePlayModeOverride = false;
+         ApplyTableTransition(table, stack, nullptr, &mode);
+      }
+      else
+         ApplyTableTransition(table, stack, nullptr);
+   }
+}
+
+// Ancillary outputs (backglass, score view, topper) are created from the table settings: their mode, and for windows and embedded
+// outputs their construction settings (display, geometry, fullscreen mode).
+static bool AncillaryOutputSettingsDiffer(const int wndId, const Settings &a, const Settings &b)
+{
+   return a.GetWindow_Display(wndId) != b.GetWindow_Display(wndId) //
+      || a.GetWindow_FullScreen(wndId) != b.GetWindow_FullScreen(wndId) //
+      || a.GetWindow_Width(wndId) != b.GetWindow_Width(wndId) //
+      || a.GetWindow_Height(wndId) != b.GetWindow_Height(wndId) //
+      || a.GetWindow_FSWidth(wndId) != b.GetWindow_FSWidth(wndId) //
+      || a.GetWindow_FSHeight(wndId) != b.GetWindow_FSHeight(wndId) //
+      || a.GetWindow_FSRefreshRate(wndId) != b.GetWindow_FSRefreshRate(wndId) //
+      || a.GetWindow_FSColorDepth(wndId) != b.GetWindow_FSColorDepth(wndId) //
+      || a.GetWindow_WndX(wndId) != b.GetWindow_WndX(wndId) //
+      || a.GetWindow_WndY(wndId) != b.GetWindow_WndY(wndId);
+}
+
+// Evaluates the ancillary outputs against the table settings, creating, recreating or dropping them as needed. Outputs whose
+// settings are unchanged carry over with their live state (position adjusted by dragging, ...). SetMode is idempotent for
+// unchanged outputs, so the common case of tables sharing their output configuration is a no-op.
+void Player::SetupAncillaryOutputs(const PinTable *const previousTable)
+{
+   Settings &settings = m_ptable->GetSettings();
+   for (int wndId = VPXWindowId::VPXWINDOW_Backglass; wndId <= VPXWindowId::VPXWINDOW_Topper; wndId++)
+   {
+      VPX::RenderOutput &output = wndId == VPXWindowId::VPXWINDOW_Backglass ? m_backglassOutput : wndId == VPXWindowId::VPXWINDOW_ScoreView ? m_scoreViewOutput : m_topperOutput;
+      VPX::Window *const windowBefore = output.GetWindow();
+
+      // Outputs are created from the table settings: when these differ between the previous and the new table, drop the output
+      // so that it is recreated below with the new table configuration
+      if (previousTable != nullptr && output.GetMode() != VPX::RenderOutput::OM_DISABLED && output.GetMode() != VPX::RenderOutput::OM_CAPTURE
+         && AncillaryOutputSettingsDiffer(wndId, previousTable->GetSettings(), settings))
+         output.SetMode(settings, VPX::RenderOutput::OM_DISABLED);
+
+      output.SetMode(settings, static_cast<VPX::RenderOutput::OutputMode>(settings.GetWindow_Mode(wndId)));
+
+#if defined(ENABLE_BGFX)
+      // Keep the render device window registration in sync with the output windows (created hidden, only shown when rendering them)
+      VPX::Window *const windowAfter = output.GetWindow();
+      if (windowBefore != nullptr && windowBefore != windowAfter)
+         m_renderer->m_renderDevice->RemoveWindow(windowBefore);
+      if (windowAfter != nullptr && windowAfter != windowBefore)
+         m_renderer->m_renderDevice->AddWindow(windowAfter);
+#endif
+   }
+}
+
+bool Player::ShouldOpenEditorAfterTransition(const bool editorWasOpened, const bool targetIsLiveCopy, const PlayMode *const playModeOverride, const StackedTable *const restore)
+{
+   if (restore != nullptr)
+      return restore->editorWasOpened;
+   if (playModeOverride != nullptr && (*playModeOverride == PlayMode::LiveEdit || *playModeOverride == PlayMode::FullEdit))
+      return true;
+   return editorWasOpened && !targetIsLiveCopy;
+}
+
+void Player::ApplyTableTransition(PinTable *const newTable, const bool stackTable, const StackedTable *const restore, const PlayMode *const playModeOverride)
+{
+   assert(newTable != nullptr);
+   assert(newTable != m_ptable); // Switching to the same table is pointless and would break the reference handling below
+   PinTable *const oldTable = m_ptable;
+   const PlayMode previousPlayMode = m_playMode;
+
+   // Restoring a suspended session whose VR state differs from the current one can not be done
+   // in-place (the render device configuration is bound at player creation): reroute the restore
+   // as a session switch, letting the host recreate the player for it
+   if (restore != nullptr && restore->wasVR != IsVR())
+   {
+      // When leaving a live copy, copy back the settings edited during play to the base table (as the Win32 editor does)
+      if (oldTable->m_liveBaseTable)
+      {
+         oldTable->m_liveBaseTable->GetSettings().Load(oldTable->GetSettings());
+         oldTable->m_liveBaseTable->GetSettings().SetModified(oldTable->GetSettings().IsModified());
+      }
+      if (m_pendingTable != nullptr) // A pending in-place transition is superseded by the session switch
+      {
+         m_pendingTable->Release();
+         m_pendingTable = nullptr;
+         m_pendingTablePlayModeOverride = false;
+         m_pendingTableStack = false;
+      }
+      m_pendingSwitch.table = newTable; // The stack's reference is adopted by the switch
+      m_pendingSwitch.playMode = restore->playMode;
+      m_pendingSwitch.vr = restore->wasVR ? VROverride::ForceOn : VROverride::ForceOff;
+      m_pendingSwitch.openEditor = restore->editorWasOpened;
+      m_pendingSwitch.suspended = std::move(m_tableStack); // Carry over the remaining suspended sessions
+      m_closing = CS_STOP_PLAY;
+      return;
+   }
+
+   // Close the UIs before ending the session so that pending events are still dispatched to the script
+   const bool editorWasOpened = m_liveUI->IsEditorUIOpened();
+   if (m_liveUI->IsInGameUIOpened())
+      m_liveUI->m_inGameUI.Close();
+   if (editorWasOpened)
+      m_liveUI->m_editorUI.Close();
+   if (m_closing == CS_USER_INPUT) // The in-game UI requesting user input was closed by the transition
+      m_closing = CS_PLAYING;
+
+   // Wait for the render thread to be idle and take render frame ownership for the whole transition
+   LockRenderThread();
+
+   // When leaving a live copy, copy back the settings edited during play to the base table (as the Win32 editor does)
+   if (oldTable->m_liveBaseTable)
+   {
+      oldTable->m_liveBaseTable->GetSettings().Load(oldTable->GetSettings());
+      oldTable->m_liveBaseTable->GetSettings().SetModified(oldTable->GetSettings().IsModified());
+   }
+
+   if (stackTable)
+   {
+      oldTable->AddRef(); // Reference owned by the stack
+      m_tableStack.push_back({ oldTable, m_playMode, editorWasOpened, IsVR() });
+   }
+
+#ifdef ENABLE_DX9
+   // The effects hold a reference on their bound textures: unbind them, as the player teardown does, so that the session's textures are
+   // released with it (see also Sampler::Invalidate)
+   m_renderer->m_renderDevice->m_basicShader->UnbindSamplers();
+   m_renderer->m_renderDevice->m_DMDShader->UnbindSamplers();
+   m_renderer->m_renderDevice->m_FBShader->UnbindSamplers();
+   m_renderer->m_renderDevice->m_flasherShader->UnbindSamplers();
+   m_renderer->m_renderDevice->m_lightShader->UnbindSamplers();
+   m_renderer->m_renderDevice->m_ballShader->UnbindSamplers();
+#endif
+   m_gameSession.ShutdownTableSession(*this);
+
+   m_ptable = newTable; // The adopted reference becomes the player's one
+   g_settingsService.SetTableOverride(&m_ptable->GetSettings());
+   m_playMode = restore ? restore->playMode : playModeOverride ? *playModeOverride : (newTable->m_liveBaseTable ? PlayMode::Play : PlayMode::FullEdit);
+
+   // Track the frontend table of the session chain: it is kept alive while playing so that ending a play
+   // session can switch back to it in-place instead of ending the session chain (see SetCloseState)
+   if (m_playMode == PlayMode::Frontend)
+   {
+      if (m_frontendReturnTable != nullptr)
+      {
+         m_frontendReturnTable->Release();
+         m_frontendReturnTable = nullptr;
+      }
+   }
+   else if (previousPlayMode == PlayMode::Frontend)
+   {
+      if (m_frontendReturnTable != nullptr) // Not expected: the return table is released when switching back to it
+         m_frontendReturnTable->Release();
+      oldTable->AddRef(); // Kept beyond the release at the end of the transition
+      m_frontendReturnTable = oldTable;
+   }
+   m_renderer->SetTable(newTable);
+   m_liveUI->m_editorUI.SetTable(newTable);
+
+   // Reconfigure the ancillary outputs (backglass, score view, topper) for the new table: their mode and output geometry are table settings
+   SetupAncillaryOutputs(oldTable);
+
+   // Texture preparation (preload, compression) is only needed when the image content changes: base tables and their
+   // live copies share it, keeping their swap fast; unrelated tables get the full preparation, covered by the loading screen
+   const PinTable *const oldBaseTable = oldTable->m_liveBaseTable ? oldTable->m_liveBaseTable : oldTable;
+   const bool sharedImages = (newTable == oldBaseTable) || (newTable->m_liveBaseTable == oldBaseTable);
+   if (!sharedImages && newTable->m_vimage.empty())
+      LoadUsedTextures(); // Not done by the preload (no images): the cache saved at the end of the session must be the new table's
+   m_gameSession.InitTableSession(*this, false, !sharedImages && !newTable->m_vimage.empty());
+#ifdef ENABLE_XR
+   if (m_vrDevice)
+      m_vrDevice->SetTable(m_ptable->GetSettings());
+#endif
+   m_loadingUI.EndStartupLoadingScreen(*this);
+
+   // Open the editor when the transition enters an edit session, or restore it when it was opened in the
+   // restored/previous session, except on a play tested live copy which runs without the editor
+   if (ShouldOpenEditorAfterTransition(editorWasOpened, newTable->m_liveBaseTable != nullptr, playModeOverride, restore))
+      m_liveUI->OpenEditorUI();
+
+   // Starting a new table session may have let ancillary windows (B2S, DMD, score view,...) take the
+   // input focus, which would prevent the game from playing: restore focus on the playfield window
+   if (m_playMode == PlayMode::Play)
+      m_playfieldWnd->RaiseAndFocus();
+
+   m_physics->StartPhysics();
+   SetPlayState(true);
+
+   // A frontend table launch keeps its loading screen up through the switch: drop it now that the new session runs
+   m_liveUI->m_frontendUI.EndTableLoading();
+
+   UnlockRenderThread();
+
+   oldTable->Release();
 }
 
 Player::~Player()
 {
    assert(g_pplayer == this && g_pplayer->m_closing != CS_CLOSED);
 
-   // note if application exit was requested, and set the new closing state to CLOSED
-   const bool appExitRequested = (m_closing == CS_CLOSE_APP);
+   // A cancelled media capture may have screenshots in flight (render thread, worker pool): they would write files after the capture
+   // cleanup and call back into the capture and its progress screen while destroyed
+   if (m_attractCapture != nullptr && m_renderer != nullptr)
+      m_renderer->m_renderDevice->AbortScreenshots();
+   m_attractCapture.reset();
+   m_captureProgressScreen.reset();
    m_closing = CS_CLOSED;
    PLOGI << "Closing player...";
 
-   // Signal plugins early since most fields will become invalid
-   m_pluginAPI.OnGameEnd();
-
-   // signal the script that the game is now exited to allow any cleanup
-   if (!IsEditorMode())
-   {
-      m_ptable->FireVoidEvent(DISPID_GameEvents_Exit);
-      if (m_detectScriptHang && g_pvp)
-         g_pvp->PostWorkToWorkerThread(HANG_SNOOP_STOP, NULL);
-   }
-
+   // Release the UI first so that its teardown still sees a live script interpreter (option events,...)
    delete m_liveUI;
    m_liveUI = nullptr;
 
-   if (m_scriptInterpreter)
+   m_gameSession.ShutdownTableSession(*this);
+
+   // Release any stacked table session and pending table switch
+   if (m_frontendReturnTable != nullptr)
    {
-      m_scriptInterpreter->Stop(m_ptable);
-      ULONG refCount = m_scriptInterpreter->Release();
-      assert(refCount == 0);
+      m_frontendReturnTable->Release();
+      m_frontendReturnTable = nullptr;
    }
+   for (StackedTable &stacked : m_tableStack)
+      stacked.table->Release();
+   m_tableStack.clear();
+   if (m_pendingTable)
+   {
+      m_pendingTable->Release();
+      m_pendingTable = nullptr;
+      m_pendingTablePlayModeOverride = false;
+   }
+   if (m_pendingSwitch.table)
+   {
+      m_pendingSwitch.table->Release();
+      m_pendingSwitch.table = nullptr;
+   }
+   for (StackedTable &stacked : m_pendingSwitch.suspended)
+      stacked.table->Release();
+   m_pendingSwitch.suspended.clear();
 
    // Release plugin message Ids
    const MsgPluginAPI *msgApi = &m_pluginManager.GetMsgAPI();
-   msgApi->UnsubscribeMsg(m_onAudioUpdatedMsgId, OnAudioUpdated, this);
-   msgApi->ReleaseMsgID(m_onAudioUpdatedMsgId);
-   msgApi->UnsubscribeMsg(m_onAudioSrcChangedMsgId, OnAudioSrcChanged, this);
-   msgApi->ReleaseMsgID(m_onAudioSrcChangedMsgId);
-   msgApi->ReleaseMsgID(m_getAudioSrcMsgId);
+   m_audioLaneMixer.reset();
    msgApi->ReleaseMsgID(m_onPrepareFrameMsgId);
    msgApi->UnsubscribeMsg(m_onAuxRendererChgId, OnAuxRendererChanged, this);
    msgApi->ReleaseMsgID(m_getAuxRendererId);
@@ -887,171 +1157,25 @@ Player::~Player()
 
    m_pluginManager.UnloadPlugins();
 
-   // Save modified settings if any
-   m_ptable->m_settings.Save();
-
-   // Save list of used textures to avoid stuttering in next play
-   if ((m_ptable->m_settings.GetPlayer_CacheMode() > 0) && FileExists(m_ptable->m_filename))
-   {
-      try
-      {
-         std::filesystem::path dir = g_app->m_fileLocator.GetTablePath(m_ptable, FileLocator::TableSubFolder::Cache, true);
-         tinyxml2::XMLDocument xmlDoc;
-         tinyxml2::XMLElement *root;
-         ankerl::unordered_dense::map<string, tinyxml2::XMLElement *> textureAge;
-         const std::filesystem::path path = dir / "used_textures.xml"sv;
-         if (FileExists(path))
-         {
-            std::ifstream myFile(path);
-            std::stringstream buffer;
-            buffer << myFile.rdbuf();
-            myFile.close();
-            const string& xml = buffer.str();
-            if (xmlDoc.Parse(xml.c_str()) == tinyxml2::XML_SUCCESS)
-            {
-               vector<tinyxml2::XMLElement *> toRemove;
-               int age;
-               root = xmlDoc.FirstChildElement("textures");
-               for (tinyxml2::XMLElement *node = root->FirstChildElement("texture"); node != nullptr; node = node->NextSiblingElement())
-               {
-                  const char *name = node->GetText();
-                  if (name)
-                  {
-                     const string name_s = name;
-                     if (textureAge.count(name_s) == 1)
-                        toRemove.push_back(textureAge[name_s]);
-                     textureAge[name_s] = node;
-                     if (node->QueryIntAttribute("age", &age) == tinyxml2::XML_SUCCESS)
-                        node->SetAttribute("age", age + 1);
-                     else
-                        node->SetAttribute("age", 0);
-                  }
-                  else
-                  {
-                     toRemove.push_back(node);
-                  }
-               }
-               // Remove old entries (texture that were not used during a high number of play count)
-               for (auto it = textureAge.cbegin(); it != textureAge.cend();)
-               {
-                  if (it->second->QueryIntAttribute("age", &age) == tinyxml2::XML_SUCCESS && age >= 100)
-                  {
-                     toRemove.push_back(it->second);
-                     it = textureAge.erase(it);
-                  }
-                  else
-                  {
-                     ++it;
-                  }
-               }
-               // Delete too old, duplicates and invalid nodes
-               for (tinyxml2::XMLElement *node : toRemove)
-                  root->DeleteChild(node);
-            }
-         }
-         else
-         {
-            root = xmlDoc.NewElement("textures");
-            xmlDoc.InsertEndChild(xmlDoc.NewDeclaration());
-            xmlDoc.InsertEndChild(root);
-         }
-
-         vector<ITexManCacheable *> textures = m_renderer->m_renderDevice->m_texMan.GetLoadedTextures();
-         for (ITexManCacheable *memtex : textures)
-         {
-            const auto tex = std::ranges::find_if(m_ptable->m_vimage.begin(), m_ptable->m_vimage.end(), [&memtex](Texture *&x) { return (!x->m_name.empty()) && x == memtex; });
-            if (tex != m_ptable->m_vimage.end())
-            {
-               tinyxml2::XMLElement *node = textureAge[(*tex)->m_name];
-               if (node == nullptr)
-               {
-                  node = xmlDoc.NewElement("texture");
-                  node->SetText((*tex)->m_name.c_str());
-                  root->InsertEndChild(node);
-               }
-               node->DeleteAttribute("clampu");
-               node->DeleteAttribute("clampv");
-               node->DeleteAttribute("filter");
-               node->DeleteAttribute("prerender");
-               node->SetAttribute("linear", m_renderer->m_renderDevice->m_texMan.IsLinearRGB(memtex));
-               node->SetAttribute("age", 0);
-            }
-         }
-
-         std::ofstream myfile(path);
-         tinyxml2::XMLPrinter prn;
-         xmlDoc.Print(&prn);
-         myfile << prn.CStr();
-         myfile.close();
-      }
-      catch (...)
-      {
-         PLOGE << "Failed to update list of texture used in table cache";
-      }
-   }
-
    // Save adjusted VR settings
    if (m_renderer->m_stereo3D == STEREO_VR)
-      m_vrDevice->SaveVRSettings(g_app->m_settings);
+   {
+      m_vrDevice->SaveVRSettings(g_settingsService.GetAppSettings());
+      // Restore SDL's default of suppressing joystick events while unfocused (enabled for VR in the constructor)
+      SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "0");
+   }
 
    // FIXME remove or at least move legacy ushock to a plugin
    ushock_output_shutdown();
 
-   m_BallHistory.UnInit(*this);
-#ifdef ENABLE_BGFX
-   // Wait for the game loop's last-submitted frame to finish before requesting a final flush.
-   // Without this, assert(!m_framePending) at RenderDevice.cpp:2337 can fire if the game loop
-   // posted a frame right before close and the render thread hasn't yet drained the semaphore.
-   // Matches the pattern used at line 671 for texture-preload / UploadTexture at RenderDevice.cpp:2132.
-   while (m_renderer->m_renderDevice->m_framePending || !m_renderer->m_renderDevice->m_frameMutex.try_lock())
-      Sleep(0);
+#ifdef ENABLE_DX9
+   m_renderer->m_renderDevice->m_basicShader->UnbindSamplers();
+   m_renderer->m_renderDevice->m_DMDShader->UnbindSamplers();
+   m_renderer->m_renderDevice->m_FBShader->UnbindSamplers();
+   m_renderer->m_renderDevice->m_flasherShader->UnbindSamplers();
+   m_renderer->m_renderDevice->m_lightShader->UnbindSamplers();
+   m_renderer->m_renderDevice->m_ballShader->UnbindSamplers();
 #endif
-   m_renderer->m_renderDevice->SubmitRenderFrame(); // Flush pending GPU resources from Ball History cleanup
-#ifdef ENABLE_BGFX
-   m_renderer->m_renderDevice->m_frameMutex.unlock(); // SubmitRenderFrame leaves the mutex held in the non-render-thread path
-#endif
-
-   delete m_physics;
-   m_physics = nullptr;
-
-   #ifdef ENABLE_DX9
-      m_renderer->m_renderDevice->m_basicShader->UnbindSamplers();
-      m_renderer->m_renderDevice->m_DMDShader->UnbindSamplers();
-      m_renderer->m_renderDevice->m_FBShader->UnbindSamplers();
-      m_renderer->m_renderDevice->m_flasherShader->UnbindSamplers();
-      m_renderer->m_renderDevice->m_lightShader->UnbindSamplers();
-      m_renderer->m_renderDevice->m_ballShader->UnbindSamplers();
-   #endif
-
-   for (auto probe : m_ptable->m_vrenderprobe)
-      probe->RenderRelease();
-   for (auto editable : m_ptable->GetParts())
-   {
-      if (auto ph = editable->GetIRenderable(); ph)
-         ph->RenderRelease();
-      editable->TimerRelease(m_vht);
-   }
-   assert(m_vballDelete.empty());
-   m_vball.clear();
-
-   if (m_implicitPlayfieldMesh && FindIndexOf(m_ptable->GetParts(), (IEditable *)m_implicitPlayfieldMesh) != -1)
-   {
-      m_ptable->RemovePart(m_implicitPlayfieldMesh);
-      m_implicitPlayfieldMesh = nullptr;
-   }
-
-   if (m_implicitVRBackglass && FindIndexOf(m_ptable->GetParts(), (IEditable *)m_implicitVRBackglass) != -1)
-   {
-      m_ptable->RemovePart(m_implicitVRBackglass);
-      m_implicitVRBackglass = nullptr;
-   }
-
-   m_renderer->m_renderDevice->m_DMDShader->SetTextureNull(ShaderUniform::tex_dmd);
-   if (m_dmdFrame)
-   {
-      m_renderer->m_renderDevice->m_texMan.UnloadTexture(m_dmdFrame.get());
-      m_dmdFrame = nullptr;
-   }
 
 #ifdef PLAYBACK
    if (m_fplaylog)
@@ -1062,25 +1186,12 @@ Player::~Player()
       delete m_controlclsidsafe[i];
    m_controlclsidsafe.clear();
 
-   m_changed_vht.clear();
-
-#ifndef __STANDALONE__
-   if (m_progressDialog.IsWindow())
-      m_progressDialog.Destroy();
-
-   // Close application if requested
-   if (appExitRequested && g_pvp)
-      g_pvp->PostMessage(WM_CLOSE, 0, 0);
-
-   ::UnregisterClass(WIN32_PLAYER_WND_CLASSNAME, g_app->GetInstanceHandle());
-   SDL_UnregisterApp();
-#endif
-
    #ifdef ENABLE_XR
    if (m_vrDevice)
       m_vrDevice->DiscardVisibilityMask();
    #endif
    m_renderer = nullptr;
+   m_pluginManager.GetMsgAPI().FlushPendingCallbacks(m_pluginAPI.GetVPXEndPointId());
    LockForegroundWindow(false);
    delete m_playfieldWnd;
    m_playfieldWnd = nullptr;
@@ -1090,6 +1201,7 @@ Player::~Player()
 
    SDL_QuitSubSystem(SDL_INIT_VIDEO); // Balances the init done in the constructor
 
+   m_pininput.LogFlipLatencySummary();
    m_logicProfiler.LogWorstFrame();
    if (&m_logicProfiler != m_renderProfiler)
    {
@@ -1099,6 +1211,7 @@ Player::~Player()
    }
    g_frameProfiler = nullptr;
 
+   g_settingsService.ClearTableOverride(&m_ptable->GetSettings());
    g_pplayer = nullptr;
 
    restore_win_timer_resolution();
@@ -1107,10 +1220,6 @@ Player::~Player()
 
    SDL_ShowCursor();
    PLOGI << "Player closed.";
-
-#ifdef __LIBVPINBALL__
-   VPinballLib::VPinballLib::SendEvent(VPINBALL_EVENT_PLAYER_CLOSED, nullptr);
-#endif
 }
 
 void Player::InitFPS()
@@ -1149,13 +1258,15 @@ bool Player::ShowStats() const
    return mode == IF_FPS || mode == IF_PROFILING;
 }
 
+bool Player::ShouldHideDesktopCursor() const { return !IsVR() || (m_renderer && m_renderer->NeedsDesktopSceneRender()); }
+
 void Player::OnFocusChanged()
 {
    // A lost focus event happens during player destruction when the main window is destroyed
    if (m_closing == CS_CLOSED)
       return;
 
-   SetPlayState(m_wantsToPlay);
+   SetPlayState(m_wantsToPlay, m_pauseTimeTarget == 0 ? 0 : max(1u, m_pauseTimeTarget - min(m_pauseTimeTarget, m_time_msec)));
 
    if (m_playfieldWnd->IsFocused())
    {
@@ -1163,7 +1274,6 @@ void Player::OnFocusChanged()
    }
    else
    {
-      m_BallHistory.ResetTrainerRunStartTime();
 #ifdef _MSC_VER
       HWND foregroundWnd = GetForegroundWindow();
       if (foregroundWnd)
@@ -1204,14 +1314,10 @@ void Player::SetPlayState(const bool isPlaying, const uint32_t delayBeforePauseM
    {
       m_playing = willPlay;
 
-#ifndef __STANDALONE__
-      if (m_debuggerDialog.IsWindow())
-         m_debuggerDialog.SendMessage(RECOMPUTEBUTTONCHECK, 0, 0);
-#endif
-
       if (m_playing)
       {
-         m_lastKnownGoodCounter++; // Reset hang script detection
+         if (m_trackTableSessionStats)
+            m_tableSessionStartTime = SDL_GetTicksNS() / 1000;
          m_noTimeCorrect = true; // Disable physics engine time correction on next physic update
          UnpauseMusic();
          PLOGI << "Unpausing Game";
@@ -1220,6 +1326,11 @@ void Player::SetPlayState(const bool isPlaying, const uint32_t delayBeforePauseM
       }
       else
       {
+         if (m_tableSessionStartTime != 0)
+         {
+            m_tableSessionPlayTime += SDL_GetTicksNS() / 1000 - m_tableSessionStartTime;
+            m_tableSessionStartTime = 0;
+         }
          PauseMusic();
          PLOGI << "Pausing Game";
          if (!IsEditorMode())
@@ -1234,7 +1345,7 @@ void Player::OnScriptError(ScriptInterpreter::ErrorType type, int line, int colu
       SetCloseState(Player::CloseState::CS_STOP_PLAY);
 
    const string errorType = (type == ScriptInterpreter::ErrorType::Runtime) ? "Runtime" : "Compile";
-   const string desc = string_from_utf8_or_iso8859_1(description.c_str(), description.length());
+   const string desc = string_from_utf8_or_cp1252(description.c_str(), description.length());
    PLOGE << errorType << " error on line " << line << ", col " << column << ": " << desc;
    if (m_liveUI && m_nScriptErrorNotification < 200)
    {
@@ -1242,10 +1353,15 @@ void Player::OnScriptError(ScriptInterpreter::ErrorType type, int line, int colu
       m_nScriptErrorNotification++;
    }
 
+   // Report to the script editor, if any (live editor pane through the LiveUI,
+   // Win32 code view through the table editor sink). Debugger console errors are
+   // about the typed command, not a line of the table script
+   if (m_liveUI && type != ScriptInterpreter::ErrorType::DebugConsole)
+      m_liveUI->m_editorUI.OnScriptError(type, line, column, desc, stackDump);
    if (m_ptable->m_tableEditor)
-      m_ptable->m_tableEditor->m_pcv->OnScriptError(type, line ,column, description, stackDump);
+      m_ptable->m_tableEditor->OnScriptError(type, line, column, description, stackDump);
    else if (m_ptable->m_liveBaseTable && m_ptable->m_liveBaseTable->m_tableEditor)
-      m_ptable->m_liveBaseTable->m_tableEditor->m_pcv->OnScriptError(type, line, column, description, stackDump);
+      m_ptable->m_liveBaseTable->m_tableEditor->OnScriptError(type, line, column, description, stackDump);
 }
 
 Ball *Player::CreateBall(const float x, const float y, const float z, const float vx, const float vy, const float vz, const float radius, const float mass)
@@ -1254,13 +1370,14 @@ Ball *Player::CreateBall(const float x, const float y, const float z, const floa
    CComObject<Ball>::CreateInstance(&pBall);
    pBall->AddRef();
    pBall->Init(x, y, false, true);
+   pBall->m_runtimeBall = true;
    m_ptable->AddPart(pBall);
    pBall->m_hitBall.m_d.m_pos.z = z + radius;
    pBall->m_hitBall.m_d.m_mass = mass;
    pBall->m_hitBall.m_d.m_radius = radius;
    pBall->m_hitBall.m_d.m_vel = { vx, vy, vz };
    pBall->m_d.m_useTableRenderSettings = true;
-   pBall->TimerSetup(m_vht);
+   m_timers.TimerSetup(pBall);
    pBall->RenderSetup(m_renderer.get());
    pBall->PhysicSetup(m_physics, false);
    m_vball.push_back(pBall);
@@ -1294,7 +1411,7 @@ void Player::SetCabinetAutoFitMode(int mode)
    m_cabinetAutoFitMode = mode;
    if (m_cabinetAutoFitMode != 0 && m_ptable->GetViewMode() == ViewSetupID::BG_FULLSCREEN)
    {
-      Vertex3Ds playerPos(m_ptable->m_settings.GetPlayer_ScreenPlayerX(), m_ptable->m_settings.GetPlayer_ScreenPlayerY(), m_ptable->m_settings.GetPlayer_ScreenPlayerZ());
+      Vertex3Ds playerPos(m_ptable->GetSettings().GetPlayer_ScreenPlayerX(), m_ptable->GetSettings().GetPlayer_ScreenPlayerY(), m_ptable->GetSettings().GetPlayer_ScreenPlayerZ());
       m_ptable->GetViewSetup().SetWindowAutofit(m_ptable, playerPos, m_renderer->GetDisplayAspectRatio(), m_cabinetAutoFitPos, m_cabinetAutoFitMode == 2, [](string) { });
    }
 }
@@ -1304,86 +1421,26 @@ void Player::SetCabinetAutoFitPos(float pos)
    m_cabinetAutoFitPos = pos;
    if (m_cabinetAutoFitMode == 1 && m_ptable->GetViewMode() == ViewSetupID::BG_FULLSCREEN)
    {
-      Vertex3Ds playerPos(m_ptable->m_settings.GetPlayer_ScreenPlayerX(), m_ptable->m_settings.GetPlayer_ScreenPlayerY(), m_ptable->m_settings.GetPlayer_ScreenPlayerZ());
+      Vertex3Ds playerPos(m_ptable->GetSettings().GetPlayer_ScreenPlayerX(), m_ptable->GetSettings().GetPlayer_ScreenPlayerY(), m_ptable->GetSettings().GetPlayer_ScreenPlayerZ());
       m_ptable->GetViewSetup().SetWindowAutofit(m_ptable, playerPos, m_renderer->GetDisplayAspectRatio(), m_cabinetAutoFitPos, m_cabinetAutoFitMode == 2, [](string) { });
    }
 }
 
-void Player::FireTimers(const int mode)
-{
-   m_deferTimerChanges = true;
-   switch (mode)
-   {
-   case 0:
-   {
-      for (const auto &pht : m_vht)
-         pht->Update(m_time_msec);
-      break;
-   }
-      
-   case -1:
-      for (const auto &pht : m_vht)
-         pht->OnNewFrame();
-      break;
-      
-   case -2:
-      for (const auto& pht : m_vht)
-         pht->OnGameSync();
-      break;
-   }
-   m_deferTimerChanges = false;
-   
-   for (const TimerOnOff& changedHT : m_changed_vht)
-   {
-      const auto it = std::find(m_vht.begin(), m_vht.end(), changedHT.m_timer);
-      if (changedHT.m_enabled)
-      { // Add to active timer list
-         if (it == m_vht.end())
-            m_vht.push_back(changedHT.m_timer);
-      }
-      else 
-      { // Remove from active timer list
-         if (it != m_vht.end())
-            m_vht.erase(it);
-      }
-   }
-   m_changed_vht.clear();
-}
+void Player::FireTimers(const int mode) { m_timers.FireTimers(mode, m_time_msec); }
 
-void Player::TimerStateChange(HitTimer * const hittimer, bool enabled)
-{
-   if (m_deferTimerChanges)
-   { // To avoid problems with timers dis/enabling themselves when fired, we defer their state changes
-      if (enabled)
-         hittimer->SetInterval(hittimer->GetInterval());
-      else
-         hittimer->Defer();
-      m_changed_vht.emplace_back(hittimer, enabled);
-   }
-   else if (enabled)
-   { // Add to active timer list
-      hittimer->SetInterval(hittimer->GetInterval());
-      #ifdef _DEBUG
-      const auto it = std::find(m_vht.begin(), m_vht.end(), hittimer);
-      assert(it == m_vht.end()); // As this must be a state change, so the timer may not be present as it was disabled
-      #endif
-      m_vht.push_back(hittimer);
-   }
-   else 
-   { // Remove from active timer list
-      const auto it = std::find(m_vht.begin(), m_vht.end(), hittimer);
-      assert(it != m_vht.end()); // As this must be a state change, so the timer may not be missing as it was enabled
-      m_vht.erase(it);
-   }
-}
+void Player::TimerStateChange(HitTimer *const hittimer, bool enabled) { m_timers.TimerStateChange(hittimer, enabled); }
+
+void Player::TimerSetup(IEditable *editable) { m_timers.TimerSetup(editable); }
+
+void Player::TimerRelease(IEditable *editable) { m_timers.TimerRelease(editable); }
 
 
 string Player::GetPerfInfo()
 {
    // Make it more or less readable by updating only once per second
    static string txt;
-   static uint32_t lastUpdate = 0;
-   const uint32_t now = msec();
+   static uint64_t lastUpdate = 0;
+   const uint64_t now = SDL_GetTicks();
    if (lastUpdate != 0 && now - lastUpdate < 1000)
       return txt;
 
@@ -1406,6 +1463,10 @@ string Player::GetPerfInfo()
    info << "State changes: " << m_renderer->m_renderDevice->Perf_GetNumStateChanges() << '\n';
    info << "Texture changes: " << m_renderer->m_renderDevice->Perf_GetNumTextureChanges() << " (" << m_renderer->m_renderDevice->Perf_GetNumTextureUploads() << " Uploads)\n";
    info << "Shader/Parameter changes: " << m_renderer->m_renderDevice->Perf_GetNumTechniqueChanges() << " / " << m_renderer->m_renderDevice->Perf_GetNumParameterChanges() << '\n';
+#if defined(ENABLE_BGFX)
+   info << "Uniform cache hits/uploads: " << m_renderer->m_renderDevice->Perf_GetUniformCacheFastHits() << '+' << m_renderer->m_renderDevice->Perf_GetUniformCacheShadowHits() << " / "
+        << m_renderer->m_renderDevice->Perf_GetUniformCacheUploads() << " (" << (m_renderer->m_renderDevice->Perf_GetUniformCacheSkippedBytes() + 1023) / 1024 << "kB skipped)\n";
+#endif
    info << "Objects: " << static_cast<unsigned int>(m_ptable->GetParts().size()) << '\n';
    info << '\n';
 
@@ -1463,26 +1524,58 @@ void Player::LockForegroundWindow(const bool enable)
 #endif
 }
 
+// Keyboard and text input events are emitted with the windowID of the window holding keyboard focus.
+// A window may hold keyboard input without being the foreground window (for example when the
+// application loses the foreground status during startup): SDL then reports the events with a
+// windowID of 0 (see https://github.com/libsdl-org/SDL/issues/13777). Re-associate them to the
+// window actually holding keyboard input so they are not filtered out by the per window dispatch,
+// eventually defaulting to the playfield window since a key event necessarily targets one of our windows.
+SDL_Window *Player::GetInputEventWindow(SDL_WindowID &windowID) const
+{
+   if (SDL_Window *wnd = SDL_GetWindowFromID(windowID); wnd != nullptr)
+      return wnd;
+#if defined(_WIN32)
+   const HWND focus = GetFocus();
+   for (VPX::Window *const wnd : { m_playfieldWnd, m_backglassOutput.GetWindow(), m_scoreViewOutput.GetWindow(), m_topperOutput.GetWindow() })
+   {
+      if (wnd && wnd->GetNativeHWND() == focus)
+      {
+         windowID = SDL_GetWindowID(wnd->GetCore());
+         return wnd->GetCore();
+      }
+   }
+#endif
+   SDL_Window *const playfield = m_playfieldWnd ? m_playfieldWnd->GetCore() : nullptr;
+   if (playfield)
+      windowID = SDL_GetWindowID(playfield);
+   return playfield;
+}
+
 //+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
 
 void Player::ProcessOSMessages(const bool isInitialized)
 {
-   // SDL_PollEvent is main-thread only. SubmitRenderFrame (BGFX) intentionally calls
-   // this from its non-render-thread wait loop -- including from ThreadPool workers
-   // doing parallel texture uploads in Player's ctor. The wait loop doesn't need OS
-   // message pumping from those workers; silently bail instead of asserting.
+   // Only process OS messages on OS thread
    if (std::this_thread::get_id() != m_osThreadId)
       return;
-   // During teardown, Player::~Player sets m_closing = CS_CLOSED first thing, then deletes
-   // m_liveUI (destroying the global ImGui context). SubmitRenderFrame's wait loop can still
-   // re-enter here after that. Drain events but don't dispatch -- any UI/input dispatch would
-   // deref a null ImGui context or dangling m_liveUI. Matches the isInitialized=false path.
-   const bool dispatch = isInitialized && (m_closing != CS_CLOSED);
-   const uint64_t startTick = usec();
+
+   const uint64_t startTick = SDL_GetTicksNS() / 1000;
    SDL_Event e;
    bool isPFWnd = true;
    static Vertex2D dragStart;
    static int dragging = 0;
+
+   // OS windows of the outputs: playfield, ancillary windows, and the desktop display window presented in VR (owned by the render device)
+   const auto forEachOutputWindow = [this](const std::function<void(VPX::Window*)>& fn)
+   {
+      if (m_playfieldWnd != nullptr)
+         fn(m_playfieldWnd);
+      for (VPX::RenderOutput* const output : { &m_backglassOutput, &m_scoreViewOutput, &m_topperOutput })
+         if (output->GetMode() == VPX::RenderOutput::OM_WINDOW && output->GetWindow() != nullptr)
+            fn(output->GetWindow());
+      if (IsVR() && m_renderer && m_renderer->m_renderDevice->m_outputWnd.size() >= 2 && m_renderer->m_renderDevice->m_outputWnd[1] != nullptr)
+         fn(m_renderer->m_renderDevice->m_outputWnd[1]);
+   };
 #ifndef __LIBVPINBALL__
    while (SDL_PollEvent(&e) != 0)
 #else
@@ -1492,7 +1585,12 @@ void Player::ProcessOSMessages(const bool isInitialized)
       switch (e.type)
       {
       case SDL_EVENT_QUIT:
-         SetCloseState(Player::CloseState::CS_STOP_PLAY);
+         RequestCloseFromOS();
+         break;
+
+      case SDL_EVENT_DROP_FILE:
+         if (m_playMode == PlayMode::Frontend && e.drop.data)
+            VPX::Frontend::FrontendUI::OpenTableFile(PathFromUTF8(e.drop.data));
          break;
 
       case SDL_EVENT_WINDOW_FOCUS_GAINED:
@@ -1503,7 +1601,18 @@ void Player::ProcessOSMessages(const bool isInitialized)
 
       case SDL_EVENT_WINDOW_CLOSE_REQUESTED:
          isPFWnd = (SDL_GetWindowFromID(e.window.windowID) == m_playfieldWnd->GetCore()) || IsVR();
-         SetCloseState(Player::CloseState::CS_STOP_PLAY);
+         RequestCloseFromOS();
+         break;
+
+      case SDL_EVENT_WINDOW_HDR_STATE_CHANGED:
+         // SDR white point or HDR headroom changed, as reported by SDL (Windows display configuration changes, Wayland compositor, window moved to another display).
+         // The tonemapping, UI and ancillary window conversions read them each frame. A HDR on/off switch is only reported (needs a restart)
+         forEachOutputWindow(
+            [&e](VPX::Window* wnd)
+            {
+               if (wnd->GetCore() != nullptr && SDL_GetWindowID(wnd->GetCore()) == e.window.windowID)
+                  wnd->UpdateHDRProperties();
+            });
          break;
 
       case SDL_EVENT_WINDOW_RESIZED:
@@ -1513,20 +1622,21 @@ void Player::ProcessOSMessages(const bool isInitialized)
          if (m_playfieldWnd->GetCore() == wnd)
             m_playfieldWnd->OnResized();
          else
+         {
             for (VPX::RenderOutput* const output : { &m_backglassOutput, &m_scoreViewOutput, &m_topperOutput })
                if (output->GetMode() == VPX::RenderOutput::OM_WINDOW && output->GetWindow()->GetCore() == wnd)
                   output->GetWindow()->OnResized();
+            // The desktop display window presented in VR is owned by the render device
+            if (IsVR() && m_renderer && m_renderer->m_renderDevice->m_outputWnd.size() >= 2 && m_renderer->m_renderDevice->m_outputWnd[1]->GetCore() == wnd)
+               m_renderer->m_renderDevice->m_outputWnd[1]->OnResized();
+         }
          break;
       }
 
       case SDL_EVENT_KEY_UP:
-      case SDL_EVENT_KEY_DOWN:
-         isPFWnd = (SDL_GetWindowFromID(e.key.windowID) == m_playfieldWnd->GetCore()) || IsVR();
-         break;
+      case SDL_EVENT_KEY_DOWN: isPFWnd = (GetInputEventWindow(e.key.windowID) == m_playfieldWnd->GetCore()) || IsVR(); break;
 
-      case SDL_EVENT_TEXT_INPUT:
-         isPFWnd = (SDL_GetWindowFromID(e.text.windowID) == m_playfieldWnd->GetCore()) || IsVR();
-         break;
+      case SDL_EVENT_TEXT_INPUT: isPFWnd = (GetInputEventWindow(e.text.windowID) == m_playfieldWnd->GetCore()) || IsVR(); break;
       case SDL_EVENT_MOUSE_WHEEL: isPFWnd = (SDL_GetWindowFromID(e.wheel.windowID) == m_playfieldWnd->GetCore()) || IsVR(); break;
       case SDL_EVENT_MOUSE_BUTTON_DOWN:
       case SDL_EVENT_MOUSE_BUTTON_UP:
@@ -1582,8 +1692,9 @@ void Player::ProcessOSMessages(const bool isInitialized)
                   {
                      SDL_Rect bounds;
                      SDL_GetDisplayBounds(display, &bounds);
-                     point.x = clamp(point.x, bounds.x, bounds.x + bounds.w - wnd->GetWidth());
-                     point.y = clamp(point.y, bounds.y, bounds.y + bounds.h - wnd->GetHeight());
+                     // A window larger than the display stays aligned to its top left corner
+                     point.x = clamp(point.x, bounds.x, max(bounds.x, bounds.x + bounds.w - wnd->GetWidth()));
+                     point.y = clamp(point.y, bounds.y, max(bounds.y, bounds.y + bounds.h - wnd->GetHeight()));
                   }
                   if (dragging > 1)
                      wnd->SetPos(point.x, point.y);
@@ -1596,7 +1707,7 @@ void Player::ProcessOSMessages(const bool isInitialized)
          break;
       }
 
-      if (!dispatch)
+      if (!isInitialized)
          continue;
 
       // Forward events to ImGui, including touch/pen events which are forwarded as mouse events
@@ -1606,230 +1717,23 @@ void Player::ProcessOSMessages(const bool isInitialized)
       m_pininput.HandleSDLEvent(e);
 
       // Limit to 1ms of OS message processing per call
-      if ((usec() - startTick) > 1000ull)
+      if ((SDL_GetTicksNS() / 1000 - startTick) > 1000ull)
          break;
+   }
+
+   // Under macOS, follow the current EDR headroom of HDR windows, which changes with the display brightness without SDL reporting it
+   // (see Window::PollHDRProperties, a no-op on other platforms). 4 times per second, as macOS itself animates headroom changes
+   static uint64_t lastHDRPollTick = 0;
+   if (const uint64_t now = SDL_GetTicksNS() / 1000; now - lastHDRPollTick > 250000ull)
+   {
+      lastHDRPollTick = now;
+      forEachOutputWindow([](VPX::Window* wnd) { wnd->PollHDRProperties(); });
    }
 
    #if BX_PLATFORM_WINDOWS
    if (m_renderer)
       m_renderer->m_renderDevice->OnInputSampled();
    #endif
-};
-
-class AttractCapture
-{
-public:
-   explicit AttractCapture(Player* player)
-      : m_player(player)
-      , m_lightStates(player->m_nFrameToCapture)
-   {
-      m_nLights = 0;
-      for (const auto &edit : m_player->m_ptable->GetParts())
-         if (edit->GetItemType() == eItemLight)
-            m_nLights++;
-
-      m_captureRequestMask = 1;
-      #if defined(ENABLE_BGFX)
-         if (m_player->m_backglassOutput.GetMode() == RenderOutput::OutputMode::OM_WINDOW)
-            m_captureRequestMask |= 2;
-      #endif
-   }
-
-   void Update()
-   {
-      std::lock_guard lock(m_captureMutex);
-
-      m_player->m_physics->UpdatePhysics(max(m_captureTime, m_player->m_physics->GetCurrentTime()));
-      m_player->FireTimers(-2);
-
-      // Fast forward to capture start time (startup +30s)
-      while (m_player->m_physics->GetCurrentTime() < m_player->m_physics->GetStartTime() + 30u * 1000000)
-      {
-         m_captureTime = min(m_captureTime + 1000000 / 120, m_player->m_physics->GetStartTime() + 30u * 1000000 + PHYSICS_STEPTIME);
-         m_player->m_overall_frames++;
-         const float diff_time_msec = (float)(m_player->m_time_msec - m_player->m_last_frame_time_msec);
-         m_player->m_last_frame_time_msec = m_player->m_time_msec;
-         if (diff_time_msec > 0.f)
-            for (IEditable *editable : m_player->m_ptable->GetParts())
-               if (auto ph = editable->GetIRenderable(); ph)
-                  ph->UpdateAnimation(diff_time_msec);
-         m_player->FireTimers(-1);
-         m_player->FireTimers(-2);
-         m_player->m_physics->UpdatePhysics(m_captureTime);
-         m_player->m_pluginManager.ProcessAsyncCallbacks();
-         m_captureStartupEndTime = usec();
-         m_captureStartupEndPhysicsTime = m_player->m_physics->GetCurrentTime();
-      }
-
-      // Run 1s of normal emulation to stabilize
-      if (m_player->m_physics->GetCurrentTime() < m_captureStartupEndPhysicsTime + 1000000)
-      {
-         m_captureTime = m_captureStartupEndPhysicsTime + usec() - m_captureStartupEndTime;
-      }
-
-      // Stepped emulation & rendering at the capture frequency
-      else if (!m_captureRequested && m_player->GetCloseState() == Player::CS_PLAYING)
-      {
-         m_captureRequested = true;
-         switch (m_captureRequestMask)
-         {
-         case 1:
-            m_player->m_renderer->m_renderDevice->CaptureScreenshot(
-               { m_player->m_playfieldWnd }, { GetFilename(VPXWindowId::VPXWINDOW_Playfield, m_captureFrameNumber, true) },
-               [this](bool success) { OnCapture(success); }, 1);
-            break;
-         case 3:
-            m_player->m_renderer->m_renderDevice->CaptureScreenshot(
-               { m_player->m_playfieldWnd, m_player->m_backglassOutput.GetWindow() },
-               { GetFilename(VPXWindowId::VPXWINDOW_Playfield, m_captureFrameNumber, true), GetFilename(VPXWindowId::VPXWINDOW_Backglass, m_captureFrameNumber, true) },
-               [this](bool success) { OnCapture(success); }, 1);
-            break;
-         }
-      }
-   }
-
-private:
-   void OnCapture(bool success)
-   {
-      #ifdef ENABLE_BGFX
-      // OpenGL & DirectX are single threaded and this lock would fail
-      std::lock_guard lock(m_captureMutex);
-      #endif
-
-      if (!success)
-      {
-         PLOGE << "Screenshot capture failed. Attract video capture cancelled.";
-         m_player->SetCloseState(Player::CloseState::CS_CLOSE_APP);
-         return;
-      }
-
-      // Request next capture (from main thread)
-      m_captureRequested = false;
-
-      // Store and log light state
-      std::stringstream ss;
-      for (const auto &edit : m_player->m_ptable->GetParts())
-      {
-         if (edit->GetItemType() == eItemLight)
-         {
-            Light* const light = static_cast<Light*>(edit);
-            const float state = (light->m_d.m_intensity * light->m_d.m_intensity_scale) == 0.f ? 0.f :
-               saturate(light->m_currentIntensity / (light->m_d.m_intensity * light->m_d.m_intensity_scale));
-            m_lightStates[m_captureFrameNumber - 1].push_back(state);
-            if (static_cast<int>(state * 9.f) == 0)
-               ss << ' ';
-            else
-               ss << static_cast<int>(state * 9.f);
-         }
-      }
-
-      // Evaluate best loop against previous frames
-      if (int minLoopLength = max(5, m_player->m_nFrameToCapture / 4); m_captureFrameNumber > minLoopLength)
-      {
-         float lowestDistance = FLT_MAX;
-         int bestStart = -1;
-         for (int j = 0; j < m_captureFrameNumber - minLoopLength; j++)
-         {
-            // distance favor longer loops with lowest difference between light states
-            float distance = 1.f;
-            for (int k = 0; k < m_nLights; k++)
-               distance += sqrf(m_lightStates[m_captureFrameNumber - 1][k] - m_lightStates[j][k]);
-            distance = distance * 100.f / static_cast<float>(m_nLights); // Normalize against a 'standard' number of lights
-            distance = distance / static_cast<float>(m_captureFrameNumber - j); // Take loop length in account
-            if (distance < lowestDistance)
-            {
-               lowestDistance = distance;
-               bestStart = j;
-            }
-         }
-         ss << " Best loop: #" << std::setw(2) << (bestStart + 1) << ", length: " << std::setw(2) << (m_captureFrameNumber - bestStart) << " (error: " << lowestDistance << ')';
-         if (lowestDistance < m_bestLoopDistance)
-         {
-            m_bestLoopDistance = lowestDistance;
-            m_bestLoopStart = bestStart;
-            m_bestLoopEnd = m_captureFrameNumber - 1;
-         }
-      }
-
-      // Step simulation & request next frame
-      PLOGI << "Captured frame #" << std::setw(2) << m_captureFrameNumber << ", State of " << m_nLights << " lights : " << ss.str();
-      m_captureFrameNumber++;
-      m_captureTime += 1000000 / m_player->m_frameCaptureFPS;
-      if (m_captureFrameNumber <= m_player->m_nFrameToCapture)
-         return;
-
-      // Capture is finished, process result and exit
-      m_player->SetCloseState(Player::CloseState::CS_CLOSE_APP);
-      if (!m_player->m_cutCaptureToLoop)
-         return;
-
-      // Evaluate the less lit frame to use it as the first of our loop since playback loop stutters are a bit less obvious on dark frames
-      float minLightFrame = FLT_MAX;
-      int minLightFrameIndex = -1;
-      for (int i = m_bestLoopStart; i < m_bestLoopEnd; i++)
-      {
-         float totalLight = 0.f;
-         for (int k = 0; k < m_nLights; k++)
-            totalLight += m_lightStates[i][k];
-         if (totalLight < minLightFrame)
-         {
-            minLightFrame = totalLight;
-            minLightFrameIndex = i - m_bestLoopStart;
-         }
-      }
-
-      PLOGI << "Truncating captured sequence to the best loop found from #" << (m_bestLoopStart + 1) << " to #" << m_bestLoopEnd; // Exclude last frame to actually get a loop
-      for (int w = 0; w < 2; w++)
-      {
-         const VPXWindowId wndId = w == 0 ? VPXWindowId::VPXWINDOW_Playfield : VPXWindowId::VPXWINDOW_Backglass;
-         if (wndId == VPXWindowId::VPXWINDOW_Backglass && ((m_captureRequestMask & 2) == 0))
-            continue;
-         for (int i = 0; i < m_bestLoopStart; i++)
-            std::filesystem::remove(GetFilename(wndId, i + 1, true));
-         for (int i = m_bestLoopStart; i < m_bestLoopEnd; i++)
-            std::filesystem::rename(GetFilename(wndId, i + 1, true), GetFilename(wndId, i - m_bestLoopStart + 1, true));
-         for (int i = m_bestLoopEnd; i <= m_player->m_nFrameToCapture; i++)
-            std::filesystem::remove(GetFilename(wndId, i + 1, true));
-         for (int i = 0; i < m_bestLoopEnd - m_bestLoopStart; i++)
-            if (i < minLightFrameIndex)
-               std::filesystem::rename(GetFilename(wndId, i + 1, true), GetFilename(wndId, i - minLightFrameIndex + 1 + (m_bestLoopEnd - m_bestLoopStart), false));
-            else
-               std::filesystem::rename(GetFilename(wndId, i + 1, true), GetFilename(wndId, i - minLightFrameIndex + 1, false));
-      }
-   }
-
-   std::filesystem::path GetFilename(VPXWindowId id, int index, bool isTmp) const
-   {
-      // The critical path is disk access and memory management:
-      // - png is well compressed but far too slow
-      // - bmp is fast to save but huge on disk (multiple times faster than png, but huge)
-      // - qoi is both faster to save and small enough on disk (twice faster than bmp)
-      // So we use qoi as it offers a good balance and is lossless and supported by all major video tools (ffmpeg, vlc,...)
-      return m_player->m_ptable->m_filename.parent_path() / "Capture"sv
-         / std::format("{}_{:05}{}.qoi",
-            (id == VPXWindowId::VPXWINDOW_Playfield        ? "Playfield"
-                  : id == VPXWindowId::VPXWINDOW_Backglass ? "Backglass"
-                                                           : "Unknown"), index, (isTmp ? "_tmp" : ""));
-   };
-
-   Player *const m_player;
-
-   std::mutex m_captureMutex;
-
-   int m_captureRequestMask;
-   int m_captureFrameNumber = 1;
-   bool m_captureRequested = false;
-
-   uint64_t m_captureTime = usec();
-   uint64_t m_captureStartupEndTime = usec();
-   uint64_t m_captureStartupEndPhysicsTime = usec();
-
-   int m_nLights;
-   vector<vector<float>> m_lightStates;
-
-   int m_bestLoopStart = -1;
-   int m_bestLoopEnd = -1;
-   double m_bestLoopDistance = FLT_MAX;
 };
 
 void Player::UpdateGameLogic()
@@ -1841,19 +1745,34 @@ void Player::UpdateGameLogic()
 
    ProcessOSMessages();
 
-   if (m_playMode == PlayMode::CaptureAttract && m_nFrameToCapture > 0)
+   // Apply pending table switches (requested through SetTable, or ending a stacked table session)
+   if (m_closing == CS_PLAYING || m_closing == CS_USER_INPUT)
+      ProcessTableTransitions();
+
+   if (m_playMode == PlayMode::CaptureAttract && m_nFrameToCapture > 0 && m_captureSpec != nullptr)
    {
-      static std::unique_ptr<AttractCapture> capture;
-      if (capture == nullptr)
-         capture = std::make_unique<AttractCapture>(this);
-      capture->Update();
+      m_pininput.ProcessInput();
+      if (GetCloseState() == CS_PLAYING)
+      {
+         if (m_attractCapture == nullptr)
+            m_attractCapture = std::make_shared<AttractCapture>(this);
+         m_attractCapture->Update();
+      }
    }
    else if (!IsEditorMode())
    {
       m_pininput.ProcessInput(); // Trigger key events to sync with controller
       if (IsPlaying())
       {
-         m_physics->UpdatePhysics(usec()); // Update physics (also triggering events, syncing with controller)
+         // Game time lagging more than maxCatchUp (main thread stall: static prerender at startup, shader compilation,...) skips the excess, as a pause.
+         // Catching it up would make PinMAME (time fenced on game time by core.vbs) race forward, and the audio produced meanwhile would add the stall
+         // to the audio latency for the rest of the session. Shorter lags (slow frames, long script calls) are fully simulated
+         constexpr uint64_t maxCatchUp = 100000; // [us]
+         const uint64_t now = SDL_GetTicksNS() / 1000;
+         if (m_physics->IsStarted() && now > m_physics->GetCurrentTime() + maxCatchUp)
+            m_physics->SkipTime(now - (m_physics->GetCurrentTime() + maxCatchUp));
+         m_physics->UpdatePhysics(now); // Update physics (also triggering events, syncing with controller)
+         m_pininput.UpdateRumble(); // Send the rumble triggered by the physics update
          // TODO These updates should also be done directly in the physics engine after collision events
          FireTimers(-2); // Trigger script sync event (to sync solenoids back)
       }
@@ -1866,6 +1785,15 @@ void Player::UpdateGameLogic()
    #endif
 }
 
+bool Player::IsUIOnlyFrameRateLimited() const
+{
+   if (m_playMode == PlayMode::Frontend || m_isLoading || m_isStartupLoading)
+      return true;
+   if (m_playMode == PlayMode::CaptureAttract)
+      return !m_captureFrameActive.load(std::memory_order_acquire);
+   return false;
+}
+
 void Player::GameLoop()
 {
    // Stereo must be run unthrottled to let VR set the frame pace according to the head set
@@ -1876,9 +1804,7 @@ void Player::GameLoop()
       return;
 
    #ifdef ENABLE_BGFX
-      // Flush any pending frame
-      m_renderer->m_renderDevice->m_frameReadySem.release();
-
+      m_frameMutexHeld = false;
       m_renderer->m_renderDevice->m_frameMutex.unlock();
       m_logicProfiler.SetThreadLock();
 
@@ -1904,17 +1830,24 @@ bool Player::CallbackSteppedGameLoop()
    if (GetCloseState() != CS_PLAYING && GetCloseState() != CS_USER_INPUT && GetCloseState() != CS_CLOSE_CAPTURE_SCREENSHOT)
       return false;
 
+   // The OpenXR runtime ended the session (headset removed, runtime exit): stop the play
+   // session, which gets back to a suspended editor session if this was a play test
+   if (m_vrDevice && !m_vrDevice->IsApplicationRunning())
+      SetCloseState(CS_STOP_PLAY);
+
    // Continuously process input, synchronize with emulation and step physics to keep latency low
    UpdateGameLogic();
 
    // If rendering thread is ready, push a new frame as soon as possible
-   if (!m_renderer->m_renderDevice->m_framePending && m_renderer->m_renderDevice->m_frameMutex.try_lock())
+   if (m_renderer->m_renderDevice->m_frameRequested && !m_renderer->m_renderDevice->m_framePending && m_renderer->m_renderDevice->m_frameMutex.try_lock())
    {
+      m_frameMutexHeld = true;
       FinishFrame();
       m_lastFrameSyncOnFPS
          = (m_videoSyncMode != VideoSyncMode::VSM_NONE) && ((m_renderProfiler->GetSlidingAvg(FrameProfiler::PROFILE_FRAME) - 100) * m_playfieldWnd->GetRefreshRate() < 1000000);
       PrepareFrame();
       SubmitFrame();
+      m_frameMutexHeld = false;
       return true;
    }
 
@@ -1928,9 +1861,14 @@ void Player::MultithreadedGameLoop()
       if (!CallbackSteppedGameLoop())
       {
          m_logicProfiler.EnterProfileSection(FrameProfiler::PROFILE_SLEEP);
+#ifdef __EMSCRIPTEN__
+         // Return to the browser event loop to process input events and proxied calls
+         emscripten_sleep(0);
+#else
          // Sadly waiting is very imprecise (at least on Windows) and we suffer a bit from it.
          // On Windows 10/11 experiments show a minimum delay around 300-500us (half a ms) leading to an overall latency around 2ms
-         uOverSleep(100000);
+         SDL_DelayNS(100000);
+#endif
          // The other option would be to use spin wait to achieve sub ms overall latency but this is too CPU intensive:
          // YieldProcessor();
          m_logicProfiler.ExitProfileSection();
@@ -1940,7 +1878,7 @@ void Player::MultithreadedGameLoop()
    // Flush any pending frame
    {
       while (m_renderer->m_renderDevice->m_framePending || !m_renderer->m_renderDevice->m_frameMutex.try_lock())
-         uOverSleep(100000);
+         SDL_DelayNS(100000);
       FinishFrame();
       m_renderer->m_renderDevice->m_frameMutex.unlock();
    }
@@ -1961,11 +1899,13 @@ void Player::GPUQueueStuffingGameLoop()
 
       UpdateGameLogic();
 
+      m_framePrepared = true; // Before PrepareFrame, which runs the game logic while recording
       PrepareFrame();
 
       UpdateGameLogic();
 
       SubmitFrame();
+      m_framePrepared = false;
 
       UpdateGameLogic();
 
@@ -1984,10 +1924,14 @@ void Player::GPUQueueStuffingGameLoop()
       FinishFrame();
 
       // Adjust framerate if requested by user (i.e. not using a synchronization mode that will lead to blocking calls aligned to the display refresh rate)
-      if (m_videoSyncMode == VideoSyncMode::VSM_NONE || m_maxFramerate < m_playfieldWnd->GetRefreshRate()) // The synchronization is not already performed by VSYNC
+      // UI-only frames are limited to the display refresh, unless already synchronized to it (as the BGFX loop: a sleep on top of a blocking
+      // present may miss the next vblank)
+      const bool limitUIOnly = m_videoSyncMode == VideoSyncMode::VSM_NONE && IsUIOnlyFrameRateLimited();
+      if (limitUIOnly || m_videoSyncMode == VideoSyncMode::VSM_NONE || m_maxFramerate < m_playfieldWnd->GetRefreshRate()) // The synchronization is not already performed by VSYNC
       {
-         const int timeForFrame = static_cast<int>(usec() - m_startFrameTick);
-         const int targetTime = static_cast<int>(1000000. / (double)m_maxFramerate);
+         const int timeForFrame = static_cast<int>(SDL_GetTicksNS() / 1000 - m_startFrameTick);
+         const float targetFPS = limitUIOnly ? std::min(m_maxFramerate, m_playfieldWnd->GetRefreshRate()) : m_maxFramerate;
+         const int targetTime = static_cast<int>(1000000. / (double)targetFPS);
          if (timeForFrame < targetTime)
          {
             m_renderProfiler->EnterProfileSection(FrameProfiler::PROFILE_RENDER_SLEEP);
@@ -2053,13 +1997,15 @@ void Player::FramePacingGameLoop()
 
       UpdateGameLogic();
 
-      PLOGI_IF(debugLog) << "Frame Collect [Last frame length: " << ((double)m_renderProfiler->GetPrev(FrameProfiler::PROFILE_FRAME) / 1000.0) << "ms] at " << usec();
+      PLOGI_IF(debugLog) << "Frame Collect [Last frame length: " << ((double)m_renderProfiler->GetPrev(FrameProfiler::PROFILE_FRAME) / 1000.0) << "ms] at " << SDL_GetTicksNS() / 1000;
+      m_framePrepared = true; // Before PrepareFrame, which runs the game logic while recording
       PrepareFrame();
 
       UpdateGameLogic();
 
-      PLOGI_IF(debugLog) << "Frame Submit at " << usec();
+      PLOGI_IF(debugLog) << "Frame Submit at " << SDL_GetTicksNS() / 1000;
       SubmitFrame();
+      m_framePrepared = false;
       m_renderProfiler->EnterProfileSection(FrameProfiler::PROFILE_RENDER_SLEEP);
 
       // Wait for at least one VBlank after last frame submission (adaptive sync)
@@ -2073,7 +2019,7 @@ void Player::FramePacingGameLoop()
       // If the user asked to sync on a lower frame rate than the refresh rate, then wait for it
       if (m_maxFramerate != m_playfieldWnd->GetRefreshRate())
       {
-         const uint64_t now = usec();
+         const uint64_t now = SDL_GetTicksNS() / 1000;
          const unsigned int refreshLength = static_cast<unsigned int>(1000000. / (double)m_playfieldWnd->GetRefreshRate());
          const unsigned int minimumFrameLength = static_cast<unsigned int>(1000000. / (double)m_maxFramerate);
          const unsigned int maximumFrameLength = 5 * refreshLength;
@@ -2092,7 +2038,7 @@ void Player::FramePacingGameLoop()
       #endif
       m_lastFrameSyncOnVBlank = m_curFrameSyncOnVBlank;
       m_lastFrameSyncOnFPS = m_curFrameSyncOnFPS;
-      PLOGI_IF(debugLog) << "Frame Scheduled at " << usec() << ", Waited for VBlank: " << m_curFrameSyncOnVBlank << ", Waited for FPS: " << m_curFrameSyncOnFPS;
+      PLOGI_IF(debugLog) << "Frame Scheduled at " << SDL_GetTicksNS() / 1000 << ", Waited for VBlank: " << m_curFrameSyncOnVBlank << ", Waited for FPS: " << m_curFrameSyncOnFPS;
       m_renderer->m_renderDevice->m_vsyncCount = 0;
       m_renderProfiler->ExitProfileSection(); // Out of Sleep section
       m_renderProfiler->EnterProfileSection(FrameProfiler::PROFILE_RENDER_FLIP);
@@ -2122,8 +2068,7 @@ void Player::PrepareFrame()
    m_logicProfiler.EnterProfileSection(FrameProfiler::PROFILE_PREPARE_FRAME);
 
    m_overall_frames++; // This causes the next VPinMAME <-> VPX sync to update light status which can be heavy since it needs to perform PWM integration of all lights
-   m_lastKnownGoodCounter++;
-   m_startFrameTick = usec();
+   m_startFrameTick = SDL_GetTicksNS() / 1000;
 
    m_pluginAPI.BroadcastVPXMsg(m_onPrepareFrameMsgId, nullptr);
 
@@ -2142,7 +2087,7 @@ void Player::PrepareFrame()
    FireTimers(-1);
 
    // Check if we should turn animate the plunger light.
-   ushock_output_set(HID_OUTPUT_PLUNGER, ((m_time_msec - m_LastPlungerHit) < 512) && ((m_time_msec & 512) > 0));
+   ushock_output_set(HID_OUTPUT_PLUNGER, ((m_time_msec - m_physics->GetLastPlungerHit()) < 512) && ((m_time_msec & 512) > 0));
 
    #if defined(ENABLE_DX9)
    // Kill the profiler so that it does not affect performance
@@ -2157,16 +2102,19 @@ void Player::PrepareFrame()
    UpdateGameLogic();
    #endif
 
-   #ifdef MSVC_CONCURRENCY_VIEWER
-   delete tagSpan;
-   #endif
+   if (m_attractCapture)
+      m_attractCapture->PrepareFrame();
 
-   #ifdef MSVC_CONCURRENCY_VIEWER
+#ifdef MSVC_CONCURRENCY_VIEWER
+   delete tagSpan;
+#endif
+
+#ifdef MSVC_CONCURRENCY_VIEWER
    tagSpan = new span(series, 1, _T("Build.RF"));
-   #endif
+#endif
 
    // Prepare main 3D scene frame, then apply screenspace transforms, including ancillary window rendering (MSAA, AO, AA, stereo, ball motion blur, tonemapping, dithering, bloom,...)
-   m_renderer->RenderFrame();
+   m_renderer->Render3DScene();
 
    m_physics->ResetPerFrameStats();
 
@@ -2222,7 +2170,7 @@ void Player::FinishFrame()
    // Remove ball from table (but they may outlive as they may be in use for rendering) for balls that may have been destroyed from scripts
    for (Ball *const pBall : m_vballDelete)
    {
-      pBall->TimerRelease(m_vht);
+      m_timers.TimerRelease(pBall);
       if (m_scriptInterpreter)
          m_scriptInterpreter->RemoveItem(pBall);
       m_ptable->RemovePart(pBall);
@@ -2232,8 +2180,8 @@ void Player::FinishFrame()
    // Close requested with user input
    if (m_closing == CS_USER_INPUT)
    {
-      if (g_pvp && g_pvp->m_disable_pause_menu)
-         m_closing = CS_STOP_PLAY;
+      if (m_disablePauseMenu)
+         SetCloseState(CS_STOP_PLAY);
       else
       {
          m_closing = CS_PLAYING;
@@ -2243,28 +2191,18 @@ void Player::FinishFrame()
 
    // Brute force stop: blast into space
    if (m_closing == CS_FORCE_STOP)
-      exit(-9999); 
+      exit(-9999);
 
-   // Open debugger window
-   if (g_pvp && m_showDebugger && !m_ptable->IsLocked() && !g_pvp->m_disable_pause_menu)
+   // Open debugger window (LiveUI, cross-platform)
+   if (m_showDebugger && !m_ptable->IsLocked() && !m_disablePauseMenu)
    {
-      m_debugMode = true;
       m_showDebugger = false;
-
-#ifndef __STANDALONE__
-      if (!m_debuggerDialog.IsWindow())
-      {
-         m_debuggerDialog.Create(m_playfieldWnd->GetNativeHWND());
-         m_debuggerDialog.ShowWindow();
-      }
-      else
-         m_debuggerDialog.SetForegroundWindow();
-
-      EndDialog( g_pvp->GetHwnd(), ID_DEBUGWINDOW );
-#endif
+      m_liveUI->m_debuggerUI.Open();
    }
 
-   #ifdef _MSC_VER
+   if (m_playMode == PlayMode::Play)
+   {
+#if defined(_MSC_VER) && !defined(__STANDALONE__)
       // Legacy hacky Win32 focus management: keep VPX focused & overlayed by the ancillary COM created window
       // This is very hacky and does not seem to always work (we are requesting focus but also ask these window to stay on top of us as an overlay)
       // This also means that user interaction with these ancillary windows is disabled during the first seconds after starting a table which is nothing but intuitive
@@ -2304,7 +2242,8 @@ void Player::FinishFrame()
             }
          }
       }
-   #endif
+#endif
+   }
 }
 
 void Player::OnAuxRendererChanged(const unsigned int msgId, void* userData, void* msgData)
@@ -2329,7 +2268,7 @@ void Player::OnAuxRendererChanged(const unsigned int msgId, void* userData, void
             "A value that will be used to select if the '"s + renderer.name + "' renderer should be used on the " + section + " display. Higher values are priorized other lower ones.",
             false, 0, 100, 0));
          // Seed the live priority from settings, keeping any live (unsaved) adjustment made through the in game UI
-         priorities.try_emplace(renderer.id, me->m_ptable->m_settings.GetInt(Settings::GetRegistry().GetPropertyId(section, "Priority."s.append(renderer.id)).value()));
+         priorities.try_emplace(renderer.id, g_settingsService.GetActiveSettings().GetInt(Settings::GetRegistry().GetPropertyId(section, "Priority."s.append(renderer.id)).value()));
       }
       std::ranges::stable_sort(me->m_ancillaryWndRenderers[window],
          [&](const AncillaryRendererDef &a, const AncillaryRendererDef &b)
@@ -2354,124 +2293,13 @@ void Player::SetAncillaryRendererPriority(VPXWindowId window, const string& id, 
    OnAuxRendererChanged(0, this, nullptr);
 }
 
-void Player::OnAudioSrcChanged(const unsigned int msgId, void *userData, void *msgData)
-{
-   Player *me = static_cast<Player *>(userData);
-   me->m_pluginManager.AssertAPIThread();
-   std::lock_guard lock(me->m_audioSourceMutex);
+vector<Player::AudioLaneInfo> Player::GetAudioLaneInfos() const { return m_audioLaneMixer->GetAudioLaneInfos(); }
 
-   ankerl::unordered_dense::set<uint64_t> seenIds;
-   for (const auto &audioSrc : PinballPlugin::Controller::GetCtrlItems<AudioSrcId>(&me->m_pluginManager.GetMsgAPI(), me->m_pluginAPI.GetVPXEndPointId(), me->m_getAudioSrcMsgId))
-   {
-      if (audioSrc.target != CTLPI_AUDIO_TARGET_BACKGLASS)
-         continue;
-      seenIds.insert(audioSrc.id.id);
-      if (!me->m_audioLanes.contains(audioSrc.id.id))
-      {
-         MsgEndpointInfo info { };
-         me->m_pluginManager.GetMsgAPI().GetEndpointInfo(audioSrc.id.endpointId, &info);
-         const string endpointId = info.id ? info.id : std::to_string(audioSrc.id.endpointId);
-         const string endpointName = audioSrc.name ? audioSrc.name : info.name ? info.name : endpointId;
-         const string propId = std::format("AudioSource.{}.Gain", endpointId);
-         const auto propPropId = Settings::GetRegistry().Register(std::make_unique<VPX::Properties::FloatPropertyDef>(
-            "Player"s, propId, std::format("{} Gain", endpointName), std::format("Volume gain applied to audio from '{}'.", endpointName), true, 0.f, 2.f, 0.f, 1.f));
-         const float persistedVolume = me->m_ptable->m_settings.GetFloat(propPropId);
-         me->m_audioLanes[audioSrc.id.id] = { audioSrc, false, persistedVolume };
-      }
+float Player::GetAudioLaneMixerVolume(uint64_t laneId) const { return m_audioLaneMixer->GetAudioLaneMixerVolume(laneId); }
 
-   }
-   for (auto it = me->m_audioLanes.begin(); it != me->m_audioLanes.end();)
-   {
-      if (!seenIds.contains(it->first))
-      {
-         for (const auto &[streamId, stream] : it->second.streams)
-            me->m_audioPlayer->CloseAudioStream(stream, false);
-         it->second.streams.clear();
-         it = me->m_audioLanes.erase(it);
-      }
-      else
-      {
-         ++it;
-      }
-   }
+void Player::SetAudioLaneMixerVolume(uint64_t laneId, float volume) { m_audioLaneMixer->SetAudioLaneMixerVolume(laneId, volume); }
 
-   // Note that we do not handle the seldom situations where a source would be overriden twice (needs user interaction)
-   for (auto &[_, source] : me->m_audioLanes)
-      source.overriden = false;
-   for (const auto &[_, source] : me->m_audioLanes)
-      if (source.source.overrideId.id != 0)
-         if (auto laneIt = me->m_audioLanes.find(source.source.overrideId.id); laneIt != me->m_audioLanes.end())
-            laneIt->second.overriden = true;
-}
-
-void Player::OnAudioUpdated(const unsigned int msgId, void *userData, void *msgData)
-{
-   Player *me = static_cast<Player *>(userData);
-   AudioUpdateMsg &msg = *static_cast<AudioUpdateMsg *>(msgData);
-   std::lock_guard lock(me->m_audioSourceMutex);
-
-   auto laneIt = me->m_audioLanes.find(msg.sourceId.id);
-   if (laneIt == me->m_audioLanes.end() || laneIt->second.overriden)
-      return;
-   AudioLane &lane = laneIt->second;
-
-   auto entry = lane.streams.find(msg.streamId.id);
-   if (entry != lane.streams.end() && me->m_audioPlayer->IsOpened(entry->second))
-   {
-      VPX::AudioPlayer::AudioStreamID const stream = entry->second;
-      if (msg.buffer != nullptr && msg.bufferSize != 0)
-      {
-         me->m_audioPlayer->SetStreamVolume(stream, msg.volume * laneIt->second.mixerVolume);
-         me->m_audioPlayer->EnqueueStream(stream, msg.buffer, msg.bufferSize);
-      }
-      else
-      {
-         me->m_audioPlayer->CloseAudioStream(stream, false);
-         lane.streams.erase(entry);
-      }
-   }
-   else if (msg.buffer != nullptr)
-   {
-      int nChannels;
-      switch (msg.channelFormat)
-      {
-      case CTLPI_AUDIO_FORMAT_CHANNEL_MONO: nChannels = 1; break;
-      case CTLPI_AUDIO_FORMAT_CHANNEL_STEREO: nChannels = 2; break;
-      default: return;
-      }
-      bool isFloat;
-      switch (msg.sampleFormat)
-      {
-      case CTLPI_AUDIO_FORMAT_SAMPLE_INT16: isFloat = false; break;
-      case CTLPI_AUDIO_FORMAT_SAMPLE_FLOAT: isFloat = true; break;
-      default: return;
-      }
-      const auto stream = me->m_audioPlayer->OpenAudioStream(std::format("{}.{:04X}", laneIt->second.source.name, msg.streamId.resId), static_cast<int>(msg.sampleRate), nChannels, isFloat);
-      if (stream)
-      {
-         lane.streams[msg.streamId.id] = stream;
-         me->m_audioPlayer->SetStreamVolume(stream, msg.volume * laneIt->second.mixerVolume);
-         me->m_audioPlayer->EnqueueStream(stream, msg.buffer, msg.bufferSize);
-      }
-   }
-}
-
-float Player::GetAudioLaneMixerVolume(uint64_t laneId) const
-{
-   std::lock_guard lock(m_audioSourceMutex);
-   const auto it = m_audioLanes.find(laneId);
-   return it != m_audioLanes.end() ? it->second.mixerVolume : 1.f;
-}
-
-void Player::SetAudioLaneMixerVolume(uint64_t laneId, float volume)
-{
-   std::lock_guard lock(m_audioSourceMutex);
-   const auto it = m_audioLanes.find(laneId);
-   if (it != m_audioLanes.end())
-      it->second.mixerVolume = volume;
-}
-
-void Player::UpdateVolume() { m_audioPlayer->SetMainVolume(m_backglassVolume, m_playfieldVolume); }
+void Player::UpdateVolume() { m_audioPlayer->SetMainVolume(m_backglassVolume, m_playfieldVolume, m_hapticVolume); }
 
 void Player::PauseMusic()
 {

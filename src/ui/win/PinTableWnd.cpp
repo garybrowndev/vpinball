@@ -6,8 +6,9 @@
 #include "core/editablereg.h"
 #include "core/VPApp.h"
 #include "core/vpversion.h"
+#include "ui/EditorClipboard.h"
 #include "parts/Collection.h"
-#include "parts/dragpoint.h"
+#include "math/dragpoint.h"
 #include "parts/flipper.h"
 #include "parts/PartGroup.h"
 #include "parts/primitive.h"
@@ -18,78 +19,124 @@
 #include "ui/win/paintsur.h"
 #include "ui/win/PinTableMDI.h"
 #include "ui/win/sur.h"
+#include "ui/win/TextureGDI.h"
 #include "ui/win/WinEditor.h"
-#include "ui/win/worker.h"
 #include "ui/win/WinUIPartRegistry.h"
 #include "utils/BiffReader.h"
-#include "utils/BiffWriter.h"
+#include "utils/fileio.h"
 
-#ifndef __STANDALONE__
 #include "ui/win/dialogs/SearchSelectDialog.h"
 #include "ui/win/dialogs/Win32ProgressBar.h"
 #include "FreeImage.h"
-#else
-class SearchSelectDialog { };
-#endif
+#include "pole/pole.h"
+
+#include <thread>
+
+// Window message posted back to the table window when a background autosave write completes
+#define DONE_AUTOSAVE (WM_USER + 200)
+
+class AutoSavePackage final
+{
+public:
+   InMemStructuredStorage *pstg;
+   int tableindex;
+   PinTable *table;
+   HWND hwndtable;
+};
+
+// Runs on a background thread: writes the storage serialized by AutoSave() to the autosave file,
+// signals the completion event, and reports the result back to the table window.
+static void CompleteAutoSave(HANDLE hEvent, LPARAM lParam)
+{
+   // Low priority, so that an autosave does not compete with the game during an editor play session
+   SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_LOWEST);
+
+   const AutoSavePackage *const pasp = (AutoSavePackage *)lParam;
+
+   InMemStructuredStorage *const pstgroot = pasp->pstg;
+
+   const std::filesystem::path dir = g_app->m_fileLocator.GetTablePath(pasp->table, FileLocator::TableSubFolder::AutoSave, true);
+   const std::filesystem::path fn = dir.empty() ? dir : dir / std::format("AutoSave{}.vpx", pasp->tableindex);
+
+   HRESULT hr = E_FAIL;
+   if (!fn.empty())
+   {
+      POLE::Storage storage(POLE::PathToFilename(fn).c_str());
+      if (storage.open(true, true, true) && storage.result() == POLE::Storage::Ok)
+      {
+         const bool written = pstgroot->WriteToStorage(storage);
+         storage.close();
+         hr = (written && !storage.hasWriteError()) ? S_OK : E_FAIL;
+      }
+   }
+
+   delete pstgroot;
+
+   SetEvent(hEvent);
+
+   PostMessage(pasp->hwndtable, DONE_AUTOSAVE, (WPARAM)hEvent, hr);
+
+   delete pasp;
+}
 
 
 PinTableWnd::PinTableWnd(WinEditor *vpxEditor, CComObject<PinTable> *table)
    : m_table(table)
-   , m_pcv(std::make_unique<CodeViewer>(table))
+   , m_pcv(std::make_unique<CodeViewer>(this))
    , m_vpxEditor(vpxEditor)
-#ifndef __STANDALONE__
    , m_tablePart(this, table)
-#endif
+   , m_imageMngDlg(this)
+   , m_soundMngDlg(this)
+   , m_collectionMngDlg(this)
+   , m_physicsOptDialog(this)
+   , m_tableInfoDialog(this)
+   , m_dimensionDialog(this)
+   , m_renderProbeDialog(this)
+   , m_materialDialog(this)
    , m_undo(table)
 {
+   // Store the current selection in each undo record, so that undoing also restores it
+   m_undo.SetEditorStateCapture([this]() { return std::any(CaptureUndoSelection()); });
+
    m_table->AddRef();
    m_table->m_tableEditor = this;
    m_pcv->Create(nullptr);
    ClearMultiSel();
    SetDefaultView();
-#ifndef __STANDALONE__
    // Create the UI parts of any part added before the editor was attached
    for (IEditable *const part : m_table->GetParts())
       OnPartAdded(part);
-#endif
 }
 
 PinTableWnd::~PinTableWnd()
 {
+   // The property pane may still point to our selection and UI parts
+   m_vpxEditor->ReleasePropSel(m_vmultisel);
    m_uiParts.clear();
    m_table->m_tableEditor = nullptr;
+   m_fontRegistrar.UnregisterAll(); // fonts are deleted with the table below
    m_table->Release();
-#ifndef __STANDALONE__
    if (m_hbmOffScreen)
       DeleteObject(m_hbmOffScreen);
-#endif
 }
 
 void PinTableWnd::SetCaption(const string &szCaption)
 {
-#ifndef __STANDALONE__
    if (m_mdiTable != nullptr && m_mdiTable->IsWindow())
       m_mdiTable->SetWindowText(szCaption.c_str());
    m_pcv->SetCaption(szCaption);
-#endif
 }
 
 int PinTableWnd::ShowMessageBox(const char *text) const
 {
-#ifndef __STANDALONE__
    return m_mdiTable->MessageBox(text, "Visual Pinball", MB_YESNO);
-#else
-   return 0;
-#endif
 }
 
 void PinTableWnd::Redraw()
 {
-#ifndef __STANDALONE__
    m_dirtyDraw = true;
    if (IsWindow())
       InvalidateRect(false);
-#endif
 }
 
 void PinTableWnd::BeginUndo() { m_undo.BeginUndo(); }
@@ -102,6 +149,8 @@ void PinTableWnd::MarkForDelete(IEditable *editable) { m_undo.MarkForDelete(edit
 
 void PinTableWnd::EndUndo() { m_undo.EndUndo(); }
 
+void PinTableWnd::DiscardUndo() { m_undo.Discard(); }
+
 void PinTableWnd::Undo()
 {
    if (m_undo.IsUndoPastCleanPoint())
@@ -111,12 +160,73 @@ void PinTableWnd::Undo()
          return;
    }
 
-   m_undo.Undo();
+   const std::any state = m_undo.Undo();
+   if (state.has_value())
+      RestoreUndoSelection(std::any_cast<const vector<UndoSelectionEntry> &>(state));
 
    OnPartChanged(m_table);
 }
 
-void PinTableWnd::SetCleanPoint(const SaveDirtyState sds) { m_undo.SetCleanPoint(sds); }
+void PinTableWnd::SetCleanPoint(const SaveDirtyState sds)
+{
+   m_undo.SetCleanPoint(sds);
+   m_pcv->SetClean(sds);
+}
+
+vector<PinTableWnd::UndoSelectionEntry> PinTableWnd::CaptureUndoSelection() const
+{
+   vector<UndoSelectionEntry> selection;
+   selection.reserve(m_vmultisel.size());
+   for (const IWinUIPart *const part : m_vmultisel)
+      selection.push_back(UndoSelectionEntry { part->GetEditable(), part->GetSubPartIndex() });
+   return selection;
+}
+
+void PinTableWnd::RestoreUndoSelection(const vector<UndoSelectionEntry> &selection)
+{
+   // Resolve the entries to the current UI parts, dropping (or falling back to their owner) the ones that
+   // do not exist anymore
+   vector<IWinUIPart *> parts;
+   for (const UndoSelectionEntry &entry : selection)
+   {
+      IWinUIPart *const ownerPart = GetUIPart(entry.editable);
+      if (ownerPart == nullptr)
+         continue;
+      IWinUIPart *part = (entry.subPartIndex == -1) ? ownerPart : ownerPart->GetSubPartByIndex(entry.subPartIndex);
+      if (part == nullptr && entry.subPartIndex != -1)
+         part = ownerPart; // The sub part is gone: fall back to selecting its owning part
+      if (part != nullptr && FindIndexOf(parts, part) == -1)
+         parts.push_back(part);
+   }
+
+   // The selection may contain stale UI part pointers: undo reloads the parts, deleting and recreating their
+   // sub parts (drag points, light centers), so only reset the selection flag of parts that are still valid
+   ankerl::unordered_dense::set<IWinUIPart *> validParts;
+   validParts.insert(&m_tablePart);
+   for (const auto &[editable, uiPart] : m_uiParts)
+   {
+      validParts.insert(uiPart.get());
+      for (int i = 0; IWinUIPart *const subPart = uiPart->GetSubPartByIndex(i); i++)
+         validParts.insert(subPart);
+      if (IWinUIPart *const subPart = uiPart->GetSubPartByIndex(IWinUIPart::LightCenterSubPartIndex))
+         validParts.insert(subPart);
+   }
+   for (IWinUIPart *const part : m_vmultisel)
+      if (validParts.contains(part))
+         part->m_selectstate = IWinUIPart::SelectState::NotSelected;
+   if (parts.empty())
+      parts.push_back(&m_tablePart); // Something is always selected (the table when nothing else is)
+   m_vmultisel = parts;
+   m_vmultisel[0]->m_selectstate = IWinUIPart::SelectState::Selected;
+   for (size_t i = 1; i < m_vmultisel.size(); i++)
+      m_vmultisel[i]->m_selectstate = IWinUIPart::SelectState::MultiSelected;
+
+   m_vpxEditor->SetPropSel(m_vmultisel);
+   if (m_vmultisel[0]->GetEditable() && m_vmultisel[0]->GetEditable()->GetIScriptable())
+      m_pcv->SelectItem(m_vmultisel[0]->GetEditable()->GetIScriptable());
+   m_vmultisel[0]->UpdateStatusBarInfo();
+   m_table->SetDirtyDraw();
+}
 
 void PinTableWnd::StartUndo()
 {
@@ -167,11 +277,7 @@ void PinTableWnd::SetZoom(float zoom)
 
 Vertex2D PinTableWnd::TransformPoint(int x, int y) const
 {
-#ifndef __STANDALONE__
    const CRect rc = GetClientRect();
-#else
-   const CRect rc(m_table->m_left, m_table->m_top, m_table->m_right, m_table->m_bottom);
-#endif
    const HitSur phs(GetZoom(), GetViewOffset().x, GetViewOffset().y, rc.right - rc.left, rc.bottom - rc.top, 0, 0, nullptr);
 
    const Vertex2D result = phs.ScreenToSurface(x, y);
@@ -199,7 +305,6 @@ void PinTableWnd::GetViewRect(FRect *const pfrect) const
 
 void PinTableWnd::SetMyScrollInfo()
 {
-#ifndef __STANDALONE__
    if (!IsWindow())
       return;
    FRect frect;
@@ -229,24 +334,22 @@ void PinTableWnd::SetMyScrollInfo()
    si.nPos = (int)(rgv[0].y);
 
    SetScrollInfo(SB_VERT, si, true);
-#endif
 }
 
 void PinTableWnd::ExportBlueprint()
 {
-#ifndef __STANDALONE__
    //bool saveAs = true;
    //if (saveAs)
    //{
    //need to get a file name
    OPENFILENAME ofn = {};
    ofn.lStructSize = sizeof(OPENFILENAME);
-   ofn.hInstance = g_app->GetInstanceHandle();
+   ofn.hInstance = GetApp()->GetInstanceHandle();
    ofn.hwndOwner = m_vpxEditor->GetHwnd();
    ofn.lpstrFilter = "PNG (.png)\0*.png;\0Bitmap (.bmp)\0*.bmp;\0TGA (.tga)\0*.tga;\0TIFF (.tiff/.tif)\0*.tiff;*.tif;\0WEBP (.webp)\0*.webp;\0";
    char szBlueprintFileName[MAXSTRING];
-   strncpy_s(szBlueprintFileName, std::size(szBlueprintFileName), m_table->m_filename.string().c_str());
-   const size_t idx = m_table->m_filename.string().find_last_of('.');
+   strncpy_s(szBlueprintFileName, std::size(szBlueprintFileName), PathToString(m_table->m_filename).c_str());
+   const size_t idx = PathToString(m_table->m_filename).find_last_of('.');
    if (idx != string::npos && idx < MAXSTRING)
       szBlueprintFileName[idx] = '\0';
    ofn.lpstrFile = szBlueprintFileName;
@@ -362,38 +465,34 @@ void PinTableWnd::ExportBlueprint()
 #if 1
    FreeImage_Unload(dib);
 #endif
-#endif
 }
 
 void PinTableWnd::ImportBackdropPOV()
 {
-#ifndef __STANDALONE__
    if (m_table->IsLocked())
       return;
-   const string &initialDir = m_table->m_settings.GetRecentDir_POVDir();
+   const string &initialDir = m_table->GetSettings().GetRecentDir_POVDir();
    vector<string> fileNames;
    if (!m_vpxEditor->OpenFileDialog(
           initialDir, fileNames, "User settings file (*.ini)\0*.ini\0Old POV file (*.pov)\0*.pov\0Legacy POV file(*.xml)\0*.xml\0", "ini", 0, "Import POV to table properties"s))
       return;
    const std::filesystem::path file = fileNames[0];
    if (file.has_parent_path())
-      g_app->m_settings.SetRecentDir_POVDir(file.parent_path().string(), false);
+      g_settingsService.GetAppSettings().SetRecentDir_POVDir(PathToString(file.parent_path()), false);
    m_table->ImportBackdropPOV(file, false);
-#endif
 }
 
 void PinTableWnd::ExportBackdropPOV()
 {
-#ifndef __STANDALONE__
    OPENFILENAME ofn = {};
    ofn.lStructSize = sizeof(OPENFILENAME);
-   ofn.hInstance = g_app->GetInstanceHandle();
+   ofn.hInstance = GetApp()->GetInstanceHandle();
    ofn.hwndOwner = m_vpxEditor->GetHwnd();
    // TEXT
    ofn.lpstrFilter = "INI file(*.ini)\0*.ini\0";
    char szFileName[MAXSTRING];
-   strncpy_s(szFileName, std::size(szFileName), m_table->m_filename.string().c_str());
-   const size_t idx = m_table->m_filename.string().find_last_of('.');
+   strncpy_s(szFileName, std::size(szFileName), PathToString(m_table->m_filename).c_str());
+   const size_t idx = PathToString(m_table->m_filename).find_last_of('.');
    if (idx != string::npos && idx < std::size(szFileName))
       szFileName[idx] = '\0';
    ofn.lpstrFile = szFileName;
@@ -405,30 +504,26 @@ void PinTableWnd::ExportBackdropPOV()
    if (ret == 0)
       return; // S_FALSE;
    m_table->ExportBackdropPOV(szFileName);
-#endif
 }
 
 void PinTableWnd::ImportPhysics()
 {
-#ifndef __STANDALONE__
-   const string &szInitialDir = m_table->m_settings.GetRecentDir_PhysicsDir();
+   const string &szInitialDir = m_table->GetSettings().GetRecentDir_PhysicsDir();
    vector<string> filename;
    if (!m_vpxEditor->OpenFileDialog(szInitialDir, filename, "Visual Pinball Physics (*.vpp)\0*.vpp\0", "vpp", 0))
       return;
 
    const size_t index = filename[0].find_last_of(PATH_SEPARATOR_CHAR);
    if (index != string::npos)
-      g_app->m_settings.SetRecentDir_PhysicsDir(filename[0].substr(0, index), false);
+      g_settingsService.GetAppSettings().SetRecentDir_PhysicsDir(filename[0].substr(0, index), false);
 
    StartUndo();
    m_table->ImportVPP(filename[0]);
    StopUndo();
-#endif
 }
 
 void PinTableWnd::ExportPhysics()
 {
-#ifndef __STANDALONE__
    // The export uses the physics settings of the first flipper of the table
    Flipper *flipper = nullptr;
    for (IEditable *const part : m_table->GetParts())
@@ -447,14 +542,14 @@ void PinTableWnd::ExportPhysics()
    }
 
    char szFileName[MAXSTRING];
-   strncpy_s(szFileName, std::size(szFileName), m_table->m_filename.string().c_str());
-   const size_t idx = m_table->m_filename.string().find_last_of('.');
+   strncpy_s(szFileName, std::size(szFileName), PathToString(m_table->m_filename).c_str());
+   const size_t idx = PathToString(m_table->m_filename).find_last_of('.');
    if (idx != string::npos && idx < std::size(szFileName))
       szFileName[idx] = '\0';
 
    OPENFILENAME ofn = {};
    ofn.lStructSize = sizeof(OPENFILENAME);
-   ofn.hInstance = g_app->GetInstanceHandle();
+   ofn.hInstance = GetApp()->GetInstanceHandle();
    ofn.hwndOwner = m_vpxEditor->GetHwnd();
    // TEXT
    ofn.lpstrFilter = "Visual Pinball Physics (*.vpp)\0*.vpp\0";
@@ -463,7 +558,7 @@ void PinTableWnd::ExportPhysics()
    ofn.lpstrDefExt = "vpp";
    ofn.Flags = OFN_OVERWRITEPROMPT | OFN_HIDEREADONLY;
 
-   string szInitialDir = m_table->m_settings.GetRecentDir_PhysicsDir();
+   string szInitialDir = m_table->GetSettings().GetRecentDir_PhysicsDir();
 
    ofn.lpstrInitialDir = szInitialDir.c_str();
 
@@ -476,14 +571,12 @@ void PinTableWnd::ExportPhysics()
    if (index != string::npos)
    {
       const string newInitDir(filename.substr(0, index));
-      g_app->m_settings.SetRecentDir_PhysicsDir(newInitDir, false);
+      g_settingsService.GetAppSettings().SetRecentDir_PhysicsDir(newInitDir, false);
    }
 
    m_table->ExportVPP(ofn.lpstrFile, flipper);
-#endif
 }
 
-#ifndef __STANDALONE__
 void PinTableWnd::RenderTable(Sur *const psur)
 {
    const CRect rc = GetClientRect();
@@ -498,11 +591,11 @@ void PinTableWnd::RenderTable(Sur *const psur)
    {
       Texture *const ppi = m_table->GetImage((!m_vpxEditor->m_desktopBackdropView) ? m_table->m_image : m_table->m_BG_image[m_table->GetViewMode()]);
 
-      if (ppi && ppi->GetGDIBitmap())
+      if (ppi && m_gdiTextureCache.Get(*ppi))
       {
          CDC dc;
          dc.CreateCompatibleDC(nullptr);
-         const CBitmap hbmOld = dc.SelectObject(ppi->GetGDIBitmap());
+         const CBitmap hbmOld = dc.SelectObject(m_gdiTextureCache.Get(*ppi));
 
          psur->Image(frect.left, frect.top, frect.right, frect.bottom, dc.GetHDC(), ppi->m_width, ppi->m_height);
 
@@ -575,22 +668,6 @@ void PinTableWnd::RenderTable(Sur *const psur)
       psur->SetBorderColor(RGB(0, 0, 0), true, 0);
       psur->Rectangle(m_table->m_rcDragRect.left, m_table->m_rcDragRect.top, m_table->m_rcDragRect.right, m_table->m_rcDragRect.bottom);
    }
-
-   // display the layer string
-   //    psur->SetObject(nullptr);
-   //    SetTextColor( psur->m_hdc,RGB(180,180,180));
-   //    char text[64];
-   //    char number[8];
-   //    strncpy_s( text, std::size(text), "Layer_");
-   //    _itoa_s(activeLayer+1, number, 10 );
-   //    strcat_s( text, number);
-   //    RECT textRect;
-   //    SetRect( &textRect, rc.right-60,rc.top, rc.right, rc.top+30 );
-   //    DrawText( psur->m_hdc, text, -1, &textRect, DT_LEFT);
-   //
-   //    SetTextColor( psur->m_hdc,RGB(0,0,0));
-
-   //   psur->DrawText( text,rc.left+10, rc.top, 90,20);
 }
 
 // draws the backdrop content
@@ -675,26 +752,20 @@ void PinTableWnd::Paint(HDC hdc)
 
    m_dirtyDraw = false;
 }
-#endif
 
 
 POINT PinTableWnd::GetScreenPoint() const
 {
-#ifndef __STANDALONE__
    CPoint pt = GetCursorPos();
    ScreenToClient(pt);
    return pt;
-#else
-   return POINT();
-#endif
 }
 
-#ifndef __STANDALONE__
 
 void PinTableWnd::OnInitialUpdate()
 {
    BeginAutoSaveCounter();
-   SetWindowText(m_table->m_filename.string().c_str());
+   SetWindowText(PathToString(m_table->m_filename).c_str());
    SetCaption(m_table->m_title);
    m_vpxEditor->SetEnableMenuItems();
 }
@@ -854,7 +925,7 @@ LRESULT PinTableWnd::WndProc(UINT uMsg, WPARAM wParam, LPARAM lParam)
 
 void PinTableWnd::SetMouseCursor()
 {
-   HINSTANCE hinst = g_app->GetInstanceHandle();
+   HINSTANCE hinst = GetApp()->GetInstanceHandle();
    static int oldTool = -1;
 
    if (oldTool != m_vpxEditor->m_ToolCur)
@@ -889,7 +960,6 @@ void PinTableWnd::SetMouseCursor()
 
 void PinTableWnd::SetMouseCapture() { SetCapture(); }
 
-#endif
 
 void PinTableWnd::ClearMultiSel(IWinUIPart *newSelPart)
 {
@@ -901,7 +971,6 @@ void PinTableWnd::ClearMultiSel(IWinUIPart *newSelPart)
    //it will be updated again on AddMultiSel() call
    m_vmultisel.clear();
 
-#ifndef __STANDALONE__
    IWinUIPart *part = newSelPart;
    if (part == nullptr)
       part = &m_tablePart;
@@ -910,7 +979,6 @@ void PinTableWnd::ClearMultiSel(IWinUIPart *newSelPart)
       m_vmultisel.push_back(part);
       part->m_selectstate = IWinUIPart::SelectState::Selected;
    }
-#endif
 }
 
 bool PinTableWnd::MultiSelIsEmpty() const
@@ -1025,9 +1093,7 @@ void PinTableWnd::AddMultiSel(IWinUIPart *const pselPart, const bool add, const 
 
    if (update)
    {
-#ifndef __STANDALONE__
       m_vpxEditor->SetPropSel(m_vmultisel);
-#endif
       if (!m_vmultisel.empty())
          m_vmultisel[0]->UpdateStatusBarInfo();
    }
@@ -1042,39 +1108,29 @@ void PinTableWnd::AddMultiSel(IWinUIPart *const pselPart, const bool add, const 
          if (!prim->m_mesh.m_animationFrames.empty())
             info += " (animated " + std::to_string((uint32_t)prim->m_mesh.m_animationFrames.size() - 1) + " frames)";
       }
-#ifndef __STANDALONE__
       m_vpxEditor->SetStatusBarElementInfo(info);
       m_pcv->SelectItem(piSelect->GetEditable()->GetIScriptable());
-#endif
    }
 
-#ifndef __STANDALONE__
    if (m_vpxEditor->GetLayersListDialog()->IsSyncedOnSelection())
       m_vpxEditor->GetLayersListDialog()->Update();
-#endif
 }
 
 void PinTableWnd::RefreshProperties()
 {
-#ifndef __STANDALONE__
    m_vpxEditor->SetPropSel(m_vmultisel);
-#endif
 }
 
 void PinTableWnd::UpdatePropertyImageList()
 {
-#ifndef __STANDALONE__
    // just update the combo boxes in the property dialog
    m_vpxEditor->GetPropertiesDocker()->GetContainProperties()->GetPropertyDialog()->UpdateTabs(GetMultiSelParts());
-#endif
 }
 
 void PinTableWnd::UpdatePropertyMaterialList()
 {
-#ifndef __STANDALONE__
    // just update the combo boxes in the property dialog
    m_vpxEditor->GetPropertiesDocker()->GetContainProperties()->GetPropertyDialog()->UpdateTabs(GetMultiSelParts());
-#endif
 }
 
 bool PinTableWnd::IsSubPartOfSelectedPart(const IWinUIPart *uiPart) const
@@ -1266,7 +1322,6 @@ void PinTableWnd::LockElements()
 void PinTableWnd::AssignSelectionToPartGroup(PartGroup *group)
 {
    BeginUndo();
-   MarkForUndo(m_table);
    bool show = false, hide = false;
    for (const IEditable *const e : m_table->GetParts())
       if (e->GetPartGroup() == group)
@@ -1277,6 +1332,7 @@ void PinTableWnd::AssignSelectionToPartGroup(PartGroup *group)
    for (IWinUIPart *const uiPart : m_vmultisel)
    {
       IEditable *const pedit = uiPart->GetEditable();
+      MarkForUndo(pedit);
       pedit->SetPartGroup(group);
       if (pedit->IsUIVisible(false) && hide && !show)
          pedit->SetUIVisible(false);
@@ -1285,14 +1341,11 @@ void PinTableWnd::AssignSelectionToPartGroup(PartGroup *group)
    }
    EndUndo();
    m_table->SetDirtyDraw();
-#ifndef __STANDALONE__
    m_vpxEditor->GetLayersListDialog()->Update();
-#endif
 }
 
 void PinTableWnd::Copy(int x, int y)
 {
-#ifndef __STANDALONE__
    if (MultiSelIsEmpty()) // Can't copy table
       return;
 
@@ -1302,42 +1355,27 @@ void PinTableWnd::Copy(int x, int y)
       IWinUIPart *const pItem = HitTest(x, y);
       if (pItem->GetItemType() == eItemDragPoint)
       {
-         DragPoint *pPoint = pItem->GetDragPoint();
-         pPoint->Copy();
+         VPX::EditorClipboard::CopyPoint(pItem->GetDragPoint()->GetVertex());
          return;
       }
    }
 
-   vector<InMemStream *> vstm;
-   vector<IEditable *> copied;
-   //m_vstmclipboard
+   vector<IEditable *> parts;
    for (IWinUIPart *const psel : GetSelectedParts())
    {
       IEditable *const pe = psel->GetEditable();
 
       // Multi-select may contain a part together with its sub parts (drag points, light centers): copy each part only once
-      if (FindIndexOf(copied, pe) != -1)
+      if (FindIndexOf(parts, pe) != -1)
          continue;
-      copied.push_back(pe);
-
-      InMemStream *const pstm = new InMemStream();
-
-      const int type = pe->GetItemType();
-      pstm->Write(&type, sizeof(int));
-
-      BiffWriter writer(pstm, 0);
-      pe->Save(writer, false);
-
-      vstm.push_back(pstm);
+      parts.push_back(pe);
    }
 
-   m_vpxEditor->SetClipboard(&vstm);
-#endif
+   VPX::EditorClipboard::CopyParts(parts);
 }
 
 void PinTableWnd::Paste(const bool atLocation, const int x, const int y)
 {
-#ifndef __STANDALONE__
    bool error = false;
    int cpasted = 0;
 
@@ -1347,24 +1385,35 @@ void PinTableWnd::Paste(const bool atLocation, const int x, const int y)
       IWinUIPart *const pItem = HitTest(x, y);
       if (pItem->GetItemType() == eItemDragPoint)
       {
-         DragPoint *const pPoint = pItem->GetDragPoint();
-         pPoint->Paste();
-         m_table->SetDirtyDraw();
+         Vertex3Ds pos;
+         if (VPX::EditorClipboard::GetPoint(pos))
+         {
+            DragPoint *const pPoint = pItem->GetDragPoint();
+            pPoint->SetX(pos.x);
+            pPoint->SetY(pos.y);
+            pPoint->SetZ(pos.z);
+            m_table->SetDirtyDraw();
+         }
          return;
       }
    }
 
+   const vector<vector<uint8_t>> parts = VPX::EditorClipboard::GetParts();
    const IWinUIPart::AllowedViews currentView = m_vpxEditor->m_desktopBackdropView ? IWinUIPart::AllowedViews::Backglass : IWinUIPart::AllowedViews::Playfield;
 
    // Do a backwards loop, so that the primary selection we had when
    // copying will again be the primary selection, since it will be
    // selected last.  Purely cosmetic.
-   for (SSIZE_T i = m_vpxEditor->m_vstmclipboard.size() - 1; i >= 0; i--)
-   //for (size_t i=0; i<m_vpxEditor->m_vstmclipboard.size(); i++)
+   for (SSIZE_T i = parts.size() - 1; i >= 0; i--)
    {
-      InMemStream *const pstm = m_vpxEditor->m_vstmclipboard[i];
+      const vector<uint8_t> &partData = parts[i];
+      if (partData.size() <= sizeof(int))
+      {
+         error = true;
+         continue;
+      }
 
-      const ItemTypeEnum type = *reinterpret_cast<const ItemTypeEnum *>(pstm->Data());
+      const ItemTypeEnum type = *reinterpret_cast<const ItemTypeEnum *>(partData.data());
 
       if (!IWinUIPart::IsViewAllowed(WinUIPartRegistry::GetAllowedViews(type), currentView))
       {
@@ -1375,16 +1424,16 @@ void PinTableWnd::Paste(const bool atLocation, const int x, const int y)
          IEditable *const peditNew = EditableRegistry::Create(type);
          if (peditNew)
          {
-            BiffReader reader(pstm->Data() + sizeof(int), static_cast<uint32_t>(pstm->Size() - sizeof(int)), CURRENT_FILE_FORMAT_VERSION, NULL, NULL);
+            BiffReader reader(partData.data() + sizeof(int), static_cast<uint32_t>(partData.size() - sizeof(int)), CURRENT_FILE_FORMAT_VERSION, nullptr, NULL);
             peditNew->Load(reader);
             peditNew->m_desktopBackdrop = m_vpxEditor->m_desktopBackdropView;
             //if the original name is not yet used, use that one (so there's nothing we have to do) otherwise add/increase the suffix until we find a name that's not used yet
-            if (!m_table->IsNameUnique(peditNew->GetWName()))
+            if (!m_table->IsNameUnique(peditNew->GetName()))
             {
                //first remove the existing suffix
-               const wstring input = peditNew->GetWName();
+               const string input = peditNew->GetName();
                size_t lastNonDigit = input.length();
-               while (lastNonDigit > 0 && iswdigit(input[lastNonDigit - 1]))
+               while (lastNonDigit > 0 && input[lastNonDigit - 1] >= '0' && input[lastNonDigit - 1] <= '9')
                   --lastNonDigit;
                peditNew->SetName(m_table->GetUniqueName(input.substr(0, lastNonDigit)));
             }
@@ -1392,7 +1441,7 @@ void PinTableWnd::Paste(const bool atLocation, const int x, const int y)
 
             m_table->AddPart(peditNew);
 
-            AddMultiSel(GetUIPart(peditNew), (i != m_vpxEditor->m_vstmclipboard.size() - 1), true, false);
+            AddMultiSel(GetUIPart(peditNew), (i != parts.size() - 1), true, false);
             cpasted++;
          }
          else
@@ -1407,49 +1456,43 @@ void PinTableWnd::Paste(const bool atLocation, const int x, const int y)
 
    if (error)
       ShowError(LocalString(IDS_NOPASTEINVIEW).m_szbuffer);
-#endif
 }
 
 void PinTableWnd::DeleteSelection()
 {
-#ifndef __STANDALONE__
-   vector<IWinUIPart *> m_vseldelete;
-   const vector<IWinUIPart *> selection = GetMultiSelParts();
-   m_vseldelete.reserve(selection.size());
+   if (m_table->IsLocked())
+      return;
 
-   for (IWinUIPart *const psel : selection)
+   // Resolve UI parts to parts & drag points first, as deleting a part destroys its UI parts (sub parts included)
+   vector<IEditable *> partsToDelete;
+   vector<std::pair<IEditable *, DragPoint *>> pointsToDelete;
+   const auto addPart = [&partsToDelete](IEditable *part)
    {
-      // Sub parts (drag points, light centers) are deleted together with their owning part
-      if (IsSubPartOfSelectedPart(psel))
-         continue;
-      // Can't delete these items yet - ClearMultiSel() will try to mark them as unselected
-      m_vseldelete.push_back(psel);
-      if (psel->GetItemType() == ItemTypeEnum::eItemPartGroup)
-         for (const auto part : m_table->GetParts())
-            if (part->GetPartGroup() == psel->GetEditable() && std::ranges::find(m_vseldelete, GetUIPart(part)) == m_vseldelete.end())
-               m_vseldelete.push_back(GetUIPart(part));
-   }
-
-   ClearMultiSel();
-
-   bool inCollection = false;
-   for (IWinUIPart *const ptr : m_vseldelete)
+      if (std::ranges::find(partsToDelete, part) == partsToDelete.end())
+         partsToDelete.push_back(part);
+   };
+   for (const IWinUIPart *const psel : GetMultiSelParts())
    {
-      for (auto pcol : m_table->GetCollections())
-      {
-         if (inCollection)
-            break;
-         for (const IEditable *const part : pcol->GetParts())
-         {
-            // Identify Editable in collection, as well as sub part of collection's editable (like light center for example)
-            if (ptr->GetEditable() == part)
-            {
-               inCollection = true;
-               break;
-            }
-         }
-      }
+      IEditable *const part = psel->GetEditable();
+      if (part == nullptr || part == m_table || psel->GetItemType() == ItemTypeEnum::eItemTable)
+         continue; // The table is selected when nothing else is, it can't be deleted
+      if (psel->GetItemType() == ItemTypeEnum::eItemDragPoint)
+         pointsToDelete.emplace_back(part, psel->GetDragPoint());
+      else
+         addPart(part); // Other sub parts (light center,...) delete their owner
    }
+   // Delete group content, nested groups included (partsToDelete grows while iterating)
+   for (size_t i = 0; i < partsToDelete.size(); i++)
+      if (partsToDelete[i]->GetItemType() == ItemTypeEnum::eItemPartGroup)
+         for (IEditable *const part : m_table->GetParts())
+            if (part->GetPartGroup() == partsToDelete[i])
+               addPart(part);
+   // Drag points of deleted parts are deleted with them
+   std::erase_if(pointsToDelete, [&partsToDelete](const auto &point) { return std::ranges::find(partsToDelete, point.first) != partsToDelete.end(); });
+   if (partsToDelete.empty() && std::ranges::none_of(pointsToDelete, [](const auto &point) { return point.second->CanDelete(); }))
+      return;
+
+   const bool inCollection = std::ranges::any_of(partsToDelete, [](const IEditable *part) { return !part->m_vCollection.empty(); });
    if (inCollection)
    {
       const int ans = MessageBox(LocalString(IDS_DELETE_ELEMENTS).m_szbuffer /*"Selected elements are part of one or more collections.\nDo you really want to delete them?"*/,
@@ -1458,26 +1501,25 @@ void PinTableWnd::DeleteSelection()
          return;
    }
 
+   // Start the undo record before clearing the selection, so that it captures the current selection
+   // (undoing the deletion restores the deleted parts as selected)
    BeginUndo();
-   for (IWinUIPart *const ptr : m_vseldelete)
+   ClearMultiSel();
+   for (const auto &[owner, dpoint] : pointsToDelete)
    {
-      if (ptr->GetItemType() == ItemTypeEnum::eItemDragPoint)
+      // Deleting a drag point modifies its owning part
+      if (dpoint->CanDelete())
       {
-         // Deleting a drag point modifies its owning part
-         if (DragPoint *const dpoint = ptr->GetDragPoint(); dpoint->CanDelete())
-         {
-            MarkForUndo(ptr->GetEditable());
-            dpoint->Delete();
-         }
+         MarkForUndo(owner);
+         dpoint->Delete();
       }
-      else
-      {
-         IEditable *part = ptr->GetEditable();
-         MarkForDelete(part);
-         m_table->RemovePart(part);
-         for (Collection *const pcollection : part->m_vCollection)
-            pcollection->RemovePart(part);
-      }
+   }
+   for (IEditable *const part : partsToDelete)
+   {
+      MarkForDelete(part);
+      for (Collection *const pcollection : part->m_vCollection)
+         pcollection->RemovePart(part);
+      m_table->RemovePart(part); // Last, as it may release the last reference
    }
    EndUndo();
 
@@ -1487,52 +1529,53 @@ void PinTableWnd::DeleteSelection()
    OnPartChanged(m_table);
 
    m_table->SetDirtyDraw();
-#endif
 }
 
 IWinUIPart *PinTableWnd::HitTest(const int x, const int y)
 {
-#ifdef __STANDALONE__
-   return nullptr;
-#else
    const CDC dc;
 
    const CRect rc = GetClientRect();
 
    HitSur phs(GetZoom(), GetViewOffset().x, GetViewOffset().y, rc.right - rc.left, rc.bottom - rc.top, x, y, &m_tablePart);
-   HitSur phs2(GetZoom(), GetViewOffset().x, GetViewOffset().y, rc.right - rc.left, rc.bottom - rc.top, x, y, &m_tablePart);
 
    m_allHitElements.clear();
 
-   RenderTable(&phs);
-
+   // Collect all elements under the click in the order they are rendered:
+   // UIRenderPass1 of all elements first, then UIRenderPass2 of all elements.
+   // This reflects the actual stacking order, so elements hit during pass 2
+   // (e.g. gates, plungers, spinners) are above all elements hit during pass 1.
+   // Sub parts (drag points, light centers) are not listed.
+   const auto collectHit = [this, &phs]()
+   {
+      IWinUIPart *const tmp = phs.m_pselected;
+      if (tmp == nullptr || tmp == &m_tablePart || tmp->IsSubPart())
+         return;
+      const auto it = std::ranges::find(m_allHitElements, tmp);
+      if (it != m_allHitElements.end())
+         m_allHitElements.erase(it);
+      m_allHitElements.push_back(tmp);
+   };
    for (IEditable *const ptr : m_table->GetParts())
-   {
-      if (ptr->m_desktopBackdrop == m_vpxEditor->m_desktopBackdropView)
-      {
+      if (ptr->m_desktopBackdrop == m_vpxEditor->m_desktopBackdropView && ptr->IsUIVisible(false))
          if (IWinUIPart *const uiPart = GetUIPart(ptr))
-            uiPart->UIRenderPass1(&phs2);
-         IWinUIPart *const tmp = phs2.m_pselected;
-         if (FindIndexOf(m_allHitElements, tmp) == -1 && tmp != nullptr && tmp != &m_tablePart)
          {
-            m_allHitElements.push_back(tmp);
+            uiPart->UIRenderPass1(&phs);
+            collectHit();
          }
-      }
-   }
-   // it's possible that UIRenderPass1 doesn't find all elements (gates,plunger)
-   // check here if everything was already stored in the list
-   if (FindIndexOf(m_allHitElements, phs.m_pselected) == -1)
-   {
-      m_allHitElements.push_back(phs.m_pselected);
-   }
+   for (IEditable *const ptr : m_table->GetParts())
+      if (ptr->m_desktopBackdrop == m_vpxEditor->m_desktopBackdropView && ptr->IsUIVisible(false))
+         if (IWinUIPart *const uiPart = GetUIPart(ptr))
+         {
+            uiPart->UIRenderPass2(&phs);
+            collectHit();
+         }
 
    std::ranges::reverse(m_allHitElements.begin(), m_allHitElements.end());
 
    return phs.m_pselected;
-#endif
 }
 
-#ifndef __STANDALONE__
 void PinTableWnd::OnKeyDown(int key)
 {
    const int shift = GetKeyState(VK_SHIFT) & 0x8000;
@@ -1611,7 +1654,7 @@ void PinTableWnd::DoLeftButtonDown(int x, int y, bool zoomIn)
    }
    else
    {
-      IWinUIPart *const pisel = HitTest(x, y);
+      IWinUIPart *pisel = HitTest(x, y);
 
       const bool add = ((ksshift & 0x80000000) != 0);
 
@@ -1623,6 +1666,20 @@ void PinTableWnd::DoLeftButtonDown(int x, int y, bool zoomIn)
          // to add them to the selection group
          m_tablePart.OnLButtonDown(x, y); // Start the band select
          return;
+      }
+
+      // Repeated left clicks cycle through the elements stacked under the
+      // cursor, from the topmost one down, then wrap around.
+      // m_allHitElements is ordered front to back by HitTest.
+      // Sub parts (drag points, light centers) are always picked directly.
+      if (!add && pisel != nullptr && !pisel->IsSubPart() && m_vmultisel.size() == 1)
+      {
+         auto it = std::ranges::find(m_allHitElements, m_vmultisel.front());
+         if (it != m_allHitElements.end())
+         {
+            ++it;
+            pisel = (it == m_allHitElements.end()) ? m_allHitElements.front() : *it;
+         }
       }
 
       AddMultiSel(pisel, add, true, false);
@@ -1645,7 +1702,7 @@ void PinTableWnd::UseTool(int x, int y, int tool)
    if (pie)
    {
       if (auto scriptable = pie->GetIScriptable(); scriptable)
-         m_table->GetUniqueName(type, scriptable->m_wzName);
+         m_table->GetUniqueName(type, scriptable->m_name);
       pie->m_desktopBackdrop = m_vpxEditor->m_desktopBackdropView;
       m_table->AddPart(pie);
       pie->SetPartGroup(m_vpxEditor->GetLayersListDialog()->GetSelectedPartGroup());
@@ -1865,11 +1922,9 @@ void PinTableWnd::OnMouseWheel(const short x, const short y, const short zDelta)
       SetMyScrollInfo();
    }
 }
-#endif
 
 void PinTableWnd::FillCollectionContextMenu(CMenu &mainMenu, CMenu &colSubMenu, IWinUIPart *psel)
 {
-#ifndef __STANDALONE__
    mainMenu.AppendMenu(MF_POPUP | MF_STRING, (size_t)colSubMenu.GetHandle(), LocalString(IDS_TO_COLLECTION).m_szbuffer);
 
    const int maxItems = (int)m_table->GetCollections().size() - 1;
@@ -1881,7 +1936,7 @@ void PinTableWnd::FillCollectionContextMenu(CMenu &mainMenu, CMenu &colSubMenu, 
       UINT flags = MF_POPUP | MF_UNCHECKED;
       if ((maxItems - i) % 32 == 0) // add new column each 32 entries
          flags |= MF_MENUBREAK;
-      colSubMenu.AppendMenu(flags, 0x40000 + i, MakeString(m_table->GetCollections()[i]->get_Name()).c_str());
+      colSubMenu.AppendMenu(flags, 0x40000 + i, m_table->GetCollections()[i]->get_Name().c_str());
    }
    if (m_vmultisel.size() == 1)
    {
@@ -1909,7 +1964,6 @@ void PinTableWnd::FillCollectionContextMenu(CMenu &mainMenu, CMenu &colSubMenu, 
       for (size_t i = 0; i < allIndices.size(); i++)
          colSubMenu.CheckMenuItem(0x40000 + allIndices[i], MF_CHECKED);
    }
-#endif
 }
 
 void PinTableWnd::NewCollection(const HWND hwndListView, const bool fromSelection)
@@ -1918,7 +1972,7 @@ void PinTableWnd::NewCollection(const HWND hwndListView, const bool fromSelectio
    CComObject<Collection>::CreateInstance(&pcol);
    pcol->AddRef();
 
-   pcol->m_wzName = m_table->GetUniqueName(LocalStringW(IDS_COLLECTION).m_buffer);
+   pcol->m_name = m_table->GetUniqueName(MakeString(LocalStringW(IDS_COLLECTION).m_buffer));
 
    if (fromSelection && !MultiSelIsEmpty())
    {
@@ -1939,9 +1993,7 @@ void PinTableWnd::NewCollection(const HWND hwndListView, const bool fromSelectio
 
    const int index = AddListCollection(hwndListView, pcol);
 
-#ifndef __STANDALONE__
    ListView_SetItemState(hwndListView, index, LVIS_SELECTED, LVIS_SELECTED);
-#endif
 
    m_table->AddCollection(pcol);
    pcol->Release();
@@ -1949,21 +2001,17 @@ void PinTableWnd::NewCollection(const HWND hwndListView, const bool fromSelectio
 
 int PinTableWnd::AddListCollection(HWND hwndListView, CComObject<Collection> *pcol)
 {
-#ifndef __STANDALONE__
    LVITEM lvitem;
    lvitem.mask = LVIF_DI_SETITEM | LVIF_TEXT | LVIF_PARAM;
    lvitem.iItem = 0;
    lvitem.iSubItem = 0;
-   string name = MakeString(pcol->m_wzName);
+   string name = pcol->m_name;
    lvitem.pszText = name.data();
    lvitem.lParam = (size_t)pcol;
 
    const int index = ListView_InsertItem(hwndListView, &lvitem);
    ListView_SetItemText_Safe(hwndListView, index, 1, std::to_string(pcol->GetParts().size()).c_str());
    return index;
-#else
-   return 0;
-#endif
 }
 
 void PinTableWnd::ListCollections(HWND hwndListView)
@@ -1976,7 +2024,6 @@ void PinTableWnd::ListCollections(HWND hwndListView)
 
 void PinTableWnd::ImportFont(HWND hwndListView, const string &filename)
 {
-#ifndef __STANDALONE__
    PinFont *const ppb = new PinFont();
 
    ppb->ReadFromFile(filename);
@@ -1986,11 +2033,9 @@ void PinTableWnd::ImportFont(HWND hwndListView, const string &filename)
       m_table->AddFont(ppb);
       const int index = AddListBinary(hwndListView, ppb);
       ListView_SetItemState(hwndListView, index, LVIS_SELECTED, LVIS_SELECTED);
-      ppb->Register();
    }
    else
       delete ppb;
-#endif
 }
 
 void PinTableWnd::ListFonts(HWND hwndListView)
@@ -2001,7 +2046,6 @@ void PinTableWnd::ListFonts(HWND hwndListView)
 
 int PinTableWnd::AddListBinary(HWND hwndListView, PinBinary *ppb)
 {
-#ifndef __STANDALONE__
    LVITEM lvitem;
    lvitem.mask = LVIF_DI_SETITEM | LVIF_TEXT | LVIF_PARAM;
    lvitem.iItem = 0;
@@ -2011,17 +2055,13 @@ int PinTableWnd::AddListBinary(HWND hwndListView, PinBinary *ppb)
 
    const int index = ListView_InsertItem(hwndListView, &lvitem);
 
-   ListView_SetItemText_Safe(hwndListView, index, 1, ppb->m_path.string().c_str());
+   ListView_SetItemText_Safe(hwndListView, index, 1, PathToString(ppb->m_path).c_str());
 
    return index;
-#else
-   return 0;
-#endif
 }
 
 void PinTableWnd::FillLayerContextMenu(CMenu &mainMenu, CMenu &layerSubMenu, IWinUIPart *psel)
 {
-#ifndef __STANDALONE__
    mainMenu.AppendMenu(MF_POPUP | MF_STRING, (size_t)layerSubMenu.GetHandle(), LocalString(IDS_ASSIGN_TO_LAYER2).m_szbuffer);
    int i = 0;
    for (const IEditable * const edit : m_table->GetParts())
@@ -2034,10 +2074,8 @@ void PinTableWnd::FillLayerContextMenu(CMenu &mainMenu, CMenu &layerSubMenu, IWi
             break;
       }
    }
-#endif
 }
 
-#ifndef __STANDALONE__
 void PinTableWnd::DoContextMenu(int x, int y, const int menuid, IWinUIPart *const uiPart)
 {
    POINT pt;
@@ -2144,28 +2182,22 @@ void PinTableWnd::DoContextMenu(int x, int y, const int menuid, IWinUIPart *cons
    if (menuid != -1)
       mainMenu.Destroy();
 }
-#endif
 
 
 void PinTableWnd::BeginAutoSaveCounter()
 {
-#ifndef __STANDALONE__
    if (m_vpxEditor->m_autosaveTime > 0)
       m_vpxEditor->SetTimer(WinEditor::TIMER_ID_AUTOSAVE, m_vpxEditor->m_autosaveTime, nullptr);
-#endif
 }
 
 void PinTableWnd::EndAutoSaveCounter()
 {
-#ifndef __STANDALONE__
    m_vpxEditor->KillTimer(WinEditor::TIMER_ID_AUTOSAVE);
-#endif
 }
 
 void PinTableWnd::AutoSave()
 {
-#ifndef __STANDALONE__
-   if (m_table->m_sdsCurrentDirtyState <= eSaveAutosaved)
+   if (m_table->GetDirtyState() <= SaveDirtyState::Autosaved)
       return;
 
    m_vpxEditor->KillTimer(WinEditor::TIMER_ID_AUTOSAVE);
@@ -2175,12 +2207,14 @@ void PinTableWnd::AutoSave()
 
    InMemStructuredStorage *const pstgroot = new InMemStructuredStorage();
 
-   Win32ProgressBar feedback(g_app->GetInstanceHandle(), m_vpxEditor->m_hwndStatusBar);
+   Win32ProgressBar feedback(GetApp()->GetInstanceHandle(), m_vpxEditor->m_hwndStatusBar);
    const HRESULT hr = m_table->SaveToStorage(pstgroot, feedback);
 
-   SetCleanPoint((SaveDirtyState)min((int)m_table->m_sdsDirtyProp, (int)eSaveAutosaved));
-   m_pcv->SetClean((SaveDirtyState)min((int)m_table->m_sdsDirtyScript, (int)eSaveAutosaved));
-   m_table->SetNonUndoableDirty((SaveDirtyState)min((int)m_table->m_sdsNonUndoableDirty, (int)eSaveAutosaved));
+   // Autosave is not a real save: each dirty domain is only downgraded to Autosaved, so bypass SetCleanPoint
+   // (which would feed the prop domain's level into the script save state)
+   m_undo.SetCleanPoint((SaveDirtyState)min((int)m_table->GetPropDirtyState(), (int)SaveDirtyState::Autosaved));
+   m_pcv->SetClean((SaveDirtyState)min((int)m_table->GetScriptDirtyState(), (int)SaveDirtyState::Autosaved));
+   m_table->SetNonUndoableDirty((SaveDirtyState)min((int)m_table->GetNonUndoableDirtyState(), (int)SaveDirtyState::Autosaved));
 
    AutoSavePackage *const pasp = new AutoSavePackage();
    pasp->pstg = pstgroot;
@@ -2190,7 +2224,8 @@ void PinTableWnd::AutoSave()
 
    if (hr == S_OK)
    {
-      const HANDLE hEvent = m_vpxEditor->PostWorkToWorkerThread(COMPLETE_AUTOSAVE, (LPARAM)pasp);
+      const HANDLE hEvent = CreateEvent(nullptr, TRUE, FALSE, nullptr);
+      std::thread(CompleteAutoSave, hEvent, (LPARAM)pasp).detach();
       m_vAsyncHandles.push_back(hEvent);
 
       m_vpxEditor->SetActionCur("Completing AutoSave"s);
@@ -2203,12 +2238,10 @@ void PinTableWnd::AutoSave()
    }
 
    m_vpxEditor->SetCursorCur(IDC_ARROW);
-#endif
 }
 
 void PinTableWnd::FVerifySaveToClose()
 {
-#ifndef __STANDALONE__
    if (!m_vAsyncHandles.empty())
    {
       /*const DWORD wait =*/WaitForMultipleObjects((DWORD)m_vAsyncHandles.size(), m_vAsyncHandles.data(), TRUE, INFINITE);
@@ -2220,20 +2253,16 @@ void PinTableWnd::FVerifySaveToClose()
 
       m_vpxEditor->SetActionCur(string());
    }
-#endif
 }
 
 void PinTableWnd::OnPartAdded(IEditable *part)
 {
-#ifndef __STANDALONE__
    if (std::unique_ptr<IWinUIPart> uiPart = WinUIPartRegistry::Create(this, part))
       m_uiParts[part] = std::move(uiPart);
-#endif
 }
 
 void PinTableWnd::OnPartRemoved(IEditable *part)
 {
-#ifndef __STANDALONE__
    // The selection stores raw pointers to UI parts: remove the part and its sub parts (drag points, light centers)
    // before destroying the corresponding UI part
    for (int i = (int)m_vmultisel.size() - 1; i >= 0; i--)
@@ -2242,18 +2271,42 @@ void PinTableWnd::OnPartRemoved(IEditable *part)
    if (m_vmultisel.empty())
       ClearMultiSel();
    m_uiParts.erase(part);
-#endif
 }
+
+void PinTableWnd::OnFontAdded(PinFont *font) { m_fontRegistrar.Register(font); }
+
+void PinTableWnd::OnFontRemoved(PinFont *font) { m_fontRegistrar.Unregister(font); }
+
+void PinTableWnd::SetScript(const string &script) { m_pcv->SetScript(script); }
+
+void PinTableWnd::OnScriptChanged() { m_pcv->ReloadScript(); }
+
+void PinTableWnd::OnScriptableAdded(IScriptable *scriptable, const bool global) { m_pcv->AddItem(scriptable, global); }
+
+void PinTableWnd::OnScriptableRemoved(IScriptable *scriptable) { m_pcv->RemoveItem(scriptable); }
+
+void PinTableWnd::OnScriptableRenamed(IScriptable *scriptable, const string &newName) { m_pcv->ReplaceName(scriptable, newName); }
+
+void PinTableWnd::OnDirtyStateChanged(const SaveDirtyState sds) { SetCaption(sds > SaveDirtyState::Clean ? m_table->m_title + '*' : m_table->m_title); }
+
+void PinTableWnd::OnTableBoundsChanged() { SetMyScrollInfo(); }
+
+void PinTableWnd::OnScriptError(ScriptInterpreter::ErrorType type, int line, int column, const string &description, const vector<string> &stackDump)
+{
+   m_pcv->OnScriptError(type, line, column, description, stackDump);
+}
+
+bool PinTableWnd::IsScriptEditorVisible() const { return m_pcv->m_visible && !m_pcv->m_minimized; }
+
+void PinTableWnd::SetScriptEditorVisible(const bool visible) { m_pcv->SetVisible(visible); }
 
 IWinUIPart *PinTableWnd::GetUIPart(IEditable *part)
 {
    if (part == nullptr)
       return nullptr;
-#ifndef __STANDALONE__
    // The UI part of the table itself is not stored in the map but directly owned by this editor (m_tablePart)
    if (part == m_table)
       return &m_tablePart;
-#endif
    const auto it = m_uiParts.find(part);
    return it != m_uiParts.end() ? it->second.get() : nullptr;
 }
@@ -2268,7 +2321,6 @@ IWinUIPart *PinTableWnd::GetUIPart(DragPoint *point)
 
 void PinTableWnd::OnPartChanged(IEditable *part)
 {
-#ifndef __STANDALONE__
    switch (part->GetItemType())
    {
    case eItemTable:
@@ -2283,12 +2335,10 @@ void PinTableWnd::OnPartChanged(IEditable *part)
       // Not yet implemented
       assert(false);
    }
-#endif
 }
 
 void PinTableWnd::ShowSearchSelectDlg()
 {
-#ifndef __STANDALONE__
    if (m_searchSelectDlg == nullptr || !m_searchSelectDlg->IsWindow())
    {
       m_searchSelectDlg = std::make_unique<SearchSelectDialog>(this);
@@ -2296,5 +2346,24 @@ void PinTableWnd::ShowSearchSelectDlg()
    }
    m_searchSelectDlg->ShowWindow();
    m_searchSelectDlg->SetForegroundWindow();
-#endif
+}
+
+void PinTableWnd::CloseAllDialogs()
+{
+   if (m_imageMngDlg.IsWindow())
+      m_imageMngDlg.Destroy();
+   if (m_soundMngDlg.IsWindow())
+      m_soundMngDlg.Destroy();
+   if (m_collectionMngDlg.IsWindow())
+      m_collectionMngDlg.Destroy();
+   if (m_physicsOptDialog.IsWindow())
+      m_physicsOptDialog.Destroy();
+   if (m_tableInfoDialog.IsWindow())
+      m_tableInfoDialog.Destroy();
+   if (m_dimensionDialog.IsWindow())
+      m_dimensionDialog.Destroy();
+   if (m_renderProbeDialog.IsWindow())
+      m_renderProbeDialog.Destroy();
+   if (m_materialDialog.IsWindow())
+      m_materialDialog.Destroy();
 }

@@ -6,15 +6,17 @@
 #include "parts/pintable.h"
 #include "physics/quadtree.h"
 #include "physics/hitable.h"
+#include "physics/PhysicsEngine.h"
 #include "utils/denormals.h"
 
 #include <algorithm>
+#include <unordered_set>
 
 
 AsyncDynamicQuadTree::AsyncDynamicQuadTree(PhysicsEngine* const physics, PinTable* const table, bool isUI)
    : m_physics(physics)
    , m_isUI(isUI)
-   , m_quadTree(new HitQuadtree())
+   , m_quadTree(new HitQuadtree(physics))
 {
    vector<HitObject*>* hitObjects = &m_quadTree->BeginReset();
    for (IEditable* const pe : table->GetParts())
@@ -39,43 +41,25 @@ AsyncDynamicQuadTree::~AsyncDynamicQuadTree()
       m_quadtreeUpdateThread.join();
    delete m_pendingQuadTree;
 
-   // Cleanup dynamic data
+   // Cleanup dynamic data (releases the dynamic hit objects contributed by each part)
    m_dynamicEditables.clear();
 
-   // Cleanup main quadtree
+   // Release the hit objects contributed by each part referenced by the main quadtree
+   // (collect them first as PhysicRelease deletes the hit objects)
    vector<IEditable*> editables;
    for (HitObject* ho : m_quadTree->GetHitObjects())
-   {
-      if (ho != nullptr)
-      {
-         if (ho->m_editable->GetIHitable() && (std::ranges::find(editables, ho->m_editable) == editables.end()))
-         {
-            editables.push_back(ho->m_editable);
-            ho->m_editable->GetIHitable()->PhysicRelease(m_physics, m_isUI);
-         }
-         if (ho->GetType() != eBall) // As balls own their HitBall hit object
-            delete ho;
-      }
-   }
+      if (ho != nullptr && ho->m_editable->GetIHitable() && (std::ranges::find(editables, ho->m_editable) == editables.end()))
+         editables.push_back(ho->m_editable);
+   for (IEditable* const editable : editables)
+      editable->GetIHitable()->PhysicRelease(m_physics, m_isUI);
    delete m_quadTree;
 }
 
-vector<HitObject*> AsyncDynamicQuadTree::GetHitObjects(IEditable* editable)
+const vector<HitObject*>& AsyncDynamicQuadTree::GetHitObjects(IEditable* editable)
 {
    assert(editable->GetIHitable() != nullptr);
-
-   const auto dynEdIt = std::ranges::find_if(m_dynamicEditables, [editable](const std::unique_ptr<DynamicEditable>& dynEd) { return dynEd->editable == editable; });
-   if (dynEdIt != m_dynamicEditables.end())
-      return (*dynEdIt)->hitObjects;
-
-   const auto updEdIt = std::ranges::find_if(m_updatedEditables, [editable](const std::unique_ptr<DynamicEditable>& dynEd) { return dynEd->editable == editable; });
-   if (updEdIt != m_updatedEditables.end())
-      return (*updEdIt)->hitObjects;
-
-   vector<HitObject*> result;
-   const vector<HitObject*> &  vho = m_quadTree->GetHitObjects();
-   std::ranges::copy_if(vho.begin(), vho.end(), std::back_inserter(result), [editable](HitObject* ho) { return (ho != nullptr) && (ho->m_editable == editable); });
-   return result;
+   // The part owns the hit objects it contributes, whichever quadtree currently references them
+   return editable->GetIHitable()->GetHitObjects(m_isUI);
 }
 
 bool AsyncDynamicQuadTree::IsStatic(IEditable* editable) const
@@ -87,49 +71,56 @@ bool AsyncDynamicQuadTree::IsStatic(IEditable* editable) const
    return (dynEdIt == m_dynamicEditables.end()) || (*dynEdIt)->pendingStaticInclusion;
 }
 
-void AsyncDynamicQuadTree::SetDynamic(IEditable* editable)
+void AsyncDynamicQuadTree::SetDynamic(IEditable* editable) { SetDynamic({ editable }, false); }
+
+void AsyncDynamicQuadTree::SetDynamic(const vector<IEditable*>& editables, const bool reuseColliders)
 {
-   assert(editable->GetIHitable() != nullptr);
-   assert(editable->GetItemType() != eItemBall); // Balls are not supported as they manage the hit object lifecycle
-   assert(IsStatic(editable));
-   //PLOGD << "Setting item " << editable->GetName() << " as dynamic.";
-
-   const auto dynEdIt = std::ranges::find_if(m_dynamicEditables, [editable](const std::unique_ptr<DynamicEditable>& dynEd) { return dynEd->editable == editable; });
-   if (dynEdIt != m_dynamicEditables.end())
+   // Parts already dynamic only need their pending merge back into the static quadtree cancelled
+   vector<IEditable*> toMove;
+   toMove.reserve(editables.size());
+   for (IEditable* const editable : editables)
    {
-      (*dynEdIt)->pendingStaticInclusion = false;
-   }
-   else
-   {
-      // Remove from static quadtree
-      editable->GetIHitable()->PhysicRelease(m_physics, m_isUI); // 'Release' it (this does not delete the editable's hit objects but allow the editable to adjust its internal state)
-      if (std::ranges::find_if(m_updatedEditables, [editable](const std::unique_ptr<DynamicEditable>& dynEd) { return dynEd->editable == editable; }) != m_updatedEditables.end())
-      {
-         // The editable is being updated by the update thread for inclusion in the static data
-         // Defer removing its hit objects from the static quadtree at the end of the async process
-      }
-      else if (m_quadTreeUpdateInProgress)
-      {
-         // We are not allowed to delete any hit object or modify nullSlots as they are shared with the async updater, so defer to end of update
-         // Until then, objects will be hit tested against both its dynamic and static version
-      }
+      assert(editable->GetIHitable() != nullptr);
+      assert(editable->GetItemType() != eItemBall); // Balls are not supported as they manage the hit object lifecycle
+      const auto dynEdIt = std::ranges::find_if(m_dynamicEditables, [editable](const std::unique_ptr<DynamicEditable>& dynEd) { return dynEd->editable == editable; });
+      if (dynEdIt != m_dynamicEditables.end())
+         (*dynEdIt)->pendingStaticInclusion = false;
       else
-      {
-         // The updated editable is part of the active quadtree and is not being updated, remove its hit objects from there
-         vector<HitObject*>& vho = m_quadTree->BeginReset(); // FIXME somewhat hacky way to get a non const access to the ho vector
-         for (size_t i = 0, n = vho.size(); i < n; i++)
-         {
-            if (vho[i] != nullptr && vho[i]->m_editable == editable)
-            {
-               delete vho[i];
-               m_nullSlots.push_back(i);
-               vho[i] = nullptr;
-            }
-         }
-      }
+         toMove.push_back(editable);
+   }
+   if (toMove.empty())
+      return;
+   //PLOGD << "Setting " << toMove.size() << " items as dynamic.";
 
-      // Add to dynamic part list
-      m_dynamicEditables.emplace_back(std::make_unique<DynamicEditable>(editable, m_physics, m_isUI));
+   // Purge any pending update first as it may be processing these parts' hit objects (they must not
+   // be referenced by the quadtree being asynchronously rebuilt once their slots are removed)
+   while (m_quadTreeUpdateInProgress)
+   {
+      m_quadtreeUpdateReady.acquire();
+      m_quadtreeUpdateReady.release();
+      UpdateAsync();
+   }
+
+   // Remove the parts' hit objects from the static quadtree in a single pass over its hit object list
+   const std::unordered_set<IEditable*> moving(toMove.begin(), toMove.end());
+   vector<HitObject*>& vho = m_quadTree->BeginReset(); // FIXME somewhat hacky way to get a non const access to the ho vector
+   for (size_t i = 0, n = vho.size(); i < n; i++)
+   {
+      if (vho[i] != nullptr && moving.contains(vho[i]->m_editable))
+      {
+         m_nullSlots.push_back(i);
+         vho[i] = nullptr;
+      }
+   }
+
+   // Add to dynamic part list. With reuseColliders, the parts keep their existing hit objects (they were
+   // not modified); otherwise they are released and rebuilt by the DynamicEditable (which is also how
+   // collider changes are applied to a modified static part, see Update)
+   for (IEditable* const editable : toMove)
+   {
+      if (!reuseColliders)
+         editable->GetIHitable()->PhysicRelease(m_physics, m_isUI); // Deletes the editable's static hit objects
+      m_dynamicEditables.emplace_back(std::make_unique<DynamicEditable>(editable, m_physics, m_isUI, !reuseColliders));
    }
 }
 
@@ -145,10 +136,52 @@ void AsyncDynamicQuadTree::SetStatic(IEditable* editable)
    UpdateAsync();
 }
 
+void AsyncDynamicQuadTree::AddEditable(IEditable* editable)
+{
+   assert(editable->GetIHitable() != nullptr);
+
+   // Purge any pending update that may modify the static quadtree we are going to update
+   while (m_quadTreeUpdateInProgress)
+   {
+      m_quadtreeUpdateReady.acquire();
+      m_quadtreeUpdateReady.release();
+      UpdateAsync();
+   }
+
+   // Collect the hit objects of the new editable and add them to the static quadtree
+   vector<HitObject*> hitObjects;
+   m_physics->CollectColliders(editable, &hitObjects, m_isUI);
+   if (hitObjects.empty())
+      return;
+   vector<HitObject*>& vho = m_quadTree->BeginReset();
+   std::erase(vho, nullptr); // Compact away the slots nulled for dynamic parts (their recorded indices would be stale after insertion anyway)
+   m_nullSlots.clear();
+   vho.insert(vho.end(), hitObjects.begin(), hitObjects.end());
+   m_quadTree->EndReset();
+}
+
 void AsyncDynamicQuadTree::Remove(IEditable* editable)
 {
    assert(editable->GetIHitable() != nullptr);
-   assert(editable->GetItemType() != eItemBall); // Balls are not supported as they manage the hit object lifecycle
+
+   if (editable->GetItemType() == eItemBall)
+   {
+      // Balls are not supported as dynamic editables as they manage their hit object lifecycle.
+      // Their HitBall is always part of the static quadtree, remove it without deleting it (owned by the ball)
+      while (m_quadTreeUpdateInProgress)
+      {
+         m_quadtreeUpdateReady.acquire();
+         m_quadtreeUpdateReady.release();
+         UpdateAsync();
+      }
+      vector<HitObject*>& vho = m_quadTree->BeginReset();
+      std::erase_if(vho, [editable](HitObject* ho) { return (ho != nullptr) && (ho->m_editable == editable); });
+      std::erase(vho, nullptr); // Compact away the slots nulled for dynamic parts (their recorded indices would be stale after removal anyway)
+      m_nullSlots.clear();
+      m_quadTree->EndReset();
+      editable->GetIHitable()->PhysicRelease(m_physics, m_isUI); // Releases the contribution (the HitBall is member owned, not deleted)
+      return;
+   }
 
    // Remove from static quadtree
    if (IsStatic(editable))
@@ -172,40 +205,55 @@ void AsyncDynamicQuadTree::Remove(IEditable* editable)
 void AsyncDynamicQuadTree::Update(IEditable* editable)
 {
    assert(editable->GetIHitable() != nullptr);
-   assert(editable->GetItemType() != eItemBall); // Balls are not supported as they manage the hit object lifecycle
    //PLOGD << "Updating item " << editable->GetName();
 
+   if (editable->GetItemType() == eItemBall)
+   {
+      // Balls are always part of the quadtree as they own their (shared) HitBall: simply update its bounds
+      for (HitObject* const ho : GetHitObjects(editable))
+         ho->CalcHitBBox();
+      return;
+   }
+
+   if (IsStatic(editable))
+   {
+      // Purge any pending update first as it may be processing this part's hit objects.
+      while (m_quadTreeUpdateInProgress)
+      {
+         m_quadtreeUpdateReady.acquire();
+         m_quadtreeUpdateReady.release();
+         UpdateAsync();
+      }
+      SetDynamic(editable);
+      SetStatic(editable);
+      return;
+   }
+
    const auto dynEdIt = std::ranges::find_if(m_dynamicEditables, [editable](const std::unique_ptr<DynamicEditable>& dynEd) { return dynEd->editable == editable; });
-   assert(dynEdIt != m_dynamicEditables.end() && !(*dynEdIt)->pendingStaticInclusion); // We do not support updating static parts
+   assert(dynEdIt != m_dynamicEditables.end() && !(*dynEdIt)->pendingStaticInclusion);
    if (!editable->GetIHitable()->PhysicUpdate(m_physics, m_isUI))
+   {
       // update was not performed: release and reallocate colliders
-      *dynEdIt = std::make_unique<DynamicEditable>(editable, m_physics, m_isUI);
+      *dynEdIt = nullptr;
+      *dynEdIt = std::make_unique<DynamicEditable>(editable, m_physics, m_isUI, true);
+   }
 }
 
 void AsyncDynamicQuadTree::UpdateAsync()
 {
    if (m_quadtreeUpdateReady.try_acquire()) // Update ready ?
    {
+      // The hit objects merged into the new quadtree stay owned by their parts: detach the editables so
+      // ~DynamicEditable does not release them (they will be released when the part is made dynamic again or removed)
+      for (const auto& updEd : m_updatedEditables)
+         updEd->editable = nullptr;
+      m_updatedEditables.clear();
+
       m_quadTreeUpdateInProgress = false;
       // Swap quad trees (to limit memory reallocations)
       HitQuadtree* tmp = m_quadTree;
       m_quadTree = m_pendingQuadTree;
       m_pendingQuadTree = tmp;
-
-      // Remove from static quadtree editables that have been made dynamic during the update
-      vector<HitObject*>& vho = m_quadTree->BeginReset(); // FIXME somewhat hacky way to get a non const access to the ho vector
-      for (const auto& dynEd : m_dynamicEditables)
-      {
-         for (size_t i = 0, n = vho.size(); i < n; i++)
-         {
-            if ((vho[i] != nullptr) && (vho[i]->m_editable == dynEd->editable))
-            {
-               delete vho[i];
-               m_nullSlots.push_back(i);
-               vho[i] = nullptr;
-            }
-         }
-      }
    }
 
    if (!m_quadTreeUpdateInProgress && !m_dynamicEditables.empty())
@@ -221,7 +269,7 @@ void AsyncDynamicQuadTree::UpdateAsync()
          // > but only to nullify a cell, so maybe we could move this (lengthy) copy to the update thread
          // > we could also avoid the copy by keeping track of the update before this one and reusing the array from m_pendingQuadTree
          if (m_pendingQuadTree == nullptr)
-            m_pendingQuadTree = new HitQuadtree();
+            m_pendingQuadTree = new HitQuadtree(m_physics);
          m_quadTreeHitobjects = &m_pendingQuadTree->BeginReset();
          *m_quadTreeHitobjects = m_quadTree->GetHitObjects();
 
@@ -244,24 +292,24 @@ void AsyncDynamicQuadTree::UpdateQuadtreeThread()
          return;
 
       /* static int nCall = 0;
-      static std::chrono::duration<double> total;
+      static uint64_t totalUs = 0;
       nCall++;
-      const auto start = std::chrono::steady_clock::now();
-      std::chrono::duration<double> elapsed;*/
+      const uint64_t start = SDL_GetTicksNS();*/
 
-      // Move pending hit objects into the static quadtree, reusing free slots if possible
+      // Move pending hit objects into the static quadtree, reusing free slots if possible.
+      // m_updatedEditables is read-only here: the main thread still hit tests against it and releases it in UpdateAsync
       vector<size_t>::iterator nullSlotsIt = m_nullSlots.begin(), nullSlotsEnd = m_nullSlots.end();
       for (const auto& updEd : m_updatedEditables)
       {
-         vector<HitObject*>::iterator hitObjectIt = updEd->hitObjects.begin();
-         for (; (hitObjectIt < updEd->hitObjects.end()) && (nullSlotsIt < nullSlotsEnd); ++hitObjectIt, ++nullSlotsIt)
+         // The part's hit objects may not be modified while being merged: all the paths mutating them
+         // (SetDynamic, Update, Remove, PhysicUpdate) first wait for the update in progress to complete
+         const vector<HitObject*>& hitObjects = updEd->editable->GetIHitable()->GetHitObjects(m_isUI);
+         vector<HitObject*>::const_iterator hitObjectIt = hitObjects.cbegin();
+         for (; (hitObjectIt < hitObjects.cend()) && (nullSlotsIt < nullSlotsEnd); ++hitObjectIt, ++nullSlotsIt)
             (*m_quadTreeHitobjects)[*nullSlotsIt] = *hitObjectIt;
-         if (hitObjectIt < updEd->hitObjects.end())
-            m_quadTreeHitobjects->insert(m_quadTreeHitobjects->end(), hitObjectIt, updEd->hitObjects.end());
-         updEd->hitObjects.clear();
-         updEd->editable = nullptr;
+         if (hitObjectIt < hitObjects.cend())
+            m_quadTreeHitobjects->insert(m_quadTreeHitobjects->end(), hitObjectIt, hitObjects.cend());
       }
-      m_updatedEditables.clear();
 
       // Remove any remaining null slot if any
       if (nullSlotsIt < nullSlotsEnd)
@@ -275,8 +323,8 @@ void AsyncDynamicQuadTree::UpdateQuadtreeThread()
       // Reset quadtree with the updated hit object list
       m_pendingQuadTree->EndReset();
 
-      /* elapsed = std::chrono::steady_clock::now() - start; total += elapsed;
-      PLOGD << "UI quadtree update: " << (total / nCall) << " (" << m_pendingUIOctree->GetHitObjects().size() << " objects)";*/
+      /* totalUs += (SDL_GetTicksNS() - start) / 1000;
+      PLOGD << "UI quadtree update: " << (totalUs / nCall) << "us (" << m_pendingUIOctree->GetHitObjects().size() << " objects)";*/
 
       m_quadtreeUpdateReady.release();
    }
@@ -320,11 +368,11 @@ void AsyncDynamicQuadTree::DynamicEditable::HitTestBall(const HitBall* const pba
 {
    // TODO add some basic performance improvements here (at least just a hit against bounding box...)
    const float rcHitRadiusSqr = pball->HitRadiusSqr();
-   for (const HitObject* const pho : hitObjects)
+   for (const HitObject* const pho : editable->GetIHitable()->GetHitObjects(m_isUI))
    {
-      #ifdef DEBUGPHYSICS
-         g_pplayer->m_physics->c_tested++;
-      #endif
+#ifdef DEBUGPHYSICS
+      m_physics->c_tested++;
+#endif
       if ((pball != pho) // ball can not hit itself
          && fRectIntersect3D(pball->m_hitBBox, pho->m_hitBBox)
          && fRectIntersect3D(pball->m_d.m_pos, rcHitRadiusSqr, pho->m_hitBBox))
@@ -338,18 +386,18 @@ void AsyncDynamicQuadTree::DynamicEditable::HitTestXRay(const HitBall* const pba
 {
    // TODO add some basic performance improvements here (at least just a hit against bounding box...)
    const float rcHitRadiusSqr = pball->HitRadiusSqr();
-   for (HitObject* const pho : hitObjects)
+   for (HitObject* const pho : editable->GetIHitable()->GetHitObjects(m_isUI))
    {
-      #ifdef DEBUGPHYSICS
-         g_pplayer->m_physics->c_tested++;
-      #endif
+#ifdef DEBUGPHYSICS
+      m_physics->c_tested++;
+#endif
       if ((pball != pho) // ball can not hit itself
          && fRectIntersect3D(pball->m_hitBBox, pho->m_hitBBox)
          && fRectIntersect3D(pball->m_d.m_pos, rcHitRadiusSqr, pho->m_hitBBox))
       {
-         #ifdef DEBUGPHYSICS
-            g_pplayer->m_physics->c_deepTested++;
-         #endif
+#ifdef DEBUGPHYSICS
+         m_physics->c_deepTested++;
+#endif
          const float newtime = pho->HitTest(pball->m_d, coll.m_hittime, coll);
          if (newtime >= 0.f)
             pvhoHit.push_back({pho, newtime});
@@ -358,19 +406,17 @@ void AsyncDynamicQuadTree::DynamicEditable::HitTestXRay(const HitBall* const pba
 }
 
 
-AsyncDynamicQuadTree::DynamicEditable::DynamicEditable(IEditable* edit, PhysicsEngine* physics, bool isUI)
-   : editable(edit) 
+AsyncDynamicQuadTree::DynamicEditable::DynamicEditable(IEditable* edit, PhysicsEngine* physics, bool isUI, bool setupColliders)
+   : editable(edit)
    , m_physics(physics)
    , m_isUI(isUI)
 {
-   physics->CollectColliders(editable, &hitObjects, isUI);
+   if (setupColliders)
+      editable->GetIHitable()->PhysicSetup(physics, isUI);
 }
 
 AsyncDynamicQuadTree::DynamicEditable::~DynamicEditable()
 {
    if (editable)
       editable->GetIHitable()->PhysicRelease(m_physics, m_isUI);
-   for (HitObject* ho : hitObjects)
-      delete ho;
-   hitObjects.clear();
 }

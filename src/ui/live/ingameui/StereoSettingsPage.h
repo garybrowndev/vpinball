@@ -14,7 +14,8 @@ public:
    StereoSettingsPage();
    void Open(bool isBackwardAnimation) override;
    void Close(bool isBackwardAnimation) override;
-   void Render(float elapsedS) override;
+   void Update(float elapsedS) override;
+   void CollectPanes(vector<InGameUIPane>& panes) override;
    void SelectNextItem() override;
    void SelectPrevItem() override;
    void AdjustItem(float direction, bool isInitialPress) override;
@@ -24,14 +25,14 @@ private:
    void BuildPage() override;
    void OnPointOfViewChanged();
 
-   void RenderAnaglyphInformations() const;
+   void RenderAnaglyphInformations(const ImVec4& rect) const;
 
    void UpdateAnaglyphCalibrationModal();
    VPX::Properties::PropertyRegistry::PropId GetCalibratedProperty() const;
    int m_calibrationStep = -1;
    float m_backgroundOpacity = 1.f;
-   uint32_t m_lastUpdateMs = 0;
-   uint32_t m_pressStartMs = 0;
+   uint64_t m_lastUpdateNs = 0; // SDL_GetTicksNS() of the last held adjustment step
+   uint64_t m_pressStartMs = 0;
 
    void NotifyDirectSave();
    bool m_notificationDone = false;

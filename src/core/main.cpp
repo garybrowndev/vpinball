@@ -12,6 +12,10 @@
 #include "core/AppCommands.h"
 #include "core/VPApp.h"
 
+#ifndef __STANDALONE__
+#include "ui/win/Win32DialogSink.h"
+#endif
+
 #include <initguid.h>
 
 #define SET_CRT_DEBUG_FIELD(a) _CrtSetDbgFlag((a) | _CrtSetDbgFlag(_CRTDBG_REPORT_FLAG))
@@ -23,9 +27,22 @@
 #include <filesystem>
 #endif
 
-#if defined(__STANDALONE__) && ((defined(__linux__) && !defined(__ANDROID__)) || defined(__MINGW32__) || (defined(__APPLE__) && defined(TARGET_OS_OSX) && TARGET_OS_OSX))
+#ifdef __EMSCRIPTEN__
+#include <emscripten.h>
+#endif
+
+#ifdef __EMSCRIPTEN__
+extern "C" EMSCRIPTEN_KEEPALIVE const char* VPinballGetVersionStringFull()
+{
+   return VP_VERSION_STRING_FULL_LITERAL;
+}
+#endif
+
+#if defined(__STANDALONE__) && ((defined(__linux__) && !defined(__ANDROID__)) || defined(_WIN32) || defined(__EMSCRIPTEN__) || (defined(__APPLE__) && defined(TARGET_OS_OSX) && TARGET_OS_OSX))
 #include <csignal>
+#ifndef _MSC_VER
 #include <unistd.h>
+#endif
 
 void OnSignalHandler(int signum)
 {
@@ -52,16 +69,6 @@ void OnSignalHandler(int signum)
    _exit(-9999);
 }
 #endif
-
-#ifndef OVERRIDE
-#ifndef __STANDALONE__
-   #define OVERRIDE override
-#else
-   #define OVERRIDE
-#endif
-#endif
-
-
 
 
 #if defined(ENABLE_OPENGL) && !defined(__STANDALONE__)
@@ -189,7 +196,7 @@ static void SetNVIDIAThreadOptimization(NvThreadOptimization threadedOptimizatio
 }
 #endif
 
-extern "C" int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE /*hPrevInstance*/, LPTSTR /*lpCmdLine*/, int /*nShowCmd*/)
+extern "C" int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE /*hPrevInstance*/, LPSTR /*lpCmdLine*/, int /*nShowCmd*/)
 {
    #if defined(ENABLE_OPENGL) && !defined(__STANDALONE__)
    static NvThreadOptimization s_OriginalNVidiaThreadOptimization = NV_THREAD_OPTIMIZATION_NO_SUPPORT;
@@ -197,9 +204,14 @@ extern "C" int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE /*hPrevInstance*/, 
 
    Logger::Init();
 
+#ifndef __STANDALONE__
+   // Default message sink for the whole application lifetime: report user messages through
+   // plain Win32 message boxes. UI contexts (Win32 editor, player) install their own sinks.
+   Win32DialogSink win32DialogSink;
+   ScopedUserMessageSink scopedMessageSink(&win32DialogSink);
+#endif
 
-   int retval = 0;
-   try
+   const auto run = []() -> int
    {
       #if defined(ENABLE_OPENGL) && !defined(__STANDALONE__)
       s_OriginalNVidiaThreadOptimization = GetNVIDIAThreadOptimization();
@@ -213,25 +225,35 @@ extern "C" int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE /*hPrevInstance*/, 
       VPApp theApp;
       CommandLineProcessor cmdLine;
       cmdLine.ProcessCommandLine();
-      theApp.InitInstance(dynamic_cast<PlayTableCommand*>(cmdLine.m_command.get()) != nullptr);
+      theApp.InitInstance(dynamic_cast<PlayTableCommand*>(cmdLine.m_command.get()) != nullptr || dynamic_cast<FrontendCommand*>(cmdLine.m_command.get()) != nullptr);
 
       // The video subsystem is initialized lazily when a window is created (see VPX::Window), so
       // headless commands (info, script/POV export, audit, tournament validation) run without a
       // display or a working video driver.
 
       // Run the application
-      if (cmdLine.m_command)
-         cmdLine.m_command->Execute();
-   }
+      if (!cmdLine.m_command)
+         return 0;
+      cmdLine.m_command->Execute();
+      return cmdLine.m_command->GetExitCode();
+   };
 
-   // catch all CException types
-   catch (const CException &e)
+   int retval = 0;
+#ifdef __STANDALONE__
+   try
    {
-      // Display the exception and quit
-      MessageBox(nullptr, e.GetText(), AtoT(e.what()), MB_ICONERROR);
-
+      retval = run();
+   }
+   catch (const std::exception &e)
+   {
+      ShowMessage(MsgSeverity::Fatal, e.what(), "Unhandled exception");
       retval = -1;
    }
+#else
+   // Unexpected exceptions are not caught, so that they can reach the crash handler (stack trace, minidump).
+   // win32xx exceptions (of the editor) are reported by Win32EditCommand
+   retval = run();
+#endif
 
    #if defined(ENABLE_OPENGL) && !defined(__STANDALONE__) 
    if (s_OriginalNVidiaThreadOptimization != NV_THREAD_OPTIMIZATION_NO_SUPPORT && s_OriginalNVidiaThreadOptimization != NV_THREAD_OPTIMIZATION_DISABLE)
@@ -247,11 +269,11 @@ extern "C" int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE /*hPrevInstance*/, 
    return retval;
 }
 
-#if defined(__STANDALONE__) && ((defined(__linux__) && !defined(__ANDROID__)) || defined(__MINGW32__))
+#if defined(__STANDALONE__) && ((defined(__linux__) && !defined(__ANDROID__)) || defined(_WIN32) || defined(__EMSCRIPTEN__) || (defined(__APPLE__) && defined(TARGET_OS_OSX) && TARGET_OS_OSX))
 extern int g_argc;
 extern const char **g_argv;
 int main(int argc, const char** argv) {
-#ifdef __MINGW32__
+#ifdef _WIN32
    signal(SIGINT, OnSignalHandler);
 #else
    struct sigaction sigIntHandler;
@@ -263,6 +285,26 @@ int main(int argc, const char** argv) {
 
    g_argc = argc;
    g_argv = argv;
+
+#if defined(__APPLE__)
+   static string openedFile;
+   static const char* openedArgs[2];
+   if (argc == 1 && SDL_InitSubSystem(SDL_INIT_VIDEO))
+   {
+      SDL_PumpEvents();
+      SDL_Event e;
+      if (SDL_PeepEvents(&e, 1, SDL_GETEVENT, SDL_EVENT_DROP_FILE, SDL_EVENT_DROP_FILE) > 0 && e.drop.data != nullptr)
+      {
+         openedFile = e.drop.data;
+         openedArgs[0] = argv[0];
+         openedArgs[1] = openedFile.c_str();
+         g_argc = 2;
+         g_argv = openedArgs;
+      }
+      SDL_QuitSubSystem(SDL_INIT_VIDEO);
+   }
+#endif
+
    return WinMain(NULL, NULL, NULL, 0);
 }
 #endif

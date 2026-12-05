@@ -9,12 +9,12 @@ class ScriptGlobalTable :
    public IScriptable
 {
 public:
-#ifdef __STANDALONE__
+#ifdef VPX_MANUAL_SCRIPT_DISPATCH
    STDMETHOD(GetIDsOfNames)(REFIID /*riid*/, LPOLESTR* rgszNames, UINT cNames, LCID lcid,DISPID* rgDispId);
    STDMETHOD(Invoke)(DISPID dispIdMember, REFIID /*riid*/, LCID lcid, WORD wFlags, DISPPARAMS* pDispParams, VARIANT* pVarResult, EXCEPINFO* pExcepInfo, UINT* puArgErr);
    STDMETHOD(GetDocumentation)(MEMBERID index, BSTR *pBstrName, BSTR *pBstrDocString, DWORD *pdwHelpContext, BSTR *pBstrHelpFile);
 #endif
-   // Headers to support communication between the game and the script.
+   // Headers to support communication between the game and the script
    STDMETHOD(EndModal)();
    STDMETHOD(BeginModal)();
    STDMETHOD(GetTextFile)(BSTR FileName, /*[out, retval]*/ BSTR *pContents);
@@ -48,7 +48,7 @@ public:
    STDMETHOD(LoadValue)(BSTR TableName, BSTR ValueName, /*[out, retval]*/ VARIANT *Value);
    STDMETHOD(SaveValue)(BSTR TableName, BSTR ValueName, VARIANT Value);
    STDMETHOD(AddObject)(BSTR Name, IDispatch *pdisp);
-#ifdef _WIN64
+#if defined(_WIN64) || defined(__STANDALONE__) // The standalone interface is generated from the 64 bit IDL
    STDMETHOD(get_GetPlayerHWnd)(/*[out, retval]*/ SIZE_T *pVal);
 #else
    STDMETHOD(get_GetPlayerHWnd)(/*[out, retval]*/ LONG *pVal);
@@ -88,6 +88,7 @@ public:
    STDMETHOD(get_ShowFSS)(/*[out, retval]*/ VARIANT_BOOL *pVal);
 
    STDMETHOD(PlaySound)(BSTR sound, LONG LoopCount, float volume, float pan, float randompitch, LONG pitch, VARIANT_BOOL usesame, VARIANT_BOOL restart, float front_rear_fade);
+   STDMETHOD(PlaySoundAt)(BSTR sound, float x, float y, float z, LONG LoopCount, float volume, float randompitch, LONG pitch, VARIANT_BOOL usesame, VARIANT_BOOL restart);
    STDMETHOD(StopSound)(BSTR sound);
 
    STDMETHOD(FireKnocker)(/*[in]*/ int Count);
@@ -136,7 +137,9 @@ public:
 
    STDMETHOD(CreatePluginObject)(/*[in]*/ BSTR classId, /*[out, retval]*/ IDispatch **pVal);
 
-   ScriptGlobalTable() { m_wzName = L"Global"sv; }
+   STDMETHOD(PushNotification)(/*[in]*/ BSTR message, /*[in]*/ LONG durationMs, /*[in]*/ LONG reuseId, /*[out, retval]*/ LONG *pVal);
+
+   ScriptGlobalTable() { m_name = "Global"s; }
    void Init(PinTable *pt);
    ~ScriptGlobalTable();
 

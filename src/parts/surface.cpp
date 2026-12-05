@@ -6,6 +6,8 @@
 //#include "forsyth.h"
 #include "core/VPApp.h"
 #include "parts/Collection.h"
+#include "physics/collideex.h"
+#include "physics/PhysicsEngine.h"
 #include "renderer/IndexBuffer.h"
 #include "renderer/RenderDevice.h"
 #include "renderer/Renderer.h"
@@ -23,126 +25,26 @@ Surface::~Surface()
 Surface *Surface::CopyForPlay() const
 {
    STANDARD_EDITABLE_WITH_DRAGPOINT_COPY_FOR_PLAY_IMPL(Surface, m_curve)
-   dst->m_isWall = m_isWall;
    dst->m_isDropped = m_isDropped;
    return dst;
 }
 
-#define LinkProp(field, prop)                                                                                                                                                                \
-   field = m_isWall ? (fromMouseClick ? g_app->m_settings.GetDefaultPropsWall_##prop() : Settings::GetDefaultPropsWall_##prop##_Default()) \
-                    : (fromMouseClick ? g_app->m_settings.GetDefaultPropsTarget_##prop() : Settings::GetDefaultPropsTarget_##prop##_Default())
+#define LinkProp(field, prop) field = fromMouseClick ? g_settingsService.GetAppSettings().GetDefaultPropsWall_##prop() : Settings::GetDefaultPropsWall_##prop##_Default()
 HRESULT Surface::Init(const float x, const float y, const bool fromMouseClick, const bool forPlay)
 {
-   m_isWall = true;
    SetDefaults(fromMouseClick);
 
    float width, length;
    LinkProp(width, Width);
    LinkProp(length, Length);
 
-   CComObject<DragPoint> *pdp;
-   CComObject<DragPoint>::CreateInstance(&pdp);
-   if (pdp)
-   {
-      pdp->AddRef();
-      pdp->Init(&m_curve, x - width, y - length, 0.f, false);
-      m_curve.PushPoint(pdp);
-   }
-   CComObject<DragPoint>::CreateInstance(&pdp);
-   if (pdp)
-   {
-      pdp->AddRef();
-      pdp->Init(&m_curve, x - width, y + length, 0.f, false);
-      m_curve.PushPoint(pdp);
-   }
-   CComObject<DragPoint>::CreateInstance(&pdp);
-   if (pdp)
-   {
-      pdp->AddRef();
-      pdp->Init(&m_curve, x + width, y + length, 0.f, false);
-      m_curve.PushPoint(pdp);
-   }
-   CComObject<DragPoint>::CreateInstance(&pdp);
-   if (pdp)
-   {
-      pdp->AddRef();
-      pdp->Init(&m_curve, x + width, y - length, 0.f, false);
-      m_curve.PushPoint(pdp);
-   }
+   m_curve.PushPoint(std::make_unique<DragPoint>(&m_curve, x - width, y - length, 0.f, false));
+   m_curve.PushPoint(std::make_unique<DragPoint>(&m_curve, x - width, y + length, 0.f, false));
+   m_curve.PushPoint(std::make_unique<DragPoint>(&m_curve, x + width, y + length, 0.f, false));
+   m_curve.PushPoint(std::make_unique<DragPoint>(&m_curve, x + width, y - length, 0.f, false));
 
    return S_OK;
 }
-
-#if 0
-HRESULT Surface::InitTarget(const float x, const float y, const bool fromMouseClick)
-{
-   m_isWall = false;
-
-   float width, length;
-   LinkProp(width, Width);
-   LinkProp(length, Length);
-
-   CComObject<DragPoint> *pdp;
-   CComObject<DragPoint>::CreateInstance(&pdp);
-   if (pdp)
-   {
-      pdp->AddRef();
-      pdp->Init(&m_curve, x - width, y - length, 0.f, false);
-      m_curve.PushPoint(pdp);
-   }
-   CComObject<DragPoint>::CreateInstance(&pdp);
-   if (pdp)
-   {
-      pdp->AddRef();
-      pdp->Init(&m_curve, x - width, y + length, 0.f, false);
-      pdp->m_autoTexture = false;
-      m_curve.PushPoint(pdp);
-   }
-   CComObject<DragPoint>::CreateInstance(&pdp);
-   if (pdp)
-   {
-      pdp->AddRef();
-      pdp->Init(&m_curve, x + width, y + length, 0.f, false);
-      pdp->m_autoTexture = false;
-      pdp->m_texturecoord = 1.0f;
-      m_curve.PushPoint(pdp);
-   }
-   CComObject<DragPoint>::CreateInstance(&pdp);
-   if (pdp)
-   {
-      pdp->AddRef();
-      pdp->Init(&m_curve, x + 30.0f, y - 6.0f, 0.f, false);
-      m_curve.PushPoint(pdp);
-   }
-
-   //SetDefaults();
-   //Set separate defaults for targets (SetDefaults sets the Wall defaults)
-   LinkProp(m_timerEnabled, TimerEnabled);
-   LinkProp(m_timerInterval, TimerInterval);
-   LinkProp(m_d.m_hitEvent, HitEvent);
-   LinkProp(m_d.m_threshold, HitThreshold);
-   LinkProp(m_d.m_slingshot_threshold, SlingshotThreshold);
-   m_d.m_inner = true; //!! Deprecated, do not use anymore
-   LinkProp(m_d.m_szImage, TopImage);
-   LinkProp(m_d.m_szSideImage, SideImage);
-   LinkProp(m_d.m_droppable, Droppable);
-   LinkProp(m_d.m_flipbook, Flipbook);
-   LinkProp(m_d.m_isBottomSolid, IsBottomSolid);
-   LinkProp(m_d.m_heightbottom, HeightBottom);
-   LinkProp(m_d.m_heighttop, HeightTop);
-   LinkProp(m_d.m_displayTexture, DisplayTexture);
-   LinkProp(m_d.m_slingshotforce, SlingshotForce);
-   LinkProp(m_d.m_slingshotAnimation, SlingshotAnimation);
-   LinkProp(m_d.m_elasticity, Elasticity);
-   LinkProp(m_d.m_elasticityFalloff, ElasticityFallOff);
-   LinkProp(m_d.m_friction, Friction);
-   LinkProp(m_d.m_scatter, Scatter);
-   LinkProp(m_d.m_topBottomVisible, Visible);
-   LinkProp(m_d.m_sideVisible, SideVisible);
-   LinkProp(m_d.m_collidable, Collidable);
-   return S_OK;
-}
-#endif
 
 void Surface::SetDefaults(const bool fromMouseClick)
 {
@@ -153,7 +55,8 @@ void Surface::SetDefaults(const bool fromMouseClick)
    LinkProp(m_d.m_szSideImage, SideImage);
    LinkProp(m_d.m_droppable, Droppable);
    LinkProp(m_d.m_flipbook, Flipbook);
-   LinkProp(m_d.m_isBottomSolid, IsBottomSolid);
+   // Walls placed in the editor default to a solid bottom, while loaded walls that do not define it are not solid
+   m_d.m_isBottomSolid = fromMouseClick && g_settingsService.GetAppSettings().GetDefaultPropsWall_IsBottomSolid();
    LinkProp(m_d.m_heightbottom, HeightBottom);
    LinkProp(m_d.m_heighttop, HeightTop);
    LinkProp(m_d.m_displayTexture, DisplayTexture);
@@ -181,7 +84,7 @@ void Surface::SetDefaultPhysics(const bool fromMouseClick)
 
 void Surface::WriteRegDefaults()
 {
-#define LinkProp(field, prop) { if (m_isWall) g_app->m_settings.SetDefaultPropsWall_##prop(field, false); else g_app->m_settings.SetDefaultPropsTarget_##prop(field, false); }
+#define LinkProp(field, prop) g_settingsService.GetAppSettings().SetDefaultPropsWall_##prop(field, false)
    LinkProp(m_d.m_hitEvent, HitEvent);
    LinkProp(m_d.m_threshold, HitThreshold);
    LinkProp(m_d.m_slingshot_threshold, SlingshotThreshold);
@@ -195,6 +98,10 @@ void Surface::WriteRegDefaults()
    LinkProp(m_d.m_displayTexture, DisplayTexture);
    LinkProp(m_d.m_slingshotforce, SlingshotForce);
    LinkProp(m_d.m_slingshotAnimation, SlingshotAnimation);
+   LinkProp(m_d.m_elasticity, Elasticity);
+   LinkProp(m_d.m_elasticityFalloff, ElasticityFallOff);
+   LinkProp(m_d.m_friction, Friction);
+   LinkProp(m_d.m_scatter, Scatter);
    LinkProp(m_d.m_topBottomVisible, Visible);
    LinkProp(m_d.m_sideVisible, SideVisible);
    LinkProp(m_d.m_collidable, Collidable);
@@ -211,11 +118,16 @@ void Surface::WriteRegDefaults()
 
 void Surface::PhysicSetup(PhysicsEngine* physics, const bool isUI)
 {
-   if (!isUI && GetPartGroup() != nullptr && GetPartGroup()->GetReferenceSpace() != PartGroupData::SpaceReference::SR_PLAYFIELD)
+   if (!isUI && GetReferenceSpace() != PartGroupData::SpaceReference::Playfield)
       return;
 
    vector<RenderVertex> vvertex;
    m_curve.GetRgVertex(vvertex);
+
+   // The generated colliders are one sided (line segments collide on their normal side,
+   // the top face from above, the bottom one from below), so they expect the canonical
+   // winding, otherwise the wall becomes a trap that lets balls in without letting them out.
+   const bool reversedWinding = NormalizeWindingOrder(vvertex);
 
    const int count = (int)vvertex.size();
    Vertex3Ds * const rgv3Dt = new Vertex3Ds[count];
@@ -224,25 +136,22 @@ void Surface::PhysicSetup(PhysicsEngine* physics, const bool isUI)
    const float bottom = m_d.m_heightbottom;
    const float top = m_d.m_heighttop;
 
+   // The UI quadtree is a single quadtree in the playfield space: UI colliders bake the part's reference space transform
+   const Matrix3D uiSpace = isUI ? m_ptable->GetSceneLayout().GetSpaceToPlayfieldTransform(GetReferenceSpace()).m_transform : Matrix3D::MatrixIdentity();
+
    for (int i = 0; i < count; ++i)
    {
       const RenderVertex * const pv1 = &vvertex[i];
 
-      rgv3Dt[i].x = pv1->x;
-      rgv3Dt[i].y = pv1->y;
-      rgv3Dt[i].z = top;
+      rgv3Dt[i] = uiSpace * Vertex3Ds(pv1->x, pv1->y, top);
 
       if (m_d.m_isBottomSolid || isUI)
-      {
-         rgv3Db[count - 1 - i].x = pv1->x;
-         rgv3Db[count - 1 - i].y = pv1->y;
-         rgv3Db[count - 1 - i].z = bottom;
-      }
+         rgv3Db[count - 1 - i] = uiSpace * Vertex3Ds(pv1->x, pv1->y, bottom);
 
       const RenderVertex &pv2 = vvertex[(i + 1) % count];
       const RenderVertex &pv3 = vvertex[(i + 2) % count];
 
-      AddLine(physics, pv2, pv3, isUI);
+      AddLine(physics, pv2, pv3, isUI, reversedWinding);
    }
 
    Hit3DPoly *const ph3dpolyt = new Hit3DPoly(this, rgv3Dt, count);
@@ -257,6 +166,7 @@ void Surface::PhysicSetup(PhysicsEngine* physics, const bool isUI)
 
 void Surface::PhysicRelease(PhysicsEngine* physics, const bool isUI)
 {
+   ReleaseHitObjects(isUI);
    if (!isUI)
    {
       m_vlinesling.clear();
@@ -292,7 +202,7 @@ void Surface::SetupHitObject(PhysicsEngine* physics, HitObject * const obj, cons
       obj->m_threshold = m_d.m_threshold;
    }
 
-   physics->AddCollider(obj, isUI);
+   AddHitObject(physics, obj, isUI);
    if (!isUI)
    {
       m_vhoCollidable.push_back(obj); //remember hit components of wall
@@ -303,34 +213,59 @@ void Surface::SetupHitObject(PhysicsEngine* physics, HitObject * const obj, cons
 
 // Ported at: VisualPinball.Engine/VPT/Surface/SurfaceHitGenerator.cs
 
-void Surface::AddLine(PhysicsEngine* physics, const RenderVertex &pv1, const RenderVertex &pv2, const bool isUI)
+void Surface::AddLine(PhysicsEngine *physics, const RenderVertex &pv1, const RenderVertex &pv2, const bool isUI, const bool bothDirections)
 {
    const float bottom = m_d.m_heightbottom;
    const float top = m_d.m_heighttop;
 
-   LineSeg *plineseg;
-   if (!pv1.slingshot)
+   // The UI quadtree is a single quadtree in the playfield space: UI colliders bake the part's reference space transform
+   const Matrix3D uiSpace = isUI ? m_ptable->GetSceneLayout().GetSpaceToPlayfieldTransform(GetReferenceSpace()).m_transform : Matrix3D::MatrixIdentity();
+
+   const auto addLineSeg = [&](const RenderVertex &pa, const RenderVertex &pb, const bool slingMesh) -> LineSegSlingshot *
    {
-      plineseg = new LineSeg(this, pv1, pv2, bottom, top);
-   }
+      const Vertex3Ds sa = uiSpace * Vertex3Ds(pa.x, pa.y, bottom);
+      const Vertex3Ds sb = uiSpace * Vertex3Ds(pb.x, pb.y, bottom);
+      const float sTop = (uiSpace * Vertex3Ds(pa.x, pa.y, top)).z;
+      LineSeg *plineseg;
+      LineSegSlingshot *plinesling = nullptr;
+      if (!pv1.slingshot)
+      {
+         plineseg = new LineSeg(this, Vertex2D(sa.x, sa.y), Vertex2D(sb.x, sb.y), sa.z, sTop);
+      }
+      else
+      {
+         plinesling = new LineSegSlingshot(this, Vertex2D(sa.x, sa.y), Vertex2D(sb.x, sb.y), sa.z, sTop);
+         plineseg = (LineSeg *)plinesling;
+
+         plinesling->m_force = m_d.m_slingshotforce;
+
+         if (slingMesh && !isUI)
+            m_vlinesling.push_back(plinesling);
+      }
+
+      SetupHitObject(physics, plineseg, isUI);
+
+      if (pv1.slingshot) // slingshots always have hit events
+      {
+         plineseg->m_obj = (IFireEvents *)this;
+         plineseg->m_fe = true;
+         plineseg->m_threshold = m_d.m_threshold;
+      }
+      return plinesling;
+   };
+
+   if (!bothDirections)
+      addLineSeg(pv1, pv2, true);
    else
    {
-      LineSegSlingshot *const plinesling = new LineSegSlingshot(this, pv1, pv2, bottom, top);
-      plineseg = (LineSeg *)plinesling;
-
-      plinesling->m_force = m_d.m_slingshotforce;
-      
-      if (!isUI)
-         m_vlinesling.push_back(plinesling);
-   }
-
-   SetupHitObject(physics, plineseg, isUI);
-
-   if (pv1.slingshot)  // slingshots always have hit events
-   {
-      plineseg->m_obj = (IFireEvents*)this;
-      plineseg->m_fe = true;
-      plineseg->m_threshold = m_d.m_threshold;
+      // Backward compatibility: tables with a reversed (clockwise) outline relied on the
+      // one-sided colliders facing inward (e.g. a wall keeping the ball inside, see #4149),
+      // so collide both ways. The authored direction keeps the slingshot mesh, and the
+      // canonical segment animates it on its hits
+      LineSegSlingshot *const canonical = addLineSeg(pv1, pv2, false);
+      LineSegSlingshot *const authored = addLineSeg(pv2, pv1, true);
+      if (canonical)
+         canonical->m_animatedSegment = authored;
    }
 
    // add lower edge as a line
@@ -385,9 +320,16 @@ void Surface::GenerateMesh(vector<Vertex3D_NoTex2> &topBuf, vector<Vertex3D_NoTe
    m_curve.GetRgVertex(vvertex);
    float *rgtexcoord = nullptr;
 
+   // GetTextureCoords pairs the control points with m_dragpoints, so it needs the original point order
    Texture * const pinSide = m_ptable->GetImage(m_d.m_szSideImage);
    if (pinSide)
       m_curve.GetTextureCoords(vvertex, &rgtexcoord);
+
+   // The mesh generation assumes the canonical winding (ear-clipping triangulation,
+   // side face normals), so a reversed point order used to leave the top face empty.
+   // Texture coordinates are per vertex, so they are reversed along with it
+   if (NormalizeWindingOrder(vvertex) && rgtexcoord)
+      std::reverse(rgtexcoord, rgtexcoord + vvertex.size());
 
    m_numVertices = (unsigned int)vvertex.size();
    Vertex2D * const rgnormal = new Vertex2D[m_numVertices];
@@ -587,7 +529,7 @@ void Surface::ExportMesh(ObjLoader& loader)
    m_d.m_heightbottom = oldBottomHeight;
    m_d.m_heighttop = oldTopHeight;
 
-   const string name = MakeString(m_wzName);
+   const string& name = m_name;
    if (!topBuf.empty() && m_d.m_topBottomVisible && !m_d.m_sideVisible)
    {
       loader.WriteObjectName(name);
@@ -596,7 +538,7 @@ void Surface::ExportMesh(ObjLoader& loader)
       const Material * const mat = m_ptable->GetMaterial(m_d.m_szTopMaterial);
       if (tex)
       {
-         loader.WriteMaterial(m_d.m_szImage, tex->GetFilePath().string(), mat);
+         loader.WriteMaterial(m_d.m_szImage, PathToUTF8(tex->GetFilePath()), mat); // Written as text in the .mtl file
          loader.UseTexture(m_d.m_szImage);
       }
       else
@@ -766,6 +708,8 @@ void Surface::RenderSetup(Renderer *renderer)
       IBuffer->Unlock();
 
       m_meshBuffer = std::make_shared<MeshBuffer>(GetName(), VBuffer, IBuffer, true);
+      m_sideIndices = std::move(sideIndices);
+      m_meshEdgeBuffer = nullptr;
    }
 
    m_d.m_heightbottom = oldBottomHeight;
@@ -804,46 +748,40 @@ void Surface::Render(const unsigned int renderMask)
 
    if (isUIPass)
    {
-      if (renderMask & Renderer::UI_FILL)
+      RenderMeshDesc side;
+      side.mesh = m_meshBuffer;
+      side.indexCount = m_numVertices * 6;
+      side.sortCenter = m_boundingSphereCenter;
+      side.uiEdgeMesh = &m_meshEdgeBuffer;
+      side.edgeMode = UIEdgeMode::Quads;
+      side.edgeTriIndices = m_sideIndices.data();
+      side.edgeTriCount = m_sideIndices.size();
+      side.edgeTriIndices16 = true;
+
+      // The side quad outlines also outline the top, so they are drawn when either is visible
+      if (m_d.m_sideVisible || (m_d.m_topBottomVisible && (renderMask & Renderer::UI_EDGES)))
+         m_renderer->RenderMesh(renderMask, side, {});
+      if (m_d.m_topBottomVisible)
       {
-         if (m_d.m_sideVisible)
-            m_renderer->m_renderDevice->DrawMesh(m_renderer->m_renderDevice->m_basicShader, true, m_boundingSphereCenter, 0.f, m_meshBuffer, RenderDevice::TRIANGLELIST, 0, m_numVertices * 6);
-         if (m_d.m_topBottomVisible)
-         {
-            m_renderer->m_renderDevice->DrawMesh(m_renderer->m_renderDevice->m_basicShader, true, m_boundingSphereCenter, 0.f, m_meshBuffer, RenderDevice::TRIANGLELIST, m_numVertices * 6 + 0, m_numPolys * 3);
-            m_renderer->m_renderDevice->DrawMesh(m_renderer->m_renderDevice->m_basicShader, true, m_boundingSphereCenter, 0.f, m_meshBuffer, RenderDevice::TRIANGLELIST, m_numVertices * 6 + (m_numPolys * 3 * 2), m_numPolys * 3);
-         }
-      }
-      if (renderMask & Renderer::UI_EDGES && (m_d.m_sideVisible || m_d.m_topBottomVisible))
-      {
-         if (m_meshEdgeBuffer == nullptr)
-         {
-            vector<unsigned int> indices(m_numVertices * 8);
-            for (unsigned int i = 0; i < m_numVertices; i++)
-            {
-               indices[i * 8 + 0] = i * 4;
-               indices[i * 8 + 1] = i * 4 + 1;
-               indices[i * 8 + 2] = i * 4 + 1;
-               indices[i * 8 + 3] = i * 4 + 2;
-               indices[i * 8 + 4] = i * 4 + 2;
-               indices[i * 8 + 5] = i * 4 + 3;
-               indices[i * 8 + 6] = i * 4 + 3;
-               indices[i * 8 + 7] = i * 4;
-            }
-            m_meshEdgeBuffer = std::make_shared<MeshBuffer>(m_meshBuffer->m_vb, std::make_shared<IndexBuffer>(m_renderer->m_renderDevice, indices), true);
-         }
-         m_renderer->m_renderDevice->DrawMesh(m_renderer->m_renderDevice->m_basicShader, false, m_boundingSphereCenter, 0.f, m_meshEdgeBuffer, RenderDevice::LINELIST, 0, m_numVertices * 8);
+         RenderMeshDesc topBottom;
+         topBottom.mesh = m_meshBuffer;
+         topBottom.startIndex = m_numVertices * 6;
+         topBottom.indexCount = m_numPolys * 3;
+         topBottom.sortCenter = m_boundingSphereCenter;
+         m_renderer->RenderMesh(renderMask, topBottom, {});
+         topBottom.startIndex = m_numVertices * 6 + m_numPolys * 3 * 2;
+         m_renderer->RenderMesh(renderMask, topBottom, {});
       }
    }
    else if (!m_isDropped || StaticRendering())
    {
-      RenderWallsAtHeight(false, isReflectionPass);
+      RenderWallsAtHeight(false, renderMask);
    }
    else if (!m_d.m_flipbook)
    {
       // if this wall is part of flipbook animation, do not render when dropped
       // Render wall dropped (smashed to a pancake at bottom height).
-      RenderWallsAtHeight(true, isReflectionPass);
+      RenderWallsAtHeight(true, renderMask);
    }
 }
 
@@ -886,12 +824,19 @@ void Surface::RenderSlingshots()
 
    m_renderer->m_renderDevice->ResetRenderState();
    m_renderer->m_renderDevice->SetRenderState(RenderState::CULLMODE, RenderState::CULL_NONE);
-   m_renderer->m_renderDevice->m_basicShader->SetBasic(m_ptable->GetMaterial(m_d.m_szSlingShotMaterial), nullptr);
-   m_renderer->m_renderDevice->DrawMesh(m_renderer->m_renderDevice->m_basicShader, m_isDynamic, m_boundingSphereCenter, 0.f, m_slingshotMeshBuffer, RenderDevice::TRIANGLELIST, 0, static_cast<uint32_t>(m_vlinesling.size() * 24));
+   RenderMeshDesc sling;
+   sling.mesh = m_slingshotMeshBuffer;
+   sling.indexCount = static_cast<uint32_t>(m_vlinesling.size() * 24);
+   sling.sortCenter = m_boundingSphereCenter;
+   sling.transparent = m_isDynamic;
+   VisualMaterial material;
+   material.material = m_ptable->GetMaterial(m_d.m_szSlingShotMaterial);
+   m_renderer->RenderMesh(m_renderer->m_render_mask, sling, material);
 }
 
-void Surface::RenderWallsAtHeight(const bool drop, const bool isReflectionPass)
+void Surface::RenderWallsAtHeight(const bool drop, const unsigned int renderMask)
 {
+   const bool isReflectionPass = renderMask & Renderer::REFLECTION_PASS;
    if (isReflectionPass && (/*m_d.m_heightbottom < 0.0f ||*/ m_d.m_heighttop < 0.0f))
       return;
 
@@ -901,31 +846,51 @@ void Surface::RenderWallsAtHeight(const bool drop, const bool isReflectionPass)
    if (m_d.m_sideVisible && !drop && (m_numVertices > 0)) // Don't need to render walls if dropped
    {
       const Material *const mat = m_ptable->GetMaterial(m_d.m_szSideMaterial);
+      Texture *const pin = m_ptable->GetImage(m_d.m_szSideImage);
       m_renderer->m_renderDevice->ResetRenderState();
       if ((mat->m_bOpacityActive || !m_isDynamic) || (m_d.m_topBottomVisible && m_isDynamic))
          m_renderer->m_renderDevice->SetRenderState(RenderState::CULLMODE, RenderState::CULL_NONE);
-      m_renderer->m_renderDevice->m_basicShader->SetBasic(mat, m_ptable->GetImage(m_d.m_szSideImage));
+      RenderMeshDesc side;
+      side.mesh = m_meshBuffer;
+      side.indexCount = m_numVertices * 6;
+      side.sortCenter = m_boundingSphereCenter;
+      side.transparent = m_isDynamic;
+      VisualMaterial material;
+      material.material = mat;
+      material.image = pin;
+      material.hasTextureAlpha = pin != nullptr && !pin->IsOpaque();
       // combine drawcalls into one (hopefully faster)
-      m_renderer->m_renderDevice->DrawMesh(m_renderer->m_renderDevice->m_basicShader, m_isDynamic, m_boundingSphereCenter, 0.f, m_meshBuffer, RenderDevice::TRIANGLELIST, 0, m_numVertices * 6);
+      m_renderer->RenderMesh(renderMask, side, material);
    }
 
    // render top&bottom
    if (m_d.m_topBottomVisible && (m_numPolys > 0))
    {
       const Material *const mat = m_ptable->GetMaterial(m_d.m_szTopMaterial);
+      Texture *const pin = m_ptable->GetImage(m_d.m_szImage);
       m_renderer->m_renderDevice->ResetRenderState();
       if (mat->m_bOpacityActive || !m_isDynamic)
          m_renderer->m_renderDevice->SetRenderState(RenderState::CULLMODE, RenderState::CULL_NONE);
-      m_renderer->m_renderDevice->m_basicShader->SetBasic(mat, m_ptable->GetImage(m_d.m_szImage));
+      RenderMeshDesc topBottom;
+      topBottom.mesh = m_meshBuffer;
+      topBottom.startIndex = m_numVertices * 6 + (drop ? m_numPolys * 3 : 0);
+      topBottom.indexCount = m_numPolys * 3;
+      topBottom.sortCenter = m_boundingSphereCenter;
+      topBottom.transparent = m_isDynamic;
+      VisualMaterial material;
+      material.material = mat;
+      material.image = pin;
+      material.hasTextureAlpha = pin != nullptr && !pin->IsOpaque();
 
       // Top
-      m_renderer->m_renderDevice->DrawMesh(
-         m_renderer->m_renderDevice->m_basicShader, m_isDynamic, m_boundingSphereCenter, 0.f, m_meshBuffer, RenderDevice::TRIANGLELIST, m_numVertices * 6 + (drop ? m_numPolys * 3 : 0), m_numPolys * 3);
+      m_renderer->RenderMesh(renderMask, topBottom, material);
 
       // Only render Bottom for Reflections
       if (isReflectionPass)
-         m_renderer->m_renderDevice->DrawMesh(
-            m_renderer->m_renderDevice->m_basicShader, m_isDynamic, m_boundingSphereCenter, 0.f, m_meshBuffer, RenderDevice::TRIANGLELIST, m_numVertices * 6 + (m_numPolys * 3 * 2), m_numPolys * 3);
+      {
+         topBottom.startIndex = m_numVertices * 6 + (m_numPolys * 3 * 2);
+         m_renderer->RenderMesh(renderMask, topBottom, material);
+      }
    }
 
    m_renderer->m_renderDevice->m_basicShader->SetVector(ShaderUniform::fDisableLighting_top_below, 0.f, 0.f, 0.f, 0.f);
@@ -946,14 +911,7 @@ void Surface::AddPoint(const Vertex2D &v, const bool smooth)
       if (vvertex[i].controlPoint)
          icp++;
 
-   CComObject<DragPoint> *pdp;
-   CComObject<DragPoint>::CreateInstance(&pdp);
-   if (pdp)
-   {
-      pdp->AddRef();
-      pdp->Init(&m_curve, vOut.x, vOut.y, 0.f, smooth);
-      m_curve.InsertPoint(icp, pdp); // push the second point forward, and replace it with this one.  Should work when index2 wraps.
-   }
+   m_curve.InsertPoint(icp, std::make_unique<DragPoint>(&m_curve, vOut.x, vOut.y, 0.f, smooth)); // push the second point forward, and replace it with this one.  Should work when index2 wraps.
 }
 
 void Surface::FlipY(const Vertex2D& pvCenter)
@@ -993,7 +951,7 @@ void Surface::Save(IObjectWriter& writer, const bool saveForUndo)
    writer.WriteFloat(FID(HTBT), m_d.m_heightbottom);
    writer.WriteFloat(FID(HTTP), m_d.m_heighttop);
    //writer.WriteBool(FID(INNR), m_d.m_inner); //!! Deprecated
-   writer.WriteWideString(FID(NAME), m_wzName);
+   writer.WriteWideString(FID(NAME), MakeWString(m_name));
    writer.WriteBool(FID(DSPT), m_d.m_displayTexture);
    writer.WriteFloat(FID(SLGF), m_d.m_slingshotforce);
    writer.WriteFloat(FID(SLTH), m_d.m_slingshot_threshold);
@@ -1016,15 +974,14 @@ void Surface::Save(IObjectWriter& writer, const bool saveForUndo)
 
 void Surface::ClearForOverwrite()
 {
-   m_curve.ClearPointsForOverwrite();
+   m_curve.ClearPoints();
 }
 
 void Surface::Load(IObjectReader& reader)
 {
-   bool inner = true;
    SetDefaults(false);
    reader.AsObject(
-      [this, &inner](int tag, IObjectReader& reader)
+      [this](int tag, IObjectReader &reader)
       {
          switch (tag)
          {
@@ -1045,8 +1002,10 @@ void Surface::Load(IObjectReader& reader)
          case FID(SLMA): m_d.m_szSlingShotMaterial = reader.AsString(); break;
          case FID(HTBT): m_d.m_heightbottom = reader.AsFloat(); break;
          case FID(HTTP): m_d.m_heighttop = reader.AsFloat(); break;
-         case FID(INNR): inner = reader.AsBool(); break; //!! Deprecated, do not use anymore
-         case FID(NAME): m_wzName = reader.AsWideString(); break;
+         // Deprecated and no longer written. An outer wall (not inner) needs the table
+         // bounds to be squared off, which are out of reach here, so InitPostLoad does it
+         case FID(INNR): m_onLoadInsideOutOuterWall = !reader.AsBool(); break;
+         case FID(NAME): m_name = MakeString(reader.AsWideString()); break;
          case FID(DSPT): m_d.m_displayTexture = reader.AsBool(); break;
          case FID(SLGF): m_d.m_slingshotforce = reader.AsFloat(); break;
          case FID(SLTH): m_d.m_slingshot_threshold = reader.AsFloat(); break;
@@ -1074,79 +1033,52 @@ void Surface::Load(IObjectReader& reader)
          }
          return true;
       });
+}
 
-   // Pure backwards-compatibility code:
-   // On some tables, the outer wall is still modelled/copy-pasted 'inside-out',
-   // this tries to compensate for that
-   if (!inner) {
-      const size_t cvertex = m_curve.GetPoints().size();
+// Pure backwards-compatibility code:
+// On some tables, the outer wall is still modelled/copy-pasted 'inside-out', this tries
+// to compensate for that by closing the shape over the table border. Runs from here
+// rather than from Load because it needs the table bounds, and a part only reaches its
+// table once PinTable::AddPart has taken it
+void Surface::InitPostLoad()
+{
+   if (!m_onLoadInsideOutOuterWall)
+      return;
+   m_onLoadInsideOutOuterWall = false; // one shot, the points are inserted for good
+   assert(m_ptable != nullptr);
 
-      float miny = FLT_MAX;
-      size_t minyindex = 0;
+   const size_t cvertex = m_curve.GetPoints().size();
+   if (cvertex == 0)
+      return; // nothing to fix up on an empty outline
 
-      // Find smallest y point - use it to connect with surrounding border
-      for (size_t i = 0; i < cvertex; i++)
-      {
-         float y;
-         m_curve.GetPoints()[i]->get_Y(&y);
-         if (y < miny)
-         {
-            miny = y;
-            minyindex = i;
-         }
-      }
+   float miny = FLT_MAX;
+   size_t minyindex = 0;
 
-      float tmpx;
-      m_curve.GetPoints()[minyindex]->get_X(&tmpx);
-      const float tmpy = miny /*- 1.0f*/; // put tiny gap in to avoid errors
-
-      // swap list around
-      m_curve.ReverseOrder();
-
-      CComObject<DragPoint> *pdp;
-      CComObject<DragPoint>::CreateInstance(&pdp);
-      if (pdp)
+   // Find smallest y point - use it to connect with surrounding border
+   for (size_t i = 0; i < cvertex; i++)
+   {
+      const float y = m_curve.GetPoints()[i]->GetY();
+      if (y < miny)
       {
-         pdp->AddRef();
-         pdp->Init(&m_curve, m_ptable->m_left, m_ptable->m_top, 0.f, false);
-         m_curve.InsertPoint(cvertex - minyindex - 1, pdp);
-      }
-      CComObject<DragPoint>::CreateInstance(&pdp);
-      if (pdp)
-      {
-         pdp->AddRef();
-         pdp->Init(&m_curve, m_ptable->m_right, m_ptable->m_top, 0.f, false);
-         m_curve.InsertPoint((cvertex - minyindex - 1), pdp);
-      }
-      CComObject<DragPoint>::CreateInstance(&pdp);
-      if (pdp)
-      {
-         pdp->AddRef();
-         pdp->Init(&m_curve, m_ptable->m_right + 1.0f, m_ptable->m_bottom, 0.f, false); //!!! +1 needed for whatever reason (triangulation screwed up)
-         m_curve.InsertPoint(cvertex - minyindex - 1, pdp);
-      }
-      CComObject<DragPoint>::CreateInstance(&pdp);
-      if (pdp)
-      {
-         pdp->AddRef();
-         pdp->Init(&m_curve, m_ptable->m_left, m_ptable->m_bottom, 0.f, false);
-         m_curve.InsertPoint(cvertex - minyindex - 1, pdp);
-      }
-      CComObject<DragPoint>::CreateInstance(&pdp);
-      if (pdp)
-      {
-         pdp->AddRef();
-         pdp->Init(&m_curve, m_ptable->m_left - 1.0f, m_ptable->m_top, 0.f, false); //!!! -1 needed for whatever reason (triangulation screwed up)
-         m_curve.InsertPoint(cvertex - minyindex - 1, pdp);
-      }
-      CComObject<DragPoint>::CreateInstance(&pdp);
-      if (pdp)
-      {
-         pdp->AddRef();
-         pdp->Init(&m_curve, tmpx, tmpy, 0.f, false);
-         m_curve.InsertPoint(cvertex - minyindex - 1, pdp);
+         miny = y;
+         minyindex = i;
       }
    }
+
+   const float tmpx = m_curve.GetPoints()[minyindex]->GetX();
+   const float tmpy = miny /*- 1.0f*/; // put tiny gap in to avoid errors
+
+   // swap list around
+   m_curve.ReverseOrder();
+
+   m_curve.InsertPoint(cvertex - minyindex - 1, std::make_unique<DragPoint>(&m_curve, m_ptable->m_left, m_ptable->m_top, 0.f, false));
+   m_curve.InsertPoint((cvertex - minyindex - 1), std::make_unique<DragPoint>(&m_curve, m_ptable->m_right, m_ptable->m_top, 0.f, false));
+   //!!! +1 needed for whatever reason (triangulation screwed up)
+   m_curve.InsertPoint(cvertex - minyindex - 1, std::make_unique<DragPoint>(&m_curve, m_ptable->m_right + 1.0f, m_ptable->m_bottom, 0.f, false));
+   m_curve.InsertPoint(cvertex - minyindex - 1, std::make_unique<DragPoint>(&m_curve, m_ptable->m_left, m_ptable->m_bottom, 0.f, false));
+   //!!! -1 needed for whatever reason (triangulation screwed up)
+   m_curve.InsertPoint(cvertex - minyindex - 1, std::make_unique<DragPoint>(&m_curve, m_ptable->m_left - 1.0f, m_ptable->m_top, 0.f, false));
+   m_curve.InsertPoint(cvertex - minyindex - 1, std::make_unique<DragPoint>(&m_curve, tmpx, tmpy, 0.f, false));
 }
 
 STDMETHODIMP Surface::get_HasHitEvent(VARIANT_BOOL *pVal)
@@ -1328,9 +1260,6 @@ STDMETHODIMP Surface::put_IsBottomSolid(VARIANT_BOOL newVal)
 
 STDMETHODIMP Surface::get_IsDropped(VARIANT_BOOL *pVal)
 {
-   if (!g_pplayer)
-      return E_FAIL;
-
    *pVal = FTOVB(m_isDropped);
    return S_OK;
 }
@@ -1412,7 +1341,7 @@ STDMETHODIMP Surface::get_Friction(float *pVal)
 
 STDMETHODIMP Surface::put_Friction(float newVal)
 {
-   m_d.m_friction = saturate(newVal);
+   m_d.m_friction = max(newVal, 0.f); // Friction can not be negative, but may exceed 1
    return S_OK;
 }
 

@@ -8,11 +8,13 @@
 #include "plugins/MsgPluginManager.h"
 
 #include "core/DynamicScript.h"
+#include "core/VPXPluginPagedUI.h"
 #include "renderer/Texture.h"
 
 #include "unordered_dense.h"
 
 class BaseTexture;
+class Settings;
 
 // VPX serves as a plugin host, using the generic messaging plugin API
 // 
@@ -26,7 +28,7 @@ class BaseTexture;
 class VPXPluginAPIImpl
 {
 public:
-   VPXPluginAPIImpl(MsgPI::MsgPluginManager& msgApi);
+   VPXPluginAPIImpl(MsgPI::MsgPluginManager& pluginManager, Settings* settings = nullptr);
    ~VPXPluginAPIImpl();
 
    const VPXPluginAPI& getAPI() const { return m_api; }
@@ -43,20 +45,22 @@ public:
 
    bool IsScriptContributor(const unsigned int endpointId) const;
 
-   struct PluginSetting
-   {
-      string pluginId;
-      VPX::Properties::PropertyRegistry::PropId propId;
-      MsgSettingDef* setting;
-   };
-   const vector<PluginSetting>& GetPluginSettings() const { return m_pluginSettings; }
+   // Plugin contributed settings and UI sheets (MsgPlugin settings + PagedUI APIs, see
+   // plugins/PagedUIPlugin.h) are implemented by a dedicated component
+   VPXPluginPagedUI& PluginUI() { return *m_pluginUI; }
 
    void OnGameStart();
    void OnDMDUpdated(Flasher* flasher, std::shared_ptr<BaseTexture> frame);
    void OnGameEnd();
 
 private:
+   MsgPI::MsgPluginManager& m_pluginManager;
    const MsgPluginAPI& m_msgApi;
+
+   // Single active instance: plugin-facing entry points are C function pointers without context,
+   // so they route through this pointer (set/cleared by the ctor/dtor; Player and the design-time
+   // editor dialog never coexist).
+   static VPXPluginAPIImpl* s_instance;
 
    // VPX API
    std::shared_ptr<MsgPI::MsgPlugin> m_vpxPlugin;
@@ -71,7 +75,7 @@ private:
    static void MSGPIAPI GetTableInfo(VPXTableInfo* info);
 
    static unsigned int MSGPIAPI PushNotification(const char* msg, const int lengthMs);
-   static void MSGPIAPI UpdateNotification(const unsigned int handle, const char* msg, const int lengthMs);
+   static unsigned int MSGPIAPI UpdateNotification(const unsigned int handle, const char* msg, const int lengthMs);
 
    static void MSGPIAPI DisableStaticPrerendering(const BOOL disable);
    static void MSGPIAPI GetActiveViewSetup(VPXViewSetupDef* view);
@@ -90,9 +94,22 @@ private:
 
    static void MSGPIAPI RunScript(const char* script);
 
-   // Plugin settings
-   void UpdateSetting(const std::string& pluginId, MsgPI::MsgPluginManager::SettingAction action, MsgSettingDef* settingDef);
-   vector<PluginSetting> m_pluginSettings;
+   // Media decoding API
+   static void MSGPIAPI OnGetMediaAPI(const unsigned int msgId, void* userData, void* msgData);
+   static Media MSGPIAPI MediaOpen(const char* path, unsigned int flags);
+   static void MSGPIAPI MediaGetInfo(Media media, MediaInfo* info);
+   static int MSGPIAPI MediaRead(Media media, MediaOutput* output);
+   static int MSGPIAPI MediaSeek(Media media, double position);
+   static void MSGPIAPI MediaSetVideoFrameSize(Media media, unsigned int width, unsigned int height);
+   static void MSGPIAPI MediaReleaseFrame(Media media, MediaFrame frame);
+   static void MSGPIAPI MediaUpdateTextureFromFrame(Media media, MediaFrame frame, VPXTexture* texture);
+   static int MSGPIAPI MediaGetFramePixels(Media media, MediaFrame frame, const uint8_t** data, unsigned int* width, unsigned int* height);
+   static void MSGPIAPI MediaClose(Media media);
+   MediaAPI m_mediaApi;
+   const unsigned int m_getMediaAPIMsgId;
+
+   // Plugin settings & UI sheets implementation (MsgPlugin settings + PagedUI APIs)
+   std::unique_ptr<VPXPluginPagedUI> m_pluginUI;
 
    // Plugin logging API
    static void MSGPIAPI OnGetLoggingPluginAPI(const unsigned int msgId, void* userData, void* msgData);
@@ -131,4 +148,10 @@ private:
    vector<DmdSource> m_dmdSources;
    std::unique_ptr<PinballPlugin::Controller::CtrlItemProvider<DisplaySrcId>> m_displaySources;
    static DisplayFrame ControllerOnGetRenderDMD(void* callContext);
+
+   // Contribute VPX table light states through controller plugin API
+   vector<StateDef> m_lightStateDefs;
+   std::unique_ptr<PinballPlugin::Controller::CtrlItemProvider<StateSrcId>> m_stateSources;
+   static void MSGPIAPI GetLightState(void* callContext, void* pResult);
+   static void MSGPIAPI SetLightState(void* callContext, const void* pValue);
 };

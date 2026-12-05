@@ -3,27 +3,20 @@
 #include "core/stdafx.h"
 #include "Texture.h"
 
+#define XXH_INLINE_ALL
+#include "xxhash.h"
+
 #include "math/math.h"
 #include "renderer/Renderer.h"
-#include "ui/win/WinEditor.h"
+#include "renderer/TextureCompressor.h"
+#include "renderer/TextureManager.h"
 #include "utils/BiffReader.h"
 #include "utils/lzwreader.h"
 
-#include <atomic>
-
-static uint64_t NextLiveHash()
-{
-   static std::atomic<uint64_t> s_counter { 1 };
-   return s_counter.fetch_add(1, std::memory_order_relaxed);
-}
-
-#ifndef __STANDALONE__
-#include "FreeImage.h"
-#else
-#include <SDL3_image/SDL_image.h>
-#include <SDL3/SDL_surface.h>
-#include "standalone/FreeImage.h"
+#ifdef __STANDALONE__
+#define _WINDOWS_
 #endif
+#include "FreeImage.h"
 
 #define STB_IMAGE_IMPLEMENTATION
 #define STBI_ONLY_JPEG // only use the SSE2-JPG path from stbi, as all others are not faster than FreeImage //!! can remove stbi again if at some point FreeImage incorporates libjpeg-turbo or something similar
@@ -35,6 +28,8 @@ static uint64_t NextLiveHash()
 #include <fstream>
 #include <iostream>
 #endif
+
+#include <atomic>
 
 #define QOI_API static
 #define QOI_IMPLEMENTATION
@@ -59,19 +54,26 @@ static inline int GetPixelSize(const BaseTexture::Format format)
    }
 }
 
-BaseTexture::BaseTexture(const unsigned int w, const unsigned int h, const Format format)
+static inline uint64_t NextLiveHash()
+{
+   static std::atomic<uint64_t> s_counter { 1 };
+   return s_counter.fetch_add(1, std::memory_order_relaxed);
+}
+
+BaseTexture::BaseTexture(const unsigned int w, const unsigned int h, const Format format, const bool allocate)
    : m_realWidth(w)
    , m_realHeight(h)
    , m_format(format)
    , m_width(w)
    , m_height(h)
    , m_liveHash(NextLiveHash())
-   , m_data(reinterpret_cast<uint8_t*>(SDL_aligned_alloc(16, w * h * GetPixelSize(format))))
+   , m_data(allocate ? reinterpret_cast<uint8_t*>(SDL_aligned_alloc(16, w * h * GetPixelSize(format))) : nullptr)
 {
 }
 
 BaseTexture::~BaseTexture()
 {
+   TextureManager::OnTextureDestroyed(m_liveHash);
    SDL_aligned_free(m_data);
 }
 
@@ -98,6 +100,17 @@ std::shared_ptr<BaseTexture> BaseTexture::Create(const unsigned int w, const uns
    return result;
 }
 
+#if defined(ENABLE_BGFX)
+std::shared_ptr<BaseTexture> BaseTexture::CreateCompressedOnly(std::shared_ptr<const CompressedTexture> compressed, const Format format, const bool isOpaque) noexcept
+{
+   auto result = std::shared_ptr<BaseTexture>(new BaseTexture(compressed->width, compressed->height, format, false));
+   result->m_selfPointer = result;
+   result->m_compressed = std::move(compressed);
+   result->SetIsOpaque(isOpaque);
+   return result;
+}
+#endif
+
 std::shared_ptr<BaseTexture> BaseTexture::CreateFromFile(const std::filesystem::path& filename, unsigned int maxTexDimension, bool resizeOnLowMem) noexcept
 {
    if (filename.empty())
@@ -114,14 +127,16 @@ std::shared_ptr<BaseTexture> BaseTexture::CreateFromData(const void* data, const
    if (data == nullptr || size == 0)
       return nullptr;
 
-   // Try to load using fast JPG path via stbi if no texture resize must be triggered
-   if (maxTexDimension == 0 && !resizeOnLowMem)
+   // Fast JPEG path via stbi, when no resize is needed: within the max dimension (if any), and not tiny (FreeImage below upscales these)
+   if (!resizeOnLowMem)
    {
       int x, y, channels_in_file = 0;
-      const int ok = stbi_info_from_memory(static_cast<stbi_uc const *>(data), static_cast<int>(size), &x, &y, &channels_in_file); // Request stbi to convert image to BW, SRGB or SRGBA
+      const int ok = stbi_info_from_memory(static_cast<stbi_uc const *>(data), static_cast<int>(size), &x, &y, &channels_in_file);
       assert(channels_in_file != 2);
       assert(channels_in_file <= 4); // 2 or >4 should never happen for JPEGs (4 also not, but we handle it anyway)
-      unsigned char * const __restrict stbi_data = (ok && channels_in_file != 2 && channels_in_file <= 4) ?
+      const bool noResize = ok && x >= static_cast<int>(MIN_TEXTURE_SIZE) && y >= static_cast<int>(MIN_TEXTURE_SIZE)
+         && (maxTexDimension == 0 || (static_cast<unsigned int>(x) <= maxTexDimension && static_cast<unsigned int>(y) <= maxTexDimension));
+      unsigned char * const __restrict stbi_data = (noResize && channels_in_file != 2 && channels_in_file <= 4) ?
           stbi_load_from_memory(static_cast<stbi_uc const *>(data), static_cast<int>(size), &x, &y, &channels_in_file, channels_in_file) :
           nullptr;
       if (stbi_data) // will only enter this path for JPG files
@@ -162,7 +177,7 @@ std::shared_ptr<BaseTexture> BaseTexture::CreateFromData(const void* data, const
          return nullptr;
       }
       // Load
-      FIBITMAP * const dib = FreeImage_LoadFromMemory(fif, dataHandle, fif == FIF_PNG ? PNG_IGNOREGAMMA : 0);
+      FIBITMAP * const dib = FreeImage_LoadFromMemory(fif, dataHandle, (fif == FIF_PNG ? PNG_IGNOREGAMMA : 0) | (fif == FIF_EXR ? EXR_ALLOW_FOR_FP16 : 0));
       FreeImage_CloseMemory(dataHandle);
       tex = dib ? BaseTexture::CreateFromFreeImage(dib, isImageData, maxTexDimension, resizeOnLowMem) : nullptr;
    }
@@ -423,42 +438,6 @@ std::shared_ptr<BaseTexture> BaseTexture::CreateFromFreeImage(FIBITMAP* dib, con
    return tex;
 }
 
-std::shared_ptr<BaseTexture> BaseTexture::CreateFromHBitmap(const HBITMAP hbmp, unsigned int maxTexDim, bool with_alpha) noexcept
-{
-   #ifdef __STANDALONE__
-      return nullptr;
-   #else
-      // from the FreeImage FAQ page
-      BITMAP bm;
-      GetObject(hbmp, sizeof(BITMAP), &bm);
-      FIBITMAP* dib = FreeImage_Allocate(bm.bmWidth, bm.bmHeight, bm.bmBitsPixel);
-      if (!dib)
-         return nullptr;
-      // The GetDIBits function clears the biClrUsed and biClrImportant BITMAPINFO members (don't know why)
-      // So we save these infos below. This is needed for palettized images only.
-      const int nColors = FreeImage_GetColorsUsed(dib);
-      const HDC dc = GetDC(nullptr);
-      /*const int Success =*/ GetDIBits(dc, hbmp, 0, FreeImage_GetHeight(dib),
-         FreeImage_GetBits(dib), FreeImage_GetInfo(dib), DIB_RGB_COLORS);
-      ReleaseDC(nullptr, dc);
-      // restore BITMAPINFO members
-      FreeImage_GetInfoHeader(dib)->biClrUsed = nColors;
-      FreeImage_GetInfoHeader(dib)->biClrImportant = nColors;
-
-      if (!dib)
-         return nullptr;
-      if (with_alpha && FreeImage_GetBPP(dib) == 24)
-      {
-         FIBITMAP* dibConv = FreeImage_ConvertTo32Bits(dib);
-         FreeImage_Unload(dib);
-         dib = dibConv;
-         if (!dib)
-            return nullptr;
-      }
-      return BaseTexture::CreateFromFreeImage(dib, true, maxTexDim, true);
-   #endif
-}
-
 void BaseTexture::Update(std::shared_ptr<BaseTexture>& tex, const unsigned int width, const unsigned int height, const Format texFormat, const void* image)
 {
    const int pixelSize = GetPixelSize(texFormat);
@@ -510,7 +489,7 @@ bool BaseTexture::Save(const std::filesystem::path& filepath) const
    if ((m_format != SRGBA) && (m_format != SRGB))
       return false;
 
-   const string ext = lowerCase(filepath.extension().string());
+   const string ext = lowerCase(PathToUTF8(filepath.extension()));
    bool success = false;
 
    // Create parent directory if needed
@@ -520,7 +499,7 @@ bool BaseTexture::Save(const std::filesystem::path& filepath) const
    {
       if (SDL_Surface* pSurface = ToSDLSurface(); pSurface)
       {
-         success = SDL_SaveBMP(pSurface, filepath.string().c_str());
+         success = SDL_SaveBMP(pSurface, PathToUTF8(filepath).c_str()); // SDL expects UTF-8
          SDL_DestroySurface(pSurface);
       }
    }
@@ -542,46 +521,56 @@ bool BaseTexture::Save(const std::filesystem::path& filepath) const
          }
          catch (const std::filesystem::filesystem_error& e)
          {
-            PLOGE << "Failed to save file " << filepath.string().c_str() << ": " << e.what();
+            PLOGE << "Failed to save file " << PathToUTF8(filepath) << ": " << e.what();
          }
          QOI_FREE(encoded);
       }
    }
    else
    {
-   #ifdef __STANDALONE__
-      if (SDL_Surface* pSurface = ToSDLSurface(); pSurface)
-      {
-         if (ext == ".png")
-            success = IMG_SavePNG(pSurface, filepath.string().c_str());
-         else if (ext == ".jpg" || ext == ".jpeg")
-            success = IMG_SaveJPG(pSurface, filepath.string().c_str(), 75);
-         // Needs latest SDL3_image for WEBP support
-         //else if (ext == ".webp")
-         //   success = IMG_SaveWEBP(pSurface, filepath.string().c_str(), 75);
-         SDL_DestroySurface(pSurface);
-      }
-
-   #else
       FIBITMAP* bitmap = FreeImage_Allocate(m_width, m_height, m_format == SRGB ? 24 : 32);
       if (bitmap)
       {
          uint8_t* const __restrict bits = (uint8_t*)FreeImage_GetBits(bitmap);
-         if (m_format == SRGB)
-            copy_bgr_rgb(bits, m_data, m_width * m_height);
-         else
-            copy_bgra_rgba<false>((unsigned int*)bits, (const unsigned int*)m_data, m_width * m_height);
+         const unsigned int dstPitch = FreeImage_GetPitch(bitmap);
+         const unsigned int srcPitch = pitch();
+         for (unsigned int y = 0; y < m_height; y++)
+            if (m_format == SRGB)
+               copy_bgr_rgb(bits + y * dstPitch, static_cast<const uint8_t*>(m_data) + y * srcPitch, m_width);
+            else
+               copy_bgra_rgba<false>((unsigned int*)(bits + y * dstPitch), (const unsigned int*)(static_cast<const uint8_t*>(m_data) + y * srcPitch), m_width);
          FreeImage_FlipVertical(bitmap);
+         #ifdef _WIN32
+         const auto save = [&](FREE_IMAGE_FORMAT fif, int flags) { return FreeImage_SaveU(fif, bitmap, filepath.c_str(), flags); }; // Wide path
+         #else
+         const auto save = [&](FREE_IMAGE_FORMAT fif, int flags) { return FreeImage_Save(fif, bitmap, filepath.c_str(), flags); };
+         #endif
          if (ext == ".png")
-            success = FreeImage_Save(FIF_PNG, bitmap, filepath.string().c_str(), PNG_Z_DEFAULT_COMPRESSION);
+            success = save(FIF_PNG, PNG_Z_DEFAULT_COMPRESSION);
          else if (ext == ".jpg" || ext == ".jpeg")
-            success = FreeImage_Save(FIF_JPEG, bitmap, filepath.string().c_str(), JPEG_QUALITYGOOD);
+         {
+            if (FIBITMAP* const bitmap24 = (m_format == SRGB) ? bitmap : FreeImage_ConvertTo24Bits(bitmap); bitmap24)
+            {
+               #ifdef _WIN32
+               success = FreeImage_SaveU(FIF_JPEG, bitmap24, filepath.c_str(), JPEG_QUALITYGOOD);
+               #else
+               success = FreeImage_Save(FIF_JPEG, bitmap24, filepath.c_str(), JPEG_QUALITYGOOD);
+               #endif
+               if (bitmap24 != bitmap)
+                  FreeImage_Unload(bitmap24);
+            }
+         }
          else if (ext == ".webp")
-            //success = FreeImage_Save(FIF_WEBP, bitmap, _filePath, WEBP_LOSSLESS); // Very slow and very large files (but would be better for our regression tests)
-            success = FreeImage_Save(FIF_WEBP, bitmap, filepath.string().c_str(), WBMP_DEFAULT);
+            //success = save(FIF_WEBP, WEBP_LOSSLESS); // Very slow and very large files (but would be better for our regression tests)
+            success = save(FIF_WEBP, WBMP_DEFAULT);
          FreeImage_Unload(bitmap);
       }
-   #endif
+   }
+
+   if (!success)
+   {
+      std::error_code ec;
+      std::filesystem::remove(filepath, ec);
    }
 
    return success;
@@ -595,8 +584,6 @@ std::shared_ptr<BaseTexture> BaseTexture::GetAlias(Format format) const
       std::shared_ptr<BaseTexture> alias = Convert(format);
       if (!m_isOpaqueDirty)
          alias->SetIsOpaque(IsOpaque());
-      if (!m_isMD5Dirty)
-         alias->SetMD5Hash(GetMD5Hash());
       m_aliases[format] = alias;
       return alias;
    }
@@ -682,6 +669,14 @@ std::shared_ptr<BaseTexture> BaseTexture::Convert(Format format) const
             copy_rgb_rgba(reinterpret_cast<uint16_t*>(tex->data()), reinterpret_cast<const uint16_t*>(datac()), (size_t)width() * height());
          }
          break;
+         case RGBA_FP32:
+         {
+            tex = BaseTexture::Create(m_width, m_height, RGBA_FP32);
+            if (tex == nullptr)
+               return nullptr;
+            half2float_rgb_rgba(reinterpret_cast<float*>(tex->data()), reinterpret_cast<const uint16_t*>(datac()), (size_t)width() * height());
+         }
+         break;
          default: break;
       }
       break;
@@ -689,15 +684,46 @@ std::shared_ptr<BaseTexture> BaseTexture::Convert(Format format) const
    case RGB_FP32:
       switch (format)
       {
-         case RGBA_FP32:
-            {
-            tex = BaseTexture::Create(m_width, m_height, RGBA_FP32);
-            if (tex == nullptr)
-               return nullptr;
-            copy_rgb_rgba(reinterpret_cast<float*>(tex->data()), reinterpret_cast<const float*>(datac()), (size_t)width() * height());
-         }
+      case RGB_FP16:
+      {
+         tex = BaseTexture::Create(m_width, m_height, RGB_FP16);
+         if (tex == nullptr)
+            return nullptr;
+         const float* const __restrict src = static_cast<const float*>(datac());
+         uint16_t* const __restrict dst = static_cast<uint16_t*>(tex->data());
+         const size_t e = (size_t)width() * height() * 3;
+         for (size_t i = 0; i < e; ++i)
+            dst[i] = float2half_noLUT(clamp(src[i], -65504.f, 65504.f));
+      }
+      break;
+      case RGBA_FP32:
+      {
+         tex = BaseTexture::Create(m_width, m_height, RGBA_FP32);
+         if (tex == nullptr)
+            return nullptr;
+         copy_rgb_rgba(reinterpret_cast<float*>(tex->data()), reinterpret_cast<const float*>(datac()), (size_t)width() * height());
+      }
          break;
          default: break;
+      }
+      break;
+
+   case RGBA_FP32:
+      switch (format)
+      {
+      case RGBA_FP16:
+      {
+         tex = BaseTexture::Create(m_width, m_height, RGBA_FP16);
+         if (tex == nullptr)
+            return nullptr;
+         const float* const __restrict src = static_cast<const float*>(datac());
+         uint16_t* const __restrict dst = static_cast<uint16_t*>(tex->data());
+         const size_t e = (size_t)width() * height() * 4;
+         for (size_t i = 0; i < e; ++i)
+            dst[i] = float2half_noLUT(clamp(src[i], -65504.f, 65504.f));
+      }
+      break;
+      default: break;
       }
       break;
 
@@ -717,8 +743,6 @@ std::shared_ptr<BaseTexture> BaseTexture::Convert(Format format) const
    {
       if (!m_isOpaqueDirty)
          tex->SetIsOpaque(IsOpaque());
-      if (!m_isMD5Dirty)
-         tex->SetMD5Hash(GetMD5Hash());
    }
 
    return tex;
@@ -875,38 +899,32 @@ SDL_Surface* BaseTexture::ToSDLSurface() const
    return format == SDL_PIXELFORMAT_UNKNOWN ? nullptr : SDL_CreateSurfaceFrom(m_width, m_height, format, const_cast<uint8_t*>(static_cast<const uint8_t*>(datac())), pitch());
 }
 
-void BaseTexture::UpdateMD5() const
-{
-   if (!m_isMD5Dirty)
-      return;
-   m_isMD5Dirty = false;
-   generateMD5((uint8_t*)m_data, pitch() * height(), m_md5Hash);
-}
-
 void BaseTexture::UpdateOpaque() const
 {
    if (!m_isOpaqueDirty)
       return;
-   m_isOpaqueDirty = false;
-   m_isOpaque = true;
+   const std::lock_guard<std::mutex> lock(m_lazyMutex);
+   if (!m_isOpaqueDirty) // Computed meanwhile by another thread
+      return;
+   bool opaque = true;
    if (m_format == RGBA || m_format == SRGBA)
    {
       // RGBA_FP16/RGBA_FP32 could be transparent but for the time being, the alpha channel is always opaque, only added for driver's texture format support
-      uint8_t* const __restrict pdst = m_data;
-      constexpr unsigned int stride = 4;
-      for (unsigned int y = 0; y < m_height && m_isOpaque; ++y)
+      // Opaque if all alpha bytes are 255: branchless AND reduction by blocks (auto-vectorized), with an early exit per block
+      const uint32_t* const __restrict pixels = reinterpret_cast<const uint32_t*>(m_data);
+      const size_t nPixels = static_cast<size_t>(m_width) * m_height;
+      constexpr size_t blockSize = 1024;
+      for (size_t o = 0; o < nPixels && opaque; o += blockSize)
       {
-         const size_t offs = (size_t)(m_height - y - 1) * (m_width * stride);
-         for (size_t o = offs; o < m_width * stride + offs; o += stride)
-         {
-            if (pdst[o + 3] != 255)
-            {
-               m_isOpaque = false;
-               break;
-            }
-         }
+         const size_t e = min(o + blockSize, nPixels);
+         uint32_t acc = 0xFFFFFFFFu;
+         for (size_t i = o; i < e; ++i)
+            acc &= pixels[i];
+         opaque = (acc & 0xFF000000u) == 0xFF000000u;
       }
    }
+   m_isOpaque = opaque;
+   m_isOpaqueDirty = false;
 }
 
 
@@ -932,8 +950,6 @@ Texture* Texture::CreateFromObjectReader(IObjectReader& reader, PinTable* const 
    unsigned int height = 0;
    float alphaTestValue = static_cast<float>(-1.0 / 255.0);
    PinBinary* ppb = nullptr;
-   bool isMD5Dirty = true;
-   uint8_t md5Hash[16] = {};
    bool isOpaqueDirty = true;
    bool isOpaque = true;
    reader.AsObject(
@@ -943,33 +959,42 @@ Texture* Texture::CreateFromObjectReader(IObjectReader& reader, PinTable* const 
          {
          case FID(NAME): name = reader.AsString(); break;
          case FID(PATH): path = reader.AsString(); break;
+         // Deprecated: old files stored the image's internal name (a length prefixed string)
+         // next to the display name (NAME) and file path (PATH). Read and discard it so the
+         // field is consumed and does not get reported as unread/skipped.
+         case FID(INME): reader.AsString(); break;
          case FID(WDTH): width = reader.AsInt(); break;
          case FID(HGHT): height = reader.AsInt(); break;
          case FID(ALTV): alphaTestValue = reader.AsFloat() * (float)(1.0 / 255.0); break;
+         // Deprecated: MD5 of the image, written by older versions. Read and discarded, as INME above
          case FID(MD5H):
+         {
+            uint8_t md5Hash[16];
             reader.AsRaw(md5Hash, 16);
-            isMD5Dirty = false;
             break;
+         }
          case FID(OPAQ):
             isOpaque = reader.AsBool();
             isOpaqueDirty = false;
             break;
          case FID(BITS):
          {
-            // The 'BITS' field is deprecated and only used in pre 10.8.1 files which were all BIFF streams so we can safely cast here
+            // The 'BITS' field is deprecated and only used in pre 10.9.0 files which were all BIFF streams so we can safely cast here
             BiffReader& br = (BiffReader&)reader;
 
             // This is a legacy deprecated and largely unused feature, moreover bmp are not supposed to enter this codeblock (no undo or copy/paste)
             // so the reader is expected to always be backed by a POLE storage stream
             assert(br.m_stream != nullptr);
 
-            // Old files used to store some bitmaps as a 32-bit SBGRA picture, we now (10.8.1+) always use a compressed file format. Convert here to simplify the code
+            // Old files used to store some bitmaps as a 32-bit SBGRA picture, we now (10.9.0+) always use a compressed file format. Convert here to simplify the code
             const size_t size = (size_t)height * width;
             assert(ppb == nullptr && size != 0);
+            if (width == 0 || height == 0 || width > 16384 || height > 16384 || size * 4 < size) // Bound on-disk fields before sizing the decode buffer
+               return false;
 
             // Uncompress to RGBA image
             uint8_t* const __restrict tmp = new uint8_t[size * 4];
-            const LZWReader lzwreader(br.m_stream, tmp, width * 4);
+            const LZWReader lzwreader(br.m_stream, tmp, static_cast<unsigned int>(size * 4), width * 4);
 
             // Find out if all alpha values are 0x00 or 0xFF
             bool has_alpha = false;
@@ -1009,7 +1034,7 @@ Texture* Texture::CreateFromObjectReader(IObjectReader& reader, PinTable* const 
                path.erase(path.length() - ext.length());
                path += "webp"sv;
             }
-            ppb->m_path = PathFromString(path);
+            ppb->m_path = PathFromUTF8(path);
             FreeImage_SeekMemory(memStream, 0, SEEK_SET);
             FreeImage_ReadMemory(ppb->m_buffer.data(), 1, static_cast<unsigned int>(ppb->m_buffer.size()), memStream);
             FreeImage_CloseMemory(memStream);
@@ -1024,6 +1049,8 @@ Texture* Texture::CreateFromObjectReader(IObjectReader& reader, PinTable* const 
             if (reader.HasError())
             {
                assert(!"Invalid binary image file");
+               delete ppb; // Partially loaded, do not create a texture from it
+               ppb = nullptr;
                return false;
             }
             break;
@@ -1051,14 +1078,15 @@ Texture* Texture::CreateFromObjectReader(IObjectReader& reader, PinTable* const 
       });
 
    if (ppb == nullptr)
+   {
+      PLOGE << "Failed to load image '" << name << "': no image data";
       return nullptr;
+   }
 
    Texture* const tex = new Texture(name, ppb, width, height);
    tex->m_alphaTestValue = alphaTestValue;
    if (!isOpaqueDirty)
       tex->SetIsOpaque(isOpaque);
-   if (!isMD5Dirty)
-      tex->SetMD5Hash(md5Hash);
    return tex;
 }
 
@@ -1076,27 +1104,20 @@ Texture* Texture::CreateFromFile(const std::filesystem::path& filename, const bo
 
    Texture* tex = new Texture(TitleFromFilename(filename), ppb, imageBuffer->m_realWidth, imageBuffer->m_realHeight);
    tex->m_imageBuffer = imageBuffer;
-   tex->UpdateMD5();
-   tex->UpdateOpaque();
+   tex->UpdateOpaque(); // Cheap while the decoded image is alive
    return tex;
 }
 
 Texture::~Texture()
 {
+   TextureManager::OnTextureDestroyed(m_liveHash);
    delete m_ppb;
-   #ifndef __STANDALONE__
-      if (m_hbmGDIVersion)
-      {
-         if(m_hbmGDIVersion != g_pvp->m_hbmInPlayMode)
-             DeleteObject(m_hbmGDIVersion);
-      }
-   #endif
 }
 
 void Texture::Save(IObjectWriter& writer, PinTable* pt) const
 {
    writer.WriteString(FID(NAME), m_name);
-   writer.WriteString(FID(PATH), m_ppb->m_path.string());
+   writer.WriteString(FID(PATH), PathToUTF8(m_ppb->m_path));
    writer.WriteInt(FID(WDTH), m_width);
    writer.WriteInt(FID(HGHT), m_height);
    if (pt && pt->GetImageLink(this))
@@ -1107,138 +1128,154 @@ void Texture::Save(IObjectWriter& writer, PinTable* pt) const
       m_ppb->Save(writer);
    }
    writer.WriteFloat(FID(ALTV), m_alphaTestValue * 255.0f);
-   writer.WriteRaw(FID(MD5H), GetMD5Hash(), 16);
    writer.WriteBool(FID(OPAQ), IsOpaque());
    writer.EndObject();
 }
 
 bool Texture::IsHDR() const
 {
+   const std::lock_guard<std::mutex> lock(m_imageBufferMutex);
    auto buffer = m_imageBuffer.lock();
    if (buffer)
       return buffer->m_format == BaseTexture::RGB_FP16 || buffer->m_format == BaseTexture::RGBA_FP16
           || buffer->m_format == BaseTexture::RGB_FP32 || buffer->m_format == BaseTexture::RGBA_FP32;
-   const string ext = lowerCase(m_ppb->m_path.extension().string());
+   const string ext = lowerCase(PathToUTF8(m_ppb->m_path.extension()));
    return (ext == ".exr") || (ext == ".hdr");
+}
+
+size_t BaseTexture::EstimateGPUSize(const Format format, const unsigned int width, const unsigned int height)
+{
+   // Bytes per texel of the GPU format (UncompressedBgfxFormat in Sampler.cpp), not of the bitmap: SRGB and SRGB565
+   // upload as RGBA8, RGB float as RGBA float, and RGB8 is padded to 4 bytes by most drivers
+   size_t texelBytes;
+   switch (format)
+   {
+   case BW: texelBytes = 1; break;
+   case RGB_FP16:
+   case RGBA_FP16: texelBytes = 8; break;
+   case RGB_FP32:
+   case RGBA_FP32: texelBytes = 16; break;
+   default: texelBytes = 4; break; // BW_FP32, RGB, SRGB, RGBA, SRGBA, SRGB565
+   }
+   // Base level plus ~1/3 for the mip chain, in 64 bits and clamped: a large float image overflows a 32-bit size_t
+   const uint64_t bytes = (static_cast<uint64_t>(texelBytes) * width * height * 4) / 3;
+   return static_cast<size_t>(std::min<uint64_t>(bytes, std::numeric_limits<size_t>::max()));
+}
+
+size_t BaseTexture::GetEstimatedGPUSize() const
+{
+#if defined(ENABLE_BGFX)
+   // Compressed data only exists with texture compression enabled, and is then what the sampler uploads
+   if (m_compressed)
+      return m_compressed->data.size() + m_compressed->GetMipSize(0); // Mip chain plus the no-mips alias
+#endif
+   return EstimateGPUSize(m_format, m_width, m_height);
 }
 
 size_t Texture::GetEstimatedGPUSize() const
 {
-   size_t estimatedSize;
-   auto buffer = m_imageBuffer.lock();
+   std::shared_ptr<BaseTexture> buffer;
+   {
+      const std::lock_guard<std::mutex> lock(m_imageBufferMutex);
+      buffer = m_imageBuffer.lock();
+   }
    if (buffer)
-      estimatedSize = static_cast<size_t>(buffer->height()) * static_cast<size_t>(buffer->pitch());
-   else
-      estimatedSize = static_cast<size_t>(m_width) * static_cast<size_t>(m_height) * (IsHDR() ? 8 : 4); // 8 bytes per pixel for HDR (RGBA_FP16) and 4 bytes per pixel for non-HDR (RGBA)
-   // Add mipmaps (+1/3).
-   return (4 * estimatedSize) / 3;
+      return buffer->GetEstimatedGPUSize();
+   // Not decoded: HDR images decode to RGB halfs, the others to 8 bits per channel
+   return BaseTexture::EstimateGPUSize(IsHDR() ? BaseTexture::RGB_FP16 : BaseTexture::SRGBA, m_width, m_height);
 }
 
 std::shared_ptr<const BaseTexture> Texture::GetRawBitmap(bool resizeOnLowMem, unsigned int maxTexDimension) const
 {
-   auto buffer = m_imageBuffer.lock();
-   if (buffer)
-      return buffer;
+   // The decoded image is shared while alive, with the requests it fits: within the requested max dimension, and not smaller than
+   // needed (unless downsized on low memory, for a request allowing it). Otherwise a smaller request (f.e. on GPU memory pressure)
+   // would get the full size image back, and a full size request a downsized one
+   const auto isMatching = [resizeOnLowMem, maxTexDimension](const BaseTexture &buffer)
+   {
+      const unsigned int size = max(buffer.width(), buffer.height());
+      if (maxTexDimension > 0 && size > maxTexDimension)
+         return false;
+      if (buffer.m_resizedOnLowMem)
+         return resizeOnLowMem;
+      return (buffer.width() >= buffer.m_realWidth && buffer.height() >= buffer.m_realHeight) // Full size (upscaled if tiny)
+         || size == maxTexDimension; // Downsized to the requested max dimension (applied to the largest side)
+   };
+   {
+      const std::lock_guard<std::mutex> lock(m_imageBufferMutex);
+      if (auto buffer = m_imageBuffer.lock(); buffer && isMatching(*buffer))
+         return buffer;
+   }
+   // Decode without holding m_imageBufferMutex, so that the other accessors do not wait for it
+   const std::lock_guard<std::mutex> decodeLock(m_decodeMutex);
+   {
+      const std::lock_guard<std::mutex> lock(m_imageBufferMutex);
+      if (auto buffer = m_imageBuffer.lock(); buffer && isMatching(*buffer)) // Decoded meanwhile by another thread
+         return buffer;
+   }
    //PLOGD << "Decoding image " << m_name;
-   buffer = std::shared_ptr<BaseTexture>(BaseTexture::CreateFromData(m_ppb->m_buffer.data(), m_ppb->m_buffer.size(), true, maxTexDimension, resizeOnLowMem));
-   if (buffer && m_width != buffer->m_realWidth)
+   auto buffer = std::shared_ptr<BaseTexture>(BaseTexture::CreateFromData(m_ppb->m_buffer.data(), m_ppb->m_buffer.size(), true, maxTexDimension, resizeOnLowMem));
+   if (buffer == nullptr)
+      return nullptr;
+   if (m_width != buffer->m_realWidth)
    {
-      PLOGE << "Corrupted file: image '" << m_name << "' width (" << buffer->m_realWidth << ") does not match the width (" << m_width << ") of the image datablock.";
-      const_cast<Texture*>(this)->m_width = buffer->m_realWidth;
+      PLOGE << "Corrupted file: image '" << m_name << "' width (" << buffer->m_realWidth << ") does not match the width (" << m_width.load() << ") of the image datablock.";
+      m_width = buffer->m_realWidth;
    }
-   if (buffer && m_height != buffer->m_realHeight)
+   if (m_height != buffer->m_realHeight)
    {
-      PLOGE << "Corrupted file: image '" << m_name << "' height (" << buffer->m_realHeight << ") does not match the height (" << m_height << ") of the image datablock.";
-      const_cast<Texture*>(this)->m_height = buffer->m_realHeight;
+      PLOGE << "Corrupted file: image '" << m_name << "' height (" << buffer->m_realHeight << ") does not match the height (" << m_height.load() << ") of the image datablock.";
+      m_height = buffer->m_realHeight;
    }
+   buffer->SetName(GetName());
+   const bool opaque = m_isOpaqueDirty && buffer->IsOpaque(); // Scans the pixels, so done before locking
+   const std::lock_guard<std::mutex> lock(m_imageBufferMutex);
    m_imageBuffer = buffer;
-   UpdateOpaque();
+   if (m_isOpaqueDirty)
+   {
+      m_isOpaque = opaque;
+      m_isOpaqueDirty = false;
+   }
    return buffer;
 }
 
-HBITMAP Texture::GetGDIBitmap() const
+uint64_t Texture::GetContentHash() const
 {
-#ifndef __STANDALONE__
-   if (m_hbmGDIVersion)
-      return m_hbmGDIVersion;
-
-   // GDI is only available and used by Win32 editor
-   assert(g_pvp);
-
-   // only do anything in here (and waste memory/time on it) if UI needed (i.e. if not just -Play via command line is triggered or selected on VPX start with the file popup!)
-   if (g_pvp->m_table_played_via_SelectTableOnStart)
+   if (!m_isContentHashDirty)
+      return m_contentHash;
+   const uint64_t hash = XXH3_64bits(m_ppb->m_buffer.data(), m_ppb->m_buffer.size()); // Outside the lock, not to block the other accessors
+   const std::lock_guard<std::mutex> lock(m_imageBufferMutex);
+   if (m_isContentHashDirty) // Otherwise computed meanwhile by another thread, and maybe already read without locking
    {
-      m_hbmGDIVersion = g_pvp->m_hbmInPlayMode;
-      return m_hbmGDIVersion;
+      m_contentHash = hash;
+      m_isContentHashDirty = false;
    }
-
-   const auto buffer = GetRawBitmap(false, 0);
-   if (buffer == nullptr)
-   {
-      m_hbmGDIVersion = g_pvp->m_hbmInPlayMode; // We should return an error bitmap
-      return m_hbmGDIVersion;
-   }
-
-   const HDC hdcScreen = GetDC(nullptr);
-   m_hbmGDIVersion = CreateCompatibleBitmap(hdcScreen, m_width, m_height);
-   const HDC hdcNew = CreateCompatibleDC(hdcScreen);
-   const HBITMAP hbmOld = (HBITMAP)SelectObject(hdcNew, m_hbmGDIVersion);
-
-   BITMAPINFO bmi = {};
-   bmi.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
-   bmi.bmiHeader.biWidth = m_width;
-   bmi.bmiHeader.biHeight = -(LONG)m_height;
-   bmi.bmiHeader.biPlanes = 1;
-   bmi.bmiHeader.biBitCount = 32;
-   bmi.bmiHeader.biCompression = BI_RGB;
-   bmi.bmiHeader.biSizeImage = 0;
-
-   std::shared_ptr<BaseTexture> bgr32bits = buffer->ToBGRA();
-   SetStretchBltMode(hdcNew, COLORONCOLOR);
-   StretchDIBits(hdcNew,
-      0, 0, m_width, m_height,
-      0, 0, m_width, m_height,
-      bgr32bits->data(), &bmi, DIB_RGB_COLORS, SRCCOPY);
-   bgr32bits = nullptr;
-
-   SelectObject(hdcNew, hbmOld);
-   DeleteDC(hdcNew);
-   ReleaseDC(nullptr, hdcScreen);
-   return m_hbmGDIVersion;
-#else
-   return nullptr;
-#endif
+   return m_contentHash;
 }
 
-void Texture::UpdateMD5() const
+bool Texture::HasSameContent(const Texture &other) const
 {
-   if (!m_isMD5Dirty)
-      return;
-   m_isMD5Dirty = false;
-   generateMD5(m_ppb->m_buffer.data(), m_ppb->m_buffer.size(), m_md5Hash);
-   SetMD5Hash(m_md5Hash);
-}
-
-void Texture::SetMD5Hash(uint8_t* md5) const
-{
-   memcpy(m_md5Hash, md5, sizeof(m_md5Hash));
-   m_isMD5Dirty = false;
-   auto buffer = m_imageBuffer.lock();
-   if (buffer)
-      buffer->SetMD5Hash(md5);
+   return GetFileSize() == other.GetFileSize() && GetContentHash() == other.GetContentHash() && memcmp(GetFileRaw(), other.GetFileRaw(), GetFileSize()) == 0;
 }
 
 void Texture::UpdateOpaque() const
 {
    if (!m_isOpaqueDirty)
       return;
-   m_isOpaqueDirty = false;
-   const auto bitmap = GetRawBitmap(false, 0);
-   m_isOpaque = bitmap ? bitmap->IsOpaque() : false;
+   const auto bitmap = GetRawBitmap(false, 0); // Also computes the opacity if it decodes the image
+   if (!m_isOpaqueDirty)
+      return;
+   const bool opaque = bitmap ? bitmap->IsOpaque() : false; // Scans the pixels, so done before locking
+   const std::lock_guard<std::mutex> lock(m_imageBufferMutex);
+   if (m_isOpaqueDirty)
+   {
+      m_isOpaque = opaque;
+      m_isOpaqueDirty = false;
+   }
 }
 
 void Texture::SetIsOpaque(const bool v) const
 {
+   const std::lock_guard<std::mutex> lock(m_imageBufferMutex);
    m_isOpaque = v;
    m_isOpaqueDirty = false;
    auto buffer = m_imageBuffer.lock();

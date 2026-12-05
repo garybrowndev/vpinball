@@ -4,8 +4,11 @@
 #include "flipper.h"
 
 #include "core/VPApp.h"
+#include "math/matrix.h"
 #include "meshes/flipperBase.h"
 #include "parts/Collection.h"
+#include "physics/collideex.h"
+#include "physics/PhysicsEngine.h"
 #include "renderer/IndexBuffer.h"
 #include "renderer/Renderer.h"
 #include "renderer/Shader.h"
@@ -109,7 +112,7 @@ HRESULT Flipper::Init(const float x, const float y, const bool fromMouseClick, c
    return S_OK;
 }
 
-#define LinkProp(field, prop) field = fromMouseClick ? g_app->m_settings.GetDefaultPropsFlipper_##prop() : Settings::GetDefaultPropsFlipper_##prop##_Default()
+#define LinkProp(field, prop) field = fromMouseClick ? g_settingsService.GetAppSettings().GetDefaultPropsFlipper_##prop() : Settings::GetDefaultPropsFlipper_##prop##_Default()
 void Flipper::SetDefaults(const bool fromMouseClick)
 {
    LinkProp(m_d.m_StartAngle, StartAngle);
@@ -136,16 +139,34 @@ void Flipper::SetDefaults(const bool fromMouseClick)
 
 void Flipper::SetDefaultPhysics(const bool fromMouseClick)
 {
-   LinkProp(m_d.m_scatter, Scatter);
-   LinkProp(m_d.m_strength, Strength);
-   LinkProp(m_d.m_torqueDamping, EOSTorque);
-   LinkProp(m_d.m_torqueDampingAngle, EOSTorqueAngle);
-   LinkProp(m_d.m_return, ReturnStrength);
-   LinkProp(m_d.m_mass, Mass);
-   LinkProp(m_d.m_elasticity, Elasticity);
-   LinkProp(m_d.m_elasticityFalloff, ElasticityFalloff);
-   LinkProp(m_d.m_friction, Friction);
-   LinkProp(m_d.m_rampUp, RampUp);
+   if (fromMouseClick)
+   {
+      LinkProp(m_d.m_scatter, Scatter);
+      LinkProp(m_d.m_strength, Strength);
+      LinkProp(m_d.m_torqueDamping, EOSTorque);
+      LinkProp(m_d.m_torqueDampingAngle, EOSTorqueAngle);
+      LinkProp(m_d.m_return, ReturnStrength);
+      LinkProp(m_d.m_mass, Mass);
+      LinkProp(m_d.m_elasticity, Elasticity);
+      LinkProp(m_d.m_elasticityFalloff, ElasticityFalloff);
+      LinkProp(m_d.m_friction, Friction);
+      LinkProp(m_d.m_rampUp, RampUp);
+   }
+   else
+   {
+      // Loading: the values of the fields an older file lacks (VP9 tables have no ramp up, EOS torque, falloff, friction or scatter), not
+      // the defaults of new flippers: these tables keep loading as before
+      m_d.m_scatter = 0.f;
+      m_d.m_strength = 2200.f;
+      m_d.m_torqueDamping = 0.75f;
+      m_d.m_torqueDampingAngle = 6.f;
+      m_d.m_return = 0.058f;
+      m_d.m_mass = 1.f;
+      m_d.m_elasticity = 0.8f;
+      m_d.m_elasticityFalloff = 0.43f;
+      m_d.m_friction = 0.6f;
+      m_d.m_rampUp = 3.f;
+   }
    m_d.m_OverridePhysics = 0;
    //m_d.m_angleEOS = 0;
 }
@@ -153,7 +174,7 @@ void Flipper::SetDefaultPhysics(const bool fromMouseClick)
 
 void Flipper::WriteRegDefaults()
 {
-#define LinkProp(field, prop) g_app->m_settings.SetDefaultPropsFlipper_##prop(field, false)
+#define LinkProp(field, prop) g_settingsService.GetAppSettings().SetDefaultPropsFlipper_##prop(field, false)
    LinkProp(m_d.m_scatter, Scatter);
    LinkProp(m_d.m_strength, Strength);
    LinkProp(m_d.m_torqueDamping, EOSTorque);
@@ -194,43 +215,43 @@ void Flipper::UpdatePhysicsSettings()
    {
       const int idx = m_d.m_OverridePhysics ? (m_d.m_OverridePhysics-1) : (m_ptable->m_overridePhysics-1);
 
-      m_d.m_OverrideMass = g_app->m_settings.GetPlayer_FlipperPhysicsMass(idx);
+      m_d.m_OverrideMass = g_settingsService.GetAppSettings().GetPlayer_FlipperPhysicsMass(idx);
       if (m_d.m_OverrideMass < 0.0f)
          m_d.m_OverrideMass = m_d.m_mass;
 
-      m_d.m_OverrideStrength = g_app->m_settings.GetPlayer_FlipperPhysicsStrength(idx);
+      m_d.m_OverrideStrength = g_settingsService.GetAppSettings().GetPlayer_FlipperPhysicsStrength(idx);
       if (m_d.m_OverrideStrength < 0.0f)
          m_d.m_OverrideStrength = m_d.m_strength;
 
-      m_d.m_OverrideElasticity = g_app->m_settings.GetPlayer_FlipperPhysicsElasticity(idx);
+      m_d.m_OverrideElasticity = g_settingsService.GetAppSettings().GetPlayer_FlipperPhysicsElasticity(idx);
       if (m_d.m_OverrideElasticity < 0.0f)
          m_d.m_OverrideElasticity = m_d.m_elasticity;
 
-      m_d.m_OverrideScatterAngle = g_app->m_settings.GetPlayer_FlipperPhysicsScatter(idx);
+      m_d.m_OverrideScatterAngle = g_settingsService.GetAppSettings().GetPlayer_FlipperPhysicsScatter(idx);
       if (m_d.m_OverrideScatterAngle < 0.0f)
          m_d.m_OverrideScatterAngle = m_d.m_scatter;
 
-      m_d.m_OverrideReturnStrength = g_app->m_settings.GetPlayer_FlipperPhysicsReturnStrength(idx);
+      m_d.m_OverrideReturnStrength = g_settingsService.GetAppSettings().GetPlayer_FlipperPhysicsReturnStrength(idx);
       if (m_d.m_OverrideReturnStrength < 0.0f)
          m_d.m_OverrideReturnStrength = m_d.m_return;
 
-      m_d.m_OverrideElasticityFalloff = g_app->m_settings.GetPlayer_FlipperPhysicsElasticityFalloff(idx);
+      m_d.m_OverrideElasticityFalloff = g_settingsService.GetAppSettings().GetPlayer_FlipperPhysicsElasticityFalloff(idx);
       if (m_d.m_OverrideElasticityFalloff < 0.0f)
          m_d.m_OverrideElasticityFalloff = m_d.m_elasticityFalloff;
 
-      m_d.m_OverrideFriction = g_app->m_settings.GetPlayer_FlipperPhysicsFriction(idx);
+      m_d.m_OverrideFriction = g_settingsService.GetAppSettings().GetPlayer_FlipperPhysicsFriction(idx);
       if (m_d.m_OverrideFriction < 0.0f)
          m_d.m_OverrideFriction = m_d.m_friction;
 
-      m_d.m_OverrideCoilRampUp = g_app->m_settings.GetPlayer_FlipperPhysicsCoilRampUp(idx);
+      m_d.m_OverrideCoilRampUp = g_settingsService.GetAppSettings().GetPlayer_FlipperPhysicsCoilRampUp(idx);
       if (m_d.m_OverrideCoilRampUp < 0.0f)
          m_d.m_OverrideCoilRampUp = m_d.m_rampUp;
 
-      m_d.m_OverrideTorqueDamping = g_app->m_settings.GetPlayer_FlipperPhysicsEOSTorque(idx);
+      m_d.m_OverrideTorqueDamping = g_settingsService.GetAppSettings().GetPlayer_FlipperPhysicsEOSTorque(idx);
       if (m_d.m_OverrideTorqueDamping < 0.0f)
          m_d.m_OverrideTorqueDamping = m_d.m_torqueDamping;
 
-      m_d.m_OverrideTorqueDampingAngle = g_app->m_settings.GetPlayer_FlipperPhysicsEOSTorqueAngle(idx);
+      m_d.m_OverrideTorqueDampingAngle = g_settingsService.GetAppSettings().GetPlayer_FlipperPhysicsEOSTorqueAngle(idx);
       if (m_d.m_OverrideTorqueDampingAngle < 0.0f)
          m_d.m_OverrideTorqueDampingAngle = m_d.m_torqueDampingAngle;
    }
@@ -238,7 +259,7 @@ void Flipper::UpdatePhysicsSettings()
 
 void Flipper::PhysicSetup(PhysicsEngine* physics, const bool isUI)
 {
-   if (!isUI && GetPartGroup() != nullptr && GetPartGroup()->GetReferenceSpace() != PartGroupData::SpaceReference::SR_PLAYFIELD)
+   if (!isUI && GetReferenceSpace() != PartGroupData::SpaceReference::Playfield)
       return;
 
    UpdatePhysicsSettings();
@@ -250,16 +271,26 @@ void Flipper::PhysicSetup(PhysicsEngine* physics, const bool isUI)
    }
    else
       m_d.m_FlipperRadius = m_d.m_FlipperRadiusMax;
-   HitFlipper *const phf = new HitFlipper(m_d.m_Center, max(m_d.m_BaseRadius, 0.01f), max(m_d.m_EndRadius, 0.01f), max(m_d.m_FlipperRadius, 0.01f), ANGTORAD(m_d.m_StartAngle),
-      ANGTORAD(m_d.m_EndAngle), height, height + m_d.m_height, this);
+   const float baseRadius = max(m_d.m_BaseRadius, 0.01f);
+   const float endRadius = max(m_d.m_EndRadius, 0.01f);
+   // one circle inside the other has no tangent faces (NaN normals/inertia): lengthen just enough (i.e. for broken tables only)
+   if (fabsf(baseRadius - endRadius) >= m_d.m_FlipperRadius)
+      m_d.m_FlipperRadius = fabsf(baseRadius - endRadius) + 0.05f;
+   // The UI quadtree is a single quadtree in the playfield space: UI colliders bake the part's reference space transform
+   const Matrix3D uiSpace = isUI ? m_ptable->GetSceneLayout().GetSpaceToPlayfieldTransform(GetReferenceSpace()).m_transform : Matrix3D::MatrixIdentity();
+   const Vertex3Ds c0 = uiSpace * Vertex3Ds(m_d.m_Center.x, m_d.m_Center.y, height);
+   const Vertex3Ds c1 = uiSpace * Vertex3Ds(m_d.m_Center.x, m_d.m_Center.y, height + m_d.m_height);
+   HitFlipper *const phf = new HitFlipper(
+      Vertex2D(c0.x, c0.y), baseRadius, endRadius, max(m_d.m_FlipperRadius, 0.01f), ANGTORAD(m_d.m_StartAngle), ANGTORAD(m_d.m_EndAngle), c0.z, c1.z, this, physics->GetPhysicProfile());
    phf->m_flipperMover.m_enabled = m_d.m_enabled;
-   physics->AddCollider(phf, isUI);
+   AddHitObject(physics, phf, isUI);
    if (!isUI)
       m_phitflipper = phf;
 }
 
 void Flipper::PhysicRelease(PhysicsEngine* physics, const bool isUI)
 {
+   ReleaseHitObjects(isUI);
    if (!isUI)
       m_phitflipper = nullptr;
 }
@@ -324,13 +355,16 @@ STDMETHODIMP Flipper::InterfaceSupportsErrorInfo(REFIID riid)
 
 STDMETHODIMP Flipper::RotateToEnd() // power stroke to hit ball, key/button down/pressed
 {
-   m_lastRotateTime = usec();
+   m_lastRotateTime = SDL_GetTicksNS() / 1000;
 
    if (m_phitflipper)
    {
       m_phitflipper->m_flipperMover.m_enableRotateEvent = 1;
       if (!m_phitflipper->m_flipperMover.m_solState)
+      {
          g_pplayer->m_pininput.PlayFlipperButtonRumble(); // The solenoid energizes: this is what a player feels in the cabinet, not the button
+         g_pplayer->m_pininput.OnFlipperRotateToEnd(m_name);
+      }
       m_phitflipper->m_flipperMover.SetSolenoidState(true);
    }
 
@@ -350,7 +384,7 @@ STDMETHODIMP Flipper::RotateToStart() // return to park, key/button up/released
 
 void Flipper::ExportMesh(ObjLoader& loader)
 {
-   const string name = MakeString(m_wzName);
+   const string& name = m_name;
 
    Matrix3D matTrafo = Matrix3D::MatrixIdentity();
    matTrafo._41 = m_d.m_Center.x;
@@ -549,6 +583,13 @@ void Flipper::RenderSetup(Renderer *renderer)
    vertexBuffer->Unlock();
    m_meshBuffer = std::make_shared<MeshBuffer>(GetName(), vertexBuffer, indexBuffer, true);
    m_lastAngle = 123486.0f;
+
+   m_rubberEdgeTriIndices.resize(flipperBaseNumIndices);
+   m_rubberEdgeVertices.resize(flipperBaseVertices * 2);
+   memcpy(m_rubberEdgeVertices.data(), flipperBaseMesh, sizeof(Vertex3D_NoTex2) * flipperBaseVertices);
+   memcpy(m_rubberEdgeVertices.data() + flipperBaseVertices, flipperBaseMesh, sizeof(Vertex3D_NoTex2) * flipperBaseVertices);
+   for (int i = 0; i < (int)flipperBaseNumIndices; i++)
+      m_rubberEdgeTriIndices[i] = flipperBaseIndices[i] + flipperBaseVertices;
 }
 
 void Flipper::RenderRelease()
@@ -594,54 +635,42 @@ void Flipper::Render(const unsigned int renderMask)
    {
       matTrafo = Matrix3D::MatrixRotateZ(m_phitflipper->m_flipperMover.m_angleCur) * matTrafo;
    }
-   m_renderer->UpdateBasicShaderMatrix(matTrafo);
+   RenderMeshDesc base;
+   base.mesh = m_meshBuffer;
+   base.indexCount = flipperBaseNumIndices;
+   base.sortCenter = m_boundingSphereCenter;
+   base.transform = &matTrafo;
+   base.uiEdgeMesh = &m_meshEdgeBuffer;
+   base.edgeMode = UIEdgeMode::Outline;
+   base.edgeTriIndices = flipperBaseIndices;
+   base.edgeTriCount = flipperBaseNumIndices;
+   base.edgeTriIndices16 = true;
+   base.edgeVertices = flipperBaseMesh;
 
-   if (isUIPass)
-   {
-      if (renderMask & Renderer::UI_FILL)
-      {
-         m_renderer->m_renderDevice->DrawMesh(m_renderer->m_renderDevice->m_basicShader, true, m_boundingSphereCenter, 0.f, m_meshBuffer, RenderDevice::TRIANGLELIST, 0, flipperBaseNumIndices);
-         if (m_d.m_rubberthickness > 0.f)
-            m_renderer->m_renderDevice->DrawMesh(m_renderer->m_renderDevice->m_basicShader, true, m_boundingSphereCenter, 0.f, m_meshBuffer, RenderDevice::TRIANGLELIST, flipperBaseNumIndices, flipperBaseNumIndices);
-      }
-      if (renderMask & Renderer::UI_EDGES)
-      {
-         if (m_meshEdgeBuffer == nullptr)
-         {
-            vector<unsigned int> indices(flipperBaseNumIndices);
-            vector<Vertex3D_NoTex2> vertices(flipperBaseVertices * 2);
-            memcpy(vertices.data(), flipperBaseMesh, sizeof(Vertex3D_NoTex2) * flipperBaseVertices);
-            for (int i = 0; i < (int)flipperBaseNumIndices; i++)
-               indices[i] = flipperBaseIndices[i];
-            m_meshEdgeBuffer = m_meshBuffer->CreateEdgeMeshBuffer(indices, vertices);
-            if (m_d.m_rubberthickness > 0.f)
-            {
-               memcpy(vertices.data() + flipperBaseVertices, flipperBaseMesh, sizeof(Vertex3D_NoTex2) * flipperBaseVertices);
-               for (int i = 0; i < (int)flipperBaseNumIndices; i++)
-                  indices[i] += flipperBaseVertices;
-               m_meshEdgeRubberBuffer = m_meshBuffer->CreateEdgeMeshBuffer(indices, vertices);
-            }
-         }
-         m_renderer->m_renderDevice->DrawMesh(m_renderer->m_renderDevice->m_basicShader, false, m_boundingSphereCenter, 0.f, m_meshEdgeBuffer, RenderDevice::LINELIST, 0, m_meshEdgeBuffer->m_ib->m_count);
-         if (m_d.m_rubberthickness > 0.f)
-            m_renderer->m_renderDevice->DrawMesh(m_renderer->m_renderDevice->m_basicShader, false, m_boundingSphereCenter, 0.f, m_meshEdgeRubberBuffer, RenderDevice::LINELIST, 0, m_meshEdgeRubberBuffer->m_ib->m_count);
-      }
-   }
-   else
+   RenderMeshDesc rubber = base;
+   rubber.startIndex = flipperBaseNumIndices;
+   rubber.uiEdgeMesh = &m_meshEdgeRubberBuffer;
+   rubber.edgeTriIndices = m_rubberEdgeTriIndices.data();
+   rubber.edgeTriCount = m_rubberEdgeTriIndices.size();
+   rubber.edgeTriIndices16 = false;
+   rubber.edgeVertices = m_rubberEdgeVertices.data();
+
+   VisualMaterial material;
+   VisualMaterial rubberMaterial;
+   if (!isUIPass)
    {
       m_renderer->m_renderDevice->ResetRenderState();
       Texture *const pin = m_ptable->GetImage(m_d.m_szImage);
-      m_renderer->m_renderDevice->m_basicShader->SetBasic(m_ptable->GetMaterial(m_d.m_szMaterial), pin);
-      m_renderer->m_renderDevice->DrawMesh(m_renderer->m_renderDevice->m_basicShader, false, m_boundingSphereCenter, 0.f, m_meshBuffer, RenderDevice::TRIANGLELIST, 0, flipperBaseNumIndices);
-
-      if (m_d.m_rubberthickness > 0.f)
-      {
-         m_renderer->m_renderDevice->m_basicShader->SetBasic(m_ptable->GetMaterial(m_d.m_szRubberMaterial), pin);
-         m_renderer->m_renderDevice->DrawMesh(m_renderer->m_renderDevice->m_basicShader, false, m_boundingSphereCenter, 0.f, m_meshBuffer, RenderDevice::TRIANGLELIST, flipperBaseNumIndices, flipperBaseNumIndices);
-      }
+      material.material = m_ptable->GetMaterial(m_d.m_szMaterial);
+      material.image = pin;
+      material.hasTextureAlpha = pin != nullptr && !pin->IsOpaque();
+      rubberMaterial = material;
+      rubberMaterial.material = m_ptable->GetMaterial(m_d.m_szRubberMaterial);
    }
 
-   m_renderer->UpdateBasicShaderMatrix();
+   m_renderer->RenderMesh(renderMask, base, material);
+   if (m_d.m_rubberthickness > 0.f)
+      m_renderer->RenderMesh(renderMask, rubber, rubberMaterial);
 }
 
 #pragma endregion
@@ -663,7 +692,7 @@ void Flipper::Save(IObjectWriter& writer, const bool saveForUndo)
    writer.WriteInt(FID(TMIN), m_timerInterval);
    writer.WriteString(FID(SURF), m_d.m_szSurface);
    writer.WriteString(FID(MATR), m_d.m_szMaterial);
-   writer.WriteWideString(FID(NAME), m_wzName);
+   writer.WriteWideString(FID(NAME), MakeWString(m_name));
    writer.WriteString(FID(RUMA), m_d.m_szRubberMaterial);
    writer.WriteInt(FID(RTHK), (int)m_d.m_rubberthickness); //!! deprecated, remove
    writer.WriteFloat(FID(RTHF), m_d.m_rubberthickness);
@@ -692,8 +721,9 @@ void Flipper::Save(IObjectWriter& writer, const bool saveForUndo)
 void Flipper::Load(IObjectReader& reader)
 {
    SetDefaults(false);
+   bool hasRubberThickness = false, hasRubberHeight = false, hasRubberWidth = false;
    reader.AsObject(
-      [this](int tag, IObjectReader& reader)
+      [this, &hasRubberThickness, &hasRubberHeight, &hasRubberWidth](int tag, IObjectReader& reader)
       {
          switch (tag)
          {
@@ -713,31 +743,40 @@ void Flipper::Load(IObjectReader& reader)
          case FID(SURF): m_d.m_szSurface = reader.AsString(); break;
          case FID(MATR): m_d.m_szMaterial = reader.AsString(); break;
          case FID(RUMA): m_d.m_szRubberMaterial = reader.AsString(); break;
-         case FID(NAME): m_wzName = reader.AsWideString(); break;
+         case FID(NAME): m_name = MakeString(reader.AsWideString()); break;
          case FID(RTHK): //!! deprecated, remove
          {
-            int rt;
-            rt = reader.AsInt();
-            m_d.m_rubberthickness = (float)rt;
+            const int rt = reader.AsInt();
+            if (!hasRubberThickness)
+               m_d.m_rubberthickness = (float)rt;
             break;
          }
-         case FID(RTHF): m_d.m_rubberthickness = reader.AsFloat(); break;
+         case FID(RTHF):
+            m_d.m_rubberthickness = reader.AsFloat();
+            hasRubberThickness = true;
+            break;
          case FID(RHGT): //!! deprecated, remove
          {
-            int rh;
-            rh = reader.AsInt();
-            m_d.m_rubberheight = (float)rh;
+            const int rh = reader.AsInt();
+            if (!hasRubberHeight)
+               m_d.m_rubberheight = (float)rh;
             break;
          }
-         case FID(RHGF): m_d.m_rubberheight = reader.AsFloat(); break;
+         case FID(RHGF):
+            m_d.m_rubberheight = reader.AsFloat();
+            hasRubberHeight = true;
+            break;
          case FID(RWDT): //!! deprecated, remove
          {
-            int rw;
-            rw = reader.AsInt();
-            m_d.m_rubberwidth = (float)rw;
+            const int rw = reader.AsInt();
+            if (!hasRubberWidth)
+               m_d.m_rubberwidth = (float)rw;
             break;
          }
-         case FID(RWDF): m_d.m_rubberwidth = reader.AsFloat(); break;
+         case FID(RWDF):
+            m_d.m_rubberwidth = reader.AsFloat();
+            hasRubberWidth = true;
+            break;
          case FID(FHGT): m_d.m_height = reader.AsFloat(); break;
          case FID(STRG): m_d.m_strength = reader.AsFloat(); break;
          case FID(ELAS): m_d.m_elasticity = reader.AsFloat(); break;
@@ -932,7 +971,13 @@ STDMETHODIMP Flipper::put_Mass(float newVal)
    if (m_phitflipper)
    {
       if (!(m_d.m_OverridePhysics || (m_ptable->m_overridePhysicsFlipper && m_ptable->m_overridePhysics)))
+      {
          m_phitflipper->m_flipperMover.SetMass(newVal);
+         // V10_9: also store it in m_d (as put_Strength does): UpdatePhysicsFromFlipper recomputes the inertia from it (e.g. on
+         // OverridePhysics written by the script), which would otherwise revert to the editor mass
+         if (m_phitflipper->m_flipperMover.GetPhysicProfile() == PhysicProfile::V10_9)
+            m_d.m_mass = newVal;
+      }
    }
    else
       m_d.m_mass = newVal;
@@ -1114,6 +1159,7 @@ STDMETHODIMP Flipper::get_Friction(float *pVal)
 
 STDMETHODIMP Flipper::put_Friction(float newVal)
 {
+   newVal = max(newVal, 0.f); // Friction can not be negative, but may exceed 1
    if (m_phitflipper)
       m_phitflipper->SetFriction(newVal);
    else

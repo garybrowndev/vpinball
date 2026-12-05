@@ -4,7 +4,10 @@
 
 #include "unordered_dense.h"
 
+#include "math/math.h"
 #include "parts/pinbinary.h"
+
+#include <atomic>
 
 #define MIN_TEXTURE_SIZE 8u
 
@@ -44,9 +47,11 @@ public:
    ~BaseTexture() override;
 
    static std::shared_ptr<BaseTexture> Create(const unsigned int w, const unsigned int h, const Format format) noexcept;
+#if defined(ENABLE_BGFX)
+   static std::shared_ptr<BaseTexture> CreateCompressedOnly(std::shared_ptr<const struct CompressedTexture> compressed, const Format format, const bool isOpaque) noexcept;
+#endif
    static std::shared_ptr<BaseTexture> CreateFromFile(const std::filesystem::path &filename, unsigned int maxTexDimension = 0, bool resizeOnLowMem = false) noexcept;
    static std::shared_ptr<BaseTexture> CreateFromData(const void *data, const size_t size, const bool isImageData = true, unsigned int maxTexDimension = 0, bool resizeOnLowMem = false) noexcept;
-   static std::shared_ptr<BaseTexture> CreateFromHBitmap(const HBITMAP hbm, unsigned int maxTexDimension, bool with_alpha = true) noexcept;
    static void Update(std::shared_ptr<BaseTexture>& texture, const unsigned int w, const unsigned int h, const Format format, const void *image); // Update eventually recreating the texture
 
    static constexpr bool IsLinearFormat(const Format format) { return (format != SRGB && format != SRGBA && format != SRGB565); }
@@ -107,19 +112,21 @@ public:
    unsigned int m_realWidth, m_realHeight;
    const Format m_format;
 
-   bool IsMD5HashComputed() const { return !m_isMD5Dirty; }
-   uint8_t* GetMD5Hash() const { UpdateMD5(); return m_md5Hash; }
-   void SetMD5Hash(uint8_t* md5) const { memcpy(m_md5Hash, md5, sizeof(m_md5Hash)); m_isMD5Dirty = false; }
+#if defined(ENABLE_BGFX)
+   mutable std::shared_ptr<const struct CompressedTexture> m_compressed;
+#endif
 
    bool IsOpaqueComputed() const { return !m_isOpaqueDirty; }
    bool IsOpaque() const override { UpdateOpaque(); return m_isOpaque; }
-   void SetIsOpaque(const bool v) const { m_isOpaque = v; m_isOpaqueDirty = false; }
+   void SetIsOpaque(const bool v) const { const std::lock_guard<std::mutex> lock(m_lazyMutex); m_isOpaque = v; m_isOpaqueDirty = false; }
+
+   static size_t EstimateGPUSize(Format format, unsigned int width, unsigned int height); // Uncompressed, with mipmaps
+   size_t GetEstimatedGPUSize() const; // On the GPU: of the compressed data if any, with mipmaps
 
 private:
-   BaseTexture(const unsigned int w, const unsigned int h, const Format format);
+   BaseTexture(const unsigned int w, const unsigned int h, const Format format, const bool allocate = true);
    static std::shared_ptr<BaseTexture> CreateFromFreeImage(struct FIBITMAP *dib, const bool isImageData, unsigned int maxTexDimension, bool resizeOnLowMem) noexcept; // also free's/delete's the dib inside!
 
-   void UpdateMD5() const;
    void UpdateOpaque() const;
 
    const unsigned int m_width, m_height;
@@ -132,10 +139,10 @@ private:
    std::weak_ptr<BaseTexture> m_selfPointer;
 
    // These field are (lazily) computed from the data, therefore they do not impact the constness of the object
-   mutable bool m_isMD5Dirty = true;
-   mutable uint8_t m_md5Hash[16] = {};
-   mutable bool m_isOpaqueDirty = true;
-   mutable bool m_isOpaque = true;
+   // Written under m_lazyMutex (shared between threads). Dirty flags are cleared after the value is set, so a reader seeing a clear flag needs no lock
+   mutable std::mutex m_lazyMutex; // Taken after m_aliasMutex
+   mutable std::atomic<bool> m_isOpaqueDirty { true };
+   mutable std::atomic<bool> m_isOpaque { true };
    mutable std::mutex m_aliasMutex;
    mutable ankerl::unordered_dense::map<Format, std::shared_ptr<BaseTexture>> m_aliases;
 };
@@ -156,46 +163,57 @@ public:
 
    uint64_t GetLiveHash() const override { return m_liveHash; }
    const string& GetName() const override { return m_name; }
+   void SetIsOpaque(const bool v) const;
 
-   HBITMAP GetGDIBitmap() const; // Lazily created view of the image, suitable for GDI rendering
    std::shared_ptr<const BaseTexture> GetRawBitmap(bool resizeOnLowMem, unsigned int maxTexDimension) const override; // Lazily created view of the image, suitable for GPU sampling
 
-   size_t GetEstimatedGPUSize() const;
+   size_t GetEstimatedGPUSize() const; // Of the decoded image if alive, otherwise from the image's size
 
    size_t GetFileSize() const { return m_ppb->m_buffer.size(); }
    const uint8_t *GetFileRaw() const { return m_ppb->m_buffer.data(); }
    const std::filesystem::path& GetFilePath() const { return m_ppb->m_path; }
-   bool SaveFile(const string &filename) const { return m_ppb->WriteToFile(filename); }
+   bool SaveFile(const std::filesystem::path &filename) const { return m_ppb->WriteToFile(filename); }
 
-   const uint8_t* GetMD5Hash() const { UpdateMD5(); return m_md5Hash; }
+   // Replaces the stored file blob (e.g. re-encoded to another format), keeping the cached bitmap: after a lossy re-encode, it
+   // shows the previous decode until the table is reloaded
+   void SetFromFileData(const std::filesystem::path &filename, vector<uint8_t> filedata)
+   {
+      m_ppb->m_path = filename;
+      m_ppb->m_buffer = std::move(filedata);
+      m_isContentHashDirty = true;
+   }
+
+   uint64_t GetContentHash() const; // Hash (XXH3) of the image file data, computed when first needed
+   // Same image file data, exactly: file sizes, then hashes (computing them if needed) and, when both match, the whole file data
+   // byte by byte. Matches are rare, so the full comparison mostly runs on actual duplicates
+   bool HasSameContent(const Texture &other) const;
    bool IsOpaque() const override { UpdateOpaque(); return m_isOpaque; }
    bool IsHDR() const;
 
 public:
    string m_name; // Image name (used as a unique identifier)
    float m_alphaTestValue = static_cast<float>(-1.0 / 255.0); // Alpha test value (defaults to negative, that is to say disabled)
-   unsigned int m_width = 0; // FIME this should be const, but some files have invalid size data and we fix them when decoding the image datablock
-   unsigned int m_height = 0; // FIME this should be const, but some files have invalid size data and we fix them when decoding the image datablock
+   // FIXME should be const, but invalid sizes from some files are fixed when decoding the image datablock (atomic as this may run on a worker thread)
+   mutable std::atomic<unsigned int> m_width { 0 };
+   mutable std::atomic<unsigned int> m_height { 0 };
 
 private:
    Texture(string name, PinBinary* ppb, unsigned int width, unsigned int height); // Private to forbid uninitialized objects
 
-   void UpdateMD5() const;
-   void SetMD5Hash(uint8_t *md5) const;
-
    void UpdateOpaque() const;
-   void SetIsOpaque(const bool v) const;
 
    PinBinary *const m_ppb; // Original data blob of the image, always defined
    const uint64_t m_liveHash;
 
    // These fields are (lazily) computed from the data, therefore they do not impact the constness of the object
    mutable std::weak_ptr<BaseTexture> m_imageBuffer; // Decoded version of the texture in a format suitable for GPU sampling. Note that width and height of the decoded block can be different than width and height of the image since the surface can be limited to smaller sizes by the user or memory
-   mutable HBITMAP m_hbmGDIVersion = nullptr;
-   mutable bool m_isMD5Dirty = true;
-   mutable uint8_t m_md5Hash[16] = {};
-   mutable bool m_isOpaqueDirty = true;
-   mutable bool m_isOpaque = true;
+   mutable std::mutex m_decodeMutex; // Serializes the lazy decode, so concurrent requests decode once (taken before m_imageBufferMutex)
+   mutable std::mutex m_imageBufferMutex; // Guards m_imageBuffer and the hash/opacity writes below, held briefly (preload & compression workers race the logic thread)
+   // Dirty flags are cleared after the value is set, so a reader seeing a clear flag needs no lock
+   mutable std::atomic<bool> m_isContentHashDirty { true };
+   mutable uint64_t m_contentHash = 0;
+   mutable std::atomic<bool> m_isOpaqueDirty { true };
+   mutable std::atomic<bool> m_isOpaque { true };
 };
 
 
@@ -623,6 +641,55 @@ inline void copy_rgb_rgba(float* const __restrict dst, const float* const __rest
 }
 
 
+#ifdef ENABLE_SSE_OPTIMIZATIONS
+// Expands an RGB half pixel to 4 float lanes (lane 3 is 0), exactly as half2float, including denormals, Inf and NaN.
+// Reads only the 6 bytes of the pixel, so it is safe on the last pixel of a buffer
+#if defined(HALF_FLOAT_NATIVE) && (defined(_M_ARM64) || defined(__aarch64__))
+// ARM64: one native conversion of 4 halves (base ARMv8.0; __m128 is float32x4_t through sse2neon), the conversion half2float uses
+#define HALF_SIMD_NATIVE_ARM64
+inline __m128 half3_to_float4(const uint16_t* __restrict const s)
+{
+   const uint16_t h[4] = { s[0], s[1], s[2], 0 };
+   return vcvt_f32_f16(vreinterpret_f16_u16(vld1_u16(h)));
+}
+#else
+// Integer only, apart from denormals, which are computed from normal floats: and float math on denormal operands costs a lot, so use FTZ!
+inline __m128 half3_to_float4(const uint16_t* __restrict const s)
+{
+   int32_t lo;
+   memcpy(&lo, s, sizeof(lo));
+   const __m128i h = _mm_unpacklo_epi16(_mm_insert_epi16(_mm_cvtsi32_si128(lo), s[2], 2), _mm_setzero_si128());
+   const __m128i em = _mm_and_si128(h, _mm_set1_epi32(0x7FFF));
+   // Normal: exponent rebiased from 15 to 127. Inf/NaN (exponent 31): rebiased twice, to 255, keeping the mantissa (NaN payload)
+   __m128i bits = _mm_add_epi32(_mm_slli_epi32(em, 13), _mm_set1_epi32(112 << 23));
+   bits = _mm_add_epi32(bits, _mm_and_si128(_mm_cmpgt_epi32(em, _mm_set1_epi32(0x7BFF)), _mm_set1_epi32(112 << 23)));
+   // Denormal or zero (exponent 0, mantissa m): one more exponent step gives 2^-14 * (1 + m/1024), minus 2^-14 leaves m * 2^-24, exactly (Sterbenz lemma)
+   const __m128i isDenorm = _mm_cmplt_epi32(em, _mm_set1_epi32(0x0400));
+   const __m128 denorm = _mm_sub_ps(_mm_castsi128_ps(_mm_add_epi32(bits, _mm_set1_epi32(1 << 23))), _mm_set1_ps(1.f / 16384.f));
+   const __m128 f = _mm_or_ps(_mm_and_ps(_mm_castsi128_ps(isDenorm), denorm), _mm_andnot_ps(_mm_castsi128_ps(isDenorm), _mm_castsi128_ps(bits)));
+   return _mm_or_ps(f, _mm_castsi128_ps(_mm_slli_epi32(_mm_and_si128(h, _mm_set1_epi32(0x8000)), 16)));
+}
+#endif
+#endif
+
+// Copy and convert from fp16 RGB to fp32 RGBA (alpha 1), exactly as half2float.
+// Source must be 3 uint16s, and destination buffer 4 floats per pixel
+inline void half2float_rgb_rgba(float* const __restrict dst, const uint16_t* const __restrict src, const size_t size)
+{
+   for (size_t o = 0; o < size; ++o)
+   {
+#ifdef ENABLE_SSE_OPTIMIZATIONS
+      // Lane 3 is +0.0 (all bits clear): OR-ing in 1.0 sets alpha
+      _mm_storeu_ps(dst + o * 4, _mm_or_ps(half3_to_float4(src + o * 3), _mm_setr_ps(0.f, 0.f, 0.f, 1.f)));
+#else
+      dst[o * 4 + 0] = half2float(src[o * 3 + 0]);
+      dst[o * 4 + 1] = half2float(src[o * 3 + 1]);
+      dst[o * 4 + 2] = half2float(src[o * 3 + 2]);
+      dst[o * 4 + 3] = 1.f;
+#endif
+   }
+}
+
 // Copy and convert from BGR to RGB (=swap R and B channels).
 // Source and destination buffers must be 3 bytes per pixel
 inline void copy_bgr_rgb(unsigned char *const __restrict dst, const unsigned char *const __restrict src, const size_t size)
@@ -680,6 +747,7 @@ inline void copy_bgr_rgb(unsigned char *const __restrict dst, const unsigned cha
 }
 
 // Convert fp32 (4 bytes) to fp16 (2 bytes)
+// As float2half_noLUT(): rounds toward zero; and |src| < 2^-14 is 20-30x slower on x86 without FTZ!
 inline void float2half(uint16_t* const __restrict dst, const float* const __restrict src, const size_t size)
 {
     size_t o = 0;
@@ -734,6 +802,7 @@ inline void float2half(uint16_t* const __restrict dst, const float* const __rest
 }
 
 // Convert fp32 (4 bytes) to fp16 (2 bytes), with removed f16max/inf/nan handling (i.e. if this is sure to be NOT there in the input data)
+// As float2half_noLUT(): rounds toward zero; and |src| < 2^-14 is 20-30x slower on x86 without FTZ!
 inline void float2half_noF16MaxInfNaN(uint16_t *const __restrict dst, const float *const __restrict src, const size_t size)
 {
     size_t o = 0;
@@ -775,6 +844,7 @@ inline void float2half_noF16MaxInfNaN(uint16_t *const __restrict dst, const floa
 }
 
 // Convert fp32 (4 bytes) to fp16 (2 bytes), with removed signed/f16max/inf/nan handling (i.e. if this is sure to be NOT there in the input data)
+// As float2half_noLUT(): rounds toward zero; and |src| < 2^-14 is 20-30x slower on x86 without FTZ!
 inline void float2half_pos_noF16MaxInfNaN(uint16_t *const __restrict dst, const float *const __restrict src, const size_t size)
 {
     size_t o = 0;

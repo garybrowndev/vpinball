@@ -6,6 +6,7 @@
 #include "core/VPApp.h"
 #include "parts/Collection.h"
 #include "parts/flipper.h"
+#include "physics/PhysicsEngine.h"
 #include "renderer/Renderer.h"
 #include "utils/wintimer.h"
 
@@ -14,18 +15,17 @@
 #include "implot/implot.h"
 
 
-
 PerfUI::PerfUI(Player *const player)
    : m_player(player)
 {
    ImPlot::CreateContext();
-   m_showPerf = (PerfMode)g_app->m_settings.GetPlayer_ShowFPS();
+   m_showPerf = (PerfMode)g_settingsService.GetAppSettings().GetPlayer_ShowFPS();
 }
 
 PerfUI::~PerfUI()
 {
-   g_app->m_settings.SetPlayer_ShowFPS(m_showPerf, false);
-   g_app->m_settings.Save();
+   g_settingsService.GetAppSettings().SetPlayer_ShowFPS(m_showPerf, false);
+   g_settingsService.GetAppSettings().Save();
    ImPlot::DestroyContext();
 }
 
@@ -45,6 +45,7 @@ void PerfUI::NextPerfMode()
 
 void PerfUI::Update()
 {
+   m_fpsWindowSize = ImVec2(0.f, 0.f);
    if (m_showPerf == PerfMode::PM_DISABLED)
       return;
    
@@ -63,13 +64,8 @@ void PerfUI::RenderFPS()
    const ImGuiIO &io = ImGui::GetIO();
    constexpr ImGuiWindowFlags window_flags
       = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoNav;
-   if (m_player->m_vrDevice == nullptr)
-      ImGui::SetNextWindowPos(ImVec2(8.f * m_uiScale, io.DisplaySize.y - 8.f * m_uiScale), 0, ImVec2(0.f, 1.f));
-   else if (m_showPerf == PerfMode::PM_STATS) // VR with stats
-      ImGui::SetNextWindowPos(ImVec2(io.DisplaySize.x * 0.25f, io.DisplaySize.y * 0.35f), 0, ImVec2(0.f, 0.f));
-   else // VR without stats
-      ImGui::SetNextWindowPos(ImVec2(io.DisplaySize.x * 0.5f, io.DisplaySize.y * 0.35f), 0, ImVec2(0.5f, 0.f));
-   ImGui::SetNextWindowBgAlpha(m_player->m_renderer->m_vrApplyColorKey ? 1.f : 0.666f);
+   ImGui::SetNextWindowPos(ImVec2(8.f * m_uiScale, io.DisplaySize.y - 8.f * m_uiScale), 0, ImVec2(0.f, 1.f));
+   ImGui::SetNextWindowBgAlpha(0.666f);
    ImGui::Begin("FPS", nullptr, window_flags);
 
    // Frame sequence graph & stats
@@ -102,7 +98,7 @@ void PerfUI::RenderFPS()
          5.f * m_uiScale, color);
    }
 
-   ImGui::SetNextWindowBgAlpha(m_player->m_renderer->m_vrApplyColorKey ? 1.f : 0.666f);
+   ImGui::SetNextWindowBgAlpha(0.666f);
    ImGui::BeginChild("FPSText", ImVec2(0.f, 0.f), ImGuiChildFlags_AutoResizeX | ImGuiChildFlags_AutoResizeY, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoBackground);
 
    {
@@ -113,22 +109,10 @@ void PerfUI::RenderFPS()
 
    {
       const ImVec2 inputTextPos = ImGui::GetCursorScreenPos();
-      const auto& leftAction = m_player->m_pininput.GetInputActions()[m_player->m_pininput.GetLeftFlipperActionId()];
-      const uint64_t lastLeftFlipChange = leftAction->GetLastStateChange();
+      bool hasFlipperLatency = false;
+      const uint64_t lastLeftFlipChange = m_player->m_pininput.GetInputActions()[m_player->m_pininput.GetLeftFlipperActionId()]->GetLastStateChange();
       const uint64_t lastRightFlipChange = m_player->m_pininput.GetInputActions()[m_player->m_pininput.GetRightFlipperActionId()]->GetLastStateChange();
-
-      // A RIGHT flipper press (any state change on the right action) clears the latched snapshot.
-      if (lastRightFlipChange != m_flipLatchSeenRightChange)
-      {
-         m_flipLatchSeenRightChange = lastRightFlipChange;
-         if (lastRightFlipChange != 0)
-            m_flipLatchActive = false;
-      }
-
-      // A new LEFT flipper PRESS captures a fresh latency snapshot once its rotation has landed in physics.
-      // Captured once per press (guarded by m_flipLatchCapturedLeftChange + IsPressed so a release edge doesn't
-      // overwrite the press value) and latched until a right-flipper press clears it.
-      if (lastLeftFlipChange > m_flipLatchCapturedLeftChange && leftAction->IsPressed())
+      if (const uint64_t now = SDL_GetTicksNS() / 1000; now < lastLeftFlipChange + 1000000ULL && now > lastRightFlipChange + 1000000ULL)
       {
          for (const auto part : m_player->m_ptable->GetParts())
          {
@@ -136,72 +120,29 @@ void PerfUI::RenderFPS()
             {
                if (auto flipper = (Flipper *)part; lastLeftFlipChange < flipper->GetLastRotateTime())
                {
-                  m_flipLatchPrevAcqToAction = 1e-3 * (static_cast<double>(flipper->GetLastRotateTime() - lastLeftFlipChange) + m_player->m_pininput.m_leftFlipperLastChangePollDelay);
-                  m_flipLatchAcqToAction = 1e-3 * static_cast<double>(flipper->GetLastRotateTime() - lastLeftFlipChange);
-
-                  // Components breakdown: the SDL queue piece and GPU piece the Flipper-latency line doesn't show.
-                  // Act->Phys equals acqToAction by construction — visible equality is the wiring cross-check.
-                  const uint64_t sdlArrivalUs = leftAction->GetSdlArrival();
-                  m_flipLatchHasSdl = (sdlArrivalUs != 0 && sdlArrivalUs <= lastLeftFlipChange);
-                  m_flipLatchSdlToActMs = m_flipLatchHasSdl ? 1e-3 * static_cast<double>(lastLeftFlipChange - sdlArrivalUs) : 0.0;
-#ifdef ENABLE_BGFX
-                  const uint64_t gpuRawUs = m_player->m_renderer->m_renderDevice->m_lastGPUFrameLength;
-#else
-                  const uint64_t gpuRawUs = m_player->m_renderProfiler->GetPrev(FrameProfiler::PROFILE_RENDER_FLIP);
-#endif
-                  m_flipLatchGpuMs = 1e-3 * static_cast<double>(gpuRawUs);
-                  m_flipLatchTotalMs = m_flipLatchSdlToActMs + m_flipLatchAcqToAction + m_flipLatchGpuMs;
-                  m_flipLatchCapturedLeftChange = lastLeftFlipChange; // mark this press captured (refresh on next press)
-                  m_flipLatchActive = true;
+                  const double prevAcqToAction = 1e-3 * (static_cast<double>(flipper->GetLastRotateTime() - lastLeftFlipChange) + m_player->m_pininput.m_leftFlipperLastChangePollDelay);
+                  const double acqToAction = 1e-3 * static_cast<double>(flipper->GetLastRotateTime() - lastLeftFlipChange);
+                  ImGui::Text("Flipper latency: %3.1f - %3.1fms", acqToAction, prevAcqToAction);
+                  hasFlipperLatency = true;
                   break;
                }
             }
          }
       }
-
-      // Always show the rolling Input Latency average (kept visible whether or not a flipper snapshot is latched).
-      ImGui::Text("Input Latency: %4.1fms (%4.1fms max)", 1e-3 * m_player->m_logicProfiler.GetSlidingInputLag(false), 1e-3 * m_player->m_logicProfiler.GetSlidingInputLag(true));
+      if (!hasFlipperLatency)
+         ImGui::Text("Input Latency: %4.1fms (%4.1fms max)", 1e-3 * m_player->m_logicProfiler.GetSlidingInputLag(false), 1e-3 * m_player->m_logicProfiler.GetSlidingInputLag(true));
       ImGui::SameLine();
       if (ImGui::IsMouseHoveringRect(inputTextPos, ImGui::GetCursorScreenPos() + ImVec2(0, ImGui::GetTextLineHeight())))
          ImGui::SetTooltip("'Input Latency' is an evaluation of the average finger to physics latency inside VPX\nIt does not include the polling & processing delay of the input hardware.");
       ImGui::NewLine();
-
-      // Below it, when latched, the per-press LEFT-flipper breakdown (LEFT captures/refreshes, RIGHT clears).
-      if (m_flipLatchActive)
-      {
-#ifdef ENABLE_BGFX
-         const char* gpuLabel = "GPU";
-#else
-         const char* gpuLabel = "~GPU";
-#endif
-         ImGui::Text("Flipper latency: %3.1f - %3.1fms", m_flipLatchAcqToAction, m_flipLatchPrevAcqToAction);
-         const ImVec2 componentsTextPos = ImGui::GetCursorScreenPos();
-         if (m_flipLatchHasSdl)
-            ImGui::Text("Components: SDL->Act %3.1f  Act->Phys %3.1f  %s %3.1f  Total %3.1f ms", m_flipLatchSdlToActMs, m_flipLatchAcqToAction, gpuLabel, m_flipLatchGpuMs, m_flipLatchTotalMs);
-         else
-            ImGui::Text("Components: SDL->Act  -    Act->Phys %3.1f  %s %3.1f  Total  -   ms", m_flipLatchAcqToAction, gpuLabel, m_flipLatchGpuMs);
-         if (ImGui::IsMouseHoveringRect(componentsTextPos, ImGui::GetCursorScreenPos() + ImVec2(0, ImGui::GetTextLineHeight())))
-            ImGui::SetTooltip(
-               "All values in milliseconds.\n"
-               "SDL->Act: time from SDL event arrival to VPX action dispatch (input-pipeline queueing)\n"
-               "Act->Phys: action dispatch to physics flipper rotate (matches the first number above)\n"
-               "%s: last completed GPU frame length%s\n"
-               "Total: sum of the three. Does NOT include USB poll staleness or display present + pixel response.\n"
-               "Latched on LEFT flipper press; press RIGHT flipper to clear.",
-               gpuLabel,
-#ifdef ENABLE_BGFX
-               " (BGFX gpuTimeBegin/End)"
-#else
-               " (PROFILE_RENDER_FLIP — CPU-side wait, approximation)"
-#endif
-            );
-      }
    }
 
    ImGui::EndChild();
    if (m_showPerf == PerfMode::PM_FPS)
       ImGui::PopStyleVar();
 
+   m_fpsWindowPos = ImGui::GetWindowPos();
+   m_fpsWindowSize = ImGui::GetWindowSize();
    ImGui::End();
 }
 
@@ -299,9 +240,8 @@ void PerfUI::RenderStats() const
       }
 
       // Full scale is expected frame length + 1 display frame (to show when we miss)
-      const float elapse = m_player->IsVR()
-         ? 1.5f * static_cast<float>(m_player->m_renderProfiler->GetAvg(FrameProfiler::PROFILE_FRAME))
-         : static_cast<float>(m_player->m_renderer->m_renderDevice->GetTargetFrameLength()) + static_cast<float>(1000000. / (double)m_player->m_playfieldWnd->GetRefreshRate());
+      const float elapse
+         = static_cast<float>(m_player->m_renderer->m_renderDevice->GetTargetFrameLength()) + static_cast<float>(1000000. / (double)m_player->m_playfieldWnd->GetRefreshRate());
       const float width = inner_bb.Max.x - inner_bb.Min.x;
       for (int i = 0; i < std::size(sections); i++)
       {
@@ -444,18 +384,11 @@ void PerfUI::RenderStats() const
 void PerfUI::RenderPlots()
 {
    const ImGuiIO &io = ImGui::GetIO();
-   ImGuiWindowFlags window_flags_plots
-      = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoNav;
-   if (!m_player->m_renderer->m_vrApplyColorKey)
-   {
-      window_flags_plots |= ImGuiWindowFlags_NoBackground;
-   }
+   constexpr ImGuiWindowFlags window_flags_plots
+      = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoBackground;
 
    ImGui::SetNextWindowSize(ImVec2(5.f * ImGui::CalcTextSize("1234567890").x, 500.f));
-   if (m_player->m_vrDevice)
-      ImGui::SetNextWindowPos(ImVec2(io.DisplaySize.x * 0.80f, io.DisplaySize.y * 0.35f), 0, ImVec2(1.f, 0.f));
-   else
-      ImGui::SetNextWindowPos(ImVec2(io.DisplaySize.x - 8.f * m_uiScale, io.DisplaySize.y - 8.f * m_uiScale), 0, ImVec2(1.f, 1.f));
+   ImGui::SetNextWindowPos(ImVec2(io.DisplaySize.x - 8.f * m_uiScale, io.DisplaySize.y - 8.f * m_uiScale), 0, ImVec2(1.f, 1.f));
    ImGui::Begin("Plots", nullptr, window_flags_plots);
 
    const float t = static_cast<float>(m_player->m_time_sec);
@@ -473,7 +406,7 @@ void PerfUI::RenderPlots()
    {
       ImPlot::SetupAxis(ImAxis_X1, nullptr, rt_axis);
       ImPlot::SetupAxis(ImAxis_Y1, nullptr, ImPlotAxisFlags_LockMin);
-      const float targetRefreshRate = clamp(m_player->m_vrDevice ? 60.f : m_player->GetTargetRefreshRate(), 24.f, 200.f);
+      const float targetRefreshRate = clamp(m_player->GetTargetRefreshRate(), 24.f, 200.f);
       ImPlot::SetupAxisLimits(ImAxis_Y1, 0, 2000.f / targetRefreshRate, ImGuiCond_Always); // range is twice the target frame rate
       if (m_plotFPS.m_rolling)
          ImPlot::SetupAxisLimits(ImAxis_X1, 0, m_plotFPS.m_timeSpan, ImGuiCond_Always);

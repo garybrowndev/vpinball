@@ -2,14 +2,16 @@
 
 #pragma once
 
+#include "core/resourceid.h"
+#include "math/matrix.h"
 #include "parts/Collection.h"
 #include "parts/pintable.h"
 #include "physics/hitable.h"
 #include "renderer/Renderable.h"
 #include "renderer/Texture.h"
-#include "ui/win/resource.h"
 #include "utils/eventproxy.h"
 
+class BumperHitCircle;
 class MeshBuffer;
 
 class BumperData final : public BaseProperty
@@ -50,7 +52,7 @@ class Bumper :
    public IPerPropertyBrowsing // Ability to fill in dropdown in property browser
 {
 public:
-#ifdef __STANDALONE__
+#ifdef VPX_MANUAL_SCRIPT_DISPATCH
    STDMETHOD(GetIDsOfNames)(REFIID /*riid*/, LPOLESTR* rgszNames, UINT cNames, LCID lcid,DISPID* rgDispId);
    STDMETHOD(Invoke)(DISPID dispIdMember, REFIID /*riid*/, LCID lcid, WORD wFlags, DISPPARAMS* pDispParams, VARIANT* pVarResult, EXCEPINFO* pExcepInfo, UINT* puArgErr);
    STDMETHOD(GetDocumentation)(MEMBERID index, BSTR *pBstrName, BSTR *pBstrDocString, DWORD *pdwHelpContext, BSTR *pBstrHelpFile);
@@ -157,6 +159,10 @@ private:
    std::shared_ptr<MeshBuffer> m_socketMeshBuffer;
    std::shared_ptr<MeshBuffer> m_ringMeshBuffer;
    std::shared_ptr<MeshBuffer> m_capMeshBuffer;
+   std::shared_ptr<MeshBuffer> m_baseEdgeBuffer; // Editor wireframes, built on demand
+   std::shared_ptr<MeshBuffer> m_socketEdgeBuffer;
+   std::shared_ptr<MeshBuffer> m_ringEdgeBuffer;
+   std::shared_ptr<MeshBuffer> m_capEdgeBuffer;
 
    Matrix3D m_fullMatrix;
    Vertex3D_NoTex2 *m_ringVertices = nullptr;

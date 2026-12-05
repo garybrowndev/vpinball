@@ -62,8 +62,9 @@ void MaterialDialog::setItemText(int id, float value)
    SetDlgItemText(id, f2sz(value).c_str());
 }
 
-MaterialDialog::MaterialDialog()
+MaterialDialog::MaterialDialog(PinTableWnd *tableEditor)
    : CDialog(IDD_MATERIALDIALOG)
+   , m_tableEditor(tableEditor)
    , m_hMaterialList(nullptr)
 {
 }
@@ -71,7 +72,7 @@ MaterialDialog::MaterialDialog()
 BOOL MaterialDialog::OnInitDialog()
 {
    m_hMaterialList = GetDlgItem(IDC_MATERIAL_LIST).GetHwnd();
-   CCO(PinTable) * const pt = g_pvp->GetActiveTable();
+   CCO(PinTable) *const pt = m_tableEditor->m_table;
 
    m_columnSortOrder = 1;
    m_deletingItem = false;
@@ -164,7 +165,7 @@ BOOL MaterialDialog::OnInitDialog()
 
 BOOL MaterialDialog::OnCommand(WPARAM wParam, LPARAM lParam)
 {
-   CCO(PinTable) * const pt = g_pvp->GetActiveTable();
+   CCO(PinTable) *const pt = m_tableEditor->m_table;
    UNREFERENCED_PARAMETER(lParam);
 
    switch (LOWORD(wParam))
@@ -181,7 +182,7 @@ BOOL MaterialDialog::OnCommand(WPARAM wParam, LPARAM lParam)
          Material *const pmat = (Material *)lvitem.lParam;
          size_t type = SendDlgItemMessage(IDC_MATERIAL_TYPE, CB_GETCURSEL, 0, 0);
          if (pmat->m_type != type)
-            pt->SetNonUndoableDirty(eSaveDirty);
+            pt->SetNonUndoableDirty(SaveDirtyState::Dirty);
          pmat->m_type = (Material::MaterialType)type;
          SetEditedMaterial(*pmat);
       }
@@ -225,8 +226,8 @@ BOOL MaterialDialog::OnCommand(WPARAM wParam, LPARAM lParam)
                            pmat->m_cBase = m_colorDialog.GetColor();
                        }
                    }
-                   pt->SetNonUndoableDirty(eSaveDirty);
-                   pt->m_tableEditor->UpdatePropertyMaterialList();
+                   pt->SetNonUndoableDirty(SaveDirtyState::Dirty);
+                   m_tableEditor->UpdatePropertyMaterialList();
                }
            }
            break;
@@ -268,8 +269,8 @@ BOOL MaterialDialog::OnCommand(WPARAM wParam, LPARAM lParam)
                            pmat->m_cGlossy = m_colorDialog.GetColor();
                        }
                    }
-                   pt->SetNonUndoableDirty(eSaveDirty);
-                   pt->m_tableEditor->UpdatePropertyMaterialList();
+                   pt->SetNonUndoableDirty(SaveDirtyState::Dirty);
+                   m_tableEditor->UpdatePropertyMaterialList();
                }
            }
            break;
@@ -311,8 +312,8 @@ BOOL MaterialDialog::OnCommand(WPARAM wParam, LPARAM lParam)
                            pmat->m_cClearcoat = m_colorDialog.GetColor();
                        }
                    }
-                   pt->SetNonUndoableDirty(eSaveDirty);
-                   pt->m_tableEditor->UpdatePropertyMaterialList();
+                   pt->SetNonUndoableDirty(SaveDirtyState::Dirty);
+                   m_tableEditor->UpdatePropertyMaterialList();
                }
            }
            break;
@@ -354,8 +355,8 @@ BOOL MaterialDialog::OnCommand(WPARAM wParam, LPARAM lParam)
                            pmat->m_cRefractionTint = m_colorDialog.GetColor();
                        }
                    }
-                   pt->SetNonUndoableDirty(eSaveDirty);
-                   pt->m_tableEditor->UpdatePropertyMaterialList();
+                   pt->SetNonUndoableDirty(SaveDirtyState::Dirty);
+                   m_tableEditor->UpdatePropertyMaterialList();
                }
            }
            break;
@@ -385,33 +386,39 @@ BOOL MaterialDialog::OnCommand(WPARAM wParam, LPARAM lParam)
                pt->AddMaterial(pNewMat);
                AddListMaterial(m_hMaterialList, pNewMat);
             }
-            pt->SetNonUndoableDirty(eSaveDirty);
-            pt->m_tableEditor->UpdatePropertyMaterialList();
+            pt->SetNonUndoableDirty(SaveDirtyState::Dirty);
+            m_tableEditor->UpdatePropertyMaterialList();
          }
          break;
       }
       case IDC_ADD_BUTTON:
       {
          Material * const pmat = new Material();
+         pmat->SetNewPhysicsDefaults();
 
          pt->AddMaterial(pmat);
          AddListMaterial(m_hMaterialList, pmat);
-         pt->SetNonUndoableDirty(eSaveDirty);
-         pt->m_tableEditor->UpdatePropertyMaterialList();
+         pt->SetNonUndoableDirty(SaveDirtyState::Dirty);
+         m_tableEditor->UpdatePropertyMaterialList();
 
          break;
       }
       case IDC_IMPORT:
       {
-         const string& szInitialDir = g_app->m_settings.GetRecentDir_MaterialDir();
+         const string& szInitialDir = g_settingsService.GetAppSettings().GetRecentDir_MaterialDir();
 
          vector<string> szFilename;
-         if (g_pvp->OpenFileDialog(szInitialDir, szFilename, "Material Files (.mat)\0*.mat\0", "mat", 0))
+         if (m_tableEditor->m_vpxEditor->OpenFileDialog(szInitialDir, szFilename, "Material Files (.mat)\0*.mat\0", "mat", 0))
          {
             int materialCount = 0;
             int versionNumber = 0;
             FILE *f;
             fopen_s(&f, szFilename[0].c_str(), "rb");
+            if (f == nullptr)
+            {
+               ShowError("Could not open material file!");
+               break;
+            }
 
             fread(&versionNumber, 4, 1, f);
             if (versionNumber != 1)
@@ -435,7 +442,7 @@ BOOL MaterialDialog::OnCommand(WPARAM wParam, LPARAM lParam)
                Material *const pmat = new Material(mat.bIsMetal ? Material::METAL : Material::BASIC ,mat.fWrapLighting, mat.fRoughness, dequantizeUnsigned<8>(mat.fGlossyImageLerp), dequantizeUnsigned<8>(mat.fThickness),
                   mat.fEdge, dequantizeUnsigned<7>(mat.bOpacityActive_fEdgeAlpha >> 1), mat.fOpacity, mat.cBase, mat.cGlossy, mat.cClearcoat, !!(mat.bOpacityActive_fEdgeAlpha & 1),
                   elasticity, elasticityFalloff, friction, scatterAngle, 0xFFFFFFFF);
-               pmat->m_name = mat.szName;
+               pmat->m_name = string_from_utf8_or_cp1252(mat.szName, strnlen(mat.szName, std::size(mat.szName))); // May not be null terminated in a corrupted file
 
                pt->AddMaterial(pmat);
                AddListMaterial(m_hMaterialList, pmat);
@@ -444,10 +451,10 @@ BOOL MaterialDialog::OnCommand(WPARAM wParam, LPARAM lParam)
 
             const size_t index = szFilename[0].find_last_of(PATH_SEPARATOR_CHAR);
             if (index != string::npos)
-               g_app->m_settings.SetRecentDir_MaterialDir(szFilename[0].substr(0, index), false);
+               g_settingsService.GetAppSettings().SetRecentDir_MaterialDir(szFilename[0].substr(0, index), false);
 
-            pt->SetNonUndoableDirty(eSaveDirty);
-            pt->m_tableEditor->UpdatePropertyMaterialList();
+            pt->SetNonUndoableDirty(SaveDirtyState::Dirty);
+            m_tableEditor->UpdatePropertyMaterialList();
          }
          break;
       }
@@ -474,15 +481,15 @@ BOOL MaterialDialog::OnCommand(WPARAM wParam, LPARAM lParam)
             strncpy_s(szFileName, std::size(szFileName), "Materials.mat");
             OPENFILENAME ofn = {};
             ofn.lStructSize = sizeof(OPENFILENAME);
-            ofn.hInstance = g_app->GetInstanceHandle();
-            ofn.hwndOwner = g_pvp->GetHwnd();
+            ofn.hInstance = GetApp()->GetInstanceHandle();
+            ofn.hwndOwner = m_tableEditor->m_vpxEditor->GetHwnd();
             ofn.lpstrFile = szFileName;
             //TEXT
             ofn.lpstrFilter = "Material Files (.mat)\0*.mat\0";
             ofn.nMaxFile = std::size(szFileName);
             ofn.lpstrDefExt = "mat";
 
-            string szInitialDir = g_app->m_settings.GetRecentDir_MaterialDir();
+            string szInitialDir = g_settingsService.GetAppSettings().GetRecentDir_MaterialDir();
 
             ofn.lpstrInitialDir = szInitialDir.c_str();
             ofn.lpstrTitle = "Export materials";
@@ -516,7 +523,7 @@ BOOL MaterialDialog::OnCommand(WPARAM wParam, LPARAM lParam)
                   mat.fOpacity = pmat->m_fOpacity;
                   mat.bOpacityActive_fEdgeAlpha = pmat->m_bOpacityActive ? 1 : 0;
                   mat.bOpacityActive_fEdgeAlpha |= quantizeUnsigned<7>(clamp(pmat->m_fEdgeAlpha, 0.f, 1.f)) << 1;
-                  strncpy_s(mat.szName, std::size(mat.szName), pmat->m_name.c_str());
+                  strncpy_s(mat.szName, std::size(mat.szName), TruncateToUTF8Length(pmat->m_name, std::size(mat.szName) - 1).c_str()); // Do not split a UTF-8 character
 
                   fwrite(&mat, sizeof(SaveMaterial), 1, f);
                   fwrite(&pmat->m_fElasticity, sizeof(float), 1, f);
@@ -533,7 +540,7 @@ BOOL MaterialDialog::OnCommand(WPARAM wParam, LPARAM lParam)
                if (index != string::npos)
                {
                    const string newInitDir(szFilename.substr(0, index));
-                   g_app->m_settings.SetRecentDir_MaterialDir(newInitDir, false);
+                   g_settingsService.GetAppSettings().SetRecentDir_MaterialDir(newInitDir, false);
                }
             }
          }
@@ -579,8 +586,8 @@ BOOL MaterialDialog::OnCommand(WPARAM wParam, LPARAM lParam)
                    ListView_GetNextItem(m_hMaterialList, -1, LVNI_SELECTED);
                }
             }
-            pt->SetNonUndoableDirty(eSaveDirty);
-            pt->m_tableEditor->UpdatePropertyMaterialList();
+            pt->SetNonUndoableDirty(SaveDirtyState::Dirty);
+            m_tableEditor->UpdatePropertyMaterialList();
          }
          break;
       }
@@ -648,63 +655,63 @@ void MaterialDialog::SetEditedMaterial(const Material& mat)
 
 void MaterialDialog::SaveEditedMaterial(Material& mat)
 {
-   CCO(PinTable) *const pt = g_pvp->GetActiveTable();
+   CCO(PinTable) *const pt = m_tableEditor->m_table;
    float fv;
    fv = saturate(getItemText(IDC_DIFFUSE_EDIT));
    if (mat.m_fWrapLighting != fv)
-         pt->SetNonUndoableDirty(eSaveDirty);
+      pt->SetNonUndoableDirty(SaveDirtyState::Dirty);
    mat.m_fWrapLighting = fv;
    fv = saturate(getItemText(IDC_GLOSSY_EDIT));
    if (mat.m_fRoughness != fv)
-         pt->SetNonUndoableDirty(eSaveDirty);
+      pt->SetNonUndoableDirty(SaveDirtyState::Dirty);
    mat.m_fRoughness = fv;
    fv = saturate(getItemText(IDC_GLOSSY_IMGLERP_EDIT));
    if (mat.m_fGlossyImageLerp != fv)
-         pt->SetNonUndoableDirty(eSaveDirty);
+      pt->SetNonUndoableDirty(SaveDirtyState::Dirty);
    mat.m_fGlossyImageLerp = fv;
    fv = saturate(getItemText(IDC_THICKNESS_EDIT));
    if (mat.m_fThickness != fv)
-         pt->SetNonUndoableDirty(eSaveDirty);
+      pt->SetNonUndoableDirty(SaveDirtyState::Dirty);
    mat.m_fThickness = fv;
    fv = saturate(getItemText(IDC_SPECULAR_EDIT));
    if (mat.m_fEdge != fv)
-         pt->SetNonUndoableDirty(eSaveDirty);
+      pt->SetNonUndoableDirty(SaveDirtyState::Dirty);
    mat.m_fEdge = fv;
    fv = saturate(getItemText(IDC_OPACITY_EDIT));
    if (mat.m_fOpacity != fv)
-         pt->SetNonUndoableDirty(eSaveDirty);
+      pt->SetNonUndoableDirty(SaveDirtyState::Dirty);
    mat.m_fOpacity = fv;
    size_t type = SendDlgItemMessage(IDC_MATERIAL_TYPE, CB_GETCURSEL, 0, 0);
    if (mat.m_type != type)
-         pt->SetNonUndoableDirty(eSaveDirty);
+      pt->SetNonUndoableDirty(SaveDirtyState::Dirty);
    mat.m_type = (Material::MaterialType)type;
    size_t checked = IsDlgButtonChecked(IDC_OPACITY_CHECK);
    if (mat.m_bOpacityActive != (checked == 1))
-         pt->SetNonUndoableDirty(eSaveDirty);
+      pt->SetNonUndoableDirty(SaveDirtyState::Dirty);
    mat.m_bOpacityActive = (checked == 1);
    fv = saturate(getItemText(IDC_EDGEALPHA_EDIT));
    if (mat.m_fEdgeAlpha != fv)
-         pt->SetNonUndoableDirty(eSaveDirty);
+      pt->SetNonUndoableDirty(SaveDirtyState::Dirty);
    mat.m_fEdgeAlpha = fv;
 
    fv = getItemText(IDC_MAT_ELASTICITY);
    if (mat.m_fElasticity != fv)
-         pt->SetNonUndoableDirty(eSaveDirty);
+      pt->SetNonUndoableDirty(SaveDirtyState::Dirty);
    mat.m_fElasticity = fv;
    fv = getItemText(IDC_MAT_ELASTICITY_FALLOFF);
    if (mat.m_fElasticityFalloff != fv)
-         pt->SetNonUndoableDirty(eSaveDirty);
+      pt->SetNonUndoableDirty(SaveDirtyState::Dirty);
    mat.m_fElasticityFalloff = fv;
-   fv = getItemText(IDC_MAT_FRICTION);
+   fv = max(getItemText(IDC_MAT_FRICTION), 0.f); // Friction can not be negative
    if (mat.m_fFriction != fv)
-         pt->SetNonUndoableDirty(eSaveDirty);
+      pt->SetNonUndoableDirty(SaveDirtyState::Dirty);
    mat.m_fFriction = fv;
    fv = getItemText(IDC_MAT_SCATTER_ANGLE);
    if (mat.m_fScatterAngle != fv)
-         pt->SetNonUndoableDirty(eSaveDirty);
+      pt->SetNonUndoableDirty(SaveDirtyState::Dirty);
    mat.m_fScatterAngle = fv;
 
-   pt->m_tableEditor->UpdatePropertyMaterialList();
+   m_tableEditor->UpdatePropertyMaterialList();
 }
 
 INT_PTR MaterialDialog::DialogProc(UINT uMsg, WPARAM wParam, LPARAM lParam)
@@ -723,7 +730,7 @@ INT_PTR MaterialDialog::DialogProc(UINT uMsg, WPARAM wParam, LPARAM lParam)
       break;
       case WM_NOTIFY:
       {
-         CCO(PinTable) *const pt = g_pvp->GetActiveTable();
+         CCO(PinTable) *const pt = m_tableEditor->m_table;
          const LPNMHDR pnmhdr = (LPNMHDR)lParam;
          if (wParam == IDC_MATERIAL_LIST)
          {
@@ -781,8 +788,8 @@ INT_PTR MaterialDialog::DialogProc(UINT uMsg, WPARAM wParam, LPARAM lParam)
                   pmat->m_name = textBuf;
                   ListView_SetItemText_Safe(m_hMaterialList, pinfo->item.iItem, 0, pmat->m_name.c_str());
                }
-               pt->SetNonUndoableDirty(eSaveDirty);
-               pt->m_tableEditor->UpdatePropertyMaterialList();
+               pt->SetNonUndoableDirty(SaveDirtyState::Dirty);
+               m_tableEditor->UpdatePropertyMaterialList();
                return TRUE;
             }
             case LVN_ITEMCHANGING:
@@ -881,7 +888,7 @@ INT_PTR MaterialDialog::DialogProc(UINT uMsg, WPARAM wParam, LPARAM lParam)
 
 void MaterialDialog::OnOK()
 {
-   CCO(PinTable) * const pt = g_pvp->GetActiveTable();
+   CCO(PinTable) *const pt = m_tableEditor->m_table;
    const int count = ListView_GetSelectedCount(m_hMaterialList);
    if (count > 0)
    {
@@ -897,73 +904,73 @@ void MaterialDialog::OnOK()
          float fv;
          fv = getItemText(IDC_DIFFUSE_EDIT);
          if (pmat->m_fWrapLighting != fv)
-            pt->SetNonUndoableDirty(eSaveDirty);
+            pt->SetNonUndoableDirty(SaveDirtyState::Dirty);
          pmat->m_fWrapLighting = fv;
 
          fv = getItemText(IDC_GLOSSY_EDIT);
          if (pmat->m_fRoughness != fv)
-            pt->SetNonUndoableDirty(eSaveDirty);
+            pt->SetNonUndoableDirty(SaveDirtyState::Dirty);
          pmat->m_fRoughness = fv;
 
          fv = getItemText(IDC_GLOSSY_IMGLERP_EDIT);
          if (pmat->m_fGlossyImageLerp != fv)
-            pt->SetNonUndoableDirty(eSaveDirty);
+            pt->SetNonUndoableDirty(SaveDirtyState::Dirty);
          pmat->m_fGlossyImageLerp = fv;
 
          fv = getItemText(IDC_THICKNESS_EDIT);
          if (pmat->m_fThickness != fv)
-            pt->SetNonUndoableDirty(eSaveDirty);
+            pt->SetNonUndoableDirty(SaveDirtyState::Dirty);
          pmat->m_fThickness = fv;
 
          fv = getItemText(IDC_SPECULAR_EDIT);
          if (pmat->m_fEdge != fv)
-            pt->SetNonUndoableDirty(eSaveDirty);
+            pt->SetNonUndoableDirty(SaveDirtyState::Dirty);
          pmat->m_fEdge = fv;
 
          fv = getItemText(IDC_OPACITY_EDIT);
          if (pmat->m_fOpacity != fv)
-            pt->SetNonUndoableDirty(eSaveDirty);
+            pt->SetNonUndoableDirty(SaveDirtyState::Dirty);
          pmat->m_fOpacity = fv;
 
          size_t type = SendDlgItemMessage(IDC_MATERIAL_TYPE, CB_SETCURSEL, pmat->m_type, 0);
          if (pmat->m_type != type)
-            pt->SetNonUndoableDirty(eSaveDirty);
+            pt->SetNonUndoableDirty(SaveDirtyState::Dirty);
          pmat->m_type = (Material::MaterialType)type;
 
          size_t checked = IsDlgButtonChecked(IDC_OPACITY_CHECK);
          if (pmat->m_bOpacityActive != (checked == 1))
-            pt->SetNonUndoableDirty(eSaveDirty);
+            pt->SetNonUndoableDirty(SaveDirtyState::Dirty);
          pmat->m_bOpacityActive = (checked == 1);
 
          fv = getItemText(IDC_EDGEALPHA_EDIT);
          if (pmat->m_fEdgeAlpha != fv)
-            pt->SetNonUndoableDirty(eSaveDirty);
+            pt->SetNonUndoableDirty(SaveDirtyState::Dirty);
          pmat->m_fEdgeAlpha = fv;
 
          fv = getItemText(IDC_MAT_ELASTICITY);
          if (pmat->m_fElasticity != fv)
-            pt->SetNonUndoableDirty(eSaveDirty);
+            pt->SetNonUndoableDirty(SaveDirtyState::Dirty);
          pmat->m_fElasticity = fv;
 
          fv = getItemText(IDC_MAT_ELASTICITY_FALLOFF);
          if (pmat->m_fElasticityFalloff != fv)
-            pt->SetNonUndoableDirty(eSaveDirty);
+            pt->SetNonUndoableDirty(SaveDirtyState::Dirty);
          pmat->m_fElasticityFalloff = fv;
 
-         fv = getItemText(IDC_MAT_FRICTION);
+         fv = max(getItemText(IDC_MAT_FRICTION), 0.f); // Friction can not be negative
          if (pmat->m_fFriction != fv)
-            pt->SetNonUndoableDirty(eSaveDirty);
+            pt->SetNonUndoableDirty(SaveDirtyState::Dirty);
          pmat->m_fFriction = fv;
 
          fv = getItemText(IDC_MAT_SCATTER_ANGLE);
          if (pmat->m_fScatterAngle != fv)
-            pt->SetNonUndoableDirty(eSaveDirty);
+            pt->SetNonUndoableDirty(SaveDirtyState::Dirty);
          pmat->m_fScatterAngle = fv;
 
          // The previous selection is now deleted, so look again from the top of the list
          sel = ListView_GetNextItem(m_hMaterialList, sel, LVNI_SELECTED);
 
-         pt->m_tableEditor->UpdatePropertyMaterialList();
+         m_tableEditor->UpdatePropertyMaterialList();
       }
    }
    SavePosition();
@@ -978,10 +985,10 @@ void MaterialDialog::OnClose()
 
 void MaterialDialog::LoadPosition()
 {
-   const int x = g_app->m_settings.GetEditor_MaterialMngPosX();
-   const int y = g_app->m_settings.GetEditor_MaterialMngPosY();
-   const int w = g_app->m_settings.GetEditor_MaterialMngWidth();
-   const int h = g_app->m_settings.GetEditor_MaterialMngHeight();
+   const int x = g_settingsService.GetAppSettings().GetEditor_MaterialMngPosX();
+   const int y = g_settingsService.GetAppSettings().GetEditor_MaterialMngPosY();
+   const int w = g_settingsService.GetAppSettings().GetEditor_MaterialMngWidth();
+   const int h = g_settingsService.GetAppSettings().GetEditor_MaterialMngHeight();
    POINT p { x, y };
    if (MonitorFromPoint(p, MONITOR_DEFAULTTONULL) != NULL) // Do not apply if point is offscreen
       SetWindowPos(nullptr, x, y, w, h, SWP_NOOWNERZORDER | SWP_NOZORDER | SWP_NOACTIVATE);
@@ -990,28 +997,29 @@ void MaterialDialog::LoadPosition()
 void MaterialDialog::SavePosition()
 {
    const CRect rect = GetWindowRect();
-   g_app->m_settings.SetEditor_MaterialMngPosX((int)rect.left, false);
-   g_app->m_settings.SetEditor_MaterialMngPosY((int)rect.top, false);
-   g_app->m_settings.SetEditor_MaterialMngWidth(rect.right - rect.left, false);
-   g_app->m_settings.SetEditor_MaterialMngHeight(rect.bottom - rect.top, false);
+   g_settingsService.GetAppSettings().SetEditor_MaterialMngPosX((int)rect.left, false);
+   g_settingsService.GetAppSettings().SetEditor_MaterialMngPosY((int)rect.top, false);
+   g_settingsService.GetAppSettings().SetEditor_MaterialMngWidth(rect.right - rect.left, false);
+   g_settingsService.GetAppSettings().SetEditor_MaterialMngHeight(rect.bottom - rect.top, false);
 }
 
 void MaterialDialog::ShowWhereUsed()
 {
-    CCO(PinTable) *const ptCur = g_pvp->GetActiveTable();
-    if (ptCur)
-    {
+   CCO(PinTable) *const ptCur = m_tableEditor->m_table;
+   if (ptCur)
+   {
+      m_whereUsedDlg_Materials.SetEditor(m_tableEditor);
       m_whereUsedDlg_Materials.m_whereUsedSource = MATERIALS;
       if (m_whereUsedDlg_Materials.DoModal() == IDOK)
       {
          SetFocus();
       }
-    }
+   }
 }
 
 void MaterialDialog::ListMaterials(HWND hwndListView)
 {
-   CCO(PinTable) *const pt = g_pvp->GetActiveTable();
+   CCO(PinTable) *const pt = m_tableEditor->m_table;
    if (pt)
    {
       for (Material *const pmat : pt->GetMaterialList())
@@ -1021,7 +1029,6 @@ void MaterialDialog::ListMaterials(HWND hwndListView)
 
 int MaterialDialog::AddListMaterial(HWND hwndListView, Material *const pmat)
 {
-#ifndef __STANDALONE__
    constexpr char usedStringYes[] = "X";
    constexpr char usedStringNo[] = " ";
 
@@ -1035,7 +1042,7 @@ int MaterialDialog::AddListMaterial(HWND hwndListView, Material *const pmat)
    const int index = ListView_InsertItem(hwndListView, &lvitem);
    ListView_SetItemText_Safe(hwndListView, index, 1, usedStringNo);
 
-   CCO(PinTable) *const pt = g_pvp->GetActiveTable();
+   CCO(PinTable) *const pt = m_tableEditor->m_table;
    if (pt)
    {
       if (pmat->m_name == pt->m_playfieldMaterial)
@@ -1150,7 +1157,4 @@ int MaterialDialog::AddListMaterial(HWND hwndListView, Material *const pmat)
       } //else
    }
    return index;
-#else
-   return 0;
-#endif
 }

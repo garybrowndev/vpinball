@@ -18,42 +18,54 @@ public:
 
    void SetGameTime(double gameTime);
 
-   void Play(PUPPlaylist* pPlaylist, const std::filesystem::path& szPlayFile, float volume, int priority, PlayAction action, int length);
+   bool Play(PUPPlaylist* pPlaylist, const std::filesystem::path& szPlayFile, int volume, int priority, PlayAction action, int length);
    void Pause();
    void Resume();
    void SetAsBackGround(bool isBackground);
    void SetLoop(bool isLoop);
-   void SetMaxLength(int length);
+   void SetLengthFromNow(int seconds);
    void SetVolume(float volume);
+   void SetCurrentItemVolume(int volume);
    void Stop();
    void StopBackground();
+   void Halt();
    void Stop(int priority);
    void Stop(PUPPlaylist* pPlaylist, const std::filesystem::path& szPlayFile);
    void Render(VPXRenderContext2D* const ctx, float alpha = 1.f);
+   void Render(VPXRenderContext2D* const ctx, const SDL_Rect& rect, float alpha);
    bool IsMainPlaying();
    bool IsBackgroundPlaying();
 
    void SetFadeStep(int step);
 
+   bool IsJukebox() const { return m_jukebox; }
+   void SetJukebox(bool jukebox) { m_jukebox = jukebox; }
+   bool JukeboxSkip(int direction, bool ended = false);
+   void SetSafeLoop();
+   void Seek(int ms);
+   void Jump(int direction, int percent);
+
    void SetBounds(const SDL_Rect& rect);
    void SetMask(const std::filesystem::path& path);
 
-   void SetOnMainEndCallback(std::function<void()> callback) { m_onMainEndCallback = std::move(callback); }
-
 private:
    void OnPlayerEnd();
-   void PlayBackground();
+   bool PlayBackground();
    void StartCurrent();
+   void ApplyDuckPrefix(const std::filesystem::path& path);
+   void CheckEndTime();
 
    PUPMediaPlayer m_player;
 
    struct PlayItem
    {
+      PUPPlaylist* pPlaylist = nullptr;
       std::filesystem::path szPath;
-      float volume = 1.f;
+      int volume = 100; // the item's own level; the screen scales it when the item starts
       int priority = 0;
-      int length = 0;
+      uint64_t endTicks = 0;
       bool loop = false;
+      double resumeAt = 0.0;
    };
 
    // Playback queue. front() is currently playing; the rest are pending.
@@ -62,22 +74,24 @@ private:
 
    struct BackgroundConfig
    {
+      PUPPlaylist* pPlaylist = nullptr;
       std::filesystem::path szPath;
-      float volume = 1.0f;
+      int volume = 100;
       bool active = false;
-      bool setViaSetBackGround = false;
    };
    BackgroundConfig m_bg;
-
-   std::function<void()> m_onMainEndCallback;
+   uint64_t m_bgEndTicks = 0;
+   double m_bgResumeAt = 0.0;
 
    std::shared_ptr<SDL_Surface> m_mask = nullptr;
 
    PUPScreen* const m_pScreen;
    SDL_Rect m_bounds;
 
+   unsigned int m_loopCount = 0;
    int m_fadeStep = 255;
    int m_currentAlpha = 255;
+   bool m_jukebox = false;
 };
 
 }

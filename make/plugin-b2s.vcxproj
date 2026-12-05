@@ -10,7 +10,15 @@
     <ClCompile Include="../../plugins/b2s/B2SDataModel.cpp" />
     <ClCompile Include="../../plugins/b2s/B2SRenderer.cpp" />
     <ClCompile Include="../../plugins/b2s/B2SServer.cpp" />
-    <ClCompile Include="../../plugins/b2s/DMDOverlay.cpp" />
+    <ClCompile Include="../../plugins/b2s/DMDOverlay/DMDOverlay.cpp" />
+    <ClCompile Include="../../plugins/b2s/seg/Dream7Display.cpp" />
+    <ClCompile Include="../../plugins/b2s/seg/GraphicsPath.cpp" />
+    <ClCompile Include="../../plugins/b2s/seg/LEDBox.cpp" />
+    <ClCompile Include="../../plugins/b2s/seg/Matrix.cpp" />
+    <ClCompile Include="../../plugins/b2s/seg/SegGraphics.cpp" />
+    <ClCompile Include="../../plugins/b2s/seg/Segment.cpp" />
+    <ClCompile Include="../../plugins/b2s/seg/SegmentNumber.cpp" />
+    <ClCompile Include="../../plugins/nixie/NixieLayoutFile.cpp" />
     <ClCompile Include="../../plugins/plugins/ResURIResolver.cpp" />
     <ClCompile Include="../../third-party/include/tinyxml2/tinyxml2.cpp" />
   </ItemGroup>
@@ -19,7 +27,20 @@
     <ClInclude Include="../../plugins/b2s/B2SDataModel.h" />
     <ClInclude Include="../../plugins/b2s/B2SRenderer.h" />
     <ClInclude Include="../../plugins/b2s/B2SServer.h" />
-    <ClInclude Include="../../plugins/b2s/DMDOverlay.h" />
+    <ClInclude Include="../../plugins/b2s/DMDOverlay/DMDOverlay.h" />
+    <ClInclude Include="../../plugins/nixie/NixieLayoutFile.h" />
+    <ClInclude Include="../../plugins/b2s/DMDOverlay/OverlayDisplayOptions.h" />
+    <ClInclude Include="../../plugins/b2s/seg/Brush.h" />
+    <ClInclude Include="../../plugins/b2s/seg/Dream7Display.h" />
+    <ClInclude Include="../../plugins/b2s/seg/GraphicsPath.h" />
+    <ClInclude Include="../../plugins/b2s/seg/LEDBox.h" />
+    <ClInclude Include="../../plugins/b2s/seg/Matrix.h" />
+    <ClInclude Include="../../plugins/b2s/seg/SegDisplay.h" />
+    <ClInclude Include="../../plugins/b2s/seg/SegGraphics.h" />
+    <ClInclude Include="../../plugins/b2s/seg/SegTypes.h" />
+    <ClInclude Include="../../plugins/b2s/seg/Segment.h" />
+    <ClInclude Include="../../plugins/b2s/seg/SegmentNumber.h" />
+    <ClInclude Include="../../plugins/b2s/seg/SegmentStyle.h" />
     <ClInclude Include="../../plugins/plugins/ResURIResolver.h" />
     <ClInclude Include="../../third-party/include/tinyxml2/tinyxml2.h" />
   </ItemGroup>
@@ -31,17 +52,17 @@
   <ItemDefinitionGroup>
     <PostBuildEvent>
       <Command>
-        if not exist "$(SolutionDir)..\bin\vpx\$(Configuration)_BGFX-$(Platform)\plugins\b2s\" md "$(SolutionDir)..\bin\vpx\$(Configuration)_BGFX-$(Platform)\plugins\b2s\"
-        copy "$(TargetPath)" "$(SolutionDir)..\bin\vpx\$(Configuration)_BGFX-$(Platform)\plugins\b2s\"
-        copy "$(TargetDir)plugin.cfg" "$(SolutionDir)..\bin\vpx\$(Configuration)_BGFX-$(Platform)\plugins\b2s\"
+        if not exist "$(SolutionDir)..\bin\vpx\$(VpxBaseConfig)_BGFX-$(Platform)\plugins\b2s\" md "$(SolutionDir)..\bin\vpx\$(VpxBaseConfig)_BGFX-$(Platform)\plugins\b2s\"
+        copy "$(TargetPath)" "$(SolutionDir)..\bin\vpx\$(VpxBaseConfig)_BGFX-$(Platform)\plugins\b2s\"
+        copy "$(TargetDir)plugin.cfg" "$(SolutionDir)..\bin\vpx\$(VpxBaseConfig)_BGFX-$(Platform)\plugins\b2s\"
 
-        if not exist "$(SolutionDir)..\bin\vpx\$(Configuration)_GL-$(Platform)\plugins\b2s\" md "$(SolutionDir)..\bin\vpx\$(Configuration)_GL-$(Platform)\plugins\b2s\"
-        copy "$(TargetPath)" "$(SolutionDir)..\bin\vpx\$(Configuration)_GL-$(Platform)\plugins\b2s\"
-        copy "$(TargetDir)plugin.cfg" "$(SolutionDir)..\bin\vpx\$(Configuration)_GL-$(Platform)\plugins\b2s\"
+        if not exist "$(SolutionDir)..\bin\vpx\$(VpxBaseConfig)_GL-$(Platform)\plugins\b2s\" md "$(SolutionDir)..\bin\vpx\$(VpxBaseConfig)_GL-$(Platform)\plugins\b2s\"
+        copy "$(TargetPath)" "$(SolutionDir)..\bin\vpx\$(VpxBaseConfig)_GL-$(Platform)\plugins\b2s\"
+        copy "$(TargetDir)plugin.cfg" "$(SolutionDir)..\bin\vpx\$(VpxBaseConfig)_GL-$(Platform)\plugins\b2s\"
 
-        if not exist "$(SolutionDir)..\bin\vpx\$(Configuration)-$(Platform)\plugins\b2s\" md "$(SolutionDir)..\bin\vpx\$(Configuration)-$(Platform)\plugins\b2s\"
-        copy "$(TargetPath)" "$(SolutionDir)..\bin\vpx\$(Configuration)-$(Platform)\plugins\b2s\"
-        copy "$(TargetDir)plugin.cfg" "$(SolutionDir)..\bin\vpx\$(Configuration)-$(Platform)\plugins\b2s\"
+        if not exist "$(SolutionDir)..\bin\vpx\$(VpxBaseConfig)-$(Platform)\plugins\b2s\" md "$(SolutionDir)..\bin\vpx\$(VpxBaseConfig)-$(Platform)\plugins\b2s\"
+        copy "$(TargetPath)" "$(SolutionDir)..\bin\vpx\$(VpxBaseConfig)-$(Platform)\plugins\b2s\"
+        copy "$(TargetDir)plugin.cfg" "$(SolutionDir)..\bin\vpx\$(VpxBaseConfig)-$(Platform)\plugins\b2s\"
       </Command>
     </PostBuildEvent>
     <ClCompile>

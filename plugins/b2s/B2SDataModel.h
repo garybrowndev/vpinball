@@ -2,6 +2,9 @@
 
 #pragma once
 
+#include <atomic>
+#include <unordered_map>
+
 #include "common.h"
 #include "tinyxml2/tinyxml2.h"
 
@@ -29,8 +32,11 @@ public:
    const string m_filename;
    const int m_romId;
    const B2SRomIDType m_romIdType;
+   const bool m_romInverted;
 
    float m_brightness = 0.f;
+   float m_romProbe = -1.f; // Resolved ROM state polled each frame; -1 until first observed (render thread)
+   uint64_t m_romStamp = 0; // Write counter of the last observed ROM change (script/ROM: most recent wins)
    std::function<void()> m_romUpdater = []() { };
 };
 
@@ -38,13 +44,17 @@ public:
 class B2SReelImage final
 {
 public:
-   explicit B2SReelImage(const tinyxml2::XMLNode& image) noexcept;
+   explicit B2SReelImage(const tinyxml2::XMLNode& image, int setId = 0) noexcept;
    ~B2SReelImage();
+
+   // Rolling intermediate image n (1..CountOfIntermediates), nullptr if not available
+   VPXTexture GetIntermediate(int n) const { return (n >= 1 && n <= static_cast<int>(m_intermediates.size())) ? m_intermediates[static_cast<size_t>(n - 1)] : nullptr; }
 
 public:
    const string m_name;
    const int m_countOfIntermediate;
    const VPXTexture m_image;
+   vector<VPXTexture> m_intermediates; // IntermediateImage1..CountOfIntermediates shown while the reel rolls to the next digit
 };
 
 
@@ -53,10 +63,43 @@ class B2SReel final
 public:
    explicit B2SReel(const tinyxml2::XMLNode& root) noexcept;
 
-   B2SReelImage* GetImage(const string& name, int index) const;
+   // name is the reel type ("reel_00"/"reel_0"), index the digit (-1 = empty).
+   // When illuminated, images are taken from the illuminated pool, with a _setId name suffix when setId > 0.
+   const B2SReelImage* GetImage(const string& name, int index, bool illuminated = false, int setId = 0) const;
 
 public:
    const vector<std::unique_ptr<B2SReelImage>> m_images;
+   const vector<std::unique_ptr<B2SReelImage>> m_illuImages; // Illuminated image sets (names carry their _setId suffix)
+};
+
+
+// Runtime state of a rolling reel digit (render thread only). Digits roll one step per
+// interval, showing the intermediate images of the current digit in between, until they
+// reach their target value.
+class B2SReelDigit final
+{
+public:
+   // Set the digit to display. When animate is false, or for non digit values (blank), the change is instant
+   void SetTarget(int value, bool animate);
+   // Advances the rolling animation; returns true each time a reel step completes (=> play the reel sound)
+   bool Update(float elapsedInS, int rollingIntervalMs, int intermediates, bool rollUp);
+   int Current() const { return m_current; }
+   int Intermediate() const { return m_intermediate; } // 0 = digit image, n > 0 = intermediate image n
+   bool IsRolling() const { return m_rolling; }
+   // Illuminated image selection changed: skip the remaining intermediate steps (B2SReelBox.Illuminated behaviour)
+   void SetIlluminated(bool value, int intermediates);
+   // True while this digit still has to cross the 9->0 (up) or 0->9 (down) boundary to reach its target.
+   // More significant digits wait for the rollover before rolling (display carry behaviour)
+   bool HasPendingWrap(bool rollUp) const { return m_rolling && (rollUp ? (m_current > m_target) : (m_current < m_target)); }
+
+private:
+   int m_current = 0;
+   int m_target = 0;
+   int m_intermediate = 0;
+   int m_settle = 0; // Settle ticks between two digit steps
+   float m_accMs = 0.f;
+   bool m_rolling = false;
+   bool m_illuminated = false;
 };
 
 
@@ -79,9 +122,18 @@ class B2SScore final
 public:
    explicit B2SScore(const tinyxml2::XMLNode& root) noexcept;
 
+   // Distribute a score value over this display's digits (right aligned, keeping
+   // its rightmost digits if it does not fit). Returns one value per digit:
+   // digit value (0-9) or -1 for a blank digit (leading padding for LED displays).
+   vector<int> DistributeScore(int value) const;
+
+   // DisplayState=1 marks the score display as initially hidden
+   bool IsHidden() const { return m_displayState == 1; }
+
 public:
    const int m_id;
    const int m_b2sStartDigit;
+   int m_resolvedStartDigit = 0; // Effective first digit (m_b2sStartDigit or auto-assigned)
    const B2SScoreType m_b2sScoreType;
    const int m_b2sPlayerNo;
    const string m_reelType;
@@ -90,6 +142,7 @@ public:
    const int m_reelIlluB2SID;
    const int m_reelIlluB2SIDType;
    const int m_reelIlluB2SValue;
+   const int m_reelIlluImageSet; // ReelIlluImageSet: illuminated image set index (0 = none)
    const vec4 m_reelLitColor;
    const vec4 m_reelDarkColor;
    const int m_glow;
@@ -103,8 +156,14 @@ public:
    const int m_width;
    const int m_height;
    const string m_soundName;
+   const vector<string> m_soundNames; // Per-digit reel sounds (Sound1..SoundN attributes), "" means default, "stille" means silent
+   const int m_ledSegments; // Segment count from the ReelType suffix (Dream7LEDx/RenderedLEDx): 7, 10 or 14, else 0
 
    const B2SScoreRenderer m_scoreType;
+
+   float m_reelIllu = -1.f; // ROM value of the ReelIlluB2SID lamp, polled each frame; -1 until observed (render thread)
+   mutable uint64_t m_reelIlluStamp = 0; // Write counter of the last observed ROM change (script/ROM: most recent wins)
+   std::function<void()> m_reelIlluUpdater = []() { };
 };
 
 
@@ -118,13 +177,13 @@ enum class B2SReelRollingDirection
 class B2SScores final
 {
 public:
-   explicit B2SScores(const tinyxml2::XMLNode& root, const bool isDMD) noexcept;
+   explicit B2SScores(const tinyxml2::XMLNode& root) noexcept;
 
 public:
    const int m_reelCountOfIntermediates;
    const B2SReelRollingDirection m_reelRollingDirection;
    const int m_reelRollingInterval;
-   const vector<B2SScore> m_scores;
+   vector<B2SScore> m_scores; // filled by B2STable (digit numbering spans both parents in file order)
 };
 
 
@@ -190,8 +249,8 @@ public:
    const vec4 m_dodgeColor;
    const int m_illuminationMode;
    const bool m_visible;
-   const int m_locationX;
-   const int m_locationY;
+   int m_locationX; // Mutable: can be repositioned through B2SSetPos
+   int m_locationY;
    const int m_width;
    const int m_height;
    const bool m_isImageSnippit; // Image snippit have their initial state applied before others on startup, didn't find any other difference
@@ -209,9 +268,33 @@ public:
    const int m_fontStyle;
 
 public:
+   // Self-rotating image runtime. Start/Stop are thread safe requests consumed by UpdateRotation (render thread)
+   void StartRotation() { m_rotRequest = 1; }
+   void StopRotation() { m_rotRequest = 2; }
+   void UpdateRotation(float elapsedInS);
+   bool IsRotating() const { return m_rotating; }
+   float GetRotationAngle() const { return m_selfRotAngle; }
+
+public:
    std::function<void()> m_romUpdater = []() { };
    float m_brightness = 0.f;
-   float m_mechRot = 0.f;
+   float m_mechRot = 0.f;       // Displayed rotation step index of mech rotating images, from the ROM or a script write (render thread)
+   float m_mechProbe = -1.f;    // ROM mech value polled each frame (rotation step index); -1 until observed (render thread)
+   float m_romProbe = -1.f;     // Resolved ROM state polled each frame; -1 until first observed (render thread)
+   uint64_t m_romStamp = 0;     // Write counter of the last observed ROM change (script/ROM: most recent wins)
+   float m_romOn = -1.f;        // ROM on/off state for self-rotating images (drives rotation start/stop)
+   bool m_spinDriverOn = false; // Last driving state applied to self-rotation (render thread only)
+   bool m_bakedIntoBackground = false; // Bulb shares the BackglassOnImage ROM channel: it is drawn as part of the background, not as a separate bulb
+
+private:
+   std::atomic<int> m_rotRequest { 0 }; // 1 = start, 2 = stop
+   bool m_rotating = false;
+   float m_selfRotAngle = 0.f;
+   float m_rotIntervalMs = 0.f;
+   float m_slowdownAccMs = 0.f;
+   int m_rotateSlowDown = 0;
+   bool m_rotateRunTillEnd = false;
+   bool m_rotateRunToFirstStep = false;
 };
 
 
@@ -280,12 +363,55 @@ enum class B2SAnimationStopBehaviour
 };
 
 
+class B2SAnimation;
+
+// Effect interface used by the animation engine, provided by the server through the renderer
+struct B2SAnimationEffects
+{
+   std::function<void(const string& group, bool on)> setGroup;
+   std::function<float(const string& group)> getGroup;
+   std::function<void(const string& group)> lockGroup;
+   std::function<void(const string& group)> unlockGroup;
+   std::function<void(int switchId)> pulseSwitch;
+   std::function<void(bool hidden)> setScoreDisplaysHidden;
+   std::function<void()> allLightsOff;
+   std::function<std::unordered_map<string, float>()> snapshotAllLights;
+   std::function<void(const std::unordered_map<string, float>&)> restoreAllLights;
+   // Edge event on a ROM trigger of a RandomStart animation (handled by the renderer which owns the animation pool)
+   std::function<void(B2SRomIDType romIdType, int romId, bool start, B2SAnimation* self)> randomTrigger;
+   // Active dual-backglass mode; Both when the table does not define a dual backglass (no filtering applied)
+   B2SDualMode dualMode = B2SDualMode::Both;
+};
+
+
 class B2SAnimation final
 {
 public:
    explicit B2SAnimation(const tinyxml2::XMLNode& root) noexcept;
+   B2SAnimation(B2SAnimation&&) noexcept = default;
 
-   void Update(float elapsedInS);
+   // Animation runtime, driven by the renderer once per frame
+   void Update(float elapsedInS, const B2SAnimationEffects& fx);
+   bool IsRunning() const;
+   void Start(bool reverse = false); // Thread safe script-side request
+   void Stop(); // Thread safe script-side request
+
+   // ROM event trigger parsed from IDJoin (lamp/solenoid/GI string, optionally inverted)
+   struct RomTrigger
+   {
+      B2SRomIDType romIdType;
+      int romId;
+      bool inverted;
+   };
+   const vector<RomTrigger>& GetRomTriggers() const { return m_romTriggers; }
+   const vector<string>& GetLightsInvolved() const { return m_lightsInvolved; }
+
+   // True when the animation has no playable content (mirrors the reference which drops such animations)
+   bool IsEmpty() const { return m_entryActions.empty(); }
+
+   // Rebind ROM trigger state readers (called by the renderer when the ROM state sources change)
+   using RomTriggerResolver = std::function<std::function<void()>(B2SRomIDType romIdType, int romId, bool inverted, float* target)>;
+   void BindRomTriggers(const RomTriggerResolver& resolver);
 
 public:
    const string m_name;
@@ -308,10 +434,38 @@ public:
    const vector<B2SAnimationStep> m_animationSteps;
 
 private:
-   bool m_playing = false;
-   bool m_reverse = false;
-   unsigned int m_currentStep = 0;
-   float m_timeUntilNextStep = 0.f;
+   struct EntryAction
+   {
+      vector<string> groups;
+      int waitLoops; // Interval multiplier waited after this action (0 = same tick as next action)
+      bool on;
+      int corrector; // Reverse playback mapping to the matching counterpart action
+      int pulseSwitch;
+   };
+   vector<EntryAction> m_entryActions; // Expanded steps (on/off pairs)
+   vector<string> m_lightsInvolved;
+   vector<RomTrigger> m_romTriggers;
+
+   struct Runtime
+   {
+      std::atomic<int> request { 0 }; // 1=start forward, 2=start reverse, 3=stop
+      std::atomic<bool> running { false };
+      bool reverse = false;
+      bool stopMeLater = false;
+      bool reachedThe0Point = false;
+      int ticker = 0;
+      int loopTicker = 0;
+      float timeUntilNextStep = 0.f;
+      std::unordered_map<string, float> lightSnapshot;
+      vector<float> triggerValues;
+      vector<bool> triggerPrev;
+      vector<std::function<void()>> triggerUpdaters;
+   };
+   std::unique_ptr<Runtime> m_runtime;
+
+   void BeginRun(const B2SAnimationEffects& fx, bool reverse);
+   void EndRun(const B2SAnimationEffects& fx);
+   int Tick(const B2SAnimationEffects& fx); // returns the number of interval loops to wait
 };
 
 
@@ -319,6 +473,12 @@ class B2STable final
 {
 public:
    explicit B2STable(const tinyxml2::XMLNode& root) noexcept; // Create from the root 'DirectB2SData' node
+
+public:
+   // Find the score display matching the given display id (searches both backglass and DMD displays)
+   const B2SScore* FindScoreDisplay(int displayId) const;
+   // Find the score display owning the given resolved digit index (1-based, both backglass and DMD displays)
+   const B2SScore* FindScoreDigitDisplay(int digit) const;
 
 public:
    const string m_version;
@@ -348,8 +508,9 @@ public:
    const B2SImage m_dmdImage;
    const vector<B2SSound> m_sounds;
    const B2SReel m_reels;
-   const B2SScores m_backglassScores;
-   const B2SScores m_dmdScores;
+   vector<B2SDMDDisplay> m_dmdDisplays; // <DMD> children of the <Displays> element (mutable: authored through the plugin UI)
+   B2SScores m_backglassScores;
+   B2SScores m_dmdScores;
    vector<std::unique_ptr<B2SBulb>> m_backglassIlluminations;
    vector<B2SAnimation> m_backglassAnimations;
    vector<std::unique_ptr<B2SBulb>> m_dmdIlluminations;
@@ -357,4 +518,17 @@ public:
    // Missing Scores
 };
 
+
+// Prints an XML document like tinyxml2::XMLPrinter, additionally escaping CR/LF/TAB in attribute
+// values as character references so they survive XML attribute whitespace normalization.
+string PrintXmlPreservingAttributeWhitespace(const tinyxml2::XMLDocument& doc);
+
+
+// LED script API helpers (B2SSetLED/B2SSetLEDDisplay): convert a character or a Dream7 segment bit
+// code to a 16 bit luminance mask matching the CTLPI/PinMAME bit order for the display's layout
+// (ledSegments is the ReelType suffix: 7, 10 or 14).
+uint16_t B2SSegmentCharMask(char c, int ledSegments);
+uint16_t B2SSegmentTranslateBitCode(uint32_t bits, int ledSegments);
+// Inverse of B2SSegmentTranslateBitCode (CTLPI/PinMAME bit order back to Dream7 order, used by the legacy segment renderer)
+uint16_t B2SSegmentUntranslateBitCode(uint32_t bits, int ledSegments);
 }

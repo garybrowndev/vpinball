@@ -5,6 +5,8 @@
 
 #include "core/VPApp.h"
 #include "parts/Collection.h"
+#include "physics/collideex.h"
+#include "physics/PhysicsEngine.h"
 #include "renderer/RenderDevice.h"
 #include "renderer/Renderer.h"
 #include "renderer/Shader.h"
@@ -38,7 +40,7 @@ HRESULT DispReel::Init(const float x, const float y, const bool fromMouseClick, 
 // or there is a backwards compatibility issue (e.g. old version of object doesn't contain all the needed fields)
 void DispReel::SetDefaults(const bool fromMouseClick)
 {
-#define LinkProp(field, prop) field = fromMouseClick ? g_app->m_settings.GetDefaultPropsDispReel_##prop() : Settings::GetDefaultPropsDispReel_##prop##_Default()
+#define LinkProp(field, prop) field = fromMouseClick ? g_settingsService.GetAppSettings().GetDefaultPropsDispReel_##prop() : Settings::GetDefaultPropsDispReel_##prop##_Default()
    LinkProp(m_d.m_szImage, Image);
    LinkProp(m_d.m_szSound, Sound);
    LinkProp(m_d.m_useImageGrid, UseImageGrid);
@@ -60,7 +62,7 @@ void DispReel::SetDefaults(const bool fromMouseClick)
 
 void DispReel::WriteRegDefaults()
 {
-#define LinkProp(field, prop) g_app->m_settings.SetDefaultPropsDispReel_##prop(field, false)
+#define LinkProp(field, prop) g_settingsService.GetAppSettings().SetDefaultPropsDispReel_##prop(field, false)
    LinkProp(m_d.m_szImage, Image);
    LinkProp(m_d.m_szSound, Sound);
    LinkProp(m_d.m_useImageGrid, UseImageGrid);
@@ -93,6 +95,26 @@ STDMETHODIMP DispReel::InterfaceSupportsErrorInfo(REFIID riid)
 
    return S_FALSE;
 }
+
+void DispReel::PhysicSetup(PhysicsEngine *physics, const bool isUI)
+{
+   if (isUI)
+   {
+      // UI picking quad covering the reel frame (reels have no playfield collider)
+      const float x1 = min(m_d.m_v1.x, m_d.m_v2.x), x2 = max(m_d.m_v1.x, m_d.m_v2.x);
+      const float y1 = min(m_d.m_v1.y, m_d.m_v2.y), y2 = max(m_d.m_v1.y, m_d.m_v2.y);
+      // The UI quadtree is a single quadtree in the playfield space: the UI collider bakes the part's reference space transform
+      const Matrix3D uiSpace = m_ptable->GetSceneLayout().GetSpaceToPlayfieldTransform(GetReferenceSpace()).m_transform;
+      Vertex3Ds *const rgv3d = new Vertex3Ds[4];
+      rgv3d[0] = uiSpace * Vertex3Ds(x1, y1, 0.f); // Winding so that the quad faces up and can be picked from the top-down editor views
+      rgv3d[1] = uiSpace * Vertex3Ds(x1, y2, 0.f);
+      rgv3d[2] = uiSpace * Vertex3Ds(x2, y2, 0.f);
+      rgv3d[3] = uiSpace * Vertex3Ds(x2, y1, 0.f);
+      AddHitObject(physics, new Hit3DPoly(this, rgv3d, 4), isUI);
+   }
+}
+
+void DispReel::PhysicRelease(PhysicsEngine *physics, const bool isUI) { ReleaseHitObjects(isUI); }
 
 
 #pragma region Rendering
@@ -334,8 +356,10 @@ void DispReel::Render(const unsigned int renderMask)
 
       for (unsigned int i = 0; i < 4; ++i)
       {
-         vertices[i].x =        (vertices[i].x * m_renderwidth  + x1)*2.0f - 1.0f;
-         vertices[i].y = 1.0f - (vertices[i].y * m_renderheight + y1)*2.0f;
+         const Vertex2D clip
+            = m_renderer->BackdropToClip(Vertex2D((vertices[i].x * m_renderwidth + x1) * (float)EDITOR_BG_WIDTH, (vertices[i].y * m_renderheight + y1) * (float)EDITOR_BG_HEIGHT));
+         vertices[i].x = clip.x;
+         vertices[i].y = clip.y;
       }
 
       m_renderer->m_renderDevice->DrawTexturedQuad(m_renderer->m_renderDevice->m_DMDShader, vertices);
@@ -374,7 +398,7 @@ void DispReel::Save(IObjectWriter& writer, const bool saveForUndo)
    writer.WriteBool(FID(TRNS), m_d.m_transparent);
    writer.WriteString(FID(IMAG), m_d.m_szImage);
    writer.WriteString(FID(SOUN), m_d.m_szSound);
-   writer.WriteWideString(FID(NAME), m_wzName);
+   writer.WriteWideString(FID(NAME), MakeWString(m_name));
    writer.WriteFloat(FID(WDTH), m_d.m_width);
    writer.WriteFloat(FID(HIGH), m_d.m_height);
    writer.WriteFloat(FID(RCNT), (float)m_d.m_reelcount);
@@ -405,7 +429,7 @@ void DispReel::Load(IObjectReader& reader)
          case FID(CLRB): m_d.m_backcolor = reader.AsInt(); break;
          case FID(TMON): m_timerEnabled = reader.AsBool(); break;
          case FID(TMIN): m_timerInterval = reader.AsInt(); break;
-         case FID(NAME): m_wzName = reader.AsWideString(); break;
+         case FID(NAME): m_name = MakeString(reader.AsWideString()); break;
          case FID(TRNS): m_d.m_transparent = reader.AsBool(); break;
          case FID(IMAG): m_d.m_szImage = reader.AsString(); break;
          case FID(RCNT):
@@ -708,8 +732,9 @@ STDMETHODIMP DispReel::SetValue(LONG Value)
       i--;
    }
 
-   // force a immediate screen update
-   m_timeNextUpdate = g_pplayer->m_time_msec;
+   // force an immediate screen update
+   if (g_pplayer)
+      m_timeNextUpdate = g_pplayer->m_time_msec;
 
    return S_OK;
 }

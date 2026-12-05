@@ -4,9 +4,9 @@
 
 #pragma once
 
+#include "core/resourceid.h"
 #include "physics/hittimer.h"
 #include "physics/hitable.h"
-#include "ui/win/resource.h"
 #include "utils/eventproxy.h"
 #include "utils/fileio.h"
 #include "parts/pintable.h"
@@ -34,7 +34,7 @@ class Timer :
    public IFireEvents
 {
 public:
-#ifdef __STANDALONE__
+#ifdef VPX_MANUAL_SCRIPT_DISPATCH
    STDMETHOD(GetIDsOfNames)(REFIID /*riid*/, LPOLESTR* rgszNames, UINT cNames, LCID lcid,DISPID* rgDispId);
    STDMETHOD(Invoke)(DISPID dispIdMember, REFIID /*riid*/, LCID lcid, WORD wFlags, DISPPARAMS* pDispParams, VARIANT* pVarResult, EXCEPINFO* pExcepInfo, UINT* puArgErr);
    STDMETHOD(GetDocumentation)(MEMBERID index, BSTR *pBstrName, BSTR *pBstrDocString, DWORD *pdwHelpContext, BSTR *pBstrHelpFile);

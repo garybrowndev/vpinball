@@ -8,6 +8,8 @@
 #include "parts/ball.h"
 #include "parts/Collection.h"
 #include "parts/PartGroup.h"
+#include "physics/collideex.h"
+#include "physics/PhysicsEngine.h"
 #include "renderer/IndexBuffer.h"
 #include "renderer/RenderDevice.h"
 #include "renderer/Renderer.h"
@@ -34,7 +36,7 @@ HRESULT Plunger::Init(const float x, const float y, const bool fromMouseClick, c
    return S_OK;
 }
 
-#define LinkProp(field, prop) field = fromMouseClick ? g_app->m_settings.GetDefaultPropsPlunger_##prop() : Settings::GetDefaultPropsPlunger_##prop##_Default()
+#define LinkProp(field, prop) field = fromMouseClick ? g_settingsService.GetAppSettings().GetDefaultPropsPlunger_##prop() : Settings::GetDefaultPropsPlunger_##prop##_Default()
 void Plunger::SetDefaults(const bool fromMouseClick)
 {
    LinkProp(m_d.m_height, Height);
@@ -44,7 +46,6 @@ void Plunger::SetDefaults(const bool fromMouseClick)
    LinkProp(m_d.m_speedPull, PullSpeed);
    LinkProp(m_d.m_type, PlungerType);
    LinkProp(m_d.m_animFrames, AnimFrames);
-   LinkProp(m_d.m_color, Color);
    LinkProp(m_d.m_szImage, Image);
    LinkProp(m_d.m_szSurface, Surface);
    LinkProp(m_d.m_mechPlunger, MechPlunger);
@@ -77,7 +78,7 @@ void Plunger::SetDefaultPhysics(const bool fromMouseClick)
 
 void Plunger::WriteRegDefaults()
 {
-#define LinkProp(field, prop) g_app->m_settings.SetDefaultPropsPlunger_##prop(field, false)
+#define LinkProp(field, prop) g_settingsService.GetAppSettings().SetDefaultPropsPlunger_##prop(field, false)
    LinkProp(m_d.m_height, Height);
    LinkProp(m_d.m_width, Width);
    LinkProp(m_d.m_zAdjust, ZAdjust);
@@ -85,7 +86,6 @@ void Plunger::WriteRegDefaults()
    LinkProp(m_d.m_speedPull, PullSpeed);
    LinkProp(m_d.m_type, PlungerType);
    LinkProp(m_d.m_animFrames, AnimFrames);
-   LinkProp(m_d.m_color, Color);
    LinkProp(m_d.m_szImage, Image);
    LinkProp(m_d.m_szSurface, Surface);
    LinkProp(m_d.m_mechPlunger, MechPlunger);
@@ -115,12 +115,27 @@ void Plunger::WriteRegDefaults()
 
 void Plunger::PhysicSetup(PhysicsEngine* physics, const bool isUI)
 {
-   if (!isUI && GetPartGroup() != nullptr && GetPartGroup()->GetReferenceSpace() != PartGroupData::SpaceReference::SR_PLAYFIELD)
+   if (!isUI && GetReferenceSpace() != PartGroupData::SpaceReference::Playfield)
       return;
 
    if (isUI)
    {
-      // FIXME implement UI picking
+      // Editor picking proxy: a flat quad covering the plunger lane (rod travel range and housing) at the rod's height
+      const float height = m_ptable->GetSurfaceHeight(m_d.m_szSurface, m_d.m_v.x, m_d.m_v.y) + m_d.m_zAdjust;
+      const float xMin = m_d.m_v.x - m_d.m_width;
+      const float xMax = m_d.m_v.x + m_d.m_width;
+      const float yMin = m_d.m_v.y - m_d.m_stroke; // furthest travel of the tip
+      const float yMax = m_d.m_v.y + m_d.m_height; // housing behind the plunger
+      // The UI quadtree is a single quadtree in the playfield space: the UI collider bakes the part's reference space transform
+      const Matrix3D uiSpace = m_ptable->GetSceneLayout().GetSpaceToPlayfieldTransform(GetReferenceSpace()).m_transform;
+      Vertex3Ds *const rgv3D = new Vertex3Ds[4]; // CCW winding for upward facing normal
+      rgv3D[0] = uiSpace * Vertex3Ds(xMin, yMin, height + 2.f * m_d.m_width); // at the top of the rod
+      rgv3D[1] = uiSpace * Vertex3Ds(xMin, yMax, height + 2.f * m_d.m_width);
+      rgv3D[2] = uiSpace * Vertex3Ds(xMax, yMax, height + 2.f * m_d.m_width);
+      rgv3D[3] = uiSpace * Vertex3Ds(xMax, yMin, height + 2.f * m_d.m_width);
+      Hit3DPoly *const ph3dpoly = new Hit3DPoly(this, rgv3D, 4);
+      ph3dpoly->m_ObjType = ePlunger;
+      AddHitObject(physics, ph3dpoly, isUI);
    }
    else
    {
@@ -128,7 +143,7 @@ void Plunger::PhysicSetup(PhysicsEngine* physics, const bool isUI)
 
       HitPlunger *const php = new HitPlunger(m_d.m_v.x - m_d.m_width, m_d.m_v.y + m_d.m_height, m_d.m_v.x + m_d.m_width, zheight, m_d.m_v.y - m_d.m_stroke, m_d.m_v.y, this);
 
-      physics->AddCollider(php, isUI);
+      AddHitObject(physics, php, isUI);
       php->m_pplunger = this;
       m_phitplunger = php;
    }
@@ -136,8 +151,9 @@ void Plunger::PhysicSetup(PhysicsEngine* physics, const bool isUI)
 
 void Plunger::PhysicRelease(PhysicsEngine* physics, const bool isUI)
 {
+   ReleaseHitObjects(isUI);
    if (!isUI)
-      m_phitplunger = nullptr; // possible memory leak here?
+      m_phitplunger = nullptr;
 }
 
 #pragma endregion
@@ -190,16 +206,16 @@ constexpr static PlungerDesc flatDesc = { 0, 0 };
 static const char *nextTipToken(const char* &p)
 {
    // skip whitespace
-   for (; isspace(*p); ++p);
+   for (; isspace(static_cast<unsigned char>(*p)); ++p);
 
    // this is the start of the token, which will be our return value
    const char *tok = p;
 
    // skip ahead to the next delimiter
-   for (; *p != ';' && *p != ',' && !isspace(*p) && *p != '\0'; ++p);
+   for (; *p != ';' && *p != ',' && !isspace(static_cast<unsigned char>(*p)) && *p != '\0'; ++p);
 
    // skip whitespace at/after the delimiter
-   for (; isspace(*p); ++p);
+   for (; isspace(static_cast<unsigned char>(*p)); ++p);
 
    // return the start of the token
    return tok;
@@ -317,7 +333,7 @@ void Plunger::RenderSetup(Renderer *renderer)
          // Figure the texture coordinate.  The tip is always
          // the top 25% of the overall texture; interpolate the
          // current lathe point's position within that 25%.
-         c->tv = 0.24f * c->y / tiplen;
+         c->tv = (tiplen > 0.f) ? 0.24f * c->y / tiplen : 0.f;
 
          // Figure the normal as the average of the surrounding
          // surface normals.
@@ -330,8 +346,16 @@ void Plunger::RenderSetup(Renderer *renderer)
          //c->nx = sinf(th);
          //c->ny = -cosf(th);
          const float r = sqrtf(xd*xd + yd*yd);
-         c->nx = yd / r;
-         c->ny = -xd / r;
+         if (r > 0.f)
+         {
+            c->nx = yd / r;
+            c->ny = -xd / r;
+         }
+         else // Degenerate segment (e.g. blank "0,0" tip entry): no side profile, normal points down
+         {
+            c->nx = 0.f;
+            c->ny = -1.f;
+         }
       }
 
       // add the inner edge of the tip (abutting the rod)
@@ -787,10 +811,22 @@ void Plunger::Render(const unsigned int renderMask)
    const int frame0 = (int)((pa.m_pos - pa.m_frameStart) / (pa.m_frameEnd - pa.m_frameStart) * (float)(m_cframes - 1) + 0.5f);
    const int frame = (frame0 < 0 ? 0 : frame0 >= m_cframes ? m_cframes - 1 : frame0);
 
-   m_renderer->m_renderDevice->ResetRenderState();
-   m_renderer->m_renderDevice->m_basicShader->SetBasic(m_ptable->GetMaterial(m_d.m_szMaterial), m_ptable->GetImage(m_d.m_szImage));
-   m_renderer->m_renderDevice->DrawMesh(m_renderer->m_renderDevice->m_basicShader, false, m_boundingSphereCenter, 0.f /*m_boundingSphereRadius*/, m_meshBuffer, 
-      RenderDevice::TRIANGLELIST, frame * m_indicesPerFrame, m_indicesPerFrame);
+   RenderMeshDesc body;
+   body.mesh = m_meshBuffer;
+   body.startIndex = frame * m_indicesPerFrame;
+   body.indexCount = m_indicesPerFrame;
+   body.sortCenter = m_boundingSphereCenter;
+
+   VisualMaterial material;
+   if (!(renderMask & (Renderer::UI_EDGES | Renderer::UI_FILL)))
+   {
+      m_renderer->m_renderDevice->ResetRenderState();
+      Texture *const pin = m_ptable->GetImage(m_d.m_szImage);
+      material.material = m_ptable->GetMaterial(m_d.m_szMaterial);
+      material.image = pin;
+      material.hasTextureAlpha = pin != nullptr && !pin->IsOpaque();
+   }
+   m_renderer->RenderMesh(renderMask, body, material);
 }
 
 #pragma endregion
@@ -837,7 +873,7 @@ void Plunger::Save(IObjectWriter& writer, const bool saveForUndo)
    writer.WriteBool(FID(VSBL), m_d.m_visible);
    writer.WriteBool(FID(REEN), m_d.m_reflectionEnabled);
    writer.WriteString(FID(SURF), m_d.m_szSurface);
-   writer.WriteWideString(FID(NAME), m_wzName);
+   writer.WriteWideString(FID(NAME), MakeWString(m_name));
 
    writer.WriteString(FID(TIPS), m_d.m_szTipShape);
    writer.WriteFloat(FID(RODD), m_d.m_rodDiam);
@@ -854,7 +890,6 @@ void Plunger::Save(IObjectWriter& writer, const bool saveForUndo)
 
 void Plunger::Load(IObjectReader& reader)
 {
-   m_d.m_color = RGB(76, 76, 76); //initialize color for new plunger
    SetDefaults(false);
    reader.AsObject(
       [this](int tag, IObjectReader& reader)
@@ -877,7 +912,7 @@ void Plunger::Load(IObjectReader& reader)
          case FID(TMIN): m_timerInterval = reader.AsInt(); break;
          case FID(MECH): m_d.m_mechPlunger = reader.AsBool(); break;
          case FID(APLG): m_d.m_autoPlunger = reader.AsBool(); break;
-         case FID(NAME): m_wzName = reader.AsWideString(); break;
+         case FID(NAME): m_name = MakeString(reader.AsWideString()); break;
          case FID(TYPE): m_d.m_type = static_cast<PlungerType>(reader.AsInt()); break;
          case FID(ANFR): m_d.m_animFrames = reader.AsInt(); break;
          case FID(MATR): m_d.m_szMaterial = reader.AsString(); break;
@@ -930,8 +965,9 @@ return S_OK;
 }
 
 // Returns the position of the plunger as a value between 0 and 25
-// Note that g_pplayer->m_curMechPlungerPos is 0 at park position, which usually correspond to something like 4 or 5 here,
-// leading to value from 5 to 25 when pulling the plunger, with value below 5 being when the plunger pass the park position.
+// 0 = fully forward (frame end), 25 = fully retracted (frame start); the park position sits at 25 * parkPosition (~4-5).
+// This is the *simulated* plunger position. VPX <= 10.8 reported the raw mechanical sensor position when a mech
+// device was attached; scripts now observe the filtered, spring-chased virtual plunger instead.
 STDMETHODIMP Plunger::Position(float *pVal)
 {
    const PlungerMoverObject &pa = m_phitplunger->m_plungerMover;

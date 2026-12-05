@@ -141,6 +141,9 @@ class RenderVertex3D final : public Vertex3Ds
 public:
    void set(const Vertex3Ds &v) { x = v.x; y = v.y; z = v.z; }
 
+   // infNaN is a bit test, reliable even under -ffast-math (unlike std::isfinite)
+   bool IsFinite() const { return !infNaN(x) && !infNaN(y) && !infNaN(z); }
+
    static constexpr int Dim = 3;
 
    bool smooth;
@@ -156,6 +159,8 @@ public:
    void set(const RenderVertex &v) { *this = v; }
    void set(const RenderVertex3D &v) { x = v.x; y = v.y; smooth = v.smooth; slingshot = v.slingshot; controlPoint = v.controlPoint; }
 
+   bool IsFinite() const { return !infNaN(x) && !infNaN(y); }
+
    static constexpr int Dim = 2;
 
    bool smooth;
@@ -165,7 +170,7 @@ public:
 };
 
 template <class CurveType, class VtxType, class VtxContType>
-void RecurseSmoothLine(const CurveType & cc, const float t1, const float t2, const VtxType & vt1, const VtxType & vt2, VtxContType & vv, const float accuracy)
+void RecurseSmoothLine(const CurveType& cc, const float t1, const float t2, const VtxType& vt1, const VtxType& vt2, VtxContType& vv, const float accuracy, const int depth = 0)
 {
    const float tMid = (t1 + t2)*0.5f;
    VtxType vmid;
@@ -174,17 +179,22 @@ void RecurseSmoothLine(const CurveType & cc, const float t1, const float t2, con
    vmid.slingshot = false; // Slingshots can't be along curves
    vmid.controlPoint = false; // We created this point, so it can't be a control point
 
-   if (FlatWithAccuracy(vt1, vt2, vmid, accuracy))
+   // A degenerate curve (e.g. non-finite coefficients from non-finite control
+   // points) can never satisfy the flatness test: bound the subdivision instead
+   // of recursing until the stack overflows.
+   constexpr int maxDepth = 16; // t resolution ~1.5e-5, ample for any finite curve
+
+   if (vmid.IsFinite() && (depth < maxDepth) && !FlatWithAccuracy(vt1, vt2, vmid, accuracy))
+   {
+      RecurseSmoothLine(cc, t1, tMid, vt1, vmid, vv, accuracy, depth + 1);
+      RecurseSmoothLine(cc, tMid, t2, vmid, vt2, vv, accuracy, depth + 1);
+   }
+   else
    {
       // Add first segment point to array.
       // Last point never gets added by this recursive loop,
       // but that's where it wraps around to the next curve.
       vv.push_back(vt1);
-   }
-   else
-   {
-      RecurseSmoothLine(cc, t1, tMid, vt1, vmid, vv, accuracy);
-      RecurseSmoothLine(cc, tMid, t2, vmid, vt2, vv, accuracy);
    }
 }
 
@@ -270,7 +280,7 @@ inline bool AdvancePoint(const RenderVertexCont& rgv, const vector<unsigned int>
          (pvCross1->y >= miny || pvCross2->y >= miny) &&
          (pvCross1->y <= maxy || pvCross2->y <= maxy) &&
          (pvCross1->x >= minx || pvCross2->x >= minx) &&
-         (pvCross1->x <= maxx || pvCross2->y <= maxx) &&
+         (pvCross1->x <= maxx || pvCross2->x <= maxx) &&
          FLinesIntersect(pv1, pv3, pvCross1, pvCross2))
          return false;
    }
@@ -488,6 +498,28 @@ inline WindingOrder DetermineWindingOrder(const RenderVertexCont& vertices)
     return detOrient > 0.f ? Clockwise : CounterClockwise;
 }
 
+// The default (canonical) winding order of a part outline is counterclockwise; code
+// consuming drag point polygons assumes it (ear-clipping triangulation, side face
+// normals, one-sided physics colliders whose normals must face outward, ...).
+// Dragging a point across the others in the editor silently reverses the winding, so
+// restore the canonical order before generating derived data. The slingshot flag marks
+// the segment starting at a vertex: it is shifted back onto the same segments.
+// Returns true if reversed (per-vertex data computed before must then be reversed, too)
+template <class RenderVertexCont> inline bool NormalizeWindingOrder(RenderVertexCont& vvertex)
+{
+   const size_t count = vvertex.size();
+   if (count > 2 && DetermineWindingOrder(vvertex) == Clockwise)
+   {
+      std::ranges::reverse(vvertex);
+      const bool sling = vvertex.front().slingshot;
+      for (size_t i = 0; i + 1 < count; ++i)
+         vvertex[i].slingshot = vvertex[i + 1].slingshot;
+      vvertex.back().slingshot = sling;
+      return true;
+   }
+   return false;
+}
+
 //
 // Ported at: VisualPinball.Engine/VPT/Mesh.cs
 //
@@ -497,9 +529,9 @@ void PolygonToTriangles(const RenderVertexCont& rgv, vector<unsigned int>& pvpol
 {
    // There should be this many convex triangles.
    // If not, the polygon is self-intersecting
+   if (pvpoly.size() < 3)
+      return;
    const size_t tricount = pvpoly.size() - 2;
-
-   assert(tricount > 0);
 
    // check if the polygon is in right orientation, otherwise flip it over
    if(support_both_winding_orders && (DetermineWindingOrder(rgv) == Clockwise))

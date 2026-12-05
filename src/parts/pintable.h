@@ -5,6 +5,11 @@
 #pragma once
 
 
+#include "core/SceneLayout.h"
+#include "core/ScriptInterpreter.h"
+#include "physics/physconst.h"
+#include "math/bbox.h"
+#include "math/matrix.h"
 #include "parts/Collection.h"
 #include "parts/pinbinary.h"
 #include "renderer/RenderProbe.h"
@@ -12,16 +17,17 @@
 #include "unordered_dense.h"
 #include "utils/eventproxy.h"
 #include "utils/fileio.h"
+#include "utils/JSONSerializer.h"
 #include "utils/hash.h"
 
 #include "pole/pole.h"
 
 #include <atomic>
+#include <utility>
 
-#ifdef __STANDALONE__
-#include <iostream>
 class Light;
-#endif
+
+class TableHash;
 
 
 
@@ -56,6 +62,48 @@ class Flipper;
 class VPXFileFeedback;
 namespace VPX::InGameUI { class InGameUIItem; }
 
+// How name conflicts with existing table assets are resolved when importing a pack
+enum class PartImportMergeStrategy
+{
+   ExistingWins, // Imported parts share the same named assets already in the table (existing asset is kept)
+   RenameConflict, // Imported assets sharing the name of a different existing asset are renamed (references updated)
+};
+
+// Notification sink implemented by the table's editor (the Win32 PinTableWnd) to be told about table state
+// changes. PinTable::m_tableEditor is null everywhere else (player, live table, standalone, tests), so every
+// use must be null-checked.
+class ITableEditorSink
+{
+public:
+   virtual ~ITableEditorSink() = default;
+
+   // Scene part lifecycle
+   virtual void OnPartAdded(IEditable *part) = 0;
+   virtual void OnPartRemoved(IEditable *part) = 0;
+
+   // Table resource lifecycle
+   virtual void OnFontAdded(PinFont *font) = 0;
+   virtual void OnFontRemoved(PinFont *font) = 0; // Called before the font is deleted
+
+   // Script view bookkeeping
+   virtual void OnScriptableAdded(IScriptable *scriptable, bool global) = 0;
+   virtual void OnScriptableRemoved(IScriptable *scriptable) = 0;
+   virtual void OnScriptableRenamed(IScriptable *scriptable, const string &newName) = 0; // Must be called before the rename, as the code view finds the item by its current name
+   virtual void SetScript(const string &script) = 0;
+   virtual void OnScriptChanged() = 0; // m_script_text was changed by another editor (live editor script pane): the code view takes it, keeping its undo history
+   virtual void OnScriptError(ScriptInterpreter::ErrorType type, int line, int column, const string &description, const vector<string> &stackDump) = 0;
+
+   // The table was saved at the given level: records the undo clean point and updates the script save state
+   virtual void SetCleanPoint(SaveDirtyState sds) = 0;
+
+   // The table's aggregate dirty state changed (e.g. to refresh the dirty marker in the editor caption)
+   virtual void OnDirtyStateChanged(SaveDirtyState sds) = 0;
+   // Table bounds changed (e.g. from a script): the editing view must rescale
+   virtual void OnTableBoundsChanged() = 0;
+   virtual void Redraw() = 0;
+   virtual void RefreshProperties() = 0;
+};
+
 class PinTable : public CComObjectRootEx<CComSingleThreadModel>,
                  public IDispatchImpl<ITable, &IID_ITable, &LIBID_VPinballLib>,
                  public IConnectionPointContainerImpl<PinTable>,
@@ -69,7 +117,7 @@ class PinTable : public CComObjectRootEx<CComSingleThreadModel>,
                  public IPerPropertyBrowsing // Ability to fill in dropdown in property browser
 {
 public:
-#ifdef __STANDALONE__
+#ifdef VPX_MANUAL_SCRIPT_DISPATCH
    STDMETHOD(GetIDsOfNames)(REFIID /*riid*/, LPOLESTR* rgszNames, UINT cNames, LCID lcid,DISPID* rgDispId);
    STDMETHOD(Invoke)(DISPID dispIdMember, REFIID /*riid*/, LCID lcid, WORD wFlags, DISPPARAMS* pDispParams, VARIANT* pVarResult, EXCEPINFO* pExcepInfo, UINT* puArgErr);
    STDMETHOD(GetDocumentation)(MEMBERID index, BSTR *pBstrName, BSTR *pBstrDocString, DWORD *pdwHelpContext, BSTR *pBstrHelpFile);
@@ -192,6 +240,7 @@ public:
    STDMETHOD(put_Image)(/*[in]*/ BSTR newVal);
 
    STDMETHOD(PlaySound)(BSTR soundName, int loopcount, float volume, float pan, float randompitch, int pitch, VARIANT_BOOL usesame, VARIANT_BOOL restart, float front_rear_fade);
+   STDMETHOD(PlaySoundAt)(BSTR soundName, float x, float y, float z, int loopcount, float volume, float randompitch, int pitch, VARIANT_BOOL usesame, VARIANT_BOOL restart);
    STDMETHOD(StopSound)(BSTR soundName);
    STDMETHOD(FireKnocker)(/*[in]*/ int Count);
    STDMETHOD(QuitPlayer)(/*[in]*/ int CloseType);
@@ -216,7 +265,6 @@ public:
    STDMETHOD(put_OverridePhysics)(/*[in]*/ PhysicsSet newVal);
    STDMETHOD(get_OverridePhysicsFlippers)(/*[out, retval]*/ VARIANT_BOOL *pVal);
    STDMETHOD(put_OverridePhysicsFlippers)(/*[in]*/ VARIANT_BOOL newVal);
-
    STDMETHOD(get_MaxSeparation)(/*[out, retval]*/ float *pVal);
    STDMETHOD(put_MaxSeparation)(/*[in]*/ float newVal);
    STDMETHOD(get_ZPD)(/*[out, retval]*/ float *pVal);
@@ -318,6 +366,14 @@ public:
    bool ExportSound(VPX::Sound *const pps, const std::filesystem::path &filename);
    void RemoveSound(VPX::Sound *const pps);
    Texture* ImportImage(const std::filesystem::path &filename, const string &imageName);
+   // Takes ownership of an already loaded image, unless the table already holds an image with identical
+   // content, in which case 'image' is deleted and the existing image is returned instead
+   Texture *ImportImage(Texture *const image);
+   // Replaces 'oldImage' (which is deleted) by 'image', keeping 'image's caller-set name and inheriting the
+   // alpha test value. When both contents are identical, 'image' is deleted and 'oldImage' is kept and returned
+   Texture *ReImportImage(Texture *const oldImage, Texture *const image);
+   // The first table image with the same content (file data) as 'image', or nullptr
+   Texture *FindImageByContent(const Texture *image) const;
    void RemoveImage(Texture *const ppi);
 
    Texture *GetImage(const string &szName) const;
@@ -328,11 +384,16 @@ public:
 
    void ShowWhereImagesUsed(vector<WhereUsedInfo> &);
    void ShowWhereImageUsed(vector<WhereUsedInfo> &,Texture *const ppi);
+   // Images that play may draw: the table's (except the environment image, decoded by the renderer) and those of the parts shown in play,
+   // that is not in a group hidden in every player mode and not reference images (editor only visuals). Images set by the script are unknown here
+   void CollectPlayImages(ankerl::unordered_dense::set<const Texture *> &shown) const;
    void ShowWhereMaterialsUsed(vector<WhereUsedInfo> &);
    void ShowWhereMaterialUsed(vector<WhereUsedInfo> &, Material *const ppi);
 
    void ParseScript(const string &script, vector<string> &functions, vector<string> &identifiers, const std::function<void(const string &, int)>& onDuplicate) const;
    string AuditTable(bool log) const;
+   void SanitizePhysicsData(); // Fix invalid physics values of a loaded table, noted for the audit
+   vector<string> m_loadFixes; // Invalid data fixed when the table was loaded (reported by AuditTable)
 
    void AddFont(PinFont *const ppf);
    void RemoveFont(PinFont *const ppf);
@@ -364,6 +425,7 @@ public:
    void ClearForOverwrite() final;
    void Load(IObjectReader &reader) final;
    PinTable *CopyForPlay() const final; // Not exactly const as we add a reference, and copied table keeps a non const reference on this
+   bool IsPlayerSessionObject(const IEditable *part) const; // Part added to this table by the running player session (implicit playfield, runtime ball,...): not part of the authored table
    Vertex2D GetCenter() const final { return { 0.f, 0.f }; }
    void FlipY(const Vertex2D &pvCenter) final { }
    void FlipX(const Vertex2D &pvCenter) final { }
@@ -387,24 +449,41 @@ public:
    STDMETHOD(GetPredefinedValue)(DISPID dispID, DWORD dwCookie, VARIANT *pVarOut, IEditable *piedit);
 #pragma endregion
 
+   // Save does not clean up invalid part references (RemoveInvalidReferences): it must not mutate the table, as the
+   // live editor saves on a worker thread while the render thread keeps reading it. Callers clean up beforehand.
    HRESULT Save(VPXFileFeedback &feedback);
    HRESULT SaveToStorage(InMemStructuredStorage *pstg, VPXFileFeedback &feedback);
+   // Saves the table as a VPZ pack: a folder when path is a directory (or has no extension),
+   // a zip archive otherwise (".vpz" extension expected)
+   HRESULT SaveToJSON(const std::filesystem::path &path, VPXFileFeedback &feedback);
+   // Saves a partial pack holding only the given parts and the assets they reference (for library/export)
+   HRESULT SavePartsToJSONPack(const std::filesystem::path &path, const vector<IEditable *> &selection, VPXFileFeedback &feedback);
+   // Imports the parts of another table (typically a partial VPZ pack), merging assets by name. Returns the imported parts
+   vector<IEditable *> ImportParts(PinTable *const source, PartGroup *const targetGroup);
    HRESULT LoadGameFromFilename(const std::filesystem::path &filename, VPXFileFeedback &feedback);
+   // Loads a pack through the given deserializer (a decorated one may be used, e.g. to remap asset names on import)
+   HRESULT LoadGameFromJSONPack(JSONSerializer::Deserializer &pack, VPXFileFeedback &feedback);
+   // Creates a pack reader for importing: with RenameConflict, assets sharing the name of a different
+   // table asset are renamed on load and the references of the imported parts are updated accordingly
+   std::unique_ptr<JSONSerializer::Deserializer> CreateImportDeserializer(const std::filesystem::path &filename, PartImportMergeStrategy strategy);
    void LoadScriptOverride(const std::filesystem::path& scriptPath);
 
 private:
-   HRESULT SaveInfo(InMemStructuredStorage *pstg, HCRYPTHASH hcrypthash);
-   HRESULT SaveCustomInfo(InMemStructuredStorage *pstg, InMemStream *pstmTags, HCRYPTHASH hcrypthash);
-   static HRESULT WriteInfoValue(InMemStructuredStorage *pstg, const string &name, const string &szValue, HCRYPTHASH hcrypthash);
-   static void ReadInfoValue(POLE::Storage &storage, const string &wzName, string &output, HCRYPTHASH hcrypthash);
-   void LoadInfo(POLE::Storage &storage, HCRYPTHASH hcrypthash, int version);
-   void LoadCustomInfo(POLE::Storage &storage, HCRYPTHASH hcrypthash, int version);
+   HRESULT LoadGameFromVPXStorage(VPXFileFeedback &feedback);
+   HRESULT LoadGameFromJSONPack(VPXFileFeedback &feedback);
+   void FinalizeLoadedParts(vector<IEditable *> &parts);
+   void ApplyLoadedVersionFixups(int loadfileversion);
+
+   HRESULT SaveInfo(InMemStructuredStorage *pstg, TableHash *const hash);
+   HRESULT SaveCustomInfo(InMemStructuredStorage *pstg, InMemStream *pstmTags, TableHash *const hash);
+   static HRESULT WriteInfoValue(InMemStructuredStorage *pstg, const string &name, const string &szValue, TableHash *const hash);
+   static void ReadInfoValue(POLE::Storage &storage, const string &wzName, string &output, TableHash *const hash);
+   void LoadInfo(POLE::Storage &storage, TableHash *const hash, int version);
+   void LoadCustomInfo(POLE::Storage &storage, TableHash *const hash, int version);
 
 public:
    void Uncreate(IEditable *pie);
    void Undelete(IEditable *pie);
-
-   void ReorderParts(bool isDrawingOrder);
 
 #pragma region Scene Parts
 public:
@@ -412,9 +491,11 @@ public:
    bool HasPart(IEditable *part) const { return std::ranges::find(m_vedit, part) != m_vedit.end(); }
    void AddPart(IEditable *part);
    void RemovePart(IEditable *part);
-   void RenamePart(IEditable *part, const wstring& newName);
+   void RenamePart(IEditable *part, const string& newName); // Part or the table itself (see HasRegisteredName)
+   bool HasRegisteredName(IEditable *part) const { return part == this ? m_nameRegistered : HasPart(part); }
    void MovePartToFront(IEditable *part);
    void MovePartToBack(IEditable *part);
+   void ReorderParts(const vector<IEditable *> &orderedParts); // Move the given parts to the end of m_vedit, preserving their relative order
    IEditable *GetElementByName(const char *const name) const;
 
 private:
@@ -424,24 +505,31 @@ private:
 
 #pragma region Unique name ids
 public:
-   bool IsNameUnique(const wstring &wzName) const;
-   void GetUniqueName(const ItemTypeEnum type, wstring &wzUniqueName) const;
-   wstring GetUniqueName(const wstring &wzRoot) const;
+   bool IsNameUnique(const string &name) const;
+   void GetUniqueName(const ItemTypeEnum type, string &uniqueName) const;
+   string GetUniqueName(const string &root) const;
 
 private:
-   ankerl::unordered_dense::set<wstring> m_scriptableNames;
+   ankerl::unordered_dense::set<string> m_scriptableNames; // Lower case names taken in the script: table, parts, collections, global methods
+   bool m_nameRegistered = false; // The table's own name is registered once loaded (not in a live copy)
 #pragma endregion
 
 
 public:
    float GetSurfaceHeight(const string &name, float x, float y) const;
+   // Parts placed on a surface or ramp reference it by name: retarget them after it was renamed from oldName.
+   // beforeChange is called for each part before it is modified (e.g. to mark it for undo)
+   void UpdateSurfaceReferences(const IEditable *surface, const string &oldName, const std::function<void(IEditable *)> &beforeChange);
 
    void SetLoadDefaults();
 
    void SetDirty(SaveDirtyState sds);
    void SetNonUndoableDirty(SaveDirtyState sds);
-   void CheckDirty();
-   bool FDirty() const;
+   // Aggregate dirty state: the worst of the per-domain states
+   SaveDirtyState GetDirtyState() const;
+   SaveDirtyState GetPropDirtyState() const { return m_sdsDirtyProp; }
+   SaveDirtyState GetScriptDirtyState() const { return m_sdsDirtyScript; }
+   SaveDirtyState GetNonUndoableDirtyState() const { return m_sdsNonUndoableDirty; }
 
    VPX::Sound *GetSound(const string &name) const;
 
@@ -474,8 +562,8 @@ public:
    void AddMaterial(Material *const pmat);
    bool IsMaterialNameUnique(const string &name) const;
    Material *GetMaterial(const string &name) const;
-   Material *GetSurfaceMaterial(const wstring &name) const;
-   Texture *GetSurfaceImage(const wstring &name) const;
+   Material *GetSurfaceMaterial(const string &name) const;
+   Texture *GetSurfaceImage(const string &name) const;
    bool IsDummyMaterial(const Material *const mat) const { return mat == m_dummyMaterial.get(); }
 
 private:
@@ -487,16 +575,22 @@ private:
 public:
    void AddCollection(CComObject<Collection> *collection);
    void RemoveCollection(CComObject<Collection> *collection);
-   void RenameCollection(Collection *collection, const wstring &newName);
+   void RenameCollection(Collection *collection, const string &newName);
    void MoveCollectionUp(CComObject<Collection> *pcol);
    void MoveCollectionDown(CComObject<Collection> *pcol);
    const vector<CComObject<Collection> *> &GetCollections() const { return m_vcollection; }
    bool GetCollectionIndex(const IEditable *const element, int &collectionIndex, int &elementIndex);
    void ToggleCollectionMembership(const int colIndex, const vector<IEditable *> &selection);
-   const wstring &GetCollectionNameByElement(const IEditable *const element) const;
+   const string &GetCollectionNameByElement(const IEditable *const element) const;
+   // Collection content edition, keeping the parts' m_vCollection/m_viCollection cross references in sync
+   void AddPartToCollection(Collection *collection, IEditable *part);
+   void RemovePartFromCollection(Collection *collection, IEditable *part);
+   void SetCollectionContent(Collection *collection, const vector<IEditable *> &parts);
 
 private:
    vector<CComObject<Collection> *> m_vcollection;
+   // Removed collections, kept alive so that deleted parts held for undo never refer to freed (or reused) memory
+   vector<CComObject<Collection> *> m_vremovedCollection;
 #pragma endregion
 
 
@@ -508,7 +602,7 @@ public:
    bool IsLocked() const { return (m_tablelocked & 1) != 0; }
    void ToggleLock() { m_tablelocked++; }
 
-   bool TournamentModePossible() const { return IsLocked() && !FDirty() && m_external_script_name.empty(); }
+   bool TournamentModePossible() const { return IsLocked() && GetDirtyState() == SaveDirtyState::Clean && m_external_script_name.empty(); }
 
    // Override automatic ini path (used for commandline override)
    void SetSettingsFileName(const std::filesystem::path &path)
@@ -518,6 +612,15 @@ public:
       m_settings.Load(false);
    }
 
+   // The table exists on disk, either as a table file or as a folder pack (a directory)
+   bool IsOnDisk() const { return !m_filename.empty() && std::filesystem::exists(m_filename); }
+
+   // Get a companion file path for this table, searched along the table file, first with the table
+   // file name, then with the name of the folder containing the table file, defaulting to the former.
+   // When a non-empty profile name is given, a '<name><profile>' variant takes priority over the plain
+   // '<name>' variant at each tier, and is also used as the default (not-yet-existing) target.
+   std::filesystem::path GetCompanionFileName(const string &extension, const string &profile = string()) const;
+
    // Get the ini file name to use for this table (either overridden or derived from table or folder name)
    std::filesystem::path GetSettingsFileName() const
    {
@@ -525,30 +628,16 @@ public:
       if (!m_iniFileName.empty() && FileExists(m_iniFileName))
          return m_iniFileName;
 
-      // File not yet saved => No table ini file available
-      if (!FileExists(m_filename))
-         return std::filesystem::path();
-
-      // Table ini file alongside table file, name matching table filename
-      std::filesystem::path tableIni = m_filename;
-      tableIni.replace_extension(".ini");
-      if (FileExists(tableIni))
-         return tableIni;
-
-      // Table ini file alongside table file, name matching folder name
-      const auto folder = m_filename.parent_path();
-      auto fn = folder.filename();
-      fn += ".ini"sv;
-      std::filesystem::path folderIni = folder / fn;
-      folderIni = find_case_insensitive_file_path(folderIni);
-      if (!folderIni.empty())
-         return folderIni;
-
-      // No existing file: defaults to ini file alongside table file, name matching table filename
-      return tableIni;
+      return GetCompanionFileName(".ini"s, m_settings.GetGlobal_ProfileName());
    }
 
-   Settings m_settings; // Settings for this table (apply overrides above application settings)
+   // Update the play statistics stored in the '.info' companion file (see docs/FileLayout.md)
+   void UpdateInfoFileOnGameStart();
+   void UpdateInfoFileOnGameEnd(uint32_t playTimeSec);
+
+   // Settings for this table (apply overrides above application settings)
+   Settings &GetSettings() { return m_settings; }
+   const Settings &GetSettings() const { return m_settings; }
 
    PinTable * m_liveBaseTable = nullptr; // Defined when this table is a live shallow copy of another table
    template <class T> T *GetLiveFromStartup(T *obj)
@@ -562,10 +651,12 @@ public:
       return it != m_liveToStartup.end() ? static_cast<T *>(it->second) : nullptr;
    }
 
-   // FIXME circular dependency with PinTableWnd, needed while splitting Win32 editor from core parts, but must be removed afterward
-   class PinTableWnd *m_tableEditor = nullptr;
+   // Notification sink for the table's editor: set by the editor's constructor (PinTableWnd in the Win32
+   // editor build), so it stays null everywhere else (player, live table, standalone, tests)
+   ITableEditorSink *m_tableEditor = nullptr;
 
 private:
+   Settings m_settings;
    std::filesystem::path m_iniFileName;
 
    ankerl::unordered_dense::map<void *, void *> m_startupToLive; // For live table, maps back and forth to startup table editable parts, materials,...
@@ -601,10 +692,11 @@ private:
 
 public:
 
-   float m_angletiltMax;
-   float m_angletiltMin;
+   float m_angletiltMax = 6.0f; // as in SetLoadDefaults (e.g. for the test progs)
+   float m_angletiltMin = 4.5f;
 
    int m_overridePhysics = 0;
+   PhysicProfile m_physicProfile = PhysicProfile::V10_8; // physics behavior profile, see physconst.h
    float m_fOverrideGravityConstant;
    float m_fOverrideContactFriction;
    float m_fOverrideElasticity;
@@ -617,7 +709,7 @@ public:
 
    unsigned int m_PhysicsMaxLoops;
 
-   float m_Gravity;
+   float m_Gravity = 0.97f * GRAVITYCONST; // as in SetDefaultPhysics
    float m_friction;
    float m_elasticity;
    float m_elasticityFalloff;
@@ -682,14 +774,11 @@ public:
 
    string m_original_table_script; // Script defined in the loaded file
    std::filesystem::path m_external_script_name; // if defined, file that override internal script
+   bool m_external_script_bom = false;    // That file starts with a UTF-8 BOM (kept when saving)
+   bool m_external_script_cp1252 = false; // That file is legacy Windows-1252 (kept when saving, while all characters fit)
    string m_script_text; // Actual script (either a copy of the original or the one loaded from the override file)
 
    CComObject<class ScriptGlobalTable> *m_psgt; // Object to expose to script for global functions
-
-   SaveDirtyState m_sdsDirtyProp = eSaveClean;
-   SaveDirtyState m_sdsDirtyScript = eSaveClean;
-   SaveDirtyState m_sdsNonUndoableDirty = eSaveClean;
-   SaveDirtyState m_sdsCurrentDirtyState = eSaveClean;
 
    // Table info
    string m_tableName;
@@ -705,8 +794,7 @@ public:
    string m_dateSaved;
    unsigned int m_numTimesSaved = 0;
 
-   vector<string> m_vCustomInfoTag;
-   vector<string> m_vCustomInfoContent;
+   vector<std::pair<string, string>> m_customInfo;
 
    LightSource m_Light[MAX_LIGHT_SOURCES];
    COLORREF m_lightAmbient;
@@ -718,12 +806,13 @@ public:
    float m_AOScale;
    float m_SSRScale;
    float m_groundToLockbarHeight = CMTOVPU(91.f); // Height of lockbar from ground (corresponding to cab model for VR)
-   Matrix3D GetDefaultPlayfieldToCabMatrix() const
-   {
-      //const float baseSlope = lerp(table->m_angletiltMin, table->m_angletiltMax, table->m_difficulty);
-      //const Matrix3D cabinetSlope = Matrix3D::MatrixRotateX(ANGTORAD(table->GetPlayfieldSlope() - baseSlope));
-      return Matrix3D::MatrixTranslate(0.f, 0.f, -(m_groundToLockbarHeight - m_glassBottomHeight));
-   }
+
+   // How the scene is laid out between the playfield and the room (authored cabinet geometry plus
+   // the session's room positioning adjustments): the single definition the renderer folds into the
+   // MVP chain and the parts bake into their UI colliders (see SceneLayout)
+   SceneLayout m_sceneLayout { this };
+   SceneLayout &GetSceneLayout() { return m_sceneLayout; }
+   const SceneLayout &GetSceneLayout() const { return m_sceneLayout; }
 
    float m_playfieldReflectionStrength; // default (implicit) playfield reflection strength (0 to disable playfield reflection)
 
@@ -779,6 +868,14 @@ public:
    bool m_winEditorBackdrop = true;
 
 private:
+   // Dirty state is tracked per domain: parts/props (managed by the undo system), script (managed by the
+   // script editor) and edits not covered by undo (e.g. LiveUI ones). They are kept separate since the
+   // prop domain is rewritten by undo bookkeeping and the script domain by the script editor savepoint.
+   SaveDirtyState m_sdsDirtyProp = SaveDirtyState::Clean;
+   SaveDirtyState m_sdsDirtyScript = SaveDirtyState::Clean;
+   SaveDirtyState m_sdsNonUndoableDirty = SaveDirtyState::Clean;
+   void CheckDirty(SaveDirtyState prevDirtyState);
+
    unsigned int m_tablelocked = 0;
 
    string m_notesText;

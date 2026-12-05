@@ -5,7 +5,6 @@
 #include "core/stdafx.h" 
 
 #include "renderer/VertexBuffer.h"
-#include "ui/win/WinEditor.h"
 #include "utils/objloader.h"
 
 void Mesh::Clear()
@@ -21,44 +20,42 @@ void Mesh::Clear()
    m_validBounds = false;
 }
 
-bool Mesh::LoadAnimation(const char* fname, const MeshUnits units)
+bool Mesh::LoadAnimation(const std::filesystem::path& fname, const MeshUnits units)
 {
    m_validBounds = false;
-   string name(fname);
-   size_t idx = name.find_last_of('_');
+   const string stem = PathToUTF8(fname.stem());
+   const size_t idx = stem.find_last_of('_');
    if (idx == string::npos)
    {
       ShowError("Can't find sequence of obj files! The file name of the sequence must be <meshname>_x.obj where x is the frame number!");
       return false;
    }
-#ifndef __STANDALONE__
-   idx++;
-   name.erase(idx);
-   string sname = name + "*.obj";
-   WIN32_FIND_DATA data;
-   const HANDLE h = FindFirstFile(sname.c_str(), &data);
-   vector<string> allFiles;
-   int frameCounter = 0;
-   if (h != INVALID_HANDLE_VALUE)
+   // Frames are the '<meshname>_*.obj' files of the folder, in name order (matched ignoring ASCII case, like the Windows file search did)
+   const string prefix = lowerCase(stem.substr(0, idx + 1));
+   const std::filesystem::path folder = fname.parent_path();
+   vector<std::filesystem::path> allFiles;
+   std::error_code ec;
+   for (auto it = std::filesystem::directory_iterator(folder.empty() ? std::filesystem::path(".") : folder, ec); !ec && it != std::filesystem::directory_iterator(); it.increment(ec))
    {
-      do
-      {
-         allFiles.push_back(data.cFileName);
-         frameCounter++;
-      } while (FindNextFile(h, &data));
+      const string name = lowerCase(PathToUTF8(it->path().filename()));
+      std::error_code typeError;
+      if (name.starts_with(prefix) && name.ends_with(".obj"sv) && it->is_regular_file(typeError))
+         allFiles.push_back(it->path());
    }
+   std::ranges::sort(allFiles, [](const std::filesystem::path& a, const std::filesystem::path& b) { return lowerCase(PathToUTF8(a.filename())) < lowerCase(PathToUTF8(b.filename())); });
+   const int frameCounter = static_cast<int>(allFiles.size());
    m_animationFrames.resize(frameCounter);
    for (size_t i = 0; i < allFiles.size(); i++)
    {
-      sname = allFiles[i];
       ObjLoader loader;
-      if (loader.Load(sname, units))
+      if (loader.Load(allFiles[i], units))
       {
          const vector<Vertex3D_NoTex2>& verts = loader.GetVertices();
          const vector<unsigned int>& indices = loader.GetIndices();
          if ((m_indices.size() != indices.size()) || (m_vertices.size() != verts.size()) || (memcmp(m_indices.data(), indices.data(), indices.size()*sizeof(unsigned int)) != 0))
          {
             ShowError("Error: frames of animation do not share the same data layout.");
+            m_animationFrames.clear(); // No partial animation (frames without vertices)
             return false;
          }
          for (size_t t = 0; t < verts.size(); t++)
@@ -71,19 +68,17 @@ bool Mesh::LoadAnimation(const char* fname, const MeshUnits units)
       }
       else
       {
-         name = "Unable to load file " + sname;
-         ShowError(name);
+         ShowError("Unable to load file " + PathToUTF8(allFiles[i]));
+         m_animationFrames.clear(); // No partial animation (frames without vertices)
          return false;
       }
 
    }
-   sname = std::to_string(frameCounter)+" frames imported!";
-   g_pvp->MessageBox(sname.c_str(), "Info", MB_OK | MB_ICONEXCLAMATION);
-#endif
+   ShowMessage(MsgSeverity::Info, std::to_string(frameCounter) + " frames imported!");
    return true;
 }
 
-bool Mesh::LoadWavefrontObj(const string& fname, const MeshUnits units)
+bool Mesh::LoadWavefrontObj(const std::filesystem::path& fname, const MeshUnits units)
 {
    m_validBounds = false;
    Clear();
@@ -115,10 +110,10 @@ bool Mesh::LoadWavefrontObj(const string& fname, const MeshUnits units)
       return false;
 }
 
-void Mesh::SaveWavefrontObj(const string& fname, const string& description, const MeshUnits units)
+bool Mesh::SaveWavefrontObj(const std::filesystem::path& fname, const string& description, const MeshUnits units)
 {
    ObjLoader loader;
-   loader.Save(fname, description.empty() ? fname : description, *this, units);
+   return loader.Save(fname, description.empty() ? PathToUTF8(fname) : description, *this, units);
 }
 
 void Mesh::UploadToVB(std::shared_ptr<VertexBuffer> vb, const float frame) 
@@ -170,6 +165,22 @@ void Mesh::UpdateBounds()
    if (!m_validBounds)
    {
       m_validBounds = true;
+#ifdef ENABLE_SSE_OPTIMIZATIONS
+      // Compilers do not vectorize this array of structures loop: load x, y, z (and nx, ignored) of each vertex at once
+      __m128 vMin = _mm_set1_ps(FLT_MAX);
+      __m128 vMax = _mm_set1_ps(-FLT_MAX);
+      for (const Vertex3D_NoTex2 &v : m_vertices)
+      {
+         const __m128 p = _mm_loadu_ps(&v.x);
+         vMin = _mm_min_ps(vMin, p);
+         vMax = _mm_max_ps(p, vMax); // Operand order matches the scalar NaN behavior (a NaN coordinate is taken by min, ignored by max)
+      }
+      alignas(16) float minBound[4], maxBound[4];
+      _mm_store_ps(minBound, vMin);
+      _mm_store_ps(maxBound, vMax);
+      m_minAABound = Vertex3Ds(minBound[0], minBound[1], minBound[2]);
+      m_maxAABound = Vertex3Ds(maxBound[0], maxBound[1], maxBound[2]);
+#else
       m_minAABound = Vertex3Ds(FLT_MAX, FLT_MAX, FLT_MAX);
       m_maxAABound = Vertex3Ds(-FLT_MAX, -FLT_MAX, -FLT_MAX);
       for (const Vertex3D_NoTex2 &v : m_vertices)
@@ -181,5 +192,6 @@ void Mesh::UpdateBounds()
           m_maxAABound.y = max(m_maxAABound.y, v.y);
           m_maxAABound.z = max(m_maxAABound.z, v.z);
       }
+#endif
    }
 }

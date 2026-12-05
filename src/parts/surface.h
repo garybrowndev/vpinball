@@ -4,15 +4,17 @@
 
 #pragma once
 
-#include "dragpoint.h"
+#include "core/resourceid.h"
+#include "math/dragpoint.h"
 #include "math/MeshUtils.h"
 #include "parts/Material.h"
 #include "parts/pintable.h"
 #include "physics/hitable.h"
 #include "renderer/Renderable.h"
-#include "ui/win/resource.h"
 #include "utils/eventproxy.h"
 
+class HitObject;
+class LineSegSlingshot;
 class MeshBuffer;
 
 class SurfaceData final : public BaseProperty
@@ -54,7 +56,7 @@ class Surface :
    public IPerPropertyBrowsing // Ability to fill in dropdown in property browser
 {
 public:
-#ifdef __STANDALONE__
+#ifdef VPX_MANUAL_SCRIPT_DISPATCH
    STDMETHOD(GetIDsOfNames)(REFIID /*riid*/, LPOLESTR* rgszNames, UINT cNames, LCID lcid,DISPID* rgDispId);
    STDMETHOD(Invoke)(DISPID dispIdMember, REFIID /*riid*/, LCID lcid, WORD wFlags, DISPPARAMS* pDispParams, VARIANT* pVarResult, EXCEPINFO* pExcepInfo, UINT* puArgErr);
    STDMETHOD(GetDocumentation)(MEMBERID index, BSTR *pBstrName, BSTR *pBstrDocString, DWORD *pdwHelpContext, BSTR *pBstrHelpFile);
@@ -70,9 +72,9 @@ public:
    }
    virtual ~Surface();
 
-   //HRESULT InitTarget(PinTable * const ptable, const float x, const float y, const bool fromMouseClick);
-
    STANDARD_EDITABLE_DECLARES(Surface, eItemSurface, WALL)
+
+   void InitPostLoad() final;
 
    BEGIN_COM_MAP(Surface)
       COM_INTERFACE_ENTRY(IWall)
@@ -106,11 +108,13 @@ public:
 
    Vertex2D GetCenter() const final { return m_curve.GetCenter(); }
 
+   bool IsShownInEditor() const final { return m_d.m_displayTexture; }
+
    float GetDepth(const Vertex3Ds& viewDir) const final { return viewDir.z * m_d.m_heighttop; }
 
 protected:
    void RenderSlingshots();
-   void RenderWallsAtHeight(const bool drop, const bool isReflectionPass);
+   void RenderWallsAtHeight(const bool drop, const unsigned int renderMask);
 
    Renderer *m_renderer = nullptr;
 
@@ -148,12 +152,15 @@ public:
    SurfaceData m_d;
    bool m_disabled = false;
 
+   // Set while loading an old table whose outer wall was modelled 'inside-out', so that InitPostLoad can compensate once the table (and so its bounds) is reachable
+   bool m_onLoadInsideOutOuterWall = false;
+
    // The wall outline curve (drag points defining the wall shape)
    DragPointCurve m_curve;
 
 private:
    void SetupHitObject(class PhysicsEngine *physics, HitObject *const obj, const bool isUI);
-   void AddLine(class PhysicsEngine *physics, const RenderVertex &pv1, const RenderVertex &pv2, const bool isUI);
+   void AddLine(class PhysicsEngine *physics, const RenderVertex &pv1, const RenderVertex &pv2, const bool isUI, const bool bothDirections);
 
    void GenerateMesh(vector<Vertex3D_NoTex2> &topBuf, vector<Vertex3D_NoTex2> &sideBuf, vector<WORD> &topBottomIndices, vector<WORD> &sideIndices);
 
@@ -167,8 +174,8 @@ private:
    std::shared_ptr<MeshBuffer> m_slingshotMeshBuffer;
    std::shared_ptr<MeshBuffer> m_meshBuffer;
    std::shared_ptr<MeshBuffer> m_meshEdgeBuffer;
+   vector<WORD> m_sideIndices; // Side wall triangle indices (pairs of triangles per polygon quad), used for UI edge rendering
 
-   bool m_isWall = true;
    bool m_isDynamic = false;
    bool m_isDropped = false;
 

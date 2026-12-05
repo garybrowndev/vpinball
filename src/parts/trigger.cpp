@@ -5,6 +5,7 @@
 
 #include "core/VPApp.h"
 #include "math/MeshUtils.h"
+#include "math/matrix.h"
 #include "meshes/triggerButtonMesh.h"
 #include "meshes/triggerInderMesh.h"
 #include "meshes/triggerSimpleMesh.h"
@@ -12,6 +13,8 @@
 #include "meshes/triggerWireDMesh.h"
 #include "parts/ball.h"
 #include "parts/Collection.h"
+#include "physics/collideex.h"
+#include "physics/PhysicsEngine.h"
 #include "renderer/Renderer.h"
 #include "renderer/Shader.h"
 #include "renderer/trace.h"
@@ -74,35 +77,10 @@ void Trigger::InitShape(float x, float y)
    m_curve.ClearPoints();
 
    // First time shape has been set to custom - set up some points
-   CComObject<DragPoint> *pdp;
-   CComObject<DragPoint>::CreateInstance(&pdp);
-   if (pdp)
-   {
-      pdp->AddRef();
-      pdp->Init(&m_curve, x - lengthX, y - lengthY, 0.f, false);
-      m_curve.PushPoint(pdp);
-   }
-   CComObject<DragPoint>::CreateInstance(&pdp);
-   if (pdp)
-   {
-      pdp->AddRef();
-      pdp->Init(&m_curve, x - lengthX, y + lengthY, 0.f, false);
-      m_curve.PushPoint(pdp);
-   }
-   CComObject<DragPoint>::CreateInstance(&pdp);
-   if (pdp)
-   {
-      pdp->AddRef();
-      pdp->Init(&m_curve, x + lengthX, y + lengthY, 0.f, false);
-      m_curve.PushPoint(pdp);
-   }
-   CComObject<DragPoint>::CreateInstance(&pdp);
-   if (pdp)
-   {
-      pdp->AddRef();
-      pdp->Init(&m_curve, x + lengthX, y - lengthY, 0.f, false);
-      m_curve.PushPoint(pdp);
-   }
+   m_curve.PushPoint(std::make_unique<DragPoint>(&m_curve, x - lengthX, y - lengthY, 0.f, false));
+   m_curve.PushPoint(std::make_unique<DragPoint>(&m_curve, x - lengthX, y + lengthY, 0.f, false));
+   m_curve.PushPoint(std::make_unique<DragPoint>(&m_curve, x + lengthX, y + lengthY, 0.f, false));
+   m_curve.PushPoint(std::make_unique<DragPoint>(&m_curve, x + lengthX, y - lengthY, 0.f, false));
 }
 
 HRESULT Trigger::Init(const float x, const float y, const bool fromMouseClick, const bool forPlay)
@@ -117,7 +95,7 @@ HRESULT Trigger::Init(const float x, const float y, const bool fromMouseClick, c
 
 void Trigger::SetDefaults(const bool fromMouseClick)
 {
-#define LinkProp(field, prop) field = fromMouseClick ? g_app->m_settings.GetDefaultPropsTrigger_##prop() : Settings::GetDefaultPropsTrigger_##prop##_Default()
+#define LinkProp(field, prop) field = fromMouseClick ? g_settingsService.GetAppSettings().GetDefaultPropsTrigger_##prop() : Settings::GetDefaultPropsTrigger_##prop##_Default()
    LinkProp(m_d.m_radius, Radius);
    LinkProp(m_d.m_rotation, Rotation);
    LinkProp(m_d.m_wireThickness, WireThickness);
@@ -137,7 +115,7 @@ void Trigger::SetDefaults(const bool fromMouseClick)
 
 void Trigger::WriteRegDefaults()
 {
-#define LinkProp(field, prop) g_app->m_settings.SetDefaultPropsTrigger_##prop(field, false)
+#define LinkProp(field, prop) g_settingsService.GetAppSettings().SetDefaultPropsTrigger_##prop(field, false)
    LinkProp(m_d.m_radius, Radius);
    LinkProp(m_d.m_rotation, Rotation);
    LinkProp(m_d.m_wireThickness, WireThickness);
@@ -164,13 +142,17 @@ void Trigger::PhysicSetup(PhysicsEngine* physics, const bool isUI)
 {
    m_hitEvent = false;
 
-   if (!isUI && GetPartGroup() != nullptr && GetPartGroup()->GetReferenceSpace() != PartGroupData::SpaceReference::SR_PLAYFIELD)
+   if (!isUI && GetReferenceSpace() != PartGroupData::SpaceReference::Playfield)
       return;
 
    const float height = m_ptable->GetSurfaceHeight(m_d.m_szSurface, m_d.m_vCenter.x, m_d.m_vCenter.y);
+   // The UI quadtree is a single quadtree in the playfield space: UI colliders bake the part's reference space transform
+   const Matrix3D uiSpace = isUI ? m_ptable->GetSceneLayout().GetSpaceToPlayfieldTransform(GetReferenceSpace()).m_transform : Matrix3D::MatrixIdentity();
    if (m_d.m_shape == TriggerStar || m_d.m_shape == TriggerButton)
    {
-      TriggerHitCircle* hitcircle = new TriggerHitCircle(this, m_d.m_vCenter, m_d.m_radius, height, height + m_d.m_hit_height);
+      const Vertex3Ds c0 = uiSpace * Vertex3Ds(m_d.m_vCenter.x, m_d.m_vCenter.y, height);
+      const Vertex3Ds c1 = uiSpace * Vertex3Ds(m_d.m_vCenter.x, m_d.m_vCenter.y, height + m_d.m_hit_height);
+      TriggerHitCircle *hitcircle = new TriggerHitCircle(this, Vertex2D(c0.x, c0.y), m_d.m_radius, c0.z, c1.z);
       hitcircle->m_enabled = isUI ? true : m_d.m_enabled;
       hitcircle->m_ObjType = eTrigger;
       hitcircle->m_obj = (IFireEvents *)this;
@@ -179,12 +161,16 @@ void Trigger::PhysicSetup(PhysicsEngine* physics, const bool isUI)
          assert(m_ptriggerhitcircle == nullptr);
          m_ptriggerhitcircle = hitcircle;
       }
-      physics->AddCollider(hitcircle, isUI);
+      AddHitObject(physics, hitcircle, isUI);
    }
    else
    {
       vector<RenderVertex> vvertex;
       m_curve.GetRgVertex(vvertex);
+      // The volume hit objects derive inside/outside from the winding dependent
+      // segment and polygon normals, so restore the canonical winding: a reversed
+      // point order would swap the Hit and UnHit events
+      NormalizeWindingOrder(vvertex);
 
       const int count = (int)vvertex.size();
       for (int i = 0; i < count; i++)
@@ -192,21 +178,20 @@ void Trigger::PhysicSetup(PhysicsEngine* physics, const bool isUI)
          const RenderVertex &pv1 = vvertex[(i < count - 1) ? (i + 1) : 0];
          const RenderVertex &pv2 = vvertex[(i < count - 2) ? (i + 2) : (i + 2 - count)];
 
-         LineSeg *const plineseg = isUI ? 
-              new LineSeg(this, pv1, pv2, height, height + max(m_d.m_hit_height - 8.0f, 0.f)) //adjust for same hit height as circular
-            : new TriggerLineSeg(this, pv1, pv2, height, height + max(m_d.m_hit_height - 8.0f, 0.f));
+         const float segTop = height + max(m_d.m_hit_height - 8.0f, 0.f);
+         const Vertex3Ds p1 = uiSpace * Vertex3Ds(pv1.x, pv1.y, height);
+         const Vertex3Ds p2 = uiSpace * Vertex3Ds(pv2.x, pv2.y, height);
+         const Vertex3Ds p1Top = uiSpace * Vertex3Ds(pv1.x, pv1.y, segTop);
+         LineSeg *const plineseg = isUI ? new LineSeg(this, Vertex2D(p1.x, p1.y), Vertex2D(p2.x, p2.y), p1.z, p1Top.z) //adjust for same hit height as circular
+                                        : new TriggerLineSeg(this, Vertex2D(p1.x, p1.y), Vertex2D(p2.x, p2.y), p1.z, p1Top.z);
          plineseg->m_ObjType = eTrigger;
          plineseg->m_obj = (IFireEvents *)this;
-         physics->AddCollider(plineseg, isUI);
+         AddHitObject(physics, plineseg, isUI);
       }
 
       Vertex3Ds *const rgv3D = new Vertex3Ds[count];
       for (int i = 0; i < count; i++)
-      {
-         rgv3D[i].x = vvertex[i].x;
-         rgv3D[i].y = vvertex[i].y;
-         rgv3D[i].z = height + (float)(PHYS_SKIN * 2.0);
-      }
+         rgv3D[i] = uiSpace * Vertex3Ds(vvertex[i].x, vvertex[i].y, height + (float)(PHYS_SKIN * 2.0));
       Hit3DPoly *const ph3dpoly = new Hit3DPoly(this, rgv3D, count);
       ph3dpoly->m_ObjType = eTrigger;
       ph3dpoly->m_obj = (IFireEvents *)this;
@@ -215,12 +200,13 @@ void Trigger::PhysicSetup(PhysicsEngine* physics, const bool isUI)
          assert(m_ptriggerhitpoly == nullptr);
          m_ptriggerhitpoly = ph3dpoly;
       }
-      physics->AddCollider(ph3dpoly, isUI);
+      AddHitObject(physics, ph3dpoly, isUI);
    }
 }
 
 void Trigger::PhysicRelease(PhysicsEngine* physics, const bool isUI)
 {
+   ReleaseHitObjects(isUI);
    if (!isUI)
    {
       m_ptriggerhitcircle = nullptr;
@@ -238,6 +224,13 @@ void Trigger::TriggerAnimationUnhit()
    m_unhitEvent = true;
 }
 
+void Trigger::OnHit(const bool hit)
+{
+   if (!m_d.m_stateSrcLink.empty() && g_pplayer != nullptr)
+      g_pplayer->m_resURIResolver.SetBoolState(m_d.m_stateSrcLink, hit);
+   FireGroupEvent(hit ? DISPID_HitEvents_Hit : DISPID_HitEvents_Unhit);
+}
+
 #pragma endregion
 
 
@@ -252,9 +245,17 @@ void Trigger::RenderSetup(Renderer *renderer)
    m_doAnimation = false;
    m_moveDown = false;
    m_animHeightOffset = 0.0f;
-   m_vertexBuffer_animHeightOffset = -FLT_MAX;
+   UpdateMesh();
+}
 
-   if (!m_d.m_visible || m_d.m_shape == TriggerNone)
+void Trigger::UpdateMesh()
+{
+   m_meshBuffer = nullptr;
+   m_meshEdgeBuffer = nullptr;
+   m_triggerVertices = nullptr;
+   m_meshShape = m_d.m_shape;
+
+   if (m_d.m_shape == TriggerNone)
       return;
 
    const StaticMeshData meshData = SetupMeshData(m_d.m_shape);
@@ -262,8 +263,11 @@ void Trigger::RenderSetup(Renderer *renderer)
       return;
 
    m_triggerVertices = GenerateMesh(m_boundingSphereCenter);
+   if (m_triggerVertices == nullptr)
+      return;
    std::shared_ptr<IndexBuffer> triggerIndexBuffer = std::make_shared<IndexBuffer>(m_renderer->m_renderDevice, (unsigned int)meshData.indices.size(), meshData.indices.data());
-   std::shared_ptr<VertexBuffer> vertexBuffer = std::make_shared<VertexBuffer>(m_renderer->m_renderDevice, (unsigned int)meshData.vertices.size(), (float *)m_triggerVertices->data(), true);
+   // The hit animation is applied through the object transform, so the vertex buffer is static
+   std::shared_ptr<VertexBuffer> vertexBuffer = std::make_shared<VertexBuffer>(m_renderer->m_renderDevice, (unsigned int)meshData.vertices.size(), (float *)m_triggerVertices->data());
    m_meshBuffer = std::make_shared<MeshBuffer>(GetName(), vertexBuffer, triggerIndexBuffer, true);
 }
 
@@ -272,6 +276,7 @@ void Trigger::RenderRelease()
    assert(m_renderer != nullptr);
    m_renderer = nullptr;
    m_meshBuffer = nullptr;
+   m_meshEdgeBuffer = nullptr;
    m_triggerVertices = nullptr;
 }
 
@@ -351,44 +356,47 @@ void Trigger::Render(const unsigned int renderMask)
    || isStaticOnly 
    || (isReflectionPass && !m_d.m_reflectionEnabled))
       return;
-      
-   if (m_animHeightOffset != m_vertexBuffer_animHeightOffset)
-   {
-      m_vertexBuffer_animHeightOffset = m_animHeightOffset;
-      const Vertex3D_NoTex2 *const verts = m_triggerVertices->data();
-      Vertex3D_NoTex2 *buf;
-      m_meshBuffer->m_vb->Lock(buf);
-      for (unsigned int i = 0; i < m_meshBuffer->m_vb->m_count; i++)
-      {
-         buf[i].x = verts[i].x;
-         buf[i].y = verts[i].y;
-         buf[i].z = verts[i].z + m_animHeightOffset;
-         buf[i].nx = verts[i].nx;
-         buf[i].ny = verts[i].ny;
-         buf[i].nz = verts[i].nz;
-         buf[i].tu = verts[i].tu;
-         buf[i].tv = verts[i].tv;
-      }
-      m_meshBuffer->m_vb->Unlock();
-   }
 
-   m_renderer->m_renderDevice->ResetRenderState();
-   if (m_d.m_shape == TriggerWireA || m_d.m_shape == TriggerWireB || m_d.m_shape == TriggerWireC || m_d.m_shape == TriggerWireD || m_d.m_shape == TriggerInder)
-      m_renderer->m_renderDevice->SetRenderState(RenderState::CULLMODE, RenderState::CULL_NONE);
-   m_renderer->m_renderDevice->m_basicShader->SetBasic(m_ptable->GetMaterial(m_d.m_szMaterial), nullptr);
-   m_renderer->m_renderDevice->DrawMesh(
-      m_renderer->m_renderDevice->m_basicShader, false, m_boundingSphereCenter, 0.f, m_meshBuffer, RenderDevice::TRIANGLELIST, 0, m_meshBuffer->m_ib->m_count);
+   if (m_meshBuffer == nullptr || m_meshShape != m_d.m_shape)
+      UpdateMesh();
+   if (m_meshBuffer == nullptr)
+      return;
+
+   const Matrix3D translate = Matrix3D::MatrixTranslate(0.f, 0.f, m_animHeightOffset);
+
+   RenderMeshDesc body;
+   body.mesh = m_meshBuffer;
+   body.sortCenter = m_boundingSphereCenter;
+   body.transform = &translate;
+   const StaticMeshData meshData = SetupMeshData(m_meshShape);
+   body.uiEdgeMesh = &m_meshEdgeBuffer;
+   body.edgeMode = UIEdgeMode::Outline;
+   body.edgeTriIndices = meshData.indices.data();
+   body.edgeTriCount = meshData.indices.size();
+   body.edgeTriIndices16 = true;
+   body.edgeVertices = m_triggerVertices->data();
+
+   const bool isUIPass = renderMask & (Renderer::UI_EDGES | Renderer::UI_FILL);
+   VisualMaterial material;
+   if (!isUIPass)
+   {
+      m_renderer->m_renderDevice->ResetRenderState();
+      if (m_d.m_shape == TriggerWireA || m_d.m_shape == TriggerWireB || m_d.m_shape == TriggerWireC || m_d.m_shape == TriggerWireD || m_d.m_shape == TriggerInder)
+         m_renderer->m_renderDevice->SetRenderState(RenderState::CULLMODE, RenderState::CULL_NONE);
+      material.material = m_ptable->GetMaterial(m_d.m_szMaterial);
+   }
+   m_renderer->RenderMesh(renderMask, body, material);
 }
 
 #pragma endregion
 
 
-void Trigger::ExportMesh(ObjLoader& loader)
+void Trigger::ExportMesh(ObjLoader &loader)
 {
    if (!m_d.m_visible || m_d.m_shape == TriggerNone)
       return;
 
-   const string name = MakeString(m_wzName);
+   const string& name = m_name;
    Vertex3Ds boundingSphereCenter;
    const auto triggerVertices = GenerateMesh(boundingSphereCenter);
    if (!triggerVertices)
@@ -539,9 +547,10 @@ void Trigger::Save(IObjectWriter& writer, const bool saveForUndo)
    writer.WriteString(FID(SURF), m_d.m_szSurface);
    writer.WriteString(FID(MATR), m_d.m_szMaterial);
    writer.WriteBool(FID(EBLD), m_d.m_enabled);
+   writer.WriteString(FID(LINK), m_d.m_stateSrcLink);
    writer.WriteBool(FID(VSBL), m_d.m_visible);
    writer.WriteFloat(FID(THOT), m_d.m_hit_height);
-   writer.WriteWideString(FID(NAME), m_wzName);
+   writer.WriteWideString(FID(NAME), MakeWString(m_name));
    writer.WriteInt(FID(SHAP), m_d.m_shape);
    writer.WriteFloat(FID(ANSP), m_d.m_animSpeed);
    writer.WriteBool(FID(REEN), m_d.m_reflectionEnabled);
@@ -550,7 +559,7 @@ void Trigger::Save(IObjectWriter& writer, const bool saveForUndo)
    writer.EndObject();
 }
 
-void Trigger::ClearForOverwrite() { m_curve.ClearPointsForOverwrite(); }
+void Trigger::ClearForOverwrite() { m_curve.ClearPoints(); }
 
 void Trigger::Load(IObjectReader& reader)
 {
@@ -572,12 +581,13 @@ void Trigger::Load(IObjectReader& reader)
          case FID(TMIN): m_timerInterval = reader.AsInt(); break;
          case FID(SURF): m_d.m_szSurface = reader.AsString(); break;
          case FID(EBLD): m_d.m_enabled = reader.AsBool(); break;
+         case FID(LINK): m_d.m_stateSrcLink = reader.AsString(); break;
          case FID(THOT): m_d.m_hit_height = reader.AsFloat(); break;
          case FID(VSBL): m_d.m_visible = reader.AsBool(); break;
          case FID(REEN): m_d.m_reflectionEnabled = reader.AsBool(); break;
          case FID(SHAP): m_d.m_shape = static_cast<TriggerShape>(reader.AsInt()); break;
          case FID(ANSP): m_d.m_animSpeed = reader.AsFloat(); break;
-         case FID(NAME): m_wzName = reader.AsWideString(); break;
+         case FID(NAME): m_name = MakeString(reader.AsWideString()); break;
          case FID(DPNT): m_curve.LoadPointToken(reader); break;
          default: LoadSharedEditableField(tag, reader); break;
          }

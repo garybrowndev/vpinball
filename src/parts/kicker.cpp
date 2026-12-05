@@ -4,6 +4,7 @@
 #include "kicker.h"
 
 #include "core/VPApp.h"
+#include "math/matrix.h"
 #include "meshes/kickerCupMesh.h"
 #include "meshes/kickerGottlieb.h"
 #include "meshes/kickerHitMesh.h"
@@ -19,6 +20,8 @@
 #include "renderer/VertexBuffer.h"
 #include "parts/ball.h"
 #include "parts/PartGroup.h"
+#include "physics/collideex.h"
+#include "physics/PhysicsEngine.h"
 #include "ui/live/LiveUI.h"
 #include "utils/objloader.h"
 
@@ -42,7 +45,7 @@ HRESULT Kicker::Init(const float x, const float y, const bool fromMouseClick, co
    return S_OK;
 }
 
-#define LinkProp(field, prop) field = fromMouseClick ? g_app->m_settings.GetDefaultPropsKicker_##prop() : Settings::GetDefaultPropsKicker_##prop##_Default()
+#define LinkProp(field, prop) field = fromMouseClick ? g_settingsService.GetAppSettings().GetDefaultPropsKicker_##prop() : Settings::GetDefaultPropsKicker_##prop##_Default()
 void Kicker::SetDefaults(const bool fromMouseClick)
 {
    LinkProp(m_d.m_enabled, Enabled);
@@ -67,7 +70,7 @@ void Kicker::SetDefaultPhysics(const bool fromMouseClick)
 
 void Kicker::WriteRegDefaults()
 {
-#define LinkProp(field, prop) g_app->m_settings.SetDefaultPropsKicker_##prop(field, false)
+#define LinkProp(field, prop) g_settingsService.GetAppSettings().SetDefaultPropsKicker_##prop(field, false)
    LinkProp(m_d.m_enabled, Enabled);
    LinkProp(m_d.m_hitAccuracy, HitAccuracy);
    LinkProp(m_d.m_hit_height, HitHeight);
@@ -90,7 +93,7 @@ void Kicker::WriteRegDefaults()
 
 void Kicker::PhysicSetup(PhysicsEngine* physics, const bool isUI)
 {
-   if (!isUI && GetPartGroup() != nullptr && GetPartGroup()->GetReferenceSpace() != PartGroupData::SpaceReference::SR_PLAYFIELD)
+   if (!isUI && GetReferenceSpace() != PartGroupData::SpaceReference::Playfield)
       return;
 
    const float height = m_ptable->GetSurfaceHeight(m_d.m_szSurface, m_d.m_vCenter.x, m_d.m_vCenter.y);
@@ -98,10 +101,14 @@ void Kicker::PhysicSetup(PhysicsEngine* physics, const bool isUI)
                                                          : 1.f);
    if (isUI)
    {
-      HitCircle *const phitcircle = new HitCircle(this, m_d.m_vCenter, radius, height, height + m_d.m_hit_height); // height of kicker hit cylinder
+      // The UI quadtree is a single quadtree in the playfield space: the UI collider bakes the part's reference space transform
+      const Matrix3D uiSpace = m_ptable->GetSceneLayout().GetSpaceToPlayfieldTransform(GetReferenceSpace()).m_transform;
+      const Vertex3Ds c0 = uiSpace * Vertex3Ds(m_d.m_vCenter.x, m_d.m_vCenter.y, height);
+      const Vertex3Ds c1 = uiSpace * Vertex3Ds(m_d.m_vCenter.x, m_d.m_vCenter.y, height + m_d.m_hit_height);
+      HitCircle *const phitcircle = new HitCircle(this, Vertex2D(c0.x, c0.y), radius, c0.z, c1.z); // height of kicker hit cylinder
       phitcircle->m_ObjType = eKicker;
       phitcircle->m_obj = (IFireEvents *)this;
-      physics->AddCollider(phitcircle, isUI);
+      AddHitObject(physics, phitcircle, isUI);
    }
    else
    {
@@ -125,12 +132,13 @@ void Kicker::PhysicSetup(PhysicsEngine* physics, const bool isUI)
       phitcircle->m_obj = (IFireEvents *)this;
       phitcircle->m_pkicker = this;
       m_phitkickercircle = phitcircle;
-      physics->AddCollider(phitcircle, isUI);
+      AddHitObject(physics, phitcircle, isUI);
    }
 }
 
 void Kicker::PhysicRelease(PhysicsEngine* physics, const bool isUI)
 {
+   ReleaseHitObjects(isUI);
    if (!isUI)
    {
       m_phitkickercircle = nullptr;
@@ -250,6 +258,7 @@ void Kicker::RenderSetup(Renderer *renderer)
    vertexBuffer->Lock(buf);
    GenerateMesh(buf);
    vertexBuffer->Unlock();
+   m_triIndices = indices;
    std::shared_ptr<IndexBuffer> indexBuffer = std::make_shared<IndexBuffer>(m_renderer->m_renderDevice, m_numIndices, indices);
    m_meshBuffer = std::make_shared<MeshBuffer>(GetName() + ".Kicker"s, vertexBuffer, indexBuffer, true);
 }
@@ -286,42 +295,33 @@ void Kicker::Render(const unsigned int renderMask)
       return;
 
    const Vertex3Ds pos(m_d.m_vCenter.x, m_d.m_vCenter.y, m_baseHeight);
+
+   RenderMeshDesc plate;
+   plate.mesh = m_plateMeshBuffer;
+   plate.indexCount = kickerPlateNumIndices;
+   plate.sortCenter = pos;
+   plate.uiEdgeMesh = &m_plateMeshEdgeBuffer;
+   plate.edgeMode = UIEdgeMode::TriWire;
+   plate.edgeTriIndices = kickerPlateIndices;
+   plate.edgeTriCount = kickerPlateNumIndices;
+   plate.edgeTriIndices16 = true;
+
+   RenderMeshDesc cup;
+   cup.mesh = m_meshBuffer;
+   cup.indexCount = m_numIndices;
+   cup.sortCenter = pos;
+   cup.uiEdgeMesh = &m_meshEdgeBuffer;
+   cup.edgeMode = UIEdgeMode::TriWire;
+   cup.edgeTriIndices = m_triIndices;
+   cup.edgeTriCount = m_numIndices;
+   cup.edgeTriIndices16 = true;
+
    if (isUIPass)
    {
       if (m_meshBuffer == nullptr || m_plateMeshBuffer == nullptr)
          return;
-      if (renderMask & Renderer::UI_FILL)
-      {
-         m_renderer->m_renderDevice->DrawMesh(m_renderer->m_renderDevice->m_basicShader, true, pos, 0.f, m_plateMeshBuffer, RenderDevice::TRIANGLELIST, 0, kickerPlateNumIndices);
-         m_renderer->m_renderDevice->DrawMesh(m_renderer->m_renderDevice->m_basicShader, true, pos, 0.f, m_meshBuffer, RenderDevice::TRIANGLELIST, 0, m_numIndices);
-      }
-      if (renderMask & Renderer::UI_EDGES)
-      {
-         if (m_meshEdgeBuffer == nullptr)
-         {
-            const WORD *indices;
-            switch (m_d.m_kickertype)
-            {
-            case KickerInvisible: assert(false); break;
-            case KickerCup: indices = kickerCupIndices; break;
-            case KickerWilliams: indices = kickerWilliamsIndices; break;
-            case KickerGottlieb: indices = kickerGottliebIndices; break;
-            case KickerCup2: indices = kickerT1Indices; break;
-            case KickerHole: indices = kickerHoleIndices; break;
-            default:
-            case KickerHoleSimple: indices = kickerSimpleHoleIndices; break;
-            }
-            vector<unsigned int> indices2(indices, indices + m_numIndices);
-            m_meshEdgeBuffer = m_meshBuffer->CreateEdgeMeshBuffer(indices2);
-         }
-         m_renderer->m_renderDevice->DrawMesh(m_renderer->m_renderDevice->m_basicShader, false, pos, 0.f, m_meshEdgeBuffer, RenderDevice::LINELIST, 0, m_meshEdgeBuffer->m_ib->m_count);
-         if (m_plateMeshEdgeBuffer == nullptr)
-         {
-            vector<unsigned int> indices(kickerPlateIndices, kickerPlateIndices + kickerPlateNumIndices);
-            m_plateMeshEdgeBuffer = m_plateMeshBuffer->CreateEdgeMeshBuffer(indices);
-         }
-         m_renderer->m_renderDevice->DrawMesh(m_renderer->m_renderDevice->m_basicShader, false, pos, 0.f, m_plateMeshEdgeBuffer, RenderDevice::LINELIST, 0, m_plateMeshEdgeBuffer->m_ib->m_count);
-      }
+      m_renderer->RenderMesh(renderMask, plate, {});
+      m_renderer->RenderMesh(renderMask, cup, {});
    }
    else if (m_d.m_kickertype != KickerInvisible)
    {
@@ -330,15 +330,20 @@ void Kicker::Render(const unsigned int renderMask)
          m_renderer->m_renderDevice->SetRenderState(RenderState::CULLMODE, RenderState::CULL_NONE);
 
       const Material *const mat = m_ptable->GetMaterial(m_d.m_szMaterial);
-      m_renderer->m_renderDevice->m_basicShader->SetMaterial(mat);
-      m_renderer->m_renderDevice->m_basicShader->SetTechniqueMaterial(ShaderTechnique::kickerBoolean, *mat);
+      VisualMaterial plateMaterial;
+      plateMaterial.material = mat;
+      plateMaterial.technique = ShaderTechnique::kickerBoolean;
+      plateMaterial.hasTextureAlpha = true;
       m_renderer->m_renderDevice->SetRenderState(RenderState::ZFUNC, RenderState::Z_ALWAYS);
-      m_renderer->m_renderDevice->DrawMesh(m_renderer->m_renderDevice->m_basicShader, false, pos, 0.f, m_plateMeshBuffer, RenderDevice::TRIANGLELIST, 0, kickerPlateNumIndices);
+      m_renderer->RenderMesh(renderMask, plate, plateMaterial);
 
       m_renderer->m_renderDevice->SetRenderState(RenderState::ZFUNC, RenderState::Z_LESSEQUAL);
-      m_renderer->m_renderDevice->m_basicShader->SetBasic(mat, m_d.m_kickertype == KickerHoleSimple ? nullptr : m_texture.get());
-      m_renderer->m_renderDevice->EnableAlphaBlend(false);
-      m_renderer->m_renderDevice->DrawMesh(m_renderer->m_renderDevice->m_basicShader, false, pos, 0.f, m_meshBuffer, RenderDevice::TRIANGLELIST, 0, m_numIndices);
+      VisualMaterial cupMaterial;
+      cupMaterial.material = mat;
+      cupMaterial.image = m_d.m_kickertype == KickerHoleSimple ? nullptr : m_texture.get();
+      cupMaterial.hasTextureAlpha = cupMaterial.image != nullptr && !cupMaterial.image->IsOpaque();
+      cupMaterial.forceAlphaBlend = true;
+      m_renderer->RenderMesh(renderMask, cup, cupMaterial);
    }
 }
 
@@ -349,7 +354,7 @@ void Kicker::ExportMesh(ObjLoader& loader)
    if (m_d.m_kickertype == KickerInvisible)
       return;
 
-   const string name = MakeString(m_wzName);
+   const string& name = m_name;
    m_baseHeight = m_ptable->GetSurfaceHeight(m_d.m_szSurface, m_d.m_vCenter.x, m_d.m_vCenter.y);
 
    int num_vertices;
@@ -513,7 +518,7 @@ void Kicker::Save(IObjectWriter& writer, const bool saveForUndo)
    writer.WriteString(FID(MATR), m_d.m_szMaterial);
    writer.WriteString(FID(SURF), m_d.m_szSurface);
    writer.WriteBool(FID(EBLD), m_d.m_enabled);
-   writer.WriteWideString(FID(NAME), m_wzName);
+   writer.WriteWideString(FID(NAME), MakeWString(m_name));
    writer.WriteInt(FID(TYPE), m_d.m_kickertype);
    writer.WriteFloat(FID(KSCT), m_d.m_scatter);
    writer.WriteFloat(FID(KHAC), m_d.m_hitAccuracy);
@@ -559,7 +564,7 @@ void Kicker::Load(IObjectReader& reader)
             break;
          }
          case FID(SURF): m_d.m_szSurface = reader.AsString(); break;
-         case FID(NAME): m_wzName = reader.AsWideString(); break;
+         case FID(NAME): m_name = MakeString(reader.AsWideString()); break;
          case FID(FATH): m_d.m_fallThrough = reader.AsBool(); break;
          case FID(LEMO): m_d.m_legacyMode = reader.AsBool(); break;
          default: LoadSharedEditableField(tag, reader); break;
@@ -1029,14 +1034,18 @@ void KickerHitCircle::DoCollide(HitBall *const pball, const Vertex3Ds &hitnormal
 
    if (newBall || ((!hitbit) == (i < 0)))            // New or (Hit && !Vol || UnHit && Vol)
    {
-      if (m_pkicker->m_d.m_legacyMode || newBall)
+      const bool profile109 = GetPhysicProfile() == PhysicProfile::V10_9;
+      if ((m_pkicker->m_d.m_legacyMode || newBall) && !profile109) // V10_9: the hit test does not report the edge just crossed again
       {
          pball->m_d.m_pos += STATICTIME * pball->m_d.m_vel; // move ball slightly forward
       }
 
       if (i < 0) // entering Kickers volume
       {
-         const float grabHeight = (m_hitBBox.zlow + pball->m_d.m_radius) * m_pkicker->m_d.m_hitAccuracy;
+         // Non-legacy: the kicker bevel (DoChangeBallVelocity) lets the ball sink, it is captured once it sank below this height.
+         // V10_9: relative to the kicker surface (scaling it too put it out of reach on raised surfaces, same at height 0)
+         const float grabHeight = profile109 ? m_hitBBox.zlow + pball->m_d.m_radius  * m_pkicker->m_d.m_hitAccuracy
+                                            : (m_hitBBox.zlow + pball->m_d.m_radius) * m_pkicker->m_d.m_hitAccuracy;
          // early out here if the ball is slow and we are near the kicker center
          const bool hitEvent = (pball->m_d.m_pos.z < grabHeight || m_pkicker->m_d.m_legacyMode || newBall);
 
@@ -1067,8 +1076,8 @@ void KickerHitCircle::DoCollide(HitBall *const pball, const Vertex3Ds &hitnormal
                   m_pHitBall = pball;
                }
                m_lastCapturedBall = pball;
-               if (pball->m_pBall == g_pplayer->m_liveUI->m_ballControl.GetSelectedBall())
-                  g_pplayer->m_liveUI->m_ballControl.ReleaseDragTarget();
+               if (BallControl* const ballControl = m_physics->GetBallControl(); ballControl && pball->m_pBall == ballControl->GetSelectedBall())
+                  ballControl->ReleaseDragTarget();
             }
 
             // Don't fire the hit event if the ball was just created

@@ -6,9 +6,10 @@
 #include "core/vpversion.h"
 #include "parts/Collection.h"
 #include "parts/pintable.h"
-#include "ui/win/WinEditor.h"
+#include "utils/wintimer.h"
 
-#ifndef __STANDALONE__
+#include <chrono>
+#if !defined(__STANDALONE__) || defined(_MSC_VER) // MinGW standalone imports the GUIDs from libwinevbs
 #include <initguid.h>
 #endif
 
@@ -26,15 +27,15 @@ ScriptInterpreter::ScriptInterpreter()
    // Note: For standalone, CoCreateInstance resolves to libwinevbs's implementation via the
    // filtered import library. Alternatively, VBScriptFactory_CreateInstance() from winevbs64.dll
    // could be called directly here to avoid any dependency on import library symbol ordering.
-   const HRESULT vbScriptResult = CoCreateInstance(
-      CLSID_VBScript, 0, CLSCTX_INPROC_SERVER | CLSCTX_INPROC_HANDLER | CLSCTX_LOCAL_SERVER, IID_IActiveScriptParse, (LPVOID *)&m_pScriptParse); //!! CLSCTX_INPROC_SERVER good enough?!
+   // VBScript (and the debug manager below) only exist as in-process servers, so no handler or local server fallback
+   const HRESULT vbScriptResult = CoCreateInstance(CLSID_VBScript, 0, CLSCTX_INPROC_SERVER, IID_IActiveScriptParse, (LPVOID *)&m_pScriptParse);
    if (vbScriptResult != S_OK)
       return;
 
-#ifndef __STANDALONE__
+#ifdef VPX_HAS_SCRIPT_DEBUGGER
    // This can fail on some systems (I tested with wine 6.9 and this fails)
    // In that case, m_pProcessDebugManager will remain as nullptr
-   const HRESULT debugResult = CoCreateInstance(CLSID_ProcessDebugManager, 0, CLSCTX_INPROC_SERVER | CLSCTX_INPROC_HANDLER | CLSCTX_LOCAL_SERVER, IID_IProcessDebugManager, (LPVOID *)&m_pProcessDebugManager); //!! dto.?
+   const HRESULT debugResult = CoCreateInstance(CLSID_ProcessDebugManager, 0, CLSCTX_INPROC_SERVER, IID_IProcessDebugManager, (LPVOID *)&m_pProcessDebugManager);
 
    // Also check if we have a debugger installed
    // If not, we should abandon the process debug manager and fall back to plain basic errors
@@ -57,7 +58,7 @@ ScriptInterpreter::ScriptInterpreter()
    m_pScriptParse->QueryInterface(IID_IActiveScriptDebug, (LPVOID *)&m_pScriptDebug);
    m_pScriptParse->InitNew();
 
-#ifndef __STANDALONE__
+#ifdef VPX_HAS_ACTIVEX_SECURITY
    IObjectSafety *pios;
    m_pScriptParse->QueryInterface(IID_IObjectSafety, (LPVOID *)&pios);
    if (pios)
@@ -72,6 +73,8 @@ ScriptInterpreter::ScriptInterpreter()
 
 ScriptInterpreter::~ScriptInterpreter()
 {
+   StopHangWatch();
+
    if (m_pScript)
    {
       // Cleanly wait for the script to end to allow Exit event, triggered just before closing, to be processed
@@ -80,8 +83,8 @@ ScriptInterpreter::~ScriptInterpreter()
       if (state != SCRIPTSTATE_CLOSED && state != SCRIPTSTATE_UNINITIALIZED)
       {
          m_pScript->Close();
-         const uint32_t startWaitTick = msec();
-         while ((msec() - startWaitTick < 5000) && (state != SCRIPTSTATE_CLOSED))
+         const uint64_t startWaitTick = SDL_GetTicks();
+         while ((SDL_GetTicks() - startWaitTick < 5000) && (state != SCRIPTSTATE_CLOSED))
          {
             Sleep(16);
             m_pScript->GetScriptState(&state);
@@ -104,7 +107,7 @@ ScriptInterpreter::~ScriptInterpreter()
       SAFE_RELEASE_NO_RCC(m_pScript);
       SAFE_RELEASE_NO_RCC(m_pScriptParse);
       SAFE_RELEASE(m_pScriptDebug);
-#ifndef __STANDALONE__
+#ifdef VPX_HAS_SCRIPT_DEBUGGER
       if (m_pProcessDebugManager != nullptr)
          m_pProcessDebugManager->Release();
 #endif
@@ -131,8 +134,10 @@ void ScriptInterpreter::Start(PinTable* table)
          AddItem(editable->GetIScriptable(), false);
 }
 
-void ScriptInterpreter::Stop(PinTable *table, bool interruptDirectly)
+void ScriptInterpreter::Stop(PinTable *table)
 {
+   StopHangWatch();
+
    if (m_pScript == nullptr)
       return;
 
@@ -141,14 +146,11 @@ void ScriptInterpreter::Stop(PinTable *table, bool interruptDirectly)
    if (state != SCRIPTSTATE_CLOSED && state != SCRIPTSTATE_UNINITIALIZED)
    {
       m_pScript->Close();
-      if (!interruptDirectly)
+      const uint64_t startWaitTick = SDL_GetTicks();
+      while ((SDL_GetTicks() - startWaitTick < 5000) && (state != SCRIPTSTATE_CLOSED))
       {
-         const uint32_t startWaitTick = msec();
-         while ((msec() - startWaitTick < 5000) && (state != SCRIPTSTATE_CLOSED))
-         {
-            Sleep(16);
-            m_pScript->GetScriptState(&state);
-         }
+         Sleep(16);
+         m_pScript->GetScriptState(&state);
       }
       if (state != SCRIPTSTATE_CLOSED)
       {
@@ -170,6 +172,76 @@ void ScriptInterpreter::Stop(PinTable *table, bool interruptDirectly)
    for (auto editable : table->GetParts())
       if (editable->GetIScriptable())
          RemoveItem(editable->GetIScriptable());
+}
+
+void ScriptInterpreter::StartHangWatch(const std::function<bool()> &mayInterrupt)
+{
+   StopHangWatch();
+   m_hangWatchGate = mayInterrupt;
+   m_hangWatchStop = false;
+   m_hangWatchThread = std::thread(&ScriptInterpreter::HangWatchLoop, this);
+}
+
+void ScriptInterpreter::StopHangWatch()
+{
+   m_hangWatchStop = true;
+   if (m_hangWatchThread.joinable())
+      m_hangWatchThread.join();
+   m_hangWatchGate = nullptr;
+}
+
+void ScriptInterpreter::HangWatchLoop()
+{
+   // A hung script (e.g. an infinite loop) runs on the game thread, so detection must happen here. A
+   // script call that does not return for more than the timeout while the game is playing is
+   // interrupted; InterruptScriptThread is the only IActiveScript entry point allowed off the script
+   // thread, and the raised exception is reported through the regular OnScriptError pipeline.
+   bool hangReported = false;
+   while (!m_hangWatchStop)
+   {
+      std::this_thread::sleep_for(std::chrono::seconds(1));
+      if (m_hangWatchStop)
+         break;
+      if (m_pScript == nullptr || m_scriptCallDepth == 0 || m_scriptModalCount > 0 || (m_hangWatchGate && !m_hangWatchGate()))
+      {
+         hangReported = false;
+         continue;
+      }
+      if (SDL_GetTicksNS() / 1000 - m_scriptEnterUsec < s_hangWatchTimeoutUsec)
+      {
+         hangReported = false;
+         continue;
+      }
+      if (!hangReported)
+      {
+         hangReported = true;
+         PLOGE << "Script hang detected: a script call did not return within " << (s_hangWatchTimeoutUsec / 1000) << "ms, interrupting the script";
+      }
+      EXCEPINFO eiInterrupt = {};
+      eiInterrupt.bstrDescription = MakeWideBSTR(LocalStringW(IDS_HANG).m_buffer);
+      eiInterrupt.wCode = 2345;
+      // Raised before the call: the script thread only reads it when entering its next script call, after the interrupted one has unwound
+      m_hangInterrupted = true;
+      const HRESULT hr = m_pScript->InterruptScriptThread(SCRIPTTHREADID_BASE /*SCRIPTTHREADID_ALL*/, &eiInterrupt, /*SCRIPTINTERRUPT_DEBUG*/ SCRIPTINTERRUPT_RAISEEXCEPTION);
+      SysFreeString(eiInterrupt.bstrDescription);
+      if (hr == E_NOTIMPL)
+      {
+         m_hangInterrupted = false;
+         PLOGE << "Script engine does not support interrupting a running script (InterruptScriptThread is not implemented)";
+         break;
+      }
+      // Any other failure means that the script call returned in the meantime: nothing was interrupted
+      if (FAILED(hr))
+         m_hangInterrupted = false;
+   }
+}
+
+void ScriptInterpreter::ExitScriptModal()
+{
+   if (m_scriptModalCount > 0)
+      m_scriptModalCount--;
+   // a script call may go on after the modal state: restart the hang timeout (script thread, like OnEnterScript)
+   m_scriptEnterUsec = SDL_GetTicksNS() / 1000;
 }
 
 void ScriptInterpreter::AddItem(const wstring& name, IDispatch *dispatch, const bool global)
@@ -200,8 +272,11 @@ void ScriptInterpreter::AddItem(const wstring& name, IDispatch *dispatch, const 
 
 void ScriptInterpreter::RemoveItem(IScriptable *const piscript)
 {
+#ifdef VPX_MANUAL_SCRIPT_DISPATCH
+   piscript->m_scriptInterpreter = nullptr;
+#endif
    piscript->GetIDispatch()->Release();
-   m_scriptItemMap.erase(piscript->get_Name());
+   m_scriptItemMap.erase(MakeWString(piscript->get_Name()));
 }
 
 void ScriptInterpreter::Evaluate(const string &script, bool isDebugStatement)
@@ -214,6 +289,17 @@ void ScriptInterpreter::Evaluate(const string &script, bool isDebugStatement)
    }
    if (m_pScript)
       m_pScript->SetScriptState(SCRIPTSTATE_CONNECTED);
+}
+
+// The engine is left in its initialized state (see Start): the parsed code is only queued for a later start, so none of it
+// runs (no top-level code, no ExecuteGlobal'd includes), and Stop drops it. Syntax errors are reported by the parse itself
+void ScriptInterpreter::Parse(const string &script)
+{
+   if (m_pScriptParse)
+   {
+      EXCEPINFO exception {};
+      m_pScriptParse->ParseScriptText(MakeWString(script).c_str(), nullptr, nullptr, nullptr, m_compileContextCookie, 0, SCRIPTTEXT_ISVISIBLE, nullptr, &exception);
+   }
 }
 
 void ScriptInterpreter::GetScriptDispatch(IDispatch **ppdisp) const
@@ -230,7 +316,7 @@ void ScriptInterpreter::HandleScriptError(IActiveScriptError *pScriptError, IAct
 
    // Get stack trace
    vector<string> stackDump;
-#ifndef __STANDALONE__
+#ifdef VPX_HAS_SCRIPT_DEBUGGER
    if (pScriptDebugError)
    {
       if (IDebugStackFrame * errStackFrame; pScriptDebugError->GetStackFrame(&errStackFrame) == S_OK)
@@ -392,9 +478,31 @@ STDMETHODIMP ScriptInterpreter::OnScriptTerminate(const VARIANT *pvr, const EXCE
 
 STDMETHODIMP ScriptInterpreter::OnStateChange(SCRIPTSTATE ssScriptState) { return S_OK; }
 
-STDMETHODIMP ScriptInterpreter::OnEnterScript() { return S_OK; }
+STDMETHODIMP ScriptInterpreter::OnEnterScript()
+{
+   // Track time spent inside script code for the hang watchdog. Script calls always run on the same
+   // thread, so the enter timestamp is stored before the depth is raised, ensuring the watchdog never
+   // sees a nonzero depth without a fresh timestamp.
+   if (m_scriptCallDepth == 0)
+   {
+#ifdef __STANDALONE__
+      // The engine stays interrupted after the hang watchdog unwound a script call, failing every later call, until
+      // its state is set again: do it before running the next call, so that only the hanging call is aborted
+      if (m_hangInterrupted.exchange(false) && m_pScript)
+         m_pScript->SetScriptState(SCRIPTSTATE_CONNECTED);
+#endif
+      m_scriptEnterUsec = SDL_GetTicksNS() / 1000;
+   }
+   m_scriptCallDepth++;
+   return S_OK;
+}
 
-STDMETHODIMP ScriptInterpreter::OnLeaveScript() { return S_OK; }
+STDMETHODIMP ScriptInterpreter::OnLeaveScript()
+{
+   if (m_scriptCallDepth > 0)
+      m_scriptCallDepth--;
+   return S_OK;
+}
 
 
 ///////////////////////////////////////////////////////////////////////////////////////////////////
@@ -405,6 +513,8 @@ STDMETHODIMP ScriptInterpreter::GetWindow(HWND *phwnd)
    // We are supposed to return the window to be used as a parent for modal dialog. Why not just nullptr ?
 #ifndef __STANDALONE__
    *phwnd = GetDesktopWindow();
+#else
+   *phwnd = nullptr;
 #endif
    return S_OK;
 }
@@ -419,7 +529,7 @@ STDMETHODIMP ScriptInterpreter::GetDocumentContextFromPosition(DWORD_PTR dwSourc
 
 STDMETHODIMP ScriptInterpreter::GetApplication(IDebugApplication **ppda)
 {
-#ifndef __STANDALONE__
+#ifdef VPX_HAS_SCRIPT_DEBUGGER
    if (m_pProcessDebugManager != nullptr)
    {
       IDebugApplication *app;
@@ -438,7 +548,7 @@ STDMETHODIMP ScriptInterpreter::GetApplication(IDebugApplication **ppda)
    else
       return E_NOTIMPL;
 #else
-   return S_OK;
+   return E_NOTIMPL;
 #endif
 }
 
@@ -479,7 +589,8 @@ STDMETHODIMP ScriptInterpreter::OnScriptErrorDebug(IActiveScriptErrorDebug *pScr
 // Internet Security interface
 
 
-HRESULT STDMETHODCALLTYPE ScriptInterpreter::GetSecurityId(BYTE *pbSecurityId, DWORD *pcbSecurityId, DWORD_PTR dwReserved) { return S_OK; }
+// No zone based security (the policy is decided by ProcessUrlAction/QueryCustomPolicy), so no security id to provide
+HRESULT STDMETHODCALLTYPE ScriptInterpreter::GetSecurityId(BYTE *pbSecurityId, DWORD *pcbSecurityId, DWORD_PTR dwReserved) { return E_NOTIMPL; }
 
 HRESULT STDMETHODCALLTYPE ScriptInterpreter::ProcessUrlAction(
    DWORD dwAction, BYTE __RPC_FAR *pPolicy, DWORD cbPolicy, BYTE __RPC_FAR *pContext, DWORD cbContext, DWORD dwFlags, DWORD dwReserved)
@@ -493,7 +604,7 @@ DEFINE_GUID(GUID_CUSTOM_CONFIRMOBJECTSAFETY, 0x10200490, 0xfa38, 0x11d0, 0xac, 0
 HRESULT STDMETHODCALLTYPE ScriptInterpreter::QueryCustomPolicy(
    REFGUID guidKey, BYTE __RPC_FAR *__RPC_FAR *ppPolicy, DWORD __RPC_FAR *pcbPolicy, BYTE __RPC_FAR *pContext, DWORD cbContext, DWORD dwReserved)
 {
-#ifndef __STANDALONE__
+#ifdef VPX_HAS_ACTIVEX_SECURITY
    uint32_t *const ppolicy = (uint32_t *)CoTaskMemAlloc(sizeof(uint32_t)); // needs to use CoTaskMemAlloc because of COM model
    *ppolicy = URLPOLICY_DISALLOW;
 
@@ -558,7 +669,7 @@ void ScriptInterpreter::AddControlToOkayedList(const CONFIRMSAFETY *pcs) const
 bool ScriptInterpreter::IsControlMarkedSafe(const CONFIRMSAFETY *pcs)
 {
    bool safe = false;
-#ifndef __STANDALONE__
+#ifdef VPX_HAS_ACTIVEX_SECURITY
    IObjectSafety *pios = nullptr;
 
    DWORD supported, enabled;
@@ -580,18 +691,11 @@ bool ScriptInterpreter::IsControlMarkedSafe(const CONFIRMSAFETY *pcs)
 
 bool ScriptInterpreter::IsUserManuallyOkaysControl(const CONFIRMSAFETY *pcs) const
 {
-#ifndef __STANDALONE__
+#ifdef VPX_HAS_ACTIVEX_SECURITY
    OLECHAR *wzT;
    if (FAILED(OleRegGetUserType(pcs->clsid, USERCLASSTYPE_FULL, &wzT)))
       return false;
-   HWND parent = nullptr;
-   if (parent == nullptr && g_pplayer && !g_pplayer->IsVR())
-      parent = g_pplayer->m_playfieldWnd->GetNativeHWND();
-   if (parent == nullptr && g_pvp)
-      parent = g_pvp->GetHwnd();
-   const int ans = MessageBox(
-      parent, (LocalString(IDS_UNSECURECONTROL1).m_szbuffer + MakeString(wzT) + LocalString(IDS_UNSECURECONTROL2).m_szbuffer).c_str(), "Visual Pinball", MB_YESNO | MB_DEFBUTTON2);
-   return (ans == IDYES);
+   return AskUser(LocalString(IDS_UNSECURECONTROL1).m_szbuffer + MakeString(wzT) + LocalString(IDS_UNSECURECONTROL2).m_szbuffer);
 #else
    return false;
 #endif
@@ -616,7 +720,7 @@ STDMETHODIMP ScriptInterpreter::DebuggerModule::Print(VARIANT *pvar)
    if (g_pplayer->m_ptable->IsLocked())
       return S_OK;
 
-   if (!g_app->m_settings.GetGlobal_EnableLog() || !g_app->m_settings.GetGlobal_LogScriptOutput())
+   if (!g_settingsService.GetAppSettings().GetGlobal_EnableLog() || !g_settingsService.GetAppSettings().GetGlobal_LogScriptOutput())
       return S_OK;
 
    if (V_VT(pvar) == VT_EMPTY || V_VT(pvar) == VT_NULL || V_VT(pvar) == VT_ERROR)

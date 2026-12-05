@@ -1,0 +1,10 @@
+{
+  "$type": "manifest",
+  "file_format": "vpinball-pack",
+  "file_version": 1,
+  "name": "Visual Pinball Demo Table",
+  "author": "",
+  "version": "1.3",
+  "description": "",
+  "save_date": "Thu Nov 19 15:30:16 2026"
+}

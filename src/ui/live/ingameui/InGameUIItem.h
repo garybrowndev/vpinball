@@ -18,7 +18,6 @@ public:
       Navigation,
       ActionInputMapping,
       Property,
-      CustomRender,
       // Core actions
       Back,
       ResetToDefaults,
@@ -39,8 +38,6 @@ public:
    InGameUIItem(string label, string tooltip, string path);
 
    InGameUIItem(const string& label, const string& tooltip, class InputAction* inputAction);
-
-   InGameUIItem(string label, string tooltip, std::function<void(int, const InGameUIItem*)> customRender);
 
    InGameUIItem(Type type); // Core actions
 
@@ -112,11 +109,10 @@ public:
    const float m_floatValueDisplayScale = 1.f;
    const string m_format;
 
-   // Custom render callback for CustomRender items
-   const std::function<void(int, const InGameUIItem*)> m_customRender;
-
    // UI behavior
    bool m_excludeFromDefault = false; // If set this item is not reseted to its default value when user request a reset
+   bool m_globalOnly = false; // If set this item is always saved to the application settings (never as a table override)
+   bool m_tableOnly = false; // If set this item is always saved as a table override (never to the application settings)
 
 private:
    string m_defMappingString;

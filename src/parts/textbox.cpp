@@ -5,11 +5,16 @@
 
 #include "core/VPApp.h"
 #include "parts/Collection.h"
+#include "physics/collideex.h"
+#include "physics/PhysicsEngine.h"
 #include "renderer/RenderCommand.h"
 #include "renderer/Renderer.h"
 #include "renderer/Shader.h"
+#include "renderer/TextRenderer.h"
 #include "renderer/trace.h"
 #include "utils/color.h"
+
+#include <SDL3_ttf/SDL_ttf.h>
 
 
 Textbox::~Textbox()
@@ -26,8 +31,8 @@ Textbox *Textbox::CopyForPlay() const
 HRESULT Textbox::Init(const float x, const float y, const bool fromMouseClick, const bool forPlay)
 {
    SetDefaults(fromMouseClick);
-   const float width  = g_app->m_settings.GetDefaultPropsTextbox_Width();
-   const float height = g_app->m_settings.GetDefaultPropsTextbox_Height();
+   const float width  = g_settingsService.GetAppSettings().GetDefaultPropsTextbox_Width();
+   const float height = g_settingsService.GetAppSettings().GetDefaultPropsTextbox_Height();
    m_d.m_v1.x = x;
    m_d.m_v1.y = y;
    m_d.m_v2.x = x + width;
@@ -37,7 +42,7 @@ HRESULT Textbox::Init(const float x, const float y, const bool fromMouseClick, c
 
 void Textbox::SetDefaults(const bool fromMouseClick)
 {
-#define LinkProp(field, prop) field = fromMouseClick ? g_app->m_settings.GetDefaultPropsTextbox_##prop() : Settings::GetDefaultPropsTextbox_##prop##_Default()
+#define LinkProp(field, prop) field = fromMouseClick ? g_settingsService.GetAppSettings().GetDefaultPropsTextbox_##prop() : Settings::GetDefaultPropsTextbox_##prop##_Default()
    m_d.m_visible = true;
    LinkProp(m_d.m_backcolor, BackColor);
    LinkProp(m_d.m_fontcolor, FontColor);
@@ -66,7 +71,7 @@ void Textbox::SetDefaults(const bool fromMouseClick)
 
 void Textbox::WriteRegDefaults()
 {
-#define LinkProp(field, prop) g_app->m_settings.SetDefaultPropsTextbox_##prop(field, false)
+#define LinkProp(field, prop) g_settingsService.GetAppSettings().SetDefaultPropsTextbox_##prop(field, false)
    LinkProp(m_d.m_backcolor, BackColor);
    LinkProp(m_d.m_fontcolor, FontColor);
    LinkProp(m_d.m_transparent, Transparent);
@@ -102,7 +107,7 @@ void Textbox::Save(IObjectWriter& writer, const bool saveForUndo)
    writer.WriteString(FID(TEXT), m_d.m_text);
    writer.WriteBool(FID(TMON), m_timerEnabled);
    writer.WriteInt(FID(TMIN), m_timerInterval);
-   writer.WriteWideString(FID(NAME), m_wzName);
+   writer.WriteWideString(FID(NAME), MakeWString(m_name));
    writer.WriteInt(FID(ALGN), m_d.m_talign);
    writer.WriteBool(FID(TRNS), m_d.m_transparent);
    writer.WriteBool(FID(IDMD), m_d.m_isDMD);
@@ -128,7 +133,7 @@ void Textbox::Load(IObjectReader& reader)
          case FID(TMON): m_timerEnabled = reader.AsBool(); break;
          case FID(TMIN): m_timerInterval = reader.AsInt(); break;
          case FID(TEXT): m_d.m_text = reader.AsString(); break;
-         case FID(NAME): m_wzName = reader.AsWideString(); break;
+         case FID(NAME): m_name = MakeString(reader.AsWideString()); break;
          case FID(ALGN): m_d.m_talign = static_cast<TextAlignment>(reader.AsInt()); break;
          case FID(TRNS): m_d.m_transparent = reader.AsBool(); break;
          case FID(IDMD): m_d.m_isDMD = reader.AsBool(); break;
@@ -172,6 +177,26 @@ void Textbox::Translate(const Vertex2D &offset)
    m_d.m_v2.y += offset.y;
 }
 
+void Textbox::PhysicSetup(PhysicsEngine *physics, const bool isUI)
+{
+   if (isUI)
+   {
+      // UI picking quad covering the textbox (textboxes have no playfield collider)
+      const float x1 = min(m_d.m_v1.x, m_d.m_v2.x), x2 = max(m_d.m_v1.x, m_d.m_v2.x);
+      const float y1 = min(m_d.m_v1.y, m_d.m_v2.y), y2 = max(m_d.m_v1.y, m_d.m_v2.y);
+      // The UI quadtree is a single quadtree in the playfield space: the UI collider bakes the part's reference space transform
+      const Matrix3D uiSpace = m_ptable->GetSceneLayout().GetSpaceToPlayfieldTransform(GetReferenceSpace()).m_transform;
+      Vertex3Ds *const rgv3d = new Vertex3Ds[4];
+      rgv3d[0] = uiSpace * Vertex3Ds(x1, y1, 0.f); // Winding so that the quad faces up and can be picked from the top-down editor views
+      rgv3d[1] = uiSpace * Vertex3Ds(x1, y2, 0.f);
+      rgv3d[2] = uiSpace * Vertex3Ds(x2, y2, 0.f);
+      rgv3d[3] = uiSpace * Vertex3Ds(x2, y1, 0.f);
+      AddHitObject(physics, new Hit3DPoly(this, rgv3d, 4), isUI);
+   }
+}
+
+void Textbox::PhysicRelease(PhysicsEngine *physics, const bool isUI) { ReleaseHitObjects(isUI); }
+
 
 #pragma region Rendering
 
@@ -179,17 +204,6 @@ void Textbox::RenderSetup(Renderer *renderer)
 {
    assert(m_renderer == nullptr);
    m_renderer = renderer;
-
-#ifndef __STANDALONE__
-   FONTDESC oleFD = m_d.m_font.ToOLEFontDesc();
-   OleCreateFontIndirect(&oleFD, IID_IFont, (void **)&m_pIFontPlay);
-   delete[] oleFD.lpstrName;
-
-   CY size;
-   m_pIFontPlay->get_Size(&size);
-   size.int64 = (LONGLONG)(size.int64 / 1.5 * (g_pplayer->m_playfieldWnd->GetWidth() * g_pplayer->m_playfieldWnd->GetHeight()));
-   m_pIFontPlay->put_Size(size);
-#endif
 
    const int width = (int)max(m_d.m_v1.x, m_d.m_v2.x) - (int)min(m_d.m_v1.x, m_d.m_v2.x);
    const int height = (int)max(m_d.m_v1.y, m_d.m_v2.y) - (int)min(m_d.m_v1.y, m_d.m_v2.y);
@@ -205,15 +219,12 @@ void Textbox::RenderRelease()
 {
    assert(m_renderer != nullptr);
    m_texture = nullptr;
-   SAFE_RELEASE(m_pIFontPlay);
-#ifdef __STANDALONE__
    if (m_pFont)
    {
       TTF_CloseFont(m_pFont);
       TTF_Quit();
       m_pFont = nullptr;
    }
-#endif
    m_renderer = nullptr;
 }
 
@@ -259,6 +270,7 @@ void Textbox::Render(const unsigned int renderMask)
    {
       m_renderer->m_renderDevice->ResetRenderState();
       m_renderer->m_renderDevice->SetRenderState(RenderState::ALPHABLENDENABLE, RenderState::RS_FALSE);
+      m_renderer->m_renderDevice->SetRenderState(RenderState::CULLMODE, RenderState::CULL_NONE); // Backdrop is not mirrored: the mirrored default cull mode must not apply
 
       const float vx1 = x * m_renderer->m_renderDevice->GetCurrentRenderTarget()->GetWidth();
       const float vy1 = y * m_renderer->m_renderDevice->GetCurrentRenderTarget()->GetHeight();
@@ -271,7 +283,7 @@ void Textbox::Render(const unsigned int renderMask)
          { vx1, vy1, 0.f, 0.f, 0.f, 1.f, 0.f, 0.f }
       };
 
-      PinballPlugin::ResURIResolver::DisplayState dmd = g_pplayer->m_resURIResolver.GetDisplayState("ctrl://default/display?dmd_only=1"s);
+      PinballPlugin::ResURIResolver::DisplayState dmd = g_pplayer->m_resURIResolver.GetDisplayState(PinballPlugin::ResURIResolver::DefaultDmdUri);
       if (dmd.state.frame == nullptr)
          return;
 
@@ -294,7 +306,7 @@ void Textbox::Render(const unsigned int renderMask)
          nullptr, vec4(), vec3(0.f, 0.f, 0.f));
       m_renderer->m_renderDevice->DrawTexturedQuad(m_renderer->m_renderDevice->m_DMDShader, vertices);
       m_renderer->m_renderDevice->GetCurrentPass()->m_commands.back()->SetTransparent(true);
-      m_renderer->m_renderDevice->GetCurrentPass()->m_commands.back()->SetDepth(-10000.f);
+      m_renderer->m_renderDevice->GetCurrentPass()->m_commands.back()->SetDepth(-kOverlayDepthShift);
 
       m_renderer->UpdateBasicShaderMatrix();
    }
@@ -319,72 +331,6 @@ void Textbox::Render(const unsigned int renderMask)
          rcOut.right = width - border * 2;
          rcOut.bottom = height - border * 2;
 
-#ifndef __STANDALONE__
-         BITMAPINFO bmi = {};
-         bmi.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
-         bmi.bmiHeader.biWidth = width;
-         bmi.bmiHeader.biHeight = -height;
-         bmi.bmiHeader.biPlanes = 1;
-         bmi.bmiHeader.biBitCount = 32;
-         bmi.bmiHeader.biCompression = BI_RGB;
-         bmi.bmiHeader.biSizeImage = 0;
-
-         void *bits;
-         const HBITMAP hbm = CreateDIBSection(0, &bmi, DIB_RGB_COLORS, &bits, nullptr, 0);
-         assert(hbm);
-
-         const HDC hdc = CreateCompatibleDC(nullptr);
-         const HBITMAP oldBmp = (HBITMAP)SelectObject(hdc, hbm);
-
-         const HBRUSH hbrush = CreateSolidBrush(m_d.m_backcolor);
-         const HBRUSH hbrushold = (HBRUSH)SelectObject(hdc, hbrush);
-         PatBlt(hdc, 0, 0, width, height, PATCOPY);
-         SelectObject(hdc, hbrushold);
-         DeleteObject(hbrush);
-
-         HFONT hFont;
-         m_pIFontPlay->get_hFont(&hFont);
-         const HFONT oldFont = (HFONT)SelectObject(hdc, hFont);
-         SetTextColor(hdc, m_d.m_fontcolor);
-         SetBkMode(hdc, TRANSPARENT);
-         SetTextAlign(hdc, TA_LEFT | TA_TOP | TA_NOUPDATECP);
-
-         int alignment;
-         switch (m_d.m_talign)
-         {
-         case TextAlignLeft: alignment = DT_LEFT; break;
-
-         default:
-         case TextAlignCenter: alignment = DT_CENTER; break;
-
-         case TextAlignRight: alignment = DT_RIGHT; break;
-         }
-
-         DrawText(hdc, m_d.m_text.c_str(), (int)m_d.m_text.length(), &rcOut, alignment | DT_NOCLIP | DT_NOPREFIX | DT_WORDBREAK);
-
-         GdiFlush(); // make sure everything is drawn
-
-         // Set alpha for pixels that match transparent color (if transparent enabled), otherwise set to opaque
-         const D3DCOLOR *__restrict bitsd = (D3DCOLOR *)bits;
-         D3DCOLOR *__restrict dest = (D3DCOLOR *)m_texture->data();
-         for (unsigned int i = 0; i < m_texture->height(); i++)
-         {
-            for (unsigned int l = 0; l < m_texture->width(); l++, dest++, bitsd++)
-            {
-               const D3DCOLOR src = *bitsd;
-               if (m_d.m_transparent && ((src & 0xFFFFFFu) == m_d.m_backcolor))
-                  *dest = 0x00000000; // set to black & alpha full transparent
-               else
-                  *dest = ((src & 0x000000FFu) << 16) | (src & 0x0000FF00u) | ((src & 0x0000FF0000u) >> 16) | 0xFF000000u;
-            }
-            dest += m_texture->pitch() / 4 - m_texture->width();
-         }
-
-         SelectObject(hdc, oldFont);
-         SelectObject(hdc, oldBmp);
-         DeleteDC(hdc);
-         DeleteObject(hbm);
-#else
          SDL_Surface* pSurface = SDL_CreateSurface(m_texture->width(), m_texture->height(), SDL_PIXELFORMAT_ABGR8888);
          if (pSurface) {
             SDL_FillSurfaceRect(pSurface, NULL,
@@ -437,7 +383,6 @@ void Textbox::Render(const unsigned int renderMask)
             memcpy(m_texture->data(), pSurface->pixels, pSurface->pitch * pSurface->h);
             SDL_DestroySurface(pSurface);
          }
-#endif
          m_renderer->m_renderDevice->m_texMan.SetDirty(m_texture.get());
       }
 
@@ -493,8 +438,11 @@ STDMETHODIMP Textbox::get_Text(BSTR *pVal)
 
 STDMETHODIMP Textbox::put_Text(BSTR newVal)
 {
-   m_d.m_text = MakeString(newVal);
-   m_textureDirty = true;
+   if (string text = MakeString(newVal); text != m_d.m_text)
+   {
+      m_d.m_text = std::move(text);
+      m_textureDirty = true; // Scripts often set the same text again (e.g. the score on each timer tick)
+   }
 
    return S_OK;
 }
@@ -650,77 +598,12 @@ STDMETHODIMP Textbox::put_Visible(VARIANT_BOOL newVal)
    return S_OK;
 }
 
-#ifdef __STANDALONE__
 TTF_Font* Textbox::LoadFont()
 {
    // The font cannot change during play, so load it once and keep it until RenderRelease
-   if (m_pFont)
-      return m_pFont;
-
-   if (!TTF_Init())
-   {
-      PLOGW << "Unable to initialize SDL_ttf: " << SDL_GetError();
-      return nullptr;
-   }
-
-   TTF_Font* pFont = nullptr;
-
-   string fontName = m_d.m_font.name;
-   std::erase(fontName, ' ');
-
-   vector<string> styles;
-   if (m_d.m_font.IsBold() && m_d.m_font.IsItalic())
-      styles.push_back("-BoldItalic"s);
-   if (m_d.m_font.IsBold())
-      styles.push_back("-Bold"s);
-   if (m_d.m_font.IsItalic())
-      styles.push_back("-Italic"s);
-   styles.push_back("-Regular"s);
-
-   const std::filesystem::path tablePath = PathFromFilename(GetPTable()->m_filename);
-
-   std::filesystem::path path;
-   for (const auto& szStyle : styles) {
-      path = find_case_insensitive_file_path(tablePath / (fontName + szStyle + ".ttf"));
-      if (!path.empty()) {
-         pFont = TTF_OpenFont(path.string().c_str(), (float)(m_d.m_font.size / 10000.));
-         if (pFont) {
-            PLOGI << "Font loaded: path=" << path.string();
-            break;
-         }
-      }
-   }
-
-   if (!pFont) {
-      path = tablePath / (fontName + styles[0] + ".ttf");
-      PLOGW << "Unable to locate font: path=" << path.string();
-
-      path = g_app->m_fileLocator.GetAppPath(FileLocator::AppSubFolder::Assets) / "LiberationSans-Regular.ttf"sv;
-      pFont = TTF_OpenFont(path.string().c_str(), (float)(m_d.m_font.size / 10000.));
-      if (pFont) {
-         PLOGW << "Default font loaded: path=" << path.string();
-      }
-      else {
-         PLOGW << "Unable to load font: path=" << path.string();
-         TTF_Quit();
-         return nullptr;
-      }
-   }
-
-   TTF_FontStyleFlags style = TTF_STYLE_NORMAL;
-   if (m_d.m_font.IsBold())
-      style |= TTF_STYLE_BOLD;
-   if (m_d.m_font.IsItalic())
-      style |= TTF_STYLE_ITALIC;
-   if (m_d.m_font.IsUnderline())
-      style |= TTF_STYLE_UNDERLINE;
-   if (m_d.m_font.IsStrikeThrough())
-      style |= TTF_STYLE_STRIKETHROUGH;
-   TTF_SetFontStyle(pFont, style);
-
-   m_pFont = pFont;
-   return pFont;
+   if (m_pFont == nullptr)
+      m_pFont = TextRenderer::LoadFont(m_d.m_font, GetPTable());
+   return m_pFont;
 }
-#endif
 
 #pragma endregion

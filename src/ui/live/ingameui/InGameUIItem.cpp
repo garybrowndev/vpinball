@@ -178,16 +178,6 @@ InGameUIItem::InGameUIItem(Type type)
 {
 }
 
-InGameUIItem::InGameUIItem(string label, string tooltip, std::function<void(int, const InGameUIItem*)> customRender)
-   : m_type(Type::CustomRender)
-   , m_label(std::move(label))
-   , m_tooltip(std::move(tooltip))
-   //, m_path(""s) // Unused
-   , m_floatValueDisplayScale(1.f)
-   , m_customRender(customRender)
-{
-}
-
 bool InGameUIItem::IsSameValue(float a, float b) const
 {
    assert(m_type == Type::Property && m_property->m_type == PropertyDef::Type::Float);
@@ -210,7 +200,7 @@ bool InGameUIItem::IsSameValue(float a, float b) const
 
 bool InGameUIItem::IsModified() const
 {
-   const Settings& settings = g_pplayer ? g_pplayer->m_ptable->m_settings : g_app->m_settings;
+   const Settings& settings = g_settingsService.GetActiveSettings();
    switch (m_type)
    {
    case Type::Property:
@@ -269,7 +259,7 @@ bool InGameUIItem::IsDefaultValue() const
 
 void InGameUIItem::ResetToStoredValue()
 {
-   Settings& settings = g_pplayer ? g_pplayer->m_ptable->m_settings : g_app->m_settings;
+   Settings& settings = g_settingsService.GetActiveSettings();
    switch (m_type)
    {
    case Type::Property:

@@ -2,8 +2,14 @@
 
 #pragma once
 
+#include "ui/win/resource.h" // win32xx related IDW_*
+#include <wxx_dialog.h>
 #include <wxx_docking.h>
+#include <wxx_stdcontrols.h> // Add CButton, CEdit
 #include <wxx_treeview.h>
+
+class IEditable;
+class PinTableWnd;
 
 class LayerTreeView final : public CTreeView
 {
@@ -11,7 +17,7 @@ public:
    LayerTreeView() = default;
    ~LayerTreeView() override = default;
 
-   void SetActiveTable(PinTable* ptable);
+   void SetActiveTable(PinTableWnd* tableEditor);
    void SetFilter(const string& filter, bool isCaseSensitive);
    void Update();
 
@@ -31,17 +37,24 @@ protected:
 
 private:
    HTREEITEM AddItem(HTREEITEM hParent, LPCTSTR text, IEditable* const pedit, int image);
+   static int CALLBACK CompareItems(LPARAM lParam1, LPARAM lParam2, LPARAM lParamSort);
+
+   // Delay in ms the cursor must dwell on a drop target before it expands, and before a layer reparent is accepted
+   static constexpr uint64_t DROP_DWELL_MS = 500;
 
    HTREEITEM   m_hRootItem = nullptr;
    CImageList  m_normalImages;
    CImageList  m_stateImages;
    bool        m_dragging = false;
+   HTREEITEM m_hDropTarget = nullptr;
+   uint64_t m_dropTargetSince = 0; // SDL_GetTicks()
+   PinTableWnd* m_activeTableEditor = nullptr;
    PinTable*   m_activeTable = nullptr;
    vector<HTREEITEM> m_DragItems;
 
    string m_filter;
    bool m_isCaseSensitiveFilter = false;
-   
+
    struct TreeEntry
    {
       string path;
@@ -59,7 +72,7 @@ public:
    LayersListDialog();
    ~LayersListDialog() override = default;
 
-   void SetActiveTable(PinTable* ptable);
+   void SetActiveTable(PinTableWnd* tableEditor);
    void Update();
    void AssignToSelectedGroup();
    PartGroup* GetSelectedPartGroup() const;
@@ -90,6 +103,7 @@ private:
    CButton       m_syncButton;
    CEdit         m_layerFilterEditBox;
    CButton       m_layerFilterCaseButton;
+   PinTableWnd* m_activeTableEditor = nullptr;
    PinTable*     m_activeTable = nullptr;
 };
 

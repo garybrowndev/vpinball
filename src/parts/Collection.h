@@ -2,6 +2,8 @@
 
 #include "utils/eventproxy.h"
 
+class IEditable;
+
 class Collection :
    public IDispatchImpl<ICollection, &IID_ICollection, &LIBID_VPinballLib>,
    public CComObjectRoot,
@@ -12,7 +14,7 @@ class Collection :
    public IScriptable
 {
 public:
-#ifdef __STANDALONE__
+#ifdef VPX_MANUAL_SCRIPT_DISPATCH
    STDMETHOD(GetIDsOfNames)(REFIID /*riid*/, LPOLESTR* rgszNames, UINT cNames, LCID lcid,DISPID* rgDispId);
    STDMETHOD(Invoke)(DISPID dispIdMember, REFIID /*riid*/, LCID lcid, WORD wFlags, DISPPARAMS* pDispParams, VARIANT* pVarResult, EXCEPINFO* pExcepInfo, UINT* puArgErr);
    STDMETHOD(GetDocumentation)(MEMBERID index, BSTR *pBstrName, BSTR *pBstrDocString, DWORD *pdwHelpContext, BSTR *pBstrHelpFile);
@@ -55,7 +57,7 @@ public:
 
 private:
    vector<IEditable *> m_parts;
-   vector<wstring> m_tmp_isel_name;
+   vector<string> m_tmp_isel_name;
 };
 
 

@@ -40,23 +40,33 @@ class Sampler final
 {
 public:
    Sampler(RenderDevice* rd, string name, std::shared_ptr<const BaseTexture> surf, const bool force_linear_rgb);
+   // Texture with an explicit mip chain, uploaded as given (never regenerated): level 0 first, then each level half the size of the
+   // previous one (rounded down, at least 1) down to 1x1, all in the same format: RGBA, SRGBA, RGBA_FP16 or RGBA_FP32
+   Sampler(RenderDevice* rd, string name, const vector<std::shared_ptr<const BaseTexture>>& mips);
    ~Sampler();
 
 #if defined(ENABLE_BGFX)
    Sampler(RenderDevice* rd, string name, SurfaceType type, bgfx::TextureHandle bgfxTexture, bgfx::TextureFormat::Enum bgfxFormat, unsigned int width, unsigned int height, bool ownTexture);
    bgfx::TextureHandle GetCoreTexture(bool withMipmaps);
-   bool IsUploadPending() const { return (m_textureUpdate != nullptr) || m_pendingMipMapGen; }
-   uintptr_t GetNativeTexture();
-   class RenderTarget* m_msaaDepthResolve = nullptr;
+   void ReleaseCoreTexture();
+   // The wrapped texture was destroyed by its owner (e.g. a released render target): keep the handle in sync so
+   // binding the sampler falls back to the null texture instead of a stale handle
+   void Invalidate() { m_nomipsTexture = m_mipsTexture = BGFX_INVALID_HANDLE; }
+   bool IsUploadPending() const { return (m_textureUpdate != nullptr) || m_pendingMipMapGen || m_compressedUploadPending; }
 
 #elif defined(ENABLE_OPENGL)
    Sampler(RenderDevice* rd, string name, SurfaceType type, GLuint glTexture, bool ownTexture);
    GLuint GetCoreTexture() const { return m_texture; }
    GLenum GetCoreTarget() const { return m_texTarget; }
+   // The wrapped texture was deleted by its owner (a released render target): stale references (shader state, recorded commands) bind no texture
+   void Invalidate() { assert(!m_ownTexture); m_texture = 0; }
 
 #elif defined(ENABLE_DX9)
    Sampler(RenderDevice* rd, string name, IDirect3DTexture9* dx9Texture, bool ownTexture);
    IDirect3DTexture9* GetCoreTexture() const { return m_texture; }
+   // The wrapped texture was released by its owner (a released render target): stale references (shader state, recorded commands, e.g. the
+   // render probes of the previous session after an in-place table switch) bind no texture, not the released one (crash in the effect framework)
+   void Invalidate() { assert(!m_ownTexture); m_texture = nullptr; }
 
 #endif
 
@@ -65,6 +75,7 @@ public:
 
    int GetWidth() const { return m_width; }
    int GetHeight() const { return m_height; }
+   bool IsSRGB() const { return m_isSRGB; } // Sampling decodes sRGB to linear (on DX9, the effect sampler state decides instead)
 
    const SurfaceType m_type;
    const string m_name;
@@ -74,6 +85,7 @@ private:
    RenderDevice* const m_rd;
    unsigned int m_width;
    unsigned int m_height;
+   bool m_isSRGB = false;
 
 #if defined(ENABLE_BGFX)
    bgfx::TextureFormat::Enum m_bgfx_format = bgfx::TextureFormat::Enum::Count;
@@ -84,7 +96,9 @@ private:
    std::mutex m_textureUpdateMutex;
    bool m_isTextureUpdateLinear;
    const bgfx::Memory* m_textureUpdate = nullptr;
-   uintptr_t m_texture_override = 0;
+   std::shared_ptr<const struct CompressedTexture> m_compressed;
+   bool m_compressedUploadPending = false;
+   bool m_usePrecompressed = false;
 #elif defined(ENABLE_OPENGL)
    GLenum m_texTarget = 0;
    GLuint m_texture = 0;

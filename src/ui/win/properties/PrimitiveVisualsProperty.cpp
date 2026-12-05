@@ -7,8 +7,10 @@
 #include "parts/Collection.h"
 #include "parts/primitive.h"
 #include "parts/light.h"
+#include "ui/win/PinTableWnd.h"
 #include "ui/win/resource.h"
 #include "ui/win/WinEditor.h"
+#include "ui/win/dialogs/ResURIDialog.h"
 
 
 PrimitiveVisualsProperty::PrimitiveVisualsProperty(const vector<IWinUIPart *> *pvsel) : BasePropertyDialog(IDD_PROPPRIMITIVE_VISUALS, pvsel)
@@ -21,6 +23,7 @@ PrimitiveVisualsProperty::PrimitiveVisualsProperty(const vector<IWinUIPart *> *p
     m_imageCombo.SetDialog(this);
     m_normalMapCombo.SetDialog(this);
     m_lightmapCombo.SetDialog(this);
+    m_stateLinkEdit.SetDialog(this);
     m_reflectionCombo.SetDialog(this);
     m_reflectionAmountEdit.SetDialog(this);
     m_refractionCombo.SetDialog(this);
@@ -100,6 +103,8 @@ void PrimitiveVisualsProperty::UpdateVisuals(const int dispid/*=-1*/)
            PropertyDialog::SetFloatTextbox(m_refractionThicknessEdit, prim->m_d.m_refractionThickness);
         if (dispid == IDC_LIGHTMAP || dispid == -1)
            UpdateLightmapComboBox(prim->GetPTable(), m_lightmapCombo, prim->m_d.m_szLightmap);
+        if (dispid == IDC_STATE_SOURCE_EDIT || dispid == -1)
+           m_stateLinkEdit.SetWindowText(prim->m_d.m_stateSrcLink.c_str());
 
         // Disable playfield settings that are taken from table settings to avoid confusing the user
         if (m_hReflectionEnabledCheck && (dispid == IDC_REFLECT_ENABLED_CHECK || dispid == -1))
@@ -117,32 +122,32 @@ void PrimitiveVisualsProperty::UpdateVisuals(const int dispid/*=-1*/)
 
 void PrimitiveVisualsProperty::UpdateLightmapComboBox(const PinTable *table, const CComboBox &combo, const string &selectName)
 {
-   std::vector<Light*> lights;
+   std::vector<Light *> lights;
    for (IEditable *const pe : table->GetParts())
       if (pe->GetItemType() == ItemTypeEnum::eItemLight)
          lights.push_back((Light *)pe);
 
-    bool need_reset = combo.GetCount() != (int)lights.size() + 1; // Not the same number of items
-    need_reset |= combo.FindStringExact(1, selectName.c_str()) == CB_ERR; // Selection is not part of combo
-    if (!need_reset)
-    {
-        bool texelFound = false;
-        for (const auto texel : lights)
-        {
-           if (texel->GetName() == selectName) //!! lstrcmpi?
-              texelFound = true;
-           need_reset |= combo.FindStringExact(1, texel->GetName().c_str()) == CB_ERR; // Combo does not contain an image from the image list
-        }
-        need_reset |= !texelFound; // Selection is not part of image list
-    }
-    if (need_reset)
-    {
-        combo.ResetContent();
-        combo.AddString(_T("<None>"));
-        for (size_t i = 0; i < lights.size(); i++)
-           combo.AddString(lights[i]->GetName().c_str());
-    }
-    combo.SetCurSel(combo.FindStringExact(1, selectName.c_str()));
+   bool need_reset = combo.GetCount() != (int)lights.size() + 1; // Not the same number of items
+   need_reset |= combo.FindStringExact(1, selectName.c_str()) == CB_ERR; // Selection is not part of combo
+   if (!need_reset)
+   {
+      bool texelFound = false;
+      for (const auto texel : lights)
+      {
+         if (texel->GetName() == selectName) //!! lstrcmpi?
+            texelFound = true;
+         need_reset |= combo.FindStringExact(1, texel->GetName().c_str()) == CB_ERR; // Combo does not contain an image from the image list
+      }
+      need_reset |= !texelFound; // Selection is not part of image list
+   }
+   if (need_reset)
+   {
+      combo.ResetContent();
+      combo.AddString(_T("<None>"));
+      for (size_t i = 0; i < lights.size(); i++)
+         combo.AddString(lights[i]->GetName().c_str());
+   }
+   combo.SetCurSel(combo.FindStringExact(1, selectName.c_str()));
 }
 
 void PrimitiveVisualsProperty::UpdateRenderProbeComboBox(const vector<RenderProbe *> &contentList, const CComboBox &combo, const string &selectName)
@@ -234,25 +239,34 @@ void PrimitiveVisualsProperty::UpdateProperties(const int dispid)
                 break;
             case IDC_COLOR_BUTTON1:
             {
-                CComObject<PinTable>* const ptable = g_pvp->GetActiveTable();
-                if (ptable == nullptr)
-                    break;
-                CHOOSECOLOR cc = m_colorDialog.GetParameters();
-                cc.Flags = CC_FULLOPEN | CC_RGBINIT;
-                m_colorDialog.SetParameters(cc);
-                m_colorDialog.SetColor(prim->m_d.m_color);
-                m_colorDialog.SetCustomColors(ptable->m_rgcolorcustom);
-                if (m_colorDialog.DoModal(GetHwnd()) == IDOK)
-                {
-                    prim->m_d.m_color = m_colorDialog.GetColor();
-                    m_colorButton.SetColor(prim->m_d.m_color);
-                    memcpy(ptable->m_rgcolorcustom, m_colorDialog.GetCustomColors(), sizeof(ptable->m_rgcolorcustom));
-                }
+               CComObject<PinTable> *const ptable = GetTable();
+               if (ptable == nullptr)
+                  break;
+               CHOOSECOLOR cc = m_colorDialog.GetParameters();
+               cc.Flags = CC_FULLOPEN | CC_RGBINIT;
+               m_colorDialog.SetParameters(cc);
+               m_colorDialog.SetColor(prim->m_d.m_color);
+               m_colorDialog.SetCustomColors(ptable->m_rgcolorcustom);
+               if (m_colorDialog.DoModal(GetHwnd()) == IDOK)
+               {
+                  const COLORREF color = m_colorDialog.GetColor();
+                  if (color != prim->m_d.m_color)
+                  {
+                     PropertyDialog::StartUndo(prim);
+                     prim->m_d.m_color = color;
+                     PropertyDialog::EndUndo(prim);
+                  }
+                  m_colorButton.SetColor(prim->m_d.m_color);
+                  memcpy(ptable->m_rgcolorcustom, m_colorDialog.GetCustomColors(), sizeof(ptable->m_rgcolorcustom));
+               }
                 break;
             }
-            case IDC_LIGHTMAP:
-                CHECK_UPDATE_COMBO_TEXT_STRING(prim->m_d.m_szLightmap, m_lightmapCombo, prim);
-                break;
+            case IDC_LIGHTMAP: CHECK_UPDATE_COMBO_TEXT_STRING(prim->m_d.m_szLightmap, m_lightmapCombo, prim); break;
+            case IDC_STATE_SOURCE_EDIT:
+               PropertyDialog::StartUndo(prim);
+               prim->m_d.m_stateSrcLink = m_stateLinkEdit.GetWindowText().GetString();
+               PropertyDialog::EndUndo(prim);
+               break;
             case DISPID_REFLECTION_PROBE:
                 CHECK_UPDATE_COMBO_TEXT_STRING(prim->m_d.m_szReflectionProbe, m_reflectionCombo, prim);
                 break;
@@ -310,6 +324,7 @@ BOOL PrimitiveVisualsProperty::OnInitDialog()
     m_legacySidesEdit.AttachItem(IDC_PRIMITIVE_LEGACY_SIDES_EDIT);
     m_edgeFactorUIEdit.AttachItem(IDC_EDGE_FACTOR_UI);
     m_lightmapCombo.AttachItem(IDC_LIGHTMAP);
+    m_stateLinkEdit.AttachItem(IDC_STATE_SOURCE_EDIT);
     m_reflectionCombo.AttachItem(DISPID_REFLECTION_PROBE);
     m_reflectionAmountEdit.AttachItem(IDC_REFLECTION_AMOUNT);
     m_refractionCombo.AttachItem(DISPID_REFRACTION_PROBE);
@@ -336,6 +351,9 @@ BOOL PrimitiveVisualsProperty::OnInitDialog()
     m_resizer.AddChild(m_hAdditiveBlendCheck, CResizer::topleft, 0);
     m_resizer.AddChild(GetDlgItem(IDC_STATIC19), CResizer::topleft, 0);
     m_resizer.AddChild(m_lightmapCombo, CResizer::topleft, RD_STRETCH_WIDTH);
+    m_resizer.AddChild(GetDlgItem(IDC_STATIC18), CResizer::topleft, 0);
+    m_resizer.AddChild(m_stateLinkEdit, CResizer::topleft, RD_STRETCH_WIDTH);
+    m_resizer.AddChild(GetDlgItem(IDC_STATE_SOURCE_BUTTON), CResizer::topright, 0);
 
     m_resizer.AddChild(GetDlgItem(IDC_STATIC7), CResizer::topleft, RD_STRETCH_WIDTH);
     m_resizer.AddChild(m_materialCombo, CResizer::topleft, RD_STRETCH_WIDTH);
@@ -365,7 +383,8 @@ BOOL PrimitiveVisualsProperty::OnInitDialog()
     m_resizer.AddChild(m_refractionThicknessEdit, CResizer::topright, RD_STRETCH_WIDTH);
 
     const HWND hwndDlg = GetHwnd();
-    const HWND toolTipHwnd = CreateWindowEx(NULL, TOOLTIPS_CLASS, NULL, WS_POPUP | TTS_ALWAYSTIP | TTS_BALLOON, CW_USEDEFAULT, CW_USEDEFAULT, CW_USEDEFAULT, CW_USEDEFAULT, hwndDlg, NULL, g_app->GetInstanceHandle(), NULL);
+    const HWND toolTipHwnd = CreateWindowEx(
+       NULL, TOOLTIPS_CLASS, NULL, WS_POPUP | TTS_ALWAYSTIP | TTS_BALLOON, CW_USEDEFAULT, CW_USEDEFAULT, CW_USEDEFAULT, CW_USEDEFAULT, hwndDlg, NULL, GetApp()->GetInstanceHandle(), NULL);
     if (toolTipHwnd)
     {
         ::SendMessage(toolTipHwnd, TTM_SETMAXTIPWIDTH, 0, 180);
@@ -373,6 +392,43 @@ BOOL PrimitiveVisualsProperty::OnInitDialog()
         AddToolTip("Hide parts behind this one using the depth mask (Should be disabled for transparent parts)", hwndDlg, toolTipHwnd, m_hDepthMaskWriteCheck);
     }
     return TRUE;
+}
+
+BOOL PrimitiveVisualsProperty::OnCommand(WPARAM wParam, LPARAM lParam)
+{
+   if ((LOWORD(wParam) == IDC_STATE_SOURCE_BUTTON) && (HIWORD(wParam) == BN_CLICKED))
+   {
+      string current;
+      for (int i = 0; i < SelCount(); i++)
+      {
+         if ((SelAt(i) == nullptr) || (SelAt(i)->GetItemType() != eItemPrimitive))
+            continue;
+         current = ((Primitive *)SelAt(i)->GetEditable())->m_d.m_stateSrcLink;
+         break;
+      }
+      ResURIDialog dlg(
+         PinballPlugin::ResURIKind::State, current,
+         [this](const string &uri)
+         {
+            for (int i = 0; i < SelCount(); i++)
+            {
+               if ((SelAt(i) == nullptr) || (SelAt(i)->GetItemType() != eItemPrimitive))
+                  continue;
+               Primitive *const prim = (Primitive *)SelAt(i)->GetEditable();
+               if (uri != prim->m_d.m_stateSrcLink)
+               {
+                  PropertyDialog::StartUndo(prim);
+                  prim->m_d.m_stateSrcLink = uri;
+                  PropertyDialog::EndUndo(prim);
+               }
+            }
+         },
+         GetTable()->GetSettings(), PinballPlugin::DisplayFamily::Any, -1, false, -1);
+      dlg.DoModal(GetHwnd());
+      UpdateVisuals(IDC_STATE_SOURCE_EDIT);
+      return TRUE;
+   }
+   return BasePropertyDialog::OnCommand(wParam, lParam);
 }
 
 INT_PTR PrimitiveVisualsProperty::DialogProc(UINT uMsg, WPARAM wParam, LPARAM lParam)
@@ -397,8 +453,9 @@ INT_PTR PrimitiveVisualsProperty::DialogProc(UINT uMsg, WPARAM wParam, LPARAM lP
 class MeshImportDialog final : public CDialog
 {
 public:
-   MeshImportDialog(Primitive *const prim)
+   MeshImportDialog(PinTableWnd *const tableEditor, Primitive *const prim)
       : CDialog(IDD_MESH_IMPORT_DIALOG)
+      , m_tableEditor(tableEditor)
       , m_prim(prim)
    {
    }
@@ -433,7 +490,7 @@ protected:
       const bool importAnimation = IsDlgButtonChecked(IDC_IMPORT_ANIM_SEQUENCE) == BST_CHECKED;
       const bool doForsyth = IsDlgButtonChecked(IDC_IMPORT_NO_FORSYTH) == BST_UNCHECKED;
 
-      if (m_prim->LoadMesh(filename, units, importAbsolutePosition, centerMesh, importMaterial, importAnimation, doForsyth))
+      if (m_prim->LoadMesh(PathFromString(filename), units, importAbsolutePosition, centerMesh, importMaterial, importAnimation, doForsyth)) // Native narrow path from the dialog
       {
          PropertyDialog::UpdateStatusBarInfo(m_prim);
          EndDialog(TRUE);
@@ -451,18 +508,18 @@ protected:
       {
          SetForegroundWindow();
 
-         const string &szInitialDir = g_app->m_settings.GetRecentDir_ImportDir();
+         const string &szInitialDir = g_settingsService.GetAppSettings().GetRecentDir_ImportDir();
 
          vector<string> szFileName;
-         if (g_pvp->OpenFileDialog(szInitialDir, szFileName, "Wavefront obj file (*.obj)\0*.obj\0", "obj", 0))
+         if (m_tableEditor->m_vpxEditor->OpenFileDialog(szInitialDir, szFileName, "Wavefront obj file (*.obj)\0*.obj\0", "obj", 0))
          {
             SetDlgItemText(IDC_FILENAME_EDIT, szFileName[0].c_str());
 
             const size_t index = szFileName[0].find_last_of(PATH_SEPARATOR_CHAR);
             if (index != string::npos)
             {
-               g_app->m_settings.SetRecentDir_ImportDir(szFileName[0].substr(0, index), false);
-               m_prim->m_d.m_meshFileName = szFileName[0].substr(index + 1);
+               g_settingsService.GetAppSettings().SetRecentDir_ImportDir(szFileName[0].substr(0, index), false);
+               m_prim->m_d.m_meshFileName = PathToUTF8(PathFromString(szFileName[0]).filename()); // Table text is UTF-8, the dialog result native narrow
             }
 
             GetDlgItem(IDOK).EnableWindow(TRUE);
@@ -474,20 +531,22 @@ protected:
    }
 
 private:
+   PinTableWnd *const m_tableEditor;
    Primitive *const m_prim;
 };
 
 void PrimitiveVisualsProperty::LoadMeshDialog(Primitive *const prim)
 {
-   MeshImportDialog dialog(prim);
-   dialog.DoModal(g_pvp->GetHwnd());
+   MeshImportDialog dialog(GetTableEditor(), prim);
+   dialog.DoModal(GetVpxEditor()->GetHwnd());
 }
 
 class MeshExportDialog final : public CDialog
 {
 public:
-   MeshExportDialog(Primitive *const prim)
+   MeshExportDialog(PinTableWnd *const tableEditor, Primitive *const prim)
       : CDialog(IDD_MESH_EXPORT_DIALOG)
+      , m_tableEditor(tableEditor)
       , m_prim(prim)
    {
    }
@@ -512,7 +571,11 @@ protected:
       }
 
       const MeshUnits units = IsDlgButtonChecked(IDC_EXPORT_METERS_RADIO) == BST_CHECKED ? MeshUnits::Meters : MeshUnits::VPUnits;
-      m_prim->m_mesh.SaveWavefrontObj(filename, m_prim->m_d.m_use3DMesh ? MakeString(m_prim->m_wzName) : "Primitive"s, units);
+      if (!m_prim->m_mesh.SaveWavefrontObj(PathFromString(filename), m_prim->m_d.m_use3DMesh ? m_prim->m_name : "Primitive"s, units)) // Native narrow path from the dialog
+      {
+         ShowError("The file \"" + PathToUTF8(PathFromString(filename)) + "\" could not be written.");
+         return;
+      }
       EndDialog(TRUE);
    }
 
@@ -525,16 +588,16 @@ protected:
       {
          SetForegroundWindow();
 
-         const string &szInitialDir = g_app->m_settings.GetRecentDir_ImportDir();
+         const string &szInitialDir = g_settingsService.GetAppSettings().GetRecentDir_ImportDir();
 
          vector<string> szFileName;
-         if (g_pvp->SaveFileDialog(szInitialDir, szFileName, "Wavefront obj file (*.obj)\0*.obj\0", "obj", OFN_OVERWRITEPROMPT | OFN_HIDEREADONLY))
+         if (m_tableEditor->m_vpxEditor->SaveFileDialog(szInitialDir, szFileName, "Wavefront obj file (*.obj)\0*.obj\0", "obj", OFN_OVERWRITEPROMPT | OFN_HIDEREADONLY))
          {
             SetDlgItemText(IDC_FILENAME_EDIT, szFileName[0].c_str());
 
             const size_t index = szFileName[0].find_last_of(PATH_SEPARATOR_CHAR);
             if (index != string::npos)
-               g_app->m_settings.SetRecentDir_ImportDir(szFileName[0].substr(0, index), false);
+               g_settingsService.GetAppSettings().SetRecentDir_ImportDir(szFileName[0].substr(0, index), false);
 
             GetDlgItem(IDOK).EnableWindow(TRUE);
          }
@@ -545,11 +608,12 @@ protected:
    }
 
 private:
+   PinTableWnd *const m_tableEditor;
    Primitive *const m_prim;
 };
 
 void PrimitiveVisualsProperty::ExportMeshDialog(Primitive *const prim)
 {
-   MeshExportDialog dialog(prim);
-   dialog.DoModal(g_pvp->GetHwnd());
+   MeshExportDialog dialog(GetTableEditor(), prim);
+   dialog.DoModal(GetVpxEditor()->GetHwnd());
 }

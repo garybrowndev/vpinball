@@ -8,6 +8,7 @@
 #include "common.h"
 #include "vni.h"
 
+#include <atomic>
 #include <cassert>
 #include <chrono>
 #include <cstdlib>
@@ -16,6 +17,8 @@
 #include <mutex>
 #include <thread>
 #include <random>
+
+#include "plugins/PluginStrings.h"
 
 namespace Vni
 {
@@ -33,7 +36,7 @@ static std::minstd_rand std_rand;
 static std::unique_ptr<CtrlItemConsumer<ControllerDef>> controllers;
 static std::unique_ptr<class VNIColorizer> colorizer;
 
-MSGPI_STRING_VAL_SETTING(vniPathProp, "VniPath", "VNI Path", "Folder that contains VNI colorization files (PAL, VNI)", true, "", 1024);
+MSGPI_FOLDER_VAL_SETTING(vniPathProp, "VniPath", "VNI Folder", "Folder that contains one subfolder per ROM with the VNI colorization files (PAL, VNI). Used when none is found next to the table", true, "", 1024);
 
 class VNIColorizer
 {
@@ -117,23 +120,32 @@ private:
       m_isRunning = false;
       if (m_colorizeThread.joinable())
          m_colorizeThread.join();
+      // Run a queued advertisement while this instance is alive (a no-op once stopped)
+      msgApi->FlushPendingCallbacks(endpointId);
       {
          std::lock_guard lock(m_consoleDataMutex);
          m_consoleDataSize = 0;
       }
       m_colorizedDmd.ClearItems();
+      m_pendingAdvertisement = false;
       m_advertisedWidth = 0;
       m_advertisedHeight = 0;
    }
 
    void ColorizeThread(DisplaySrcId dmdId)
    {
-      m_pVNI = Vni_LoadFromPaths(m_palPath.string().c_str(), m_vniPath.empty() ? nullptr : m_vniPath.string().c_str(), nullptr, nullptr);
-      if (m_pVNI == nullptr)
+      const std::string palPath = PluginStrings::PathToNative(m_palPath);
+      const std::string vniPath = PluginStrings::PathToNative(m_vniPath);
+      Vni_Context* const pVNI = Vni_LoadFromPaths(palPath.c_str(), m_vniPath.empty() ? nullptr : vniPath.c_str(), nullptr, nullptr);
+      if (pVNI == nullptr)
       {
          LOGE("Failed to load colorization data");
          m_isRunning = false;
          return;
+      }
+      {
+         std::lock_guard stateLock(m_stateMutex); // OnConsoleData uses the context from the main thread
+         m_pVNI = pVNI;
       }
 
       SetThreadName("VNI.ColorizeThread"s);
@@ -179,9 +191,10 @@ private:
 
             if (vniFrame->width != m_advertisedWidth || vniFrame->height != m_advertisedHeight)
             {
+               // Frames are skipped until the main thread has resized the buffer and advertised it
+               // (StopColorizeThread flushes the callback, so it never outlives this instance)
                m_pendingAdvertisement = true;
-               DisplaySrcId* coloredDmd = new DisplaySrcId();
-               *coloredDmd = {
+               m_pendingDmd = {
                   .id = { { endpointId, 0 } }, //
                   .overrideId = dmdId.id, //
                   .width = vniFrame->width, //
@@ -191,21 +204,7 @@ private:
                   .frameFormat = CTLPI_DISPLAY_FORMAT_SRGB888, //
                   .GetRenderFrame = &Trampoline<&VNIColorizer::GetRenderFrame>::Call //
                };
-               msgApi->RunOnMainThread(
-                  endpointId, 0,
-                  [](void* userData)
-                  {
-                     std::lock_guard stateLock(colorizer->m_stateMutex);
-                     auto coloredDmd = static_cast<const DisplaySrcId*>(userData);
-                     DisplaySrcId dmdId = colorizer->m_dmdSource.With([&](const std::vector<DisplaySrcId>& items) { return items.front(); });
-                     colorizer->m_advertisedWidth = coloredDmd->width;
-                     colorizer->m_advertisedHeight = coloredDmd->height;
-                     colorizer->m_pendingAdvertisement = false;
-                     colorizer->m_colorFrame.resize(coloredDmd->width * coloredDmd->height * 3);
-                     colorizer->m_colorizedDmd.SetItem(*coloredDmd);
-                     delete coloredDmd;
-                  },
-                  coloredDmd);
+               msgApi->RunOnMainThread(endpointId, 0, [](void* userData) { static_cast<VNIColorizer*>(userData)->AdvertiseColorizedDmd(); }, this);
                continue;
             }
 
@@ -214,9 +213,31 @@ private:
             m_colorizedframeId++;
          }
       }
-      Vni_Dispose(m_pVNI);
-      m_pVNI = nullptr;
+      {
+         std::lock_guard stateLock(m_stateMutex);
+         Vni_Dispose(m_pVNI);
+         m_pVNI = nullptr;
+      }
       m_isRunning = false;
+   }
+
+   // Main thread: publish the output requested by the colorize thread
+   void AdvertiseColorizedDmd()
+   {
+      if (!m_isRunning) // Stopped meanwhile (flushed from StopColorizeThread, or the thread ended on its own)
+         return;
+      // Broadcast without m_stateMutex, as consumers call GetRenderFrame under their own lock. The output is withdrawn first, so that no consumer uses the frame buffer while it is reallocated
+      m_colorizedDmd.ClearItems();
+      DisplaySrcId coloredDmd;
+      {
+         std::lock_guard stateLock(m_stateMutex);
+         coloredDmd = m_pendingDmd;
+         m_colorFrame.resize(coloredDmd.width * coloredDmd.height * 3);
+         m_advertisedWidth = coloredDmd.width;
+         m_advertisedHeight = coloredDmd.height;
+         m_pendingAdvertisement = false;
+      }
+      m_colorizedDmd.SetItem(coloredDmd);
    }
 
    // Note that to be fully clean we should do a copy of the render (since the direct data is updated asynchronously, so eventually while it is read by consumer)
@@ -292,12 +313,68 @@ private:
    std::mutex m_stateMutex;
    std::vector<uint8_t> m_colorFrame;
    bool m_pendingAdvertisement = false;
+   DisplaySrcId m_pendingDmd { };
    unsigned int m_advertisedWidth = 0;
    unsigned int m_advertisedHeight = 0;
    unsigned int m_colorizedframeId = 0;
 
    CtrlItemConsumer<DisplaySrcId> m_dmdSource;
 };
+
+// Locate the .pal (mandatory) and .vni (optional) files for a game id in a
+// single per-game folder, rom-named first then pin2dmd-named.
+static bool FindColorizationIn(const std::filesystem::path& gameDir, const std::string_view& gameId, std::filesystem::path& palPath, std::filesystem::path& vniPath)
+{
+   const std::string rom = std::string(gameId);
+   if (auto pal = find_case_insensitive_file_path(gameDir / PluginStrings::PathFromUTF8(rom + ".pal")); !pal.empty())
+   {
+      palPath = pal;
+      vniPath = find_case_insensitive_file_path(gameDir / PluginStrings::PathFromUTF8(rom + ".vni"));
+      return true;
+   }
+   if (auto pal = find_case_insensitive_file_path(gameDir / "pin2dmd.pal"sv); !pal.empty())
+   {
+      palPath = pal;
+      vniPath = find_case_insensitive_file_path(gameDir / "pin2dmd.vni"sv);
+      return true;
+   }
+   return false;
+}
+
+// Locate a colorization for a controller game id (format: ns::rom). Each base
+// folder is searched under an optional intermediate namespace folder first --
+// base/ns/rom/... -- then directly -- base/rom/... -- so legacy layouts keep
+// working. pinmame/altcolor is a legacy base only defined for pinmame
+// controllers, so it is searched for them alone, directly (the pinmame folder
+// already carries the namespace).
+static bool GetColorization(const std::string_view& gameNs, const std::string_view& gameId, std::filesystem::path& palPath, std::filesystem::path& vniPath)
+{
+   VPXTableInfo tableInfo {};
+   vpxApi->GetTableInfo(&tableInfo);
+   const std::filesystem::path tablePath = PluginStrings::PathFromNative(tableInfo.path);
+   const std::filesystem::path vniBasePath = PluginStrings::PathFromUTF8OrNative(vniPathProp_Get());
+
+   std::vector<std::filesystem::path> gameDirs;
+   const auto addBases = [&gameDirs](const std::filesystem::path& base, const std::string_view& ns, const std::string_view& rom)
+   {
+      if (!ns.empty())
+         gameDirs.push_back(base / PluginStrings::PathFromUTF8(ns) / PluginStrings::PathFromUTF8(rom));
+      gameDirs.push_back(base / PluginStrings::PathFromUTF8(rom));
+   };
+   if (!tablePath.empty())
+   {
+      addBases(tablePath.parent_path() / "vni"sv, gameNs, gameId);
+      if (gameNs == "pinmame"sv)
+         gameDirs.push_back(tablePath.parent_path() / "pinmame"sv / "altcolor"sv / PluginStrings::PathFromUTF8(gameId));
+   }
+   if (!vniBasePath.empty())
+      addBases(vniBasePath, gameNs, gameId);
+
+   for (const std::filesystem::path& gameDir : gameDirs)
+      if (FindColorizationIn(gameDir, gameId, palPath, vniPath))
+         return true;
+   return false;
+}
 
 static void OnControllersChanged()
 {
@@ -310,83 +387,20 @@ static void OnControllersChanged()
             return;
          }
 
-         // Simply select first controller exposing a PinMAME compatible game (should be only one anyway)
          const ControllerDef& selectedController = items.front();
-         constexpr std::string_view pinmamePrefix(PMPI_GAMEID_PREFIX);
-         const string currentGameId = string(selectedController.gameId).substr(pinmamePrefix.size());
-
-         if (currentGameId.empty())
-            return;
-
-         VPXTableInfo tableInfo;
-         vpxApi->GetTableInfo(&tableInfo);
-         std::filesystem::path tablePath = tableInfo.path;
-
-         std::filesystem::path vniBasePath = vniPathProp_Get();
-         const std::filesystem::path palFile = currentGameId + ".pal";
-         const std::filesystem::path vniFile = currentGameId + ".vni";
-         const std::filesystem::path pin2dmdPal = "pin2dmd.pal"sv;
-         const std::filesystem::path pin2dmdVni = "pin2dmd.vni"sv;
+         const std::string_view currentGameId = PinballPlugin::Controller::CtrlGetGameKey(selectedController.gameId);
 
          std::filesystem::path palPath, vniPath;
-
-         // Priority 1: vni/<rom>/<rom>.pal and vni/<rom>/<rom>.vni
-         if (auto palTestPath = find_case_insensitive_file_path(tablePath.parent_path() / "vni"sv / currentGameId / palFile); !palTestPath.empty())
+         if (!GetColorization(PinballPlugin::Controller::CtrlGetGameNamespace(selectedController.gameId), currentGameId, palPath, vniPath))
          {
-            palPath = palTestPath;
-            if (auto vniTestPath = find_case_insensitive_file_path(tablePath.parent_path() / "vni"sv / currentGameId / vniFile); !vniTestPath.empty())
-               vniPath = vniTestPath;
-         }
-         // Priority 2: vni/<rom>/pin2dmd.pal and vni/<rom>/pin2dmd.vni
-         else if (auto palTestPath = find_case_insensitive_file_path(tablePath.parent_path() / "vni"sv / currentGameId / pin2dmdPal); !palTestPath.empty())
-         {
-            palPath = palTestPath;
-            if (auto vniTestPath = find_case_insensitive_file_path(tablePath.parent_path() / "vni"sv / currentGameId / pin2dmdVni); !vniTestPath.empty())
-               vniPath = vniTestPath;
-         }
-         // Priority 3: pinmame/altcolor/<rom>/<rom>.pal and pinmame/altcolor/<rom>/<rom>.vni
-         else if (auto palTestPath = find_case_insensitive_file_path(tablePath.parent_path() / "pinmame"sv / "altcolor"sv / currentGameId / palFile); !palTestPath.empty())
-         {
-            palPath = palTestPath;
-            if (auto vniTestPath = find_case_insensitive_file_path(tablePath.parent_path() / "pinmame"sv / "altcolor"sv / currentGameId / vniFile); !vniTestPath.empty())
-               vniPath = vniTestPath;
-         }
-         // Priority 4: pinmame/altcolor/<rom>/pin2dmd.pal and pinmame/altcolor/<rom>/pin2dmd.vni
-         else if (auto palTestPath = find_case_insensitive_file_path(tablePath.parent_path() / "pinmame"sv / "altcolor"sv / currentGameId / pin2dmdPal); !palTestPath.empty())
-         {
-            palPath = palTestPath;
-            if (auto vniTestPath = find_case_insensitive_file_path(tablePath.parent_path() / "pinmame"sv / "altcolor"sv / currentGameId / pin2dmdVni); !vniTestPath.empty())
-               vniPath = vniTestPath;
-         }
-         else if (!vniBasePath.empty())
-         {
-            // Priority 5: global setting: path/<rom>/<rom>.vni
-            if (auto palTestPath = find_case_insensitive_file_path(vniBasePath / currentGameId / palFile); !palTestPath.empty())
-            {
-               palPath = palTestPath;
-               if (auto vniTestPath = find_case_insensitive_file_path(vniBasePath / currentGameId / vniFile); !vniTestPath.empty())
-                  vniPath = vniTestPath;
-            }
-            // Priority 6: global setting: path/<rom>/pin2dmd.vni
-            else if (auto palTestPath = find_case_insensitive_file_path(vniBasePath / currentGameId / pin2dmdPal); !palTestPath.empty())
-            {
-               palPath = palTestPath;
-               if (auto vniTestPath = find_case_insensitive_file_path(vniBasePath / currentGameId / pin2dmdVni); !vniTestPath.empty())
-                  vniPath = vniTestPath;
-            }
-         }
-
-
-         if (palPath.empty())
-         {
-            LOGI("No PAL file found for " + currentGameId);
+            LOGI(std::format("No PAL file found for {}", selectedController.gameId));
             return;
          }
 
-         LOGI("Loading PAL from " + palPath.string());
+         LOGI("Loading PAL from " + PluginStrings::PathToUTF8(palPath));
 
          if (!vniPath.empty())
-            LOGI("Loading VNI from " + vniPath.string());
+            LOGI("Loading VNI from " + PluginStrings::PathToUTF8(vniPath));
 
          colorizer = std::make_unique<VNIColorizer>(palPath, vniPath, selectedController.endpointId);
       });
@@ -413,8 +427,27 @@ MSGPI_EXPORT void MSGPIAPI VNIPluginLoad(const uint32_t sessionId, const MsgPlug
       msgApi, endpointId, CTLPI_CONTROLLERS_GET_MSG, CTLPI_CONTROLLERS_ON_CHG_MSG,
       [](std::vector<ControllerDef>& items)
       {
-         constexpr std::string_view pinmamePrefix(PMPI_GAMEID_PREFIX); // Keep only controllers exposing a PinMAME compatible game
-         std::erase_if(items, [pinmamePrefix](const ControllerDef& controller) { return !string(controller.gameId).starts_with(pinmamePrefix); });
+         // Keep only controllers for which we actually have the assets, a
+         // pinmame:: one winning over other namespaces when several match the
+         // same game key (selection order is otherwise undefined).
+         const ControllerDef* selected = nullptr;
+         for (const ControllerDef& controller : items)
+         {
+            const std::string_view gameId = PinballPlugin::Controller::CtrlGetGameKey(controller.gameId);
+            std::filesystem::path palPath, vniPath;
+            if (gameId.empty() || !GetColorization(PinballPlugin::Controller::CtrlGetGameNamespace(controller.gameId), gameId, palPath, vniPath))
+               continue;
+            if (PinballPlugin::Controller::CtrlGetGameNamespace(controller.gameId) == "pinmame"sv)
+            {
+               selected = &controller;
+               break;
+            }
+            if (selected == nullptr)
+               selected = &controller;
+         }
+         items.clear();
+         if (selected != nullptr)
+            items.push_back(*selected);
       },
       []() { colorizer = nullptr; }, []() { OnControllersChanged(); });
    controllers->Subscribe();
@@ -424,5 +457,6 @@ MSGPI_EXPORT void MSGPIAPI VNIPluginUnload()
 {
    controllers->Unsubscribe();
    controllers = nullptr;
+   msgApi->FlushPendingCallbacks(endpointId);
    msgApi = nullptr;
 }

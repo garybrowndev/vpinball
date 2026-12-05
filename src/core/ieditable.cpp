@@ -6,6 +6,7 @@
 #include "parts/pintable.h"
 #include "parts/Collection.h"
 #include "parts/PartGroup.h"
+#include "physics/hittimer.h"
 
 IEditable::IEditable()
 {
@@ -16,6 +17,7 @@ IEditable::~IEditable()
 {
    assert(m_phittimer == nullptr); // If TimerRelease was not called, then player will hold an invalid reference
    SetPartGroup(nullptr);
+   VariantClear(&m_uservalue);
 }
 
 void IEditable::SetPartGroup(PartGroup* partGroup)
@@ -57,6 +59,13 @@ bool IEditable::IsChild(const PartGroup* group) const
    while ((parent != group) && (parent != nullptr))
       parent = parent->GetPartGroup();
    return parent == group;
+}
+
+VPX::SpaceReference IEditable::GetReferenceSpace() const
+{
+   if (m_desktopBackdrop || m_partGroup == nullptr)
+      return VPX::SpaceReference::Playfield;
+   return m_partGroup->GetReferenceSpace();
 }
 
 bool IEditable::IsUIVisible(const bool applyPartGroupVisibility) const
@@ -108,7 +117,7 @@ void IEditable::LoadSharedEditableField(const int tag, IObjectReader& reader)
    case FID(LAYR): // Old layer style (limited number of unnamed layers)
    {
       int layerIndex = reader.AsInt();
-      m_onLoadExpectedPartGroup = (layerIndex < 9 ? L"Layer_0" : L"Layer_") + std::to_wstring(layerIndex + 1);
+      m_onLoadExpectedPartGroup = (layerIndex < 9 ? "Layer_0" : "Layer_") + std::to_string(layerIndex + 1);
       break;
    }
    case FID(LANR): // 10.7 layers (limited number of named layers)
@@ -116,15 +125,22 @@ void IEditable::LoadSharedEditableField(const int tag, IObjectReader& reader)
       string layerName = reader.AsString();
       std::ranges::transform(
          layerName.begin(), layerName.end(), layerName.begin(), [](char c) { return ((c >= '0' && c <= '9') || (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z')) ? c : '_'; });
-      m_onLoadExpectedPartGroup = MakeWString(layerName);
+      m_onLoadExpectedPartGroup = std::move(layerName);
       break;
    }
-   case FID(GRUP): // 10.8.1 groups (unlimited number of hierarchical parenting with properties)
+   case FID(GRUP): // 10.9.0 groups (unlimited number of hierarchical parenting with properties)
    {
-      string layerName = reader.AsString();
-      m_onLoadExpectedPartGroup = MakeWString(layerName);
+      m_onLoadExpectedPartGroup = reader.AsString();
       break;
    }
+   // 'Backglass/desktop' flag (m_desktopBackdrop is a shared IEditable member): the editable
+   // types that can be a backdrop (decal, flasher, light, lightseq, timer) read it in their own
+   // field handler, but older files may still carry it on other types. Read it here into the
+   // shared member so the field is consumed (and the flag preserved) instead of reported as an
+   // unhandled token.
+   case FID(BGLS): m_desktopBackdrop = reader.AsBool(); break;
+   // Obsolete part extension record (10.8 dev builds): consume and drop it
+   case FID(EXTD): reader.AsObject([](const int, IObjectReader&) { return true; }, /*isSkippable*/ true); break;
    default:
    {
       PLOGE << "Unhandled token: " << (char)(tag & 0xFF) << (char)((tag >> 8) & 0xFF) << (char)((tag >> 16) & 0xFF) << (char)((tag >> 24) & 0xFF);
@@ -186,7 +202,6 @@ HRESULT IEditable::get_UserValue(VARIANT *pVal)
 
 HRESULT IEditable::put_UserValue(VARIANT *newVal)
 {
-   VariantInit(&m_uservalue);
    VariantClear(&m_uservalue);
    const HRESULT hr = VariantCopy(&m_uservalue, newVal);
 
@@ -219,48 +234,38 @@ void IEditable::TimerRelease(vector<HitTimer *> &pvht)
    m_phittimer = nullptr;
 }
 
-string IEditable::GetName() const
+const string& IEditable::GetName() const
 {
    const IScriptable *const pscript = const_cast<IEditable*>(this)->GetIScriptable();
-   if (pscript)
-      return MakeString(pscript->get_Name());
-   return string();
+   static const string emptyString;
+   return pscript ? pscript->get_Name() : emptyString;
 }
 
-const wstring& IEditable::GetWName() const
-{
-   const IScriptable *const pscript = const_cast<IEditable*>(this)->GetIScriptable();
-   if (pscript)
-      return pscript->get_Name();
-   static const wstring emptyString;
-   return emptyString;
-}
-
-void IEditable::SetName(const wstring& name)
+void IEditable::SetName(const string& name)
 {
    IScriptable *const scriptable = GetIScriptable();
    if (name.empty() || scriptable == nullptr)
       return;
 
-   wstring newName = name;
-   if (newName.length() >= MAXNAMEBUFFER)
-      newName.erase(MAXNAMEBUFFER - 1);
+   string newName = TruncateToUTF16Length(name, MAXNAMEBUFFER - 1);
 
-   if (newName == scriptable->m_wzName)
+   if (newName == scriptable->m_name)
       return;
 
    if (PinTable* const pt = GetPTable(); pt)
    {
-      if (!pt->IsNameUnique(newName))
+      // A registered name takes itself, so a change of letter case only must not get a suffix
+      const bool registered = pt->HasRegisteredName(this);
+      if ((!registered || lowerCase(newName) != lowerCase(scriptable->m_name)) && !pt->IsNameUnique(newName))
          newName = pt->GetUniqueName(newName);
 
-      if (pt->HasPart(this))
+      if (registered)
          pt->RenamePart(this, newName);
       else
-         scriptable->m_wzName = newName;
+         scriptable->m_name = newName;
    }
    else
    {
-      scriptable->m_wzName = newName;
+      scriptable->m_name = newName;
    }
 }

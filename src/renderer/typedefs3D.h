@@ -56,12 +56,14 @@ enum StereoMode
 enum ToneMapper
 {
    TM_REINHARD           = 0, // Reinhard, used to be the default until 10.8
-   TM_AGX                = 1, // AgX tonemapper, used in Blender, implementation derived from threeJs which derives its implementation from Filament
+   TM_AGX                = 1, // AgX tonemapper, used in Blender, implementation derived from Godot's implementation which derives its implementation from EaryChow's AgX
    TM_FILMIC             = 2, // Filmic tonemapper
    TM_NEUTRAL            = 3, // Neutral tonemapper, designed for e-commerce, keeps sRGB colors kinda original
-   TM_AGX_PUNCHY         = 4, // AgX tonemapper, punchy look curve (more contrast/saturation)
-   TM_WCG_SPLINE         = 5, // Spline-fit curve designed for HDR->HDR display mapping with a high max luminance value, not directly exposed to user
+   TM_WCG_SPLINE         = 256, // Spline-fit curve designed for HDR->HDR display mapping with a high max luminance value, not directly exposed to user
 };
+
+// Returns value if it is a valid user-selectable ToneMapper, TM_AGX otherwise (guards serialized values against removed/internal variants)
+constexpr ToneMapper GetValidToneMapper(const int value) { return TM_REINHARD <= value && value <= TM_NEUTRAL ? static_cast<ToneMapper>(value) : TM_AGX; }
 
 enum VideoSyncMode
 {
@@ -72,22 +74,25 @@ enum VideoSyncMode
    VSM_INVALID
 };
 
-enum VRPreviewMode
+// Content of the desktop display (the OS window rendered on the playfield display) while playing in VR
+enum class VRDesktopMode
 {
-   VRPREVIEW_DISABLED,
-   VRPREVIEW_LEFT,
-   VRPREVIEW_RIGHT,
-   VRPREVIEW_BOTH
+   Disabled,
+   All, // Playfield and other displays
+   Playfield, // Playfield only
+   Left, // Left eye
+   Right, // Right eye
+   Both // Both eyes
 };
 
 #if defined(ENABLE_BGFX)
 
-#ifdef __STANDALONE__
+#if defined(__STANDALONE__) && !defined(_MSC_VER) // wine's headers (non MSVC standalone builds) define _WIN64 on any 64 bit target
 #pragma push_macro("_WIN64")
 #undef _WIN64
 #endif
 #include "bgfx/bgfx.h"
-#ifdef __STANDALONE__
+#if defined(__STANDALONE__) && !defined(_MSC_VER)
 #pragma pop_macro("_WIN64")
 #endif
 

@@ -67,7 +67,7 @@ void BitmapFont::Load(const std::filesystem::path& filename)
    fontFile.open(filename, std::ifstream::in);
 
    if (!fontFile.is_open()) {
-      LOGE("Failed to open bitmap font file: " + filename.string());
+      LOGE("Failed to open bitmap font file: " + PluginStrings::PathToUTF8(filename));
       return;
    }
 
@@ -222,6 +222,8 @@ SDL_Rect BitmapFont::ParsePadding(const string& s)
    string token;
    while (std::getline(ss, token, ','))
       parts.push_back(string_to_int(token));
+   while (parts.size() < 4)
+      parts.push_back(0);
 
    return { parts[3], parts[0], parts[1], parts[2] };
 }
@@ -233,6 +235,8 @@ SDL_Point BitmapFont::ParsePoint(const string& s)
    string token;
    while (std::getline(ss, token, ','))
       parts.push_back(string_to_int(token));
+   while (parts.size() < 2)
+      parts.push_back(0);
 
    return { parts[0], parts[1] };
 }
@@ -251,9 +255,8 @@ ankerl::unordered_dense::map<string, string> BitmapFont::ParseParts(const string
    iss >> token;
    result["section"s] = token;
 
-   while (iss) {
-      char c;
-      iss.get(c);
+   char c;
+   while (iss.get(c)) { // Reads before testing ('while (iss)' used c once more after the last character)
 
       if (c == '=')
          isKey = false;
