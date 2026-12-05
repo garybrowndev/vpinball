@@ -685,9 +685,11 @@ void InputManager::PushButtonEvent(uint16_t deviceId, uint16_t buttonId, uint64_
          // A press completing a chord wins over shorter bindings it also completes (longest binding wins)
          if (!captureInputOnly && isPressed && std::ranges::any_of(it->second, [](const ButtonMapping* m) { return !m->IsPressed(); }))
             InputAction::ResolveChordPriority(m_inputActions, id, [](const ButtonMapping&) { return true; });
+         // SDL event arrival time (same timebase as the input actions), for the PerfUI latency breakdown
+         const uint64_t sdlArrivalUs = timestampNs / 1000;
          for (ButtonMapping* mapping : it->second)
             if (!captureInputOnly || mapping->GetMappingHandler() == captureCancelAction)
-               mapping->SetPressed(isPressed);
+               mapping->SetPressed(isPressed, sdlArrivalUs);
       }
    }
 
@@ -847,7 +849,7 @@ void InputManager::PushAxisEvent(uint16_t deviceId, uint16_t axisId, uint64_t ti
             InputAction::ResolveChordPriority(m_inputActions, id, [position](const ButtonMapping& m) { return m.ComputeAxisPressed(position); });
          for (ButtonMapping* mapping : it->second)
             if (!captureInputOnly || mapping->GetMappingHandler() == captureCancelAction)
-               mapping->SetAxisPosition(position);
+               mapping->SetAxisPosition(position, timestampNs / 1000);
       }
    }
 
@@ -1152,6 +1154,26 @@ void InputManager::CreateInputActions()
                m_player->m_liveUI->m_inGameUI.OnUINavigateBack();
             }
          }))->GetActionId();
+
+#ifdef __BALLHISTORY_WIN32__
+   // Ball History key actions
+   AddAction(std::make_unique<InputAction>(this, "BallHistoryMenu"s, "Ball History Menu"s, keyMapping(SDL_SCANCODE_V),
+      [this](const InputAction&, bool, bool isPressed)
+      {
+         if (!m_player->m_BallHistory.m_SessionActive)
+            return;
+         uint32_t tick = msec();
+         m_player->m_BallHistory.ProcessKeys(*m_player, eBallHistoryMenu, isPressed, tick, true);
+      }));
+   AddAction(std::make_unique<InputAction>(this, "BallHistoryRecall"s, "Ball History Recall"s, keyMapping(SDL_SCANCODE_R),
+      [this](const InputAction&, bool, bool isPressed)
+      {
+         if (!m_player->m_BallHistory.m_SessionActive)
+            return;
+         uint32_t tick = msec();
+         m_player->m_BallHistory.ProcessKeys(*m_player, eBallHistoryRecall, isPressed, tick, true);
+      }));
+#endif
 
    auto volumeDown = AddAction(std::make_unique<InputAction>(this, "VolumeDown"s, "Volume Down"s, keyMapping(SDL_SCANCODE_MINUS),
       [this](const InputAction&, bool, bool isPressed)

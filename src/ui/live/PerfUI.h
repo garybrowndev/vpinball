@@ -52,4 +52,17 @@ private:
 
    ImVec2 m_fpsWindowPos = ImVec2(0.f, 0.f);
    ImVec2 m_fpsWindowSize = ImVec2(0.f, 0.f);
+
+   // Latched flipper-latency display (FPS overlay): a LEFT flipper press captures a latency snapshot that
+   // stays on screen until a RIGHT flipper press clears it, instead of the old 1-second auto-expiring window.
+   // Each new LEFT press refreshes the latched values; RIGHT press reverts to the default "Input Latency" line.
+   bool m_flipLatchActive = false;
+   uint64_t m_flipLatchCapturedLeftChange = 0; // left-flip state-change time already captured (capture once per press)
+   uint64_t m_flipLatchSeenRightChange = 0;    // right-flip state-change time last observed (edge-detect for clear)
+   double m_flipLatchAcqToAction = 0.0;
+   double m_flipLatchPrevAcqToAction = 0.0;
+   bool m_flipLatchHasSdl = false;
+   double m_flipLatchSdlToActMs = 0.0;
+   double m_flipLatchGpuMs = 0.0;
+   double m_flipLatchTotalMs = 0.0;
 };

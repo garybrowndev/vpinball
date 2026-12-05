@@ -130,6 +130,7 @@ private:
    // Frame content builders, to be called inside their context's frame, with the context current
    void BuildMainUI(const int width, const int height);
    void BuildOverlayUI();
+   void UpdateBallHistory(); // Fork feature: per frame input dispatch and drawing, inside the main context's frame
    // Per command list CPU snapshots of a layer's UI geometry. Each layer owns its pool: the two
    // layers are recorded into the same pass and must not overwrite each other's in-flight snapshots
    struct UIGeometryPool

@@ -14,6 +14,7 @@
 #include "unordered_dense.h"
 
 #include "core/AudioLaneMixer.h"
+#include "core/ballhistory.h"
 #include "core/CaptureSpec.h"
 #include "core/GameSession.h"
 #include "core/LoadingUIController.h"
@@ -231,7 +232,7 @@ private:
    };
    CreationConfig m_creationConfig;
    bool TryRecordInPlaceRestart(PinTable *table, PlayMode playMode, VROverride vr);
-   void SetupAncillaryOutputs(const PinTable *previousTable);
+   void SetupAncillaryOutputs(const PinTable *previousTable);
 
 public:
    // Saves the used textures cache: the textures drawn by the player, uploaded at load by the next plays. Called at the end of the
@@ -264,6 +265,8 @@ public:
 
    Ball *&m_pactiveball = m_gameSession.m_pactiveball; // ball the script user can get with ActiveBall
    Ball *&m_pactiveballDebug = m_gameSession.m_pactiveballDebug; // ball the debugger will use as ActiveBall when firing events
+
+   BallHistory m_BallHistory; // Fork feature: rebuilt and initialized for each table session (see GameSession)
 
    MsgPI::MsgPluginManager m_pluginManager;
    VPXPluginAPIImpl m_pluginAPI;

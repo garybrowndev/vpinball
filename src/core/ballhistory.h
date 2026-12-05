@@ -54,6 +54,8 @@ public:
    void ToggleRecall() { }
    void ResetTrainerRunStartTime() { }
 
+   bool m_SessionActive = false;
+
    EnumAssignKeys m_PreviousProcessKeysAction;
    bool m_PreviousProcessKeyIsPressed;
 };
@@ -603,6 +605,10 @@ public:
    void ToggleControl();
    void ToggleRecall();
    void ResetTrainerRunStartTime();
+
+   // True between Init and UnInit of a table session. The player and the UI outlive table sessions
+   // (loading screen, frontend, editor), so callers must not drive Ball History outside of one.
+   bool m_SessionActive = false;
 
    EnumAssignKeys m_PreviousProcessKeysAction;
    bool m_PreviousProcessKeyIsPressed;

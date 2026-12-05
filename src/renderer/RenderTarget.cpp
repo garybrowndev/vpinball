@@ -567,9 +567,10 @@ RenderTarget::~RenderTarget()
       m_color_sampler->Invalidate();
    if (m_depth_sampler && !m_shared_depth)
       m_depth_sampler->Invalidate();
-   // Texture share its refcount with surface, it must be decremented, but it won't be 0 until surface is also released
+   // Texture and surface share refcount (GetSurfaceLevel adds a ref that won't reach 0 until both are released).
+   // DX9 may also hold an internal ref if the surface was bound as a render target during the current frame.
    SAFE_RELEASE_NO_RCC(m_color_tex);
-   SAFE_RELEASE(m_color_surface);
+   SAFE_RELEASE_NO_RCC(m_color_surface);
    if (m_has_depth && !m_shared_depth)
    {
       if (m_use_alternate_depth)

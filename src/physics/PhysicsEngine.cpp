@@ -431,6 +431,9 @@ void PhysicsEngine::UpdatePhysics(uint64_t targetTimeUs)
    if (!m_physicsStarted)
       return;
 
+   if (g_pplayer && g_pplayer->m_BallHistory.Control())
+      return;
+
    if (g_pplayer)
       g_pplayer->m_logicProfiler.EnterProfileSection(FrameProfiler::PROFILE_PHYSICS);
    uint64_t initial_time_usec = targetTimeUs;
