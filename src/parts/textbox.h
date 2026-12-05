@@ -4,16 +4,15 @@
 
 #pragma once
 
+#include "core/resourceid.h"
 #include "parts/pintable.h"
+#include "physics/hitable.h"
 #include "plugins/ResURIResolver.h"
 #include "renderer/Renderable.h"
-#include "ui/win/resource.h"
 #include "utils/eventproxy.h"
 #include "utils/fileio.h"
 
-#ifdef __STANDALONE__
-#include <SDL3_ttf/SDL_ttf.h>
-#endif
+typedef struct TTF_Font TTF_Font;
 
 class TextboxData final
 {
@@ -42,11 +41,11 @@ class Textbox :
    public IEditable,
    public IScriptable,
    public IFireEvents,
-   //public IHitable, // FIXME implement UI picking
+   public IHitable, // only used for UI picking
    public IRenderable
 {
 public:
-#ifdef __STANDALONE__
+#ifdef VPX_MANUAL_SCRIPT_DISPATCH
    STDMETHOD(GetIDsOfNames)(REFIID /*riid*/, LPOLESTR* rgszNames, UINT cNames, LCID lcid,DISPID* rgDispId);
    STDMETHOD(Invoke)(DISPID dispIdMember, REFIID /*riid*/, LCID lcid, WORD wFlags, DISPPARAMS* pDispParams, VARIANT* pVarResult, EXCEPINFO* pExcepInfo, UINT* puArgErr);
    STDMETHOD(GetDocumentation)(MEMBERID index, BSTR *pBstrName, BSTR *pBstrDocString, DWORD *pdwHelpContext, BSTR *pBstrHelpFile);
@@ -71,7 +70,7 @@ public:
       CONNECTION_POINT_ENTRY(DIID_ITextboxEvents)
    END_CONNECTION_POINT_MAP()
 
-   STANDARD_EDITABLE_DECLARES_NO_HITABLE(Textbox, eItemTextbox, TEXTBOX)
+   STANDARD_EDITABLE_DECLARES(Textbox, eItemTextbox, TEXTBOX)
 
    void Translate(const Vertex2D &offset) final;
    // Multi-object manipulation
@@ -96,12 +95,8 @@ private:
    DisplaySrcId m_uploadedSrc {};
    unsigned int m_uploadedFrameId = 0;
    bool m_hasUploadedFrame = false;
-   IFont *m_pIFontPlay = nullptr; // Our font, scaled to match play window resolution
-
-#ifdef __STANDALONE__
    TTF_Font* LoadFont();
    TTF_Font* m_pFont = nullptr; // Lazily loaded by LoadFont, kept for the play session
-#endif
 
 public:
    // ITextbox

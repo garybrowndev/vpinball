@@ -3,6 +3,12 @@
 #define MA_ENABLE_CUSTOM
 #define MA_ENABLE_NULL
 
+#ifdef __EMSCRIPTEN__
+#include <unistd.h>
+#define MA_SUPPORT_NULL
+#define ma_sleep(ms) usleep((ms) * 1000)
+#endif
+
 #define STB_VORBIS_HEADER_ONLY
 #include <miniaudio/extras/stb_vorbis_static.c>
 
@@ -21,6 +27,13 @@ ma_result wmp_ma_decoder_init_file(const char* pFilePath, const ma_decoder_confi
 {
    return ma_decoder_init_file(pFilePath, pConfig, pDecoder);
 }
+
+#ifdef _WIN32
+ma_result wmp_ma_decoder_init_file_w(const wchar_t* pFilePath, const ma_decoder_config* pConfig, ma_decoder* pDecoder)
+{
+   return ma_decoder_init_file_w(pFilePath, pConfig, pDecoder);
+}
+#endif
 
 ma_result wmp_ma_decoder_get_data_format(ma_decoder* pDecoder, ma_format* pFormat, ma_uint32* pChannels, ma_uint32* pSampleRate, ma_channel* pChannelMap, size_t channelMapCap)
 {
@@ -99,11 +112,6 @@ ma_result wmp_ma_sound_start(ma_sound* pSound)
 ma_result wmp_ma_sound_stop(ma_sound* pSound)
 {
    return ma_sound_stop(pSound);
-}
-
-void wmp_ma_sound_set_volume(ma_sound* pSound, float volume)
-{
-   ma_sound_set_volume(pSound, volume);
 }
 
 ma_result wmp_ma_sound_seek_to_pcm_frame(ma_sound* pSound, ma_uint64 frameIndex)

@@ -2,13 +2,15 @@
 
 #pragma once
 
+#include "core/resourceid.h"
 #include "parts/pintable.h"
 #include "physics/hitable.h"
 #include "renderer/MeshBuffer.h"
 #include "renderer/Renderable.h"
-#include "ui/win/resource.h"
 #include "utils/eventproxy.h"
 
+class HitGate;
+class LineSeg;
 
 class GateData final : public BaseProperty
 {
@@ -43,7 +45,7 @@ class Gate :
    public IPerPropertyBrowsing // Ability to fill in dropdown in property browser
 {
 public:
-#ifdef __STANDALONE__
+#ifdef VPX_MANUAL_SCRIPT_DISPATCH
    STDMETHOD(GetIDsOfNames)(REFIID /*riid*/, LPOLESTR* rgszNames, UINT cNames, LCID lcid,DISPID* rgDispId);
    STDMETHOD(Invoke)(DISPID dispIdMember, REFIID /*riid*/, LCID lcid, WORD wFlags, DISPPARAMS* pDispParams, VARIANT* pVarResult, EXCEPINFO* pExcepInfo, UINT* puArgErr);
    STDMETHOD(GetDocumentation)(MEMBERID index, BSTR *pBstrName, BSTR *pBstrDocString, DWORD *pdwHelpContext, BSTR *pBstrHelpFile);
@@ -97,8 +99,13 @@ public:
 
    GateData m_d;
 
+   // V10_9 bracket side plate colliders (units of the gate length): height range relative to the axle
+   static constexpr float kBracketBelowAxle = 0.050f;
+   static constexpr float kBracketAboveAxle = 0.088f;
+
 private:
    void GenerateBracketMesh(Vertex3D_NoTex2 *buf) const;
+   void AddBracketColliders(PhysicsEngine* physics, const float height); // V10_9 physics profile only
    void GenerateWireMesh(Vertex3D_NoTex2 *buf) const;
 
    Renderer *m_renderer = nullptr;
@@ -107,7 +114,6 @@ private:
    HitGate *m_phitgate = nullptr;
    float m_lastAngle = FLT_MAX;
 
-   float m_vertexbuffer_angle = FLT_MAX;
    std::shared_ptr<MeshBuffer> m_wireMeshBuffer;
    std::shared_ptr<MeshBuffer> m_bracketMeshBuffer;
    std::shared_ptr<MeshBuffer> m_wireEdgeMeshBuffer;

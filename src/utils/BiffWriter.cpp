@@ -10,9 +10,9 @@ static std::mutex mtx; //!! only used for Wine multithreading bug workaround
 #include <fstream>
 #endif
 
-BiffWriter::BiffWriter(InMemStream *stream, const HCRYPTHASH hcrypthash)
+BiffWriter::BiffWriter(InMemStream *stream, TableHash *const hash)
    : m_stream(stream)
-   , m_hcrypthash(hcrypthash)
+   , m_hash(hash)
 {
 }
 
@@ -21,20 +21,19 @@ void BiffWriter::WriteRecordSize(const int size)
    static_assert(sizeof(size) == sizeof(int32_t));
    m_stream->Write(&size, sizeof(int32_t));
 
-#ifndef __STANDALONE__
-   if (m_hcrypthash && !m_subObjectRecordSizePos.empty() && m_subObjectRecordSizePos.back() >= 0)
-      CryptHashData(m_hcrypthash, (BYTE *)&size, sizeof(int32_t), 0);
-#endif
+   if (m_hash && !m_subObjectRecordSizePos.empty() && m_subObjectRecordSizePos.back() >= 0)
+      m_hash->Update(&size, sizeof(int32_t));
 }
 
 void BiffWriter::WriteBytes(const void *pv, const size_t count)
 {
-   m_stream->Write(pv, count);
+   WriteBytesNoHash(pv, count);
+   TableHash::Update(m_hash, pv, count);
+}
 
-#ifndef __STANDALONE__
-   if (m_hcrypthash)
-      CryptHashData(m_hcrypthash, (BYTE *)pv, (DWORD)count, 0);
-#endif
+void BiffWriter::WriteBytesNoHash(const void *pv, const size_t count)
+{
+   m_stream->Write(pv, count);
 }
 
 void BiffWriter::BeginObject(const int objectId, bool isArray, bool isSkippable)
@@ -143,9 +142,9 @@ void BiffWriter::WriteScript(int fieldId, const string &value)
    const int32_t nBytes = (int32_t)value.size();
    m_stream->Write(&nBytes, sizeof(int32_t));
    m_stream->Write(value.c_str(), nBytes);
-#ifndef __STANDALONE__
-   CryptHashData(m_hcrypthash, (const BYTE*)(value.c_str()), static_cast<DWORD>(nBytes), 0);
-#endif
+   // Only the script text feeds the hash, not the length written just above it.
+   // Quirk of the original format, keep as-is
+   TableHash::Update(m_hash, value.c_str(), nBytes);
 }
 
 void BiffWriter::WriteRaw(const int id, const void *pvalue, const int size)
@@ -162,13 +161,15 @@ void BiffWriter::WriteFontDescriptor(int fieldId, const FontDesc &fontdesc)
    const uint8_t nameLen = static_cast<uint8_t>(fontdesc.name.size());
    WriteRecordSize(sizeof(int32_t)); // Invalid BIFF file format: the size does not include the data blob and fields are untagged
    WriteBytes(&fieldId, sizeof(int32_t));
-   WriteBytes(&fontdesc.version, 1); // Should always be equal to 1
-   WriteBytes(&fontdesc.charset, 2);
-   WriteBytes(&fontdesc.attributes, 1);
-   WriteBytes(&fontdesc.weight, 2);
-   WriteBytes(&fontdesc.size, 4);
-   WriteBytes(&nameLen, 1);
-   WriteBytes(fontdesc.name.c_str(), nameLen);
+   // Left out of the hash to stay symmetric with BiffReader::AsFontDescriptor, which
+   // explains why. Tables are still written with fonts, so without this a table saved here would no longer load
+   WriteBytesNoHash(&fontdesc.version, 1); // Should always be equal to 1
+   WriteBytesNoHash(&fontdesc.charset, 2);
+   WriteBytesNoHash(&fontdesc.attributes, 1);
+   WriteBytesNoHash(&fontdesc.weight, 2);
+   WriteBytesNoHash(&fontdesc.size, 4);
+   WriteBytesNoHash(&nameLen, 1);
+   WriteBytesNoHash(fontdesc.name.c_str(), nameLen);
 }
 
 void BiffWriter::EndObject()

@@ -6,16 +6,50 @@
 #include "decal.h"
 
 #include "core/VPApp.h"
+#include "physics/collideex.h"
+#include "physics/PhysicsEngine.h"
 #include "renderer/Renderer.h"
 #include "renderer/Shader.h"
+#include "renderer/TextRenderer.h"
 #include "renderer/trace.h"
 
+#include <SDL3_ttf/SDL_ttf.h>
 
-#define AUTOLEADING (tm.tmAscent - tm.tmInternalLeading/4)
+
+// Equivalent of the GDI AUTOLEADING metric (tm.tmAscent - tm.tmInternalLeading / 4): the spacing between
+// stacked glyph cells, minus a quarter of the font's internal leading for tighter stacking
+static int GetAutoLeading(const TTF_Font *font)
+{
+   const int internalLeading = std::max(0, TTF_GetFontLineSkip(font) - (TTF_GetFontAscent(font) - TTF_GetFontDescent(font)));
+   return TTF_GetFontAscent(font) - internalLeading / 4;
+}
+
+// GDI's DrawText with DT_WORDBREAK on a 1 pixel wide rectangle wraps the text at word
+// boundaries, one word per line
+static vector<string> WrapWords(const string &text)
+{
+   vector<string> lines;
+   size_t start = 0;
+   while (start < text.size())
+   {
+      start = text.find_first_not_of(" \t\r\n", start);
+      if (start == string::npos)
+         break;
+      const size_t end = text.find_first_of(" \t\r\n", start);
+      lines.push_back(text.substr(start, end == string::npos ? string::npos : end - start));
+      if (end == string::npos)
+         break;
+      start = end;
+   }
+   if (lines.empty())
+      lines.emplace_back();
+   return lines;
+}
 
 Decal::~Decal()
 {
    assert(m_renderer == nullptr);
+   CloseFont();
 }
 
 Decal *Decal::CopyForPlay() const
@@ -27,7 +61,7 @@ Decal *Decal::CopyForPlay() const
 
 HRESULT Decal::Init(const float x, const float y, const bool fromMouseClick, const bool forPlay)
 {
-   m_wzName = L"Decal"sv;
+   m_name = "Decal"s;
    SetDefaults(fromMouseClick);
    m_d.m_vCenter.x = x;
    m_d.m_vCenter.y = y;
@@ -37,7 +71,7 @@ HRESULT Decal::Init(const float x, const float y, const bool fromMouseClick, con
 
 void Decal::SetDefaults(const bool fromMouseClick)
 {
-#define LinkProp(field, prop) field = fromMouseClick ? g_app->m_settings.GetDefaultPropsDecal_##prop() : Settings::GetDefaultPropsDecal_##prop##_Default()
+#define LinkProp(field, prop) field = fromMouseClick ? g_settingsService.GetAppSettings().GetDefaultPropsDecal_##prop() : Settings::GetDefaultPropsDecal_##prop##_Default()
    LinkProp(m_d.m_width, Width);
    LinkProp(m_d.m_height, Height);
    LinkProp(m_d.m_rotation, Rotation);
@@ -67,7 +101,7 @@ void Decal::SetDefaults(const bool fromMouseClick)
 
 void Decal::WriteRegDefaults()
 {
-#define LinkProp(field, prop) g_app->m_settings.SetDefaultPropsDecal_##prop(field, false)
+#define LinkProp(field, prop) g_settingsService.GetAppSettings().SetDefaultPropsDecal_##prop(field, false)
    LinkProp(m_d.m_width, Width);
    LinkProp(m_d.m_height, Height);
    LinkProp(m_d.m_rotation, Rotation);
@@ -95,6 +129,23 @@ void Decal::WriteRegDefaults()
 }
 
 
+TTF_Font *Decal::LoadFont()
+{
+   if (m_pFont == nullptr)
+      m_pFont = TextRenderer::LoadFont(m_d.m_font, m_ptable);
+   return m_pFont;
+}
+
+void Decal::CloseFont()
+{
+   if (m_pFont)
+   {
+      TTF_CloseFont(m_pFont);
+      TTF_Quit();
+      m_pFont = nullptr;
+   }
+}
+
 string Decal::GetFontName() const
 {
    return m_d.m_font.name;
@@ -102,52 +153,37 @@ string Decal::GetFontName() const
 
 void Decal::GetTextSize(int * const px, int * const py)
 {
-#ifndef __STANDALONE__
+   TTF_Font *const font = LoadFont();
+   if (font == nullptr)
+   {
+      *px = *py = 0;
+      return;
+   }
    const int len = (int)m_d.m_text.length();
-   LOGFONT lf = m_d.m_font.ToLogFont();
-   const HFONT hFont = CreateFontIndirect(&lf);
-   constexpr int alignment = DT_LEFT;
-
-   const CClientDC clientDC(nullptr);
-   const CFont hFontOld = clientDC.SelectObject(hFont);
-
-   TEXTMETRIC tm;
-   clientDC.GetTextMetrics(tm);
    if (m_d.m_verticalText)
    {
-      // Do huge amounts of work to get rid of the descent and internal ascent of the font, because it leaves ugly spaces
-      *py = AUTOLEADING * len;
+      // Each character is drawn in its own cell, stacked with the font's auto leading
+      *py = GetAutoLeading(font) * len;
       *px = 0;
       for (int i = 0; i < len; i++)
       {
-         RECT rcOut;
-         rcOut.left = 0;
-         rcOut.top = 0;		//-tm.tmInternalLeading + 2; // Leave a pixel for anti-aliasing;
-         rcOut.right = 0x1;
-         rcOut.bottom = 0x1;
-         ::DrawText(clientDC.GetHDC(), m_d.m_text.c_str() + i, 1, &rcOut, alignment | DT_NOCLIP | DT_NOPREFIX | DT_WORDBREAK | DT_CALCRECT);
-
-         *px = max(*px, (int)rcOut.right);
+         int w, h;
+         TTF_GetStringSize(font, m_d.m_text.c_str() + i, 1, &w, &h);
+         *px = max(*px, w);
       }
    }
    else
    {
-      *py = tm.tmAscent;
-
-      RECT rcOut;
-      rcOut.left = 0;
-      rcOut.top = 0;			//-tm.tmInternalLeading + 2; // Leave a pixel for anti-aliasing;
-      rcOut.right = 0x1;
-      rcOut.bottom = 0x1;
-      ::DrawText(clientDC.GetHDC(), m_d.m_text.c_str(), len, &rcOut, alignment | DT_NOCLIP | DT_NOPREFIX | DT_WORDBREAK | DT_CALCRECT);
-
-      *px = rcOut.right;
+      *py = TTF_GetFontAscent(font);
+      // The text is wrapped at word boundaries: the width is the widest word
+      *px = 0;
+      for (const string &line : WrapWords(m_d.m_text))
+      {
+         int w, h;
+         TTF_GetStringSize(font, line.c_str(), line.length(), &w, &h);
+         *px = max(*px, w);
+      }
    }
-
-   clientDC.SelectObject(hFontOld);
-
-   DeleteObject(hFont);
-#endif
 }
 
 float Decal::GetDepth(const Vertex3Ds& viewDir) const
@@ -182,6 +218,26 @@ void Decal::GetEditorQuad(Vertex2D rgv[4]) const
    rgv[3] = Vertex2D(m_d.m_vCenter.x - sn * halfheight - cs * halfwidth, m_d.m_vCenter.y + cs * halfheight - sn * halfwidth);
 }
 
+void Decal::PhysicSetup(PhysicsEngine *physics, const bool isUI)
+{
+   if (isUI)
+   {
+      // UI picking quad covering the decal (decals have no playfield collider)
+      EnsureSize();
+      Vertex2D quad[4];
+      GetEditorQuad(quad);
+      const float height = m_desktopBackdrop ? 0.f : (m_ptable->GetSurfaceHeight(m_d.m_szSurface, m_d.m_vCenter.x, m_d.m_vCenter.y) + 0.2f);
+      // The UI quadtree is a single quadtree in the playfield space: the UI collider bakes the part's reference space transform
+      const Matrix3D uiSpace = m_ptable->GetSceneLayout().GetSpaceToPlayfieldTransform(GetReferenceSpace()).m_transform;
+      Vertex3Ds *const rgv3d = new Vertex3Ds[4];
+      for (int i = 0; i < 4; i++)
+         rgv3d[i] = uiSpace * Vertex3Ds(quad[3 - i].x, quad[3 - i].y, height); // Reversed winding so that the quad faces up and can be picked from the top-down editor views
+      AddHitObject(physics, new Hit3DPoly(this, rgv3d, 4), isUI);
+   }
+}
+
+void Decal::PhysicRelease(PhysicsEngine *physics, const bool isUI) { ReleaseHitObjects(isUI); }
+
 void Decal::Rotate(const float ang, const Vertex2D& pvCenter, const bool useElementCenter)
 {
    IEditable::Rotate(ang, pvCenter, useElementCenter);
@@ -197,7 +253,7 @@ void Decal::Save(IObjectWriter& writer, const bool saveForUndo)
    writer.WriteFloat(FID(ROTA), m_d.m_rotation);
    writer.WriteString(FID(IMAG), m_d.m_szImage);
    writer.WriteString(FID(SURF), m_d.m_szSurface);
-   writer.WriteWideString(FID(NAME), m_wzName);
+   writer.WriteWideString(FID(NAME), MakeWString(m_name));
    writer.WriteString(FID(TEXT), m_d.m_text);
    writer.WriteInt(FID(TYPE), m_d.m_decaltype);
    writer.WriteString(FID(MATR), m_d.m_szMaterial);
@@ -224,7 +280,7 @@ void Decal::Load(IObjectReader& reader)
          case FID(ROTA): m_d.m_rotation = reader.AsFloat(); break;
          case FID(IMAG): m_d.m_szImage = reader.AsString(); break;
          case FID(SURF): m_d.m_szSurface = reader.AsString(); break;
-         case FID(NAME): m_wzName = reader.AsWideString(); break;
+         case FID(NAME): m_name = MakeString(reader.AsWideString()); break;
          case FID(TEXT): m_d.m_text = reader.AsString(); break;
          case FID(TYPE): m_d.m_decaltype = static_cast<DecalType>(reader.AsInt()); break;
          case FID(COLR): m_d.m_color = reader.AsInt(); break;
@@ -307,123 +363,113 @@ void Decal::RenderSetup(Renderer *renderer)
    EnsureSize();
    UpdateBounds();
 
-#ifndef __STANDALONE__
-   if (m_d.m_decaltype == DecalText)
+   // Re-resolve the font now that the table (and its embedded fonts) is fully available
+   CloseFont();
+   if (TTF_Font *const font = m_d.m_decaltype == DecalText ? LoadFont() : nullptr; font)
    {
-      RECT rcOut = { };
       const int len = (int)m_d.m_text.length();
-      LOGFONT lf = m_d.m_font.ToLogFont();
-      const HFONT hFont = CreateFontIndirect(&lf);
-      int alignment = DT_LEFT;
+      const int ascent = TTF_GetFontAscent(font);
+      const int descent = -TTF_GetFontDescent(font); // SDL_ttf reports a negative descent
+      const int internalLeading = max(0, TTF_GetFontLineSkip(font) - (ascent + descent));
+      const int autoLeading = ascent - internalLeading / 4;
+      const int lineHeight = TTF_GetFontLineSkip(font);
 
-      const CClientDC clientDC(nullptr);
-
-      CFont hFontOld = clientDC.SelectObject(hFont);
-
-      TEXTMETRIC tm;
-      clientDC.GetTextMetrics(tm);
-
+      int imgW = 0;
+      int imgH = 0;
       float charheight;
       if (m_d.m_verticalText)
       {
-         int maxwidth = 0;
-
          for (int i = 0; i < len; i++)
          {
-            rcOut.left = 0;
-            rcOut.top = 0;//-tm.tmInternalLeading + 2; // Leave a pixel for anti-aliasing
-            rcOut.right = 1;
-            rcOut.bottom = 1;
-            ::DrawText(clientDC.GetHDC(), m_d.m_text.c_str() + i, 1, &rcOut, alignment | DT_NOCLIP | DT_NOPREFIX | DT_WORDBREAK | DT_CALCRECT);
-            maxwidth = max(maxwidth, (int)rcOut.right);
+            int w, h;
+            TTF_GetStringSize(font, m_d.m_text.c_str() + i, 1, &w, &h);
+            imgW = max(imgW, w);
          }
-
-         rcOut.bottom += AUTOLEADING * (len - 1);
-         rcOut.right = maxwidth;
+         imgH = autoLeading * (len - 1) + (ascent + descent);
 
          charheight = m_realheight / (float)len;
       }
       else
       {
-         rcOut.left = 0;
-         rcOut.top = 0;//-tm.tmInternalLeading + 2; // Leave a pixel for anti-aliasing
-         rcOut.right = 1;
-         rcOut.bottom = 1;
-         ::DrawText(clientDC.GetHDC(), m_d.m_text.c_str(), len, &rcOut, alignment | DT_NOCLIP | DT_NOPREFIX | DT_WORDBREAK | DT_CALCRECT);
+         const vector<string> lines = WrapWords(m_d.m_text);
+         for (const string &line : lines)
+         {
+            int w, h;
+            TTF_GetStringSize(font, line.c_str(), line.length(), &w, &h);
+            imgW = max(imgW, w);
+         }
+         imgH = (int)lines.size() * lineHeight;
 
          charheight = m_realheight;
       }
 
-      clientDC.SelectObject(hFontOld);
+      imgW = max(1, imgW);
+      imgH = max(1, imgH);
 
       // Calculate the percentage of the texture which is for oomlats and commas.
-      const float invascent = charheight / (float)tm.tmAscent;
-      m_leading = (float)tm.tmInternalLeading * invascent /*m_d.m_height*/;
-      m_descent = (float)tm.tmDescent * invascent;
-
-      m_textImg = BaseTexture::Create(rcOut.right, rcOut.bottom, BaseTexture::SRGBA);
+      const float invascent = charheight / (float)ascent;
+      m_leading = (float)internalLeading * invascent /*m_d.m_height*/;
+      m_descent = (float)descent * invascent;
 
       if (m_d.m_color == RGB(255, 255, 255))
          m_d.m_color = RGB(254, 255, 255); //m_pinimage.SetTransparentColor(RGB(0,0,0));
       else if (m_d.m_color == RGB(0, 0, 0))
          m_d.m_color = RGB(0, 0, 1);
 
-      BITMAPINFO bmi = {};
-      bmi.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
-      bmi.bmiHeader.biWidth = m_textImg->width();
-      bmi.bmiHeader.biHeight = -(LONG)m_textImg->height();
-      bmi.bmiHeader.biPlanes = 1;
-      bmi.bmiHeader.biBitCount = 32;
-      bmi.bmiHeader.biCompression = BI_RGB;
-      bmi.bmiHeader.biSizeImage = 0;
+      m_textImg = BaseTexture::Create(imgW, imgH, BaseTexture::SRGBA);
 
-      void *bits;
-      const HBITMAP hbm = CreateDIBSection(0, &bmi, DIB_RGB_COLORS, &bits, nullptr, 0);
-
-      assert(hbm);
-
-      CDC dc;
-      dc.CreateCompatibleDC(nullptr);
-      const CBitmap oldBmp = dc.SelectObject(hbm);
-
-      dc.SelectObject(static_cast<HBRUSH>(dc.GetStockObject(WHITE_BRUSH)));
-      dc.PatBlt(0, 0, rcOut.right, rcOut.bottom, PATCOPY);
-
-      hFontOld = dc.SelectObject(hFont);
-
-      dc.SetTextColor(m_d.m_color);
-      dc.SetBkMode(TRANSPARENT);
-      dc.SetTextAlign(TA_LEFT | TA_TOP | TA_NOUPDATECP);
-      alignment = DT_CENTER;
-
-      if (m_d.m_verticalText)
+      SDL_Surface *const surface = SDL_CreateSurface(imgW, imgH, SDL_PIXELFORMAT_ABGR8888);
+      if (surface)
       {
-         for (int i = 0; i < len; i++)
+         SDL_FillSurfaceRect(surface, nullptr, SDL_MapRGBA(SDL_GetPixelFormatDetails(surface->format), nullptr, 255, 255, 255, 255));
+
+         const SDL_Color textColor = { GetRValue(m_d.m_color), GetGValue(m_d.m_color), GetBValue(m_d.m_color), 255 };
+         if (m_d.m_verticalText)
          {
-            rcOut.top = AUTOLEADING * i;//-tm.tmInternalLeading + 2; // Leave a pixel for anti-aliasing
-            rcOut.bottom = rcOut.top + 100;
-            dc.DrawText(m_d.m_text.c_str() + i, 1, rcOut, alignment | DT_NOCLIP | DT_NOPREFIX | DT_WORDBREAK);
+            // Each character is centered in its own cell, stacked with the font's auto leading
+            for (int i = 0; i < len; i++)
+            {
+               SDL_Surface *const glyph = TTF_RenderText_Blended(font, m_d.m_text.c_str() + i, 1, textColor);
+               if (glyph)
+               {
+                  const SDL_Rect dst = { (imgW - glyph->w) / 2, autoLeading * i, glyph->w, glyph->h };
+                  SDL_BlitSurface(glyph, nullptr, surface, &dst);
+                  SDL_DestroySurface(glyph);
+               }
+            }
          }
-      }
-      else
-         dc.DrawText(m_d.m_text.c_str(), len, rcOut, alignment | DT_NOCLIP | DT_NOPREFIX | DT_WORDBREAK);
+         else
+         {
+            // Each word is centered on its own line
+            const vector<string> lines = WrapWords(m_d.m_text);
+            for (size_t i = 0; i < lines.size(); i++)
+            {
+               if (lines[i].empty())
+                  continue;
+               SDL_Surface *const line = TTF_RenderText_Blended(font, lines[i].c_str(), lines[i].length(), textColor);
+               if (line)
+               {
+                  const SDL_Rect dst = { (imgW - line->w) / 2, (int)i * lineHeight, line->w, line->h };
+                  SDL_BlitSurface(line, nullptr, surface, &dst);
+                  SDL_DestroySurface(line);
+               }
+            }
+         }
 
-      // Copy and set to opaque
-      const D3DCOLOR* __restrict bitsd = (D3DCOLOR*)bits;
-            D3DCOLOR* __restrict dest = (D3DCOLOR*)m_textImg->data();
-      for (unsigned int i = 0; i < m_textImg->height(); i++)
-      {
-         for (unsigned int l = 0; l < m_textImg->width(); l++, dest++, bitsd++)
-            *dest = *bitsd | 0xFF000000u;
-         dest += m_textImg->pitch()/4 - m_textImg->width();
-      }
+         // Copy and set to opaque
+         const uint32_t *__restrict src = (const uint32_t *)surface->pixels;
+         uint32_t *__restrict dest = (uint32_t *)m_textImg->data();
+         for (unsigned int i = 0; i < m_textImg->height(); i++)
+         {
+            for (unsigned int l = 0; l < m_textImg->width(); l++, dest++, src++)
+               *dest = *src | 0xFF000000u;
+            src += surface->pitch / 4 - m_textImg->width();
+            dest += m_textImg->pitch() / 4 - m_textImg->width();
+         }
 
-      dc.SelectObject(hFontOld);
-      dc.SelectObject(oldBmp);
-      DeleteObject(hFont);
-      DeleteObject(hbm);
+         SDL_DestroySurface(surface);
+      }
    }
-#endif
 
    const float height = m_ptable->GetSurfaceHeight(m_d.m_szSurface, m_d.m_vCenter.x, m_d.m_vCenter.y);
 
@@ -502,6 +548,7 @@ void Decal::RenderRelease()
    assert(m_renderer != nullptr);
    m_textImg = nullptr;
    m_meshBuffer = nullptr;
+   CloseFont();
    m_renderer = nullptr;
 }
 
@@ -540,6 +587,7 @@ void Decal::Render(const unsigned int renderMask)
       else
          m_renderer->m_renderDevice->m_basicShader->SetTechnique(ShaderTechnique::bg_decal_with_texture);
       m_renderer->m_renderDevice->m_basicShader->SetTexture(ShaderUniform::tex_base_color, m_textImg.get());
+      m_renderer->m_renderDevice->m_basicShader->SetAlphaTestValue(-1.f); // Text is not alpha tested (the backdrop decal shader always tests, so do not inherit the previous draw's value)
    }
    else
    {
@@ -568,6 +616,7 @@ void Decal::Render(const unsigned int renderMask)
    if (m_desktopBackdrop)
    {
       m_renderer->m_renderDevice->SetRenderStateDepthBias(0.0f);
+      m_renderer->m_renderDevice->SetRenderState(RenderState::CULLMODE, RenderState::CULL_NONE); // Backdrop is not mirrored: the mirrored default cull mode must not apply
       static constexpr vec4 staticColor { 1.0f, 1.0f, 1.0f, 1.0f };
       m_renderer->m_renderDevice->m_basicShader->SetVector(ShaderUniform::cBase_Alpha, &staticColor);
       m_renderer->UpdateDesktopBackdropShaderMatrix(true, false, false);

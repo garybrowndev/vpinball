@@ -49,6 +49,17 @@ VPINBALLAPI void VPinballLog(VPINBALL_LOG_LEVEL level, const char* pMessage)
       VPinballLib::VPinballLib::Instance().Log(level, pMessage);
 }
 
+VPINBALLAPI void VPinballSetHint(const char* pName, const char* pValue)
+{
+   if (pName == nullptr)
+      return;
+
+   if (pValue != nullptr)
+      SDL_SetHint(pName, pValue);
+   else
+      SDL_ResetHint(pName);
+}
+
 VPINBALLAPI int VPinballLoadValueInt(const char* pSectionName, const char* pKey, int defaultValue)
 {
     if (pSectionName == nullptr || pKey == nullptr)
@@ -132,14 +143,6 @@ VPINBALLAPI const char* VPinballGetPath(VPINBALL_PATH pathType)
    return path.c_str();
 }
 
-VPINBALLAPI VPINBALL_STATUS VPinballLoadTable(const char* pPath)
-{
-   if (pPath == nullptr)
-      return VPINBALL_STATUS_FAILURE;
-
-   return VPinballLib::VPinballLib::Instance().LoadTable(pPath);
-}
-
 VPINBALLAPI VPINBALL_STATUS VPinballExtractTableScript(const char* pPath)
 {
    if (pPath == nullptr)
@@ -148,9 +151,9 @@ VPINBALLAPI VPINBALL_STATUS VPinballExtractTableScript(const char* pPath)
    return VPinballLib::VPinballLib::Instance().ExtractTableScript(pPath);
 }
 
-VPINBALLAPI VPINBALL_STATUS VPinballPlay()
+VPINBALLAPI VPINBALL_STATUS VPinballPlay(const char* pPath)
 {
-   return VPinballLib::VPinballLib::Instance().Play();
+   return VPinballLib::VPinballLib::Instance().Play(pPath ? string(pPath) : string());
 }
 
 VPINBALLAPI VPINBALL_STATUS VPinballStop()

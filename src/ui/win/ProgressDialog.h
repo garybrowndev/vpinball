@@ -1,31 +1,27 @@
+// license:GPLv3+
+
 #pragma once
 
-#ifndef __STANDALONE__
+#include <wxx_wincore.h> // Needed first: wxx_controls.h alone lacks the CString definition
 #include <wxx_controls.h>
 #include <wxx_dialog.h>
-#else
-#include <chrono>
-#endif
+#include <wxx_stdcontrols.h> // Add CStatic
 
-class ProgressDialog final : public CDialog
+#include "ui/LoadProgress.h"
+
+// Shows table load progress in a dialog: the LoadProgress implementation the Win32 editor hands to Player
+class ProgressDialog final : public CDialog, public LoadProgress
 {
 public:
    ProgressDialog();
 
-   void SetProgress(const string &text, const float value = -1.f);
-   float GetProgress() const { return m_progress; }
+   void SetProgress(const string &text, const float value = -1.f) override;
 
 protected:
    BOOL OnCommand(WPARAM wparam, LPARAM lparam) override;
    BOOL OnInitDialog() override;
 
 private:
-   float m_progress = 0.f;
-#ifndef __STANDALONE__
    CProgressBar m_progressBar;
    CStatic m_progressName;
-#else
-   std::chrono::steady_clock::time_point m_lastLogTick;
-   std::string m_lastLogText;
-#endif
 };

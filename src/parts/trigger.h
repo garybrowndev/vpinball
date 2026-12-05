@@ -4,18 +4,20 @@
 
 #pragma once
 
-#include "parts/dragpoint.h"
+#include "core/resourceid.h"
+#include "math/dragpoint.h"
 #include "parts/pintable.h"
 #include "physics/hitable.h"
 #include "renderer/Renderable.h"
-#include "ui/win/resource.h"
 #include "utils/eventproxy.h"
 
 #include <memory>
 #include <span>
 
 
+class Hit3DPoly;
 class MeshBuffer;
+class TriggerHitCircle;
 
 class TriggerData final : public BaseProperty
 {
@@ -31,6 +33,7 @@ public:
    float m_animSpeed;
    float m_wireThickness;
    bool m_enabled;
+   string m_stateSrcLink; // Optional controller state link (resuri, see ResURIResolver) set on hit/unhit events
 };
 
 class Trigger :
@@ -49,7 +52,7 @@ class Trigger :
    public IPerPropertyBrowsing // Ability to fill in dropdown in property browser
 {
 public:
-#ifdef __STANDALONE__
+#ifdef VPX_MANUAL_SCRIPT_DISPATCH
    STDMETHOD(GetIDsOfNames)(REFIID /*riid*/, LPOLESTR* rgszNames, UINT cNames, LCID lcid,DISPID* rgDispId);
    STDMETHOD(Invoke)(DISPID dispIdMember, REFIID /*riid*/, LCID lcid, WORD wFlags, DISPPARAMS* pDispParams, VARIANT* pVarResult, EXCEPINFO* pExcepInfo, UINT* puArgErr);
    STDMETHOD(GetDocumentation)(MEMBERID index, BSTR *pBstrName, BSTR *pBstrDocString, DWORD *pdwHelpContext, BSTR *pBstrHelpFile);
@@ -102,6 +105,7 @@ public:
 
    void TriggerAnimationHit();
    void TriggerAnimationUnhit();
+   void OnHit(bool hit);
 
    // Fills 'outline' with the 2D outline of wire-shaped triggers for editor display (empty for other shapes)
    void GetWireOutline(vector<Vertex2D> &outline) const;
@@ -125,6 +129,7 @@ private:
 
    // Generates the render mesh and the mesh bounding sphere center for the current m_d
    std::unique_ptr<std::vector<Vertex3D_NoTex2>> GenerateMesh(Vertex3Ds &boundingSphereCenter) const;
+   void UpdateMesh();
 
    // Valid through PhysicSetup/PhysicRelease
    TriggerHitCircle *m_ptriggerhitcircle = nullptr;
@@ -135,10 +140,11 @@ private:
    // Valid through RenderSetup/RenderRelease
    Renderer *m_renderer = nullptr;
    std::shared_ptr<MeshBuffer> m_meshBuffer;
+   std::shared_ptr<MeshBuffer> m_meshEdgeBuffer; // Editor wireframe, built on demand
    std::unique_ptr<std::vector<Vertex3D_NoTex2>> m_triggerVertices;
+   TriggerShape m_meshShape = TriggerNone;
    Vertex3Ds m_boundingSphereCenter;
    float m_animHeightOffset = 0.f;
-   float m_vertexBuffer_animHeightOffset = -FLT_MAX;
    bool m_doAnimation = false;
    bool m_moveDown = false;
 

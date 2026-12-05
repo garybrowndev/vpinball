@@ -4,17 +4,14 @@
 
 uniform float4x4 matWorldView : WORLDVIEWPROJ;
 
-uniform float4 staticColor_Alpha;
 uniform float4 clip_plane;
-#define stereoOfs staticColor_Alpha.x
-#define sdrScale staticColor_Alpha.a
 
 texture Texture0; // base texture
 
 sampler2D tex_base_color : TEXUNIT0 = sampler_state // base texture
 {
     Texture	  = (Texture0);
-    SRGBTexture = true;
+    SRGBTexture = false; // ImGui works in sRGB: sample raw values (GL/BGFX re-encode instead, as decoding is part of their texture format)
 };
 
 struct VS_OUTPUT_2D
@@ -26,13 +23,13 @@ struct VS_OUTPUT_2D
 };
 
 VS_OUTPUT_2D vs_liveui_main (const in float4 vPosition : POSITION0,
-                             const in float3 vNormal   : NORMAL0,
+                             const in float4 vColor    : COLOR0,
                              const in float2 tc        : TEXCOORD0)
 {
    VS_OUTPUT_2D Out;
    Out.clipPos = vPosition.xy;
    Out.pos = mul(float4(vPosition.x, vPosition.y, 0.0, 1.0), matWorldView);
-   Out.color = sdrScale * float4(vNormal.rgb, vPosition.z);
+   Out.color = vColor; // No WCG (HDR) backbuffer on DX9, so no SDR white level conversion (see fs_imgui.sc)
    Out.tex0 = tc;
    return Out;
 }

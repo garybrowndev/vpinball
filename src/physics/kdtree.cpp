@@ -3,9 +3,12 @@
 #include "core/stdafx.h"
 #include "kdtree.h"
 
+#include "physics/PhysicsEngine.h"
+
 // Ported at: VisualPinball.Engine/Physics/HitKd.cs
 
-HitKD::HitKD()
+HitKD::HitKD(PhysicsEngine* physics)
+   : m_physics(physics)
 {
 }
 
@@ -396,9 +399,9 @@ void HitKDNode::HitTestBall(const HitKD* hitoct, const HitBall* const pball, Col
 
    for (unsigned i=m_start; i<m_start+org_items; i++)
    {
-      #ifdef DEBUGPHYSICS
-         g_pplayer->c_tested++;
-      #endif
+#ifdef DEBUGPHYSICS
+      if (hitoct->m_physics) hitoct->m_physics->c_tested++;
+#endif
       HitObject * const pho = hitoct->GetItemAt(i);
       if ((pball != pho) // ball can not hit itself
 		  /*&& fRectIntersect3D(pball->m_hitBBox, pho->m_hitBBox)*/ //!! do bbox test before to save alu-instructions? or not to save registers? -> currently not, as just sphere vs sphere
@@ -410,9 +413,9 @@ void HitKDNode::HitTestBall(const HitKD* hitoct, const HitBall* const pball, Col
 
    if (m_children) // not a leaf
    {
-      #ifdef DEBUGPHYSICS
-         g_pplayer->m_physics->c_traversed++;
-      #endif
+#ifdef DEBUGPHYSICS
+      if (hitoct->m_physics) hitoct->m_physics->c_traversed++;
+#endif
       if (axis == 0)
       {
          const float vcenter = (m_rectbounds.left+m_rectbounds.right)*0.5f;
@@ -421,7 +424,7 @@ void HitKDNode::HitTestBall(const HitKD* hitoct, const HitBall* const pball, Col
          if (pball->m_hitBBox.right >= vcenter)
             m_children[1].HitTestBall(hitoct, pball, coll);
       }
-      else f (axis == 1)
+      else if (axis == 1)
       {
          const float vcenter = (m_rectbounds.top+m_rectbounds.bottom)*0.5f;
          if (pball->m_hitBBox.top <= vcenter)
@@ -479,80 +482,94 @@ void HitKDNode::HitTestBall(const HitKD* hitoct, const HitBall* const pball, Col
       const unsigned int org_items = (current->m_items & 0x3FFFFFFF);
       const unsigned int axis = (current->m_items >> 30);
 
-      // loop implements 4 collision checks at once
-      // (rc1.right >= rc2.left && rc1.bottom >= rc2.top && rc1.left <= rc2.right && rc1.top <= rc2.bottom && rc1.zlow <= rc2.zhigh && rc1.zhigh >= rc2.zlow)
-      const unsigned int size = (current->m_start + org_items + 3) / 4;
-      const unsigned int start = traversal_order ? current->m_start / 4 : (size - 1);
-      const unsigned int end = traversal_order ? size : (current->m_start / 4 - 1);
-      for (unsigned int i = start; i != end; i += dt)
+      if (org_items != 0) // does node contain hitables?
       {
-         #ifdef DEBUGPHYSICS
-            g_pplayer->m_physics->c_tested++; //!! +=4? or is this more fair?
-         #endif
-         // comparisons set bits if bounds miss. if all bits are set, there is no collision. otherwise continue comparisons
-         // bits set, there is a bounding box collision
-         /*__m128 cmp = _mm_cmpge_ps(bright, pL[i]);
-         int mask = _mm_movemask_ps(cmp);
-         if (mask == 0) continue;
+         const unsigned int m_s = current->m_start;
+         const unsigned int itemsEnd = m_s + org_items;
+         const unsigned int size = (itemsEnd + 3) / 4;
+         const unsigned int start = traversal_order ? m_s / 4 : (size - 1);
+         const unsigned int end = traversal_order ? size : (m_s / 4 - 1);
 
-         cmp = _mm_cmple_ps(bleft, pR[i]);
-         mask &= _mm_movemask_ps(cmp);
-         if (mask == 0) continue;
+         // The groups of 4 are not aligned with the node's items: the lanes of the first and last group outside
+         // [m_start, itemsEnd) belong to other nodes (testing them here too duplicates contacts)
+         const unsigned int firstGroup = m_s / 4;
+         const unsigned int lastGroup = (itemsEnd - 1) / 4;
+         const int firstLanes = (0xF << (m_s & 3)) & 0xF;
+         const int lastLanes = 0xF >> (3 - ((itemsEnd - 1) & 3));
 
-         cmp = _mm_cmpge_ps(bbottom, pT[i]);
-         mask &= _mm_movemask_ps(cmp);
-         if (mask == 0) continue;
-
-         cmp = _mm_cmple_ps(btop, pB[i]);
-         mask &= _mm_movemask_ps(cmp);
-         if (mask == 0) continue;
-
-         cmp = _mm_cmpge_ps(bzhigh, pZl[i]);
-         mask &= _mm_movemask_ps(cmp);
-         if (mask == 0) continue;
-
-         cmp = _mm_cmple_ps(bzlow, pZh[i]);
-         mask &= _mm_movemask_ps(cmp);
-         if (mask == 0) continue;*/ //!! do bbox test before to save alu-instructions? or not to save registers? -> currently not, as just sphere vs sphere
-
-         // test actual sphere against box(es)
-         const __m128 zero = _mm_setzero_ps();
-         __m128 ex = _mm_add_ps(_mm_max_ps(_mm_sub_ps(pL[i],  posx), zero), _mm_max_ps(_mm_sub_ps(posx, pR[i] ), zero));
-         __m128 ey = _mm_add_ps(_mm_max_ps(_mm_sub_ps(pT[i],  posy), zero), _mm_max_ps(_mm_sub_ps(posy, pB[i] ), zero));
-         __m128 ez = _mm_add_ps(_mm_max_ps(_mm_sub_ps(pZl[i], posz), zero), _mm_max_ps(_mm_sub_ps(posz, pZh[i]), zero));
-         ex = _mm_mul_ps(ex, ex);
-         ey = _mm_mul_ps(ey, ey);
-         ez = _mm_mul_ps(ez, ez);
-         const __m128 d = _mm_add_ps(_mm_add_ps(ex, ey), ez);
-         const __m128 cmp2 = _mm_cmple_ps(d, rsqr);
-         const int mask2 = _mm_movemask_ps(cmp2);
-         if (mask2 == 0) continue;
-
-         // now there is at least one bbox collision
-         if ((mask2 & 1) != 0)
+         // loop implements 4 collision checks at once
+         // (rc1.right >= rc2.left && rc1.bottom >= rc2.top && rc1.left <= rc2.right && rc1.top <= rc2.bottom && rc1.zlow <= rc2.zhigh && rc1.zhigh >= rc2.zlow)
+         for (unsigned int i = start; i != end; i += dt)
          {
-            HitObject * const pho = hitoct->GetItemAt(i * 4);
-            if (pball != pho) // ball can not hit itself
-               DoHitTest(pball, pho, coll);
-         }
-         // array boundary checks for the rest not necessary as non-valid entries were initialized to keep these maskbits 0
-         if ((mask2 & 2) != 0 /*&& (i*4+1)<hitoct->m_num_items*/)
-         {
-            HitObject * const pho = hitoct->GetItemAt(i * 4 + 1);
-            if (pball != pho) // ball can not hit itself
-               DoHitTest(pball, pho, coll);
-         }
-         if ((mask2 & 4) != 0 /*&& (i*4+2)<hitoct->m_num_items*/)
-         {
-            HitObject * const pho = hitoct->GetItemAt(i * 4 + 2);
-            if (pball != pho) // ball can not hit itself
-               DoHitTest(pball, pho, coll);
-         }
-         if ((mask2 & 8) != 0 /*&& (i*4+3)<hitoct->m_num_items*/)
-         {
-            HitObject * const pho = hitoct->GetItemAt(i * 4 + 3);
-            if (pball != pho) // ball can not hit itself
-               DoHitTest(pball, pho, coll);
+#ifdef DEBUGPHYSICS
+            if (hitoct->m_physics) hitoct->m_physics->c_tested++; //!! +=4? or is this more fair?
+#endif
+            // comparisons set bits if bounds miss. if all bits are set, there is no collision. otherwise continue comparisons
+            // bits set, there is a bounding box collision
+            /*__m128 cmp = _mm_cmpge_ps(bright, pL[i]);
+            int mask = _mm_movemask_ps(cmp);
+            if (mask == 0) continue;
+
+            cmp = _mm_cmple_ps(bleft, pR[i]);
+            mask &= _mm_movemask_ps(cmp);
+            if (mask == 0) continue;
+
+            cmp = _mm_cmpge_ps(bbottom, pT[i]);
+            mask &= _mm_movemask_ps(cmp);
+            if (mask == 0) continue;
+
+            cmp = _mm_cmple_ps(btop, pB[i]);
+            mask &= _mm_movemask_ps(cmp);
+            if (mask == 0) continue;
+
+            cmp = _mm_cmpge_ps(bzhigh, pZl[i]);
+            mask &= _mm_movemask_ps(cmp);
+            if (mask == 0) continue;
+
+            cmp = _mm_cmple_ps(bzlow, pZh[i]);
+            mask &= _mm_movemask_ps(cmp);
+            if (mask == 0) continue;*/ //!! do bbox test before to save alu-instructions? or not to save registers? -> currently not, as just sphere vs sphere
+
+            // test actual sphere against box(es)
+            const __m128 zero = _mm_setzero_ps();
+            __m128 ex = _mm_add_ps(_mm_max_ps(_mm_sub_ps(pL[i],  posx), zero), _mm_max_ps(_mm_sub_ps(posx, pR[i] ), zero));
+            __m128 ey = _mm_add_ps(_mm_max_ps(_mm_sub_ps(pT[i],  posy), zero), _mm_max_ps(_mm_sub_ps(posy, pB[i] ), zero));
+            __m128 ez = _mm_add_ps(_mm_max_ps(_mm_sub_ps(pZl[i], posz), zero), _mm_max_ps(_mm_sub_ps(posz, pZh[i]), zero));
+            ex = _mm_mul_ps(ex, ex);
+            ey = _mm_mul_ps(ey, ey);
+            ez = _mm_mul_ps(ez, ez);
+            const __m128 d = _mm_add_ps(_mm_add_ps(ex, ey), ez);
+            const __m128 cmp2 = _mm_cmple_ps(d, rsqr);
+            const int lanes = (i == firstGroup ? firstLanes : 0xF) & (i == lastGroup ? lastLanes : 0xF); // this node's lanes
+            const int mask2 = _mm_movemask_ps(cmp2) & lanes;
+            if (mask2 == 0) continue;
+
+            // now there is at least one bbox collision
+            if ((mask2 & 1) != 0)
+            {
+               HitObject * const pho = hitoct->GetItemAt(i * 4);
+               if (pball != pho) // ball can not hit itself
+                  DoHitTest(pball, pho, coll);
+            }
+            // array boundary checks for the rest not necessary as non-valid entries were initialized to keep these maskbits 0
+            if ((mask2 & 2) != 0 /*&& (i*4+1)<hitoct->m_num_items*/)
+            {
+               HitObject * const pho = hitoct->GetItemAt(i * 4 + 1);
+               if (pball != pho) // ball can not hit itself
+                  DoHitTest(pball, pho, coll);
+            }
+            if ((mask2 & 4) != 0 /*&& (i*4+2)<hitoct->m_num_items*/)
+            {
+               HitObject * const pho = hitoct->GetItemAt(i * 4 + 2);
+               if (pball != pho) // ball can not hit itself
+                  DoHitTest(pball, pho, coll);
+            }
+            if ((mask2 & 8) != 0 /*&& (i*4+3)<hitoct->m_num_items*/)
+            {
+               HitObject * const pho = hitoct->GetItemAt(i * 4 + 3);
+               if (pball != pho) // ball can not hit itself
+                  DoHitTest(pball, pho, coll);
+            }
          }
       }
 
@@ -561,9 +578,9 @@ void HitKDNode::HitTestBall(const HitKD* hitoct, const HitBall* const pball, Col
 
       if (current->m_children) // not a leaf
       {
-         #ifdef DEBUGPHYSICS
-            g_pplayer->m_physics->c_traversed++;
-         #endif
+#ifdef DEBUGPHYSICS
+         if (hitoct->m_physics) hitoct->m_physics->c_traversed++;
+#endif
          if (axis == 0)
          {
             const float vcenter = (current->m_rectbounds.left + current->m_rectbounds.right)*0.5f;
@@ -602,17 +619,17 @@ void HitKDNode::HitTestXRay(const HitKD* hitoct, const HitBall* const pball, vec
 
    for (unsigned i = m_start; i < m_start + org_items; i++)
    {
-      #ifdef DEBUGPHYSICS
-         g_pplayer->m_physics->c_tested++;
-      #endif
+#ifdef DEBUGPHYSICS
+      if (hitoct->m_physics) hitoct->m_physics->c_tested++;
+#endif
       HitObject * const pho = hitoct->GetItemAt(i);
       if ((pball != pho) && // ball cannot hit itself
          /*fRectIntersect3D(pball->m_hitBBox, pho->m_hitBBox) &&*/ //!! do bbox test before to save alu-instructions? or not to save registers? -> currently not, as just sphere vs sphere
          fRectIntersect3D(pball->m_d.m_pos, rcHitRadiusSqr, pho->m_hitBBox))
       {
-         #ifdef DEBUGPHYSICS
-            g_pplayer->m_physics->c_deepTested++;
-         #endif
+#ifdef DEBUGPHYSICS
+         if (hitoct->m_physics) hitoct->m_physics->c_deepTested++;
+#endif
          const float newtime = pho->HitTest(pball->m_d, coll.m_hittime, coll);
          if (newtime >= 0.f)
          {
@@ -624,9 +641,9 @@ void HitKDNode::HitTestXRay(const HitKD* hitoct, const HitBall* const pball, vec
 
    if (m_children) // not a leaf
    {
-      #ifdef DEBUGPHYSICS
-         g_pplayer->m_physics->c_traversed++;
-      #endif
+#ifdef DEBUGPHYSICS
+      if (hitoct->m_physics) hitoct->m_physics->c_traversed++;
+#endif
       if (axis == 0)
       {
          const float vcenter = (m_rectbounds.left + m_rectbounds.right)*0.5f;

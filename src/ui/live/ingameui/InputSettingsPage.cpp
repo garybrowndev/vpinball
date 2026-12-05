@@ -5,6 +5,7 @@
 
 #include "ui/live/LiveUI.h"
 #include "ui/live/ingameui/InputDevicePage.h"
+#include "ui/live/ingameui/TouchDevicePage.h"
 
 
 namespace VPX::InGameUI
@@ -17,33 +18,36 @@ InputSettingsPage::InputSettingsPage()
 
 void InputSettingsPage::BuildPage()
 {
-   InputManager& input = GetInput();
+   m_player->m_liveUI->m_inGameUI.AddPage("settings/input_mappings"s, []() { return std::make_unique<InputMappingsPage>(); });
+   AddItem(std::make_unique<InGameUIItem>("Action mappings"s, "Edit the input bindings of all the game actions."s, "settings/input_mappings"s));
 
    AddItem(std::make_unique<InGameUIItem>(InGameUIItem::LabelType::Header, "Input devices"s, "Devices which are either active or used in input mappings are listed here."s));
    const auto& deviceIds = m_player->m_pininput.GetAllDevices();
+   bool hasDeviceItem = false;
    for (uint16_t deviceId : deviceIds)
    {
-      if (deviceId == m_player->m_pininput.GetMouseDeviceId() || deviceId == m_player->m_pininput.GetKeyboardDeviceId())
-         continue;
       if (!m_player->m_pininput.IsDeviceConnected(deviceId) && !m_player->m_pininput.IsDeviceMapped(deviceId))
          continue;
       const string url = std::format("settings/device_{:04X}", deviceId);
-      const string info = std::format("Device name: {}\nDevice identifier: {}", m_player->m_pininput.GetDeviceName(deviceId), m_player->m_pininput.GetDeviceSettingId(deviceId));
+      const string info = std::format("Edit the input binding of the '{}'", m_player->m_pininput.GetDeviceName(deviceId));
       m_player->m_liveUI->m_inGameUI.AddPage(url, [deviceId]() { return std::make_unique<InputDevicePage>(deviceId); });
       AddItem(std::make_unique<InGameUIItem>(m_player->m_pininput.GetDeviceName(deviceId), info, url));
+      hasDeviceItem = true;
    }
-   if (deviceIds.empty())
+   if ((g_isAndroid || g_isIOS || m_player->m_pininput.HasTouchInput()) && !m_player->m_vrDevice)
+   {
+      m_player->m_liveUI->m_inGameUI.AddPage("settings/device_touch"s, []() { return std::make_unique<TouchDevicePage>(); });
+      AddItem(std::make_unique<InGameUIItem>("Touch"s, "Configure touch input."s, "settings/device_touch"s));
+      hasDeviceItem = true;
+   }
+   if (!hasDeviceItem)
       AddItem(std::make_unique<InGameUIItem>(InGameUIItem::LabelType::Info, "No input device defined"s));
 
-   AddItem(std::make_unique<InGameUIItem>(InGameUIItem::LabelType::Header, "Action mappings"s));
-   for (auto& action : input.GetInputActions())
-      AddItem(std::make_unique<InGameUIItem>(action->GetLabel(), "Select to add a new input binding which can be composed of multiple pressed button."s, action.get()));
-
-   AddItem(std::make_unique<InGameUIItem>(InGameUIItem::LabelType::Header, "Miscellaneous settings"s));
+   AddItem(std::make_unique<InGameUIItem>(InGameUIItem::LabelType::Header, "Rumble Settings"s));
    AddItem(std::make_unique<InGameUIItem>( //
       Settings::m_propPlayer_RumbleMode, //
-      [this]() { return m_player->m_pininput.IsRumbleFeedbackEnabled() ? 3 : 0; }, //
-      [this](int, int v) { m_player->m_pininput.EnableRumbleFeedback(v == 3); }));
+      [this]() { return m_player->m_pininput.GetRumbleMode(); }, //
+      [this](int, int v) { m_player->m_pininput.SetRumbleMode(v); }));
    AddItem(std::make_unique<InGameUIItem>( //
       Settings::m_propPlayer_RumbleFlipperContact, 1.f, "%3.2f"s, //
       [this]() { return m_player->m_pininput.GetFlipperContactRumbleStrength(); }, //
@@ -72,16 +76,17 @@ void InputSettingsPage::BuildPage()
       Settings::m_propPlayer_RumbleBallBall, 1.f, "%3.2f"s, //
       [this]() { return m_player->m_pininput.GetBallBallRumbleStrength(); }, //
       [this](float, float v) { m_player->m_pininput.SetBallBallRumbleStrength(v); }));
-   // FIXME deprecated, just remove
-   // TODO this property is directly persisted. It does not follow the overall UI design: App/Table/Live state => Implement live state (will also enable table override)
-   AddItem(std::make_unique<InGameUIItem>( //
-      Settings::m_propPlayer_EnableCameraModeFlyAround, //
-      [this]() { return m_player->m_ptable->m_settings.GetPlayer_EnableCameraModeFlyAround(); }, //
-      [this](bool v)
-      {
-         m_difficultyNotification = m_player->m_liveUI->PushNotification("This change will only be applied after restart."s, 5000, m_difficultyNotification);
-         m_player->m_ptable->m_settings.SetPlayer_EnableCameraModeFlyAround(v, false);
-      }));
 }
 
+
+InputMappingsPage::InputMappingsPage()
+   : InGameUIPage("Action Mappings"s, ""s, SaveMode::Global)
+{
+}
+
+void InputMappingsPage::BuildPage()
+{
+   for (auto& action : m_player->m_pininput.GetInputActions())
+      AddItem(std::make_unique<InGameUIItem>(action->GetLabel(), "Select to add a new input binding which can be composed of multiple pressed button."s, action.get()));
+}
 }

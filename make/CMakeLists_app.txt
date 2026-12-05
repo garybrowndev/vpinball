@@ -1,6 +1,9 @@
 # application CMake file to be included in main project CMakelists
 
-# Win32 Editor build (BGFX / GL / DX9)
+# Win32 build (MSVC): the editor (BGFX / GL / DX9), or with BUILD_STANDALONE the standalone player (BGFX x64)
+# The standalone player uses the same sources and options, minus the Win32 editor (src/ui/win) and its registered type
+# library. Its VBScript engine libwinevbs is built with MinGW (see platforms/windows-x64/external.sh), the import
+# library is made here from make/winevbs64-msvc.def.
 
 if(PLATFORM STREQUAL "windows")
    if(RENDERER STREQUAL "GL")
@@ -15,9 +18,15 @@ if(PLATFORM STREQUAL "windows")
       )
    endif()
 
+   set_source_files_properties(third-party/include/miniz/miniz.c PROPERTIES LANGUAGE CXX)
+
    set_source_files_properties(
-      third-party/include/miniz/miniz.c PROPERTIES LANGUAGE CXX
-      third-party/include/hidapi/windows/hid.cpp PROPERTIES SKIP_PRECOMPILE_HEADERS ON
+      third-party/include/miniz/miniz.c
+      third-party/include/bc6h/basisu_bc6h.cpp
+      third-party/include/bc7f/basisu_bc7f.cpp
+      third-party/include/textedit/TextEditor.cpp
+      src/core/generated/vpinball_standalone_i.c
+      PROPERTIES SKIP_PRECOMPILE_HEADERS ON
    )
 
    set_source_files_properties(
@@ -28,59 +37,98 @@ if(PLATFORM STREQUAL "windows")
       set_source_files_properties(src/shaders/hlsl_glsl/BallShader.hlsl PROPERTIES
          VS_SHADER_TYPE Effect
          VS_SHADER_MODEL 2.0
-         VS_SHADER_OUTPUT_HEADER_FILE "${CMAKE_CURRENT_BINARY_DIR}/$(IntDir)/src/shaders/hlsl_ball.h"
+         VS_SHADER_OUTPUT_HEADER_FILE "${CMAKE_CURRENT_BINARY_DIR}/${_vpx_intdir}/src/shaders/hlsl_ball.h"
          VS_SHADER_ENTRYPOINT ballShaderCode
       )
       set_source_files_properties(src/shaders/hlsl_glsl/BasicShader.hlsl PROPERTIES
          VS_SHADER_TYPE Effect
          VS_SHADER_MODEL 2.0
-         VS_SHADER_OUTPUT_HEADER_FILE "${CMAKE_CURRENT_BINARY_DIR}/$(IntDir)/src/shaders/hlsl_basic.h"
+         VS_SHADER_OUTPUT_HEADER_FILE "${CMAKE_CURRENT_BINARY_DIR}/${_vpx_intdir}/src/shaders/hlsl_basic.h"
          VS_SHADER_ENTRYPOINT basicShaderCode
       )
       set_source_files_properties(src/shaders/hlsl_glsl/DMDShader.hlsl PROPERTIES
          VS_SHADER_TYPE Effect
          VS_SHADER_MODEL 2.0
-         VS_SHADER_OUTPUT_HEADER_FILE "${CMAKE_CURRENT_BINARY_DIR}/$(IntDir)/src/shaders/hlsl_dmd.h"
+         VS_SHADER_OUTPUT_HEADER_FILE "${CMAKE_CURRENT_BINARY_DIR}/${_vpx_intdir}/src/shaders/hlsl_dmd.h"
          VS_SHADER_ENTRYPOINT dmdShaderCode
       )
       set_source_files_properties(src/shaders/hlsl_glsl/FBShader.hlsl PROPERTIES
          VS_SHADER_TYPE Effect
          VS_SHADER_MODEL 2.0
-         VS_SHADER_OUTPUT_HEADER_FILE "${CMAKE_CURRENT_BINARY_DIR}/$(IntDir)/src/shaders/hlsl_postprocess.h"
+         VS_SHADER_OUTPUT_HEADER_FILE "${CMAKE_CURRENT_BINARY_DIR}/${_vpx_intdir}/src/shaders/hlsl_postprocess.h"
          VS_SHADER_ENTRYPOINT FBShaderCode
       )
       set_source_files_properties(src/shaders/hlsl_glsl/FlasherShader.hlsl PROPERTIES
          VS_SHADER_TYPE Effect
          VS_SHADER_MODEL 2.0
-         VS_SHADER_OUTPUT_HEADER_FILE "${CMAKE_CURRENT_BINARY_DIR}/$(IntDir)/src/shaders/hlsl_flasher.h"
+         VS_SHADER_OUTPUT_HEADER_FILE "${CMAKE_CURRENT_BINARY_DIR}/${_vpx_intdir}/src/shaders/hlsl_flasher.h"
          VS_SHADER_ENTRYPOINT flasherShaderCode
       )
       set_source_files_properties(src/shaders/hlsl_glsl/LightShader.hlsl PROPERTIES
          VS_SHADER_TYPE Effect
          VS_SHADER_MODEL 2.0
-         VS_SHADER_OUTPUT_HEADER_FILE "${CMAKE_CURRENT_BINARY_DIR}/$(IntDir)/src/shaders/hlsl_light.h"
+         VS_SHADER_OUTPUT_HEADER_FILE "${CMAKE_CURRENT_BINARY_DIR}/${_vpx_intdir}/src/shaders/hlsl_light.h"
          VS_SHADER_ENTRYPOINT lightShaderCode
       )
       set_source_files_properties(src/shaders/hlsl_glsl/UIShader.hlsl PROPERTIES
          VS_SHADER_TYPE Effect
          VS_SHADER_MODEL 2.0
-         VS_SHADER_OUTPUT_HEADER_FILE "${CMAKE_CURRENT_BINARY_DIR}/$(IntDir)/src/shaders/hlsl_ui.h"
+         VS_SHADER_OUTPUT_HEADER_FILE "${CMAKE_CURRENT_BINARY_DIR}/${_vpx_intdir}/src/shaders/hlsl_ui.h"
          VS_SHADER_ENTRYPOINT uiShaderCode
       )
    endif()
 
-   add_executable(vpinball WIN32
-      ${VPX_WINDOWS_SOURCES}
-   )
+   if(BUILD_STANDALONE)
+      set(VPX_MSVC_STANDALONE_SOURCES ${VPX_WINDOWS_SOURCES})
+      list(FILTER VPX_MSVC_STANDALONE_SOURCES EXCLUDE REGEX "^src/ui/win/")
+      list(REMOVE_ITEM VPX_MSVC_STANDALONE_SOURCES src/core/vpinball.idl)
+      # Console subsystem, as the other standalone builds
+      add_executable(vpinball
+         ${VPX_MSVC_STANDALONE_SOURCES}
+         src/core/generated/vpinball_standalone_i.c
+         src/core/generated/vpinball_standalone_i.h
+         src/core/generated/vpinball_standalone_i_proxy.cpp
+         src/ui/win/res/utf8.manifest # UTF-8 process code page, merged into the application manifest
+      )
+   else()
+      add_executable(vpinball WIN32
+         ${VPX_WINDOWS_SOURCES}
+         src/ui/win/res/utf8.manifest # UTF-8 process code page, merged into the application manifest
+      )
+   endif()
 
    target_precompile_headers(vpinball PUBLIC
       src/core/stdafx.h
    )
 
+   # The Visual Studio generator runs MIDL on the .idl automatically (outputs go to
+   # the intermediate dir). Other generators need an explicit rule emitting the same
+   # files into ${_vpx_intdir}, which is already on the include path.
+   if(NOT BUILD_STANDALONE AND NOT CMAKE_GENERATOR MATCHES "Visual Studio")
+      set(_vpx_midl_dir "${CMAKE_CURRENT_BINARY_DIR}/$<CONFIG>")
+      add_custom_command(
+         OUTPUT "${_vpx_midl_dir}/vpinball.tlb"
+                "${_vpx_midl_dir}/vpinball.h"
+                "${_vpx_midl_dir}/vpinball_i.c"
+         COMMAND "${CMAKE_COMMAND}" -E make_directory "${_vpx_midl_dir}"
+         COMMAND midl /nologo /env x64 /Oicf /h vpinball.h /tlb vpinball.tlb /iid vpinball_i.c "${CMAKE_CURRENT_SOURCE_DIR}/src/core/vpinball.idl"
+         WORKING_DIRECTORY "${_vpx_midl_dir}"
+         DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/src/core/vpinball.idl"
+         VERBATIM
+      )
+      add_custom_target(vpinball_midl DEPENDS
+         "${_vpx_midl_dir}/vpinball.tlb"
+         "${_vpx_midl_dir}/vpinball.h"
+         "${_vpx_midl_dir}/vpinball_i.c"
+      )
+      add_dependencies(vpinball vpinball_midl)
+   endif()
+
    if(RENDERER STREQUAL "BGFX")
+      add_dependencies(vpinball vpx-shaders)
       target_include_directories(vpinball PUBLIC
          ${CMAKE_CURRENT_SOURCE_DIR}
-         ${CMAKE_CURRENT_BINARY_DIR}/$(IntDir)
+         ${CMAKE_CURRENT_BINARY_DIR}/${_vpx_intdir}
          third-party/include
          third-party/include/win32xx/include
          third-party/include/compat/msvc
@@ -98,7 +146,7 @@ if(PLATFORM STREQUAL "windows")
       target_include_directories(vpinball PUBLIC
          $ENV{DXSDK_DIR}/Include
          ${CMAKE_CURRENT_SOURCE_DIR}
-         ${CMAKE_CURRENT_BINARY_DIR}/$(IntDir)
+         ${CMAKE_CURRENT_BINARY_DIR}/${_vpx_intdir}
          third-party/include
          third-party/include/win32xx/include
          src
@@ -120,25 +168,24 @@ if(PLATFORM STREQUAL "windows")
       target_include_directories(vpinball PUBLIC
          $ENV{DXSDK_DIR}/Include
          ${CMAKE_CURRENT_SOURCE_DIR}
-         ${CMAKE_CURRENT_BINARY_DIR}/$(IntDir)
-         ${CMAKE_CURRENT_BINARY_DIR}/$(IntDir)/src
+         ${CMAKE_CURRENT_BINARY_DIR}/${_vpx_intdir}
+         ${CMAKE_CURRENT_BINARY_DIR}/${_vpx_intdir}/src
          third-party/include
          third-party/include/winsdk
          third-party/include/win32xx/include
          src
          plugins
-         shader
       )
       target_compile_definitions(vpinball PRIVATE
          ENABLE_DX9
       )
    endif()
 
-   # Ball History (fork feature) is Windows-only and gated by __BALLHISTORY_WIN32__ (see src/core/ballhistory.h).
-   # Without this define the whole feature compiles down to a no-op stub: the exe looks normal until you press V
-   # and nothing happens. It lived in the root CMakeLists.txt until upstream moved the app build into this file.
-   # Keep it here, outside the renderer if/elseif, so BGFX/GL/DX9 all get the real implementation.
-   target_compile_definitions(vpinball PRIVATE __BALLHISTORY_WIN32__)
+   if(BUILD_STANDALONE)
+      target_compile_definitions(vpinball PRIVATE
+         __STANDALONE__
+      )
+   endif()
 
    set(OPT_COMMON
       /Ob2
@@ -182,16 +229,38 @@ if(PLATFORM STREQUAL "windows")
       )
    endif()
 
+   if(BUILD_STANDALONE)
+      # libwinevbs import library, linked first so that its COM/OLE functions win over the system ole32/oleaut32
+      set(_vpx_winevbs_def "${CMAKE_SOURCE_DIR}/make/winevbs64-msvc.def")
+      set(_vpx_winevbs_lib "${CMAKE_CURRENT_BINARY_DIR}/winevbs64-msvc.lib")
+      add_custom_command(
+         OUTPUT "${_vpx_winevbs_lib}"
+         COMMAND "${CMAKE_AR}" /nologo "/def:${_vpx_winevbs_def}" /machine:x64 "/out:${_vpx_winevbs_lib}"
+         DEPENDS "${_vpx_winevbs_def}"
+         VERBATIM
+      )
+      add_custom_target(vpx-winevbs-importlib DEPENDS "${_vpx_winevbs_lib}")
+      add_dependencies(vpinball vpx-winevbs-importlib)
+      target_link_libraries(vpinball
+         "${_vpx_winevbs_lib}"
+      )
+   endif()
+
    target_link_libraries(vpinball
       comctl32.lib
       dxguid.lib
       nvapi.lib
       winmm.lib
-      hid.lib
-      setupapi.lib
       dinput8.lib
+      opusfile.lib
+      opus.lib
+      ogg.lib
+      spatialaudio.lib
+      mysofa.lib
+      zlibstatic.lib
       $<IF:$<STREQUAL:${ARCH},x64>,freeimage64.lib,freeimage.lib>
       $<IF:$<STREQUAL:${ARCH},x64>,SDL364.lib,SDL3.lib>
+      $<IF:$<STREQUAL:${ARCH},x64>,SDL3_ttf64.lib,SDL3_ttf.lib>
    )
 
    if(RENDERER STREQUAL "BGFX")
@@ -199,6 +268,7 @@ if(PLATFORM STREQUAL "windows")
          $<IF:$<STREQUAL:${ARCH},x64>,openxr_loader64.lib,openxr_loader.lib>
          $<IF:$<STREQUAL:${ARCH},x64>,bgfx64.lib,bgfx.lib>
          $<IF:$<STREQUAL:${ARCH},x64>,bimg64.lib,bimg.lib>
+         $<IF:$<STREQUAL:${ARCH},x64>,bimg_encode64.lib,bimg_encode.lib>
          $<IF:$<STREQUAL:${ARCH},x64>,bx64.lib,bx.lib>
       )
    elseif(RENDERER STREQUAL "GL")
@@ -238,9 +308,19 @@ if(PLATFORM STREQUAL "windows")
       MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>"
    )
 
+   if(BUILD_STANDALONE)
+      # Objects created by libwinevbs must never reach the system OLE implementation (see make/winevbs64-msvc.def)
+      get_filename_component(_vpx_msvc_bin_dir "${CMAKE_LINKER}" DIRECTORY)
+      add_custom_command(TARGET vpinball POST_BUILD
+         COMMAND "${CMAKE_COMMAND}" "-DDUMPBIN=${_vpx_msvc_bin_dir}/dumpbin.exe" "-DEXE=$<TARGET_FILE:vpinball>" "-DDEF=${_vpx_winevbs_def}"
+                 -P "${CMAKE_SOURCE_DIR}/make/check_standalone_imports.cmake"
+         VERBATIM
+      )
+   endif()
+
    add_custom_command(TARGET vpinball POST_BUILD
       COMMAND "${CMAKE_COMMAND}" -E copy_directory "${CMAKE_SOURCE_DIR}/src/assets" "$<TARGET_FILE_DIR:vpinball>/assets"
-      COMMAND "${CMAKE_COMMAND}" -E copy_directory "${CMAKE_SOURCE_DIR}/scripts" "$<TARGET_FILE_DIR:vpinball>/scripts"
+      COMMAND "${CMAKE_COMMAND}" -E copy_directory "${CMAKE_SOURCE_DIR}/src/scripts" "$<TARGET_FILE_DIR:vpinball>/scripts"
       COMMAND "${CMAKE_COMMAND}" -E copy_directory "${CMAKE_SOURCE_DIR}/docs" "$<TARGET_FILE_DIR:vpinball>/docs"
    )
 
@@ -257,11 +337,48 @@ if(PLATFORM STREQUAL "windows")
    endif()
 
    if(POST_BUILD_COPY_EXT_LIBS)
+      # FFmpeg runtime libraries, lazily loaded by the core media decoding module
+      if (ARCH STREQUAL "x64")
+         file(GLOB VPX_FFMPEG_DLLS
+            "${RUNTIME_LIBS_DIR}/avcodec64-*.dll"
+            "${RUNTIME_LIBS_DIR}/avformat64-*.dll"
+            "${RUNTIME_LIBS_DIR}/avutil64-*.dll"
+            "${RUNTIME_LIBS_DIR}/swresample64-*.dll"
+            "${RUNTIME_LIBS_DIR}/swscale64-*.dll"
+         )
+      else()
+         file(GLOB VPX_FFMPEG_DLLS
+            "${RUNTIME_LIBS_DIR}/avcodec*.dll"
+            "${RUNTIME_LIBS_DIR}/avformat*.dll"
+            "${RUNTIME_LIBS_DIR}/avutil*.dll"
+            "${RUNTIME_LIBS_DIR}/swresample*.dll"
+            "${RUNTIME_LIBS_DIR}/swscale*.dll"
+         )
+         # x86: MinGW runtime of the DMDUtil/DOF plugins' libserialport and libftdi1, which find it in the application folder
+         set(VPX_MINGW_RUNTIME_DLLS libwinpthread-1.dll libgcc_s_dw2-1.dll)
+      endif()
       add_custom_command(TARGET vpinball POST_BUILD
          COMMAND "${CMAKE_COMMAND}" -E copy "${RUNTIME_LIBS_DIR}/$<IF:$<STREQUAL:${ARCH},x64>,freeimage64.dll,freeimage.dll>" "$<TARGET_FILE_DIR:vpinball>"
-         COMMAND "${CMAKE_COMMAND}" -E copy "${RUNTIME_LIBS_DIR}/$<IF:$<STREQUAL:${ARCH},x64>,SciLexerVP64.dll,SciLexerVP.dll>" "$<TARGET_FILE_DIR:vpinball>"
          COMMAND "${CMAKE_COMMAND}" -E copy "${RUNTIME_LIBS_DIR}/$<IF:$<STREQUAL:${ARCH},x64>,SDL364.dll,SDL3.dll>" "$<TARGET_FILE_DIR:vpinball>"
+         COMMAND "${CMAKE_COMMAND}" -E copy "${RUNTIME_LIBS_DIR}/$<IF:$<STREQUAL:${ARCH},x64>,SDL3_ttf64.dll,SDL3_ttf.dll>" "$<TARGET_FILE_DIR:vpinball>"
+         COMMAND ${CMAKE_COMMAND} -E copy_if_different ${VPX_FFMPEG_DLLS} "$<TARGET_FILE_DIR:vpinball>"
       )
+      foreach(_dep IN LISTS VPX_MINGW_RUNTIME_DLLS)
+         if(EXISTS "${RUNTIME_LIBS_DIR}/${_dep}")
+            add_custom_command(TARGET vpinball POST_BUILD
+               COMMAND "${CMAKE_COMMAND}" -E copy "${RUNTIME_LIBS_DIR}/${_dep}" "$<TARGET_FILE_DIR:vpinball>"
+            )
+         endif()
+      endforeach()
+      if(BUILD_STANDALONE)
+         add_custom_command(TARGET vpinball POST_BUILD
+            COMMAND "${CMAKE_COMMAND}" -E copy "${RUNTIME_LIBS_DIR}/winevbs64.dll" "$<TARGET_FILE_DIR:vpinball>"
+         )
+      else()
+         add_custom_command(TARGET vpinball POST_BUILD
+            COMMAND "${CMAKE_COMMAND}" -E copy "${RUNTIME_LIBS_DIR}/$<IF:$<STREQUAL:${ARCH},x64>,SciLexerVP64.dll,SciLexerVP.dll>" "$<TARGET_FILE_DIR:vpinball>"
+         )
+      endif()
       if(RENDERER STREQUAL "BGFX")
          add_custom_command(TARGET vpinball POST_BUILD
             COMMAND "${CMAKE_COMMAND}" -E copy "${RUNTIME_LIBS_DIR}/$<IF:$<STREQUAL:${ARCH},x64>,openxr_loader64.dll,openxr_loader.dll>" "$<TARGET_FILE_DIR:vpinball>"
@@ -280,8 +397,13 @@ elseif(PLATFORM STREQUAL "windows-mingw")
       third-party/include/miniz/miniz.c PROPERTIES LANGUAGE CXX
    )
 
+   # UTF-8 process code page: MinGW's linker does not handle manifests, so the manifest is embedded as a resource
+   enable_language(RC)
+   file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/utf8_manifest.rc" "1 24 \"${CMAKE_SOURCE_DIR}/src/ui/win/res/utf8.manifest\"\n")
+
    add_executable(vpinball
       ${VPX_STANDALONE_SOURCES}
+      "${CMAKE_CURRENT_BINARY_DIR}/utf8_manifest.rc"
 
       src/utils/StackTrace.cpp
       src/utils/StackTrace.h
@@ -293,11 +415,12 @@ elseif(PLATFORM STREQUAL "windows-mingw")
       src/utils/CrashHandler.h
    )
 
+   add_dependencies(vpinball vpx-shaders)
+
    target_include_directories(vpinball PUBLIC
       ${CMAKE_SOURCE_DIR}/third-party/include
       ${CMAKE_SOURCE_DIR}
       ${CMAKE_SOURCE_DIR}/third-party/include/libwinevbs/atl/include
-      ${CMAKE_SOURCE_DIR}/third-party/include/libwinevbs/atlmfc/include
       ${CMAKE_SOURCE_DIR}/third-party/include/libwinevbs/wine/include
       ${CMAKE_SOURCE_DIR}/third-party/include/libwinevbs/wine/include/msvcrt
       src
@@ -326,7 +449,7 @@ elseif(PLATFORM STREQUAL "windows-mingw")
       $<$<CXX_COMPILER_ID:GNU>:
          -ffast-math
          -ffp-contract=off
-         -Wno-template-body>
+         $<$<COMPILE_LANGUAGE:CXX>:-Wno-template-body>>
    )
 
    set(BUILD_LIBS_DIR "${CMAKE_SOURCE_DIR}/third-party/build-libs/windows-mingw-x64")
@@ -340,14 +463,19 @@ elseif(PLATFORM STREQUAL "windows-mingw")
    target_link_libraries(vpinball
       bgfx64
       bimg64
+      bimg_encode64
       bx64
       SDL364
-      SDL3_image64
       SDL3_ttf64
       freeimage64
-      hidapi64
       openxr_loader64
       winevbs64
+      opusfile
+      opus
+      ogg
+      spatialaudio
+      mysofa
+      z
       backtrace
       dbghelp
    )
@@ -364,27 +492,38 @@ elseif(PLATFORM STREQUAL "windows-mingw")
 
    add_custom_command(TARGET vpinball POST_BUILD
       COMMAND "${CMAKE_COMMAND}" -E copy_directory "${CMAKE_SOURCE_DIR}/src/assets" "$<TARGET_FILE_DIR:vpinball>/assets"
-      COMMAND "${CMAKE_COMMAND}" -E copy_directory "${CMAKE_SOURCE_DIR}/scripts" "$<TARGET_FILE_DIR:vpinball>/scripts"
+      COMMAND "${CMAKE_COMMAND}" -E copy_directory "${CMAKE_SOURCE_DIR}/src/scripts" "$<TARGET_FILE_DIR:vpinball>/scripts"
       COMMAND "${CMAKE_COMMAND}" -E copy_directory "${CMAKE_SOURCE_DIR}/docs" "$<TARGET_FILE_DIR:vpinball>/docs"
    )
 
    if(POST_BUILD_COPY_EXT_LIBS)
       add_custom_command(TARGET vpinball POST_BUILD
          COMMAND "${CMAKE_COMMAND}" -E copy "${RUNTIME_LIBS_DIR}/SDL364.dll" "$<TARGET_FILE_DIR:vpinball>"
-         COMMAND "${CMAKE_COMMAND}" -E copy "${RUNTIME_LIBS_DIR}/SDL3_image64.dll" "$<TARGET_FILE_DIR:vpinball>"
          COMMAND "${CMAKE_COMMAND}" -E copy "${RUNTIME_LIBS_DIR}/SDL3_ttf64.dll" "$<TARGET_FILE_DIR:vpinball>"
          COMMAND "${CMAKE_COMMAND}" -E copy "${RUNTIME_LIBS_DIR}/freeimage64.dll" "$<TARGET_FILE_DIR:vpinball>"
-         COMMAND "${CMAKE_COMMAND}" -E copy "${RUNTIME_LIBS_DIR}/pinmame64.dll" "$<TARGET_FILE_DIR:vpinball>"
-         COMMAND "${CMAKE_COMMAND}" -E copy "${RUNTIME_LIBS_DIR}/altsound64.dll" "$<TARGET_FILE_DIR:vpinball>"
-         COMMAND "${CMAKE_COMMAND}" -E copy "${RUNTIME_LIBS_DIR}/dmdutil64.dll" "$<TARGET_FILE_DIR:vpinball>"
-         COMMAND "${CMAKE_COMMAND}" -E copy "${RUNTIME_LIBS_DIR}/dof64.dll" "$<TARGET_FILE_DIR:vpinball>"
-         COMMAND "${CMAKE_COMMAND}" -E copy "${RUNTIME_LIBS_DIR}/hidapi64.dll" "$<TARGET_FILE_DIR:vpinball>"
-         COMMAND "${CMAKE_COMMAND}" -E copy "${RUNTIME_LIBS_DIR}/openxr_loader64.dll" "$<TARGET_FILE_DIR:vpinball>"
          COMMAND "${CMAKE_COMMAND}" -E copy "${RUNTIME_LIBS_DIR}/winevbs64.dll" "$<TARGET_FILE_DIR:vpinball>"
          COMMAND "${CMAKE_COMMAND}" -E copy "${RUNTIME_LIBS_DIR}/libwinpthread-1.dll" "$<TARGET_FILE_DIR:vpinball>"
          COMMAND "${CMAKE_COMMAND}" -E copy "${RUNTIME_LIBS_DIR}/libgcc_s_seh-1.dll" "$<TARGET_FILE_DIR:vpinball>"
          COMMAND "${CMAKE_COMMAND}" -E copy "${RUNTIME_LIBS_DIR}/libstdc++-6.dll" "$<TARGET_FILE_DIR:vpinball>"
       )
+      # FFmpeg runtime libraries used by the core media decoding module
+      file(GLOB VPX_FFMPEG_DLLS
+         "${RUNTIME_LIBS_DIR}/avcodec64-*.dll"
+         "${RUNTIME_LIBS_DIR}/avformat64-*.dll"
+         "${RUNTIME_LIBS_DIR}/avutil64-*.dll"
+         "${RUNTIME_LIBS_DIR}/swresample64-*.dll"
+         "${RUNTIME_LIBS_DIR}/swscale64-*.dll"
+      )
+      add_custom_command(TARGET vpinball POST_BUILD
+         COMMAND ${CMAKE_COMMAND} -E copy_if_different ${VPX_FFMPEG_DLLS} "$<TARGET_FILE_DIR:vpinball>"
+      )
+      foreach(_dep libiconv-2.dll libbz2-1.dll liblzma-5.dll libz-1.dll)
+         if(EXISTS "${RUNTIME_LIBS_DIR}/${_dep}")
+            add_custom_command(TARGET vpinball POST_BUILD
+               COMMAND "${CMAKE_COMMAND}" -E copy "${RUNTIME_LIBS_DIR}/${_dep}" "$<TARGET_FILE_DIR:vpinball>"
+            )
+         endif()
+      endforeach()
    endif()
 
 # macOS build (BGFX / GL)
@@ -401,15 +540,16 @@ elseif(PLATFORM STREQUAL "macos")
 
    add_executable(vpinball
       ${VPX_STANDALONE_SOURCES}
-
-      standalone/macos/main.mm
    )
+
+   if(RENDERER STREQUAL "BGFX")
+      add_dependencies(vpinball vpx-shaders)
+   endif()
 
    target_include_directories(vpinball PUBLIC
       ${CMAKE_SOURCE_DIR}/third-party/include
       ${CMAKE_SOURCE_DIR}
       ${CMAKE_SOURCE_DIR}/third-party/include/libwinevbs/atl/include
-      ${CMAKE_SOURCE_DIR}/third-party/include/libwinevbs/atlmfc/include
       ${CMAKE_SOURCE_DIR}/third-party/include/libwinevbs/wine/include
       src
       plugins
@@ -428,6 +568,7 @@ elseif(PLATFORM STREQUAL "macos")
    if(RENDERER STREQUAL "BGFX")
       target_compile_definitions(vpinball PRIVATE
          ENABLE_BGFX
+         $<$<BOOL:${ENABLE_XR}>:ENABLE_XR>
 
          $<IF:$<CONFIG:Debug>,BX_CONFIG_DEBUG=1,BX_CONFIG_DEBUG=0>
       )
@@ -451,37 +592,52 @@ elseif(PLATFORM STREQUAL "macos")
       $<$<AND:$<STREQUAL:${ARCH},x64>,$<STREQUAL:${RENDERER},GL>>:-mssse3>
    )
 
+   set(BUILD_LIBS_DIR "${CMAKE_SOURCE_DIR}/third-party/build-libs/macos-${ARCH}")
    set(RUNTIME_LIBS_DIR "${CMAKE_SOURCE_DIR}/third-party/runtime-libs/macos-${ARCH}")
 
    target_link_directories(vpinball PUBLIC
+      "${BUILD_LIBS_DIR}"
       "${RUNTIME_LIBS_DIR}"
    )
 
    target_link_libraries(vpinball PUBLIC
       SDL3
-      SDL3_image
       SDL3_ttf
       freeimage
-      hidapi
       winevbs
+      opusfile
+      opus
+      ogg
+      spatialaudio
+      mysofa
+      avcodec
+      avformat
+      avutil
+      swresample
+      swscale
+      z
       "-framework AppKit"
    )
 
-   target_link_libraries(vpinball PUBLIC $<IF:$<STREQUAL:${RENDERER},BGFX>,bgfx,glad>)
+   target_link_libraries(vpinball PUBLIC "$<IF:$<STREQUAL:${RENDERER},BGFX>,bgfx;bimg_encode,glad>")
+
+   if(ENABLE_XR AND RENDERER STREQUAL "BGFX")
+      target_link_libraries(vpinball PUBLIC openxr_loader)
+   endif()
 
    set(RUNTIME_OUTPUT_NAME "$<IF:$<STREQUAL:${RENDERER},BGFX>,VPinballX_BGFX,VPinballX_GL>")
 
    set_target_properties(vpinball PROPERTIES
       RUNTIME_OUTPUT_NAME "${RUNTIME_OUTPUT_NAME}"
       MACOSX_BUNDLE YES
-      MACOSX_BUNDLE_INFO_PLIST "${CMAKE_SOURCE_DIR}/standalone/macos/Info_${RENDERER}.plist"
+      MACOSX_BUNDLE_INFO_PLIST "${CMAKE_SOURCE_DIR}/apps/macos/Info.plist"
    )
 
    set(RESOURCES_DIR "$<TARGET_FILE_DIR:vpinball>/../Resources")
 
    add_custom_command(TARGET vpinball POST_BUILD
       COMMAND "${CMAKE_COMMAND}" -E copy_directory "${CMAKE_SOURCE_DIR}/src/assets" "${RESOURCES_DIR}/assets"
-      COMMAND "${CMAKE_COMMAND}" -E copy_directory "${CMAKE_SOURCE_DIR}/scripts" "${RESOURCES_DIR}/scripts"
+      COMMAND "${CMAKE_COMMAND}" -E copy_directory "${CMAKE_SOURCE_DIR}/src/scripts" "${RESOURCES_DIR}/scripts"
       COMMAND "${CMAKE_COMMAND}" -E copy_directory "${CMAKE_SOURCE_DIR}/docs" "${RESOURCES_DIR}/docs"
    )
 
@@ -498,11 +654,10 @@ elseif(PLATFORM STREQUAL "macos")
    endif()
 
    add_custom_command(TARGET vpinball POST_BUILD
+      COMMAND "${CMAKE_COMMAND}" -E remove_directory "$<TARGET_FILE_DIR:vpinball>/../Frameworks"
       COMMAND "${CMAKE_COMMAND}" -E make_directory "$<TARGET_FILE_DIR:vpinball>/../Frameworks"
       COMMAND cp -a "${RUNTIME_LIBS_DIR}/*.dylib" "$<TARGET_FILE_DIR:vpinball>/../Frameworks"
-      COMMAND "${CMAKE_COMMAND}" -E copy "${CMAKE_SOURCE_DIR}/standalone/macos/VPinballX.icns" "$<TARGET_FILE_DIR:vpinball>/../Resources"
-      COMMAND /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString ${CMAKE_PROJECT_VERSION}" $<TARGET_FILE_DIR:vpinball>/../Info.plist
-      COMMAND /usr/libexec/PlistBuddy -c "Set :CFBundleVersion ${CMAKE_PROJECT_VERSION}" $<TARGET_FILE_DIR:vpinball>/../Info.plist
+      COMMAND "${CMAKE_COMMAND}" -E copy "${CMAKE_SOURCE_DIR}/apps/macos/VPinballX.icns" "$<TARGET_FILE_DIR:vpinball>/../Resources"
    )
 
 # Linux build (BGFX / GL)
@@ -522,11 +677,14 @@ elseif(PLATFORM STREQUAL "linux")
       ${VPX_STANDALONE_SOURCES}
    )
 
+   if(RENDERER STREQUAL "BGFX")
+      add_dependencies(vpinball vpx-shaders)
+   endif()
+
    target_include_directories(vpinball PUBLIC
       ${CMAKE_SOURCE_DIR}/third-party/include
       ${CMAKE_SOURCE_DIR}
       ${CMAKE_SOURCE_DIR}/third-party/include/libwinevbs/atl/include
-      ${CMAKE_SOURCE_DIR}/third-party/include/libwinevbs/atlmfc/include
       ${CMAKE_SOURCE_DIR}/third-party/include/libwinevbs/wine/include
       src
       plugins
@@ -545,6 +703,7 @@ elseif(PLATFORM STREQUAL "linux")
    if(RENDERER STREQUAL "BGFX")
       target_compile_definitions(vpinball PRIVATE
          ENABLE_BGFX
+         $<$<BOOL:${ENABLE_XR}>:ENABLE_XR>
 
          $<IF:$<CONFIG:Debug>,BX_CONFIG_DEBUG=1,BX_CONFIG_DEBUG=0>
       )
@@ -572,8 +731,8 @@ elseif(PLATFORM STREQUAL "linux")
          -Wno-shorten-64-to-32>
       $<$<CXX_COMPILER_ID:GNU>:
          -ffast-math
-         -ffp-contract=off
-         -Wno-changes-meaning>
+         -ffp-contract=off>
+      $<$<COMPILE_LANG_AND_ID:CXX,GNU>:-Wno-changes-meaning>
       $<$<STREQUAL:${ARCH},x64>:-mssse3>
    )
 
@@ -582,22 +741,38 @@ elseif(PLATFORM STREQUAL "linux")
       COMPILE_FLAGS "$<$<CXX_COMPILER_ID:GNU>:-fno-tree-pta>"
    )
 
+   set(BUILD_LIBS_DIR "${CMAKE_SOURCE_DIR}/third-party/build-libs/linux-${ARCH}")
    set(RUNTIME_LIBS_DIR "${CMAKE_SOURCE_DIR}/third-party/runtime-libs/linux-${ARCH}")
 
    target_link_directories(vpinball PUBLIC
+      "${BUILD_LIBS_DIR}"
       "${RUNTIME_LIBS_DIR}"
    )
 
    target_link_libraries(vpinball PUBLIC
       SDL3
-      SDL3_image
       SDL3_ttf
       freeimage
-      hidapi-hidraw
       winevbs
+      opusfile
+      opus
+      ogg
+      spatialaudio
+      mysofa
+      avcodec
+      avformat
+      avutil
+      swresample
+      swscale
+      z
+      m
    )
 
-   target_link_libraries(vpinball PUBLIC $<IF:$<STREQUAL:${RENDERER},BGFX>,bgfx,glad>)
+   target_link_libraries(vpinball PUBLIC "$<IF:$<STREQUAL:${RENDERER},BGFX>,bgfx;bimg_encode,glad>")
+
+   if(ENABLE_XR AND RENDERER STREQUAL "BGFX")
+      target_link_libraries(vpinball PUBLIC openxr_loader)
+   endif()
 
    set(RUNTIME_OUTPUT_NAME "$<IF:$<STREQUAL:${RENDERER},BGFX>,VPinballX_BGFX,VPinballX_GL>")
 
@@ -609,7 +784,7 @@ elseif(PLATFORM STREQUAL "linux")
 
    add_custom_command(TARGET vpinball POST_BUILD
       COMMAND "${CMAKE_COMMAND}" -E copy_directory "${CMAKE_SOURCE_DIR}/src/assets" "${RESOURCES_DIR}/assets"
-      COMMAND "${CMAKE_COMMAND}" -E copy_directory "${CMAKE_SOURCE_DIR}/scripts" "${RESOURCES_DIR}/scripts"
+      COMMAND "${CMAKE_COMMAND}" -E copy_directory "${CMAKE_SOURCE_DIR}/src/scripts" "${RESOURCES_DIR}/scripts"
       COMMAND "${CMAKE_COMMAND}" -E copy_directory "${CMAKE_SOURCE_DIR}/docs" "${RESOURCES_DIR}/docs"
    )
 
@@ -629,20 +804,32 @@ elseif(PLATFORM STREQUAL "linux")
       add_custom_command(TARGET vpinball POST_BUILD
          COMMAND cp -a "${RUNTIME_LIBS_DIR}/libSDL3.so" "$<TARGET_FILE_DIR:vpinball>"
          COMMAND cp -a "${RUNTIME_LIBS_DIR}/libSDL3.so.*" "$<TARGET_FILE_DIR:vpinball>"
-         COMMAND cp -a "${RUNTIME_LIBS_DIR}/libSDL3_image.so" "$<TARGET_FILE_DIR:vpinball>"
-         COMMAND cp -a "${RUNTIME_LIBS_DIR}/libSDL3_image.so.*" "$<TARGET_FILE_DIR:vpinball>"
          COMMAND cp -a "${RUNTIME_LIBS_DIR}/libSDL3_ttf.so" "$<TARGET_FILE_DIR:vpinball>"
          COMMAND cp -a "${RUNTIME_LIBS_DIR}/libSDL3_ttf.so.*" "$<TARGET_FILE_DIR:vpinball>"
          COMMAND cp -a "${RUNTIME_LIBS_DIR}/libfreeimage.so" "$<TARGET_FILE_DIR:vpinball>"
          COMMAND cp -a "${RUNTIME_LIBS_DIR}/libfreeimage.so.*" "$<TARGET_FILE_DIR:vpinball>"
-         COMMAND cp -a "${RUNTIME_LIBS_DIR}/libhidapi-hidraw.so" "$<TARGET_FILE_DIR:vpinball>"
-         COMMAND cp -a "${RUNTIME_LIBS_DIR}/libhidapi-hidraw.so.*" "$<TARGET_FILE_DIR:vpinball>"
          COMMAND cp -a "${RUNTIME_LIBS_DIR}/libwinevbs.so" "$<TARGET_FILE_DIR:vpinball>"
          COMMAND cp -a "${RUNTIME_LIBS_DIR}/libwinevbs.so.*" "$<TARGET_FILE_DIR:vpinball>"
+         COMMAND cp -a "${RUNTIME_LIBS_DIR}/libavcodec.so" "$<TARGET_FILE_DIR:vpinball>"
+         COMMAND cp -a "${RUNTIME_LIBS_DIR}/libavcodec.so.*" "$<TARGET_FILE_DIR:vpinball>"
+         COMMAND cp -a "${RUNTIME_LIBS_DIR}/libavformat.so" "$<TARGET_FILE_DIR:vpinball>"
+         COMMAND cp -a "${RUNTIME_LIBS_DIR}/libavformat.so.*" "$<TARGET_FILE_DIR:vpinball>"
+         COMMAND cp -a "${RUNTIME_LIBS_DIR}/libavutil.so" "$<TARGET_FILE_DIR:vpinball>"
+         COMMAND cp -a "${RUNTIME_LIBS_DIR}/libavutil.so.*" "$<TARGET_FILE_DIR:vpinball>"
+         COMMAND cp -a "${RUNTIME_LIBS_DIR}/libswresample.so" "$<TARGET_FILE_DIR:vpinball>"
+         COMMAND cp -a "${RUNTIME_LIBS_DIR}/libswresample.so.*" "$<TARGET_FILE_DIR:vpinball>"
+         COMMAND cp -a "${RUNTIME_LIBS_DIR}/libswscale.so" "$<TARGET_FILE_DIR:vpinball>"
+         COMMAND cp -a "${RUNTIME_LIBS_DIR}/libswscale.so.*" "$<TARGET_FILE_DIR:vpinball>"
       )
       if(RENDERER STREQUAL "BGFX")
          add_custom_command(TARGET vpinball POST_BUILD
             COMMAND cp -a "${RUNTIME_LIBS_DIR}/libbgfx.so" "$<TARGET_FILE_DIR:vpinball>"
+         )
+      endif()
+      if(ENABLE_XR AND RENDERER STREQUAL "BGFX")
+         add_custom_command(TARGET vpinball POST_BUILD
+            COMMAND cp -a "${RUNTIME_LIBS_DIR}/libopenxr_loader.so" "$<TARGET_FILE_DIR:vpinball>"
+            COMMAND cp -a "${RUNTIME_LIBS_DIR}/libopenxr_loader.so.*" "$<TARGET_FILE_DIR:vpinball>"
          )
       endif()
    endif()
@@ -668,11 +855,12 @@ elseif(PLATFORM STREQUAL "ios" OR PLATFORM STREQUAL "ios-simulator" OR PLATFORM 
 
    add_library(vpinball SHARED ${VPINBALL_SOURCES})
 
+   add_dependencies(vpinball vpx-shaders)
+
    target_include_directories(vpinball PUBLIC
       ${CMAKE_SOURCE_DIR}/third-party/include
       ${CMAKE_SOURCE_DIR}
       ${CMAKE_SOURCE_DIR}/third-party/include/libwinevbs/atl/include
-      ${CMAKE_SOURCE_DIR}/third-party/include/libwinevbs/atlmfc/include
       ${CMAKE_SOURCE_DIR}/third-party/include/libwinevbs/wine/include
       src
       plugins
@@ -707,8 +895,8 @@ elseif(PLATFORM STREQUAL "ios" OR PLATFORM STREQUAL "ios-simulator" OR PLATFORM 
          -Wno-shorten-64-to-32>
       $<$<CXX_COMPILER_ID:GNU>:
          -ffast-math
-         -ffp-contract=off
-         -Wno-changes-meaning>
+         -ffp-contract=off>
+      $<$<COMPILE_LANG_AND_ID:CXX,GNU>:-Wno-changes-meaning>
    )
 
    set(BUILD_LIBS_DIR "${CMAKE_SOURCE_DIR}/third-party/build-libs/${PLATFORM}-${ARCH}")
@@ -721,8 +909,8 @@ elseif(PLATFORM STREQUAL "ios" OR PLATFORM STREQUAL "ios-simulator" OR PLATFORM 
 
    target_link_libraries(vpinball PUBLIC
       bgfx
+      bimg_encode
       bimg
-      bimg_decode
       bx
       SDL3
       SDL3_image
@@ -743,11 +931,16 @@ elseif(PLATFORM STREQUAL "ios" OR PLATFORM STREQUAL "ios-simulator" OR PLATFORM 
       swresample
       swscale
       winevbs
-      zip
+      opusfile
+      opus
+      ogg
+      spatialaudio
+      mysofa
+      z
+      m
       AltSoundPlugin
       AlphaDMDPlugin
       B2SPlugin
-      B2SLegacyPlugin
       DMDUtilPlugin
       DOFPlugin
       FlexDMDPlugin
@@ -757,7 +950,7 @@ elseif(PLATFORM STREQUAL "ios" OR PLATFORM STREQUAL "ios-simulator" OR PLATFORM 
       PinMAMEPlugin
       PUPPlugin
       RemoteControlPlugin
-      ScoreViewPlugin
+      NixiePlugin
       SerumPlugin
       VNIPlugin
       WMPPlugin
@@ -765,8 +958,15 @@ elseif(PLATFORM STREQUAL "ios" OR PLATFORM STREQUAL "ios-simulator" OR PLATFORM 
       $<$<BOOL:${ENABLE_XR}>:openxr_loader>
    )
 
+   if(PLATFORM STREQUAL "windows" OR PLATFORM STREQUAL "windows-mingw")
+      target_link_libraries(vpinball PUBLIC
+         BAMPlugin
+      )
+   endif()
+
    if(PLATFORM STREQUAL "ios" OR PLATFORM STREQUAL "ios-simulator")
       target_link_libraries(vpinball PUBLIC
+         x264
          freetype
          harfbuzz
          bz2
@@ -805,7 +1005,7 @@ elseif(PLATFORM STREQUAL "ios" OR PLATFORM STREQUAL "ios-simulator" OR PLATFORM 
    add_custom_command(TARGET vpinball POST_BUILD
       COMMAND "${CMAKE_COMMAND}" -E copy "${CMAKE_SOURCE_DIR}/lib/include/vpinball/VPinballLib_C.h" "$<TARGET_FILE_DIR:vpinball>"
       COMMAND "${CMAKE_COMMAND}" -E copy_directory "${CMAKE_SOURCE_DIR}/src/assets" "$<TARGET_FILE_DIR:vpinball>/assets"
-      COMMAND "${CMAKE_COMMAND}" -E copy_directory "${CMAKE_SOURCE_DIR}/scripts" "$<TARGET_FILE_DIR:vpinball>/scripts"
+      COMMAND "${CMAKE_COMMAND}" -E copy_directory "${CMAKE_SOURCE_DIR}/src/scripts" "$<TARGET_FILE_DIR:vpinball>/scripts"
       COMMAND "${CMAKE_COMMAND}" -E copy_directory "${CMAKE_SOURCE_DIR}/docs" "$<TARGET_FILE_DIR:vpinball>/docs"
    )
 
@@ -814,5 +1014,144 @@ elseif(PLATFORM STREQUAL "ios" OR PLATFORM STREQUAL "ios-simulator" OR PLATFORM 
          COMMAND cp -a "${RUNTIME_LIBS_DIR}/*.so" "$<TARGET_FILE_DIR:vpinball>"
       )
    endif()
+
+# Web (Emscripten) build
+
+elseif(PLATFORM STREQUAL "wasm")
+
+   add_executable(vpinball
+      ${VPX_STANDALONE_SOURCES}
+   )
+
+   add_dependencies(vpinball vpx-shaders)
+
+   target_include_directories(vpinball PUBLIC
+      ${CMAKE_SOURCE_DIR}/third-party/include
+      ${CMAKE_SOURCE_DIR}
+      ${CMAKE_SOURCE_DIR}/third-party/include/libwinevbs/atl/include
+      ${CMAKE_SOURCE_DIR}/third-party/include/libwinevbs/wine/include
+      src
+      plugins
+   )
+
+   target_compile_definitions(vpinball PRIVATE
+      __STANDALONE__
+
+      __LIBWINEVBS__
+      __WINESRC__
+      WINE_UNICODE_NATIVE
+
+      "__forceinline=__attribute__((always_inline)) inline"
+
+      ENABLE_BGFX
+      $<IF:$<CONFIG:Debug>,BX_CONFIG_DEBUG=1,BX_CONFIG_DEBUG=0>
+   )
+
+   target_compile_options(vpinball PUBLIC
+      -Wno-inconsistent-missing-override
+      -Wno-missing-exception-spec
+      -fdenormal-fp-math=preserve-sign
+      -freciprocal-math
+      -fassociative-math
+      -fapprox-func
+      -fno-math-errno
+      -fno-trapping-math
+      -ffp-contract=off
+      -Wno-shorten-64-to-32
+      -msimd128
+      -msse
+      -msse2
+      -mssse3
+   )
+
+   set(BUILD_LIBS_DIR "${CMAKE_SOURCE_DIR}/third-party/build-libs/${PLATFORM}-${ARCH}")
+
+   target_link_directories(vpinball PUBLIC
+      "${BUILD_LIBS_DIR}"
+   )
+
+   target_link_libraries(vpinball PUBLIC
+      bgfx
+      bimg_encode
+      bimg
+      bx
+      SDL3
+      SDL3_image
+      SDL3_ttf
+      freetype
+      harfbuzz
+      freeimage
+      winevbs
+      opusfile
+      opus
+      ogg
+      spatialaudio
+      mysofa
+      pinmame
+      altsound
+      serum
+      pupdmd
+      vni
+      avcodec
+      avformat
+      avutil
+      swresample
+      swscale
+      x264
+      z
+      m
+      AltSoundPlugin
+      AlphaDMDPlugin
+      B2SPlugin
+      FlexDMDPlugin
+      InspectorPlugin
+      NixiePlugin
+      PinMAMEPlugin
+      PUPPlugin
+      SerumPlugin
+      UpscaleDMDPlugin
+      VNIPlugin
+      WMPPlugin
+   )
+
+   target_link_options(vpinball PUBLIC
+      --use-port=emdawnwebgpu
+      -sJSPI
+      -sOFFSCREENCANVAS_SUPPORT
+      -sALLOW_MEMORY_GROWTH=1
+      -sMAXIMUM_MEMORY=16GB
+      -sINITIAL_MEMORY=512MB
+      -sSTACK_SIZE=8MB
+      -sDEFAULT_PTHREAD_STACK_SIZE=2MB
+      -sPTHREAD_POOL_SIZE=32
+      -lidbfs.js
+      -sEXPORTED_RUNTIME_METHODS=FS,IDBFS,callMain,UTF8ToString,stringToUTF8,lengthBytesUTF8
+      -Wl,--allow-multiple-definition
+      "--preload-file=${CMAKE_SOURCE_DIR}/src/assets@/assets"
+      "--preload-file=${CMAKE_SOURCE_DIR}/src/scripts@/scripts"
+      "--preload-file=${CMAKE_SOURCE_DIR}/plugins/nixie/layouts@/plugins/nixie/layouts"
+      "--preload-file=${CMAKE_SOURCE_DIR}/plugins/flexdmd/assets@/plugins/flexdmd/assets"
+      "--exclude-file=*.vpz"
+      "--exclude-file=*/src/assets/web"
+      "--shell-file=${CMAKE_SOURCE_DIR}/apps/web/shell.html"
+   )
+
+   set_property(TARGET vpinball APPEND PROPERTY LINK_DEPENDS "${CMAKE_SOURCE_DIR}/apps/web/shell.html")
+
+   add_custom_command(TARGET vpinball POST_BUILD
+      COMMAND "${CMAKE_COMMAND}" -E copy "${CMAKE_SOURCE_DIR}/apps/web/favicon.png" "${CMAKE_SOURCE_DIR}/apps/web/vpinball-logo.png" "${CMAKE_SOURCE_DIR}/apps/web/sw.js" "${CMAKE_SOURCE_DIR}/src/assets/web/monaco-editor.js" "$<TARGET_FILE_DIR:vpinball>"
+      COMMAND "${CMAKE_COMMAND}" -E copy_directory "${CMAKE_SOURCE_DIR}/src/assets/web/monaco" "$<TARGET_FILE_DIR:vpinball>/monaco"
+   )
+
+   foreach(TEMPLATE blankTable strippedTable exampleTable lightSeqTable)
+      add_custom_command(TARGET vpinball POST_BUILD
+         COMMAND "${CMAKE_COMMAND}" -E tar cf "$<TARGET_FILE_DIR:vpinball>/${TEMPLATE}.zip" --format=zip ${TEMPLATE}.vpz
+         WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}/src/assets"
+      )
+   endforeach()
+
+   set_target_properties(vpinball PROPERTIES
+      SUFFIX ".html"
+   )
 
 endif()

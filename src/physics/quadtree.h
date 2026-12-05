@@ -2,6 +2,7 @@
 
 #pragma once
 
+#include "ThreadPool.h"
 #include "math/bbox.h"
 #include "physics/collide.h"
 
@@ -13,7 +14,6 @@
 #endif
 
 class HitQuadtree;
-class ThreadPool;
 
 class HitQuadtreeNode final
 {
@@ -45,7 +45,7 @@ private:
 class HitQuadtree final
 {
 public:
-   HitQuadtree();
+   HitQuadtree(PhysicsEngine* physics = nullptr);
    ~HitQuadtree();
 
    void SetBounds(const FRect& bounds) { m_bounds = bounds; }
@@ -64,6 +64,11 @@ public:
 
    unsigned int GetObjectCount() const { return static_cast<unsigned int>(m_vho.size()); }
    unsigned int GetNLevels() const { return m_nLevels; }
+#ifndef USE_EMBREE
+   // Number of tree nodes allocated so far: a count equal to the pool size means
+   // the pool was exhausted and subdivision was silently truncated
+   size_t GetNodeCount() const { return m_numNodes; }
+#endif
 
 #ifndef USE_EMBREE
    void HitTestBall(const HitBall* const pball, CollisionEvent& coll) const;
@@ -75,6 +80,9 @@ public:
 
 private:
    void Initialize();
+
+   PhysicsEngine* const m_physics;
+
    vector<HitObject*> m_vho; // all items
    FRect m_bounds;
 
@@ -90,7 +98,7 @@ private:
    void InitSseArrays();
    float* __restrict l_r_t_b_zl_zh = nullptr; // 4xSIMD rearranged BBox data, layout: 4xleft,4xright,4xtop,4xbottom,4xzlow,4xzhigh, 4xleft... ... ... the last entries are potentially filled with 'invalid' boxes for alignment/padding
 
-   ThreadPool* m_threadPool = nullptr;
+   progschj::ThreadPool* m_threadPool = nullptr;
    vector<HitObject*> m_tmp1, m_tmp2;
 
    size_t m_maxItems = 0;

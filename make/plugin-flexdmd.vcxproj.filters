@@ -137,6 +137,9 @@
     </CopyFileToFolders>
   </ItemGroup>
   <ItemGroup>
+    <ClInclude Include="../../plugins/plugins/ColorSpace.h">
+      <Filter>source</Filter>
+    </ClInclude>
     <ClInclude Include="../../plugins/flexdmd/FlexDMD.h">
       <Filter>source</Filter>
     </ClInclude>
@@ -189,6 +192,9 @@
       <Filter>source\Actors</Filter>
     </ClInclude>
     <ClInclude Include="../../plugins/flexdmd/actors/Actions.h">
+      <Filter>source\Actors</Filter>
+    </ClInclude>
+    <ClInclude Include="../../plugins/flexdmd/actors/Tween.h">
       <Filter>source\Actors</Filter>
     </ClInclude>
     <ClInclude Include="../../plugins/flexdmd/actors/ImageSequence.h">
@@ -289,9 +295,6 @@
     </ClInclude>
     <ClInclude Include="../../third-party/include/sdl3_image/SDL_image.h">
       <Filter>third-party\SDL3_Image</Filter>
-    </ClInclude>
-    <ClInclude Include="../../third-party/include/tweeny-3.2.0.h">
-      <Filter>third-party</Filter>
     </ClInclude>
   </ItemGroup>
 </Project>

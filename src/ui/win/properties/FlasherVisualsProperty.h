@@ -4,6 +4,8 @@
 
 #include "PropertyDialog.h"
 
+#include <wxx_commondlg.h> // Add CColorDialog
+
 class FlasherVisualsProperty final : public BasePropertyDialog
 {
 public:
@@ -15,11 +17,12 @@ public:
 
 protected:
     BOOL OnInitDialog() override;
+    BOOL OnCommand(WPARAM wParam, LPARAM lParam) override;
     INT_PTR DialogProc(UINT uMsg, WPARAM wParam, LPARAM lParam) override;
 
     void UpdateLightmapComboBox(const PinTable *table, const CComboBox &combo, const string &selectName);
 
-private:
+ private:
     ComboBox    m_modeCombo;
     EditBox     m_depthBiasEdit;
     CColorDialog m_colorDialog;
@@ -46,7 +49,8 @@ private:
     HWND        m_hDisplayInEditorCheck = NULL;
 
     EditBox     m_opacityAmountEdit;
-    ComboBox    m_lightmapCombo;
+    ComboBox m_lightmapCombo;
+    EditBox m_stateLinkEdit;
     ComboBox    m_addBlendCombo;
     vector<string> m_addBlendList;
     EditBox     m_modulateEdit;

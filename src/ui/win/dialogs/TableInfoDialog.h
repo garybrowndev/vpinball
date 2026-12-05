@@ -2,12 +2,18 @@
 
 #pragma once
 
+#include <wxx_wincore.h> // Needed first: wxx_controls.h alone lacks the CString definition
+#include <wxx_controls.h> // Add CComboBox
+#include <wxx_dialog.h>
 #include <wxx_listview.h> // Add CListView
+#include <wxx_stdcontrols.h> // Add CEdit
+
+class PinTableWnd;
 
 class TableInfoDialog final : public CDialog
 {
 public:
-   TableInfoDialog();
+   explicit TableInfoDialog(PinTableWnd *tableEditor);
 
 protected:
    void OnClose() override;
@@ -18,6 +24,8 @@ protected:
    void OnCancel() override;
 
 private:
+   PinTableWnd *const m_tableEditor;
+
    int AddListItem(HWND hwndListView, const string &szName, const string &szValue1, LPARAM lparam);
    void VPGetDialogItemText(const CEdit &edit, string &psztext);
 

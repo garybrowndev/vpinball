@@ -40,7 +40,7 @@ void CabinetSettingsPage::OnPointOfViewChanged()
       m_player->m_renderer->DisableStaticPrePass(true);
       m_staticPrepassDisabled = true;
    }
-   m_player->m_renderer->InitLayout();
+   m_player->m_renderer->InvalidateLayout();
 }
 
 void CabinetSettingsPage::ResetToDefaults()
@@ -50,7 +50,7 @@ void CabinetSettingsPage::ResetToDefaults()
    if (ViewSetup& viewSetup = GetCurrentViewSetup(); viewSetup.mMode == VLM_WINDOW)
    {
       const PinTable* table = m_player->m_ptable;
-      const float screenInclination = table->m_settings.GetPlayer_ScreenInclination();
+      const float screenInclination = table->GetSettings().GetPlayer_ScreenInclination();
       viewSetup.SetViewPosFromPlayerPosition(table, m_playerPos, screenInclination);
    }
    OnPointOfViewChanged();
@@ -68,51 +68,51 @@ void CabinetSettingsPage::BuildPage()
    // TODO this property is directly persisted. It does not follow the overall UI design: App/Table/Live state => Implement live state (will also enable table override)
    AddItem(std::make_unique<InGameUIItem>( //
       Settings::m_propPlayer_ScreenWidth, 1.f, "%4.1f cm"s, //
-      [this]() { return m_player->m_ptable->m_settings.GetPlayer_ScreenWidth(); }, //
+      [this]() { return g_settingsService.GetActiveSettings().GetPlayer_ScreenWidth(); }, //
       [this](float, float v)
       {
-         m_delayApplyNotifId = m_player->m_liveUI->PushNotification("This change will be applied after restarting the game"s, 5000, m_delayApplyNotifId);
-         m_player->m_ptable->m_settings.SetPlayer_ScreenWidth(v, false);
+         NotifySavedForNextStart();
+         g_settingsService.GetActiveSettings().SetPlayer_ScreenWidth(v, false);
       }));
 
    // TODO this property is directly persisted. It does not follow the overall UI design: App/Table/Live state => Implement live state (will also enable table override)
    AddItem(std::make_unique<InGameUIItem>( //
       Settings::m_propPlayer_ScreenHeight, 1.f, "%4.1f cm"s, //
-      [this]() { return m_player->m_ptable->m_settings.GetPlayer_ScreenHeight(); }, //
+      [this]() { return g_settingsService.GetActiveSettings().GetPlayer_ScreenHeight(); }, //
       [this](float, float v)
       {
-         m_delayApplyNotifId = m_player->m_liveUI->PushNotification("This change will be applied after restarting the game"s, 5000, m_delayApplyNotifId);
-         m_player->m_ptable->m_settings.SetPlayer_ScreenHeight(v, false);
+         NotifySavedForNextStart();
+         g_settingsService.GetActiveSettings().SetPlayer_ScreenHeight(v, false);
       }));
 
    // TODO this property is directly persisted. It does not follow the overall UI design: App/Table/Live state => Implement live state (will also enable table override)
    AddItem(std::make_unique<InGameUIItem>( //
       Settings::m_propPlayer_ScreenInclination, 1.f, "%4.2f deg"s, //
-      [this]() { return m_player->m_ptable->m_settings.GetPlayer_ScreenInclination(); }, //
+      [this]() { return g_settingsService.GetActiveSettings().GetPlayer_ScreenInclination(); }, //
       [this](float, float v)
       {
-         m_delayApplyNotifId = m_player->m_liveUI->PushNotification("This change will be applied after restarting the game"s, 5000, m_delayApplyNotifId);
-         m_player->m_ptable->m_settings.SetPlayer_ScreenInclination(v, false);
+         NotifySavedForNextStart();
+         g_settingsService.GetActiveSettings().SetPlayer_ScreenInclination(v, false);
       }));
 
    // TODO this property is directly persisted. It does not follow the overall UI design: App/Table/Live state => Implement live state (will also enable table override)
    AddItem(std::make_unique<InGameUIItem>( //
       Settings::m_propPlayer_LockbarWidth, 1.f, "%4.1f cm"s, //
-      [this]() { return m_player->m_ptable->m_settings.GetPlayer_LockbarWidth(); }, //
+      [this]() { return g_settingsService.GetActiveSettings().GetPlayer_LockbarWidth(); }, //
       [this](float, float v)
       {
-         m_delayApplyNotifId = m_player->m_liveUI->PushNotification("This change will be applied after restarting the game"s, 5000, m_delayApplyNotifId);
-         m_player->m_ptable->m_settings.SetPlayer_LockbarWidth(v, false);
+         NotifySavedForNextStart();
+         g_settingsService.GetActiveSettings().SetPlayer_LockbarWidth(v, false);
       }));
 
    // TODO this property is directly persisted. It does not follow the overall UI design: App/Table/Live state => Implement live state (will also enable table override)
    AddItem(std::make_unique<InGameUIItem>( //
       Settings::m_propPlayer_LockbarHeight, 1.f, "%4.1f cm"s, //
-      [this]() { return m_player->m_ptable->m_settings.GetPlayer_LockbarHeight(); }, //
+      [this]() { return g_settingsService.GetActiveSettings().GetPlayer_LockbarHeight(); }, //
       [this](float, float v)
       {
-         m_delayApplyNotifId = m_player->m_liveUI->PushNotification("This change will be applied after restarting the game"s, 5000, m_delayApplyNotifId);
-         m_player->m_ptable->m_settings.SetPlayer_LockbarHeight(v, false);
+         NotifySavedForNextStart();
+         g_settingsService.GetActiveSettings().SetPlayer_LockbarHeight(v, false);
       }));
 
    //////////////////////////////////////////////////////////////////////////////////////////////////
@@ -125,7 +125,7 @@ void CabinetSettingsPage::BuildPage()
       [this](float, float v)
       {
          m_playerPos.x = v;
-         const float screenInclination = m_player->m_ptable->m_settings.GetPlayer_ScreenInclination();
+         const float screenInclination = g_settingsService.GetActiveSettings().GetPlayer_ScreenInclination();
          GetCurrentViewSetup().SetViewPosFromPlayerPosition(m_player->m_ptable, m_playerPos, screenInclination);
          OnPointOfViewChanged();
       }));
@@ -136,7 +136,7 @@ void CabinetSettingsPage::BuildPage()
       [this](float, float v)
       {
          m_playerPos.y = v;
-         const float screenInclination = m_player->m_ptable->m_settings.GetPlayer_ScreenInclination();
+         const float screenInclination = g_settingsService.GetActiveSettings().GetPlayer_ScreenInclination();
          GetCurrentViewSetup().SetViewPosFromPlayerPosition(m_player->m_ptable, m_playerPos, screenInclination);
          OnPointOfViewChanged();
       }));
@@ -147,19 +147,29 @@ void CabinetSettingsPage::BuildPage()
       [this](float, float v)
       {
          m_playerPos.z = v;
-         const float screenInclination = m_player->m_ptable->m_settings.GetPlayer_ScreenInclination();
+         const float screenInclination = g_settingsService.GetActiveSettings().GetPlayer_ScreenInclination();
          GetCurrentViewSetup().SetViewPosFromPlayerPosition(m_player->m_ptable, m_playerPos, screenInclination);
          OnPointOfViewChanged();
       }));
 }
 
-void CabinetSettingsPage::Render(float elapsed)
+void CabinetSettingsPage::CollectPanes(vector<InGameUIPane>& panes)
 {
-   InGameUIPage::Render(elapsed);
+   InGameUIPage::CollectPanes(panes);
+
    if ((m_player->m_ptable->GetViewMode() == ViewSetupID::BG_FULLSCREEN) && (m_player->m_ptable->GetViewSetup().mMode == VLM_WINDOW))
-      m_cabinetRender.Render(
-         ImVec4(GetWindowPos().x, GetWindowPos().y - ImGui::GetStyle().ItemSpacing.y, GetWindowSize().x, min(GetWindowSize().x, GetWindowPos().y - 2.f * ImGui::GetStyle().ItemSpacing.y)),
-         m_player->m_ptable, m_playerPos);
+   {
+      InGameUIPane pane;
+      pane.id = "cabinet"s;
+      pane.measure = [](float availW, float availH)
+      {
+         const float spacing = ImGui::GetStyle().ItemSpacing.y;
+         return ImVec2(availW, min(availW, availH - spacing));
+      };
+      // CabinetRender expects its rect as (x, bottomY, w, h)
+      pane.render = [this](const ImVec4& rect) { m_cabinetRender.Render(ImVec4(rect.x, rect.y + rect.w, rect.z, rect.w), m_player->m_ptable, m_playerPos); };
+      panes.push_back(std::move(pane));
+   }
 }
 
 }

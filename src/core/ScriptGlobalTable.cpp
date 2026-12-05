@@ -3,6 +3,8 @@
 #include "core/stdafx.h"
 #include "ScriptGlobalTable.h"
 
+#include "audio/AudioPlayer.h"
+#include "core/ScriptInterpreter.h"
 #include "core/VPApp.h"
 #include "core/vpversion.h"
 #include "core/VPXPluginAPIImpl.h"
@@ -10,13 +12,15 @@
 #include "physics/cabinet/NudgeHandler.h"
 #include "pole/pole.h"
 #include "renderer/Renderer.h"
+#include "ui/live/LiveUI.h"
+#include "utils/color.h"
 
-#ifndef __STANDALONE__
 #include <atlsafe.h>
-#endif
 
+#ifdef VPX_HAS_WIN32_SDK
 #include "serial.h"
 static serial Serial;
+#endif
 
 ScriptGlobalTable::~ScriptGlobalTable()
 {
@@ -29,20 +33,16 @@ void ScriptGlobalTable::Init(PinTable *pt)
 
 STDMETHODIMP ScriptGlobalTable::BeginModal()
 {
-   if (g_pplayer)
-      g_pplayer->m_modalRefCount++;
+   if (g_pplayer && g_pplayer->m_scriptInterpreter)
+      g_pplayer->m_scriptInterpreter->EnterScriptModal();
 
    return S_OK;
 }
 
 STDMETHODIMP ScriptGlobalTable::EndModal()
 {
-   if (g_pplayer)
-   {
-      if (g_pplayer->m_modalRefCount > 0)
-         g_pplayer->m_modalRefCount--;
-      g_pplayer->m_lastKnownGoodCounter++;
-   }
+   if (g_pplayer && g_pplayer->m_scriptInterpreter)
+      g_pplayer->m_scriptInterpreter->ExitScriptModal();
 
    return S_OK;
 }
@@ -93,6 +93,12 @@ STDMETHODIMP ScriptGlobalTable::PlaySound(BSTR bstr, LONG LoopCount, float volum
    return S_OK;
 }
 
+STDMETHODIMP ScriptGlobalTable::PlaySoundAt(BSTR bstr, float x, float y, float z, LONG LoopCount, float volume, float randompitch, LONG pitch, VARIANT_BOOL usesame, VARIANT_BOOL restart)
+{
+   m_table->PlaySoundAt(bstr, x, y, z, LoopCount, volume, randompitch, pitch, usesame, restart);
+   return S_OK;
+}
+
 STDMETHODIMP ScriptGlobalTable::FireKnocker(int Count)
 {
    m_table->FireKnocker(Count);
@@ -111,6 +117,36 @@ STDMETHODIMP ScriptGlobalTable::StopSound(BSTR soundName)
    return S_OK;
 }
 
+// Versions up to 10.8.x resolved music files against a fixed set of folders, which some tables still rely on:
+// 1. the absolute file (implemented by searching for the file if the path is absolute, so not here)
+// 2. the 'music' folder along the application,
+// 3. the table folder,
+// 4. the 'music' subfolder of the table folder,
+// 5. the 'music' folder of a default install ('C:\Visual Pinball' on Windows, '~/.vpinball' on the other platforms),
+// 6. on Windows, the 'music' folder of the unversioned preference folder ('%APPDATA%\VPinballX'), used by later 10.8.x.
+static std::vector<std::filesystem::path> GetLegacyMusicFolders(const PinTable *table)
+{
+   std::vector<std::filesystem::path> folders { g_app->m_fileLocator.GetAppPath(FileLocator::AppSubFolder::Root) / "music"sv };
+   if (table != nullptr && !table->m_filename.empty())
+   {
+      const std::filesystem::path tablePath = table->m_filename.parent_path();
+      folders.push_back(tablePath);
+      folders.push_back(tablePath / "music"sv);
+   }
+#ifdef _WIN32
+   folders.push_back("C:\\Visual Pinball\\music\\"s);
+   if (char *const prefPath = SDL_GetPrefPath(nullptr, "VPinballX"); prefPath != nullptr)
+   {
+      folders.push_back(PathFromUTF8(prefPath) / "music"sv);
+      SDL_free(prefPath);
+   }
+#else
+   if (const char *const home = getenv("HOME"); home != nullptr)
+      folders.emplace_back(std::filesystem::path(home) / ".vpinball" / "music"sv);
+#endif
+   return folders;
+}
+
 STDMETHODIMP ScriptGlobalTable::PlayMusic(BSTR str, float volume)
 {
    if (g_pplayer)
@@ -121,11 +157,27 @@ STDMETHODIMP ScriptGlobalTable::PlayMusic(BSTR str, float volume)
       if (musicNameStr.empty())
          return S_OK;
 
-      const std::filesystem::path musicPath = normalize_path_separators(musicNameStr);
+      const std::filesystem::path musicPath = PathFromUTF8(normalize_path_separators(musicNameStr));
 
       const std::filesystem::path musicDir = g_app->m_fileLocator.GetTablePath(m_table, FileLocator::TableSubFolder::Music, false);
-      const std::filesystem::path path = find_case_insensitive_file_path(musicDir / musicPath.relative_path());
-      if (!path.empty() && !path.lexically_relative(musicDir).empty() && g_pplayer->m_audioPlayer->PlayMusic(path.string()))
+      std::filesystem::path path;
+      if (musicPath.is_absolute())
+         path = find_case_insensitive_file_path(musicPath);
+      if (path.empty())
+         path = find_case_insensitive_file_path(musicDir / musicPath.relative_path());
+      if (path.empty())
+      {
+         const std::filesystem::path relativePath = musicPath.relative_path();
+         for (const std::filesystem::path &base : GetLegacyMusicFolders(m_table))
+         {
+            path = find_case_insensitive_file_path(base / relativePath);
+            if (!path.empty())
+               break;
+         }
+         if (path.empty())
+            path = find_case_insensitive_file_path(musicPath);
+      }
+      if (!path.empty() && g_pplayer->m_audioPlayer->PlayMusic(path))
       {
          g_pplayer->m_audioPlayer->SetMusicVolume(m_table->m_TableMusicVolume * volume);
       }
@@ -147,108 +199,150 @@ STDMETHODIMP ScriptGlobalTable::EndMusic()
 STDMETHODIMP ScriptGlobalTable::put_MusicVolume(float volume)
 {
    if (g_pplayer)
-      g_pplayer->m_audioPlayer->SetMusicVolume(volume);
+      g_pplayer->m_audioPlayer->SetMusicVolume(m_table->m_TableMusicVolume * volume);
    return S_OK;
 }
 
 STDMETHODIMP ScriptGlobalTable::get_Name(BSTR *pVal)
 {
-   *pVal = SysAllocStringLen(m_wzName.c_str(), static_cast<UINT>(m_wzName.length()));
+   *pVal = MakeWideBSTR(m_name);
    return S_OK;
+}
+
+// Without a player (editor Compile runs the top-level script code), the input actions do not exist: the key getters then return
+// an action code matching no action. It keeps the 0x10000 flag, as 0 breaks core.vbs vpmKeyName, called at top level by machine scripts
+static bool NoInputActions(LONG *pVal)
+{
+   if (g_pplayer != nullptr)
+      return false;
+   *pVal = (LONG)0x10000 | 0xFFFF;
+   return true;
 }
 
 STDMETHODIMP ScriptGlobalTable::get_LeftFlipperKey(LONG *pVal)
 {
+   if (NoInputActions(pVal))
+      return S_OK;
    *pVal = (LONG)0x10000 | (g_pplayer->m_tblMirrorEnabled ? g_pplayer->m_pininput.GetRightFlipperActionId() :  g_pplayer->m_pininput.GetLeftFlipperActionId());
    return S_OK;
 }
 
 STDMETHODIMP ScriptGlobalTable::get_RightFlipperKey(LONG *pVal)
 {
+   if (NoInputActions(pVal))
+      return S_OK;
    *pVal = (LONG)0x10000 | (g_pplayer->m_tblMirrorEnabled ? g_pplayer->m_pininput.GetLeftFlipperActionId() : g_pplayer->m_pininput.GetRightFlipperActionId());
    return S_OK;
 }
 
 STDMETHODIMP ScriptGlobalTable::get_StagedLeftFlipperKey(LONG *pVal)
 {
+   if (NoInputActions(pVal))
+      return S_OK;
    *pVal = (LONG)0x10000 | (g_pplayer->m_tblMirrorEnabled ? g_pplayer->m_pininput.GetStagedRightFlipperActionId() : g_pplayer->m_pininput.GetStagedLeftFlipperActionId());
    return S_OK;
 }
 
 STDMETHODIMP ScriptGlobalTable::get_StagedRightFlipperKey(LONG *pVal)
 {
+   if (NoInputActions(pVal))
+      return S_OK;
    *pVal = (LONG)0x10000 | (g_pplayer->m_tblMirrorEnabled ? g_pplayer->m_pininput.GetStagedLeftFlipperActionId() : g_pplayer->m_pininput.GetStagedRightFlipperActionId());
    return S_OK;
 }
 
 STDMETHODIMP ScriptGlobalTable::get_LeftTiltKey(LONG *pVal)
 {
+   if (NoInputActions(pVal))
+      return S_OK;
    *pVal = (LONG)0x10000 | (g_pplayer->m_tblMirrorEnabled ? g_pplayer->m_pininput.GetRightNudgeActionId() : g_pplayer->m_pininput.GetLeftNudgeActionId());
    return S_OK;
 }
 
 STDMETHODIMP ScriptGlobalTable::get_RightTiltKey(LONG *pVal)
 {
+   if (NoInputActions(pVal))
+      return S_OK;
    *pVal = (LONG)0x10000 | (g_pplayer->m_tblMirrorEnabled ? g_pplayer->m_pininput.GetLeftNudgeActionId() : g_pplayer->m_pininput.GetRightNudgeActionId());
    return S_OK;
 }
 
 STDMETHODIMP ScriptGlobalTable::get_CenterTiltKey(LONG *pVal)
 {
+   if (NoInputActions(pVal))
+      return S_OK;
    *pVal = (LONG)0x10000 | g_pplayer->m_pininput.GetCenterNudgeActionId();
    return S_OK;
 }
 
 STDMETHODIMP ScriptGlobalTable::get_PlungerKey(LONG *pVal)
 {
+   if (NoInputActions(pVal))
+      return S_OK;
    *pVal = (LONG)0x10000 | g_pplayer->m_pininput.GetLaunchBallActionId();
    return S_OK;
 }
 
 STDMETHODIMP ScriptGlobalTable::get_StartGameKey(LONG *pVal)
 {
+   if (NoInputActions(pVal))
+      return S_OK;
    *pVal = (LONG)0x10000 | g_pplayer->m_pininput.GetStartActionId();
    return S_OK;
 }
 
 STDMETHODIMP ScriptGlobalTable::get_AddCreditKey(LONG *pVal)
 {
+   if (NoInputActions(pVal))
+      return S_OK;
    *pVal = (LONG)0x10000 | g_pplayer->m_pininput.GetAddCreditActionId(0);
    return S_OK;
 }
 
 STDMETHODIMP ScriptGlobalTable::get_AddCreditKey2(LONG *pVal)
 {
+   if (NoInputActions(pVal))
+      return S_OK;
    *pVal = (LONG)0x10000 | g_pplayer->m_pininput.GetAddCreditActionId(1);
    return S_OK;
 }
 
 STDMETHODIMP ScriptGlobalTable::get_MechanicalTilt(LONG *pVal)
 {
+   if (NoInputActions(pVal))
+      return S_OK;
    *pVal = (LONG)0x10000 | g_pplayer->m_pininput.GetTiltActionId();
    return S_OK;
 }
 
 STDMETHODIMP ScriptGlobalTable::get_LeftMagnaSave(LONG *pVal)
 {
+   if (NoInputActions(pVal))
+      return S_OK;
    *pVal = (LONG)0x10000 | (g_pplayer->m_tblMirrorEnabled ? g_pplayer->m_pininput.GetRightMagnaActionId() : g_pplayer->m_pininput.GetLeftMagnaActionId());
    return S_OK;
 }
 
 STDMETHODIMP ScriptGlobalTable::get_RightMagnaSave(LONG *pVal)
 {
+   if (NoInputActions(pVal))
+      return S_OK;
    *pVal = (LONG)0x10000 | (g_pplayer->m_tblMirrorEnabled ? g_pplayer->m_pininput.GetLeftMagnaActionId() : g_pplayer->m_pininput.GetRightMagnaActionId());
    return S_OK;
 }
 
 STDMETHODIMP ScriptGlobalTable::get_ExitGame(LONG *pVal)
 {
+   if (NoInputActions(pVal))
+      return S_OK;
    *pVal = (LONG)0x10000 | g_pplayer->m_pininput.GetExitGameActionId();
    return S_OK;
 }
 
 STDMETHODIMP ScriptGlobalTable::get_LockbarKey(LONG *pVal)
 {
+   if (NoInputActions(pVal))
+      return S_OK;
    *pVal = (LONG)0x10000 | g_pplayer->m_pininput.GetLockbarActionId();
    return S_OK;
 }
@@ -257,12 +351,16 @@ STDMETHODIMP ScriptGlobalTable::get_JoyCustomKey(LONG index, LONG *pVal)
 {
    if (index < 1 || index > 4)
       return E_FAIL;
+   if (NoInputActions(pVal))
+      return S_OK;
    *pVal = (LONG)0x10000 | g_pplayer->m_pininput.GetJoyCustomActionId(index - 1);
    return S_OK;
 }
 
 STDMETHODIMP ScriptGlobalTable::get_VPXActionKey(LONG index, LONG *pVal)
 {
+   if (NoInputActions(pVal))
+      return S_OK;
    switch (index)
    {
    case 0: *pVal = (LONG)0x10000 | g_pplayer->m_pininput.GetLeftFlipperActionId(); break;
@@ -321,7 +419,7 @@ STDMETHODIMP ScriptGlobalTable::get_Setting(BSTR Section, BSTR SettingName, BSTR
 {
    const string sectionSz = MakeString(Section);
    const string settingSz = MakeString(SettingName);
-   Settings &settings = m_table->m_settings;
+   Settings &settings = m_table->GetSettings();
    const auto propId = Settings::GetRegistry().GetPropertyId(sectionSz, settingSz);
    if (propId.has_value())
    {
@@ -332,7 +430,7 @@ STDMETHODIMP ScriptGlobalTable::get_Setting(BSTR Section, BSTR SettingName, BSTR
       case VPX::Properties::PropertyDef::Type::Int: value = std::to_wstring(settings.GetInt(propId.value())); break;
       case VPX::Properties::PropertyDef::Type::Bool: value = settings.GetBool(propId.value()) ? L"1"sv : L"0"sv; break;
       case VPX::Properties::PropertyDef::Type::Enum: value = std::to_wstring(settings.GetInt(propId.value())); break;
-      case VPX::Properties::PropertyDef::Type::String: value = MakeWide(settings.GetString(propId.value())); break;
+      case VPX::Properties::PropertyDef::Type::String: value = MakeWString(settings.GetString(propId.value())); break;
       default: return E_FAIL;
       }
       *param = MakeWideBSTR(value);
@@ -343,10 +441,8 @@ STDMETHODIMP ScriptGlobalTable::get_Setting(BSTR Section, BSTR SettingName, BSTR
 
 STDMETHODIMP ScriptGlobalTable::GetTextFile(BSTR FileName, BSTR *pContents)
 {
-   if (g_pplayer == nullptr)
-      return E_FAIL;
    const string szFileName = MakeString(FileName);
-   const std::filesystem::path filepath = normalize_path_separators(szFileName);
+   const std::filesystem::path filepath = PathFromUTF8(normalize_path_separators(szFileName));
    if (std::filesystem::path file = g_app->m_fileLocator.SearchScript(m_table, filepath); !file.empty())
    {
       std::ifstream scriptFile;
@@ -356,10 +452,14 @@ STDMETHODIMP ScriptGlobalTable::GetTextFile(BSTR FileName, BSTR *pContents)
          std::stringstream buffer;
          buffer << scriptFile.rdbuf();
          string content = buffer.str();
-         if (szFileName.ends_with(".vbs"))
+         if (content.starts_with("\xEF\xBB\xBF"sv)) // UTF-8 BOM
+            content.erase(0, 3);
+         content = string_from_utf8_or_cp1252(std::move(content)); // Script files are UTF-8, or legacy ANSI
+         if (path_has_extension(szFileName, "vbs"s)) // Ignoring case
          {
-            PLOGI << "Reading script: " << file.string();
-            content = g_pplayer->m_pluginAPI.ApplyScriptCOMObjectOverrides(content);
+            PLOGI << "Reading script: " << PathToUTF8(file);
+            if (g_pplayer)
+               content = g_pplayer->m_pluginAPI.ApplyScriptCOMObjectOverrides(content);
          }
          *pContents = MakeWideBSTR(content);
          return S_OK;
@@ -393,11 +493,23 @@ STDMETHODIMP ScriptGlobalTable::get_MusicDirectory(VARIANT pSubDir, BSTR *pVal)
    // Optional sub directory parameter must be either missing or a string
    if (V_VT(&pSubDir) != VT_ERROR && V_VT(&pSubDir) != VT_EMPTY && V_VT(&pSubDir) != VT_BSTR)
       return E_FAIL;
-   std::filesystem::path path = g_app->m_fileLocator.GetTablePath(m_table, FileLocator::TableSubFolder::Music, false);
-   if (V_VT(&pSubDir) == VT_BSTR)
-      path = path / V_BSTR(&pSubDir);
+   const std::filesystem::path subDir = V_VT(&pSubDir) == VT_BSTR ? PathFromUTF8(MakeString(V_BSTR(&pSubDir))) : std::filesystem::path(); // MakeString accepts a null BSTR
+   std::filesystem::path path = g_app->m_fileLocator.GetTablePath(m_table, FileLocator::TableSubFolder::Music, false) / subDir;
    if (!DirExists(path))
-      return E_FAIL;
+   {
+      // Fallback for tables still relying on the folders searched by versions up to 10.8.x (see GetLegacyMusicFolders above)
+      path.clear();
+      for (const std::filesystem::path &base : GetLegacyMusicFolders(m_table))
+      {
+         if (const std::filesystem::path candidate = find_case_insensitive_file_path(base / subDir); !candidate.empty() && DirExists(candidate))
+         {
+            path = candidate;
+            break;
+         }
+      }
+      if (path.empty())
+         return E_FAIL;
+   }
    path /= "";
    *pVal = MakeWideBSTR(path.native());
    return S_OK;
@@ -437,7 +549,7 @@ STDMETHODIMP ScriptGlobalTable::put_ShowCursor(VARIANT_BOOL enable)
    return S_OK;
 }
 
-#ifdef _WIN64
+#if defined(_WIN64) || defined(__STANDALONE__)
 STDMETHODIMP ScriptGlobalTable::get_GetPlayerHWnd(SIZE_T *pVal)
 #else
 STDMETHODIMP ScriptGlobalTable::get_GetPlayerHWnd(LONG *pVal)
@@ -445,16 +557,16 @@ STDMETHODIMP ScriptGlobalTable::get_GetPlayerHWnd(LONG *pVal)
 {
    if (!g_pplayer)
    {
-      *pVal = NULL;
-      return E_FAIL;
+      *pVal = 0;
+      return S_OK;
    }
    #ifdef _WIN32
    if (g_pplayer->IsVR())
-      *pVal = NULL;
+      *pVal = 0;
    else
       *pVal = (size_t)g_pplayer->m_playfieldWnd->GetNativeHWND();
    #else
-      *pVal = NULL;
+      *pVal = 0;
    #endif
    return S_OK; // returning E_FAIL would break all PinMAME tables that starts PinMAME through 'Controller.Run GetPlayerHWnd'
 }
@@ -463,6 +575,8 @@ STDMETHODIMP ScriptGlobalTable::AddObject(BSTR Name, IDispatch *pdisp)
 {
    if (!g_pplayer || g_pplayer->m_scriptInterpreter == nullptr)
       return E_FAIL;
+   if (SysStringLen(Name) == 0) // Also a null BSTR
+      return E_INVALIDARG;
 
    g_pplayer->m_scriptInterpreter->AddItem(Name, pdisp, false);
 
@@ -498,10 +612,26 @@ static BSTR BstrFromVariant(VARIANT *pvar, LCID lcid)
    }
 }
 
+// Table and value names ignore (ASCII) case like VBScript: an existing entry keeps its spelling, exact match first
+// (the INI library is built case sensitive for the settings file, see MINI_CASE_SENSITIVE)
+template <class Map> static string FindNameNoCase(const Map& map, const string& name)
+{
+   if (map.has(name))
+      return name;
+   const string trimmed = trim_string(name); // Names are stored trimmed
+   for (const auto& [key, value] : map)
+      if (StrCompareNoCase(key, trimmed))
+         return key;
+   return name;
+}
+
 STDMETHODIMP ScriptGlobalTable::SaveValue(BSTR TableName, BSTR ValueName, VARIANT Value)
 {
+   const std::filesystem::path dir = g_app->m_fileLocator.GetTablePath(m_table, FileLocator::TableSubFolder::User, true);
+   if (dir.empty())
+      return E_FAIL;
    mINI::INIStructure ini;
-   mINI::INIFile file(g_app->m_fileLocator.GetTablePath(m_table, FileLocator::TableSubFolder::User, true) / "VPReg.ini"sv);
+   mINI::INIFile file(dir / "VPReg.ini"sv);
    file.read(ini);
 
    string szTableName = MakeString(TableName);
@@ -513,7 +643,8 @@ STDMETHODIMP ScriptGlobalTable::SaveValue(BSTR TableName, BSTR ValueName, VARIAN
       SysFreeString(bstr);
    }
 
-   ini[szTableName][szValueName] = szValue;
+   auto &values = ini[FindNameNoCase(ini, szTableName)];
+   values[FindNameNoCase(values, szValueName)] = szValue;
 
    file.write(ini);
 
@@ -523,7 +654,7 @@ STDMETHODIMP ScriptGlobalTable::SaveValue(BSTR TableName, BSTR ValueName, VARIAN
 
 STDMETHODIMP ScriptGlobalTable::LoadValue(BSTR TableName, BSTR ValueName, VARIANT *Value)
 {
-   Settings *const pSettings = &m_table->m_settings;
+   Settings *const pSettings = &m_table->GetSettings();
 
    mINI::INIStructure ini;
    mINI::INIFile file(g_app->m_fileLocator.GetTablePath(m_table, FileLocator::TableSubFolder::User, false) / "VPReg.ini"sv);
@@ -532,26 +663,41 @@ STDMETHODIMP ScriptGlobalTable::LoadValue(BSTR TableName, BSTR ValueName, VARIAN
    string szTableName = MakeString(TableName);
    string szValueName = MakeString(ValueName);
 
-   if (ini.has(szTableName) && ini[szTableName].has(szValueName))
+   const string section = FindNameNoCase(ini, szTableName);
+   const string key = ini.has(section) ? FindNameNoCase(ini[section], szValueName) : szValueName;
+   if (ini.has(section) && ini[section].has(key))
    {
-      SetVarBstr(Value, MakeWideBSTR(ini[szTableName][szValueName]));
+      SetVarBstr(Value, MakeWideBSTR(ini[section][key]));
    }
    else
    {
       SetVarBstr(Value, SysAllocString(L""));
-#ifndef __STANDALONE__
       // VPX used to save table persisted values in a OLE container. When the value is missing, try to locate & load from a legacy file.
       {
          const std::filesystem::path path = g_app->m_fileLocator.GetTablePath(m_table, FileLocator::TableSubFolder::User, false) / "VPReg.stg"sv;
 
-         POLE::Storage storage(path.string().c_str());
+         POLE::Storage storage(POLE::PathToFilename(path).c_str());
          if (!storage.open() || storage.result() != POLE::Storage::Ok)
          {
             SetVarBstr(Value, SysAllocString(L""));
             return S_OK;
          }
 
-         const string streamName = szTableName + '/' + szValueName;
+         // Same name matching as for the INI file (Windows OLE ignored case, POLE compares names exactly)
+         const auto findEntry = [&storage](const string& dir, const string& name)
+         {
+            string match = name;
+            for (const string& entry : storage.entries(dir))
+            {
+               if (entry == name)
+                  return entry;
+               if (match == name && StrCompareNoCase(entry, name))
+                  match = entry;
+            }
+            return match;
+         };
+         const string tableEntry = findEntry("/"s, szTableName);
+         const string streamName = tableEntry + '/' + findEntry('/' + tableEntry, szValueName);
          if (!storage.exists(streamName))
          {
             SetVarBstr(Value, SysAllocString(L""));
@@ -570,7 +716,6 @@ STDMETHODIMP ScriptGlobalTable::LoadValue(BSTR TableName, BSTR ValueName, VARIAN
 
          SetVarBstr(Value, wzT);
       }
-#endif
    }
 
    PLOGD << "TableName=" << szTableName << ", ValueName=" << szValueName << ", Value=" << MakeString(V_BSTR(Value));
@@ -593,10 +738,14 @@ STDMETHODIMP ScriptGlobalTable::get_ActiveBall(IBall **pVal)
    return S_OK;
 }
 
+// Without a player (editor Compile), return 0: core.vbs probes FrameIndex and PreciseGameTime at top level
 STDMETHODIMP ScriptGlobalTable::get_FrameIndex(LONG *pVal)
 {
    if (!g_pplayer)
-      return E_POINTER;
+   {
+      *pVal = 0;
+      return S_OK;
+   }
 
    *pVal = g_pplayer->m_overall_frames;
    return S_OK;
@@ -605,7 +754,10 @@ STDMETHODIMP ScriptGlobalTable::get_FrameIndex(LONG *pVal)
 STDMETHODIMP ScriptGlobalTable::get_GameTime(LONG *pVal)
 {
    if (!g_pplayer)
-      return E_POINTER;
+   {
+      *pVal = 0;
+      return S_OK;
+   }
 
    *pVal = g_pplayer->m_time_msec;
    return S_OK;
@@ -614,7 +766,10 @@ STDMETHODIMP ScriptGlobalTable::get_GameTime(LONG *pVal)
 STDMETHODIMP ScriptGlobalTable::get_PreciseGameTime(double *pVal)
 {
    if (!g_pplayer)
-      return E_POINTER;
+   {
+      *pVal = 0.0;
+      return S_OK;
+   }
 
    *pVal = g_pplayer->m_time_sec;
    return S_OK;
@@ -622,15 +777,13 @@ STDMETHODIMP ScriptGlobalTable::get_PreciseGameTime(double *pVal)
 
 STDMETHODIMP ScriptGlobalTable::get_SystemTime(LONG *pVal)
 {
-   *pVal = msec();
+   *pVal = static_cast<LONG>(static_cast<uint32_t>(SDL_GetTicks()));
    return S_OK;
 }
 
 STDMETHODIMP ScriptGlobalTable::get_NightDay(int *pVal)
 {
-   if (g_pplayer)
-      *pVal = quantizeUnsignedPercent(g_pplayer->m_renderer->m_sceneLighting.GetGlobalEmissionScale());
-
+   *pVal = g_pplayer ? quantizeUnsignedPercent(g_pplayer->m_renderer->m_sceneLighting.GetGlobalEmissionScale()) : 100;
    return S_OK;
 }
 
@@ -667,7 +820,7 @@ STDMETHODIMP ScriptGlobalTable::UpdateMaterial(BSTR pVal, float wrapLighting, fl
       pMat->m_bOpacityActive = VBTOb(opacityActive);
       pMat->m_fElasticity = elasticity;
       pMat->m_fElasticityFalloff = elasticityFalloff;
-      pMat->m_fFriction = friction;
+      pMat->m_fFriction = max(friction, 0.f); // Friction can not be negative
       pMat->m_fScatterAngle = scatterAngle;
       return S_OK;
    }
@@ -711,7 +864,7 @@ STDMETHODIMP ScriptGlobalTable::UpdateMaterialPhysics(BSTR pVal, float elasticit
    {
       pMat->m_fElasticity = elasticity;
       pMat->m_fElasticityFalloff = elasticityFalloff;
-      pMat->m_fFriction = friction;
+      pMat->m_fFriction = max(friction, 0.f); // Friction can not be negative
       pMat->m_fScatterAngle = scatterAngle;
       return S_OK;
    }
@@ -748,9 +901,22 @@ STDMETHODIMP ScriptGlobalTable::MaterialColor(BSTR pVal, OLE_COLOR newVal)
 
 STDMETHODIMP ScriptGlobalTable::CreatePluginObject(/*[in]*/ BSTR classId, /*[out, retval]*/ IDispatch** pVal)
 {
+   if (g_pplayer == nullptr) // Plugins are only loaded while playing, not when the editor compiles (so runs) the script
+   {
+      *pVal = nullptr;
+      return E_FAIL;
+   }
    VPXPluginAPIImpl &pi = g_pplayer->m_pluginAPI;
    *pVal = pi.CreateCOMPluginObject(MakeString(classId));
    return (*pVal != nullptr) ? S_OK : E_FAIL;
+}
+
+STDMETHODIMP ScriptGlobalTable::PushNotification(/*[in]*/ BSTR message, /*[in]*/ LONG durationMs, /*[in]*/ LONG reuseId, /*[out, retval]*/ LONG *pVal)
+{
+   if (!pVal)
+      return E_POINTER;
+   *pVal = (g_pplayer && g_pplayer->m_liveUI) ? (LONG)g_pplayer->m_liveUI->PushNotification(MakeString(message), (int)durationMs, (unsigned int)reuseId) : 0;
+   return S_OK;
 }
 
 STDMETHODIMP ScriptGlobalTable::LoadTexture(BSTR imageName, BSTR fileName)
@@ -760,21 +926,21 @@ STDMETHODIMP ScriptGlobalTable::LoadTexture(BSTR imageName, BSTR fileName)
    if (m_table->GetImage(szImageName))
       return E_FAIL;
 
-   Texture *image = m_table->ImportImage(fileName, szImageName);
+   if (SysStringLen(fileName) == 0) // Also a null BSTR
+      return E_INVALIDARG;
+   Texture *image = m_table->ImportImage(PathFromUTF8(MakeString(fileName)), szImageName);
    return image == nullptr ? E_FAIL : S_OK;
 }
 
 STDMETHODIMP ScriptGlobalTable::get_WindowWidth(int *pVal)
 {
-   if (g_pplayer)
-      *pVal = g_pplayer->m_playfieldWnd->GetWidth();
+   *pVal = g_pplayer ? g_pplayer->m_playfieldWnd->GetWidth() : 0;
    return S_OK;
 }
 
 STDMETHODIMP ScriptGlobalTable::get_WindowHeight(int *pVal)
 {
-   if (g_pplayer)
-      *pVal = g_pplayer->m_playfieldWnd->GetHeight();
+   *pVal = g_pplayer ? g_pplayer->m_playfieldWnd->GetHeight() : 0;
    return S_OK;
 }
 
@@ -827,12 +993,14 @@ STDMETHODIMP ScriptGlobalTable::put_DMDPixels(VARIANT pVal) // assumes VT_UI1 as
    const BaseTexture * const prev = g_pplayer->m_dmdFrame.get();
    BaseTexture::Update(g_pplayer->m_dmdFrame, g_pplayer->m_dmdSize.x, g_pplayer->m_dmdSize.y, BaseTexture::BW_FP32, nullptr);
    assert(unAdvertise || prev == nullptr || prev == g_pplayer->m_dmdFrame.get()); // Update() must not change the pointer as it would break async requests from Pinball Plugin API
-   // Convert from linear [0..100] luminance
+   // Convert from VPinMAME's [0..100] legacy brightness percentage, which is gamma encoded: it is
+   // built from the same dmd_perc0/33/66 settings that core_dmd_send_vpm turns into the sRGB
+   // components of RawDmdColoredPixels and of its own output window, so it decodes the same way
    VARIANT *p;
    SafeArrayAccessData(psa, (void **)&p);
    float *const __restrict data = static_cast<float*>(g_pplayer->m_dmdFrame->data());
    for (int ofs = 0; ofs < size; ++ofs) // To be lock free, we accept a minor race condition here as we are writing the new frame while it may be read through the plugin API
-      data[ofs] = (float)V_UI4(&p[ofs]) * (float)(1.0 / 100.);
+      data[ofs] = InvsRGBPercent(V_UI1(&p[ofs]));
    SafeArrayUnaccessData(psa);
    g_pplayer->m_dmdFrameId++;
    g_pplayer->m_pluginAPI.OnDMDUpdated(nullptr, g_pplayer->m_dmdFrame);
@@ -871,7 +1039,10 @@ STDMETHODIMP ScriptGlobalTable::put_DMDColoredPixels(VARIANT pVal) //!! assumes 
 STDMETHODIMP ScriptGlobalTable::get_DisableStaticPrerendering(VARIANT_BOOL *pVal)
 {
    if (g_pplayer == nullptr)
-      return E_FAIL;
+   {
+      *pVal = VARIANT_FALSE;
+      return S_OK;
+   }
 
    *pVal = FTOVB(!g_pplayer->m_renderer->IsUsingStaticPrepass());
    return S_OK;
@@ -880,7 +1051,7 @@ STDMETHODIMP ScriptGlobalTable::get_DisableStaticPrerendering(VARIANT_BOOL *pVal
 STDMETHODIMP ScriptGlobalTable::put_DisableStaticPrerendering(VARIANT_BOOL newVal)
 {
    if (g_pplayer == nullptr)
-      return E_FAIL;
+      return S_OK;
 
    // Renderer disable is refCounted while script is binary
    if (m_scriptDisableStaticPrerendering != VBTOb(newVal))
@@ -894,8 +1065,15 @@ STDMETHODIMP ScriptGlobalTable::put_DisableStaticPrerendering(VARIANT_BOOL newVa
 
 STDMETHODIMP ScriptGlobalTable::GetBalls(LPSAFEARRAY *pVal)
 {
-   if (!pVal || !g_pplayer)
+   if (!pVal)
       return E_POINTER;
+
+   if (!g_pplayer)
+   {
+      CComSafeArray<VARIANT> balls((ULONG)0);
+      *pVal = balls.Detach();
+      return S_OK;
+   }
 
    CComSafeArray<VARIANT> balls((ULONG)g_pplayer->m_vball.size());
 
@@ -914,9 +1092,10 @@ STDMETHODIMP ScriptGlobalTable::GetBalls(LPSAFEARRAY *pVal)
    return S_OK;
 }
 
+// GetElements, GetElementByName and ActiveTable also work without a player (editor Compile) on the edited table
 STDMETHODIMP ScriptGlobalTable::GetElements(LPSAFEARRAY *pVal)
 {
-   if (!pVal || !g_pplayer)
+   if (!pVal)
       return E_POINTER;
 
    CComSafeArray<VARIANT> objs((ULONG)m_table->GetParts().size());
@@ -935,13 +1114,13 @@ STDMETHODIMP ScriptGlobalTable::GetElements(LPSAFEARRAY *pVal)
 
 STDMETHODIMP ScriptGlobalTable::GetElementByName(BSTR name, IDispatch* *pVal)
 {
-   if (!pVal || !g_pplayer)
+   if (!pVal)
       return E_POINTER;
 
-   const std::wstring_view wname(name, SysStringLen(name));
+   const string sname = MakeString(name);
    for (IEditable *const pie : m_table->GetParts())
    {
-      if (wname == pie->GetIScriptable()->m_wzName)
+      if (StrCompareNoCase(pie->GetIScriptable()->m_name, sname))
       {
          IDispatch * const id = pie->GetIScriptable()->GetIDispatch();
          id->AddRef();
@@ -957,7 +1136,7 @@ STDMETHODIMP ScriptGlobalTable::GetElementByName(BSTR name, IDispatch* *pVal)
 
 STDMETHODIMP ScriptGlobalTable::get_ActiveTable(ITable **pVal)
 {
-   if (!pVal || !g_pplayer)
+   if (!pVal)
       return E_POINTER;
 
    m_table->QueryInterface(IID_ITable, (void**)pVal);
@@ -998,7 +1177,7 @@ STDMETHODIMP ScriptGlobalTable::get_VersionRevision(int *pVal)
 
 STDMETHODIMP ScriptGlobalTable::OpenSerial(BSTR device)
 {
-#ifndef __STANDALONE__
+#ifdef VPX_HAS_WIN32_SDK
    return Serial.open(MakeString(device)) ? S_OK : E_FAIL;
 #else
    return E_FAIL;
@@ -1007,7 +1186,7 @@ STDMETHODIMP ScriptGlobalTable::OpenSerial(BSTR device)
 
 STDMETHODIMP ScriptGlobalTable::CloseSerial()
 {
-#ifndef __STANDALONE__
+#ifdef VPX_HAS_WIN32_SDK
    Serial.close();
 #endif
    return S_OK;
@@ -1015,7 +1194,7 @@ STDMETHODIMP ScriptGlobalTable::CloseSerial()
 
 STDMETHODIMP ScriptGlobalTable::FlushSerial()
 {
-#ifndef __STANDALONE__
+#ifdef VPX_HAS_WIN32_SDK
    Serial.flush();
 #endif
    return S_OK;
@@ -1023,7 +1202,7 @@ STDMETHODIMP ScriptGlobalTable::FlushSerial()
 
 STDMETHODIMP ScriptGlobalTable::SetupSerial(int baud, int bits, int parity, int stopbit, VARIANT_BOOL rts, VARIANT_BOOL dtr)
 {
-#ifndef __STANDALONE__
+#ifdef VPX_HAS_WIN32_SDK
    Serial.setup(serial::get_baud(baud),serial::get_bits(bits),parity == 0 ? SERIAL_PARITY_NONE : (parity == 1 ? SERIAL_PARITY_EVEN : SERIAL_PARITY_ODD),serial::get_stopbit(stopbit));
    Serial.set_rts(VBTOb(rts));
    Serial.set_dtr(VBTOb(dtr));
@@ -1034,7 +1213,7 @@ STDMETHODIMP ScriptGlobalTable::SetupSerial(int baud, int bits, int parity, int 
 
 STDMETHODIMP ScriptGlobalTable::ReadSerial(int size, VARIANT *pVal)
 {
-#ifndef __STANDALONE__
+#ifdef VPX_HAS_WIN32_SDK
    SAFEARRAY *psa = SafeArrayCreateVector(VT_VARIANT, 0, size);
 
    VARIANT *pData;
@@ -1057,7 +1236,7 @@ STDMETHODIMP ScriptGlobalTable::ReadSerial(int size, VARIANT *pVal)
 
 STDMETHODIMP ScriptGlobalTable::WriteSerial(VARIANT pVal)
 {
-#ifndef __STANDALONE__
+#ifdef VPX_HAS_WIN32_SDK
    SAFEARRAY *psa = pVal.parray;
    SAFEARRAYBOUND *psafearraybound = &((psa->rgsabound)[0]);
    const LONG size = (LONG)psafearraybound->cElements;
@@ -1080,7 +1259,7 @@ STDMETHODIMP ScriptGlobalTable::WriteSerial(VARIANT pVal)
 
 STDMETHODIMP ScriptGlobalTable::GetSerialDevices(VARIANT *pVal)
 {
-#ifndef __STANDALONE__
+#ifdef VPX_HAS_WIN32_SDK
    static vector<string> availablePorts;
    serial::list_ports(availablePorts);
 
@@ -1101,15 +1280,16 @@ STDMETHODIMP ScriptGlobalTable::GetSerialDevices(VARIANT *pVal)
 
 STDMETHODIMP ScriptGlobalTable::get_RenderingMode(int *pVal)
 {
-   if (g_pplayer->m_renderer->m_stereo3D == STEREO_VR)
+   // No player when the editor compiles (so runs) the script: 2D then
+   if (g_pplayer && g_pplayer->m_renderer->m_stereo3D == STEREO_VR)
       *pVal = 2; // VR
-   else if ((g_pplayer->m_renderer->m_stereo3D != STEREO_OFF) && g_pplayer->m_renderer->m_stereo3Denabled)
+   else if (g_pplayer && (g_pplayer->m_renderer->m_stereo3D != STEREO_OFF) && g_pplayer->m_renderer->m_stereo3Denabled)
       *pVal = 1; // Stereo 3D (3DTV or anaglyph)
    else {
 #ifndef __STANDALONE__
       *pVal = 0; // 2D
 #else
-      int val = m_table->m_settings.GetStandalone_RenderingModeOverride();
+      int val = m_table->GetSettings().GetStandalone_RenderingModeOverride();
       *pVal = (val == -1) ? 0 : val;
 #endif
    }

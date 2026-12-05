@@ -9,6 +9,7 @@
 
 #define MINI_CASE_SENSITIVE
 #include "mINI/ini.h"
+#include "PluginStrings.h"
 #include <plog/Log.h>
 
 using namespace std::string_literals;
@@ -73,7 +74,9 @@ MsgPluginManager::~MsgPluginManager()
 {
    assert(std::this_thread::get_id() == m_apiThread);
    assert(m_pluginManager == this);
-   m_pluginManager = nullptr;
+   // Plugins must be unloaded while m_pluginManager still points to this manager,
+   // as MsgPlugin::Unload dispatches messages through the message API
+   UnloadPlugins();
    m_plugins.clear();
    for (const auto& msg : m_msgs)
       if (msg.refCount > 0)
@@ -81,6 +84,7 @@ MsgPluginManager::~MsgPluginManager()
          PLOGE << "Message " << msg.name_space << '.' << msg.name << " was not released (leaked reference count: " << msg.refCount << ')';
          assert(false);
       }
+   m_pluginManager = nullptr;
 }
 
 
@@ -262,22 +266,14 @@ void MsgPluginManager::RunOnMainThread(const uint32_t endpointId, const double d
    std::unique_lock lock(pm.m_timerListMutex);
    if (delayInS < 0.)
    {
-      pm.m_timers.emplace(pm.m_timers.begin(), endpointId, callback, userData, std::chrono::steady_clock::now());
+      bool done = false;
+      pm.m_timers.emplace(pm.m_timers.begin(), endpointId, callback, userData, std::chrono::steady_clock::now(), &done);
 #ifdef _MSC_VER
       // Wake up message loop
       PostThreadMessage(GetCurrentThreadId(), WM_NULL, 0, 0);
 #endif
-      // FIXME block cleanly until processed
-      lock.unlock();
-      for (;;)
-      {
-         {
-            const std::lock_guard waitLock(pm.m_timerListMutex);
-            if (pm.m_timers.empty())
-               break;
-         }
-         std::this_thread::sleep_for(std::chrono::nanoseconds(100));
-      }
+      // Wait for this callback only, not for the other pending ones
+      pm.m_timerDone.wait(lock, [&done] { return done; });
    }
    else
    {
@@ -316,39 +312,42 @@ void MsgPluginManager::FlushPendingCallbacks(const uint32_t endpointId)
       }
       // Release lock before calling callbacks to avoid deadlock
       for (const auto& it : timers)
-         it.callback(it.userData);
+         pm.RunTimer(it);
    }
 }
 
 void MsgPluginManager::ProcessAsyncCallbacks()
 {
    AssertAPIThread();
-   // Collect timers to process (under mutex) eventually returning
-   std::unique_lock lock(m_timerListMutex);
-   if (m_timers.empty())
-      return;
-   std::list<TimerEntry> timers;
-   const std::chrono::steady_clock::time_point now = std::chrono::steady_clock::now();
-   for (auto it = m_timers.begin(); it != m_timers.end(); ++it)
+   // Take due timers one at a time, removing each before running it unlocked, as callbacks may queue or flush timers, or nest this call.
+   // Timers queued meanwhile are not earlier than 'start', so this ends
+   const std::chrono::steady_clock::time_point start = std::chrono::steady_clock::now();
+   for (;;)
    {
-      if (it->time > now)
-         break;
-      timers.push_back(*it);
-   }
-   lock.unlock();
-   // Release lock before calling callbacks to avoid deadlock
-   for (const auto& it : timers)
-      it.callback(it.userData);
-   // Remove only after timer have been fired
-   if (!timers.empty())
-   {
-      const std::lock_guard lock(m_timerListMutex);
-      for (auto it = m_timers.begin(); it != m_timers.end();)
+      TimerEntry timer {};
       {
-         if (it->time > now)
-            break;
-         it = m_timers.erase(it);
+         const std::lock_guard lock(m_timerListMutex);
+         // Not always the front one: blocking requests are queued first, whatever their time
+         const auto it = std::ranges::find_if(m_timers, [start](const TimerEntry& entry) { return entry.time < start; });
+         if (it == m_timers.end())
+            return;
+         timer = *it;
+         m_timers.erase(it);
       }
+      RunTimer(timer);
+   }
+}
+
+void MsgPluginManager::RunTimer(const TimerEntry& timer)
+{
+   timer.callback(timer.userData);
+   if (timer.done)
+   {
+      {
+         const std::lock_guard lock(m_timerListMutex);
+         *timer.done = true; // The waiter may return (and discard 'done') as soon as the lock is released
+      }
+      m_timerDone.notify_all();
    }
 }
 
@@ -358,7 +357,7 @@ void MsgPluginManager::ProcessAsyncCallbacks()
 
 static std::string unquote(const std::string& str)
 {
-   if (str.front() == '"' && str.back() == '"')
+   if (str.size() >= 2 && str.front() == '"' && str.back() == '"') // Missing values are empty
       return str.substr(1, str.size() - 2);
    return str;
 }
@@ -376,14 +375,17 @@ std::shared_ptr<MsgPlugin> MsgPluginManager::RegisterPlugin(const std::string& i
 void MsgPluginManager::ScanPluginFolder(std::shared_ptr<MsgModuleLoader> loader, const std::filesystem::path& pluginDir, const std::function<void(MsgPlugin&)>& callback)
 {
    assert(std::this_thread::get_id() == m_apiThread);
-   if (!std::filesystem::exists(pluginDir))
+   std::error_code ec;
+   if (!std::filesystem::exists(pluginDir, ec))
    {
-      PLOGE << "Missing plugin directory: " << pluginDir;
+      PLOGE << "Missing plugin directory: " << PluginStrings::PathToUTF8(pluginDir);
       return;
    }
    std::string libraryKey;
 #if defined(_MSC_VER) || defined(__MINGW32__)
-#if (INTPTR_MAX == INT32_MAX)
+#if defined(_M_ARM64) || defined(__aarch64__) // ARM64EC (no _M_ARM64) loads the x64 DLLs
+   libraryKey = "windows.arm64"sv;
+#elif (INTPTR_MAX == INT32_MAX)
    libraryKey = "windows.x86"sv;
 #else
    libraryKey = "windows.x64"sv;
@@ -422,9 +424,10 @@ void MsgPluginManager::ScanPluginFolder(std::shared_ptr<MsgModuleLoader> loader,
       return;
    }
 
-   for (const auto& entry : std::filesystem::directory_iterator(pluginDir))
+   for (std::filesystem::directory_iterator dirIt(pluginDir, ec), end; !ec && dirIt != end; dirIt.increment(ec))
    {
-      if (entry.is_directory())
+      const auto& entry = *dirIt;
+      if (std::error_code entryError; entry.is_directory(entryError))
       {
          mINI::INIStructure ini;
          mINI::INIFile file(entry.path() / "plugin.cfg"sv);
@@ -432,8 +435,8 @@ void MsgPluginManager::ScanPluginFolder(std::shared_ptr<MsgModuleLoader> loader,
          {
             std::string id = unquote(ini["configuration"s]["id"s]);
             const std::string libraryFile = unquote(ini["libraries"s][libraryKey]);
-            const std::filesystem::path libraryPath = entry.path() / libraryFile;
-            if (!std::filesystem::exists(libraryPath))
+            const std::filesystem::path libraryPath = entry.path() / PluginStrings::PathFromUTF8(libraryFile);
+            if (std::error_code fileError; libraryFile.empty() || !std::filesystem::is_regular_file(libraryPath, fileError))
             {
                PLOGE << "Plugin " << id << " has an invalid library reference to a missing file for " << libraryKey << ": " << libraryFile;
                continue;
@@ -447,13 +450,17 @@ void MsgPluginManager::ScanPluginFolder(std::shared_ptr<MsgModuleLoader> loader,
             else
             {
                auto plugin = std::make_shared<MsgPlugin>(id, unquote(ini["configuration"s].get("name"s)), unquote(ini["configuration"s].get("description"s)),
-                  unquote(ini["configuration"s].get("author"s)), unquote(ini["configuration"s].get("version"s)), unquote(ini["configuration"s].get("link"s)), loader, entry.path().string(),
-                  libraryPath.string(), static_cast<unsigned int>(m_plugins.size() + 1));
+                  unquote(ini["configuration"s].get("author"s)), unquote(ini["configuration"s].get("version"s)), unquote(ini["configuration"s].get("link"s)), loader, PluginStrings::PathToUTF8(entry.path()),
+                  PluginStrings::PathToUTF8(libraryPath), static_cast<unsigned int>(m_plugins.size() + 1));
                m_plugins.push_back(plugin);
                callback(*plugin);
             }
          }
       }
+   }
+   if (ec)
+   {
+      PLOGE << "Failed to scan plugin directory " << PluginStrings::PathToUTF8(pluginDir) << ": " << ec.message();
    }
 }
 
@@ -464,7 +471,8 @@ void MsgPluginManager::LoadPlugin(MsgPlugin& plugin)
 
 void MsgPluginManager::UnloadPlugin(MsgPlugin& plugin)
 {
-   m_settingHandler(plugin.m_id, SettingAction::UnregisterAll, nullptr);
+   if (m_settingHandler != nullptr)
+      m_settingHandler(plugin.m_id, SettingAction::UnregisterAll, nullptr);
    plugin.Unload();
    {
       // Check for any invalid pending callback

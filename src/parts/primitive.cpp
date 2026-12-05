@@ -4,8 +4,11 @@
 #include "primitive.h"
 
 #include "core/VPApp.h"
+#include "math/matrix.h"
 #include "parts/light.h"
 #include "parts/Collection.h"
+#include "physics/collideex.h"
+#include "physics/PhysicsEngine.h"
 #include "renderer/Renderer.h"
 #include "renderer/RenderCommand.h"
 #include "renderer/Shader.h"
@@ -39,9 +42,10 @@ HRESULT Primitive::Init(const float x, const float y, const bool fromMouseClick,
    return S_OK;
 }
 
-#define LinkProp(field, prop) field = fromMouseClick ? g_app->m_settings.GetDefaultPropsPrimitive_##prop() : Settings::GetDefaultPropsPrimitive_##prop##_Default()
+#define LinkProp(field, prop) field = fromMouseClick ? g_settingsService.GetAppSettings().GetDefaultPropsPrimitive_##prop() : Settings::GetDefaultPropsPrimitive_##prop##_Default()
 void Primitive::SetDefaults(const bool fromMouseClick)
 {
+   LinkProp(m_d.m_Sides, Sides);
    LinkProp(m_d.m_SideColor, SideColor);
    LinkProp(m_d.m_visible, Visible);
    LinkProp(m_d.m_staticRendering, StaticRendering);
@@ -106,7 +110,8 @@ void Primitive::SetDefaultPhysics(const bool fromMouseClick)
 
 void Primitive::WriteRegDefaults()
 {
-#define LinkProp(field, prop) g_app->m_settings.SetDefaultPropsPrimitive_##prop(field, false)
+#define LinkProp(field, prop) g_settingsService.GetAppSettings().SetDefaultPropsPrimitive_##prop(field, false)
+   LinkProp(m_d.m_Sides, Sides);
    LinkProp(m_d.m_SideColor, SideColor);
    LinkProp(m_d.m_visible, Visible);
    LinkProp(m_d.m_staticRendering, StaticRendering);
@@ -175,7 +180,7 @@ bool Primitive::PhysicUpdate(class PhysicsEngine *physics, const bool isUI)
 
 void Primitive::PhysicSetup(PhysicsEngine* physics, const bool isUI)
 {
-   if (!isUI && GetPartGroup() != nullptr && GetPartGroup()->GetReferenceSpace() != PartGroupData::SpaceReference::SR_PLAYFIELD)
+   if (!isUI && GetReferenceSpace() != PartGroupData::SpaceReference::Playfield)
       return;
 
    m_useAsPlayfield = IsPlayfield();
@@ -253,7 +258,7 @@ void Primitive::PhysicSetup(PhysicsEngine* physics, const bool isUI)
          rgv3D[2].x = prog_vertices[i1].x;
          rgv3D[2].y = prog_vertices[i1].y;
          rgv3D[2].z = prog_vertices[i1].z;
-         HitTriangle* ht = new HitTriangle(this, rgv3D);
+         HitTriangle* ht = new HitTriangle(this, rgv3D, physics->GetPhysicProfile());
          if (ht->IsDegenerate())
             delete ht;
          else
@@ -287,7 +292,7 @@ void Primitive::PhysicSetup(PhysicsEngine* physics, const bool isUI)
          rgv3D[0] = m_vertices[i0];
          rgv3D[1] = m_vertices[i2];
          rgv3D[2] = m_vertices[i1];
-         HitTriangle* ht = new HitTriangle(this, rgv3D);
+         HitTriangle* ht = new HitTriangle(this, rgv3D, physics->GetPhysicProfile());
          if (ht->IsDegenerate())
             delete ht;
          else
@@ -307,6 +312,7 @@ void Primitive::PhysicSetup(PhysicsEngine* physics, const bool isUI)
 
 void Primitive::PhysicRelease(PhysicsEngine* physics, const bool isUI)
 {
+   ReleaseHitObjects(isUI);
    if (!isUI)
       m_vhoCollidable.clear();
 }
@@ -352,8 +358,8 @@ void Primitive::SetupHitObject(PhysicsEngine* physics, HitObject *obj, const boo
    obj->m_obj = (IFireEvents *)this;
    obj->m_fe = m_d.m_hitEvent;
 
-   physics->AddCollider(obj, isUI);
-   
+   AddHitObject(physics, obj, isUI);
+
    if (!isUI)
       m_vhoCollidable.push_back(obj); // remember hit components of primitive
 }
@@ -385,6 +391,13 @@ const Matrix3D& Primitive::RecalculateMatrices()
    return m_fullMatrix;
 }
 
+void Primitive::OnMeshVerticesChanged()
+{
+   m_mesh.m_validBounds = false; // UpdateBounds keeps cached bounds otherwise
+   m_mesh.UpdateBounds();
+   // Not m_vertexBufferRegenerate: a static mesh has an immutable vertex buffer, the renderable reinit rebuilds it
+}
+
 // recalculate vertices for editor display & physics setup
 void Primitive::TransformVertices()
 {
@@ -392,8 +405,8 @@ void Primitive::TransformVertices()
    m_normals.resize(m_mesh.NumVertices());
 
    Matrix3D fullMatrix = m_fullMatrix;
-   if (GetPartGroup() != nullptr && GetPartGroup()->GetReferenceSpace() != PartGroupData::SpaceReference::SR_PLAYFIELD)
-      fullMatrix = fullMatrix * m_ptable->GetDefaultPlayfieldToCabMatrix();
+   if (GetReferenceSpace() != PartGroupData::SpaceReference::Playfield)
+      fullMatrix = fullMatrix * m_ptable->GetSceneLayout().GetSpaceToPlayfieldTransform(GetReferenceSpace()).m_transform;
 
    for (size_t i = 0; i < m_mesh.NumVertices(); i++)
    {
@@ -517,6 +530,7 @@ void Primitive::CalculateBuiltinOriginal()
         return;
 
    // this recalculates the Original Vertices -> should be only called, when sides are altered.
+   m_mesh.m_validBounds = false; // The side count changes the mesh extent (used by culling and the probe area)
    const float outerRadius = -0.5f / (cosf((float)M_PI / (float)m_d.m_Sides));
    const float addAngle = (float)(2.0*M_PI) / (float)m_d.m_Sides;
    const float offsAngle = (float)M_PI / (float)m_d.m_Sides;
@@ -705,7 +719,7 @@ void Primitive::ExportMesh(ObjLoader& loader)
 {
    if (m_d.m_visible)
    {
-      const string name = MakeString(m_wzName);
+      const string& name = m_name;
       Vertex3D_NoTex2 *const buf = new Vertex3D_NoTex2[m_mesh.NumVertices()];
       RecalculateMatrices();
       for (size_t i = 0; i < m_mesh.NumVertices(); i++)
@@ -925,7 +939,10 @@ void Primitive::Render(const unsigned int renderMask)
 
    // Update lightmap before checking anything that uses alpha
    float alpha = m_d.m_alpha;
-   if (m_lightmap)
+   float linkState;
+   if (!m_d.m_stateSrcLink.empty() && g_pplayer->m_resURIResolver.TryGetFloatState(m_d.m_stateSrcLink, linkState))
+      alpha *= linkState;
+   else if (m_lightmap)
    {
       if (m_lightmap->m_d.m_intensity != 0.f && m_lightmap->m_d.m_intensity_scale != 0.f)
          alpha *= m_lightmap->m_currentIntensity / (m_lightmap->m_d.m_intensity * m_lightmap->m_d.m_intensity_scale);
@@ -952,16 +969,32 @@ void Primitive::Render(const unsigned int renderMask)
    // set transform
    m_renderer->UpdateBasicShaderMatrix(m_fullMatrix);
 
+   // Skip parts entirely outside the view (like VR room parts behind the player). Animated meshes (frames may leave the static mesh
+   // bounds) and grouped parts (drawn from a merged buffer) are always drawn
+   if (!isUIPass && !m_groupdRendering && m_mesh.m_animationFrames.empty())
+   {
+      m_mesh.UpdateBounds(); // Cached: only computed after the mesh changed
+      if (!m_renderer->GetMVP().IsBoxVisible(m_mesh.m_minAABound, m_mesh.m_maxAABound))
+      {
+         m_renderer->UpdateBasicShaderMatrix();
+         return;
+      }
+   }
+
    if (isUIPass)
    {
       // FIXME use correct point for depth sorting
-      if (renderMask & Renderer::UI_FILL)
-         m_renderer->m_renderDevice->DrawMesh(
-            m_renderer->m_renderDevice->m_basicShader, true, Vertex3Ds(0.f, 0.f, 0.f), 10000.f, m_meshBuffer, RenderDevice::TRIANGLELIST, 0, m_groupdRendering ? m_numGroupIndices : (uint32_t)m_mesh.NumIndices());
-      if (renderMask & Renderer::UI_EDGES && m_meshEdgeBuffer == nullptr)
-         m_meshEdgeBuffer = m_meshBuffer->CreateEdgeMeshBuffer(m_mesh.m_indices, m_mesh.m_vertices);
-      if (renderMask & Renderer::UI_EDGES)
-         m_renderer->m_renderDevice->DrawMesh(m_renderer->m_renderDevice->m_basicShader, false, Vertex3Ds(0.f, 0.f, 0.f), 10000.f, m_meshEdgeBuffer, RenderDevice::LINELIST, 0, m_meshEdgeBuffer->m_ib->m_count);
+      RenderMeshDesc body;
+      body.mesh = m_meshBuffer;
+      body.indexCount = m_groupdRendering ? m_numGroupIndices : (uint32_t)m_mesh.NumIndices();
+      body.sortCenter = Vertex3Ds(0.f, 0.f, 0.f);
+      body.depthBias = 10000.f;
+      body.uiEdgeMesh = &m_meshEdgeBuffer;
+      body.edgeMode = UIEdgeMode::Outline;
+      body.edgeTriIndices = m_mesh.m_indices.data();
+      body.edgeTriCount = m_mesh.m_indices.size();
+      body.edgeVertices = m_mesh.m_vertices.data();
+      m_renderer->RenderMesh(renderMask, body, {});
       m_renderer->UpdateBasicShaderMatrix();
       return;
    }
@@ -990,14 +1023,7 @@ void Primitive::Render(const unsigned int renderMask)
    m_renderer->m_renderDevice->m_basicShader->SetAlphaTestValue(pinAlphaTest);
 
    // accommodate models with UV coords outside of [0,1] by using Repeat address mode
-   if (img && nMap)
-   {
-      m_renderer->m_renderDevice->m_basicShader->SetTexture(ShaderUniform::tex_base_color, img, false, pinf, SamplerAddressMode::SA_REPEAT, SamplerAddressMode::SA_REPEAT);
-      m_renderer->m_renderDevice->m_basicShader->SetTexture(ShaderUniform::tex_base_normalmap, nMap, true);
-      m_renderer->m_renderDevice->m_basicShader->SetBool(ShaderUniform::objectSpaceNormalMap, m_d.m_objectSpaceNormalMap);
-      m_renderer->m_renderDevice->m_basicShader->SetMaterial(mat, !img->IsOpaque() || alpha != 100.f);
-   }
-   else if (img)
+   if (img)
    {
       m_renderer->m_renderDevice->m_basicShader->SetTexture(ShaderUniform::tex_base_color, img, false, pinf, SamplerAddressMode::SA_REPEAT, SamplerAddressMode::SA_REPEAT);
       m_renderer->m_renderDevice->m_basicShader->SetMaterial(mat, !img->IsOpaque() || alpha != 100.f);
@@ -1005,6 +1031,11 @@ void Primitive::Render(const unsigned int renderMask)
    else
    {
       m_renderer->m_renderDevice->m_basicShader->SetMaterial(mat, alpha != 100.f);
+   }
+   if (nMap)
+   {
+      m_renderer->m_renderDevice->m_basicShader->SetTexture(ShaderUniform::tex_base_normalmap, nMap, true);
+      m_renderer->m_renderDevice->m_basicShader->SetBool(ShaderUniform::objectSpaceNormalMap, m_d.m_objectSpaceNormalMap);
    }
 
    // Check if this primitive is used as a lightmap and should be convoluted with the light shadows
@@ -1084,8 +1115,11 @@ void Primitive::Render(const unsigned int renderMask)
                m_renderer->m_renderDevice->m_basicShader->SetTechniqueMaterial(
                   img ? ShaderTechnique::basic_with_texture : ShaderTechnique::basic_without_texture, 
                   *mat, img ? pinAlphaTest >= 0.f && !img->IsOpaque() : false, nMap, false, false);
-               m_renderer->m_renderDevice->DrawMesh(m_renderer->m_renderDevice->m_basicShader, mat->m_bOpacityActive && !m_d.m_staticRendering, m_d.m_vPosition, m_d.m_depthBias, 
+               // OpenGL & BGFX shaders derive doReflections from the reflection factor: null it so that only the reflection pass applies it
+               m_renderer->m_renderDevice->m_basicShader->SetVector(ShaderUniform::mirrorNormal_factor, n.x, n.y, n.z, 0.f);
+               m_renderer->m_renderDevice->DrawMesh(m_renderer->m_renderDevice->m_basicShader, mat->m_bOpacityActive && !m_d.m_staticRendering, m_d.m_vPosition, m_d.m_depthBias,
                   m_meshBuffer, RenderDevice::TRIANGLELIST, 0, m_groupdRendering ? m_numGroupIndices : (uint32_t)m_mesh.NumIndices());
+               m_renderer->m_renderDevice->m_basicShader->SetVector(ShaderUniform::mirrorNormal_factor, n.x, n.y, n.z, m_d.m_reflectionStrength);
                is_reflection_only_pass = true;
             }
             if (is_reflection_only_pass)
@@ -1190,7 +1224,7 @@ void Primitive::Save(IObjectWriter& writer, const bool saveForUndo)
    writer.WriteString(FID(IMAG), m_d.m_szImage);
    writer.WriteString(FID(NRMA), m_d.m_szNormalMap);
    writer.WriteInt(FID(SIDS), m_d.m_Sides);
-   writer.WriteWideString(FID(NAME), m_wzName);
+   writer.WriteWideString(FID(NAME), MakeWString(m_name));
    writer.WriteString(FID(MATR), m_d.m_szMaterial);
    writer.WriteInt(FID(SCOL), m_d.m_SideColor);
    writer.WriteBool(FID(TVIS), m_d.m_visible);
@@ -1295,6 +1329,7 @@ void Primitive::Save(IObjectWriter& writer, const bool saveForUndo)
    writer.WriteInt(FID(COLR), m_d.m_color);
 
    writer.WriteString(FID(LMAP), m_d.m_szLightmap);
+   writer.WriteString(FID(SLNK), m_d.m_stateSrcLink);
 
    writer.WriteString(FID(REFL), m_d.m_szReflectionProbe);
    writer.WriteFloat(FID(RSTR), m_d.m_reflectionStrength);
@@ -1313,6 +1348,12 @@ void Primitive::Load(IObjectReader& reader)
    reader.AsObject(
       [this](int tag, IObjectReader& reader)
       {
+         // All the errors reported below are about the mesh: it is dropped at the end of the load (see DropInvalidMesh), not used half read
+         const auto ShowError = [this](const string& message)
+         {
+            m_meshLoadFailed = true;
+            ::ShowError(message);
+         };
          switch (tag)
          {
          case FID(PIID): reader.AsInt(); break; // Deprecated (unique part id, now the name is guaranteed to be unique)
@@ -1331,8 +1372,8 @@ void Primitive::Load(IObjectReader& reader)
          case FID(RTV8): m_d.m_aRotAndTra[8] = reader.AsFloat(); break;
          case FID(IMAG): m_d.m_szImage = reader.AsString(); break;
          case FID(NRMA): m_d.m_szNormalMap = reader.AsString(); break;
-         case FID(SIDS): m_d.m_Sides = reader.AsInt(); break;
-         case FID(NAME): m_wzName = reader.AsWideString(); break;
+         case FID(SIDS): m_d.m_Sides = clamp(reader.AsInt(), 3, Max_Primitive_Sides); break;
+         case FID(NAME): m_name = MakeString(reader.AsWideString()); break;
          case FID(MATR): m_d.m_szMaterial = reader.AsString(); break;
          case FID(SCOL): m_d.m_SideColor = reader.AsInt(); break;
          case FID(TVIS): m_d.m_visible = reader.AsBool(); break;
@@ -1366,7 +1407,13 @@ void Primitive::Load(IObjectReader& reader)
          case FID(M3DN): m_d.m_meshFileName = reader.AsString(); break;
          case FID(M3VN):
          {
-            m_numVertices = reader.AsInt();
+            const int numVertices = reader.AsInt();
+            if (numVertices < 0 || numVertices > 0x400000) // arbitrary sanity bound, largest real meshes are far smaller
+            {
+               ShowError("Invalid vertex count in primitive mesh data");
+               break;
+            }
+            m_numVertices = numVertices;
             if (!m_mesh.m_animationFrames.empty())
             {
                for (size_t i = 0; i < m_mesh.m_animationFrames.size(); i++)
@@ -1383,14 +1430,24 @@ void Primitive::Load(IObjectReader& reader)
             break;
          }
 #ifdef COMPRESS_MESHES
-         case FID(M3AY): m_compressedAnimationVertices = reader.AsInt(); break;
+         case FID(M3AY):
+         {
+            const int size = reader.AsInt();
+            if (size < 0 || size > 0x4000000) // arbitrary sanity bound on compressed blob size
+            {
+               ShowError("Invalid animation data size in primitive mesh data");
+               break;
+            }
+            m_compressedAnimationVertices = size;
+            break;
+         }
          case FID(M3AX):
          {
             Mesh::FrameData frameData;
             frameData.m_frameVerts.clear();
             frameData.m_frameVerts.resize(m_numVertices);
 
-            mz_ulong uclen = (mz_ulong)(sizeof(Mesh::VertData) * m_mesh.NumVertices());
+            mz_ulong uclen = (mz_ulong)(sizeof(Mesh::VertData) * frameData.m_frameVerts.size());
             mz_uint8 *const c = new mz_uint8[m_compressedAnimationVertices];
             reader.AsRaw(c, m_compressedAnimationVertices);
             const int error = uncompress((unsigned char *)frameData.m_frameVerts.data(), &uclen, c, m_compressedAnimationVertices);
@@ -1400,7 +1457,17 @@ void Primitive::Load(IObjectReader& reader)
             m_mesh.m_animationFrames.push_back(frameData);
             break;
          }
-         case FID(M3CY): m_compressedVertices = reader.AsInt(); break;
+         case FID(M3CY):
+         {
+            const int size = reader.AsInt();
+            if (size < 0 || size > 0x4000000) // arbitrary sanity bound on compressed blob size
+            {
+               ShowError("Invalid vertex data size in primitive mesh data");
+               break;
+            }
+            m_compressedVertices = size;
+            break;
+         }
          case FID(M3CX):
          {
             m_mesh.m_vertices.clear();
@@ -1416,7 +1483,17 @@ void Primitive::Load(IObjectReader& reader)
             break;
          }
 #endif
-         case FID(M3FN): m_numIndices = reader.AsInt(); break;
+         case FID(M3FN):
+         {
+            const int numIndices = reader.AsInt();
+            if (numIndices < 0 || numIndices > 0x1000000) // arbitrary sanity bound, largest real meshes are far smaller
+            {
+               ShowError("Invalid index count in primitive mesh data");
+               break;
+            }
+            m_numIndices = numIndices;
+            break;
+         }
          case FID(M3DI):
          {
             m_mesh.m_indices.resize(m_numIndices);
@@ -1432,7 +1509,17 @@ void Primitive::Load(IObjectReader& reader)
             break;
          }
 #ifdef COMPRESS_MESHES
-         case FID(M3CJ): m_compressedIndices = reader.AsInt(); break;
+         case FID(M3CJ):
+         {
+            const int size = reader.AsInt();
+            if (size < 0 || size > 0x4000000) // arbitrary sanity bound on compressed blob size
+            {
+               ShowError("Invalid index data size in primitive mesh data");
+               break;
+            }
+            m_compressedIndices = size;
+            break;
+         }
          case FID(M3CI):
          {
             m_mesh.m_indices.resize(m_numIndices);
@@ -1473,6 +1560,7 @@ void Primitive::Load(IObjectReader& reader)
          case FID(COLR): m_d.m_color = reader.AsInt(); break;
 
          case FID(LMAP): m_d.m_szLightmap = reader.AsString(); break;
+         case FID(SLNK): m_d.m_stateSrcLink = reader.AsString(); break;
 
          case FID(REFL): m_d.m_szReflectionProbe = reader.AsString(); break;
          case FID(RSTR): m_d.m_reflectionStrength = reader.AsFloat(); break;
@@ -1483,6 +1571,8 @@ void Primitive::Load(IObjectReader& reader)
          }
          return true;
       });
+
+   DropInvalidMesh();
 
    if (reader.GetVersion() < 1011) // so that old tables do the reorderForsyth on each load, new tables only on mesh import, so a simple resave of a old table will also skip this step
    {
@@ -1497,8 +1587,31 @@ void Primitive::Load(IObjectReader& reader)
    CalculateBuiltinOriginal();
 }
 
+// A mesh which is refused or partly read leaves vertices and indices that do not match, which crashes the physics and the renderer as soon
+// as they use them. Without its mesh, the part is skipped by both.
+void Primitive::DropInvalidMesh()
+{
+   if (!m_d.m_use3DMesh)
+   {
+      m_meshLoadFailed = false;
+      return;
+   }
+   const size_t numVertices = m_mesh.NumVertices();
+   if (!m_meshLoadFailed && std::ranges::any_of(m_mesh.m_indices, [numVertices](const unsigned int index) { return index >= numVertices; }))
+   {
+      PLOGE << "Primitive '" << GetName() << "': mesh indices beyond its " << numVertices << " vertices";
+      m_meshLoadFailed = true;
+   }
+   if (m_meshLoadFailed)
+   {
+      PLOGE << "Primitive '" << GetName() << "': its mesh could not be loaded, the part is not drawn and has no collision";
+      m_mesh.Clear();
+      m_meshLoadFailed = false;
+   }
+}
+
 bool Primitive::LoadMesh(
-   const string &filename, const MeshUnits units, const bool importAbsolutePosition, const bool centerMesh, const bool importMaterial, const bool importAnimation, const bool doForsyth)
+   const std::filesystem::path &filename, const MeshUnits units, const bool importAbsolutePosition, const bool centerMesh, const bool importMaterial, const bool importAnimation, const bool doForsyth)
 {
    m_mesh.Clear();
    m_d.m_use3DMesh = false;
@@ -1507,13 +1620,15 @@ bool Primitive::LoadMesh(
 
    if (importMaterial)
    {
-      std::filesystem::path szMatName = std::filesystem::path(filename).replace_extension(".mtl");
       Material *const mat = new Material();
-      if (ObjLoader::LoadMaterial(szMatName.string(), mat))
+      mat->SetNewPhysicsDefaults(); // A .mtl file has no physics
+      if (ObjLoader::LoadMaterial(std::filesystem::path(filename).replace_extension(".mtl"), mat))
       {
          GetPTable()->AddMaterial(mat);
          m_d.m_szMaterial = mat->m_name;
       }
+      else
+         delete mat;
    }
    if (!m_mesh.LoadWavefrontObj(filename, units))
       return false;
@@ -1546,7 +1661,7 @@ bool Primitive::LoadMesh(
    }
    if (importAnimation)
    {
-      if (m_mesh.LoadAnimation(filename.c_str(), units))
+      if (m_mesh.LoadAnimation(filename, units))
       {
          if (centerMesh)
          {
@@ -1571,6 +1686,16 @@ bool Primitive::LoadMesh(
          memcpy(m_mesh.m_indices.data(), tmp, m_mesh.NumIndices() * sizeof(unsigned int));
          delete[] tmp;
       }
+   }
+   if (auto renderer = m_renderer)
+   {
+      RenderRelease();
+      RenderSetup(renderer);
+   }
+   if (g_pplayer && g_pplayer->m_physics)
+   {
+      m_physicMatrix.Scale(0.f, 0.f, 0.f); // Invalidate to force update
+      g_pplayer->m_physics->Update(this);
    }
    return true;
 }
@@ -1624,17 +1749,27 @@ STDMETHODIMP Primitive::get_Sides(int *pVal)
 
 STDMETHODIMP Primitive::put_Sides(int newVal)
 {
-   if (newVal > Max_Primitive_Sides)
-      newVal = Max_Primitive_Sides;
-
-   if (m_d.m_Sides != newVal)
-   {
-      m_d.m_Sides = newVal;
-      if (!m_d.m_use3DMesh)
-         m_vertexBufferRegenerate = true;
-   }
-
+   SetSides(newVal);
    return S_OK;
+}
+
+// The built-in mesh topology depends on the side count: rebuild it and the render/physics state (a regenerate flag is not enough, the vertex buffer is static and sized for the old mesh)
+void Primitive::SetSides(int sides)
+{
+   sides = clamp(sides, 3, Max_Primitive_Sides);
+   if (m_d.m_Sides == sides)
+      return;
+   m_d.m_Sides = sides;
+   if (m_d.m_use3DMesh)
+      return;
+   CalculateBuiltinOriginal();
+   if (m_renderer)
+      m_renderer->ReinitRenderable(this);
+   if (g_pplayer && g_pplayer->m_physics)
+   {
+      m_physicMatrix.Scale(0.f, 0.f, 0.f); // Invalidate to force update
+      g_pplayer->m_physics->Update(this);
+   }
 }
 
 STDMETHODIMP Primitive::get_Material(BSTR *pVal)
@@ -2101,7 +2236,7 @@ STDMETHODIMP Primitive::get_Friction(float *pVal)
 
 STDMETHODIMP Primitive::put_Friction(float newVal)
 {
-   m_d.m_friction = saturate(newVal);
+   m_d.m_friction = max(newVal, 0.f); // Friction can not be negative, but may exceed 1
    return S_OK;
 }
 

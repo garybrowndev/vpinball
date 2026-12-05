@@ -4,10 +4,8 @@
 
 #ifdef _MSC_VER
 #define VPINBALLAPI extern "C" __declspec(dllexport)
-#define VPINBALLCALLBACK __stdcall
 #else
 #define VPINBALLAPI extern "C" __attribute__((visibility("default")))
-#define VPINBALLCALLBACK
 #endif
 
 // Enums
@@ -28,9 +26,9 @@ typedef enum {
    VPINBALL_EVENT_INIT_COMPLETE,
    VPINBALL_EVENT_EXTRACT_SCRIPT,
    VPINBALL_EVENT_LOADING,
-   VPINBALL_EVENT_PRERENDERING,
-   VPINBALL_EVENT_PLAYER_STARTED,
+   VPINBALL_EVENT_PLAYER_READY,
    VPINBALL_EVENT_PLAYER_CLOSED,
+   VPINBALL_EVENT_PLAYER_FAILED,
    VPINBALL_EVENT_WEB_SERVER,
    VPINBALL_EVENT_COMMAND
 } VPINBALL_EVENT;
@@ -53,6 +51,7 @@ typedef void (*VPinballZipCallback)(int current, int total, const char* filename
 VPINBALLAPI const char* VPinballGetVersionStringFull();
 VPINBALLAPI void VPinballInit(VPinballEventCallback eventCallback, VPinballRumbleCallback rumbleCallback);
 VPINBALLAPI void VPinballLog(VPINBALL_LOG_LEVEL level, const char* message);
+VPINBALLAPI void VPinballSetHint(const char* pName, const char* pValue);
 
 // Settings
 
@@ -76,9 +75,8 @@ VPINBALLAPI const char* VPinballGetPath(VPINBALL_PATH pathType);
 
 // Player
 
-VPINBALLAPI VPINBALL_STATUS VPinballLoadTable(const char* pPath);
 VPINBALLAPI VPINBALL_STATUS VPinballExtractTableScript(const char* pPath);
-VPINBALLAPI VPINBALL_STATUS VPinballPlay();
+VPINBALLAPI VPINBALL_STATUS VPinballPlay(const char* pPath);
 VPINBALLAPI VPINBALL_STATUS VPinballStop();
 
 // Zip

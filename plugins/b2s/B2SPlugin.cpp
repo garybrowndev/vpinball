@@ -3,11 +3,12 @@
 #include "common.h"
 
 #include "plugins/MsgPlugin.h"
+#include "plugins/PagedUIPlugin.h"
 
 #include "B2SServer.h"
 
 namespace B2S {
-   
+
 LPI_IMPLEMENT_CPP // Implement shared log support
 
 ///////////////////////////////////////////////////////////////////////////////
@@ -19,10 +20,11 @@ LPI_IMPLEMENT_CPP // Implement shared log support
 static const MsgPluginAPI* msgApi = nullptr;
 static VPXPluginAPI* vpxApi = nullptr;
 static ScriptablePluginAPI* scriptApi = nullptr;
+static PagedUIPluginAPI* pagedUIApi = nullptr;
 static uint32_t endpointId;
-static unsigned int getVpxApiId, getScriptApiId;
+static unsigned int getVpxApiId, getScriptApiId, getPagedUIApiId;
 static std::thread::id apiThread;
-static int nServer = 0;
+static B2SServer* s_server = nullptr;
 
 ///////////////////////////////////////////////////////////////////////////////
 // Script interface
@@ -258,10 +260,14 @@ MSGPI_EXPORT void MSGPIAPI B2SPluginLoad(const uint32_t sessionId, const MsgPlug
    getScriptApiId = msgApi->GetMsgID(SCRIPTPI_NAMESPACE, SCRIPTPI_MSG_GET_API);
    msgApi->BroadcastMsg(endpointId, getScriptApiId, &scriptApi);
 
-   B2SRenderer::RegisterSettings(msgApi, endpointId);
-   DMDOverlay::DMDOverlay::RegisterSettings(msgApi, endpointId);
+   getPagedUIApiId = msgApi->GetMsgID(PAGEDUIPI_NAMESPACE, PAGEDUIPI_MSG_GET_API);
+   msgApi->BroadcastMsg(endpointId, getPagedUIApiId, &pagedUIApi);
 
-   nServer = 0;
+   B2SServer::RegisterSettings(msgApi, endpointId);
+   B2SRenderer::RegisterSettings(msgApi, endpointId);
+   B2SServer::StartFileWriter(msgApi, endpointId, vpxApi);
+
+   s_server = nullptr;
    auto classLambda = [](ScriptClassDef* scd) { scriptApi->RegisterScriptClass(scd); };
    auto arrayLambda = [](ScriptArrayDef* sad) { scriptApi->RegisterScriptArrayType(sad); };
    RegisterB2S_Server(classLambda);
@@ -276,12 +282,14 @@ MSGPI_EXPORT void MSGPIAPI B2SPluginLoad(const uint32_t sessionId, const MsgPlug
    m_settingsProxy = std::make_unique<PinballPlugin::Scriptable::ScriptClassProxy>(msgApi, endpointId, "PinMAME_", "PinMAME_Settings", "B2S_", B2S_Settings_SCD);
    B2S_Server_SCD->CreateObject = []()
    {
-      if (nServer > 0)
-         LOGE("Invalid script: multiple B2S server are created."s);
-      nServer++;
-      B2SServer* server = new B2SServer(msgApi, endpointId, vpxApi, B2S_Server_SCD);
-      server->SetOnDestroyHandler([](B2SServer*) { nServer--; });
-      return static_cast<void*>(server);
+      if (s_server != nullptr)
+      {
+         s_server->AddRef();
+         return static_cast<void*>(s_server);
+      }
+      s_server = new B2SServer(msgApi, endpointId, vpxApi, pagedUIApi, B2S_Server_SCD);
+      s_server->SetOnDestroyHandler([](B2SServer* server) { if (s_server == server) s_server = nullptr; });
+      return static_cast<void*>(s_server);
    };
    scriptApi->SubmitTypeLibrary(endpointId);
    scriptApi->SetCOMObjectOverride("B2S.Server", B2S_Server_SCD);
@@ -289,7 +297,8 @@ MSGPI_EXPORT void MSGPIAPI B2SPluginLoad(const uint32_t sessionId, const MsgPlug
 
 MSGPI_EXPORT void MSGPIAPI B2SPluginUnload()
 {
-   assert(nServer == 0);
+   assert(s_server == nullptr);
+   B2SServer::StopFileWriter();
    scriptApi->SetCOMObjectOverride("B2S.Server", nullptr);
    auto classLambda = [](ScriptClassDef* scd) { scriptApi->UnregisterScriptClass(scd); };
    auto arrayLambda = [](ScriptArrayDef* sad) { scriptApi->UnregisterScriptArrayType(sad); };
@@ -303,9 +312,11 @@ MSGPI_EXPORT void MSGPIAPI B2SPluginUnload()
    UnregisterB2S_GameSettings(classLambda);
    UnregisterB2S_Settings(classLambda);
    UnregisterB2S_Server(classLambda);
-   
+
    msgApi->ReleaseMsgID(getVpxApiId);
    msgApi->ReleaseMsgID(getScriptApiId);
+   msgApi->ReleaseMsgID(getPagedUIApiId);
    vpxApi = nullptr;
+   pagedUIApi = nullptr;
    msgApi = nullptr;
 }

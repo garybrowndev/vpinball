@@ -158,14 +158,8 @@ void main()
     VS_VARYING(texcoord, tc);
     #if USE_GEOMETRY_SHADER
     SMAANeighborhoodBlendingVS(texcoord_gs, offset_gs);
-    // Reverse Y offset to account for texture orientation
-    offset_gs.y = -offset_gs.y;
-    offset_gs.w = -offset_gs.w;
     #else
     SMAANeighborhoodBlendingVS(texcoord, offset);
-    // Reverse Y offset to account for texture orientation
-    offset.y = -offset.y;
-    offset.w = -offset.w;
     #endif
 }
 
@@ -196,9 +190,9 @@ void main()
    for (int i=0;i<gl_in.length();i++) {
       gl_Position = gl_in[i].gl_Position;
       texcoord = texcoord_gs[i];
-      offset[0] = offset_gs[0][i];
-      offset[1] = offset_gs[1][i];
-      offset[2] = offset_gs[2][i];
+      offset[0] = offset_gs[i][0]; // offset_gs is indexed [vertex][k]
+      offset[1] = offset_gs[i][1];
+      offset[2] = offset_gs[i][2];
       EmitVertex();
    }
    EndPrimitive();
@@ -216,9 +210,9 @@ void main()
    for (int i=0;i<gl_in.length();i++) {
       gl_Position = gl_in[i].gl_Position;
       texcoord = texcoord_gs[i];
-      offset[0] = offset_gs[0][i];
-      offset[1] = offset_gs[1][i];
-      offset[2] = offset_gs[2][i];
+      offset[0] = offset_gs[i][0]; // offset_gs is indexed [vertex][k]
+      offset[1] = offset_gs[i][1];
+      offset[2] = offset_gs[i][2];
       pixcoord = pixcoord_gs[i];
       EmitVertex();
    }

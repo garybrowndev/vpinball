@@ -40,7 +40,7 @@ STDMETHODIMP PartGroup::InterfaceSupportsErrorInfo(REFIID riid)
 
 void PartGroup::SetDefaults(const bool fromMouseClick)
 {
-#define LinkProp(field, prop) field = fromMouseClick ? g_app->m_settings.GetDefaultPropsPartGroup_##prop() : Settings::GetDefaultPropsPartGroup_##prop##_Default()
+#define LinkProp(field, prop) field = fromMouseClick ? g_settingsService.GetAppSettings().GetDefaultPropsPartGroup_##prop() : Settings::GetDefaultPropsPartGroup_##prop##_Default()
    LinkProp(m_timerEnabled, TimerEnabled);
    LinkProp(m_timerInterval, TimerInterval);
 #undef LinkProp
@@ -48,7 +48,7 @@ void PartGroup::SetDefaults(const bool fromMouseClick)
 
 void PartGroup::WriteRegDefaults()
 {
-#define LinkProp(field, prop) g_app->m_settings.SetDefaultPropsPartGroup_##prop(field, false)
+#define LinkProp(field, prop) g_settingsService.GetAppSettings().SetDefaultPropsPartGroup_##prop(field, false)
    LinkProp(m_timerEnabled, TimerEnabled);
    LinkProp(m_timerInterval, TimerInterval);
 #undef LinkProp
@@ -79,11 +79,11 @@ unsigned int PartGroup::GetPlayerModeVisibilityMask() const
 
 PartGroupData::SpaceReference PartGroup::GetReferenceSpace() const
 {
-   if (m_d.m_spaceReference != PartGroupData::SpaceReference::SR_INHERIT)
+   if (m_d.m_spaceReference != PartGroupData::SpaceReference::Inherit)
       return m_d.m_spaceReference;
    if (GetPartGroup() != nullptr)
       return GetPartGroup()->GetReferenceSpace();
-   return PartGroupData::SpaceReference::SR_PLAYFIELD;
+   return PartGroupData::SpaceReference::Playfield;
 }
 
 #pragma endregion
@@ -93,7 +93,7 @@ PartGroupData::SpaceReference PartGroup::GetReferenceSpace() const
 
 void PartGroup::Save(IObjectWriter& writer, const bool saveForUndo)
 {
-   writer.WriteWideString(FID(NAME), m_wzName);
+   writer.WriteWideString(FID(NAME), MakeWString(m_name));
    writer.WriteVector2(FID(VCEN), m_d.m_v);
    writer.WriteBool(FID(TMON), m_timerEnabled);
    writer.WriteInt(FID(TMIN), m_timerInterval);
@@ -115,9 +115,25 @@ void PartGroup::Load(IObjectReader& reader)
          case FID(VCEN): m_d.m_v = reader.AsVector2(); break;
          case FID(TMON): m_timerEnabled = reader.AsBool(); break;
          case FID(TMIN): m_timerInterval = reader.AsInt(); break;
-         case FID(NAME): m_wzName = reader.AsWideString(); break;
+         case FID(NAME): m_name = MakeString(reader.AsWideString()); break;
+         // Deprecated: the view visibility mask (m_viewVisibilityMask) was removed as it was
+         // never implemented. Read and discard the int so old files carrying the field do not
+         // get reported as unread/skipped.
+         case FID(VMSK): reader.AsInt(); break;
          case FID(PMSK): m_d.m_playerModeVisibilityMask = reader.AsUInt(); break;
-         case FID(SPRF): m_d.m_spaceReference = static_cast<PartGroupData::SpaceReference>(reader.AsInt()); break;
+         case FID(SPRF):
+         {
+            m_d.m_spaceReference = static_cast<PartGroupData::SpaceReference>(reader.AsInt());
+            // The space references were renumbered during 10.8.1 development: tables saved by the
+            // intermediate builds may store out-of-range values, which are later used as indices into
+            // the per-space arrays. Reset them to inherit the parent's space instead of crashing.
+            if (m_d.m_spaceReference < PartGroupData::SpaceReference::Inherit || m_d.m_spaceReference > PartGroupData::SpaceReference::Room)
+            {
+               PLOGW << "Part group '" << m_name << "' has an out-of-range space reference (" << static_cast<int>(m_d.m_spaceReference) << "), it was reset to Inherit";
+               m_d.m_spaceReference = PartGroupData::SpaceReference::Inherit;
+            }
+            break;
+         }
          default: LoadSharedEditableField(tag, reader); break;
          }
          return true;

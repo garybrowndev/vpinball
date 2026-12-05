@@ -5,6 +5,7 @@
 
 #include "implot/implot.h"
 #include "input/PlungerHandler.h"
+#include "physics/PhysicsEngine.h"
 #include "ui/live/LiveUI.h"
 #include "ui/live/ingameui/PlungerSensorSettingsPage.h"
 
@@ -79,34 +80,48 @@ void PlungerSettingsPage::Close(bool isBackwardAnimation)
 
 void PlungerSettingsPage::AppendPlot()
 {
-   const float t = static_cast<float>((double)msec() / 1000.);
+   const float t = GetPlotTime();
    constexpr float visualRestPos = 0.1666666f;
    m_positionPlot.AddPoint(t, -m_player->m_pininput.m_plungerHandler->GetPosition(visualRestPos) + visualRestPos);
    m_velocityPlot.AddPoint(t, -m_player->m_pininput.m_plungerHandler->GetHitVelocity(visualRestPos));
 }
 
-void PlungerSettingsPage::Render(float elapsed)
+void PlungerSettingsPage::Update(float elapsedS)
 {
-   InGameUIPage::Render(elapsed);
+   InGameUIPage::Update(elapsedS);
 
+   AppendPlot();
+}
+
+void PlungerSettingsPage::CollectPanes(vector<InGameUIPane>& panes)
+{
+   InGameUIPage::CollectPanes(panes);
+
+   InGameUIPane pane;
+   pane.id = "plungerPlots"s;
+   pane.measure = [](float availW, float availH) { return ImVec2(availW, 200.f); };
+   pane.render = [this](const ImVec4& rect) { RenderPlungerPlots(rect); };
+   panes.push_back(std::move(pane));
+}
+
+void PlungerSettingsPage::RenderPlungerPlots(const ImVec4& rect)
+{
    const ImGuiStyle& style = ImGui::GetStyle();
 
-   const ImVec2 winSize = ImVec2(GetWindowSize().x, 200.f);
+   const ImVec2 winSize = ImVec2(rect.z, rect.w);
    const float plotWidth = (winSize.x - style.WindowPadding.x * 2.f);
    const float plotHeight = (winSize.y - style.WindowPadding.y * 2.f);
    constexpr ImGuiWindowFlags window_flags
       = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoNav;
-   ImGui::SetNextWindowPos(ImVec2(GetWindowPos().x, GetWindowPos().y - winSize.y - style.ItemSpacing.y));
+   ImGui::SetNextWindowPos(ImVec2(rect.x, rect.y));
    ImGui::SetNextWindowBgAlpha(0.666f);
    ImGui::SetNextWindowSize(winSize);
    ImGui::Begin("PlungerOverlay", nullptr, window_flags);
    ImPlot::PushStyleColor(ImPlotCol_LegendBg, ImVec4(0.11f, 0.11f, 0.14f, 0.03f));
-   ImGui::PushFont(nullptr, style.FontSizeBase * 0.5f); // Smaller font to keep graphics readable
+   ImGui::PushFont(nullptr, style.FontSizeBase); // Base font size for legible axis and legend text
 
-   AppendPlot();
-
-   const float now = static_cast<float>(static_cast<double>(msec()) / 1000.);
-   const float lastHitDelayMs = static_cast<float>(static_cast<double>(g_pplayer->m_time_msec - m_player->m_LastPlungerHit) / 1000.);
+   const float now = GetPlotTime();
+   const float lastHitDelayMs = static_cast<float>(static_cast<double>(g_pplayer->m_time_msec - m_player->m_physics->GetLastPlungerHit()) / 1000.);
    const float tLastHit = (lastHitDelayMs < m_positionPlot.m_timeSpan) && (fmodf(now, m_positionPlot.m_timeSpan) >= fmodf(now - lastHitDelayMs, m_positionPlot.m_timeSpan))
       ? fmodf(now - lastHitDelayMs, m_positionPlot.m_timeSpan)
       : 0.f;
@@ -140,5 +155,4 @@ void PlungerSettingsPage::Render(float elapsed)
    ImPlot::PopStyleColor();
    ImGui::End();
 }
-
 }

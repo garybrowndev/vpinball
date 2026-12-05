@@ -4,6 +4,8 @@
 #include "PlungerHandler.h"
 
 #include "core/VPApp.h"
+#include "core/player.h"
+#include "ui/live/LiveUI.h"
 
 #include <algorithm>
 
@@ -11,9 +13,10 @@
 ///////////////////////////////////////////////////////////////////////////////////////////////////
 // Plunger Handler
 //
-PlungerHandler::PlungerHandler(InputManager* inputManager)
+PlungerHandler::PlungerHandler(InputManager* inputManager, Settings& appSettings)
+   : m_appSettings(appSettings)
 {
-   const Settings& settings = g_app->m_settings;
+   const Settings& settings = m_appSettings;
 
    m_isPullBackAndRetract = settings.GetPlayer_PlungerRetract();
 
@@ -36,19 +39,29 @@ void PlungerHandler::StepOneMillisecond()
    m_position = 0.f;
    m_rawVelocity = 0.f;
 
-   for (const auto& sensor : m_sensors)
+   if (m_externalOverride)
    {
-      if (sensor->IsActive())
+      m_position = m_externalPosition;
+      m_rawVelocity = m_externalVelocity;
+   }
+   else
+   {
+      for (const auto& sensor : m_sensors)
       {
-         m_position = sensor->GetPosition();
-         m_rawVelocity = sensor->GetRawVelocity();
-         break;
+         if (sensor->IsActive())
+         {
+            m_position = sensor->GetRawPosition();
+            m_rawVelocity = sensor->GetRawVelocity();
+            break;
+         }
       }
    }
 }
 
 bool PlungerHandler::HasPlungerSensor() const
 {
+   if (m_externalOverride)
+      return true;
    for (const auto& sensor : m_sensors)
       if (sensor->IsActive())
          return true;
@@ -57,11 +70,21 @@ bool PlungerHandler::HasPlungerSensor() const
 
 float PlungerHandler::GetRawVelocity() const
 {
+   // Suspended while the InGame UI is open (see InGameUI::IsGameplayInputSuspended)
+   if (g_pplayer != nullptr && g_pplayer->m_liveUI != nullptr && g_pplayer->m_liveUI->IsGameplayInputSuspended())
+      return 0.f;
    return m_rawVelocity;
 }
 
 float PlungerHandler::GetHitVelocity(float restPos) const
 {
+   // Suspended while the InGame UI is open (see InGameUI::IsGameplayInputSuspended)
+   if (g_pplayer != nullptr && g_pplayer->m_liveUI != nullptr && g_pplayer->m_liveUI->IsGameplayInputSuspended())
+      return 0.f;
+   // External velocity is provided in p.u./s, that is to say relative to the full plunger range, while hit velocity is
+   // expressed in t.u./s, relative to the range between rest position and fully retracted (rescaled by 1 - restPos)
+   if (m_externalOverride)
+      return m_externalVelocity * (1.f - restPos);
    for (const auto& sensor : m_sensors)
       if (sensor->IsActive())
          return sensor->GetHitVelocity(restPos);
@@ -76,6 +99,9 @@ float PlungerHandler::GetPosition(float restPos) const
    //  0 maps to restPos
    //  1 maps to 1
    assert(restPos >= 0.f && restPos <= 1.f);
+   // Suspended while the InGame UI is open (see InGameUI::IsGameplayInputSuspended)
+   if (g_pplayer != nullptr && g_pplayer->m_liveUI != nullptr && g_pplayer->m_liveUI->IsGameplayInputSuspended())
+      return restPos;
    return saturate(lerp(restPos, 1.f, m_position));
 }
 
@@ -92,9 +118,9 @@ void PlungerHandler::AddSensor(std::unique_ptr<PlungerSensor>& sensor)
    const int sensorIndex = static_cast<int>(m_sensors.size());
    if (sensor)
    {
-      sensor->Save(g_app->m_settings, sensorIndex);
-      g_app->m_settings.SetInput_PlungerSensorCount(sensorIndex + 1, false);
-      g_app->m_settings.Save();
+      sensor->Save(m_appSettings, sensorIndex);
+      m_appSettings.SetInput_PlungerSensorCount(sensorIndex + 1, false);
+      m_appSettings.Save();
    }
    m_sensors.push_back(std::move(sensor));
 }
@@ -123,9 +149,9 @@ void PlungerHandler::RemoveSensor(int index)
                   {
                      switch (Settings::GetRegistry().GetStoreType(propDef->m_type))
                      {
-                     case VPX::Properties::PropertyRegistry::StoreType::Float: g_app->m_settings.Set(idNew, g_app->m_settings.GetFloat(id), false); break;
-                     case VPX::Properties::PropertyRegistry::StoreType::Int: g_app->m_settings.Set(idNew, g_app->m_settings.GetInt(id), false); break;
-                     case VPX::Properties::PropertyRegistry::StoreType::String: g_app->m_settings.Set(idNew, g_app->m_settings.GetString(id), false); break;
+                     case VPX::Properties::PropertyRegistry::StoreType::Float: m_appSettings.Set(idNew, m_appSettings.GetFloat(id), false); break;
+                     case VPX::Properties::PropertyRegistry::StoreType::Int: m_appSettings.Set(idNew, m_appSettings.GetInt(id), false); break;
+                     case VPX::Properties::PropertyRegistry::StoreType::String: m_appSettings.Set(idNew, m_appSettings.GetString(id), false); break;
                      }
                      break;
                   }
@@ -135,8 +161,8 @@ void PlungerHandler::RemoveSensor(int index)
       }
    }
    m_sensors.erase(m_sensors.begin() + index);
-   g_app->m_settings.SetInput_PlungerSensorCount(static_cast<int>(m_sensors.size()), false);
-   g_app->m_settings.Save();
+   m_appSettings.SetInput_PlungerSensorCount(static_cast<int>(m_sensors.size()), false);
+   m_appSettings.Save();
 }
 
 bool PlungerHandler::HasSensor(const std::unique_ptr<PlungerSensor>& sensor) const
@@ -189,7 +215,9 @@ void PlungerHandler::UnmapDevice(uint16_t deviceId)
 
 void PlungerHandler::SetExternalPlunger(bool enableOverride, const float velocity, const float displacement)
 {
-   // FIXME implement
+   m_externalOverride = enableOverride;
+   m_externalVelocity = velocity;
+   m_externalPosition = displacement;
 }
 
 
@@ -327,7 +355,9 @@ float PlungerSensor::GetHitVelocity(float restPos) const
 {
    if (m_velocitySensor->IsMapped())
    {
-      return m_velocitySensor->GetValue();
+      // Sensor velocity is provided in p.u./s, that is to say relative to the full plunger range, while hit velocity is
+      // expressed in t.u./s, relative to the range between rest position and fully retracted (rescaled by 1 - restPos)
+      return m_velocitySensor->GetValue() * (1.f - restPos);
    }
    else
    {
@@ -339,14 +369,19 @@ float PlungerSensor::GetHitVelocity(float restPos) const
       // . the actual hit position that we guess to be at the park position
       // So we figure the release speed as a fraction of the fire speed property, linearly proportional to the starting distance.
       // The 100/13 factor is a magic conversion factor that matches what is used for keyboard driven plunger.
-      const float releaseApex = *std::max_element(m_prevPosition.begin(), m_prevPosition.end());
-      const float hitSpeed = -max(0.f, releaseApex - restPos) * 100.f / 13.0f;
 
-      // If the plunger is not far enough from the release apex, then we're not in a fire situation
-      const float currentPos = clamp(lerp(restPos, 1.f, GetPosition()), 0.f, 1.f);
-      if (currentPos > releaseApex - 0.1f)
+      // Apex of the pull, in sensor units (p.u.: 0 = rest, +1 = fully retracted)
+      const float releaseApexPu = *std::max_element(m_prevPosition.begin(), m_prevPosition.end());
+
+      // If the plunger is not far enough from the release apex (evaluated in p.u.), then we're not in a fire situation
+      if (GetRawPosition() > releaseApexPu - 0.1f)
          return 0.f;
 
-      return hitSpeed;
+      // Pull distance in t.u.: the apex mapped to table space is lerp(restPos, 1, releaseApexPu)
+      // (same form as Fire()'s dx = startPos - m_restPos)
+      const float dx = lerp(restPos, 1.f, releaseApexPu) - restPos; // t.u.
+
+      // Impact speed in t.u./s under the spring launch model
+      return -max(0.f, dx) * (100.f / 13.f);
    }
 }

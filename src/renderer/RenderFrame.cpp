@@ -11,7 +11,6 @@
 
 RenderFrame::RenderFrame(RenderDevice* renderDevice)
    : m_rd(renderDevice)
-   , m_rdState(std::make_unique<RenderDeviceState>(renderDevice))
 {
 }
 
@@ -120,7 +119,8 @@ void RenderFrame::SortPasses(RenderPass* finalPass, vector<RenderPass*>& sortedP
    for (std::vector<RenderPass*>::iterator itPass = sortedPasses.begin(); itPass != sortedPasses.end();)
    {
       const std::vector<RenderPass*>::iterator nextPass = itPass + 1;
-      if (nextPass != sortedPasses.end() && (*nextPass)->m_mergeable && (*itPass)->m_rt == (*nextPass)->m_rt)
+      if (nextPass != sortedPasses.end() && (*nextPass)->m_mergeable && (*itPass)->m_rt == (*nextPass)->m_rt && (*itPass)->m_singleLayerRendering == (*nextPass)->m_singleLayerRendering
+         && (*itPass)->m_areaOfInterest == (*nextPass)->m_areaOfInterest) // A scissored pass cannot absorb commands clipped to a different area
       {
          (*nextPass)->m_depthReadback |= (*itPass)->m_depthReadback;
          (*nextPass)->m_commands.insert((*nextPass)->m_commands.begin(), (*itPass)->m_commands.begin(), (*itPass)->m_commands.end());
@@ -147,6 +147,8 @@ bool RenderFrame::Execute(const bool log)
    if (!m_passes.empty())
    {
       // Save render/shader states
+      if (m_rdState == nullptr)
+         m_rdState = std::make_unique<RenderDeviceState>(m_rd);
       m_rd->CopyRenderAndShaderStates(true, *m_rdState);
 
       // Clear last render pass to avoid cross frame references
@@ -263,12 +265,14 @@ bool RenderFrame::Execute(const bool log)
       m_rd->CopyRenderAndShaderStates(false, *m_rdState);
    }
 
-   if (!m_endOfFrameCmds.empty())
+   // Commands may queue further commands while running (e.g. releasing a part defers its GPU resource destruction): run on a detached batch
+   while (!m_endOfFrameCmds.empty())
    {
       rendered = true;
-      for (const auto& cmd : m_endOfFrameCmds)
+      vector<std::function<void()>> cmds;
+      cmds.swap(m_endOfFrameCmds);
+      for (const auto& cmd : cmds)
          cmd();
-      m_endOfFrameCmds.clear();
    }
 
    return rendered;
@@ -284,5 +288,16 @@ void RenderFrame::Discard()
    }
    m_passPool.insert(m_passPool.end(), m_passes.begin(), m_passes.end());
    m_passes.clear();
-   m_endOfFrameCmds.clear();
+   // Drop deferred frame commands as they capture resources owned by this frame (recycled command/passes) and must not be kept for the next frame
+   // Since they are not run, what they hold (references, allocations) must be released by an end of frame command
+   m_beginOfFrameCmds.clear();
+   // Run deferred end of frame commands, the cleanup point of resources released by this frame (deferred deletions),
+   // in detached batches as they may queue further commands (see Execute)
+   while (!m_endOfFrameCmds.empty())
+   {
+      vector<std::function<void()>> cmds;
+      cmds.swap(m_endOfFrameCmds);
+      for (const auto& cmd : cmds)
+         cmd();
+   }
 }

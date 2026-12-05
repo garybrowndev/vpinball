@@ -6,12 +6,14 @@
 
 #include "parts/Collection.h"
 #include "parts/pintable.h"
+#include "physics/hitable.h"
 #include "renderer/Renderable.h"
 #include "physics/hittimer.h"
 #include "utils/eventproxy.h"
 #include "utils/fileio.h"
 
 class MeshBuffer;
+typedef struct TTF_Font TTF_Font;
 
 class DecalData final : public BaseProperty
 {
@@ -28,28 +30,27 @@ public:
    FontDesc m_font;
 };
 
-class Decal :
-   public IDispatchImpl<IDecal, &IID_IDecal, &LIBID_VPinballLib>,
-   public CComObjectRoot,
-   public CComCoClass<Decal, &CLSID_Decal>,
-   public EventProxy<Decal, &DIID_IDecalEvents>,
-   public IConnectionPointContainerImpl<Decal>,
-   public IProvideClassInfo2Impl<&CLSID_Decal, &DIID_IDecalEvents, &LIBID_VPinballLib>,
-   public IEditable,
-   //public Hitable, // FIXME implement UI picking
-   public IRenderable,
-   public IScriptable,
-   public IFireEvents,
-   public IPerPropertyBrowsing // Ability to fill in dropdown in property browser
+class Decal : public IDispatchImpl<IDecal, &IID_IDecal, &LIBID_VPinballLib>,
+              public CComObjectRoot,
+              public CComCoClass<Decal, &CLSID_Decal>,
+              public EventProxy<Decal, &DIID_IDecalEvents>,
+              public IConnectionPointContainerImpl<Decal>,
+              public IProvideClassInfo2Impl<&CLSID_Decal, &DIID_IDecalEvents, &LIBID_VPinballLib>,
+              public IEditable,
+              public IHitable, // only used for UI picking
+              public IRenderable,
+              public IScriptable,
+              public IFireEvents,
+              public IPerPropertyBrowsing // Ability to fill in dropdown in property browser
 {
 public:
-#ifdef __STANDALONE__
+#ifdef VPX_MANUAL_SCRIPT_DISPATCH
    STDMETHOD(GetIDsOfNames)(REFIID /*riid*/, LPOLESTR* rgszNames, UINT cNames, LCID lcid,DISPID* rgDispId);
    STDMETHOD(Invoke)(DISPID dispIdMember, REFIID /*riid*/, LCID lcid, WORD wFlags, DISPPARAMS* pDispParams, VARIANT* pVarResult, EXCEPINFO* pExcepInfo, UINT* puArgErr);
    STDMETHOD(GetDocumentation)(MEMBERID index, BSTR *pBstrName, BSTR *pBstrDocString, DWORD *pdwHelpContext, BSTR *pBstrHelpFile);
    HRESULT FireDispID(const DISPID dispid, DISPPARAMS * const pdispparams) final;
 #endif
-   Decal() { m_wzName = L"Decal"sv; }
+   Decal() { m_name = "Decal"s; }
    virtual ~Decal();
 
    BEGIN_COM_MAP(Decal)
@@ -61,7 +62,7 @@ public:
       COM_INTERFACE_ENTRY(IProvideClassInfo2)
    END_COM_MAP()
 
-   STANDARD_EDITABLE_DECLARES_NO_HITABLE(Decal, eItemDecal, DECAL)
+   STANDARD_EDITABLE_DECLARES(Decal, eItemDecal, DECAL)
 
    BEGIN_CONNECTION_POINT_MAP(Decal)
       CONNECTION_POINT_ENTRY(DIID_IDecalEvents)
@@ -90,6 +91,10 @@ public:
 
 private:
    void GetTextSize(int * const px, int * const py);
+
+   TTF_Font *LoadFont();
+   void CloseFont();
+   TTF_Font *m_pFont = nullptr; // Lazily loaded by LoadFont
 
    Renderer *m_renderer = nullptr;
    std::shared_ptr<MeshBuffer> m_meshBuffer;

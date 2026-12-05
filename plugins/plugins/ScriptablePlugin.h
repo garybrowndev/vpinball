@@ -135,7 +135,7 @@ typedef struct ScriptablePluginAPI
    void (MSGPIAPI *UnregisterScriptTypeAlias)(const char* name);
    void (MSGPIAPI *UnregisterScriptArrayType)(ScriptArrayDef* type);
 
-   // If called while processing a call, the scripting engine will handle the call failure
+   // If called while processing a call, the call fails and a script error is raised in the calling script
    void (MSGPIAPI *OnError)(unsigned int type, const char* message);
 
    // Allows to request a COM object to be overriden by our own implementation
@@ -254,19 +254,24 @@ typedef struct ScriptablePluginAPI
       (variant).vArray = array; \
    }
 
-#define PSC_VAR_SET_array2(type, variant, value) { \
-      const unsigned int nDimensions = type##_SAD.nDimensions; \
-      const auto& vec = (value); \
-      const unsigned int subDataSize = (vec.empty() || vec[0].empty()) ? 0 : (sizeof(vec[0][0]) * vec[0].size()); \
-      const size_t dataSize = (vec.empty() || vec[0].empty()) ? 0 : (vec.size() * subDataSize); \
-      ScriptArray* array = static_cast<ScriptArray*>(malloc(sizeof(ScriptArray) + nDimensions * sizeof(int) + dataSize)); \
-      array->Release = [](ScriptArray* me) { free(me); }; \
-      array->lengths[0] = static_cast<unsigned int>(vec.size()); \
-      array->lengths[1] = array->lengths[0] > 0 ? vec[0].size() : 0; \
-      char* pData = reinterpret_cast<char*>(&array->lengths[2]); \
-      if (dataSize > 0) for (size_t i = 0; i < vec.size(); i++, pData += subDataSize) \
-         memcpy(pData, vec[i].data(), subDataSize); \
-      (variant).vArray = array; \
+#define PSC_VAR_SET_array2(type, variant, value)                                                                                                                                             \
+   {                                                                                                                                                                                         \
+      const unsigned int nDimensions = type##_SAD.nDimensions;                                                                                                                               \
+      const auto& vec = (value);                                                                                                                                                             \
+      const unsigned int subDataSize = (vec.empty() || vec[0].empty()) ? 0 : (sizeof(vec[0][0]) * vec[0].size());                                                                            \
+      const size_t dataSize = (vec.empty() || vec[0].empty()) ? 0 : (vec.size() * subDataSize);                                                                                              \
+      ScriptArray* array = static_cast<ScriptArray*>(malloc(sizeof(ScriptArray) + nDimensions * sizeof(int) + dataSize));                                                                    \
+      array->Release = [](ScriptArray* me) { free(me); };                                                                                                                                    \
+      array->lengths[0] = static_cast<unsigned int>(vec.size());                                                                                                                             \
+      array->lengths[1] = array->lengths[0] > 0 ? vec[0].size() : 0;                                                                                                                         \
+      char* pData = reinterpret_cast<char*>(&array->lengths[2]);                                                                                                                             \
+      if (dataSize > 0)                                                                                                                                                                      \
+      {                                                                                                                                                                                      \
+         memset(pData, 0, dataSize);                                                                                                                                                         \
+         for (size_t i = 0; i < vec.size(); i++, pData += subDataSize)                                                                                                                       \
+            memcpy(pData, vec[i].data(), vec[i].size() < vec[0].size() ? sizeof(vec[0][0]) * vec[i].size() : subDataSize);                                                                   \
+      }                                                                                                                                                                                      \
+      (variant).vArray = array;                                                                                                                                                              \
    }
 
 #define PSC_CLASS_ALIAS(classname, alias) \
@@ -479,7 +484,7 @@ public:
    {
       if (m_baseClassDef == nullptr)
       {
-         // FIXME Report error to caller (unimplemented)
+         ReportCallError(memberIndex, "the plugin providing class '" + m_baseName + "' is not loaded");
          return;
       }
       unsigned int baseMember = 0xFFFFFFFF;
@@ -510,7 +515,7 @@ public:
       }
       if (baseMember == 0xFFFFFFFF)
       {
-         // FIXME Report error to caller (unimplemented)
+         ReportCallError(memberIndex, "class '" + m_baseName + "' does not implement a matching member");
          return;
       }
       m_baseClassDef->members[baseMember].Call(me, baseMember, pArgs, pRet);
@@ -518,6 +523,14 @@ public:
 
    const ScriptClassDef* GetBaseClassDef() const { return m_baseClassDef; }
    const ScriptClassDef* GetProxyClassDef() const { return m_proxyClassDef; }
+
+   void ReportCallError(const int memberIndex, const std::string& reason) const
+   {
+      if (m_scriptApi == nullptr)
+         return;
+      const std::string memberName = ((memberIndex >= 0) && (memberIndex < static_cast<int>(m_proxyClassDef->nMembers))) ? m_proxyClassDef->members[memberIndex].name.name : "unknown";
+      m_scriptApi->OnError(PSC_ERR_FAIL, ("Call to '" + memberName + "' failed: " + reason).c_str());
+   }
 
 private:
    inline bool IsNameMatch(const std::string_view& proxyName, const std::string_view& className) const
@@ -593,14 +606,14 @@ public:
    {
       if (m_classProxy.GetBaseClassDef() == nullptr)
       {
-         // FIXME Report error to caller (unimplemented)
+         m_classProxy.ForwardCall(me, memberIndex, pArgs, pRet);
          return;
       }
       if (m_instance == nullptr)
          m_instance = m_classProxy.GetBaseClassDef()->CreateObject();
       if (m_instance == nullptr)
       {
-         // FIXME Report error to caller (failed to create object)
+         m_classProxy.ReportCallError(memberIndex, "the plugin providing the proxied class failed to create an object");
          return;
       }
       m_classProxy.ForwardCall(m_instance, memberIndex, pArgs, pRet);

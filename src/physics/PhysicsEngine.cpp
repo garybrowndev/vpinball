@@ -21,43 +21,38 @@
 #include "parts/ball.h"
 
 PhysicsEngine::PhysicsEngine(PinTable *const table)
-   : m_hitPlayfield(table)
+   : m_plumbHandler(table->GetSettings())
+   , m_table(table)
+   , m_physicProfile(ResolvePhysicProfile(table)) // Before the colliders are created (below), which are built for it
+   , m_hitPlayfield(table)
    , m_hitTopGlass(table)
-   , m_plumbHandler(table->m_settings)
+   , m_hitoctree(this)
+   , m_hitoctree_dynamic(this)
 {
    m_physicsMaxLoops = table->m_PhysicsMaxLoops == 0xFFFFFFFFu ? 0 : table->m_PhysicsMaxLoops * (10000 / PHYSICS_STEPTIME) /*2*/;
    m_contacts.reserve(8);
 
    // Collect all hit objects
-   const FRect3D tableBounds = g_pplayer->m_ptable->GetBoundingBox();
+   const FRect3D tableBounds = table->GetBoundingBox();
    m_hitoctree.SetBounds(FRect(tableBounds.left, tableBounds.right, tableBounds.top, tableBounds.bottom)); // Limit to table bounds as we don't expect to play outside of it
-   m_pendingHitObjects = &m_hitoctree.BeginReset();
-   m_pendingHitObjects->clear();
+   vector<HitObject *> &hitObjects = m_hitoctree.BeginReset();
+   hitObjects.clear();
    for (IEditable *const pe : table->GetParts())
-      if (IHitable *const ph = pe->GetIHitable(); ph)
-         ph->PhysicSetup(this, false);
+      CollectColliders(pe, &hitObjects, false);
 
    AddCabinetBoundingHitShapes(table);
-   for (HitObject *const pho : *m_pendingHitObjects)
-   {
-      if (pho->GetType() == eFlipper)
-         m_vFlippers.push_back(static_cast<HitFlipper*>(pho));
-      else if (pho->GetType() == ePlunger)
-         m_vPlungers.push_back(static_cast<HitPlunger*>(pho));
-      MoverObject * const pmo = pho->GetMoverObject();
-      if (pmo && pmo->AddToList()) // Spinner, Gate, Flipper, Plunger (ball is added separately on each create ball)
-         m_vmover.push_back(pmo);
-   }
+   hitObjects.insert(hitObjects.end(), m_cabinetHitObjects.begin(), m_cabinetHitObjects.end());
+   for (HitObject *const pho : hitObjects)
+      RegisterHitObject(pho);
 
    PLOGI << "Initializing octree"; // For profiling
    m_hitoctree.EndReset();
    m_hitoctree.Finalize();
-   m_pendingHitObjects = nullptr;
    #if !defined(NDEBUG) && defined(PRINT_DEBUG_COLLISION_TREE)
       m_hitoctree.DumpTree(0);
    #endif
 
-   m_onUpdatePhysicsMsgId = g_pplayer->m_pluginAPI.GetMsgID(VPXPI_NAMESPACE, VPXPI_EVT_ON_UPDATE_PHYSICS);
+   m_onUpdatePhysicsMsgId = g_pplayer ? g_pplayer->m_pluginAPI.GetMsgID(VPXPI_NAMESPACE, VPXPI_EVT_ON_UPDATE_PHYSICS) : 0;
 
 #ifdef DEBUGPHYSICS
    c_hitcnts = 0;
@@ -75,33 +70,40 @@ PhysicsEngine::PhysicsEngine(PinTable *const table)
 #endif
 }
 
+PhysicProfile PhysicsEngine::ResolvePhysicProfile(const PinTable *const table)
+{
+#ifdef NEW_PHYSICS
+   return PhysicProfile::V10_9; // NEW_PHYSICS is experimental, on top of the V10_9 fixes (see physconst.h)
+#else
+   return table->m_physicProfile;
+#endif
+}
+
 PhysicsEngine::~PhysicsEngine()
 {
    delete m_UIQuadTtree;
 
-   if (m_pendingHitObjects)
-      ReleaseVHO(*m_pendingHitObjects, false);
+   // The contributed hit objects are released by their parts' PhysicRelease (balls untrack their member-owned HitBall)
+   ReleaseVHO(m_hitoctree_dynamic.GetHitObjects(), false);
    ReleaseVHO(m_hitoctree.GetHitObjects(), false);
-   
-   g_pplayer->m_pluginAPI.ReleaseMsgID(m_onUpdatePhysicsMsgId);
-   
-   // We should release objects from the dynamic tree except HitBall (but there are only HitBall...)
+   for (HitObject *const ho : m_cabinetHitObjects)
+      delete ho;
+
+   if (g_pplayer)
+      g_pplayer->m_pluginAPI.ReleaseMsgID(m_onUpdatePhysicsMsgId);
 }
 
 void PhysicsEngine::ReleaseVHO(const vector<HitObject *> &vho, bool isUI)
 {
+   // Collect the contributing editables first: PhysicRelease deletes their hit objects, so the
+   // references in vho can not be dereferenced anymore once an editable has been released
    vector<IEditable *> editables;
-   for (size_t i = 0; i < vho.size(); i++)
-   {
-      if (FindIndexOf(editables, vho[i]->m_editable) == -1)
-      {
-         editables.push_back(vho[i]->m_editable);
-         if (auto ph = vho[i]->m_editable->GetIHitable(); ph)
-            ph->PhysicRelease(this, isUI);
-      }
-      if (vho[i]->GetType() != eBall) // As balls own their HitBall hit object
-         delete vho[i];
-   }
+   for (HitObject *const ho : vho)
+      if (ho != nullptr && FindIndexOf(editables, ho->m_editable) == -1)
+         editables.push_back(ho->m_editable);
+   for (IEditable *const editable : editables)
+      if (auto ph = editable->GetIHitable(); ph)
+         ph->PhysicRelease(this, isUI);
 }
 
 void PhysicsEngine::SetGravity(float slopeDeg, float strength)
@@ -111,44 +113,122 @@ void PhysicsEngine::SetGravity(float slopeDeg, float strength)
    m_gravity.z = -cosf(ANGTORAD(slopeDeg)) * strength;
 }
 
-void PhysicsEngine::Remove(IEditable* editable)
+void PhysicsEngine::Update(IEditable *editable)
 {
-   assert(editable->GetItemType() != eItemBall); // As they own the hit object
+   // Editable parts without physics (timers, light sequencers, part groups,...)
+   if (editable->GetIHitable() == nullptr)
+      return;
+
+   // Modifying physics suspends the simulation, allowing for interactive edit with a deferred quadtree rebuild
+   if (g_pplayer)
+      g_pplayer->SetPlayState(false);
+
+   // The UI quadtree is updated immediately as it supports interactive picking
+   GetUIQuadTree()->Update(editable);
+
+   // The gameplay colliders are also updated immediately (they may be displayed in the editor)
+   // but the static quadtree rebuild is deferred as it is a lengthy operation (see FlushStaticQuadTree)
+   if (editable->GetItemType() != eItemBall) // Balls manage their own HitBall in the dynamic quadtree
+   {
+      ReleaseStaticColliders(editable);
+      AddStaticColliders(editable);
+      m_staticQuadTreeDirty = true;
+   }
+}
+
+void PhysicsEngine::Add(IEditable *editable)
+{
    assert(editable->GetIHitable() != nullptr);
 
-   editable->GetIHitable()->PhysicRelease(this, false);
-   vector<HitObject *> &vho = m_hitoctree.BeginReset();
-   std::erase_if(vho,
-      [editable](HitObject *ho)
-      {
-         if (ho->m_editable == editable)
-         {
-            delete ho;
-            return true;
-         }
-         return false;
-      });
-   m_hitoctree.EndReset();
+   // Modifying physics suspends the simulation, allowing for interactive edit with a deferred quadtree rebuild
+   if (g_pplayer)
+      g_pplayer->SetPlayState(false);
+
+   AddStaticColliders(editable);
+   m_staticQuadTreeDirty = true;
+
+   if (m_UIQuadTtree)
+      m_UIQuadTtree->AddEditable(editable);
+}
+
+void PhysicsEngine::Remove(IEditable* editable)
+{
+   assert(editable->GetIHitable() != nullptr);
+
+   // Modifying physics suspends the simulation, allowing for interactive edit with a deferred quadtree rebuild
+   if (g_pplayer)
+      g_pplayer->SetPlayState(false);
+
+   ReleaseStaticColliders(editable);
+   m_staticQuadTreeDirty = true;
 
    if (m_UIQuadTtree)
       m_UIQuadTtree->Remove(editable);
 }
 
+void PhysicsEngine::AddStaticColliders(IEditable *editable)
+{
+   // Collect the editable's colliders and add them to the gameplay quadtree (balls insert and own their HitBall through AddCollider)
+   vector<HitObject *> hitObjects;
+   CollectColliders(editable, &hitObjects, false);
+   for (HitObject *const pho : hitObjects)
+      RegisterHitObject(pho);
+   vector<HitObject *> &vho = m_hitoctree.BeginReset();
+   vho.insert(vho.end(), hitObjects.begin(), hitObjects.end());
+}
+
+void PhysicsEngine::ReleaseStaticColliders(IEditable *editable)
+{
+   IHitable *const ph = editable->GetIHitable();
+   // Unregister the part's colliders (flippers, plungers, movers) while they are still alive
+   for (HitObject *const ho : ph->GetHitObjects(false))
+      UnregisterHitObject(ho);
+   vector<HitObject *> &vho = m_hitoctree.BeginReset();
+   std::erase_if(vho, [editable](HitObject *ho) { return ho->m_editable == editable; });
+   ph->PhysicRelease(this, false); // Deletes the colliders contributed by the part (balls remove their HitBall from the dynamic quadtree through RemoveCollider)
+}
+
+void PhysicsEngine::RegisterHitObject(HitObject *hitObject)
+{
+   if (hitObject->GetType() == eFlipper)
+      m_vFlippers.push_back(static_cast<HitFlipper *>(hitObject));
+   else if (hitObject->GetType() == ePlunger)
+      m_vPlungers.push_back(static_cast<HitPlunger *>(hitObject));
+   if (MoverObject *const pmo = hitObject->GetMoverObject(); pmo && pmo->AddToList()) // Spinner, Gate, Flipper, Plunger (ball is added separately on each create ball)
+      m_vmover.push_back(pmo);
+}
+
+void PhysicsEngine::UnregisterHitObject(HitObject *hitObject)
+{
+   if (hitObject->GetType() == eFlipper)
+      RemoveFromVectorSingle(m_vFlippers, static_cast<HitFlipper *>(hitObject));
+   else if (hitObject->GetType() == ePlunger)
+      RemoveFromVectorSingle(m_vPlungers, static_cast<HitPlunger *>(hitObject));
+   if (MoverObject *const pmo = hitObject->GetMoverObject(); pmo && pmo->AddToList())
+      RemoveFromVectorSingle(m_vmover, pmo);
+}
+
+void PhysicsEngine::FlushStaticQuadTree()
+{
+   if (m_staticQuadTreeDirty)
+   {
+      m_staticQuadTreeDirty = false;
+      m_hitoctree.EndReset();
+   }
+}
+
 void PhysicsEngine::AddCollider(HitObject *collider, const bool isUI)
 {
    assert(collider->m_editable != nullptr);
+   // Only balls route through here: all the other colliders are owned by their contributing part (see IHitable::AddHitObject)
+   assert(!isUI && (collider->GetType() == eBall));
+   collider->SetPhysics(this); // Also its mover
    collider->CalcHitBBox();
-   if (!isUI && (collider->GetType() == eBall))
-   {
-      m_vmover.push_back(&static_cast<HitBall*>(collider)->m_mover); // balls are always added separately to this list!
-      m_hitoctree_dynamic.Insert(collider);
-   }
-   else
-   {
-      assert(m_pendingHitObjects != nullptr);
-      m_pendingHitObjects->push_back(collider);
-      //assert(collider->m_hitBBox.left >= -100000); // Invalid bound
-   }
+   HitBall *const hitBall = static_cast<HitBall *>(collider);
+   m_vmover.push_back(&hitBall->m_mover); // balls are always added separately to this list!
+   m_vballs.push_back(hitBall);
+   m_hitoctree_dynamic.Insert(collider);
+   //assert(collider->m_hitBBox.left >= -100000); // Invalid bound
 }
 
 void PhysicsEngine::RemoveCollider(HitObject * collider, const bool isUI)
@@ -157,36 +237,59 @@ void PhysicsEngine::RemoveCollider(HitObject * collider, const bool isUI)
    if (!isUI)
    {
       RemoveFromVectorSingle<MoverObject *>(m_vmover, &static_cast<HitBall *>(collider)->m_mover);
+      RemoveFromVectorSingle(m_vballs, static_cast<HitBall *>(collider));
       m_hitoctree_dynamic.Remove(collider);
    }
 }
 
 void PhysicsEngine::CollectColliders(IEditable *editable, vector<HitObject *> *hitObjects, bool isUI)
 {
-   assert(m_pendingHitObjects == nullptr);
-   m_pendingHitObjects = hitObjects;
    if (auto ph = editable->GetIHitable(); ph)
+   {
       ph->PhysicSetup(this, isUI);
-   m_pendingHitObjects = nullptr;
+      for (HitObject *const ho : ph->GetHitObjects(isUI))
+         // Balls register their HitBall with the dynamic quadtree & movers themselves (see PhysicsEngine::AddCollider):
+         // only UI picking collects it as a static collider
+         if (isUI || (ho->GetType() != eBall))
+            hitObjects->push_back(ho);
+   }
 }
 
 void PhysicsEngine::AddCabinetBoundingHitShapes(PinTable *const table)
 {
    // TODO these are the only colliders that are added without an associated editable. We could enforce one here to guarantee m_editable != nullptr and simplify the code
-   
-   // simple outer borders:
-   AddCollider(new LineSeg(table, Vertex2D(table->m_right, table->m_top), Vertex2D(table->m_right, table->m_bottom), 0.f, table->m_glassTopHeight), false);
-   AddCollider(new LineSeg(table, Vertex2D(table->m_left, table->m_bottom), Vertex2D(table->m_left, table->m_top), 0.f, table->m_glassBottomHeight), false);
-   AddCollider(new LineSeg(table, Vertex2D(table->m_right, table->m_bottom), Vertex2D(table->m_left, table->m_bottom), 0.f, table->m_glassBottomHeight),  false);
-   AddCollider(new LineSeg(table, Vertex2D(table->m_left, table->m_top), Vertex2D(table->m_right, table->m_top), 0.f, table->m_glassTopHeight), false);
 
-   // glass:
-   Vertex3Ds * const rgv3D = new Vertex3Ds[4];
-   rgv3D[0] = Vertex3Ds(table->m_left, table->m_top, table->m_glassTopHeight);
-   rgv3D[1] = Vertex3Ds(table->m_right, table->m_top, table->m_glassTopHeight);
-   rgv3D[2] = Vertex3Ds(table->m_right, table->m_bottom, table->m_glassBottomHeight);
-   rgv3D[3] = Vertex3Ds(table->m_left, table->m_bottom, table->m_glassBottomHeight);
-   AddCollider(new Hit3DPoly(table, rgv3D, 4), false);
+   // simple outer borders: the side walls must follow the (possibly sloped) glass, so each is a
+   // rectangular segment up to the lowest glass height, completed by a triangle wedge sealing the
+   // gap up to the glass on its high end when the glass is sloped
+   const auto addBound = [this](HitObject *const ho)
+   {
+      ho->SetPhysics(this);
+      ho->CalcHitBBox();
+      m_cabinetHitObjects.push_back(ho);
+   };
+   const float lowGlass = min(table->m_glassTopHeight, table->m_glassBottomHeight);
+   addBound(new LineSeg(table, Vertex2D(table->m_right, table->m_top), Vertex2D(table->m_right, table->m_bottom), 0.f, lowGlass));
+   addBound(new LineSeg(table, Vertex2D(table->m_left, table->m_bottom), Vertex2D(table->m_left, table->m_top), 0.f, lowGlass));
+   addBound(new LineSeg(table, Vertex2D(table->m_right, table->m_bottom), Vertex2D(table->m_left, table->m_bottom), 0.f, table->m_glassBottomHeight));
+   addBound(new LineSeg(table, Vertex2D(table->m_left, table->m_top), Vertex2D(table->m_right, table->m_top), 0.f, table->m_glassTopHeight));
+   if (table->m_glassTopHeight != table->m_glassBottomHeight)
+   {
+      const float hiEndY = (table->m_glassTopHeight > table->m_glassBottomHeight) ? table->m_top : table->m_bottom;
+      const float hiGlass = max(table->m_glassTopHeight, table->m_glassBottomHeight);
+      for (const float x : { table->m_left, table->m_right })
+      {
+         const Vertex3Ds lowTop(x, table->m_top, lowGlass), lowBottom(x, table->m_bottom, lowGlass), high(x, hiEndY, hiGlass);
+         Vertex3Ds rgv3D[3] = { lowTop, lowBottom, high };
+         if (x == table->m_left)
+            std::swap(rgv3D[1], rgv3D[2]); // HitTriangle is single-sided: face the playfield like the segments do
+         HitTriangle *const wedge = new HitTriangle(table, rgv3D, m_physicProfile);
+         if (wedge->IsDegenerate())
+            delete wedge;
+         else
+            addBound(wedge);
+      }
+   }
 
    /*
    // playfield:
@@ -200,11 +303,12 @@ void PhysicsEngine::AddCabinetBoundingHitShapes(PinTable *const table)
    ph3dpoly->m_elasticity = table->m_overridePhysics ? table->m_fOverrideElasticity : table->m_elasticity;
    ph3dpoly->m_elasticityFalloff = table->m_overridePhysics ? table->m_fOverrideElasticityFalloff : table->m_elasticityFalloff;
    ph3dpoly->m_scatter = ANGTORAD(table->m_overridePhysics ? table->m_fOverrideScatterAngle : table->m_scatter);
-   AddCollider(ph3dpoly, false);
+   addBound(ph3dpoly);
    */
 
    // playfield:
    m_hitPlayfield = HitPlane(table, Vertex3Ds(0, 0, 1), 0.f);
+   m_hitPlayfield.SetPhysics(this); // copy assignment above does not preserve it
    m_hitPlayfield.SetFriction(table->m_overridePhysics ? table->m_fOverrideContactFriction : table->m_friction);
    m_hitPlayfield.m_elasticity = table->m_overridePhysics ? table->m_fOverrideElasticity : table->m_elasticity;
    m_hitPlayfield.m_elasticityFalloff = table->m_overridePhysics ? table->m_fOverrideElasticityFalloff : table->m_elasticityFalloff;
@@ -213,7 +317,9 @@ void PhysicsEngine::AddCabinetBoundingHitShapes(PinTable *const table)
    // glass:
    Vertex3Ds glassNormal(0, table->m_bottom - table->m_top, table->m_glassBottomHeight - table->m_glassTopHeight);
    glassNormal.Normalize();
-   m_hitTopGlass = HitPlane(table, Vertex3Ds(0, glassNormal.z, -glassNormal.y), -table->m_glassTopHeight);
+   const Vertex3Ds glassN(0, glassNormal.z, -glassNormal.y);
+   m_hitTopGlass = HitPlane(table, glassN, glassN.Dot(Vertex3Ds(0, table->m_top, table->m_glassTopHeight)));
+   m_hitTopGlass.SetPhysics(this); // copy assignment above does not preserve it
    m_hitTopGlass.m_elasticity = 0.2f;
 }
 
@@ -233,14 +339,11 @@ bool PhysicsEngine::RecordContact(const CollisionEvent& newColl)
 AsyncDynamicQuadTree *PhysicsEngine::GetUIQuadTree()
 {
    if (m_UIQuadTtree == nullptr)
-      m_UIQuadTtree = new AsyncDynamicQuadTree(this, g_pplayer->m_ptable, true);
+      m_UIQuadTtree = new AsyncDynamicQuadTree(this, m_table, true);
    return m_UIQuadTtree;
 }
 
-vector<HitObject *> PhysicsEngine::GetUIHitObjects(IEditable *editable)
-{
-   return GetUIQuadTree()->GetHitObjects(editable);
-}
+const vector<HitObject *> &PhysicsEngine::GetUIHitObjects(IEditable *editable) { return GetUIQuadTree()->GetHitObjects(editable); }
 
 void PhysicsEngine::RayCast(const Vertex3Ds &source, const Vertex3Ds &target, const bool uiCast, vector<HitTestResult> &vhoHit)
 {
@@ -258,6 +361,7 @@ void PhysicsEngine::RayCast(const Vertex3Ds &source, const Vertex3Ds &target, co
    }
    else
    {
+      FlushStaticQuadTree();
       m_hitoctree_dynamic.HitTestXRay(&ballT, vhoHit, ballT.m_coll);
       m_hitoctree.HitTestXRay(&ballT, vhoHit, ballT.m_coll);
    }
@@ -290,14 +394,15 @@ void PhysicsEngine::ResetPerFrameStats()
 
 void PhysicsEngine::OnFinishFrame()
 {
-   m_lastFlipTime = usec();
+   m_lastFlipTime = SDL_GetTicksNS() / 1000;
 }
 
 void PhysicsEngine::StartPhysics()
 {
-   m_startTime_usec = usec();
+   m_startTime_usec = SDL_GetTicksNS() / 1000;
    m_curPhysicsFrameTime = m_startTime_usec;
    m_nextPhysicsFrameTime = m_curPhysicsFrameTime + PHYSICS_STEPTIME;
+   m_physicsStarted = true;
 
 #ifdef PLAYBACK
    if (m_playback)
@@ -313,21 +418,27 @@ void PhysicsEngine::StartPhysics()
 #endif
 }
 
+void PhysicsEngine::SkipTime(uint64_t durationUs)
+{
+   m_startTime_usec += durationUs;
+   m_nextPhysicsFrameTime += durationUs;
+   m_curPhysicsFrameTime += durationUs;
+}
+
 void PhysicsEngine::UpdatePhysics(uint64_t targetTimeUs)
 {
-   if (!g_pplayer) //!! meh, we have a race condition somewhere where we delete g_pplayer while still in use (e.g. if we have a script compile error and cancel the table start)
+   // Simulation can only run once it has been started (timestamps are set by StartPhysics)
+   if (!m_physicsStarted)
       return;
 
-   if (g_pplayer->m_BallHistory.Control())
-      return;
-
-   g_pplayer->m_logicProfiler.EnterProfileSection(FrameProfiler::PROFILE_PHYSICS);
+   if (g_pplayer)
+      g_pplayer->m_logicProfiler.EnterProfileSection(FrameProfiler::PROFILE_PHYSICS);
    uint64_t initial_time_usec = targetTimeUs;
 
    // DJRobX's crazy latency-reduction code
    uint64_t delta_frame = 0;
    #if !defined(ENABLE_BGFX)
-   if (g_pplayer->m_minphyslooptime > 0 && m_lastFlipTime > 0)
+   if (g_pplayer && g_pplayer->m_minphyslooptime > 0 && m_lastFlipTime > 0)
    {
       // We want the physics loops to sync up to the frames, not
       // the post-render period, as that can cause some judder.
@@ -338,12 +449,13 @@ void PhysicsEngine::UpdatePhysics(uint64_t targetTimeUs)
 
    // When paused or after debugging, shift whole game forward in time
    // TODO not sure why we would need noTimeCorrect, as pause should already have shifted the timings
-   if (!g_pplayer->IsPlaying() || g_pplayer->m_noTimeCorrect)
+   if (g_pplayer && (!g_pplayer->IsPlaying() || g_pplayer->m_noTimeCorrect))
    {
-      const uint64_t curPhysicsFrameTime = m_startTime_usec + (uint64_t)(g_pplayer->m_time_sec * 1000000.0);
+      const uint64_t curPhysicsFrameTime = m_startTime_usec + (uint64_t)(m_time_sec * 1000000.0);
       if (initial_time_usec > curPhysicsFrameTime)
       {
-         const uint64_t timeShift = initial_time_usec - curPhysicsFrameTime;
+         // m_time_sec can lag m_curPhysicsFrameTime by up to one step: cap the shift so the frame boundary never overshoots the target
+         const uint64_t timeShift = min(initial_time_usec - curPhysicsFrameTime, initial_time_usec > m_curPhysicsFrameTime ? initial_time_usec - m_curPhysicsFrameTime : (uint64_t)0);
          m_startTime_usec += timeShift;
          m_nextPhysicsFrameTime += timeShift;
          m_curPhysicsFrameTime += timeShift;
@@ -352,7 +464,7 @@ void PhysicsEngine::UpdatePhysics(uint64_t targetTimeUs)
    }
 
    // Walk a single physics step forward
-   if (g_pplayer->m_step)
+   if (g_pplayer && g_pplayer->m_step)
    {
       m_curPhysicsFrameTime -= PHYSICS_STEPTIME;
       g_pplayer->m_step = false;
@@ -376,14 +488,22 @@ void PhysicsEngine::UpdatePhysics(uint64_t targetTimeUs)
    PLOGD.printf("End Frame");
 #endif
 
-   if (m_nextPhysicsFrameTime < initial_time_usec)
+   if (g_pplayer && m_nextPhysicsFrameTime < initial_time_usec)
       g_pplayer->m_pluginAPI.BroadcastVPXMsg(m_onUpdatePhysicsMsgId, nullptr);
+
+   // Rebuild the static quadtree if physics was edited while the simulation was suspended (live edit)
+   FlushStaticQuadTree();
 
    while (m_nextPhysicsFrameTime < initial_time_usec) // loop here until physics (=simulated) time catches up to current real time, still staying behind real time by up to one physics emulation step
    {
-      g_pplayer->m_timeUpdateTimeStamp = usec();
-      g_pplayer->m_time_sec = max(g_pplayer->m_time_sec, (double)(m_curPhysicsFrameTime - m_startTime_usec) / 1000000.0); // First iteration is done before precise time
-      g_pplayer->m_time_msec = (uint32_t)((m_curPhysicsFrameTime - m_startTime_usec) / 1000); // Get time in milliseconds for timers
+      m_time_sec = max(m_time_sec, (double)(m_curPhysicsFrameTime - m_startTime_usec) / 1000000.0); // First iteration is done before precise time
+      m_time_msec = (uint32_t)((m_curPhysicsFrameTime - m_startTime_usec) / 1000); // Get time in milliseconds for timers
+      if (g_pplayer)
+      {
+         g_pplayer->m_timeUpdateTimeStamp = SDL_GetTicksNS() / 1000;
+         g_pplayer->m_time_sec = m_time_sec;
+         g_pplayer->m_time_msec = m_time_msec;
+      }
 
       m_phys_iterations++;
 
@@ -407,9 +527,9 @@ void PhysicsEngine::UpdatePhysics(uint64_t targetTimeUs)
       //                                        Intended mainly to be used if vsync is enabled (e.g. most idle time is shifted from vsync-waiting to here)
       // FIXME the initial idea of this implementation is somewhat defeated by the fact that in single threaded mode, the main thread is mostly stalled waiting for GPU (solved in multithreaded mode) => remove ?
       #if !defined(ENABLE_BGFX)
-      if (g_pplayer->m_minphyslooptime > 0)
+      if (g_pplayer && g_pplayer->m_minphyslooptime > 0)
       {
-         const uint64_t basetime = usec();
+         const uint64_t basetime = SDL_GetTicksNS() / 1000;
          const uint64_t targettime = ((uint64_t)g_pplayer->m_minphyslooptime * m_phys_iterations) + m_lastFlipTime;
          // If we're 3/4 of the way through the loop, fire a "controller sync" timer (timers with an interval set to -2) event so VPM can react to input.
          if (m_phys_iterations == 750 / ((int)g_pplayer->m_fps + 1))
@@ -425,9 +545,9 @@ void PhysicsEngine::UpdatePhysics(uint64_t targetTimeUs)
       // end DJRobX's crazy code
 
       // Anti hung mechanism
-      if (g_pplayer->m_playMode != Player::PlayMode::CaptureAttract)
+      if (g_pplayer && g_pplayer->m_playMode != Player::PlayMode::CaptureAttract)
       {
-         const uint64_t cur_time_usec = usec()
+         const uint64_t cur_time_usec = SDL_GetTicksNS() / 1000
             - delta_frame; //!! one could also do this directly in the while loop condition instead (so that the while loop will really match with the current time), but that leads to some stuttering on some heavy frames
 
          // hung in the physics loop over 200 milliseconds or the number of physics iterations to catch up on is high (i.e. very low/unplayable FPS)
@@ -442,33 +562,39 @@ void PhysicsEngine::UpdatePhysics(uint64_t targetTimeUs)
          //const uint32_t sim_msec = (uint32_t)(m_curPhysicsFrameTime / 1000);
          const uint32_t cur_time_msec = (uint32_t)(cur_time_usec / 1000);
 
-         #if !defined(ENABLE_BGFX)
+#if !defined(ENABLE_BGFX)
          // FIXME remove ? To be done correctly, we should process OS messages and sync back controller
-         g_pplayer->m_pininput.ProcessInput();
-         #endif
+         if (g_pplayer)
+            g_pplayer->m_pininput.ProcessInput();
+#endif
 
          // FIXME remove or at least move legacy ushock to a plugin
          ushock_output_update(/*sim_msec*/ cur_time_msec);
       }
 
-      #ifdef ACCURATETIMERS
-         #if !defined(ENABLE_BGFX)
-         if (g_pplayer->GetVideoSyncMode() == VideoSyncMode::VSM_FRAME_PACING
+#ifdef ACCURATETIMERS
+      if (g_pplayer
+#if !defined(ENABLE_BGFX)
+         && (g_pplayer->GetVideoSyncMode() == VideoSyncMode::VSM_FRAME_PACING
             || g_pplayer->m_logicProfiler.Get(FrameProfiler::PROFILE_SCRIPT) <= 1000 * MAX_TIMERS_MSEC_OVERALL) // if overall script time per frame exceeded, skip
-         #endif
+#endif
+      )
          g_pplayer->FireTimers(0);
-      #endif
+#endif
 
       // Since we are deriving forces/accelerations from velocities by doing a simple substract without scaling by delta time, we need dtime to be constant
       assert(fabs(physics_diff_time - ((double)PHYSICS_STEPTIME / (double)DEFAULT_STEPTIME)) < 1e-5);
 
-      g_pplayer->m_pininput.m_nudgeHandler->StepOneMillisecond();
+      if (g_pplayer)
+      {
+         g_pplayer->m_pininput.m_nudgeHandler->StepOneMillisecond();
+         g_pplayer->m_pininput.m_plungerHandler->StepOneMillisecond();
+      }
 
-      g_pplayer->m_pininput.m_plungerHandler->StepOneMillisecond();
-
-      const Vertex2D &cabinetAcceleration = g_pplayer->m_pininput.m_nudgeHandler->GetCabinetAcceleration();
+      const Vertex2D cabinetAcceleration = GetCabinetAcceleration();
       m_plumbHandler.StepOneMillisecond(cabinetAcceleration);
-      g_pplayer->m_pininput.PlayNudgeRumble(cabinetAcceleration);
+      if (g_pplayer)
+         g_pplayer->m_pininput.PlayNudgeRumble(cabinetAcceleration);
 
       for (size_t i = 0; i < m_vmover.size(); i++)
          m_vmover[i]->UpdateVelocities();      // always on integral physics frame boundary (spinner, gate, flipper, plunger, ball)
@@ -477,8 +603,8 @@ void PhysicsEngine::UpdatePhysics(uint64_t targetTimeUs)
       PhysicsSimulateCycle(physics_diff_time); // main simulator call
 
       // Store new position of balls for ball trails
-      for (const auto ball : g_pplayer->m_vball)
-         ball->m_hitBall.OnPhysicStepProcessed(g_pplayer->m_time_msec);
+      for (HitBall *const ball : m_vballs)
+         ball->OnPhysicStepProcessed(m_time_msec);
 
       //PLOGD << "PT: " << physics_diff_time << ' ' << physics_to_graphic_diff_time << ' ' << (uint32_t)(m_curPhysicsFrameTime/1000) << ' ' << (uint32_t)(initial_time_usec/1000) << ' ' << cur_time_msec;
 
@@ -491,11 +617,14 @@ void PhysicsEngine::UpdatePhysics(uint64_t targetTimeUs)
    assert(initial_time_usec <= m_nextPhysicsFrameTime);
 
    // The physics is emulated by PHYSICS_STEPTIME, but the overall emulation time is more precise
-   g_pplayer->m_time_sec = (double)(initial_time_usec - m_startTime_usec) / 1000000.0;
-   //g_pplayer->m_time_sec = (double)(max(initial_time_usec, m_curPhysicsFrameTime) - m_startTime_usec) / 1000000.0;
-   // g_pplayer->m_time_msec = (uint32_t)((max(initial_time_usec, m_curPhysicsFrameTime) - m_startTime_usec) / 1000); // Not needed since PHYSICS_STEPTIME happens to be 1ms
+   m_time_sec = (double)(initial_time_usec - m_startTime_usec) / 1000000.0;
+   //m_time_sec = (double)(max(initial_time_usec, m_curPhysicsFrameTime) - m_startTime_usec) / 1000000.0;
+   // m_time_msec = (uint32_t)((max(initial_time_usec, m_curPhysicsFrameTime) - m_startTime_usec) / 1000); // Not needed since PHYSICS_STEPTIME happens to be 1ms
+   if (g_pplayer)
+      g_pplayer->m_time_sec = m_time_sec;
 
-   g_pplayer->m_logicProfiler.ExitProfileSection();
+   if (g_pplayer)
+      g_pplayer->m_logicProfiler.ExitProfileSection();
 }
 
 void PhysicsEngine::PhysicsSimulateCycle(float dtime) // move physics forward to this time
@@ -503,6 +632,7 @@ void PhysicsEngine::PhysicsSimulateCycle(float dtime) // move physics forward to
    // PLOGD << "Cycle " << dtime;
 
    int StaticCnts = STATICCNTS; // maximum number of static counts
+   int stalledSteps = 0; // consecutive steps that did not change dtime (progress guard below)
    // it's okay to have this code outside of the inner loop, as the ball hitrects already include the maximum distance they can travel in that timespan
    m_hitoctree_dynamic.Update();
 
@@ -527,27 +657,27 @@ void PhysicsEngine::PhysicsSimulateCycle(float dtime) // move physics forward to
       m_contacts.clear();
 
       #ifdef USE_EMBREE
-            for (size_t i = 0; i < m_vball.size(); i++)
-               if (!m_vball[i]->m_d.m_lockedInKicker
-         #ifdef C_DYNAMIC
-                   && m_vball[i]->m_dynamic > 0
-         #endif
+            for (size_t i = 0; i < m_vballs.size(); i++)
+               if (!m_vballs[i]->m_d.m_lockedInKicker
+#ifdef C_DYNAMIC
+                  && m_vballs[i]->m_dynamic > 0
+#endif
                   ) // don't play with frozen balls
                {
-                  m_vball[i]->m_coll.m_hittime = hittime; // search upto current hittime
-                  m_vball[i]->m_coll.m_obj = nullptr;
+                  m_vballs[i]->m_coll.m_hittime = hittime; // search upto current hittime
+                  m_vballs[i]->m_coll.m_obj = nullptr;
                }
 
-            if (!m_vball.empty())
+            if (!m_vballs.empty())
             {
-               m_hitoctree.HitTestBall(m_vball);         // find the hit objects hit times
-               m_hitoctree_dynamic.HitTestBall(m_vball); // dynamic objects !! should reuse the same embree scene created already in m_hitoctree.HitTestBall!
+               m_hitoctree.HitTestBall(m_vballs); // find the hit objects hit times
+               m_hitoctree_dynamic.HitTestBall(m_vballs); // dynamic objects !! should reuse the same embree scene created already in m_hitoctree.HitTestBall!
             }
       #endif
 
-      for (size_t i = 0; i < g_pplayer->m_vball.size(); i++)
+      for (size_t i = 0; i < m_vballs.size(); i++)
       {
-         HitBall *const pball = &(g_pplayer->m_vball[i]->m_hitBall);
+         HitBall *const pball = m_vballs[i];
 
          if (!pball->m_d.m_lockedInKicker
          #ifdef C_DYNAMIC
@@ -561,7 +691,7 @@ void PhysicsEngine::PhysicsSimulateCycle(float dtime) // move physics forward to
             #endif
 
             // always check for playfield and top glass
-            if (g_pplayer->m_implicitPlayfieldMesh)
+            if (m_implicitPlayfieldMesh)
                DoHitTest(pball, &m_hitPlayfield, pball->m_coll);
             DoHitTest(pball, &m_hitTopGlass, pball->m_coll);
 
@@ -613,6 +743,21 @@ void PhysicsEngine::PhysicsSimulateCycle(float dtime) // move physics forward to
       // now update displacements to collide-contact or end of physics frame
       // !!!!! 2) move objects to hittime
 
+      // Progress guard: the static count above only bounds runs of tiny ball events. A step below half an ulp of dtime does not
+      // change it (dtime -= hittime), so a source repeating such times (e.g. a flipper stop) would spin here forever. After
+      // STATICCNTS stalled steps in a row, force STATICTIME steps (the ball event clamp), capped at dtime
+      if (dtime - hittime != dtime)
+         stalledSteps = 0;
+      else if (++stalledSteps > STATICCNTS)
+      {
+         if (!m_cycleGuardReported)
+         {
+            m_cycleGuardReported = true;
+            PLOGE << "Physics cycle not progressing (step " << hittime << " of " << dtime << "), forcing minimum steps";
+         }
+         hittime = min(dtime, STATICTIME);
+      }
+
       if (hittime > STATICTIME) StaticCnts = STATICCNTS; // allow more zeros next round
 
       for (size_t i = 0; i < m_vmover.size(); i++)
@@ -620,9 +765,9 @@ void PhysicsEngine::PhysicsSimulateCycle(float dtime) // move physics forward to
 
       // find balls that need to be collided and script'ed (generally there will be one, but more are possible)
 
-      for (size_t i = 0; i < g_pplayer->m_vball.size(); i++) // use m_vball.size(), in case script deletes a ball
+      for (size_t i = 0; i < m_vballs.size(); i++) // use m_vballs.size(), in case script deletes a ball
       {
-         HitBall *const pball = &(g_pplayer->m_vball[i]->m_hitBall);
+         HitBall *const pball = m_vballs[i];
 
          if (
          #ifdef C_DYNAMIC
@@ -632,16 +777,17 @@ void PhysicsEngine::PhysicsSimulateCycle(float dtime) // move physics forward to
          {
             // now collision, contact and script reactions on active ball (object)+++++++++
             HitObject * const pho = pball->m_coll.m_obj; // object that ball hit in trials
-            g_pplayer->m_pactiveball = pball->m_pBall; // For script that wants the ball doing the collision
-            #ifdef DEBUGPHYSICS
-               c_collisioncnt++;
-            #endif
+            if (g_pplayer)
+               g_pplayer->m_pactiveball = pball->m_pBall; // For script that wants the ball doing the collision
+#ifdef DEBUGPHYSICS
+            c_collisioncnt++;
+#endif
             pho->Collide(pball->m_coll);                 //!!!!! 3) collision on active ball
             pball->m_coll.m_obj = nullptr;               // remove trial hit object pointer
 
             // Collide may have changed the velocity of the ball, 
             // and therefore the bounding box for the next hit cycle
-            if (i >= g_pplayer->m_vball.size() || g_pplayer->m_vball[i] != pball->m_pBall) // Ball still exists? may have been deleted from list
+            if (i >= m_vballs.size() || m_vballs[i] != pball) // Ball still exists? may have been deleted from list
             {
                // collision script deleted the ball, back up one count
                --i;
@@ -683,31 +829,51 @@ void PhysicsEngine::PhysicsSimulateCycle(float dtime) // move physics forward to
 
       // Maybe a two-phase setup where we first process only contacts, then only collisions
       // could also work.
-      if (rand_mt_01() < 0.5f) // swap order of contact handling randomly
-         for (size_t i = 0; i < m_contacts.size(); ++i)
-            //if (m_contacts[i].m_hittime <= hittime) // does not happen often, and values then look sane, so do this check //!! why does this break some collisions (MM NZ&TT Reloaded Skitso, also CCC (Saloon))? maybe due to ball colliding with multiple things and then some sideeffect?
-               m_contacts[i].m_obj->Contact(m_contacts[i], hittime);
+         if (GetPhysicProfile() == PhysicProfile::V10_9)
+         {
+            // Ball/ball contacts first: contacts can change a ball's normal velocity on its other supports (the friction stopping the
+            // spin of a ball pressed against another ball or a wall pushes it up), which the static contacts resolved after them
+            // (see HitBall::HandleStaticContact)
+            for (HitBall *const pball : m_vballs)
+               pball->m_contactDeltaV.SetZero();
+            const bool forward = rand_mt_01() < 0.5f; // swap order of contact handling randomly
+            for (int pass = 0; pass < 2; ++pass)
+               for (size_t i = 0; i < m_contacts.size(); ++i)
+               {
+                  CollisionEvent &contact = m_contacts[forward ? i : m_contacts.size() - 1 - i];
+                  if ((contact.m_obj->GetType() == eBall) == (pass == 0))
+                     contact.m_obj->Contact(contact, hittime);
+               }
+         }
       else
-         for (int i = (int)m_contacts.size() - 1; i != -1; --i)
-            //if (m_contacts[i].m_hittime <= hittime) // does not happen often, and values then look sane, so do this check //!! why does this break some collisions (MM NZ&TT Reloaded Skitso, also CCC (Saloon))? maybe due to ball colliding with multiple things and then some sideeffect?
+      {
+         // V10_8: single unordered pass over the contacts, like VPX 10.8 (ball/ball contacts still resolve, inline with the others)
+         if (rand_mt_01() < 0.5f) // swap order of contact handling randomly
+            for (size_t i = 0; i < m_contacts.size(); ++i)
+               //if (m_contacts[i].m_hittime <= hittime) // does not happen often, and values then look sane, so do this check //!! why does this break some collisions (MM NZ&TT Reloaded Skitso, also CCC (Saloon))? maybe due to ball colliding with multiple things and then some sideeffect?
                m_contacts[i].m_obj->Contact(m_contacts[i], hittime);
+         else
+            for (int i = (int)m_contacts.size() - 1; i != -1; --i)
+               //if (m_contacts[i].m_hittime <= hittime) // does not happen often, and values then look sane, so do this check //!! why does this break some collisions (MM NZ&TT Reloaded Skitso, also CCC (Saloon))? maybe due to ball colliding with multiple things and then some sideeffect?
+               m_contacts[i].m_obj->Contact(m_contacts[i], hittime);
+      }
 
       m_contacts.clear();
 
       #ifdef C_BALL_SPIN_HACK
-         // hacky killing of ball spin on resting balls (very low and very high spinning)
-         for (Ball *const pBall : g_pplayer->m_vball)
+         // hacky killing of ball spin on resting balls (very low and very high spinning). V10_8 only: the V10_9 contact
+         // friction bleeds the spin of resting balls (this quench stopped a pinned ball's spin ~10x faster)
+         if (m_physicProfile == PhysicProfile::V10_8)
+         for (HitBall *const hitBall : m_vballs)
          {
-            HitBall* hitBall = &(pBall->m_hitBall);
-            
             if (hitBall->m_coll.m_hitdistance >= (float)PHYS_TOUCH)
                continue;
 
-            const Vertex3Ds oldPos0 = hitBall->GetOldPosition(g_pplayer->m_time_msec - 90); // Position 90ms ago
+            const Vertex3Ds oldPos0 = hitBall->GetOldPosition(m_time_msec - 90); // Position 90ms ago
             if (oldPos0.x == FLT_MAX)
                continue;
 
-            const Vertex3Ds oldPos1 = hitBall->GetOldPosition(g_pplayer->m_time_msec - 80); // Position 80ms ago
+            const Vertex3Ds oldPos1 = hitBall->GetOldPosition(m_time_msec - 80); // Position 80ms ago
             if (oldPos1.x == FLT_MAX)
                continue;
 
@@ -747,8 +913,9 @@ void PhysicsEngine::PhysicsSimulateCycle(float dtime) // move physics forward to
 
 string PhysicsEngine::GetPerfInfo(bool resetMax)
 {
-   if (resetMax || g_pplayer->m_logicProfiler.GetPrev(FrameProfiler::PROFILE_PHYSICS) > m_phys_max)
-      m_phys_max = g_pplayer->m_logicProfiler.GetPrev(FrameProfiler::PROFILE_PHYSICS);
+   const uint32_t lastPhysTime = g_pplayer ? g_pplayer->m_logicProfiler.GetPrev(FrameProfiler::PROFILE_PHYSICS) : 0;
+   if (resetMax || lastPhysTime > m_phys_max)
+      m_phys_max = lastPhysTime;
 
    if (resetMax || m_phys_iterations > m_phys_max_iterations)
       m_phys_max_iterations = m_phys_iterations;
@@ -789,4 +956,49 @@ void PhysicsEngine::OnBallWallHit(const HitBall& ball, const Vertex3Ds& hitNorma
 {
    for (HitPlunger* const plunger : m_vPlungers)
       plunger->OnBallWallHit(ball, hitNormal, impactSpeed);
+}
+
+Vertex2D PhysicsEngine::GetCabinetAcceleration() const { return g_pplayer ? g_pplayer->m_pininput.m_nudgeHandler->GetCabinetAcceleration() : m_cabinetAcceleration; }
+
+Vertex3Ds PhysicsEngine::GetFrameAcceleration() const
+{
+   const float slope = ANGTORAD(m_table->GetPlayfieldSlope()); // nudge acceleration is in the horizontal cabinet plane, reference frame is the playfield
+   const Vertex2D a = GetCabinetAcceleration();
+   return Vertex3Ds(-MS2TOVPUVPT2(a.x), -MS2TOVPUVPT2(a.y) * cosf(slope), -MS2TOVPUVPT2(a.y) * sinf(slope));
+}
+
+BallControl *PhysicsEngine::GetBallControl() const { return (g_pplayer && g_pplayer->m_liveUI) ? &g_pplayer->m_liveUI->m_ballControl : nullptr; }
+
+PlungerHandler *PhysicsEngine::GetPlungerHandler() const { return g_pplayer ? g_pplayer->m_pininput.m_plungerHandler.get() : nullptr; }
+
+InputAction *PhysicsEngine::GetLaunchBallAction() const { return g_pplayer ? g_pplayer->m_pininput.GetInputActions()[g_pplayer->m_pininput.GetLaunchBallActionId()].get() : nullptr; }
+
+void PhysicsEngine::PlayBallBallRumble(const float speed) const
+{
+   if (g_pplayer)
+      g_pplayer->m_pininput.PlayBallBallRumble(speed);
+}
+
+void PhysicsEngine::PlaySlingshotRumble() const
+{
+   if (g_pplayer)
+      g_pplayer->m_pininput.PlaySlingshotRumble();
+}
+
+void PhysicsEngine::PlayFlipperContactRumble(const float speed) const
+{
+   if (g_pplayer)
+      g_pplayer->m_pininput.PlayFlipperContactRumble(speed);
+}
+
+void PhysicsEngine::PlayPlungerRumble(const float amplitude) const
+{
+   if (g_pplayer)
+      g_pplayer->m_pininput.PlayPlungerRumble(amplitude);
+}
+
+void PhysicsEngine::PlayPlungerLaunchRumble(const float amplitude) const
+{
+   if (g_pplayer)
+      g_pplayer->m_pininput.PlayPlungerLaunchRumble(amplitude);
 }

@@ -7,12 +7,12 @@
 #include "core/extern.h"
 #include "core/VPApp.h"
 #include "ui/live/LiveUI.h"
-#include "utils/hash.h"
-#ifndef __STANDALONE__
-#include "FreeImage.h"
-#else
-#include "standalone/FreeImage.h"
+#define XXH_INLINE_ALL
+#include "xxhash.h"
+#ifdef __STANDALONE__
+#define _WINDOWS_
 #endif
+#include "FreeImage.h"
 
 namespace VPX::TournamentFile
 {
@@ -21,17 +21,30 @@ static constexpr uint8_t lookupRev[16] = { 0x0, 0x8, 0x4, 0xc, 0x2, 0xa, 0x6, 0x
 
 static constexpr inline uint8_t reverse(const uint8_t n) { return (lookupRev[n & 0x0f] << 4) | lookupRev[n >> 4]; }
 
+// 32 bit checksum of a data stream fed in chunks: XXH3 hash, folded
+class Checksum final
+{
+public:
+   Checksum() { XXH3_INITSTATE(&m_state); XXH3_64bits_reset(&m_state); }
+   void Add(const void *const data, const size_t size) { XXH3_64bits_update(&m_state, data, size); }
+   unsigned int Get() const { const XXH64_hash_t hash = XXH3_64bits_digest(&m_state); return static_cast<unsigned int>(hash ^ (hash >> 32)); }
+
+private:
+   XXH3_state_t m_state;
+};
+
 static unsigned int GenerateTournamentFileInternal(PinTable* const table, uint8_t *const dmd_data, const unsigned int dmd_size, const std::filesystem::path &tablefile, unsigned int &tablefileChecksum, unsigned int &vpxChecksum, unsigned int &scriptsChecksum)
 {
    tablefileChecksum = vpxChecksum = scriptsChecksum = 0;
    unsigned int dmd_data_c = 0;
 
-   FILE *f;
-   if (fopen_s(&f, tablefile.string().c_str(), "rb") == 0 && f)
+   FILE *f = open_file(tablefile, "rb");
+   if (f)
    {
+      Checksum checksum;
       uint8_t tmp[4096];
       size_t r;
-      while ((r = fread(tmp, 1, sizeof(tmp), f))) //!! also include MD5 at end?
+      while ((r = fread(tmp, 1, sizeof(tmp), f))) //!! also include the XXH hash at end?
       {
          for (unsigned int i = 0; i < r; ++i)
          {
@@ -39,13 +52,10 @@ static unsigned int GenerateTournamentFileInternal(PinTable* const table, uint8_
             if (dmd_data_c == dmd_size)
                dmd_data_c = 0;
          }
-
-         uint32_t md5[4];
-         generateMD5(tmp, r, (uint8_t *)md5);
-         for (unsigned int i = 0; i < 4; ++i)
-            tablefileChecksum ^= md5[i];
+         checksum.Add(tmp, r);
       }
       fclose(f);
+      tablefileChecksum = checksum.Get();
    }
    else
    {
@@ -86,12 +96,13 @@ static unsigned int GenerateTournamentFileInternal(PinTable* const table, uint8_
 
    vbsFiles.push_back("core.vbs"s);
 
+   Checksum scriptsHash;
    for (const auto &i3 : vbsFiles)
-      if (fopen_s(&f, g_app->m_fileLocator.GetAppPath(FileLocator::AppSubFolder::Scripts, i3).string().c_str(), "rb") == 0 && f)
+      if ((f = open_file(g_app->m_fileLocator.GetAppPath(FileLocator::AppSubFolder::Scripts, i3), "rb")))
       {
          uint8_t tmp[4096];
          size_t r;
-         while ((r = fread(tmp, 1, sizeof(tmp), f))) //!! also include MD5 at end?
+         while ((r = fread(tmp, 1, sizeof(tmp), f))) //!! also include the XXH hash at end?
          {
             for (unsigned int i = 0; i < r; ++i)
             {
@@ -99,33 +110,31 @@ static unsigned int GenerateTournamentFileInternal(PinTable* const table, uint8_
                if (dmd_data_c == dmd_size)
                   dmd_data_c = 0;
             }
-
-            uint32_t md5[4];
-            generateMD5(tmp, r, (uint8_t *)md5);
-            for (unsigned int i = 0; i < 4; ++i)
-               scriptsChecksum ^= md5[i];
+            scriptsHash.Add(tmp, r);
          }
          fclose(f);
       }
+   scriptsChecksum = scriptsHash.Get();
 
    //
 
 #if defined(_MSC_VER) || defined(__MINGW32__)
-   const string strpath = GetExecutablePath();
-   const char *const path = strpath.c_str();
+   const std::filesystem::path path = GetExecutablePathW();
 #elif defined(__APPLE__) //!! ??
-   const char *const path = SDL_GetBasePath();
+   const char *const basePath = SDL_GetBasePath();
+   const std::filesystem::path path = basePath ? basePath : "";
 #else
-   char path[MAXSTRING];
-   const ssize_t len = ::readlink("/proc/self/exe", path, sizeof(path) - 1);
-   if (len != -1)
-      path[len] = '\0';
+   char exePath[MAXSTRING];
+   const ssize_t len = ::readlink("/proc/self/exe", exePath, sizeof(exePath) - 1);
+   exePath[len != -1 ? len : 0] = '\0';
+   const std::filesystem::path path = exePath;
 #endif
-   if (fopen_s(&f, path, "rb") == 0 && f)
+   if ((f = open_file(path, "rb")))
    {
+      Checksum checksum;
       uint8_t tmp[4096];
       size_t r;
-      while ((r = fread(tmp, 1, sizeof(tmp), f))) //!! also include MD5 at end?
+      while ((r = fread(tmp, 1, sizeof(tmp), f))) //!! also include the XXH hash at end?
       {
          for (unsigned int i = 0; i < r; ++i)
          {
@@ -133,13 +142,10 @@ static unsigned int GenerateTournamentFileInternal(PinTable* const table, uint8_
             if (dmd_data_c == dmd_size)
                dmd_data_c = 0;
          }
-
-         uint32_t md5[4];
-         generateMD5(tmp, r, (uint8_t *)md5);
-         for (unsigned int i = 0; i < 4; ++i)
-            vpxChecksum ^= md5[i];
+         checksum.Add(tmp, r);
       }
       fclose(f);
+      vpxChecksum = checksum.Get();
    }
    else
    {
@@ -154,7 +160,7 @@ static unsigned int GenerateTournamentFileInternal(PinTable* const table, uint8_
    || defined(__x86_64__)
    _mm_sfence();
 #else // for now arm only
-   __atomic_thread_fence(__ATOMIC_SEQ_CST);
+   std::atomic_thread_fence(std::memory_order_seq_cst);
 #endif
 
    return dmd_data_c;
@@ -170,11 +176,11 @@ static void GenerateTournamentFileInternal2(uint8_t *const dmd_data, const unsig
    || defined(__x86_64__)
       if (fe[0] == 0x0F && fe[1] == 0xAE && fe[2] == 0xF8)
 #else // for now arm only
-      if (fe[0] == 0xD5 && fe[1] == 0x03 && fe[2] == 0x3B && fe[3] == 0xBF)
+      if (fe[0] == 0xBF && fe[1] == 0x3B && fe[2] == 0x03 && fe[3] == 0xD5)
 #endif
          break;
       fe++;
-   } //!! also include MD5 ?
+   } //!! also include the XXH hash ?
 
    while (fs < fe)
    {
@@ -188,7 +194,15 @@ static void GenerateTournamentFileInternal2(uint8_t *const dmd_data, const unsig
 void GenerateTournamentFile()
 {
    assert(g_pplayer);
-   unsigned int dmd_size = g_pplayer->m_dmdSize.x * g_pplayer->m_dmdSize.y;
+   int2 dmdSize = g_pplayer->m_dmdSize;
+   PinballPlugin::ResURIResolver::DisplayState display;
+   if (dmdSize.x * dmdSize.y == 0)
+   {
+      display = g_pplayer->m_resURIResolver.GetDisplayState(PinballPlugin::ResURIResolver::DefaultDmdUri);
+      if (display.state.frame != nullptr)
+         dmdSize = int2(display.source->width, display.source->height);
+   }
+   unsigned int dmd_size = dmdSize.x * dmdSize.y;
    if (dmd_size == 0)
    {
       g_pplayer->m_liveUI->PushNotification("Tournament file export requires a valid DMD script connection to PinMAME via 'UseVPM(Colored)DMD = True'"s, 4000);
@@ -196,7 +210,35 @@ void GenerateTournamentFile()
    }
 
    uint8_t *const dmd_data = new uint8_t[dmd_size + 16];
-   if (g_pplayer->m_dmdFrame->m_format == BaseTexture::BW)
+   if (display.state.frame != nullptr)
+   {
+      switch (display.source->frameFormat)
+      {
+      case CTLPI_DISPLAY_FORMAT_LUM32F:
+      {
+         const float *const __restrict data = static_cast<const float *>(display.state.frame);
+         for (unsigned int i = 0; i < dmd_size; ++i)
+            dmd_data[i] = static_cast<uint8_t>(clamp(data[i], 0.f, 1.f) * 255.f + 0.5f);
+         break;
+      }
+      case CTLPI_DISPLAY_FORMAT_SRGB888:
+      {
+         const uint8_t *const __restrict data = static_cast<const uint8_t *>(display.state.frame);
+         for (unsigned int i = 0; i < dmd_size; ++i)
+            dmd_data[i] = (data[i * 3] + data[i * 3 + 1] + data[i * 3 + 2]) / 3;
+         break;
+      }
+      case CTLPI_DISPLAY_FORMAT_SRGB565:
+      {
+         const uint16_t *const __restrict data = static_cast<const uint16_t *>(display.state.frame);
+         for (unsigned int i = 0; i < dmd_size; ++i)
+            dmd_data[i] = (((data[i] >> 11) & 0x1F) * 255 / 31 + ((data[i] >> 5) & 0x3F) * 255 / 63 + (data[i] & 0x1F) * 255 / 31) / 3;
+         break;
+      }
+      default: memset(dmd_data, 0, dmd_size); break;
+      }
+   }
+   else if (g_pplayer->m_dmdFrame->m_format == BaseTexture::BW)
       memcpy(dmd_data, g_pplayer->m_dmdFrame->data(), dmd_size);
    else if (g_pplayer->m_dmdFrame->m_format == BaseTexture::RGBA)
    {
@@ -204,7 +246,8 @@ void GenerateTournamentFile()
       for (unsigned int i = 0; i < dmd_size; ++i)
          dmd_data[i] = ((data[i] & 0xFF) + ((data[i] >> 8) & 0xFF) + ((data[i] >> 16) & 0xFF)) / 3;
    }
-   generateMD5(dmd_data, dmd_size, dmd_data + dmd_size);
+   static_assert(sizeof(XXH128_canonical_t) == 16);
+   XXH128_canonicalFromHash(reinterpret_cast<XXH128_canonical_t *>(dmd_data + dmd_size), XXH3_128bits(dmd_data, dmd_size)); // Integrity check of the frame
    dmd_size += 16;
    unsigned int tablefileChecksum, vpxChecksum, scriptsChecksum;
    const unsigned int res = GenerateTournamentFileInternal(g_pplayer->m_ptable, dmd_data, dmd_size, g_pplayer->m_ptable->m_filename, tablefileChecksum, vpxChecksum, scriptsChecksum);
@@ -212,11 +255,10 @@ void GenerateTournamentFile()
       return;
    GenerateTournamentFileInternal2(dmd_data, dmd_size, res);
 
-   FILE *f;
-   if (fopen_s(&f, (g_pplayer->m_ptable->m_filename.string() + ".txt").c_str(), "w") == 0 && f)
+   if (FILE *f = open_file(std::filesystem::path(g_pplayer->m_ptable->m_filename) += ".txt", "w"); f)
    {
-      fprintf(f, "%03X", g_pplayer->m_dmdSize.x);
-      fprintf(f, "%03X", g_pplayer->m_dmdSize.y);
+      fprintf(f, "%03X", dmdSize.x);
+      fprintf(f, "%03X", dmdSize.y);
       fprintf(f, "%01X", GET_PLATFORM_CPU_ENUM);
       fprintf(f, "%01X", GET_PLATFORM_BITS_ENUM);
       fprintf(f, "%01X", GET_PLATFORM_OS_ENUM);
@@ -232,7 +274,7 @@ void GenerateTournamentFile()
          fprintf(f, "%02X", dmd_data[i]);
       fclose(f);
 
-      g_pplayer->m_liveUI->PushNotification("Tournament file saved as " + g_pplayer->m_ptable->m_filename.string() + ".txt", 4000);
+      g_pplayer->m_liveUI->PushNotification("Tournament file saved as " + PathToUTF8(g_pplayer->m_ptable->m_filename) + ".txt", 4000);
    }
    else
       g_pplayer->m_liveUI->PushNotification("Cannot save Tournament file"s, 4000);
@@ -245,8 +287,7 @@ void GenerateImageFromTournamentFile(PinTable* table, const std::filesystem::pat
    unsigned int x = 0, y = 0, dmd_size = 0, cpu = 0, bits = 0, os = 0, renderer = 0, major = 0, minor = 0, rev = 0, git_rev = 0;
    unsigned int tablefileChecksum_in = 0, vpxChecksum_in = 0, scriptsChecksum_in = 0;
    vector<uint8_t> dmd_data;
-   FILE *f;
-   if (fopen_s(&f, txtfile.string().c_str(), "r") == 0 && f)
+   if (FILE *f = open_file(txtfile, "r"); f)
    {
       bool error = false;
       error |= fscanf_s(f, "%03X", &x) != 1;
@@ -286,9 +327,11 @@ void GenerateImageFromTournamentFile(PinTable* table, const std::filesystem::pat
 
    if (cpu != GET_PLATFORM_CPU_ENUM || bits != GET_PLATFORM_BITS_ENUM || os != GET_PLATFORM_OS_ENUM || renderer != GET_PLATFORM_RENDERER_ENUM)
    {
-      ShowError("Cannot decode Tournament file\nas the setup differs:\nEncoder: " + platform_cpu[cpu] + ' ' + platform_bits[bits] + "bits " + platform_os[os] + ' '
-         + platform_renderer[renderer] + "\nDecoder: " + platform_cpu[GET_PLATFORM_CPU_ENUM] + ' ' + platform_bits[GET_PLATFORM_BITS_ENUM] + "bits " + platform_os[GET_PLATFORM_OS_ENUM] + ' '
-         + platform_renderer[GET_PLATFORM_RENDERER_ENUM]);
+      // The encoder values come from the file, which may be corrupted
+      const auto encoderName = [](const auto &names, const unsigned int index) { return index < std::size(names) ? names[index] : "unknown ("s + std::to_string(index) + ')'; };
+      ShowError("Cannot decode Tournament file\nas the setup differs:\nEncoder: " + encoderName(platform_cpu, cpu) + ' ' + encoderName(platform_bits, bits) + "bits "
+         + encoderName(platform_os, os) + ' ' + encoderName(platform_renderer, renderer) + "\nDecoder: " + platform_cpu[GET_PLATFORM_CPU_ENUM] + ' '
+         + platform_bits[GET_PLATFORM_BITS_ENUM] + "bits " + platform_os[GET_PLATFORM_OS_ENUM] + ' ' + platform_renderer[GET_PLATFORM_RENDERER_ENUM]);
       return;
    }
 
@@ -322,9 +365,9 @@ void GenerateImageFromTournamentFile(PinTable* table, const std::filesystem::pat
       return;
    }
    GenerateTournamentFileInternal2(dmd_data.data(), dmd_size, res);
-   uint8_t md5[16];
-   generateMD5(dmd_data.data(), dmd_size - 16, md5);
-   if (memcmp(dmd_data.data() + (dmd_size - 16), md5, 16) != 0)
+   XXH128_canonical_t check;
+   XXH128_canonicalFromHash(&check, XXH3_128bits(dmd_data.data(), dmd_size - 16));
+   if (memcmp(dmd_data.data() + (dmd_size - 16), &check, 16) != 0)
    {
       ShowError("Corrupt Tournament file or non-matching table-version or modified VP used to encode");
       return;
@@ -336,7 +379,11 @@ void GenerateImageFromTournamentFile(PinTable* table, const std::filesystem::pat
    for (unsigned int j = 0; j < y; j++)
       for (unsigned int i = 0; i < x; i++)
          pdst[i + (y - 1 - j) * x] = dmd_data[i + j * x]; // flip y-axis for image output
-   if (!FreeImage_Save(FIF_PNG, dib, (txtfile.string() + ".png").c_str(), PNG_Z_BEST_COMPRESSION))
+#ifdef _WIN32
+   if (!FreeImage_SaveU(FIF_PNG, dib, (std::filesystem::path(txtfile) += ".png").c_str(), PNG_Z_BEST_COMPRESSION))
+#else
+   if (!FreeImage_Save(FIF_PNG, dib, (std::filesystem::path(txtfile) += ".png").c_str(), PNG_Z_BEST_COMPRESSION))
+#endif
       ShowError("Tournament file converted image could not be saved");
    FreeImage_Unload(dib);
 }

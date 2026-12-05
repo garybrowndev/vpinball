@@ -9,6 +9,10 @@
 #include "Helpers.fxh"
 
 uniform mat4 orientation;
+// Raytraced impostor (see Ball::Render)
+uniform mat4 matProj[N_EYES]; // (flipped) projection
+uniform mat4 matProjInv[N_EYES]; // inverse (flipped) projection, mapping rendered clip space back to view space
+uniform mat4 ballViewToObj[N_EYES]; // view space to unit sphere space
 
 layout(std140) uniform ballMatrixBlock {
 	mat4 matView[N_EYES];
@@ -17,7 +21,7 @@ layout(std140) uniform ballMatrixBlock {
 	mat4 matWorldViewProj[N_EYES];
 };
 
-uniform mat4 matProj[N_EYES]; // Separated from matrix block since we only need to set it once per frame (same for all balls)
+uniform mat4 matPrevViewProj[N_EYES]; // View-projection the previous frame was rendered with, separated from matrix block since we only need to set it once per frame (same for all balls)
 
 ////VERTEX
 layout(location=0) in vec3 vPosition;
@@ -40,13 +44,9 @@ flat out int glLayer_gs;
 
 ////FRAGMENT
 
-// Early-Z-test implementation:
 #extension GL_ARB_shader_image_load_store : enable
-#extension GL_ARB_conservative_depth : enable
-#if !defined(SHADER_GL410) && !defined(SHADER_GLES30)
-layout(early_fragment_tests) in;
-layout(depth_unchanged) out float gl_FragDepth;
-#endif
+
+uniform vec4 clip_plane; // Clip plane defined in table coordinate system, tested against the analytic hit point
 
 uniform sampler2D tex_ball_color; // base texture
 uniform samplerStereo tex_ball_playfield; // playfield
@@ -91,6 +91,36 @@ void main()
     VS_CLIP_DISTANCE(pos);
 }
 
+////vsBallQuad
+VS_OUT(vec3, rayOriginView);
+VS_OUT(vec3, rayDirView);
+VS_OUT(vec3, rayOriginObj);
+VS_OUT(vec3, rayDirObj);
+
+void main()
+{
+    VS_EYE;
+
+    // vPosition is a clip space corner of the impostor quad (see Ball::Render), at the nearest projected ball depth
+    const float4 clipPos = float4(vPosition, 1.0);
+    // Ray through the corner, between its unprojected points at clip depth 0 (the origin) and 1. The projection center is
+    // not assumed to be the view space origin, which it is not with scene scale, layback, stereo eye shift or orthographic
+    // views. The unprojected w only depends on the clip depth, so the points are linear across the quad and interpolate
+    // exactly. The ray is also expressed in unit sphere space (affine, so with the same ray parameter)
+    const float4 p0 = matProjInv[eye_vs] * float4(vPosition.xy, 0.0, 1.0);
+    const float4 p1 = matProjInv[eye_vs] * float4(vPosition.xy, 1.0, 1.0);
+    const float3 originView = p0.xyz / p0.w;
+    const float3 dirView = p1.xyz / p1.w - originView;
+    VS_VARYING(rayOriginView, originView);
+    VS_VARYING(rayDirView, dirView);
+    VS_VARYING(rayOriginObj, (ballViewToObj[eye_vs] * float4(originView, 1.0)).xyz);
+    VS_VARYING(rayDirObj, (ballViewToObj[eye_vs] * float4(dirView, 0.0)).xyz);
+    gl_Position = clipPos;
+#if !defined(SHADER_GLES30)
+    gl_ClipDistance[0] = 1.0; // Disable hardware clipping: the fragment shader clips at the analytic surface point
+#endif
+}
+
 ////vsBallTrail
 VS_OUT(vec3, tex0_alpha);
 
@@ -127,6 +157,35 @@ void main()
     EndPrimitive();
 }
 
+////gsBallQuad
+
+in vec3 rayOriginView_gs[];
+out vec3 rayOriginView;
+in vec3 rayDirView_gs[];
+out vec3 rayDirView;
+in vec3 rayOriginObj_gs[];
+out vec3 rayOriginObj;
+in vec3 rayDirObj_gs[];
+out vec3 rayDirObj;
+
+flat out float eye;
+
+void main()
+{
+    GS_LAYER_COPY;
+    for (int i=0;i<gl_in.length();i++) {
+        gl_Position = gl_in[i].gl_Position; // The impostor quad is already in clip space: pass it through without eye dependent projection
+        gl_ClipDistance[0] = gl_in[i].gl_ClipDistance[0];
+        rayOriginView = rayOriginView_gs[i];
+        rayDirView = rayDirView_gs[i];
+        rayOriginObj = rayOriginObj_gs[i];
+        rayDirObj = rayDirObj_gs[i];
+        eye = eye_gs[i];
+        EmitVertex();
+    }
+    EndPrimitive();
+}
+
 ////gsBallTrail
 
 in vec3 tex0_alpha_gs[];
@@ -145,7 +204,53 @@ void main()
 
 ////FRAGMENT
 
-float3 ballLightLoop(const float3 pos, const float3 N, const float3 V, float3 diffuse, float3 glossy, const float3 specular, const float edge, const bool is_metal, const float eye)
+// Ball lights: as DoPointLight, except for the glossy highlight:
+// - lights are spheres (radius in lightEmission[i].w, 0 for the table lights): seen from the shaded point, a sphere covers a disc of
+//   angular radius a (sin a = radius / distance), whose variance a^2/4 per axis (a^2/16 around the half vector) adds to the 1/n
+//   of the Blinn-Phong lobe cos^n, the (n+1)/8 normalization keeping the energy as the lobe widens
+// - the highlight fades where the playfield reflection probe already shows the light (below the ball, like inserts), by the probe
+//   weight of the reflected direction pointing at the light (probeNormal: playfield normal, probeStrength: 0 where the probe is unused)
+float3 DoBallLight(const float3 pos, const float3 N, const float3 V, const float3 diffuse, const float3 glossy, const float edge, const float glossyPower, const int i, const bool is_metal, const float3 probeNormal, const float probeStrength, const float eye)
+{
+   const float3 lightDir = (matView[int(eye)] * float4(lightPos[i].xyz, 1.0)).xyz - pos;
+   const float sqrl_lightDir = dot(lightDir,lightDir);
+   const float3 L = lightDir * inversesqrt(sqrl_lightDir);
+   const float NdotL = dot(N, L);
+   float3 Out = float3(0.0,0.0,0.0);
+
+   // compute diffuse color (lambert with optional rim/wrap component)
+   if (!is_metal && (NdotL + Roughness_WrapL_Edge_Thickness.y > 0.0))
+      Out = diffuse * ((NdotL + Roughness_WrapL_Edge_Thickness.y) / sqr(1.0+Roughness_WrapL_Edge_Thickness.y));
+
+   // add glossy component, of the lobe widened by the light size
+   BRANCH if (NdotL > 0.0)
+   {
+      const float3 H = normalize(L + V); // half vector
+      const float NdotH = dot(N, H);
+      const float LdotH = dot(L, H);
+      if ((NdotH > 0.0) && (LdotH > 0.0) /*&& (VdotH > 0.0)*/) // as VdotH = LdotH
+      {
+         const float power = glossyPower / (1.0 + glossyPower * min(sqr(lightEmission[i].w) / sqrl_lightDir, 1.0) * (1.0/16.0));
+         const float probe = probeStrength * smoothstep(0.0, 0.15, -dot(probeNormal, L)); // probe weight of main, for the reflected direction L
+         Out += (1.0 - probe) * FresnelSchlick(glossy, LdotH, edge) * (((power + 1.0) * 0.125) * pow(NdotH, power) * GlossyVisibility(NdotL, dot(N, V), power)); // VdotH was factored out here, as it cancels with the masking!
+      }
+   }
+
+   float fAtten = saturate(1.0 - sqrl_lightDir*sqrl_lightDir/(cAmbient_LightRange.w*cAmbient_LightRange.w*cAmbient_LightRange.w*cAmbient_LightRange.w));
+   fAtten = fAtten*fAtten/(sqrl_lightDir + 1.0);
+
+   float3 ambient = glossy;
+   if (!is_metal)
+       ambient += diffuse;
+
+   const float3 result = Out * lightEmission[i].rgb * fAtten + ambient * cAmbient_LightRange.xyz;
+   if (fDisableLighting_top_below.x != 0.0)
+       return lerp(result,diffuse,fDisableLighting_top_below.x);
+   else
+       return result;
+}
+
+float3 ballLightLoop(const float3 pos, const float3 N, const float3 V, float3 diffuse, float3 glossy, const float3 specular, const float edge, const bool is_metal, const float3 probeNormal, const float probeStrength, const float eye)
 {
    // N and V must be already normalized by the caller
    // N = normalize(N);
@@ -168,10 +273,10 @@ float3 ballLightLoop(const float3 pos, const float3 N, const float3 V, float3 di
 
    BRANCH if((!is_metal && (diffuseMax > 0.0)) || (glossyMax > 0.0))
       for(int i = 0; i < iLightPointBallsNum; i++)  
-         color += DoPointLight(pos, N, V, diffuse, glossy, edge, Roughness_WrapL_Edge_Thickness.x, i, is_metal, eye); // no clearcoat needed as only pointlights so far
+         color += DoBallLight(pos, N, V, diffuse, glossy, edge, Roughness_WrapL_Edge_Thickness.x, i, is_metal, probeNormal, probeStrength, eye); // no clearcoat needed as only pointlights so far
 
    BRANCH if(!is_metal && (diffuseMax > 0.0))
-      color += DoEnvmapDiffuse(normalize((matView[int(eye)] * vec4(N,0.0)).xyz), diffuse); // trafo back to world for lookup into world space envmap // actually: mul(vec4(N, 0.0), matViewInverseInverseTranspose)
+      color += DoEnvmapDiffuse(normalize((vec4(N,0.0) * matView[int(eye)]).xyz), diffuse); // trafo back to world for lookup into world space envmap // actually: mul(vec4(N, 0.0), matViewInverseInverseTranspose)
 
    if(specularMax > 0.0)
       color += specular; //!! blend? //!! Fresnel with 1st layer?
@@ -182,15 +287,64 @@ float3 ballLightLoop(const float3 pos, const float3 N, const float3 V, float3 di
 
 ////psBall
 
-in vec4 normal_t0x;
-in vec4 worldPos_t0y;
+// camera ray in view space and in unit sphere space (same ray parameter)
+in vec3 rayOriginView;
+in vec3 rayDirView;
+in vec3 rayOriginObj;
+in vec3 rayDirObj;
 flat in float eye;
 
 void main()
 {
     FS_LAYER_TO_GLOBAL;
-    const float3 V = normalize(/*camera=0,0,0,1*/-worldPos_t0y.xyz);
-    const float3 N = normalize(normal_t0x.xyz);
+
+    // Analytic raycast of the unit sphere, in its own space (so the anti stretch ellipsoid comes for free): exact silhouette, surface point and normal
+    const float3 o_o = rayOriginObj;
+    const float3 d_o = rayDirObj;
+    // Numerically stable form, for balls small relative to their distance: with a normalized direction, the squared
+    // distance of the ray to the center is computed directly instead of as a difference of large terms
+    const float invLenD = inversesqrt(dot(d_o, d_o));
+    const float3 dir = d_o * invLenD;
+    const float b = dot(o_o, dir);
+    const float3 h = o_o - b * dir; // ray point closest to the center
+    const float discr = 1.0 - dot(h, h);
+    // Analytic silhouette antialiasing: fade out the coverage over ~1 pixel around the outline (discr is 0 there)
+    const float coverage = saturate(discr / max(fwidth(discr), 1e-7) + 0.5);
+    // Evaluated before the discards (for a ray missing the sphere, at its closest point): the decal gradients need every
+    // pixel of each 2x2 quad
+    const float t_dir = -b - (discr > 0.0 ? sqrt(discr) : 0.0); // along the normalized direction
+    const float3 n_obj = normalize(o_o + t_dir * dir); // hit point on the unit sphere = exact normal
+    const float t_hit = t_dir * invLenD; // ray parameter, shared with view space
+
+    // Decal UV, reproducing the ball mesh UVs, with explicit gradients: implicit ones jump where the longitude wraps
+    // (at +-pi, and u at 1), selecting the smallest mip along a meridian. The longitude gradient is derived from the
+    // normal instead, d(atan2(y, x)) = (x dy - y dx) / (x^2 + y^2), which has no wrap (clamped to pi like a wrapped
+    // difference, as it grows unbounded at the poles)
+    const float2 decalUV = float2(fract(0.5935 + atan2(n_obj.y, n_obj.x) * 0.1339), 0.5 + asin(clamp(n_obj.z, -1., 1.)) * 0.2678);
+    const float2 nxyDx = dFdx(n_obj.xy);
+    const float2 nxyDy = dFdy(n_obj.xy);
+    const float invLen2 = 1.0 / max(dot(n_obj.xy, n_obj.xy), 1e-6);
+    const float dLonX = clamp((n_obj.x * nxyDx.y - n_obj.y * nxyDx.x) * invLen2, -3.14159265, 3.14159265);
+    const float dLonY = clamp((n_obj.x * nxyDy.y - n_obj.y * nxyDy.x) * invLen2, -3.14159265, 3.14159265);
+    const float2 decalDx = float2(dLonX * 0.1339, dFdx(decalUV.y));
+    const float2 decalDy = float2(dLonY * 0.1339, dFdy(decalUV.y));
+
+    if (coverage <= 0.0)
+        discard;
+    if (t_hit <= 0.0) // Before the ray origin, that is in front of the near plane: clipped like the rest of the frame
+        discard;
+    // Test the clip plane at the analytic surface point (not at the impostor quad depth)
+    if (dot(clip_plane, float4((orientation * float4(n_obj, 1.)).xyz, 1.0)) < 0.0)
+       discard;
+    const float3 hit_view = rayOriginView + t_hit * rayDirView;
+
+    // Exact per pixel depth of the analytic hit
+    const float4 hit_clip = matProj[int(eye)] * float4(hit_view, 1.);
+    gl_FragDepth = 0.5 + 0.5 * (hit_clip.z / hit_clip.w);
+
+    // Normals transform by the transpose of the inverse transform (normalized as it is not orthonormal with anti stretch)
+    const float3 N = normalize((float4(n_obj, 0.) * ballViewToObj[int(eye)]).xyz);
+    const float3 V = normalize(/*camera=0,0,0,1*/-hit_view);
     const float3 R = reflect(V, N);
 
     float3 ballImageColor;
@@ -213,7 +367,7 @@ void main()
       ballImageColor = textureLod(tex_ball_color, uv, lod).rgb;
     }
 
-    const float4 decalColorT = texture(tex_ball_decal, float2(normal_t0x.w, worldPos_t0y.w));
+    const float4 decalColorT = textureGrad(tex_ball_decal, decalUV, decalDx, decalDy);
     float3 decalColor = decalColorT.rgb;
 
     if (!%PARAM1%) // decalMode
@@ -228,7 +382,7 @@ void main()
 
     BRANCH if (disableLighting)
     {
-       color = float4(ballImageColor,cBase_Alpha.a);
+       color = float4(ballImageColor,cBase_Alpha.a * coverage);
        return;
     }
 
@@ -246,12 +400,13 @@ void main()
 
     //const float3 playfield_p0 = mul_w1(float3(/*playfield_pos=*/0.,0.,0.), matWorldView[int(eye)]);
     const float3 playfield_p0 = matWorldView[int(eye)][3].xyz;
-    const float t = dot(playfield_normal, worldPos_t0y.xyz - playfield_p0) / NdotR;
-    const float3 playfield_hit = worldPos_t0y.xyz - t * R;
+    const float t = dot(playfield_normal, hit_view - playfield_p0) / NdotR;
+    const float3 playfield_hit = hit_view - t * R;
 
     // New implementation: use previous frame as a reflection probe instead of computing a simplified render (this is faster and more accurate, support playfield mesh, lighting,... but there can be artefacts, with self reflection,...)
-    // TODO use previous frame projection instead of the one of the current frame to limit reflection distortion (still this is minimal)
-    const float4 proj = matProj[int(eye)] * float4(playfield_hit, 1.0);
+    // Move the hit point back to world space, then reproject it with the view-projection the previous frame was rendered with
+    const float4 playfield_hit_world = matWorldViewInverse[int(eye)] * float4(playfield_hit, 1.0);
+    const float4 proj = matPrevViewProj[int(eye)] * playfield_hit_world;
     const float2 uvp = float2(0.5, 0.5) + proj.xy * (0.5 / proj.w);
     const float3 playfieldColor = 0.25 * (
           texStereo(tex_ball_playfield, uvp + float2(w_h_disableLighting.x, 0.)).rgb
@@ -263,8 +418,10 @@ void main()
     // we don't clamp sampling outside the playfield (costly and no real visual impact)
     // const float2 uv = (matWorldViewInverse[int(eye)] * float4(playfield_hit, 1.0)).xy * invTableRes_reflection.xy;
     // && !(uv.x < 0.1 && uv.y < 0.1 && uv.x > 0.9 && uv.y > 0.9)
-    BRANCH if (!(uvp.x < 0. || uvp.x > 1. || uvp.y < 0. || uvp.y > 1.) // outside of previous render => discard (we could use sampling techniques to optimize a bit)
-            && !(t <= 0.)) // t < 0.0 may happen in some situation where ball intersects the playfield and the reflected point is inside the ball (like in kicker)
+    // outside of previous render => no probe (we could use sampling techniques to optimize a bit)
+    // t < 0.0 may happen in some situation where ball intersects the playfield and the reflected point is inside the ball (like in kicker)
+    const bool probeValid = !(uvp.x < 0. || uvp.x > 1. || uvp.y < 0. || uvp.y > 1.) && !(t <= 0.);
+    BRANCH if (probeValid)
     {
         // NdotR allows to fade between playfield (down) and environment (up)
         ballImageColor = lerp(ballImageColor, playfieldColor, smoothstep(0.0, 0.15, NdotR) * invTableRes_reflection.z);
@@ -283,8 +440,8 @@ void main()
     if(!%PARAM1%) // decalMode
        specular *= float3(1.,1.,1.)-decalColor; // see above
 
-    color.rgb = ballLightLoop(worldPos_t0y.xyz, N, V, diffuse, glossy, specular, 1.0, false, eye);
-    color.a = cBase_Alpha.a;
+    color.rgb = ballLightLoop(hit_view, N, V, diffuse, glossy, specular, 1.0, false, playfield_normal, probeValid ? invTableRes_reflection.z : 0.0, eye);
+    color.a = cBase_Alpha.a * coverage;
 }
 
 ////psBallDebug
@@ -314,9 +471,9 @@ void main()
 
 ////TECHNIQUES
 
-RenderBall:P0:vsBall():gsBall():psBall(true, false)
-RenderBall_DecalMode:P0:vsBall():gsBall():psBall(true, true)
-RenderBall_SphericalMap:P0:vsBall():gsBall():psBall(false, false)
-RenderBall_SphericalMap_DecalMode:P0:vsBall():gsBall():psBall(false, true)
+RenderBall:P0:vsBallQuad():gsBallQuad():psBall(true, false)
+RenderBall_DecalMode:P0:vsBallQuad():gsBallQuad():psBall(true, true)
+RenderBall_SphericalMap:P0:vsBallQuad():gsBallQuad():psBall(false, false)
+RenderBall_SphericalMap_DecalMode:P0:vsBallQuad():gsBallQuad():psBall(false, true)
 RenderBall_Debug:P0:vsBall():gsBall():psBallDebug()
 RenderBallTrail:P0:vsBallTrail():gsBallTrail():psBallTrail()
