@@ -25,6 +25,12 @@ bool BallHistory::DrawMenu = false;
 #include "meshes/ballMesh.h"
 #include "fonts/DroidSans.h"
 #include "fonts/DroidSansBold.h"
+#include "audio/AudioPlayer.h"
+#include "ui/win/resource.h"
+// Include after AudioPlayer.h: mmsystem defines a PlaySound macro which would rename our (and AudioPlayer's) members
+#include <mmsystem.h>
+#undef PlaySound
+#include <wincrypt.h>
 
 #if defined(_DEBUG) && defined(__BALLHISTORY_WIN32__)
 std::mutex BHLog::s_mutex;
@@ -2329,7 +2335,7 @@ void BallHistory::DrawFakeBall(Player& player, const std::string& name, const Ve
       CComObject<Ball>::CreateInstance(&drawnBall);
       drawnBall->AddRef();
       drawnBall->Init(0.0f, 0.0f, false, true);
-      drawnBall->m_wzName = std::wstring(name.begin(), name.end());
+      drawnBall->SetName(name);
       player.m_ptable->AddPart(drawnBall);
       drawnBall->RenderSetup(player.m_renderer.get());
       m_DrawnBalls[name] = drawnBall;
@@ -2468,7 +2474,7 @@ void BallHistory::DrawLine(Player& player, const std::string& name, const Vertex
       // Init() seeds 8 default drag points, and upstream's DragPointCurve::ClearPointsForOverwrite
       // dereferences GetPTable() once per point with no null guard. A part that has not been
       // AddPart'ed yet still has m_ptable == nullptr, so clearing here would fault.
-      pLine->m_wzName = std::wstring(name.begin(), name.end());
+      pLine->SetName(name);
       player.m_ptable->AddPart(pLine);
    }
 
@@ -2554,7 +2560,7 @@ void BallHistory::DrawIntersectionCircle(Player& player, const std::string& name
       // Same ordering requirement as DrawLine: Init() -> InitShape() seeds 8 default drag points,
       // and DragPointCurve::ClearPointsForOverwrite dereferences GetPTable() once per point with
       // no null guard, so the part must be attached before we clear.
-      pIntersectionCircle->m_wzName = std::wstring(name.begin(), name.end());
+      pIntersectionCircle->SetName(name);
       g_pplayer->m_ptable->AddPart(pIntersectionCircle);
    }
 
@@ -10180,12 +10186,12 @@ void BallHistory::InvalidEnumValue(const char* enumName, const std::string& enum
 
 void BallHistory::PlaySound(UINT rcId, bool async)
 {
-   ::PlaySound(MAKEINTRESOURCE(rcId), ::GetModuleHandle(NULL), SND_RESOURCE | (async ? SND_ASYNC : SND_SYNC));
+   ::PlaySoundA(MAKEINTRESOURCEA(rcId), ::GetModuleHandle(NULL), SND_RESOURCE | (async ? SND_ASYNC : SND_SYNC));
 }
 
 void BallHistory::StopSound()
 {
-   ::PlaySound(NULL, NULL, 0);
+   ::PlaySoundA(NULL, NULL, 0);
 }
 
 void BallHistory::StopAllSounds()
@@ -10196,7 +10202,7 @@ void BallHistory::StopAllSounds()
       g_pplayer->m_audioPlayer->StopSound(g_pplayer->m_ptable->m_vsound[i]);
    }
 
-   ::PlaySound(NULL, NULL, 0);
+   ::PlaySoundA(NULL, NULL, 0);
 }
 
 std::string BallHistory::FormatFloat(float val)

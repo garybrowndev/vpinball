@@ -1,7 +1,14 @@
 #pragma once
 
+#include <cstdint>
+#include <SDL3/SDL_timer.h>
+
 class Player;
 class PinTable;
+
+// Upstream removed msec()/usec() from wintimer in favor of SDL ticks. Ball History keeps the names.
+inline uint32_t msec() { return static_cast<uint32_t>(SDL_GetTicks()); }
+inline uint64_t usec() { return SDL_GetTicksNS() / 1000; }
 
 // EnumAssignKeys was previously in pininput.h which upstream removed.
 // Ball History is the sole consumer, so the enum lives here now.

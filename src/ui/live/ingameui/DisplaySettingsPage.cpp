@@ -123,7 +123,7 @@ void DisplaySettingsPage::ResetARLock()
 
    // Override auto-detect with saved AR lock if present
    {
-      const std::filesystem::path arPath = m_player->m_ptable->m_settings.GetIniPath().parent_path() / ("arlock_" + std::to_string(static_cast<int>(m_wndId)) + ".txt");
+      const std::filesystem::path arPath = m_player->m_ptable->GetSettings().GetIniPath().parent_path() / ("arlock_" + std::to_string(static_cast<int>(m_wndId)) + ".txt");
       FILE* _f = nullptr; fopen_s(&_f, arPath.string().c_str(), "r");
       if (_f) {
          int saved = -1;
@@ -514,7 +514,7 @@ void DisplaySettingsPage::BuildWindowPage()
          [this](int, int v)
          {
             m_arLock = v;
-            const std::filesystem::path arPath = m_player->m_ptable->m_settings.GetIniPath().parent_path() / ("arlock_" + std::to_string(static_cast<int>(m_wndId)) + ".txt");
+            const std::filesystem::path arPath = m_player->m_ptable->GetSettings().GetIniPath().parent_path() / ("arlock_" + std::to_string(static_cast<int>(m_wndId)) + ".txt");
             FILE* _f = nullptr; fopen_s(&_f, arPath.string().c_str(), "w");
             if (_f) { fprintf(_f, "%d", v); fclose(_f); }
             RequestRebuild();
@@ -743,7 +743,7 @@ void DisplaySettingsPage::BuildEmbeddedPage()
       [this](int, int v)
       {
          m_arLock = v;
-         const std::filesystem::path arPath = m_player->m_ptable->m_settings.GetIniPath().parent_path() / ("arlock_" + std::to_string(static_cast<int>(m_wndId)) + ".txt");
+         const std::filesystem::path arPath = m_player->m_ptable->GetSettings().GetIniPath().parent_path() / ("arlock_" + std::to_string(static_cast<int>(m_wndId)) + ".txt");
          FILE* _f = nullptr; fopen_s(&_f, arPath.string().c_str(), "w");
          if (_f) { fprintf(_f, "%d", v); fclose(_f); }
          RequestRebuild();

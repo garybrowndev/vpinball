@@ -546,17 +546,9 @@ void Rubber::AddPoint(const Vertex2D &v, const bool smooth)
 
 void Rubber::AddDragPoint(const Vertex3Ds& dragPoint)
 {
-   CComObject<DragPoint> *pdp;
-   CComObject<DragPoint>::CreateInstance(&pdp);
-   if (pdp)
-   {
-      pdp->AddRef();
-
-      pdp->Init(&m_curve, dragPoint.x, dragPoint.y, 0.0f, true);
-      pdp->m_calcHeight = dragPoint.z;
-
-      m_curve.PushPoint(pdp);
-   }
+   auto pdp = std::make_unique<DragPoint>(&m_curve, dragPoint.x, dragPoint.y, 0.f, true);
+   pdp->SetCalcHeight(dragPoint.z);
+   m_curve.PushPoint(std::move(pdp));
 }
 
 #pragma region Rendering
