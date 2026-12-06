@@ -1,0 +1,8 @@
+{
+  "$type": "image",
+  "import_path": "C:\\Visual Pinball\\ballUVs.webp",
+  "width": 1024,
+  "height": 1024,
+  "alpha_test": 128.0,
+  "opaque": false
+}

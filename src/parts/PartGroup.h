@@ -2,7 +2,10 @@
 
 #pragma once
 
-#include "ui/win/resource.h"
+#include "core/ieditable.h"
+#include "core/resourceid.h"
+#include "core/SceneLayout.h"
+#include "core/Scriptable.h"
 #include "utils/eventproxy.h"
 #include "utils/fileio.h"
 #include "timer.h"
@@ -24,15 +27,8 @@ public:
       PMVM_ALL             = 0xFFFF,
    };
    unsigned int m_playerModeVisibilityMask = PMVM_ALL;
-   enum class SpaceReference : int
-   {
-      SR_PLAYFIELD, // Relative to cabinet with playfield inclination and local coordinate system applied (usual local playfield coordinate system tailored for table design)
-      SR_CABINET, // Relative to cabinet feet, with height adjustment (with height adjustment for lockbar to match cabinet lockbar height after scaling)
-      SR_CABINET_FEET, // Relative to room, scaled to fit cabinet size (without any height adjustment, for cabinet feet to touch ground)
-      SR_ROOM, // Base space, aligned to (offsetted) real world, without any scaling (to match real world room in AR/VR)
-      SR_INHERIT, // Inherit space reference from parent (note that root defaults to Playfield reference space)
-   };
-   SpaceReference m_spaceReference = SpaceReference::SR_PLAYFIELD;
+   using SpaceReference = VPX::SpaceReference;
+   SpaceReference m_spaceReference = SpaceReference::Inherit;
 };
 
 class PartGroup :
@@ -46,10 +42,10 @@ class PartGroup :
    public IEditable,
    public IScriptable,
    public IFireEvents,
-   public IPerPropertyBrowsing     // Ability to fill in dropdown(s) in property browser
+   public IPerPropertyBrowsing // Ability to fill in dropdown(s) in property browser
 {
 public:
-#ifdef __STANDALONE__
+#ifdef VPX_MANUAL_SCRIPT_DISPATCH
    STDMETHOD(GetIDsOfNames)(REFIID /*riid*/, LPOLESTR* rgszNames, UINT cNames, LCID lcid,DISPID* rgDispId);
    STDMETHOD(Invoke)(DISPID dispIdMember, REFIID /*riid*/, LCID lcid, WORD wFlags, DISPPARAMS* pDispParams, VARIANT* pVarResult, EXCEPINFO* pExcepInfo, UINT* puArgErr);
    STDMETHOD(GetDocumentation)(MEMBERID index, BSTR *pBstrName, BSTR *pBstrDocString, DWORD *pdwHelpContext, BSTR *pBstrHelpFile);
@@ -86,7 +82,7 @@ public:
    // IPartGroup
 
    unsigned int GetPlayerModeVisibilityMask() const;
-   PartGroupData::SpaceReference GetReferenceSpace() const;
+   PartGroupData::SpaceReference GetReferenceSpace() const override;
 
    PartGroupData m_d;
 };

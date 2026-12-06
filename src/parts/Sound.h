@@ -16,7 +16,12 @@ enum SoundOutTypes : char
    SNDOUT_TABLE = 0,
 
    // Backglass audio, rendered to the front channels of the backglass audio device
-   SNDOUT_BACKGLASS = 1
+   SNDOUT_BACKGLASS = 1,
+
+   // Runtime only: mirror of playfield sounds to the optional haptic audio device.
+   // Never assigned through SetOutputTarget (and so never serialized): the haptic
+   // mirror is created internally by the audio player for SNDOUT_TABLE sounds.
+   SNDOUT_HAPTIC = 2
 };
 
 class Sound final
@@ -38,6 +43,10 @@ public:
    size_t GetFileSize() const { return m_data.size(); }
    const uint8_t* GetFileRaw() const { return m_data.data(); }
    void SetFromFileData(const std::filesystem::path& filename, vector<uint8_t> filedata);
+
+   // Incremented each time the file data is replaced. The audio player uses it to drop
+   // cached players whose decoder still references a previously owned (now freed) buffer.
+   unsigned int GetDataVersion() const { return m_dataVersion; }
 
    bool SaveToFile(const std::filesystem::path& filename) const;
    void SaveToStream(InMemStream* pstm) const;
@@ -63,11 +72,16 @@ public:
    void SetFrontRearFade(const int front_rear_fade) { m_frontRearFade = front_rear_fade; }
 
 private:
-   static bool isWav(const std::filesystem::path& path) { return lowerCase(path.extension().string()) == ".wav"; }
+   static bool isWav(const std::filesystem::path& path)
+   {
+      const string extension = lowerCase(PathToUTF8(path.extension()));
+      return extension.empty() || extension == ".wav";
+   }
 
    string m_name;
    std::filesystem::path m_path; // Original file import path
    vector<uint8_t> m_data; // Undecoded data from original file
+   unsigned int m_dataVersion = 0;
    int m_volume = 0;
    int m_pan = 0;
    int m_frontRearFade = 0;

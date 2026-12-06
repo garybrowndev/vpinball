@@ -7,6 +7,12 @@
 #include "FileLocator.h"
 
 #include "parts/pintable.h"
+#include "ui/VPXFileFeedback.h"
+
+#ifdef __EMSCRIPTEN__
+#include <emscripten.h>
+#include <emscripten/threading.h>
+#endif
 
 FileLocator::FileLocator()
    : m_appPath(EvaluateAppPath())
@@ -205,6 +211,14 @@ void FileLocator::UpdateFileLayoutMode()
    PLOGI << "File layout mode set to " << (m_fileLayoutMode == FileLayoutMode::AppOnly ? "AppOnly" : "AppPrefData");
 }
 
+std::vector<std::filesystem::path> FileLocator::GetPluginFolders() const
+{
+   std::vector<std::filesystem::path> folders { GetAppPath(AppSubFolder::Plugins) };
+   if (const std::filesystem::path userPlugins = m_prefPath / "plugins"sv; DirExists(userPlugins))
+      folders.push_back(userPlugins);
+   return folders;
+}
+
 std::filesystem::path FileLocator::GetAppPath(AppSubFolder sub, const std::filesystem::path& file) const
 {
    std::filesystem::path path;
@@ -284,16 +298,15 @@ std::filesystem::path FileLocator::GetTablePath(const PinTable* table, TableSubF
    {
    // App/Pref/Data mode: table files are stored along table (to avoid mixing everything together and store files in a place with write access)
    case FileLayoutMode::AppPrefData:
-      if (table != nullptr && !table->m_filename.empty() && FileExists(table->m_filename))
+      if (table != nullptr && table->IsOnDisk())
       {
          path = withSubFolder(table->m_filename.parent_path());
          if (sub == TableSubFolder::Cache)
-            path = path / table->m_title; // table's title is its file name without extension
+            path = path / table->m_filename.stem(); // File name, not the title (which may end with ' [READ ONLY]'), as expected by the frontend cache cleanup
          if (!DirExists(path))
          {
             if (searchForWriting)
             {
-               std::filesystem::create_directories(path);
                string type;
                switch (sub)
                {
@@ -303,11 +316,19 @@ std::filesystem::path FileLocator::GetTablePath(const PinTable* table, TableSubF
                case TableSubFolder::User: type = "User"sv; break;
                case TableSubFolder::AutoSave: type = "Autosave"sv; break;
                }
+               std::error_code ec;
+               std::filesystem::create_directories(path, ec);
+               if (ec)
+               {
+                  // The table folder is not writable (e.g. a read only install): return an empty path, letting the caller disable the feature relying on it
+                  PLOGE << "Failed to create " << type << " folder for table '" << table->m_filename << "': " << path << " (" << ec.message() << ')';
+                  return std::filesystem::path();
+               }
                PLOGI << type << " folder was created for table '" << table->m_filename << "': " << path;
             }
             else
             {
-               // Not found and path searched for read only, retry in app mode only which was the only file layout used before 10.8.1
+               // Not found and path searched for read only, retry in app mode only which was the only file layout used before 10.9.0
                // This ease the transition, especially for music (if the user did not migrate it) and user folders (which will read for previous plays, but saved in new location)
                const_cast<FileLocator*>(this)->m_fileLayoutMode = FileLayoutMode::AppOnly;
                path = GetTablePath(table, sub, searchForWriting);
@@ -327,7 +348,15 @@ std::filesystem::path FileLocator::GetTablePath(const PinTable* table, TableSubF
          {
             path = GetAppPath(FileLocator::AppSubFolder::Preferences) / "Cache"sv / table->m_title; // table's title is its file name without extension
             if (searchForWriting && !DirExists(path))
-               std::filesystem::create_directories(path);
+            {
+               std::error_code ec;
+               std::filesystem::create_directories(path, ec);
+               if (ec)
+               {
+                  PLOGE << "Failed to create Cache folder for table '" << table->m_filename << "': " << path << " (" << ec.message() << ')';
+                  return std::filesystem::path();
+               }
+            }
          }
          break;
 
@@ -336,7 +365,13 @@ std::filesystem::path FileLocator::GetTablePath(const PinTable* table, TableSubF
          path = GetAppPath(FileLocator::AppSubFolder::Root) / "user"sv;
          if (searchForWriting && !DirExists(path))
          {
-            std::filesystem::create_directories(path);
+            std::error_code ec;
+            std::filesystem::create_directories(path, ec);
+            if (ec)
+            {
+               PLOGE << "Failed to create User folder for table '" << (table ? table->m_filename : "null table") << "': " << path << " (" << ec.message() << ')';
+               return std::filesystem::path();
+            }
             PLOGI << "User folder was created for table '" << (table ? table->m_filename : "null table") << "': " << path;
          }
          break;
@@ -350,7 +385,7 @@ std::filesystem::path FileLocator::GetTablePath(const PinTable* table, TableSubF
          path = withSubFolder(m_appPath);
          if (!DirExists(path))
          {
-            if (table == nullptr || table->m_filename.empty() || !FileExists(table->m_filename))
+            if (table == nullptr || !table->IsOnDisk())
             {
                // No table: defaults to preference folder (even if it does not exist)
                path = withSubFolder(m_prefPath);
@@ -410,3 +445,58 @@ std::filesystem::path FileLocator::SearchScript(const PinTable* table, const std
 
    return std::filesystem::path();
 }
+
+#ifdef __EMSCRIPTEN__
+
+namespace
+{
+std::atomic<int> s_fetchResult { -1 };
+std::atomic<unsigned int> s_fetchProgress { 0 };
+std::atomic<unsigned int> s_fetchLength { 0 };
+}
+
+extern "C" EMSCRIPTEN_KEEPALIVE void VPXAppFileFetched(const int ok) { s_fetchResult = ok; }
+
+extern "C" EMSCRIPTEN_KEEPALIVE void VPXAppFileFetchProgress(const unsigned int progress, const unsigned int length)
+{
+   s_fetchProgress = progress;
+   s_fetchLength = length;
+}
+
+bool FileLocator::FetchAppFile(const std::filesystem::path& path, VPXFileFeedback& feedback) const
+{
+   // TODO a fetch failing midway (e.g. network or zip error) leaves a partially extracted, non-empty folder, which is then taken as
+   // present by every later call of the session: extract to a temporary folder and rename it on success, or remove it on failure
+
+   if (std::filesystem::exists(path) && (!std::filesystem::is_directory(path) || !std::filesystem::is_empty(path)))
+      return true;
+   s_fetchResult = -1;
+   s_fetchProgress = 0;
+   s_fetchLength = 0;
+   const string zip = PathToUTF8(path.stem()) + ".zip";
+   const string dest = PathToUTF8(path.parent_path());
+   MAIN_THREAD_ASYNC_EM_ASM(
+      {
+         Module.vpxFetchAppFile(UTF8ToString($0), UTF8ToString($1)).then(() => _VPXAppFileFetched(1), (e) => {
+            console.error(e);
+            _VPXAppFileFetched(0);
+         });
+      },
+      zip.c_str(), dest.c_str());
+   while (s_fetchResult < 0)
+   {
+      feedback.SetLength(s_fetchLength);
+      feedback.SetProgress(s_fetchProgress);
+      if (emscripten_is_main_runtime_thread())
+         emscripten_sleep(50);
+      else
+         std::this_thread::sleep_for(std::chrono::milliseconds(50));
+   }
+   return s_fetchResult == 1;
+}
+
+#else
+
+bool FileLocator::FetchAppFile(const std::filesystem::path&, VPXFileFeedback&) const { return true; }
+
+#endif

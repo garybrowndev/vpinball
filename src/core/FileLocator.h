@@ -2,6 +2,7 @@
 
 #pragma once
 
+class VPXFileFeedback;
 
 class FileLocator
 {
@@ -39,6 +40,12 @@ public:
       Preferences
    };
    std::filesystem::path GetAppPath(AppSubFolder sub, const std::filesystem::path& file = std::filesystem::path()) const;
+   bool FetchAppFile(const std::filesystem::path& path, VPXFileFeedback& feedback) const;
+
+   // Folders to scan for plugins, in precedence order: the installation's own plugins first, then
+   // 'plugins' in the preferences folder if it exists. The first plugin found for an id wins, so a
+   // user folder adds plugins but never replaces one that ships with the installation.
+   std::vector<std::filesystem::path> GetPluginFolders() const;
 
    // Table folders for things like 'music', 'cache', 'user' (to save highscore),...
    enum class TableSubFolder
@@ -49,6 +56,9 @@ public:
       User, // 'user' folder along table file, used to save user data (highscores, settings,...)
       AutoSave
    };
+   // Returns the folder for the given table subfolder, creating it when searchForWriting is set. An empty path is
+   // returned when the folder does not exist (or cannot be created, e.g. read only install), letting the caller
+   // gracefully disable the feature relying on it.
    std::filesystem::path GetTablePath(const PinTable* table, TableSubFolder sub, bool searchForWriting) const;
 
    std::filesystem::path SearchScript(const PinTable* table, const std::filesystem::path& script) const;

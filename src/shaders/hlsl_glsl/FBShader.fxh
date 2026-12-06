@@ -3,21 +3,97 @@
 #ifdef GLSL
 uniform float4 exposure_wcg; // overall scene exposure
 
+// allenwp AgX tonemapping curve parameters, computed on the CPU: x = contrast, y = toe_a, z = slope, w = w
+uniform float4 agx_params;
+
 // HDR->HDR spline based remapping // only BGFX
 uniform float4 spline1;
-uniform float2 spline2;
+uniform float4 spline2;
 
 #else // HLSL
 
 const float4 exposure_wcg; // overall scene exposure
 
+// allenwp AgX tonemapping curve parameters, computed on the CPU: x = contrast, y = toe_a, z = slope, w = w
+const float4 agx_params;
+
 // HDR->HDR spline based remapping // only BGFX
 const float4 spline1;
-const float2 spline2;
+const float4 spline2;
 
 #endif
 
 #define exposure (exposure_wcg.x)
+
+#ifdef GLSL
+
+// //////////////////////////////////////////////////////////////////////////////////////////////////
+// Scale aware framebuffer resampling (OpenGL only, DX9 falls back to plain bilinear filtering)
+
+// Catmull-Rom (Keys bicubic, a = -0.5) weights of the 4 texels around a sample along one axis, f being the sample position
+// from the center of the texel on its left (in [0,1)) and ratio (>= 1) the kernel stretch. Distances stay within 2 kernel
+// units (no clamp needed). Renormalized, as the 4 taps truncate the stretched kernel when downsampling.
+vec4 bicubicWeights(const float f, const float ratio)
+{
+   const vec4 x = vec4(1. + f, f, 1. - f, 2. - f) / ratio;
+   const vec4 x2 = x * x;
+   const vec4 x3 = x2 * x;
+   const vec4 inner = 1.5 * x3 - 2.5 * x2 + 1.;
+   const vec4 outer = -0.5 * x3 + 2.5 * x2 - 4. * x + 2.;
+   const vec4 w = mix(inner, outer, step(vec4(1., 1., 1., 1.), x));
+   return w / dot(w, vec4(1., 1., 1., 1.));
+}
+
+// Reconstruct the framebuffer at uv, applying a scale aware bicubic filter when downsampling.
+// A single bilinear sample only reads a 2x2 texel neighborhood, whatever the downscale ratio is:
+// at non integer ratios, source texels are skipped or unevenly weighted, leading to moire/aliasing
+// (it is only correct at exactly half resolution, where it degenerates to a 2x2 box filter). Here,
+// the kernel footprint is scaled by the downscale ratio, attenuating source frequencies before
+// decimation. The 4 consecutive texels around the sample center are weighted per axis: this exactly
+// covers the kernel support at ratio 1, and truncates its outer part when downsampling (ratio up to 2).
+// The bilinear sampler reads 2 adjacent texels with same sign weights in a single fetch placed by their
+// weight ratio. The 2 center texels always weigh positive: 3 fetches per axis (9) at any ratio. From a
+// ratio of 2 (200% supersampling) the outer weights are positive too: 2 fetches per axis (4).
+vec3 fbResampleBicubic(vec2 uv)
+{
+   const vec2 texelSize = w_h_height.xy;
+   const vec2 p = uv / texelSize - 0.5; // source position in texel space (texel centers at integers)
+   // Downscale ratio in source texels per output pixel, from the screen space footprint of the UV mapping
+   const vec2 rawRatio = vec2(abs(dFdx(p.x)), abs(dFdy(p.y)));
+   BRANCH if (max(rawRatio.x, rawRatio.y) <= 1.0001)
+      return texStereoNoLod(tex_fb_filtered, uv).rgb; // Not downsampling: keep the plain bilinear sample
+   const vec2 ratio = max(rawRatio, vec2(1., 1.));
+   const vec2 base = floor(p);
+   const vec4 wx = bicubicWeights(p.x - base.x, ratio.x);
+   const vec4 wy = bicubicWeights(p.y - base.y, ratio.y);
+   // A texel space position q is sampled at uv = (q + 0.5) * texelSize
+   BRANCH if (min(ratio.x, ratio.y) >= 2.)
+   {
+      const vec2 w0 = vec2(wx.x + wx.y, wy.x + wy.y); // texels base-1 and base
+      const vec2 w1 = vec2(wx.z + wx.w, wy.z + wy.w); // texels base+1 and base+2
+      const vec2 t0 = (base - 0.5 + vec2(wx.y, wy.y) / w0) * texelSize;
+      const vec2 t1 = (base + 1.5 + vec2(wx.w, wy.w) / w1) * texelSize;
+      return (w0.x * w0.y) * texStereoNoLod(tex_fb_filtered, vec2(t0.x, t0.y)).rgb + (w1.x * w0.y) * texStereoNoLod(tex_fb_filtered, vec2(t1.x, t0.y)).rgb
+         + (w0.x * w1.y) * texStereoNoLod(tex_fb_filtered, vec2(t0.x, t1.y)).rgb + (w1.x * w1.y) * texStereoNoLod(tex_fb_filtered, vec2(t1.x, t1.y)).rgb;
+   }
+   const vec2 wm = vec2(wx.y + wx.z, wy.y + wy.z); // texels base and base+1
+   const vec2 tm = (base + 0.5 + vec2(wx.z, wy.z) / wm) * texelSize;
+   const vec2 t0 = (base - 0.5) * texelSize; // texel base-1
+   const vec2 t2 = (base + 2.5) * texelSize; // texel base+2
+   const vec3 cx = vec3(wx.x, wm.x, wx.w);
+   const vec3 cy = vec3(wy.x, wm.y, wy.w);
+   const vec3 tx = vec3(t0.x, tm.x, t2.x);
+   const vec3 ty = vec3(t0.y, tm.y, t2.y);
+   vec3 acc = vec3(0., 0., 0.);
+   UNROLL for (int j = 0; j < 3; j++)
+   {
+      UNROLL for (int i = 0; i < 3; i++)
+         acc += (cx[i] * cy[j]) * texStereoNoLod(tex_fb_filtered, vec2(tx[i], ty[j])).rgb;
+   }
+   return acc;
+}
+
+#endif
 
 // //////////////////////////////////////////////////////////////////////////////////////////////////
 // Tonemapping
@@ -26,23 +102,17 @@ const float2 spline2;
 
 float ReinhardToneMap(float l)
 {
-    l *= exposure;
-
     // The clamping (to an arbitrary high value) prevents overflow leading to nan/inf in turn rendered as black blobs (at least on NVidia hardware)
     return min(l * ((l * BURN_HIGHLIGHTS + 1.0) / (l + 1.0)), MAX_BURST); // overflow is handled by bloom
 }
 float2 ReinhardToneMap(float2 color)
 {
-    color *= exposure;
-
     // The clamping (to an arbitrary high value) prevents overflow leading to nan/inf in turn rendered as black blobs (at least on NVidia hardware)
     const float l = min(dot(color, float2(0.176204 + 0.0108109 * 0.5, 0.812985 + 0.0108109 * 0.5)), MAX_BURST); // CIE RGB to XYZ, Y row (relative luminance)
     return color * ((l * BURN_HIGHLIGHTS + 1.0) / (l + 1.0)); // overflow is handled by bloom
 }
 float3 ReinhardToneMap(float3 color)
 {
-    color *= exposure;
-
     // The clamping (to an arbitrary high value) prevents overflow leading to nan/inf in turn rendered as black blobs (at least on NVidia hardware)
     const float l = min(dot(color, float3(0.176204, 0.812985, 0.0108109)), MAX_BURST); // CIE RGB to XYZ, Y row (relative luminance)
     return color * ((l * BURN_HIGHLIGHTS + 1.0) / (l + 1.0)); // overflow is handled by bloom
@@ -105,8 +175,6 @@ float3 ACESFitted(float3 color)
 // Warning: The returned value is already gamma corrected
 float3 FilmicToneMap(float3 color)
 {
-    color *= exposure;
-
     // The clamping (to an arbitrary high value) prevents overflow leading to nan/inf in turn rendered as black blobs (at least on NVidia hardware)
     color = min(color, float3(MAX_BURST, MAX_BURST, MAX_BURST));
 
@@ -147,8 +215,6 @@ float3 PBRNeutralToneMapping(float3 color)
     const float startCompression = 0.8 - 0.04;
     const float desaturation = 0.15;
 
-    color *= exposure;
-
     float x = min(color.x, min(color.y, color.z));
     float offset = x < 0.08 ? x - 6.25 * (x * x) : 0.04;
     color -= offset;
@@ -166,135 +232,79 @@ float3 PBRNeutralToneMapping(float3 color)
 }
 
 
-// AgX derived from the following references:
-// - Blog post: https://iolite-engine.com/blog_posts/minimal_agx_implementation
-// - Godot: https://github.com/godotengine/godot/pull/87260
-// - ThreeJS: https://github.com/mrdoob/three.js/blob/master/src/renderers/shaders/ShaderChunk/tonemapping_pars_fragment.glsl.js
-// - Filament: https://github.com/google/filament/blob/main/filament/src/ToneMapper.cpp
-// All of these trying to match Blender's implementation and reference OCIO profile.
-// TODO Add black/white point definition support when adding HDR output support
-// TODO Add 'punchy' look transform (less desaturated)
+// AgX Tone Mapping implementation, derived from Godot's implementation
+// (see https://github.com/godotengine/godot/pull/106940), itself an approximation
+// and simplification of EaryChow's AgX implementation used by Blender.
+// It uses the allenwp tonemapping curve instead of Blender's log2 encoded sigmoid,
+// closely matching it for dark-to-mid values while being cheaper, stable across
+// variable dynamic range (SDR, HDR, EDR) and supporting adjustable white point and
+// contrast, computed on the CPU and passed through the agx_params uniform.
+// allenwp curve: https://allenwp.com/blog/2025/05/29/allenwp-tonemapping-curve/
+// Colorspace transformations: https://www.colour-science.org:8010/apps/rgb_colourspace_transformation_matrix
+// Input is expected in 'linear sRGB' (direct output of VPX rendering), output is in sRGB (non linear)
+// TODO Add output_max_value support when adding HDR output support
 
-// https://iolite-engine.com/blog_posts/minimal_agx_implementation
-float3 agxDefaultContrastApprox(float3 x)
+// allenwp tonemapping curve; input must be a non-negative linear scene value.
+float3 allenwpCurve(float3 x)
 {
-    #if 1
-    // 6th order polynomial approximation (used in three.js and Godot)
-    // Mean error^2: 3.6705141e-06
-    float3 x2 = x * x;
-    float3 x4 = x2 * x2;
-    return  + 15.5 * x4 * x2
-            - 40.14 * x4 * x
-            + 31.96 * x4
-            - 6.868 * x2 * x
-            + 0.4298 * x2
-            + 0.1191 * x
-            - 0.00232;
-    #else
-    // 7th order polynomial approximation (used in Filament)
-    float3 x2 = x * x;
-    float3 x4 = x2 * x2;
-    float3 x6 = x4 * x2;
-    return  - 17.86 * x6 * x
-            + 78.01 * x6
-            - 126.7 * x4 * x
-            + 92.06 * x4
-            - 28.72 * x2 * x
-            + 4.361 * x2
-            - 0.1718 * x
-            + 0.002857;
-    #endif
+    const float output_max_value = 1.0; // SDR always has an output_max_value of 1.0
+
+    // These constants must match the ones in the C++ code that calculates the parameters.
+    // 18% "middle gray" is perceptually 50% of the brightness of reference white.
+    const float awp_crossover_point = 0.18;
+    // If output_max_value and/or awp_crossover_point are no longer constant,
+    // awp_shoulder_max can be calculated on the CPU and passed in agx_params.
+    const float awp_shoulder_max = output_max_value - awp_crossover_point;
+
+    // Reinhard-like shoulder:
+    float3 s = x - awp_crossover_point;
+    const float3 slope_s = agx_params.z * s;
+    s = slope_s * (1.0 + s / agx_params.w) / (1.0 + slope_s / awp_shoulder_max);
+    s += awp_crossover_point;
+
+    // Sigmoid power function toe:
+    float3 t = pow(x, agx_params.xxx);
+    t = t / (t + agx_params.y);
+
+    return lerp(t, s, step(awp_crossover_point, x));
 }
 
-// AgX Tone Mapping implementation
-// Input is expected in 'linear sRGB' (direct output of VPX rendering), output is in sRGB (non linear)
 float3 AgXToneMapping(float3 color)
 {
-    #if 0
-    // AgX transform constants taken from Blender https://github.com/EaryChow/AgX_LUT_Gen/blob/main/AgXBaseRec2020.py
-    // These operates on rec2020 value, therefore they require additional colorspace conversions
-    // (for AgXOutsetMatrix, the inverse is precomputed. Note that input and output matrices are not mutual inverses)
+    // Combined Rec. 709 to Rec. 2020 conversion and Blender AgX inset matrix:
     const float3x3 AgXInsetMatrix =
     MAT3_BEGIN
-        MAT_ROW3_BEGIN 0.8566271533159830, 0.137318972929847, 0.1118982129999500 MAT_ROW_END,
-        MAT_ROW3_BEGIN 0.0951212405381588, 0.761241990602591, 0.0767994186031903 MAT_ROW_END,
-        MAT_ROW3_BEGIN 0.0482516061458583, 0.101439036467562, 0.8113023683968590 MAT_ROW_END
+        MAT_ROW3_BEGIN 0.544814746488245, 0.140416948464053, 0.0888104196149096 MAT_ROW_END,
+        MAT_ROW3_BEGIN 0.373787398372697, 0.754137554567394, 0.178871756420858 MAT_ROW_END,
+        MAT_ROW3_BEGIN 0.0813978551390581, 0.105445496968552, 0.732317823964232 MAT_ROW_END
     MAT_END;
+    // Combined inverse AgX outset matrix and Rec. 2020 to Rec. 709 conversion:
     const float3x3 AgXOutsetMatrix =
     MAT3_BEGIN
-        MAT_ROW3_BEGIN  1.127100581814436800, -0.141329763498438300, -0.14132976349843826 MAT_ROW_END,
-        MAT_ROW3_BEGIN -0.110606643096603230,  1.157823702216272000, -0.11060664309660294 MAT_ROW_END,
-        MAT_ROW3_BEGIN -0.016493938717834573, -0.016493938717834257,  1.25193640659504050 MAT_ROW_END
-    MAT_END;
-    // Matrices for rec 2020 <> rec 709 color space conversion
-    // matrix provided in row-major order so it has been transposed
-    // https://www.itu.int/pub/R-REP-BT.2407-2017
-    const float3x3 LINEAR_REC2020_TO_LINEAR_SRGB =
-    MAT3_BEGIN
-        MAT_ROW3_BEGIN 1.6605, -0.1246, -0.0182 MAT_ROW_END,
-        MAT_ROW3_BEGIN -0.5876, 1.1329, -0.1006 MAT_ROW_END,
-        MAT_ROW3_BEGIN -0.0728, -0.0083, 1.1187 MAT_ROW_END
-    MAT_END;
-    const float3x3 LINEAR_SRGB_TO_LINEAR_REC2020 =
-    MAT3_BEGIN
-        MAT_ROW3_BEGIN 0.6274, 0.0691, 0.0164 MAT_ROW_END,
-        MAT_ROW3_BEGIN 0.3293, 0.9195, 0.0880 MAT_ROW_END,
-        MAT_ROW3_BEGIN 0.0433, 0.0113, 0.8956 MAT_ROW_END
+        MAT_ROW3_BEGIN  1.96488741169489, -0.299313364904742, -0.164352742528393 MAT_ROW_END,
+        MAT_ROW3_BEGIN -0.855988495690215,  1.32639796461980, -0.238183969428088 MAT_ROW_END,
+        MAT_ROW3_BEGIN -0.108898916004672, -0.0270845997150571,  1.40253671195648 MAT_ROW_END
     MAT_END;
 
-    #else
+    // Clamping to non-negative values is required as negative values would result in
+    // darker and more saturated colors after applying the inset matrix, and the
+    // curve's pow would not evaluate correctly on them.
+    color = max(color, float3(0.0, 0.0, 0.0));
 
-    // AgX transformation constants taken from https://iolite-engine.com/blog_posts/minimal_agx_implementation (also used in Godot)
-    // It is assumed that they are ok for rec709 input values.
-    // (note that out transform is the inverse of in transform)
-    const float3x3 AgXInsetMatrix =
-    MAT3_BEGIN
-        MAT_ROW3_BEGIN  0.8424790622530940,  0.0423282422610123,  0.0423756549057051 MAT_ROW_END,
-        MAT_ROW3_BEGIN  0.0784335999999992,  0.8784686364697720,  0.0784336000000000 MAT_ROW_END,
-        MAT_ROW3_BEGIN  0.0792237451477643,  0.0791661274605434,  0.8791429737931040 MAT_ROW_END
-    MAT_END;
-    const float3x3 AgXOutsetMatrix =
-    MAT3_BEGIN
-        MAT_ROW3_BEGIN  1.1968790051201700, -0.0528968517574562, -0.0529716355144438 MAT_ROW_END,
-        MAT_ROW3_BEGIN -0.0980208811401368,  1.1519031299041700, -0.0980434501171241 MAT_ROW_END,
-        MAT_ROW3_BEGIN -0.0990297440797205, -0.0989611768448433,  1.1510736726411600 MAT_ROW_END
-    MAT_END;
-    #endif
-
-    // LOG2_MIN      = -10.0
-    // LOG2_MAX      =  +6.5
-    // MIDDLE_GRAY   =  0.18
-    const float AgxMinEv = -12.47393; // log2( pow( 2, LOG2_MIN ) * MIDDLE_GRAY )
-    const float AgxMaxEv =  4.026069; // log2( pow( 2, LOG2_MAX ) * MIDDLE_GRAY )
-
-    color *= exposure;
-
-    #if 0
-    color = mul(color, LINEAR_SRGB_TO_LINEAR_REC2020); // linear sRGB (rec709) to linear rec2020 expected by Blender/threeejs matrices
-    #endif
-
+    // Apply inset matrix.
     color = mul(color, AgXInsetMatrix);
 
-    // Log2 encoding
-    color = max(color, FLT_MIN_VALUE); // avoid 0 or negative numbers for log2
-    color = log2(color);
-    color = (color - AgxMinEv) / (AgxMaxEv - AgxMinEv);
+    // Apply the allenwp tonemapping curve.
+    color = allenwpCurve(color);
 
-    color = clamp(color, 0.0, 1.0);
+    // Clipping to output_max_value is required to address a cyan color shift that occurs with very bright inputs.
+    color = min(color, 1.0);
 
-    // Apply sigmoid
-    color = agxDefaultContrastApprox(color);
-
-    // TODO Apply AgX look
-    // v = agxLook(v, look);
-
+    // Apply outset matrix (makes the result more chroma laden and goes back to Rec. 709).
     color = mul(color, AgXOutsetMatrix);
 
-    #if 0
-    color = pow(max(float3(0.0, 0.0, 0.0), color), float3(2.2, 2.2, 2.2)); // rec2020 to linear rec2020
-    color = mul(color, LINEAR_REC2020_TO_LINEAR_SRGB);                     // linear rec2020 to linear rec709 (sRGB)
-    color = FBGamma(color);                                                // linear sRGB to sRGB
-    #endif
+    // Convert to sRGB encoded output.
+    color = FBGamma(color);
 
     return color;
 }

@@ -1,0 +1,8 @@
+{
+  "$type": "image",
+  "import_path": "E:\\Pinball\\Tables\\Materials\\Left_rail_brighter.webp",
+  "width": 49,
+  "height": 2048,
+  "alpha_test": 128.0,
+  "opaque": true
+}

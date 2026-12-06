@@ -2,12 +2,12 @@
 
 #pragma once
 
-#include "parts/dragpoint.h"
+#include "core/resourceid.h"
+#include "math/dragpoint.h"
 #include "parts/pintable.h"
 #include "physics/hitable.h"
 #include "plugins/ResURIResolver.h"
 #include "renderer/Renderable.h"
-#include "ui/win/resource.h"
 #include "utils/eventproxy.h"
 
 
@@ -67,6 +67,7 @@ public:
    float m_intensity_scale;
    float m_modulate_vs_add;
    string m_szLightmap;
+   string m_stateSrcLink; // Optional controller state source (resuri, see ResURIResolver) modulating opacity, overriding the lightmap
 
    float m_height;
    float m_rotX, m_rotY, m_rotZ;
@@ -87,7 +88,7 @@ class Flasher :
    public IPerPropertyBrowsing // Ability to fill in dropdown in property browser
 {
 public:
-#ifdef __STANDALONE__
+#ifdef VPX_MANUAL_SCRIPT_DISPATCH
    STDMETHOD(GetIDsOfNames)(REFIID /*riid*/, LPOLESTR* rgszNames, UINT cNames, LCID lcid,DISPID* rgDispId);
    STDMETHOD(Invoke)(DISPID dispIdMember, REFIID /*riid*/, LCID lcid, WORD wFlags, DISPPARAMS* pDispParams, VARIANT* pVarResult, EXCEPINFO* pExcepInfo, UINT* puArgErr);
    STDMETHOD(GetDocumentation)(MEMBERID index, BSTR *pBstrName, BSTR *pBstrDocString, DWORD *pdwHelpContext, BSTR *pBstrHelpFile);
@@ -131,6 +132,8 @@ public:
    void Translate(const Vertex2D &offset) final;
 
    Vertex2D GetCenter() const final { return m_curve.GetCenter(); }
+
+   bool IsShownInEditor() const final { return m_d.m_displayTexture; }
 
    void AddPoint(const Vertex2D &v, const bool smooth);
 
@@ -255,6 +258,7 @@ public:
    STDMETHOD(put_DMDPixels)(/*[in]*/ VARIANT pVal);
    STDMETHOD(put_DMDColoredPixels)(/*[in]*/ VARIANT pVal);
 
+   // Deprecated: external window capture is superseded by plugins and may be removed in a future version
    STDMETHOD(put_VideoCapWidth)(/*[in]*/ LONG cWidth);
    STDMETHOD(put_VideoCapHeight)(/*[in]*/ LONG cHeight);
    STDMETHOD(put_VideoCapUpdate)(/*[in]*/ BSTR cWinTitle);

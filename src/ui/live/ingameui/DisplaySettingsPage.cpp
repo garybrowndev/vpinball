@@ -45,41 +45,32 @@ DisplayHomePage::DisplayHomePage()
 
 void DisplayHomePage::BuildPage()
 {
-   // On Phone platform, the main display is always the device screen
+   // On Phone platform, the main display is always the device screen. In VR, the main display is the desktop display
    if (!g_isMobile)
    {
-      if (m_player->m_vrDevice)
-      {
-         m_player->m_liveUI->m_inGameUI.AddPage("settings/display_vr_preview"s, []() { return std::make_unique<DisplaySettingsPage>(VPXWindowId::VPXWINDOW_VRPreview); });
-         AddItem(std::make_unique<InGameUIItem>("VR PReview Display"s, ""s, "settings/display_vr_preview"s));
-      }
-      else
-      {
-         m_player->m_liveUI->m_inGameUI.AddPage("settings/display_playfield"s, []() { return std::make_unique<DisplaySettingsPage>(VPXWindowId::VPXWINDOW_Playfield); });
-         AddItem(std::make_unique<InGameUIItem>("Playfield Display"s, ""s, "settings/display_playfield"s));
-      }
+      m_player->m_liveUI->m_inGameUI.AddPage("settings/display_playfield"s, []() { return std::make_unique<DisplaySettingsPage>(VPXWindowId::VPXWINDOW_Playfield); });
+      AddItem(std::make_unique<InGameUIItem>(m_player->m_vrDevice ? "Desktop Display"s : "Playfield Display"s, "Adjust the main display mode, size and position"s, "settings/display_playfield"s));
    }
 
    m_player->m_liveUI->m_inGameUI.AddPage("settings/display_backglass"s, []() { return std::make_unique<DisplaySettingsPage>(VPXWindowId::VPXWINDOW_Backglass); });
-   AddItem(std::make_unique<InGameUIItem>("Backglass Display"s, ""s, "settings/display_backglass"s));
+   AddItem(std::make_unique<InGameUIItem>("Backglass Display"s, "Adjust the backglass display mode, size and position"s, "settings/display_backglass"s));
 
    m_player->m_liveUI->m_inGameUI.AddPage("settings/display_scoreview"s, []() { return std::make_unique<DisplaySettingsPage>(VPXWindowId::VPXWINDOW_ScoreView); });
-   AddItem(std::make_unique<InGameUIItem>("ScoreView Display"s, ""s, "settings/display_scoreview"s));
+   AddItem(std::make_unique<InGameUIItem>("ScoreView Display"s, "Adjust the DMD/Score (a.k.a. ScoreView) display mode, size and position"s, "settings/display_scoreview"s));
 
    m_player->m_liveUI->m_inGameUI.AddPage("settings/display_topper"s, []() { return std::make_unique<DisplaySettingsPage>(VPXWindowId::VPXWINDOW_Topper); });
-   AddItem(std::make_unique<InGameUIItem>("Topper Display"s, ""s, "settings/display_topper"s));
+   AddItem(std::make_unique<InGameUIItem>("Topper Display"s, "Adjust the topper display mode, size and position"s, "settings/display_topper"s));
 }
 
 
 DisplaySettingsPage::DisplaySettingsPage(VPXWindowId wndId)
-   : InGameUIPage(wndId == VPXWindowId::VPXWINDOW_Playfield ? "Playfield Display Settings"s
-           : wndId == VPXWindowId::VPXWINDOW_VRPreview      ? "VR Preview Display Settings"s
+   : InGameUIPage(wndId == VPXWindowId::VPXWINDOW_Playfield ? (g_pplayer->IsVR() ? "Desktop Display Settings"s : "Playfield Display Settings"s)
            : wndId == VPXWindowId::VPXWINDOW_Backglass      ? "Backglass Display Settings"s
            : wndId == VPXWindowId::VPXWINDOW_ScoreView      ? "ScoreView Display Settings"s
                                                             : "Topper Display Settings"s,
         "Adjust display mode, size and position"s, SaveMode::Both)
    , m_wndId(wndId)
-   , m_isMainWindow(wndId == VPXWindowId::VPXWINDOW_Playfield || wndId == VPXWindowId::VPXWINDOW_VRPreview)
+   , m_isMainWindow(wndId == VPXWindowId::VPXWINDOW_Playfield)
 {
    m_displays = VPX::Window::GetDisplays();
    for (const auto& display : m_displays)
@@ -87,13 +78,38 @@ DisplaySettingsPage::DisplaySettingsPage(VPXWindowId wndId)
    ResetARLock();
 }
 
+bool DisplaySettingsPage::IsSeenRotated()
+{
+   return !m_isMainWindow && GetOutput(m_wndId).GetMode() == VPX::RenderOutput::OM_EMBEDDED && (m_player->m_renderer->GetEmbeddedOutputRotation() % 180) != 0;
+}
+
+int2 DisplaySettingsPage::GetLockedAspect()
+{
+   const int2& ar = aspectRatios[m_arLock];
+   return IsSeenRotated() ? int2 { ar.y, ar.x } : ar;
+}
+
 void DisplaySettingsPage::ResetARLock()
 {
-   double ar;
-   if (m_wndId == VPXWindowId::VPXWINDOW_Playfield || m_wndId == VPXWindowId::VPXWINDOW_VRPreview)
-      ar = static_cast<double>(m_player->m_playfieldWnd->GetWidth()) / static_cast<double>(m_player->m_playfieldWnd->GetHeight());
+   m_arLock = 0;
+   double w, h;
+   if (m_isMainWindow)
+   {
+      w = static_cast<double>(GetWindow()->GetWidth());
+      h = static_cast<double>(GetWindow()->GetHeight());
+   }
    else
-      ar = static_cast<double>(GetOutput(m_wndId).GetWidth()) / static_cast<double>(GetOutput(m_wndId).GetHeight());
+   {
+      if (GetOutput(m_wndId).GetMode() == VPX::RenderOutput::OM_DISABLED)
+         return;
+      w = static_cast<double>(GetOutput(m_wndId).GetWidth());
+      h = static_cast<double>(GetOutput(m_wndId).GetHeight());
+      if (IsSeenRotated()) // The lock is chosen as seen by the player
+         std::swap(w, h);
+   }
+   if (w <= 0. || h <= 0.)
+      return;
+   const double ar = w / h;
    double best = 0.1; // Select up to 10% away
    for (size_t j = 1; j < std::size(aspectRatios); j++)
    {
@@ -107,7 +123,7 @@ void DisplaySettingsPage::ResetARLock()
 
    // Override auto-detect with saved AR lock if present
    {
-      const std::filesystem::path arPath = m_player->m_ptable->m_settings.GetIniPath().parent_path() / ("arlock_" + std::to_string(static_cast<int>(m_wndId)) + ".txt");
+      const std::filesystem::path arPath = m_player->m_ptable->GetSettings().GetIniPath().parent_path() / ("arlock_" + std::to_string(static_cast<int>(m_wndId)) + ".txt");
       FILE* _f = nullptr; fopen_s(&_f, arPath.string().c_str(), "r");
       if (_f) {
          int saved = -1;
@@ -120,21 +136,83 @@ void DisplaySettingsPage::ResetARLock()
 
 void DisplaySettingsPage::ResetToStoredValues()
 {
-   m_arLock = 0;
    InGameUIPage::ResetToStoredValues();
    ResetARLock();
 }
 
 void DisplaySettingsPage::ResetToDefaults()
 {
-   m_arLock = 0;
    InGameUIPage::ResetToDefaults();
    ResetARLock();
+}
+
+// A just enabled output that still has the default size (clamped to fill the playfield window, or its display) is fitted
+// to the area its renderer draws in (e.g. the layout the ScoreView renderer picked for the table's displays)
+void DisplaySettingsPage::StartFitToContent(bool enabled)
+{
+   m_fitToContent = false;
+   if (enabled)
+   {
+      const VPX::RenderOutput& output = GetOutput(m_wndId);
+      if (output.GetMode() == VPX::RenderOutput::OM_EMBEDDED)
+         m_fitToContent = output.GetWidth() >= m_player->m_playfieldWnd->GetWidth() && output.GetHeight() >= m_player->m_playfieldWnd->GetHeight();
+      else if (output.GetMode() == VPX::RenderOutput::OM_WINDOW)
+      {
+         SDL_Rect display;
+         const Window* const wnd = output.GetWindow();
+         m_fitToContent = SDL_GetDisplayBounds(SDL_GetDisplayForWindow(wnd->GetCore()), &display) && (wnd->GetWidth() >= display.w || wnd->GetHeight() >= display.h);
+      }
+   }
+   if (m_fitToContent)
+      m_player->m_renderer->ResetAncillaryContentBounds(m_wndId); // Wait for a frame drawn with the new output
+}
+
+void DisplaySettingsPage::FitToContent()
+{
+   const vec4& bounds = m_player->m_renderer->GetAncillaryContentBounds(m_wndId);
+   if (bounds.z <= bounds.x || bounds.w <= bounds.y)
+      return; // Nothing drawn yet
+   m_fitToContent = false;
+   VPX::RenderOutput& output = GetOutput(m_wndId);
+   if (output.GetMode() == VPX::RenderOutput::OM_EMBEDDED)
+   {
+      const int containerW = m_player->m_playfieldWnd->GetWidth();
+      const int containerH = m_player->m_playfieldWnd->GetHeight();
+      const int w = max(1, static_cast<int>((bounds.z - bounds.x) * static_cast<float>(output.GetWidth())));
+      const int h = max(1, static_cast<int>((bounds.w - bounds.y) * static_cast<float>(output.GetHeight())));
+      // Along the top edge as seen by the player (the playfield, and the embedded content with it, may be turned)
+      int x, y;
+      switch (m_player->m_renderer->GetEmbeddedOutputRotation() / 90)
+      {
+      case 1: x = containerW - w; y = (containerH - h) / 2; break;
+      case 2: x = (containerW - w) / 2; y = containerH - h; break;
+      case 3: x = 0; y = (containerH - h) / 2; break;
+      default: x = (containerW - w) / 2; y = 0; break;
+      }
+      output.SetWidth(w);
+      output.SetHeight(h);
+      output.SetPos(max(0, x), max(0, y));
+   }
+   else if (output.GetMode() == VPX::RenderOutput::OM_WINDOW)
+   {
+      // Keep the window centered where it is
+      Window* const wnd = output.GetWindow();
+      const int w = max(1, static_cast<int>((bounds.z - bounds.x) * static_cast<float>(wnd->GetPixelWidth())));
+      const int h = max(1, static_cast<int>((bounds.w - bounds.y) * static_cast<float>(wnd->GetPixelHeight())));
+      SDL_Point pos;
+      wnd->GetPixelPos(pos.x, pos.y);
+      wnd->SetPixelPos(pos.x + (wnd->GetPixelWidth() - w) / 2, pos.y + (wnd->GetPixelHeight() - h) / 2);
+      wnd->SetPixelSize(w, h);
+      OnStaticRenderDirty();
+   }
+   ResetARLock();
+   RequestRebuild();
 }
 
 void DisplaySettingsPage::Close(bool isBackwardAnimation)
 {
    InGameUIPage::Close(isBackwardAnimation);
+   m_fitToContent = false;
 
    if (m_staticPrepassDisabled)
       m_player->m_renderer->DisableStaticPrePass(false);
@@ -151,7 +229,7 @@ void DisplaySettingsPage::OnStaticRenderDirty()
       m_player->m_renderer->DisableStaticPrePass(true);
       m_staticPrepassDisabled = true;
    }
-   m_player->m_renderer->InitLayout();
+   m_player->m_renderer->InvalidateLayout();
 }
 
 VPX::RenderOutput& DisplaySettingsPage::GetOutput(VPXWindowId wndId)
@@ -165,9 +243,19 @@ VPX::RenderOutput& DisplaySettingsPage::GetOutput(VPXWindowId wndId)
    }
 }
 
+VPX::Window* DisplaySettingsPage::GetWindow()
+{
+   if (!m_isMainWindow)
+      return GetOutput(m_wndId).GetWindow();
+   // In VR, the first output window is the headset and the second one is the desktop display OS window
+   if (m_player->IsVR() && m_player->m_renderer->m_renderDevice->m_outputWnd.size() >= 2)
+      return m_player->m_renderer->m_renderDevice->m_outputWnd[1];
+   return m_player->m_playfieldWnd;
+}
+
 void DisplaySettingsPage::BuildPage()
 {
-#ifdef ENABLE_BGFX
+#if defined(ENABLE_BGFX) && !defined(__EMSCRIPTEN__)
    constexpr bool isSingleView = g_isMobile;
 #else
    constexpr bool isSingleView = true;
@@ -180,34 +268,18 @@ void DisplaySettingsPage::BuildPage()
       return;
    }
 
+   // Additional views are rendered by plugins. Without any, there is nothing to set up
+   if (m_player->m_ancillaryWndRenderers[m_wndId].empty())
+   {
+      AddItem(std::make_unique<InGameUIItem>(InGameUIItem::LabelType::Info,
+         "No renderer is available for this display with the played table. Enable a plugin providing one (B2S, PinUp Player, Nixie, ...) to set it up."s));
+      return;
+   }
+
    // Ancillary windows are created non focusable so they never steal focus from the playfield. Allow focus while
    // positioning them through this page, so the user can click and drag the window directly.
    if (GetOutput(m_wndId).GetMode() == VPX::RenderOutput::OM_WINDOW)
       GetOutput(m_wndId).GetWindow()->SetFocusable(true);
-
-   // Additional views are rendered by plugins, when multiple are available, a priority defined by the user is used
-   AddItem(std::make_unique<InGameUIItem>(InGameUIItem::LabelType::Header, "Renderer priority"s));
-   if (m_player->m_ancillaryWndRenderers[m_wndId].empty())
-      AddItem(std::make_unique<InGameUIItem>(InGameUIItem::LabelType::Info, "The played table does not have any renderer available for this view"s));
-   const string section = m_wndId == VPXWindowId::VPXWINDOW_Backglass ? "Backglass"s : m_wndId == VPXWindowId::VPXWINDOW_ScoreView ? "ScoreView"s : "Topper"s;
-   // Sort by name so sliders keep fixed positions while adjusting priorities
-   vector<AncillaryRendererDef> renderers = m_player->m_ancillaryWndRenderers[m_wndId];
-   std::ranges::sort(renderers, [](const AncillaryRendererDef& a, const AncillaryRendererDef& b) { return lowerCase(a.name) < lowerCase(b.name); });
-   for (const auto& renderer : renderers)
-   {
-      if (std::optional<VPX::Properties::PropertyRegistry::PropId> propId = Settings::GetRegistry().GetPropertyId(section, "Priority."s.append(renderer.id)); propId)
-      {
-         AddItem(std::make_unique<InGameUIItem>(
-                    propId.value(), "%d"s, //
-                    [this, id = renderer.id]() { return m_player->GetAncillaryRendererPriority(m_wndId, id); },
-                    [this, id = renderer.id](int, int v)
-                    {
-                       m_player->SetAncillaryRendererPriority(m_wndId, id, v);
-                       RequestRebuild();
-                    }))
-            .m_excludeFromDefault = true;
-      }
-   }
 
    AddItem(std::make_unique<InGameUIItem>(InGameUIItem::LabelType::Header, "Output setup"s));
    if (isSingleView)
@@ -218,7 +290,10 @@ void DisplaySettingsPage::BuildPage()
          [this](const Settings& settings) { return settings.GetWindow_Mode(m_wndId) != VPX::RenderOutput::OM_DISABLED; }, // Stored
          [this](bool v)
          {
-            GetOutput(m_wndId).SetMode(m_player->m_ptable->m_settings, v ? VPX::RenderOutput::OM_EMBEDDED : VPX::RenderOutput::OM_DISABLED);
+            const bool wasDisabled = GetOutput(m_wndId).GetMode() == VPX::RenderOutput::OM_DISABLED;
+            GetOutput(m_wndId).SetMode(g_settingsService.GetActiveSettings(), v ? VPX::RenderOutput::OM_EMBEDDED : VPX::RenderOutput::OM_DISABLED);
+            StartFitToContent(wasDisabled && v);
+            ResetARLock();
             RequestRebuild();
          }, //
          [this](Settings& settings) { settings.ResetWindow_Mode(m_wndId); }, //
@@ -235,14 +310,17 @@ void DisplaySettingsPage::BuildPage()
                  [this](int, int v)
                  {
                     const bool windowWasCreated = GetOutput(m_wndId).GetMode() == VPX::RenderOutput::OM_WINDOW;
+                    const bool wasDisabled = GetOutput(m_wndId).GetMode() == VPX::RenderOutput::OM_DISABLED;
                     if (windowWasCreated && v != VPX::RenderOutput::OM_WINDOW)
                        m_player->m_renderer->m_renderDevice->RemoveWindow(GetOutput(m_wndId).GetWindow());
-                    GetOutput(m_wndId).SetMode(m_player->m_ptable->m_settings, static_cast<VPX::RenderOutput::OutputMode>(v));
+                    GetOutput(m_wndId).SetMode(g_settingsService.GetActiveSettings(), static_cast<VPX::RenderOutput::OutputMode>(v));
                     if (!windowWasCreated && v == VPX::RenderOutput::OM_WINDOW)
                     {
                        m_player->m_renderer->m_renderDevice->AddWindow(GetOutput(m_wndId).GetWindow());
                        GetOutput(m_wndId).GetWindow()->Show();
                     }
+                    StartFitToContent(wasDisabled && v != VPX::RenderOutput::OM_DISABLED);
+                    ResetARLock();
                     RequestRebuild();
                  }))
          .m_excludeFromDefault = true;
@@ -264,6 +342,32 @@ void DisplaySettingsPage::BuildPage()
             m_player->m_renderer->SetAncillaryWindowRotation(m_wndId, 90 * v);
             OnStaticRenderDirty();
          }));
+
+   // When multiple renderers are available, a priority defined by the user is used
+   AddItem(std::make_unique<InGameUIItem>(InGameUIItem::LabelType::Header, "Renderer priority"s));
+   const string section = m_wndId == VPXWindowId::VPXWINDOW_Backglass ? "Backglass"s : m_wndId == VPXWindowId::VPXWINDOW_ScoreView ? "ScoreView"s : "Topper"s;
+   // Sort by name so sliders keep fixed positions while adjusting priorities
+   vector<AncillaryRendererDef> renderers = m_player->m_ancillaryWndRenderers[m_wndId];
+   std::ranges::sort(renderers, [](const AncillaryRendererDef& a, const AncillaryRendererDef& b) { return lowerCase(a.name) < lowerCase(b.name); });
+   bool hasPriorityItem = false;
+   for (const auto& renderer : renderers)
+   {
+      if (std::optional<VPX::Properties::PropertyRegistry::PropId> propId = Settings::GetRegistry().GetPropertyId(section, "Priority."s.append(renderer.id)); propId)
+      {
+         hasPriorityItem = true;
+         AddItem(std::make_unique<InGameUIItem>(
+                    propId.value(), "%d"s, //
+                    [this, id = renderer.id]() { return m_player->GetAncillaryRendererPriority(m_wndId, id); },
+                    [this, id = renderer.id](int, int v)
+                    {
+                       m_player->SetAncillaryRendererPriority(m_wndId, id, v);
+                       RequestRebuild();
+                    }))
+            .m_excludeFromDefault = true;
+      }
+   }
+   if (!hasPriorityItem)
+      AddItem(std::make_unique<InGameUIItem>(InGameUIItem::LabelType::Info, "No renderer priority to set up for this display."s));
 }
 
 void DisplaySettingsPage::BuildWindowPage()
@@ -273,7 +377,7 @@ void DisplaySettingsPage::BuildWindowPage()
    SDL_Point wndPos; // Relative position of the window inside the display (0,0 is top,left)
    SDL_Point wndSize;
    {
-      const Window* const wnd = m_isMainWindow ? m_player->m_playfieldWnd : GetOutput(m_wndId).GetWindow();
+      const Window* const wnd = GetWindow();
       wnd->GetPos(wndPos.x, wndPos.y);
       wndPos.x += wnd->GetWidth() / 2;
       wndPos.y += wnd->GetHeight() / 2;
@@ -301,7 +405,7 @@ void DisplaySettingsPage::BuildWindowPage()
       }, // Stored
       [this](int, int v)
       {
-         Window* const wnd = m_isMainWindow ? m_player->m_playfieldWnd : GetOutput(m_wndId).GetWindow();
+         Window* const wnd = GetWindow();
          SDL_Point size;
          size.x = wnd->GetWidth();
          size.y = wnd->GetHeight();
@@ -329,16 +433,17 @@ void DisplaySettingsPage::BuildWindowPage()
    // TODO this property is directly persisted. It does not follow the overall UI design: App/Table/Live state => Implement live state (will also enable table override)
    AddItem(std::make_unique<InGameUIItem>(
               Settings::m_propWindow_FullScreen[m_wndId], //
-              [this]() { return m_player->m_ptable->m_settings.GetWindow_FullScreen(m_wndId); }, //
+              [this]() { return g_settingsService.GetActiveSettings().GetWindow_FullScreen(m_wndId); }, //
               [this](int, int v)
               {
-                 m_delayApplyNotifId = m_player->m_liveUI->PushNotification("This change will be applied after restarting the game"s, 5000, m_delayApplyNotifId);
-                 m_player->m_ptable->m_settings.SetWindow_FullScreen(m_wndId, v, false);
+                 NotifySavedForNextStart();
+                 g_settingsService.GetActiveSettings().SetWindow_FullScreen(m_wndId, v, false);
                  RequestRebuild();
               }))
-      .m_excludeFromDefault = true;
+      .m_excludeFromDefault
+      = true;
 
-   const bool isFullScreen = m_player->m_ptable->m_settings.GetWindow_FullScreen(m_wndId);
+   const bool isFullScreen = g_settingsService.GetActiveSettings().GetWindow_FullScreen(m_wndId);
    if (isFullScreen)
    {
 #ifndef ENABLE_BGFX
@@ -360,10 +465,10 @@ void DisplaySettingsPage::BuildWindowPage()
          }
          if (mode == m_displays[wndDisplay].videomode)
             defaultMode = i;
-         if (mode.GetPixelWidth() == m_player->m_ptable->m_settings.GetWindow_FSWidth(m_wndId) //
-            && mode.GetPixelHeight() == m_player->m_ptable->m_settings.GetWindow_FSHeight(m_wndId) //
-            && mode.depth == m_player->m_ptable->m_settings.GetWindow_FSColorDepth(m_wndId) //
-            && mode.refreshrate == m_player->m_ptable->m_settings.GetWindow_FSRefreshRate(m_wndId))
+         if (mode.GetPixelWidth() == g_settingsService.GetActiveSettings().GetWindow_FSWidth(m_wndId) //
+            && mode.GetPixelHeight() == g_settingsService.GetActiveSettings().GetWindow_FSHeight(m_wndId) //
+            && mode.depth == g_settingsService.GetActiveSettings().GetWindow_FSColorDepth(m_wndId) //
+            && mode.refreshrate == g_settingsService.GetActiveSettings().GetWindow_FSRefreshRate(m_wndId))
             selectedMode = i;
          modeNames.push_back(string_format("%d x %d (%.1fHz %d:%d)", mode.GetPixelWidth(), mode.GetPixelHeight(), mode.refreshrate, max(bestAR.y, bestAR.x), min(bestAR.x, bestAR.y)));
          i++;
@@ -376,12 +481,12 @@ void DisplaySettingsPage::BuildWindowPage()
          [selectedMode](const Settings& settings) { return selectedMode; }, // Stored
          [this, wndDisplay](int, int v)
          {
-            m_delayApplyNotifId = m_player->m_liveUI->PushNotification("This change will be applied after restarting the game"s, 5000, m_delayApplyNotifId);
+            NotifySavedForNextStart();
             vector<Window::VideoMode> modes = VPX::Window::GetDisplayModes(m_displays[wndDisplay]);
-            m_player->m_ptable->m_settings.SetWindow_FSWidth(m_wndId, modes[v].GetPixelWidth(), false);
-            m_player->m_ptable->m_settings.SetWindow_FSHeight(m_wndId, modes[v].GetPixelHeight(), false);
-            m_player->m_ptable->m_settings.SetWindow_FSColorDepth(m_wndId, modes[v].depth, false);
-            m_player->m_ptable->m_settings.SetWindow_FSRefreshRate(m_wndId, modes[v].refreshrate, false);
+            g_settingsService.GetActiveSettings().SetWindow_FSWidth(m_wndId, modes[v].GetPixelWidth(), false);
+            g_settingsService.GetActiveSettings().SetWindow_FSHeight(m_wndId, modes[v].GetPixelHeight(), false);
+            g_settingsService.GetActiveSettings().SetWindow_FSColorDepth(m_wndId, modes[v].depth, false);
+            g_settingsService.GetActiveSettings().SetWindow_FSRefreshRate(m_wndId, modes[v].refreshrate, false);
          }, //
          [](Settings&) { /* Directly stored on change, nothing to do */ }, //
          [](int, Settings&, bool) { /* Directly stored on change, nothing to do */ }));
@@ -409,7 +514,7 @@ void DisplaySettingsPage::BuildWindowPage()
          [this](int, int v)
          {
             m_arLock = v;
-            const std::filesystem::path arPath = m_player->m_ptable->m_settings.GetIniPath().parent_path() / ("arlock_" + std::to_string(static_cast<int>(m_wndId)) + ".txt");
+            const std::filesystem::path arPath = m_player->m_ptable->GetSettings().GetIniPath().parent_path() / ("arlock_" + std::to_string(static_cast<int>(m_wndId)) + ".txt");
             FILE* _f = nullptr; fopen_s(&_f, arPath.string().c_str(), "w");
             if (_f) { fprintf(_f, "%d", v); fclose(_f); }
             RequestRebuild();
@@ -422,13 +527,13 @@ void DisplaySettingsPage::BuildWindowPage()
       if (m_isMainWindow)
       { // For main window, we do not dynamically change size as it is not supported and the UI breaks (would require to re-setup everything)
          // TODO this property is directly persisted. It does not follow the overall UI design: App/Table/Live state => Implement live state (will also enable table override)
-         Settings::GetRegistry().Register(Settings::GetWindow_Width_Property(m_wndId)->WithRange(0, min(maxWidth, containerWidth - m_player->m_ptable->m_settings.GetWindow_WndX(m_wndId))));
+         Settings::GetRegistry().Register(Settings::GetWindow_Width_Property(m_wndId)->WithRange(0, min(maxWidth, containerWidth - g_settingsService.GetActiveSettings().GetWindow_WndX(m_wndId))));
          AddItem(std::make_unique<InGameUIItem>(
                     Settings::m_propWindow_Width[m_wndId], "%d"s, //
-                    [this]() { return m_player->m_ptable->m_settings.GetWindow_Width(m_wndId); }, //
+                    [this]() { return g_settingsService.GetActiveSettings().GetWindow_Width(m_wndId); }, //
                     [this](int, int v)
                     {
-                       m_delayApplyNotifId = m_player->m_liveUI->PushNotification("This change will be applied after restarting the game"s, 5000, m_delayApplyNotifId);
+                       NotifySavedForNextStart();
                        if (m_arLock != 0)
                        {
                           int h = (v * aspectRatios[m_arLock].y) / aspectRatios[m_arLock].x;
@@ -437,22 +542,23 @@ void DisplaySettingsPage::BuildWindowPage()
                              h = Settings::GetWindow_Height_Property(m_wndId)->m_max;
                              v = (h * aspectRatios[m_arLock].x) / aspectRatios[m_arLock].y;
                           }
-                          m_player->m_ptable->m_settings.SetWindow_Height(m_wndId, h, false);
+                          g_settingsService.GetActiveSettings().SetWindow_Height(m_wndId, h, false);
                        }
-                       m_player->m_ptable->m_settings.SetWindow_Width(m_wndId, v, false);
+                       g_settingsService.GetActiveSettings().SetWindow_Width(m_wndId, v, false);
                        RequestRebuild();
                     }))
-            .m_excludeFromDefault = true;
+            .m_excludeFromDefault
+            = true;
 
          // TODO this property is directly persisted. It does not follow the overall UI design: App/Table/Live state => Implement live state (will also enable table override)
          Settings::GetRegistry().Register(
-            Settings::GetWindow_Height_Property(m_wndId)->WithRange(0, min(maxHeight, containerHeight - m_player->m_ptable->m_settings.GetWindow_WndY(m_wndId))));
+            Settings::GetWindow_Height_Property(m_wndId)->WithRange(0, min(maxHeight, containerHeight - g_settingsService.GetActiveSettings().GetWindow_WndY(m_wndId))));
          AddItem(std::make_unique<InGameUIItem>(
                     Settings::m_propWindow_Height[m_wndId], "%d"s, //
-                    [this]() { return m_player->m_ptable->m_settings.GetWindow_Height(m_wndId); }, //
+                    [this]() { return g_settingsService.GetActiveSettings().GetWindow_Height(m_wndId); }, //
                     [this](int, int v)
                     {
-                       m_delayApplyNotifId = m_player->m_liveUI->PushNotification("This change will be applied after restarting the game"s, 5000, m_delayApplyNotifId);
+                       NotifySavedForNextStart();
                        if (m_arLock != 0)
                        {
                           int w = (v * aspectRatios[m_arLock].x) / aspectRatios[m_arLock].y;
@@ -461,12 +567,13 @@ void DisplaySettingsPage::BuildWindowPage()
                              w = Settings::GetWindow_Width_Property(m_wndId)->m_max;
                              v = (w * aspectRatios[m_arLock].y) / aspectRatios[m_arLock].x;
                           }
-                          m_player->m_ptable->m_settings.SetWindow_Width(m_wndId, w, false);
+                          g_settingsService.GetActiveSettings().SetWindow_Width(m_wndId, w, false);
                        }
-                       m_player->m_ptable->m_settings.SetWindow_Height(m_wndId, v, false);
+                       g_settingsService.GetActiveSettings().SetWindow_Height(m_wndId, v, false);
                        RequestRebuild();
                     }))
-            .m_excludeFromDefault = true;
+            .m_excludeFromDefault
+            = true;
       }
       else
 #endif
@@ -474,11 +581,11 @@ void DisplaySettingsPage::BuildWindowPage()
          Settings::GetRegistry().Register(Settings::GetWindow_Width_Property(m_wndId)->WithRange(m_isMainWindow ? 320 : 0, maxWidth));
          AddItem(std::make_unique<InGameUIItem>(
                     Settings::m_propWindow_Width[m_wndId], "%d"s, //
-                    [this]() { return (m_isMainWindow ? m_player->m_playfieldWnd : GetOutput(m_wndId).GetWindow())->GetPixelWidth(); }, //
+                    [this]() { return (GetWindow())->GetPixelWidth(); }, //
                     [this, containerWidth, containerHeight, wndDisplay](int prev, int v)
                     {
                        // Apply AR constraint
-                       Window* const wnd = m_isMainWindow ? m_player->m_playfieldWnd : GetOutput(m_wndId).GetWindow();
+                       Window* const wnd = GetWindow();
                        SDL_Point prevSize { prev, wnd->GetPixelHeight() };
                        SDL_Point size { v, wnd->GetPixelHeight() };
                        if (m_arLock != 0)
@@ -501,22 +608,24 @@ void DisplaySettingsPage::BuildWindowPage()
                        wnd->GetPixelPos(pos.x, pos.y);
                        const int displayLeft = wnd->LogicalToPixel(m_displays[wndDisplay].left);
                        const int displayTop = wnd->LogicalToPixel(m_displays[wndDisplay].top);
-                       pos.x = clamp(pos.x - (size.x - prevSize.x) / 2, displayLeft, displayLeft + containerWidth - size.x);
-                       pos.y = clamp(pos.y - (size.y - prevSize.y) / 2, displayTop, displayTop + containerHeight - size.y);
+                       pos.x = clamp(pos.x - (size.x - prevSize.x) / 2, displayLeft, max(displayLeft, displayLeft + containerWidth - size.x));
+                       pos.y = clamp(pos.y - (size.y - prevSize.y) / 2, displayTop, max(displayTop, displayTop + containerHeight - size.y));
                        wnd->SetPixelPos(pos.x, pos.y);
                        wnd->SetPixelSize(size.x, size.y);
+
                        OnStaticRenderDirty();
                        RequestRebuild();
                     }))
-            .m_excludeFromDefault = true;
+            .m_excludeFromDefault
+            = true;
 
          Settings::GetRegistry().Register(Settings::GetWindow_Height_Property(m_wndId)->WithRange(m_isMainWindow ? 320 : 0, maxHeight));
          AddItem(std::make_unique<InGameUIItem>(
                     Settings::m_propWindow_Height[m_wndId], "%d"s, //
-                    [this]() { return (m_isMainWindow ? m_player->m_playfieldWnd : GetOutput(m_wndId).GetWindow())->GetPixelHeight(); }, //
+                    [this]() { return (GetWindow())->GetPixelHeight(); }, //
                     [this, containerWidth, containerHeight, wndDisplay](int prev, int v)
                     {
-                       Window* const wnd = m_isMainWindow ? m_player->m_playfieldWnd : GetOutput(m_wndId).GetWindow();
+                       Window* const wnd = GetWindow();
                        SDL_Point prevSize { wnd->GetPixelWidth(), prev };
                        SDL_Point size { wnd->GetPixelWidth(), v };
                        if (m_arLock != 0)
@@ -539,18 +648,19 @@ void DisplaySettingsPage::BuildWindowPage()
                        wnd->GetPixelPos(pos.x, pos.y);
                        const int displayLeft = wnd->LogicalToPixel(m_displays[wndDisplay].left);
                        const int displayTop = wnd->LogicalToPixel(m_displays[wndDisplay].top);
-                       pos.x = clamp(pos.x - (size.x - prevSize.x) / 2, displayLeft, displayLeft + containerWidth - size.x);
-                       pos.y = clamp(pos.y - (size.y - prevSize.y) / 2, displayTop, displayTop + containerHeight - size.y);
+                       pos.x = clamp(pos.x - (size.x - prevSize.x) / 2, displayLeft, max(displayLeft, displayLeft + containerWidth - size.x));
+                       pos.y = clamp(pos.y - (size.y - prevSize.y) / 2, displayTop, max(displayTop, displayTop + containerHeight - size.y));
                        wnd->SetPixelPos(pos.x, pos.y);
                        wnd->SetPixelSize(size.x, size.y);
 
                        OnStaticRenderDirty();
                        RequestRebuild();
                     }))
-            .m_excludeFromDefault = true;
+            .m_excludeFromDefault
+            = true;
       }
 
-      if (const Window* const wnd = m_isMainWindow ? m_player->m_playfieldWnd : GetOutput(m_wndId).GetWindow(); wnd->IsPositioningSupported())
+      if (const Window* const wnd = GetWindow(); wnd->IsPositioningSupported())
       {
          Settings::GetRegistry().Register(Settings::GetWindow_WndX_Property(m_wndId)->WithRange(0, containerWidth - wndSize.x));
          AddItem(std::make_unique<InGameUIItem>(
@@ -558,13 +668,13 @@ void DisplaySettingsPage::BuildWindowPage()
                     [this, wndDisplay]()
                     {
                        SDL_Point pos;
-                       const Window* const wnd = m_isMainWindow ? m_player->m_playfieldWnd : GetOutput(m_wndId).GetWindow();
+                       const Window* const wnd = GetWindow();
                        wnd->GetPixelPos(pos.x, pos.y);
                        return pos.x - wnd->LogicalToPixel(m_displays[wndDisplay].left);
                     }, //
                     [this, wndDisplay](int prev, int v)
                     {
-                       Window* const wnd = m_isMainWindow ? m_player->m_playfieldWnd : GetOutput(m_wndId).GetWindow();
+                       Window* const wnd = GetWindow();
                        SDL_Point pos;
                        wnd->GetPixelPos(pos.x, pos.y);
                        wnd->SetPixelPos(wnd->LogicalToPixel(m_displays[wndDisplay].left) + v, pos.y);
@@ -576,7 +686,8 @@ void DisplaySettingsPage::BuildWindowPage()
                        }
                        RequestRebuild();
                     }))
-            .m_excludeFromDefault = true;
+            .m_excludeFromDefault
+            = true;
 
          Settings::GetRegistry().Register(Settings::GetWindow_WndY_Property(m_wndId)->WithRange(0, containerHeight - wndSize.y));
          AddItem(std::make_unique<InGameUIItem>(
@@ -584,13 +695,13 @@ void DisplaySettingsPage::BuildWindowPage()
                     [this, wndDisplay]()
                     {
                        SDL_Point pos;
-                       const Window* const wnd = m_isMainWindow ? m_player->m_playfieldWnd : GetOutput(m_wndId).GetWindow();
+                       const Window* const wnd = GetWindow();
                        wnd->GetPixelPos(pos.x, pos.y);
                        return pos.y - wnd->LogicalToPixel(m_displays[wndDisplay].top);
                     }, //
                     [this, wndDisplay](int prev, int v)
                     {
-                       Window* const wnd = m_isMainWindow ? m_player->m_playfieldWnd : GetOutput(m_wndId).GetWindow();
+                       Window* const wnd = GetWindow();
                        SDL_Point pos;
                        wnd->GetPixelPos(pos.x, pos.y);
                        wnd->SetPixelPos(pos.x, wnd->LogicalToPixel(m_displays[wndDisplay].top) + v);
@@ -602,9 +713,10 @@ void DisplaySettingsPage::BuildWindowPage()
                        }
                        RequestRebuild();
                     }))
-            .m_excludeFromDefault = true;
+            .m_excludeFromDefault
+            = true;
 
-         AddItem(std::make_unique<InGameUIItem>(InGameUIItem::LabelType::Info, "You may also drag the window to adjust its position"s));
+         AddItem(std::make_unique<InGameUIItem>(InGameUIItem::LabelType::Info, "You may also drag the window (outside of the settings list) to adjust its position"s));
       }
    }
 }
@@ -631,7 +743,7 @@ void DisplaySettingsPage::BuildEmbeddedPage()
       [this](int, int v)
       {
          m_arLock = v;
-         const std::filesystem::path arPath = m_player->m_ptable->m_settings.GetIniPath().parent_path() / ("arlock_" + std::to_string(static_cast<int>(m_wndId)) + ".txt");
+         const std::filesystem::path arPath = m_player->m_ptable->GetSettings().GetIniPath().parent_path() / ("arlock_" + std::to_string(static_cast<int>(m_wndId)) + ".txt");
          FILE* _f = nullptr; fopen_s(&_f, arPath.string().c_str(), "w");
          if (_f) { fprintf(_f, "%d", v); fclose(_f); }
          RequestRebuild();
@@ -647,11 +759,12 @@ void DisplaySettingsPage::BuildEmbeddedPage()
               {
                  if (m_arLock != 0)
                  {
-                    int h = (v * aspectRatios[m_arLock].y) / aspectRatios[m_arLock].x;
+                    const int2 ar = GetLockedAspect();
+                    int h = (v * ar.y) / ar.x;
                     if (h > Settings::GetWindow_Height_Property(m_wndId)->m_max)
                     {
                        h = Settings::GetWindow_Height_Property(m_wndId)->m_max;
-                       v = (h * aspectRatios[m_arLock].x) / aspectRatios[m_arLock].y;
+                       v = (h * ar.x) / ar.y;
                     }
                     GetOutput(m_wndId).SetHeight(h);
                  }
@@ -668,11 +781,12 @@ void DisplaySettingsPage::BuildEmbeddedPage()
               {
                  if (m_arLock != 0)
                  {
-                    int w = (v * aspectRatios[m_arLock].x) / aspectRatios[m_arLock].y;
+                    const int2 ar = GetLockedAspect();
+                    int w = (v * ar.x) / ar.y;
                     if (w > Settings::GetWindow_Width_Property(m_wndId)->m_max)
                     {
                        w = Settings::GetWindow_Width_Property(m_wndId)->m_max;
-                       v = (w * aspectRatios[m_arLock].y) / aspectRatios[m_arLock].x;
+                       v = (w * ar.y) / ar.x;
                     }
                     GetOutput(m_wndId).SetWidth(w);
                  }
@@ -717,21 +831,22 @@ void DisplaySettingsPage::BuildEmbeddedPage()
               }))
       .m_excludeFromDefault = true;
 
-   AddItem(std::make_unique<InGameUIItem>(InGameUIItem::LabelType::Info, "You may also drag the window to adjust its position"s));
+   AddItem(std::make_unique<InGameUIItem>(InGameUIItem::LabelType::Info, "You may also drag the window (outside of the settings list) to adjust its position"s));
 }
 
-void DisplaySettingsPage::Render(float elapsedS)
+void DisplaySettingsPage::Update(float elapsedS)
 {
-   InGameUIPage::Render(elapsedS);
-   if (!IsWindowHovered() // Don't drag when mouse is hovering the InGameUI
-      && (SDL_GetMouseFocus() == m_player->m_playfieldWnd->GetCore()) // Only apply for main playfield window (and its embedded windows)
+   InGameUIPage::Update(elapsedS);
+   if (m_fitToContent)
+      FitToContent();
+   if (!IsWindowHovered() // Don't drag when mouse is hovering the InGameUI (previous frame's window state)
+      && (SDL_GetMouseFocus() == (m_isMainWindow ? GetWindow() : m_player->m_playfieldWnd)->GetCore()) // Only apply for main window (and its embedded windows)
       && ImGui::IsMouseDragging(ImGuiMouseButton_Left)) // Only drag with left mouse button
    {
       if (m_isMainWindow)
       { // Drag main window
          SDL_Point pos;
-         m_player->m_playfieldWnd->GetPos(pos.x, pos.y);
-         const Window* const wnd = m_isMainWindow ? m_player->m_playfieldWnd : GetOutput(m_wndId).GetWindow();
+         Window* const wnd = GetWindow();
          wnd->GetPos(pos.x, pos.y);
          pos.x += wnd->GetWidth() / 2;
          pos.y += wnd->GetHeight() / 2;
@@ -752,7 +867,7 @@ void DisplaySettingsPage::Render(float elapsedS)
             pos.y = pos.y + (int)drag.x;
             break;
          case 2:
-            pos.x = pos.x + (int)drag.x;
+            pos.x = pos.x - (int)drag.x;
             pos.y = pos.y - (int)drag.y;
             break;
          case 3:
@@ -762,9 +877,9 @@ void DisplaySettingsPage::Render(float elapsedS)
          default: assert(false);
          }
 
-         pos.x = clamp(pos.x, displayBounds.x, displayBounds.x + displayBounds.w - m_player->m_playfieldWnd->GetWidth());
-         pos.y = clamp(pos.y, displayBounds.y, displayBounds.y + displayBounds.h - m_player->m_playfieldWnd->GetHeight());
-         m_player->m_playfieldWnd->SetPos(pos.x, pos.y);
+         pos.x = clamp(pos.x, displayBounds.x, max(displayBounds.x, displayBounds.x + displayBounds.w - wnd->GetWidth()));
+         pos.y = clamp(pos.y, displayBounds.y, max(displayBounds.y, displayBounds.y + displayBounds.h - wnd->GetHeight()));
+         wnd->SetPos(pos.x, pos.y);
       }
       else if (GetOutput(m_wndId).GetMode() == RenderOutput::OM_EMBEDDED)
       { // Drag ancillary embedded window
@@ -773,8 +888,17 @@ void DisplaySettingsPage::Render(float elapsedS)
          GetOutput(m_wndId).GetPos(pos.x, pos.y);
          const ImVec2 drag = ImGui::GetMouseDragDelta(ImGuiMouseButton_Left);
          ImGui::ResetMouseDragDelta();
-         pos.x = clamp(pos.x + static_cast<int>(drag.x), 0, m_player->m_playfieldWnd->GetWidth() - GetOutput(m_wndId).GetWidth());
-         pos.y = clamp(pos.y + static_cast<int>(drag.y), 0, m_player->m_playfieldWnd->GetHeight() - GetOutput(m_wndId).GetHeight());
+         // The drag is in UI space, which turns with the playfield: back to window space (as for the main window above)
+         int dx, dy;
+         switch (m_player->m_liveUI->GetUIOrientation())
+         {
+         case 1:  dx = -static_cast<int>(drag.y); dy =  static_cast<int>(drag.x); break;
+         case 2:  dx = -static_cast<int>(drag.x); dy = -static_cast<int>(drag.y); break;
+         case 3:  dx =  static_cast<int>(drag.y); dy = -static_cast<int>(drag.x); break;
+         default: dx =  static_cast<int>(drag.x); dy =  static_cast<int>(drag.y); break;
+         }
+         pos.x = clamp(pos.x + dx, 0, max(0, m_player->m_playfieldWnd->GetWidth() - GetOutput(m_wndId).GetWidth()));
+         pos.y = clamp(pos.y + dy, 0, max(0, m_player->m_playfieldWnd->GetHeight() - GetOutput(m_wndId).GetHeight()));
          GetOutput(m_wndId).SetPos(pos.x, pos.y);
       }
    }

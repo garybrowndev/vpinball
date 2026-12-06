@@ -112,7 +112,7 @@ void SearchSelectDialog::Update()
       lv.iItem = idx;
       lv.iSubItem = 0;
       lv.lParam = (LPARAM)pcol;
-      string name = MakeString(pcol->m_wzName);
+      string name = pcol->m_name;
       lv.pszText = name.data();
       ListView_InsertItem(m_hElementList, &lv);
       ListView_SetItemText_Safe(m_hElementList, idx, 1, "Collection");
@@ -147,7 +147,7 @@ BOOL SearchSelectDialog::OnInitDialog()
 {
    m_hElementList = GetDlgItem(IDC_ELEMENT_LIST).GetHwnd();
 
-   const string windowName = "Search/Select Element - " + m_curTable->m_table->m_filename.string();
+   const string windowName = "Search/Select Element - " + PathToString(m_curTable->m_table->m_filename);
    SetWindowText(windowName.c_str());
 
    m_switchSortOrder = false;
@@ -183,6 +183,7 @@ void SearchSelectDialog::SelectElement()
         {
            char szType[MAXSTRING];
            ListView_GetItemText(m_hElementList, iItem, 1, szType, std::size(szType));
+           szType[std::size(szType)-1] = '\0';
            if (szType == "Collection"sv)
            {
               CComObject<Collection> *const pcol = (CComObject<Collection>*)lv.lParam;
@@ -711,10 +712,10 @@ void SearchSelectDialog::AddSearchItemToList(IEditable * const piedit, int idx)
 
 void SearchSelectDialog::LoadPosition()
 {
-   const int x = g_app->m_settings.GetEditor_SearchSelectPosX();
-   const int y = g_app->m_settings.GetEditor_SearchSelectPosY();
-   const int w = g_app->m_settings.GetEditor_SearchSelectWidth();
-   const int h = g_app->m_settings.GetEditor_SearchSelectHeight();
+   const int x = g_settingsService.GetAppSettings().GetEditor_SearchSelectPosX();
+   const int y = g_settingsService.GetAppSettings().GetEditor_SearchSelectPosY();
+   const int w = g_settingsService.GetAppSettings().GetEditor_SearchSelectWidth();
+   const int h = g_settingsService.GetAppSettings().GetEditor_SearchSelectHeight();
    POINT p { x, y };
    if (MonitorFromPoint(p, MONITOR_DEFAULTTONULL) != NULL) // Do not apply if point is offscreen
       SetWindowPos(nullptr, x, y, w, h, SWP_NOOWNERZORDER | SWP_NOZORDER | SWP_NOACTIVATE);
@@ -723,8 +724,8 @@ void SearchSelectDialog::LoadPosition()
 void SearchSelectDialog::SavePosition()
 {
    const CRect rect = GetWindowRect();
-   g_app->m_settings.SetEditor_SearchSelectPosX((int)rect.left, false);
-   g_app->m_settings.SetEditor_SearchSelectPosY((int)rect.top, false);
-   g_app->m_settings.SetEditor_SearchSelectWidth(rect.right - rect.left, false);
-   g_app->m_settings.SetEditor_SearchSelectHeight(rect.bottom - rect.top, false);
+   g_settingsService.GetAppSettings().SetEditor_SearchSelectPosX((int)rect.left, false);
+   g_settingsService.GetAppSettings().SetEditor_SearchSelectPosY((int)rect.top, false);
+   g_settingsService.GetAppSettings().SetEditor_SearchSelectWidth(rect.right - rect.left, false);
+   g_settingsService.GetAppSettings().SetEditor_SearchSelectHeight(rect.bottom - rect.top, false);
 }

@@ -24,6 +24,7 @@ void RenderCommand::Clear()
    if (GetShaderState())
       GetShaderState()->m_samplers.clear();
    m_mb = nullptr;
+   m_dependency = nullptr;
 }
 
 bool RenderCommand::IsFullClear(const bool hasDepth) const
@@ -57,7 +58,11 @@ void RenderCommand::Execute(const int nInstances, const bool log)
       const uint32_t b = (m_clearARGB & 0x00ff0000) >> 16;
       const uint32_t a = (m_clearARGB & 0xff000000) >> 24;
       const uint32_t rgba = (r << 24) | (g << 16) | (b << 8) | a;
-      bgfx::setViewClear(m_rd->m_activeViewId, (uint16_t) m_clearFlags, rgba);
+      // BGFX applies a single clear per view when it is submitted, using the last defined clear state: combine this clear with the previous ones of the active view
+      m_rd->m_activeViewClearFlags = (uint16_t)(m_rd->m_activeViewClearFlags | m_clearFlags);
+      if (m_clearFlags & clearType::TARGET)
+         m_rd->m_activeViewClearColor = rgba;
+      bgfx::setViewClear(m_rd->m_activeViewId, m_rd->m_activeViewClearFlags, m_rd->m_activeViewClearColor);
       bgfx::touch(m_rd->m_activeViewId);
 
       #elif defined(ENABLE_OPENGL)
@@ -101,9 +106,8 @@ void RenderCommand::Execute(const int nInstances, const bool log)
       //CHECKD3D(m_rd->GetCoreDevice()->EndScene());
       #endif
 
-      m_copyFrom->CopyTo(m_copyTo, m_copyColor, m_copyDepth,
-         (int) m_copySrcRect.x, (int) m_copySrcRect.y, (int) m_copySrcRect.z, (int) m_copySrcRect.w, 
-         (int) m_copyDstRect.x, (int) m_copyDstRect.y, (int) m_copyDstRect.z, (int) m_copyDstRect.w, m_copySrcLayer);
+      m_copyFrom->CopyTo(m_copyTo, m_copyColor, m_copyDepth, (int)m_copySrcRect.x, (int)m_copySrcRect.y, (int)m_copySrcRect.z, (int)m_copySrcRect.w, (int)m_copyDstRect.x,
+         (int)m_copyDstRect.y, (int)m_copyDstRect.z, (int)m_copyDstRect.w, m_copySrcLayer, m_copyDstLayer);
 
       #if defined(ENABLE_DX9)
       //CHECKD3D(m_rd->GetCoreDevice()->BeginScene());
@@ -114,8 +118,37 @@ void RenderCommand::Execute(const int nInstances, const bool log)
    case RC_DRAW_QUAD_PT:
    case RC_DRAW_QUAD_PNT:
    case RC_DRAW_MESH:
+   case RC_DRAW_TRANSIENT:
    {
+#if defined(ENABLE_BGFX)
+      // BGFX drops zero-sized submissions before replaying their uniforms, and failed transient uploads produce no submission at all.
+      // Skip them before Shader::Begin so the uniform cache only accounts uniforms attached to actual submissions.
+      if ((m_command == RC_DRAW_MESH || m_command == RC_DRAW_TRANSIENT) && m_indicesCount == 0)
+         break;
+      if (m_command == RC_DRAW_TRANSIENT)
+      {
+         if (m_uiGeo->upload == UIListGeometry::Upload::None)
+         {
+            // First draw command of the list this frame: upload the snapshot once for all its commands
+            if (bgfx::allocTransientBuffers(&m_uiGeo->tvb, *m_rd->m_pVertexImGuiDeclaration, m_uiGeo->numVertices, &m_uiGeo->tib, m_uiGeo->numIndices, true))
+            {
+               m_uiGeo->upload = UIListGeometry::Upload::Transient;
+               memcpy(m_uiGeo->tvb.data, m_uiGeo->vtx.data(), m_uiGeo->vtx.size());
+               memcpy(m_uiGeo->tib.data, m_uiGeo->idx.data(), m_uiGeo->idx.size());
+            }
+            else
+               m_uiGeo->upload = UIListGeometry::Upload::Failed;
+         }
+         if (m_uiGeo->upload != UIListGeometry::Upload::Transient)
+            break;
+      }
+#endif
+
       m_renderState.Apply(m_rd);
+#if defined(ENABLE_DX9)
+      if (m_renderState.GetRenderState(RenderState::CLIPPLANEENABLE) == RenderState::RS_TRUE)
+         CHECKD3D(m_rd->GetCoreDevice()->SetClipPlane(0, &m_clipPlane.x));
+#endif
       m_shaderState->SetInt(ShaderUniform::layer, RenderTarget::GetCurrentRenderLayer() < 0 ? 0 : RenderTarget::GetCurrentRenderLayer());
       m_shader->m_state->CopyTo(false, m_shaderState);
       m_shader->Begin();
@@ -133,6 +166,7 @@ void RenderCommand::Execute(const int nInstances, const bool log)
          bgfx::setVertexBuffer(0, &tvb);
          bgfx::setInstanceCount(nInstances);
          bgfx::setState(m_rd->m_bgfxState | BGFX_STATE_PT_TRISTRIP);
+         m_rd->ApplyScissor();
          bgfx::submit(m_rd->m_activeViewId, m_shader->GetCore());
 
          #elif defined(ENABLE_OPENGL)
@@ -171,6 +205,7 @@ void RenderCommand::Execute(const int nInstances, const bool log)
          bgfx::setVertexBuffer(0, &tvb);
          bgfx::setInstanceCount(nInstances);
          bgfx::setState(m_rd->m_bgfxState | BGFX_STATE_PT_TRISTRIP);
+         m_rd->ApplyScissor();
          bgfx::submit(m_rd->m_activeViewId, m_shader->GetCore());
 
          #elif defined(ENABLE_OPENGL)
@@ -218,9 +253,9 @@ void RenderCommand::Execute(const int nInstances, const bool log)
          {
             #if defined(ENABLE_BGFX)
             if (m_mb->m_vb->m_isStatic)
-               bgfx::setVertexBuffer(0, m_mb->m_vb->GetStaticBuffer(), m_mb->m_vb->GetVertexOffset(), m_indicesCount);
+               bgfx::setVertexBuffer(0, m_mb->m_vb->GetStaticBuffer(), m_mb->m_vb->GetVertexOffset() + m_startIndex, m_indicesCount);
             else
-               bgfx::setVertexBuffer(0, m_mb->m_vb->GetDynamicBuffer(), m_mb->m_vb->GetVertexOffset(), m_indicesCount);
+               bgfx::setVertexBuffer(0, m_mb->m_vb->GetDynamicBuffer(), m_mb->m_vb->GetVertexOffset() + m_startIndex, m_indicesCount);
             bgfx::setInstanceCount(nInstances);
             if (m_primitiveType == RenderDevice::TRIANGLELIST)
                bgfx::setState(m_rd->m_bgfxState);
@@ -230,6 +265,7 @@ void RenderCommand::Execute(const int nInstances, const bool log)
                bgfx::setState(m_rd->m_bgfxState | BGFX_STATE_PT_POINTS);
             else
                assert(false); // Unsupported primitive type
+            m_rd->ApplyScissor();
             bgfx::submit(m_rd->m_activeViewId, m_shader->GetCore());
 
             #elif defined(ENABLE_OPENGL)
@@ -262,11 +298,19 @@ void RenderCommand::Execute(const int nInstances, const bool log)
             {
             case RenderDevice::TRIANGLELIST: bgfx::setState(m_rd->m_bgfxState); break;
             case RenderDevice::TRIANGLESTRIP: bgfx::setState(m_rd->m_bgfxState | BGFX_STATE_PT_TRISTRIP); break;
-            case RenderDevice::LINELIST: bgfx::setState(m_rd->m_bgfxState | BGFX_STATE_LINEAA | BGFX_STATE_PT_LINES); break;
-            case RenderDevice::LINESTRIP: bgfx::setState(m_rd->m_bgfxState | BGFX_STATE_LINEAA | BGFX_STATE_PT_LINESTRIP); break;
+            case RenderDevice::LINELIST:
+            case RenderDevice::LINESTRIP:
+            {
+               // Antialiased lines, without MSAA: alpha blended, replacing the current blend function and equation
+               constexpr uint64_t lineBlend = BGFX_STATE_BLEND_EQUATION_ADD | BGFX_STATE_BLEND_FUNC(BGFX_STATE_BLEND_SRC_ALPHA, BGFX_STATE_BLEND_INV_SRC_ALPHA);
+               const uint64_t state = m_rd->m_bgfxState & ~(BGFX_STATE_BLEND_MASK | BGFX_STATE_BLEND_EQUATION_MASK | BGFX_STATE_MSAA);
+               bgfx::setState(state | lineBlend | BGFX_STATE_LINEAA | (m_primitiveType == RenderDevice::LINELIST ? BGFX_STATE_PT_LINES : BGFX_STATE_PT_LINESTRIP));
+               break;
+            }
             case RenderDevice::POINTLIST: bgfx::setState(m_rd->m_bgfxState | BGFX_STATE_PT_POINTS); break;
             default: assert(false); break; // Unsupported primitive type
             }
+            m_rd->ApplyScissor();
             bgfx::submit(m_rd->m_activeViewId, m_shader->GetCore());
 
             #elif defined(ENABLE_OPENGL)
@@ -316,6 +360,22 @@ void RenderCommand::Execute(const int nInstances, const bool log)
          }
          break;
       }
+
+#if defined(ENABLE_BGFX)
+      case RC_DRAW_TRANSIENT:
+      {
+         assert(m_primitiveType == RenderDevice::TRIANGLELIST); // LiveUI only emits triangle lists
+         m_rd->m_curDrawnTriangles += m_indicesCount / 3;
+         bgfx::setVertexBuffer(0, &m_uiGeo->tvb);
+         bgfx::setIndexBuffer(&m_uiGeo->tib, m_startIndex, m_indicesCount);
+         bgfx::setInstanceCount(nInstances);
+         bgfx::setState(m_rd->m_bgfxState);
+         m_rd->ApplyScissor();
+         bgfx::submit(m_rd->m_activeViewId, m_shader->GetCore());
+         break;
+      }
+#endif
+
       default: break;
       }
       m_shader->End();
@@ -371,6 +431,9 @@ void RenderCommand::SetDrawMesh(
    m_startIndex = startIndex;
    m_indicesCount = indexCount;
    m_rd->CopyRenderStates(true, m_renderState);
+#if defined(ENABLE_DX9)
+   m_clipPlane = m_rd->GetRecordedClipPlane();
+#endif
    m_depth = depth;
    m_isTransparent = isTransparent;
    m_shader = shader;
@@ -381,11 +444,38 @@ void RenderCommand::SetDrawMesh(
    m_shader->m_state->CopyTo(true, m_shaderState);
 }
 
+#if defined(ENABLE_BGFX)
+void RenderCommand::SetDrawTransientMesh(Shader* shader, std::shared_ptr<UIListGeometry> geo, const RenderDevice::PrimitiveTypes type,
+   const uint32_t startIndex, const uint32_t indexCount, const bool isTransparent, const float depth)
+{
+   m_command = Command::RC_DRAW_TRANSIENT;
+   m_uiGeo = std::move(geo);
+   m_primitiveType = type;
+   m_startIndex = startIndex;
+   m_indicesCount = indexCount;
+   m_rd->CopyRenderStates(true, m_renderState);
+#if defined(ENABLE_DX9)
+   m_clipPlane = m_rd->GetRecordedClipPlane();
+#endif
+   m_depth = depth;
+   m_isTransparent = isTransparent;
+   m_shader = shader;
+   if (m_shaderState)
+      m_shaderState->SetShader(m_shader);
+   else
+      m_shaderState = new ShaderState(m_shader, m_rd->UseLowPrecision());
+   m_shader->m_state->CopyTo(true, m_shaderState);
+}
+#endif
+
 void RenderCommand::SetDrawTexturedQuad(Shader* shader, const Vertex3D_TexelOnly* vertices, const bool isTransparent, const float depth)
 {
    m_command = Command::RC_DRAW_QUAD_PT;
    memcpy(m_vertices, vertices, 4 * sizeof(Vertex3D_TexelOnly));
    m_rd->CopyRenderStates(true, m_renderState);
+#if defined(ENABLE_DX9)
+   m_clipPlane = m_rd->GetRecordedClipPlane();
+#endif
    m_depth = depth;
    m_isTransparent = isTransparent;
    m_shader = shader;
@@ -401,6 +491,9 @@ void RenderCommand::SetDrawTexturedQuad(Shader* shader, const Vertex3D_NoTex2* v
    m_command = Command::RC_DRAW_QUAD_PNT;
    memcpy(m_vertices, vertices, 4 * sizeof(Vertex3D_NoTex2));
    m_rd->CopyRenderStates(true, m_renderState);
+#if defined(ENABLE_DX9)
+   m_clipPlane = m_rd->GetRecordedClipPlane();
+#endif
    m_depth = depth;
    m_isTransparent = isTransparent;
    m_shader = shader;
@@ -423,12 +516,15 @@ string RenderCommand::ToString(bool detailled) const
    case RC_DRAW_QUAD_PT:
    case RC_DRAW_QUAD_PNT:
    case RC_DRAW_MESH:
+   case RC_DRAW_TRANSIENT:
       if (m_command == RC_DRAW_QUAD_PT)
          ss << "> Draw Quad PT  ";
       else if (m_command == RC_DRAW_QUAD_PNT)
          ss << "> Draw Quad PNT ";
       else if (m_command == RC_DRAW_MESH)
          ss << "> Draw Mesh     ";
+      else if (m_command == RC_DRAW_TRANSIENT)
+         ss << "> Draw Transient";
       ss << (m_isTransparent ? "T "s : "O "s);
       ss << std::setw(40) << Shader::GetTechniqueName(m_shaderState->GetTechnique()) << std::setw(0) << ' ' << m_renderState.GetLog();
       ss << " Depth: " << std::fixed << std::setw(8) << std::setprecision(2) << m_depth;

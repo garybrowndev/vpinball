@@ -20,7 +20,7 @@
 #define ENABLE_COMPUTE_CHARACTERISTICS 0
 
 #ifndef M_PI
-#define M_PI 3.1415926535897932384626433832795
+#define M_PI 3.14159265358979323846 // Same as Windows SDK's, full double precision
 #endif
 
 #if ENABLE_COMPUTE_CHARACTERISTICS
@@ -188,7 +188,7 @@ void bulb_init()
 float bulb_filament_temperature_to_emission(const int bulb, const float T)
 {
    if (T < 1500.0f) return 0.f;
-   if (T >= (float)BULB_T_MAX) return (float)locals.t_to_p[BULB_T_MAX - 1500];
+   if (T >= (float)BULB_T_MAX) return (float)(locals.t_to_p[BULB_T_MAX - 1500] / locals.t_to_p[bulbs[bulb].rating_T - 1500]);
    return (float)(locals.t_to_p[(int)T - 1500] / locals.t_to_p[bulbs[bulb].rating_T - 1500]);
    // Linear interpolation is not worth its cost
    // int lower_T = (int) T, upper_T = lower_T+1;
@@ -448,7 +448,7 @@ int main()
          bulbs[bulb].rating_T = ratedT;
          fit_bulb(bulb, 0);
 
-         printf(ratedT == prevT ? "*" : " ");
+         printf("%s", ratedT == prevT ? "*" : " ");
          printf("T=%dK", ratedT);
          for (int Tr = 293; Tr <= 303; Tr += 5)
          {

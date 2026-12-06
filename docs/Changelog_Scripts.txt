@@ -1,9 +1,53 @@
-New in 3.62 (Update by mfuegemann, JP, Mike Welsh)
+New in 3.62 (Update by mfuegemann, JP, Mike Welsh, toxie)
 - Added wpc_ph.vbs (based on wpc.vbs)
 - Added p2k.vbs
-- Corrected 2 switches in nuova.vbs
+- Added pinheck.vbs
 - Added playbar.vbs
+- Added spike1.vbs
+- Added tecnoplay.vbs (X Force, Space Team)
+- Removed the hardcoded keyVPMVolume (F12) key from all system .vbs files; the VPinMAME
+  volume is now adjusted through a "VPinMAME Volume" table option in the in-game UI
+  (only when using the VPinMAME COM controller, not the PinMAME plugin)
+- Removed the hardcoded keyShowDips (F6) key from all system .vbs files; dip switches
+  and table options are adjusted in the in-game UI
+- Removed the hardcoded keyFrame (F4) and keyDoubleSize (F5) keys from all system
+  .vbs files; the emulated display window lock and size are now adjusted through
+  "VPinMAME Lock Display" and "VPinMAME Double Size" table options in the in-game
+  UI (only when using the VPinMAME COM controller, not the PinMAME plugin)
+- Corrected 2 switches in nuova.vbs
 - Added coin door key to Sega/Stern WhiteStar (sega(2).vbs)
+- Added SolOnAboveZero(68) to core.vbs: scripts can mark all solenoids whose modulated value may stay below half while on;
+  their SolCallback then turns on at any value above 0, instead of at 0.5 (matters with UseVPMModSol = 2)
+- capcom.vbs marks its flipper coils (9-12, mirrored to 33-36 and 45-48) that way, as these games by now report their flipper strength setting while on;
+  see the "Flipper strength" section in capcom.vbs for how to read the strength in a table, and the caveats
+- Changed behavior for Capcom tables using UseVPMModSol: the flipper coils 9-12 and their mirrors 33-36/45-48 report the flipper strength setting while on
+  instead of full, and the hold outputs 34/36/46/48 now follow them too; SolModCallback on these outputs receives that value.
+  Also, in the games without upper flippers (Pinball Magic, Airborne, Kingpin) 33-36 no longer report solenoids 11/12.
+  Also, changed behavior for Capcom tables without UseVPMModSol: the flipper outputs 45-48 follow the lower
+  flipper coils (before: potential noise from other coils), and 33-36 the upper ones in the games that feature them
+  (Breakshot, Pool Player, Big Bang Bar, Flipper Football)
+- Fixed cvpmTimer.Update: when a timer fired while a callback queued with GetRef (AddTimer2) waited behind it,
+  the queue shift copied that callback a second time without Set, which stopped the script with error 450
+- cvpmTimer.AddTimer2 accepts an object as its ID, and a fired timer no longer keeps a reference to it
+- cvpmTimer.Update removes a timer before calling it, so a callback that raises an error no longer fires on every tick and blocks the timers queued behind it
+- Fixed cvpmTimer.PulseSw: a pulse stacked on a pulse of the same switch closed it again in the pass that opened it, so the emulation saw a single
+  closure (e.g. two quick spinner or bumper hits counted once); it now closes one pass later
+- cvpmTimer.AddTimer2 with a string callback accepts an object ID too (passed through a global)
+- Fixed cvpmSaucer: after a ball entered through an external kicker (CreateEvents with a second kicker) and was kicked out, every later kick out (e.g. a ball search) created a new ball
+- cvpmTrough and cvpmSaucer restore their switches on vpmTimer.Reset (e.g. emulation restart), like cvpmBallStack
+- Fixed cvpmDropTarget.SolUnhit (and so the reset solenoids) for walls: only HitTargets were raised, walls stayed dropped
+- Fixed cvpmTrough.IsTrough = False: other troughs could no longer register as the default trough, and the add ball key failed
+- Fixed cvpmTrough.CreateEvents for entries that are not objects (used an undefined variable, now the exit kicker as cvpmBallStack)
+- Fixed cvpmDips with more than 100 items (subscript out of range)
+- cvpmDips instances created by the vpmShowDips handler on every option change no longer pile up (the new ones replace the previous ones)
+- vpmInit no longer hides errors of the flipper setup (fast flips silently disabled)
+- Fixed vpmFlips.RomFlip calling an unset flipper callback (operator precedence)
+- CheckScript/LoadScript now find scripts next to the table (searched like GetTextFile: table folder, then the VPX script folders; a file found nowhere logs one error line)
+- Performance tweaks: the delayed ball kicks of cvpmTrough/cvpmBallStack and the delayed flipper disable of cvpmFlips2.TiltSol no longer go through
+  Execute (compiled on each call, a potential stutter on each ball release); the PinMAME timer no longer calls unset callbacks
+  (Lamp/PDLed/MotorCallback, each raised and swallowed an error on every update) and reads the vpmMultiLights master and the
+  flipper solenoid number once
+- Controller.vbs 1.3: LoadVPinMAME now reports when VPinMAME can't be loaded, the B2S.Server fallback no longer relies on an error in "Is Nothing" (also for the standalone VBScript engine)
 
 New in 3.61 (Update by vbousquet, wiesshund)
 - Setup PinMameTimer to be a controller sync timer (interval = -2)

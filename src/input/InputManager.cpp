@@ -8,12 +8,13 @@
 #include "core/VPApp.h"
 #include "core/VPXPluginAPIImpl.h"
 #include "input/PlungerHandler.h"
+#include "math/bbox.h"
+#include "physics/PhysicsEngine.h"
 #include "physics/cabinet/NudgeHandler.h"
 #include "renderer/VRDevice.h"
 #include "ui/live/LiveUI.h"
 
 #include "ScanCodes.h"
-
 
 #ifdef __LIBVPINBALL__
    #include "lib/src/VPinballLib.h"
@@ -21,18 +22,28 @@
 
 #include "input/SDLInputHandler.h"
 
-#ifndef __LIBVPINBALL__
+#ifdef ENABLE_XR
+#include "imgui/imgui_internal.h"
+#endif
+
+#if !defined(__LIBVPINBALL__) && !defined(__EMSCRIPTEN__)
    #include "input/OpenPinDevHandler.h"
+#endif
+#ifdef __EMSCRIPTEN__
+   #include <emscripten.h>
 #endif
 
 
-InputManager::InputManager(Player* player)
+bool InputManager::s_suppressAutoLayoutProposal = false;
+
+InputManager::InputManager(Player* player, Settings& appSettings)
    : m_player(player)
+   , m_appSettings(appSettings)
    , m_onActionEventMsgId(m_player->m_pluginAPI.GetMsgID(VPXPI_NAMESPACE, VPXPI_EVT_ON_ACTION_CHANGED))
    , m_keyboardDeviceId(RegisterDevice("Key"s, InputManager::DeviceType::Keyboard, "Keyboards"s)) // Base device: merge inputs from all connected keyboards
    , m_mouseDeviceId(RegisterDevice("Mouse"s, InputManager::DeviceType::Mouse, "Mouse"s)) // Base device: merge inputs from all connected mice
 {
-   const Settings& settings = g_app->m_settings;
+   const Settings& settings = m_appSettings;
 
    m_inputDevices[m_keyboardDeviceId].m_connected = true;
    m_inputDevices[m_mouseDeviceId].m_connected = true;
@@ -52,30 +63,57 @@ InputManager::InputManager(Player* player)
    }
    if (touchDevices)
       SDL_free(touchDevices);
-   auto addTouchRegion = [this](const RECT& region, unsigned int actionId) { m_touchRegionMap.emplace_back(region, actionId, m_inputActions[actionId]->NewDirectStateSlot()); };
+#ifdef _WIN32
+   // SDL only reports a Windows touch screen once used (see OnTouchScreenUsed): ask the system for a touch digitizer
+   // (Windows 7+ values, hidden by the Vista _WIN32_WINNT target; GetSystemMetrics returns 0 on older systems)
+   constexpr int smDigitizer = 94; // SM_DIGITIZER
+   constexpr int nidIntegratedTouch = 0x01, nidExternalTouch = 0x02, nidReady = 0x80; // NID_INTEGRATED_TOUCH, NID_EXTERNAL_TOUCH, NID_READY
+   if (const int digitizer = GetSystemMetrics(smDigitizer); !m_supportsTouch && (digitizer & nidReady) && (digitizer & (nidIntegratedTouch | nidExternalTouch)))
+   {
+      PLOGI << "Touch screen reported by the system - Enabling touch support";
+      m_supportsTouch = true;
+   }
+#elif defined(__EMSCRIPTEN__)
+   // Same for the browser (SDL adds the touch device on the first touch pointer event)
+   if (!m_supportsTouch && EM_ASM_INT({ return navigator.maxTouchPoints > 0 ? 1 : 0; }) != 0)
+   {
+      PLOGI << "Touch screen reported by the browser - Enabling touch support";
+      m_supportsTouch = true;
+   }
+#endif
+   auto addTouchRegion = [this](const RECT& region, unsigned int actionId, const string& label)
+   { m_touchRegionMap.emplace_back(region, actionId, m_inputActions[actionId]->NewDirectStateSlot(), label); };
    // RECT definition is left, top, right, bottom in % of screen
-   addTouchRegion(RECT { 0, 0, 50, 10 }, GetAddCreditActionId(0));
-   addTouchRegion(RECT { 50, 0, 100, 10 }, GetOpenInGameUIActionId());
-   addTouchRegion(RECT { 0, 10, 50, 30 }, GetLeftMagnaActionId());
-   addTouchRegion(RECT { 50, 10, 100, 30 }, GetRightMagnaActionId());
-   addTouchRegion(RECT { 0, 30, 50, 60 }, GetLeftNudgeActionId());
-   addTouchRegion(RECT { 50, 30, 100, 60 }, GetRightNudgeActionId());
-   addTouchRegion(RECT { 0, 60, 30, 90 }, GetLeftFlipperActionId());
-   addTouchRegion(RECT { 0, 60, 30, 90 }, GetStagedLeftFlipperActionId());
-   addTouchRegion(RECT { 30, 60, 70, 100 }, GetCenterNudgeActionId());
-   addTouchRegion(RECT { 70, 60, 100, 90 }, GetRightFlipperActionId());
-   addTouchRegion(RECT { 70, 60, 100, 90 }, GetStagedRightFlipperActionId());
-   addTouchRegion(RECT { 0, 90, 30, 100 }, GetStartActionId());
-   addTouchRegion(RECT { 70, 90, 100, 100 }, GetLaunchBallActionId());
+   // Touch regions, in percent of the playfield view (left, top, right, bottom), from top to bottom:
+   // - 0..10:   Credit, Extra Ball (buy-in), Menu
+   // - 10..50:  Left / Right Nudge
+   // - 50..80:  Left Flipper, Center Nudge, Right Flipper (the staged flippers share the flipper areas)
+   // - 80..90:  Left Magna, Lockbar, Right Magna
+   // - 90..100: Start, Lockbar, Plunger
+   addTouchRegion(RECT { 0, 0, 25, 10 }, GetAddCreditActionId(0), "Credit"s);
+   addTouchRegion(RECT { 25, 0, 50, 10 }, GetExtraBallActionId(), "Extra Ball"s);
+   addTouchRegion(RECT { 50, 0, 100, 10 }, GetOpenInGameUIActionId(), "Menu"s);
+   addTouchRegion(RECT { 0, 10, 50, 50 }, GetLeftNudgeActionId(), "Left Nudge"s);
+   addTouchRegion(RECT { 50, 10, 100, 50 }, GetRightNudgeActionId(), "Right Nudge"s);
+   addTouchRegion(RECT { 0, 50, 30, 80 }, GetLeftFlipperActionId(), "Left Flipper"s);
+   addTouchRegion(RECT { 0, 50, 30, 80 }, GetStagedLeftFlipperActionId(), ""s);
+   addTouchRegion(RECT { 30, 50, 70, 80 }, GetCenterNudgeActionId(), "Center Nudge"s);
+   addTouchRegion(RECT { 70, 50, 100, 80 }, GetRightFlipperActionId(), "Right Flipper"s);
+   addTouchRegion(RECT { 70, 50, 100, 80 }, GetStagedRightFlipperActionId(), ""s);
+   addTouchRegion(RECT { 0, 80, 30, 90 }, GetLeftMagnaActionId(), "Left Magna"s);
+   addTouchRegion(RECT { 30, 80, 70, 100 }, GetLockbarActionId(), "Lockbar"s);
+   addTouchRegion(RECT { 70, 80, 100, 90 }, GetRightMagnaActionId(), "Right Magna"s);
+   addTouchRegion(RECT { 0, 90, 30, 100 }, GetStartActionId(), "Start"s);
+   addTouchRegion(RECT { 70, 90, 100, 100 }, GetLaunchBallActionId(), "Plunger"s);
 
-   m_rumbleMode = g_app->m_settings.GetPlayer_RumbleMode();
-   m_rumbleFlipperContact = g_app->m_settings.GetPlayer_RumbleFlipperContact();
-   m_rumbleBumper = g_app->m_settings.GetPlayer_RumbleBumper();
-   m_rumbleSlingshot = g_app->m_settings.GetPlayer_RumbleSlingshot();
-   m_rumblePlunger = g_app->m_settings.GetPlayer_RumblePlunger();
-   m_rumbleFlipperButton = g_app->m_settings.GetPlayer_RumbleFlipperButton();
-   m_rumbleNudge = g_app->m_settings.GetPlayer_RumbleNudge();
-   m_rumbleBallBall = g_app->m_settings.GetPlayer_RumbleBallBall();
+   m_rumbleMode = m_appSettings.GetPlayer_RumbleMode();
+   m_rumbleFlipperContact = m_appSettings.GetPlayer_RumbleFlipperContact();
+   m_rumbleBumper = m_appSettings.GetPlayer_RumbleBumper();
+   m_rumbleSlingshot = m_appSettings.GetPlayer_RumbleSlingshot();
+   m_rumblePlunger = m_appSettings.GetPlayer_RumblePlunger();
+   m_rumbleFlipperButton = m_appSettings.GetPlayer_RumbleFlipperButton();
+   m_rumbleNudge = m_appSettings.GetPlayer_RumbleNudge();
+   m_rumbleBallBall = m_appSettings.GetPlayer_RumbleBallBall();
 
    // Load settings
    LoadDevicesFromSettings();
@@ -83,14 +121,14 @@ InputManager::InputManager(Player* player)
    for (const auto& action : m_inputActions)
       action->LoadMapping(settings);
 
-   m_nudgeHandler = std::make_unique<VPX::Physics::NudgeHandler>(this);
+   m_nudgeHandler = std::make_unique<VPX::Physics::NudgeHandler>(this, m_appSettings);
 
-   m_plungerHandler = std::make_unique<PlungerHandler>(this);
+   m_plungerHandler = std::make_unique<PlungerHandler>(this, m_appSettings);
 
    // Initialize device handlers
    m_inputHandlers.push_back(std::make_unique<SDLInputHandler>(*this));
    m_sdlHandler = static_cast<SDLInputHandler*>(m_inputHandlers.back().get());
-   #ifndef __LIBVPINBALL__
+   #if !defined(__LIBVPINBALL__) && !defined(__EMSCRIPTEN__)
       m_inputHandlers.push_back(std::make_unique<OpenPinDevHandler>(*this));
    #endif
 
@@ -104,8 +142,11 @@ InputManager::InputManager(Player* player)
       {
          int sdlScancode = deviceAndButtonId & 0x0000FFFFu;
          if (sdlScancode < nSDLKeys && sdlKeyStates[sdlScancode])
+         {
+            InputAction::ResolveChordPriority(m_inputActions, deviceAndButtonId, [](const ButtonMapping&) { return true; });
             for (auto& mapping : mappings)
                mapping->SetPressed(true);
+         }
       }
    }
 
@@ -170,18 +211,7 @@ uint16_t InputManager::RegisterDevice(const string& settingsId, InputManager::De
 {
    PLOGD << "Input device '" << name << "' using settings id '" << settingsId << "' is connected";
    uint16_t deviceId = GetDeviceId(settingsId);
-   // Multiple physical devices can share a settingsId when their HID info does not include a serial
-   // number (e.g. two identical flipper-button boards). GetJoySettingId already warns about this.
-   // Instead of asserting (which crashes Debug and silently corrupts Release), log and re-use the
-   // existing slot so both devices route to the same bindings. A future enhancement could ref-count
-   // connections if per-instance tracking is needed.
-   if (m_inputDevices[deviceId].m_connected)
-   {
-      PLOGW << "Input device '" << name << "' with settings id '" << settingsId
-            << "' collides with already-connected device '" << m_inputDevices[deviceId].m_name
-            << "'. Both devices will share the same settings and bindings.";
-      return deviceId;
-   }
+   assert(!m_inputDevices[deviceId].m_connected);
    m_inputDevices[deviceId].m_name = name;
    m_inputDevices[deviceId].m_type = type;
    m_inputDevices[deviceId].m_connected = true;
@@ -196,14 +226,7 @@ uint16_t InputManager::RegisterDevice(const string& settingsId, InputManager::De
 void InputManager::UnregisterDevice(uint16_t deviceId)
 {
    assert(deviceId < m_inputDevices.size());
-   // Tolerate a second unregister for the same deviceId: when two physical devices share a
-   // settingsId (see RegisterDevice), both map to the same slot and generate independent
-   // SDL removal callbacks. First call disconnects; second call is a no-op.
-   if (!m_inputDevices[deviceId].m_connected)
-   {
-      PLOGD << "Input device at slot " << deviceId << " is already disconnected (duplicate removal for shared settings id '" << m_inputDevices[deviceId].m_settingsId << "')";
-      return;
-   }
+   assert(m_inputDevices[deviceId].m_connected);
    m_inputDevices[deviceId].m_connected = false;
    PLOGD << "Input device '" << m_inputDevices[deviceId].m_name << "' using settings id '" << m_inputDevices[deviceId].m_settingsId << "' is disconnected";
 }
@@ -219,7 +242,7 @@ void InputManager::ClearDeviceMappings(uint16_t deviceId)
    for (const auto& action : m_inputActions)
    {
       action->UnmapDevice(deviceId);
-      action->SaveMapping(g_app->m_settings);
+      action->SaveMapping(m_appSettings);
    }
    m_plungerHandler->UnmapDevice(deviceId);
    m_nudgeHandler->UnmapDevice(deviceId);
@@ -238,6 +261,7 @@ void InputManager::SetDeviceDefaultMapping(uint16_t deviceId, const std::functio
          : m_manager(manager)
       {
       }
+      bool IsTestingMapping() const override { return true; };
       void MapAction(const vector<ButtonMapping>& input, unsigned int action) override { m_isAlreadyMapped &= m_manager.m_inputActions[action]->HasMapping(input); }
       void MapPlunger(std::unique_ptr<PlungerSensor> sensor) override { m_isAlreadyMapped &= m_manager.m_plungerHandler->HasSensor(sensor); }
       void MapNudge(std::unique_ptr<VPX::Physics::NudgeSensor> sensor) override { m_isAlreadyMapped &= m_manager.m_nudgeHandler->HasSensor(sensor); }
@@ -253,9 +277,16 @@ void InputManager::SetDeviceDefaultMapping(uint16_t deviceId, const std::functio
    }
 }
 
+bool InputManager::HasDeviceDefaultMapping(uint16_t deviceId) const
+{
+   assert(deviceId < m_inputDevices.size());
+   return static_cast<bool>(m_inputDevices[deviceId].m_defaultMapping);
+}
+
 void InputManager::ApplyDefaultDeviceMapping(uint16_t deviceId)
 {
    assert(deviceId < m_inputDevices.size());
+   assert(m_inputDevices[deviceId].m_defaultMapping);
    class ApplyMapping : public MappingSetupHandler
    {
    public:
@@ -263,10 +294,11 @@ void InputManager::ApplyDefaultDeviceMapping(uint16_t deviceId)
          : m_manager(manager)
       {
       }
+      bool IsTestingMapping() const override { return false; };
       void MapAction(const vector<ButtonMapping>& input, unsigned int action) override
       {
          m_manager.m_inputActions[action]->AddMapping(input);
-         m_manager.m_inputActions[action]->SaveMapping(g_app->m_settings);
+         m_manager.m_inputActions[action]->SaveMapping(m_manager.m_appSettings);
       }
       void MapPlunger(std::unique_ptr<PlungerSensor> sensor) override { m_manager.m_plungerHandler->AddSensor(sensor); }
       void MapNudge(std::unique_ptr<VPX::Physics::NudgeSensor> sensor) override { m_manager.m_nudgeHandler->AddSensor(sensor); }
@@ -275,11 +307,12 @@ void InputManager::ApplyDefaultDeviceMapping(uint16_t deviceId)
    ApplyMapping apply(*this);
    ClearDeviceMappings(deviceId);
    m_inputDevices[deviceId].m_defaultMapping(apply);
+   m_appSettings.Save();
 }
 
 void InputManager::LoadDevicesFromSettings()
 {
-   const Settings& settings = g_app->m_settings;
+   const Settings& settings = m_appSettings;
    std::istringstream deviceStream(settings.GetInput_Devices());
    std::string deviceSettingId;
    while (std::getline(deviceStream, deviceSettingId, ';'))
@@ -323,7 +356,7 @@ void InputManager::LoadDevicesFromSettings()
 
 void InputManager::SaveDevicesToSettings() const
 {
-   Settings& settings = g_app->m_settings;
+   Settings& settings = m_appSettings;
    std::stringstream deviceList;
    bool first = true;
    for (const auto& device : m_inputDevices)
@@ -395,7 +428,48 @@ string InputManager::GetDeviceElementName(uint16_t deviceId, uint16_t buttonOrAx
    const DeviceDef& device = m_inputDevices[deviceId];
    if (auto it = device.m_buttonOrAxisNames.find(buttonOrAxisId); it != device.m_buttonOrAxisNames.end())
       return it->second.name;
+   switch (device.m_type)
+   {
+   case DeviceType::Keyboard:
+   {
+      // SDL_GetScancodeName does not apply the active keyboard layout, therefore not corresponding to what the user expects
+      const char* const keyName = SDL_GetKeyName(SDL_GetKeyFromScancode(static_cast<SDL_Scancode>(buttonOrAxisId), SDL_KMOD_NONE, false));
+      if (keyName != nullptr && keyName[0] != '\0')
+         return keyName;
+      break;
+   }
+   case DeviceType::Mouse:
+      switch (buttonOrAxisId)
+      {
+      case SDL_BUTTON_LEFT: return "Left Button"s;
+      case SDL_BUTTON_MIDDLE: return "Middle Button"s;
+      case SDL_BUTTON_RIGHT: return "Right Button"s;
+      case SDL_BUTTON_X1: return "X1 Button"s;
+      case SDL_BUTTON_X2: return "X2 Button"s;
+      default: break;
+      }
+      break;
+   default: break;
+   }
    return "Button #" + std::to_string(buttonOrAxisId);
+}
+
+vector<InputManager::DeviceElement> InputManager::GetDeviceElements(uint16_t deviceId) const
+{
+   assert(deviceId < m_inputDevices.size());
+   vector<DeviceElement> elements;
+   elements.reserve(m_inputDevices[deviceId].m_buttonOrAxisNames.size());
+   for (const auto& [buttonOrAxisId, def] : m_inputDevices[deviceId].m_buttonOrAxisNames)
+      elements.push_back({ buttonOrAxisId, def.isAxis, def.name });
+   std::ranges::sort(elements, [](const DeviceElement& a, const DeviceElement& b) { return a.id < b.id; });
+   return elements;
+}
+
+std::optional<float> InputManager::GetAxisPosition(uint16_t deviceId, uint16_t axisId) const
+{
+   if (const auto it = m_axisPositions.find(static_cast<uint32_t>(deviceId) << 16 | axisId); it != m_axisPositions.end())
+      return it->second;
+   return std::nullopt;
 }
 
 InputManager::DeviceType InputManager::GetDeviceType(uint16_t deviceId) const
@@ -435,17 +509,51 @@ void InputManager::ProcessInput()
       return; // only if player is running
    m_player->m_logicProfiler.OnProcessInput();
 
+   // A VR controller pointing at the interactive UI owns controller input: update the mode before polling handlers
+   UpdateVRUIInputMode();
+
    // Gather input from all handlers
    for (const auto& handler : m_inputHandlers)
       handler->Update();
 
+// While a VR controller points at the UI surface, axes bound to UI navigation
+// act as a mouse wheel over the pointed pane instead of their usual bindings
+#ifdef ENABLE_XR
+   if (IsUIPointerScrollingActive())
+   {
+      // ProcessInput runs at the logic loop rate (many times per rendered frame with the multithreaded loop): scroll by elapsed time
+      const uint64_t nowUs = SDL_GetTicksNS() / 1000;
+      const float elapsedS = m_lastUIScrollUs == 0 ? 0.f : std::min(0.1f, static_cast<float>(nowUs - m_lastUIScrollUs) * 1e-6f);
+      m_lastUIScrollUs = nowUs;
+      float wheelX = 0.f, wheelY = 0.f;
+      for (const auto& [axisId, position] : m_axisPositions)
+      {
+         if (!IsVRControllerDevice(static_cast<uint16_t>(axisId >> 16)) || position == 0.f)
+            continue;
+         bool navBound = false;
+         wheelY += UINavWheelForAxis(axisId, position, false, navBound);
+         wheelX += UINavWheelForAxis(axisId, position, true, navBound);
+      }
+      constexpr float scrollSpeed = 4.f; // mouse wheel units per second at full deflection
+      if (wheelX != 0.f || wheelY != 0.f)
+         ImGui::GetIO().AddMouseWheelEvent(wheelX * scrollSpeed * elapsedS, wheelY * scrollSpeed * elapsedS);
+   }
+   else
+      m_lastUIScrollUs = 0;
+#endif
+
    UpdateRumble();
+
+   // Capture sessions only poll input to honor the exit-game cancellation binding. Gameplay,
+   // autostart and UI management inputs must not perturb the scripted attract sequence.
+   if (m_player->m_playMode == Player::PlayMode::CaptureAttract)
+      return;
 
    // Handle automatic start
    if (m_player->m_ptable->m_tblAutoStartEnabled)
       Autostart(m_player->m_ptable->m_tblAutoStart, m_player->m_ptable->m_tblAutoStartRetry);
    if (m_autoStartTimestamp == 0) // Check if we've been initialized.
-      m_autoStartTimestamp = msec();
+      m_autoStartTimestamp = SDL_GetTicks();
 
    // Update continuous actions
    for (const auto action : m_onUpdateActions)
@@ -454,7 +562,7 @@ void InputManager::ProcessInput()
    // Process axis capture: if we have rested long enough, register the button release and stop capture
    if (m_buttonCaptureState == 1)
    {
-      const uint32_t ms = msec();
+      const uint64_t ms = SDL_GetTicks();
       for (ButtonMapping& bm : m_buttonCapture)
       {
          if (bm.m_buttonCapturePos != 0 && ms > bm.m_buttonCaptureStartMs + 200)
@@ -501,7 +609,7 @@ void InputManager::ProcessInput()
          if (!device.m_hasPendingLayoutApply)
             continue;
          const auto noAutoLayoutId = Settings::GetRegistry().GetPropertyId("Input"s, "Device." + device.m_settingsId + ".NoAutoLayout").value();
-         if (g_app->m_settings.GetBool(noAutoLayoutId))
+         if (s_suppressAutoLayoutProposal || m_appSettings.GetBool(noAutoLayoutId))
             device.m_hasPendingLayoutApply = false;
          else if (device.m_type == DeviceType::VRController)
          {
@@ -527,7 +635,7 @@ void InputManager::ProcessInput()
                       if (isOk)
                          ApplyDefaultDeviceMapping(deviceId);
                       if (isDontAskAnymore)
-                         g_app->m_settings.Set(noAutoLayoutId, true, false);
+                         m_appSettings.Set(noAutoLayoutId, true, false);
                       m_hasPendingLayoutApply = false;
                       for (auto& device : m_inputDevices)
                       {
@@ -550,30 +658,48 @@ void InputManager::HandleSDLEvent(const SDL_Event& e) { m_sdlHandler->HandleSDLE
 
 void InputManager::PushButtonEvent(uint16_t deviceId, uint16_t buttonId, uint64_t timestampNs, bool isPressed)
 {
+   m_lastButtonEventNs = timestampNs;
+   if (m_player->m_playMode == Player::PlayMode::Frontend && m_player->m_liveUI != nullptr && m_player->m_liveUI->m_frontendUI.ConsumeJukeboxButtonInput(deviceId, buttonId, isPressed))
+      return;
    // Discard input events until the player has been running for a few frames to avoid triggering actions during table startup
-   if (m_player->m_overall_frames < 5)
+   // (during initial table load, the loading UI is displayed and interactive, so events must flow)
+   if (m_player->m_overall_frames < 5 && !m_player->m_isLoading && !m_acceptStartupEvents)
       return;
 
    // Discard keyboard events when the UI is capturing the keyboard (e.g. for control input)
    if (deviceId == m_keyboardDeviceId && ImGui::GetIO().WantCaptureKeyboard)
       return;
 
-   // Convert SDL ns timestamp into VPX usec() timebase so latency diagnostics in PerfUI can subtract directly.
-   // OpenPinDev callers pass a firmware clock (not SDL) — converted value is meaningless for that path,
-   // but it's a debug-only display and OpenPinDev isn't Gary's primary input route.
-   const uint64_t sdlArrivalUs = sdl_ns_to_usec(timestampNs);
+   // Discard keyboard and mouse presses while editing the table (releases still flow so that no action stays pressed)
+   if (isPressed && (deviceId == m_keyboardDeviceId || deviceId == m_mouseDeviceId) && m_player->m_liveUI->IsEditorUIOpened() && m_player->m_ptable->m_liveBaseTable == nullptr)
+      return;
+
+   const bool captureInputOnly = m_player->m_playMode == Player::PlayMode::CaptureAttract;
+   const InputAction* captureCancelAction = captureInputOnly && m_exitGameActionId < m_inputActions.size() ? m_inputActions[m_exitGameActionId].get() : nullptr;
 
    uint32_t id = deviceId << 16 | buttonId;
-   if (auto it = m_buttonMappings.find(id); it != m_buttonMappings.end())
-      for (ButtonMapping* mapping : it->second)
-         mapping->SetPressed(isPressed, sdlArrivalUs);
+   if (!IsXRMappingInputSuspended(deviceId))
+   {
+      if (auto it = m_buttonMappings.find(id); it != m_buttonMappings.end())
+      {
+         // A press completing a chord wins over shorter bindings it also completes (longest binding wins)
+         if (!captureInputOnly && isPressed && std::ranges::any_of(it->second, [](const ButtonMapping* m) { return !m->IsPressed(); }))
+            InputAction::ResolveChordPriority(m_inputActions, id, [](const ButtonMapping&) { return true; });
+         // SDL event arrival time (same timebase as the input actions), for the PerfUI latency breakdown
+         const uint64_t sdlArrivalUs = timestampNs / 1000;
+         for (ButtonMapping* mapping : it->second)
+            if (!captureInputOnly || mapping->GetMappingHandler() == captureCancelAction)
+               mapping->SetPressed(isPressed, sdlArrivalUs);
+      }
+   }
 
    // Special handling for keyboard events to trigger custom KeyDown/KeyUp events in the script based on Windows DirectInput key codes
-   if (deviceId == m_keyboardDeviceId && !m_player->m_liveUI->IsInGameUIOpened())
+   if (!captureInputOnly && deviceId == m_keyboardDeviceId)
    {
       const unsigned char dik = GetDirectInputKeyFromSDLScancode(static_cast<SDL_Scancode>(buttonId));
-      if (dik != 0)
+      if (dik != 0 && (isPressed ? !m_player->m_liveUI->IsInGameUIOpened() : m_scriptKeysDown.test(dik)))
       {
+         m_scriptKeysDown.set(dik, isPressed);
          CComVariant rgvar[1] = { CComVariant(dik) };
          DISPPARAMS dispparams = { rgvar, nullptr, 1, 0 };
          m_player->m_ptable->FireDispID(isPressed ? DISPID_GameEvents_KeyDown : DISPID_GameEvents_KeyUp, &dispparams);
@@ -596,28 +722,140 @@ void InputManager::PushButtonEvent(uint16_t deviceId, uint16_t buttonId, uint64_
    }
 }
 
+// Whether an InGame UI pointer (VR controller aim) is currently hovering a
+// scrollable pane of the UI surface: while active, axes bound to UI navigation
+// scroll that pane instead of triggering their usual bindings
+bool InputManager::IsUIPointerScrollingActive() const
+{
+#ifdef ENABLE_XR
+   if (m_player == nullptr || m_player->m_liveUI == nullptr || !m_player->m_liveUI->IsInGameUIOpened() || m_player->m_vrDevice == nullptr || !m_player->m_vrDevice->GetUIPointer().onQuad
+      || ImGui::GetCurrentContext() == nullptr)
+      return false;
+   // One frame stale (input runs before the UI frame update), which is fine
+   const ImGuiWindow* hovered = ImGui::GetCurrentContext()->HoveredWindow;
+   return hovered != nullptr && hovered->ScrollMax.y > 0.f;
+#else
+   return false;
+#endif
+}
+
+bool InputManager::IsVRControllerDevice(const uint16_t deviceId) const { return deviceId < m_inputDevices.size() && m_inputDevices[deviceId].m_type == DeviceType::VRController; }
+
+bool InputManager::IsVRUIInputModeActive() const
+{
+#ifdef ENABLE_XR
+   return m_player != nullptr && m_player->m_vrDevice != nullptr && m_player->m_vrDevice->IsUILayerInteractive() && m_player->m_vrDevice->GetUIPointer().onQuad;
+#else
+   return false;
+#endif
+}
+
+void InputManager::UpdateVRUIInputMode()
+{
+   const bool active = IsVRUIInputModeActive();
+   if (active == m_vrUIInputModeActive)
+      return;
+   m_vrUIInputModeActive = active;
+   if (active)
+      ReleaseXRControllerMappings(SDL_GetTicksNS());
+}
+
+void InputManager::ReleaseXRControllerMappings(const uint64_t timestampNs)
+{
+   for (const DeviceDef& device : m_inputDevices)
+   {
+      if (device.m_type != DeviceType::VRController)
+         continue;
+      for (const auto& [deviceAndButtonId, mappings] : m_buttonMappings)
+         if ((deviceAndButtonId >> 16) == device.m_id)
+            for (ButtonMapping* mapping : mappings)
+               mapping->SetPressed(false);
+      for (const auto& [deviceAndAxisId, mappings] : m_sensorMappings)
+         if ((deviceAndAxisId >> 16) == device.m_id)
+            for (SensorMapping* mapping : mappings)
+               mapping->SetAxisPosition(timestampNs, 0.f);
+   }
+}
+
+// Signed wheel delta contributed by an axis position toward the given direction
+// (positive = up for vertical, right for horizontal), honoring the binding's
+// polarity. navBound reports whether the axis feeds the corresponding actions.
+float InputManager::UINavWheelForAxis(uint32_t deviceAndAxisId, float position, bool horizontal, bool& navBound) const
+{
+   navBound = false;
+   float wheel = 0.f;
+   if (auto it = m_buttonMappings.find(deviceAndAxisId); it != m_buttonMappings.end())
+      for (const ButtonMapping* mapping : it->second)
+         if (const InputAction* action = static_cast<const InputAction*>(mapping->GetMappingHandler()))
+         {
+            const unsigned int actionId = action->GetActionId();
+            const unsigned int posAction = horizontal ? m_uiRightActionId : m_uiUpActionId;
+            const unsigned int negAction = horizontal ? m_uiLeftActionId : m_uiDownActionId;
+            if (actionId == posAction || actionId == negAction)
+            {
+               navBound = true;
+               const float signedPos = mapping->IsAxisReversed() ? -position : position;
+               wheel = actionId == posAction ? signedPos : -signedPos;
+            }
+         }
+   return wheel;
+}
+
 void InputManager::PushAxisEvent(uint16_t deviceId, uint16_t axisId, uint64_t timestampNs, float position)
 {
+   m_lastButtonEventNs = timestampNs;
    assert(-1.f <= position && position <= 1.f);
 
-   // Discard input events until the player has been running for a few frames to avoid triggering actions during table startup
-   if (m_player->m_overall_frames < 5)
+   const uint32_t id = deviceId << 16 | axisId;
+   bool mappedPressed = false;
+   if (const auto it = m_buttonMappings.find(id); it != m_buttonMappings.end())
+      mappedPressed = std::ranges::any_of(it->second, [position](const ButtonMapping* mapping) { return mapping->ComputeAxisPressed(position); });
+   if (m_player->m_playMode == Player::PlayMode::Frontend && m_player->m_liveUI != nullptr && m_player->m_liveUI->m_frontendUI.ConsumeJukeboxAxisInput(deviceId, axisId, mappedPressed))
       return;
 
-   uint32_t id = deviceId << 16 | axisId;
-   if (auto it = m_sensorMappings.find(id); it != m_sensorMappings.end())
-      for (auto mapping : it->second)
-         mapping->SetAxisPosition(timestampNs, position);
+   // Discard input events until the player has been running for a few frames to avoid triggering actions during table startup
+   // (during initial table load, the loading UI is displayed and interactive, so events must flow)
+   if (m_player->m_overall_frames < 5 && !m_player->m_isLoading && !m_acceptStartupEvents)
+      return;
 
-   if (auto it = m_buttonMappings.find(id); it != m_buttonMappings.end())
+   m_axisPositions[id] = position;
+
+   // While pointing at the UI surface, axes bound to UI navigation are fully
+   // repurposed as pane scroll: none of their bindings (nav actions, sensors,
+   // capture) receive them (capture is exempted to stay usable)
+   if (m_buttonCaptureState == 0 && IsVRControllerDevice(deviceId) && IsUIPointerScrollingActive())
    {
-      const uint64_t sdlArrivalUs = sdl_ns_to_usec(timestampNs);
-      for (ButtonMapping* mapping : it->second)
-         mapping->SetAxisPosition(position, sdlArrivalUs);
+      bool navBoundV = false, navBoundH = false;
+      UINavWheelForAxis(id, position, false, navBoundV);
+      UINavWheelForAxis(id, position, true, navBoundH);
+      if (navBoundV || navBoundH)
+         return;
    }
 
-   for (const auto& listener : m_axisListeners)
-      listener();
+   const bool captureInputOnly = m_player->m_playMode == Player::PlayMode::CaptureAttract;
+   const InputAction* captureCancelAction = captureInputOnly && m_exitGameActionId < m_inputActions.size() ? m_inputActions[m_exitGameActionId].get() : nullptr;
+
+   if (!IsXRMappingInputSuspended(deviceId))
+   {
+      if (!captureInputOnly)
+         if (auto it = m_sensorMappings.find(id); it != m_sensorMappings.end())
+            for (auto mapping : it->second)
+               mapping->SetAxisPosition(timestampNs, position);
+
+      if (auto it = m_buttonMappings.find(id); it != m_buttonMappings.end())
+      {
+         // Same longest-binding-wins priority as PushButtonEvent, with the per-mapping threshold state
+         if (!captureInputOnly && std::ranges::any_of(it->second, [position](const ButtonMapping* m) { return !m->IsPressed() && m->ComputeAxisPressed(position); }))
+            InputAction::ResolveChordPriority(m_inputActions, id, [position](const ButtonMapping& m) { return m.ComputeAxisPressed(position); });
+         for (ButtonMapping* mapping : it->second)
+            if (!captureInputOnly || mapping->GetMappingHandler() == captureCancelAction)
+               mapping->SetAxisPosition(position, timestampNs / 1000);
+      }
+   }
+
+   if (!captureInputOnly)
+      for (const auto& listener : m_axisListeners)
+         listener();
 
    if (m_buttonCaptureState == 1)
    {
@@ -633,7 +871,7 @@ void InputManager::PushAxisEvent(uint16_t deviceId, uint16_t axisId, uint64_t ti
       if (!wasCaptured && (posId == 1 || posId == 3)) // We have a pressed position (either -1 or 1), but we need to keep it long enough to validate it
       {
          m_buttonCapture.emplace_back(nullptr, nullptr, deviceId, axisId);
-         m_buttonCapture.back().m_buttonCaptureStartMs = msec();
+         m_buttonCapture.back().m_buttonCaptureStartMs = SDL_GetTicks();
          m_buttonCapture.back().m_buttonCapturePos = -posId;
       }
       else if (wasCaptured)
@@ -650,7 +888,7 @@ void InputManager::PushAxisEvent(uint16_t deviceId, uint16_t axisId, uint64_t ti
          else if ((posId == 1 && !it->IsAxisReversed()) || (posId == 2) || (posId == 3 && it->IsAxisReversed()))
          {
             // We have reached a sensible rest position (either -1, 0 or 1), but we need to keep it long enough to validate it
-            it->m_buttonCaptureStartMs = msec();
+            it->m_buttonCaptureStartMs = SDL_GetTicks();
             it->m_buttonCapturePos = posId;
          }
          else
@@ -662,24 +900,53 @@ void InputManager::PushAxisEvent(uint16_t deviceId, uint16_t axisId, uint64_t ti
    }
 }
 
+// Fallback for touch screens not detected at startup
+void InputManager::OnTouchScreenUsed()
+{
+   if (m_supportsTouch)
+      return;
+   PLOGI << "Touch screen used - Enabling touch support";
+   m_supportsTouch = true;
+   m_player->ShowTouchControlsHint();
+}
+
 void InputManager::PushTouchEvent(float relativeX, float relativeY, uint64_t timestampNs, bool isPressed)
 {
    // Discard input events until the player has been running for a few frames to avoid triggering actions during table startup
-   if (m_player->m_overall_frames < 5)
+   // (during initial table load, the loading UI is displayed and interactive, so events must flow)
+   if (m_player->m_overall_frames < 5 && !m_player->m_isLoading && !m_acceptStartupEvents)
       return;
 
    if (m_player->IsVR())
       return;
 
-   POINT point;
-   point.x = (int)((float)m_player->m_playfieldWnd->GetWidth() * relativeX);
-   point.y = (int)((float)m_player->m_playfieldWnd->GetHeight() * relativeY);
+   // The frontend is not a playfield: the gameplay touch regions (menu strip, nudges, flippers,...)
+   // would fire their actions on top of its own UI. Captures do not accept gameplay input either.
+   if (m_player->m_playMode == Player::PlayMode::Frontend || m_player->m_playMode == Player::PlayMode::CaptureAttract)
+      return;
+
+   // While a menu is open, touches go to the UI (the overlay hides the regions): only releases apply
+   if (isPressed && m_player->m_liveUI && m_player->m_liveUI->IsOpened())
+      return;
+
+   // Regions are in the UI (playfield view) orientation: rotate the window-relative position like the UI mouse position
+   // (see LiveUI::AddMousePosEvent), so touches match the overlay for any view rotation, including the implicit window mode one
+   float u, v;
+   switch (m_player->m_liveUI ? m_player->m_liveUI->GetUIOrientation() : 0)
+   {
+   case 1: u = relativeY; v = 1.f - relativeX; break;
+   case 2: u = 1.f - relativeX; v = 1.f - relativeY; break;
+   case 3: u = 1.f - relativeY; v = relativeX; break;
+   default: u = relativeX; v = relativeY; break;
+   }
+   u *= 100.f;
+   v *= 100.f;
    for (const auto& region : m_touchRegionMap)
    {
       if (const bool wasPressed = m_inputActions[region.actionId]->GetDirectState(region.directStateSlot); wasPressed == isPressed)
          continue;
-      if (!Intersect(region.region, m_player->m_playfieldWnd->GetWidth(), m_player->m_playfieldWnd->GetHeight(), point,
-             fmodf(m_player->m_ptable->GetViewSetup().mViewportRotation, 360.0f) != 0.f))
+      const RECT& rc = region.region;
+      if (u < (float)rc.left || u > (float)rc.right || v < (float)rc.top || v > (float)rc.bottom)
          continue;
       m_inputActions[region.actionId]->SetDirectState(region.directStateSlot, isPressed);
    }
@@ -702,31 +969,31 @@ void InputManager::CreateInputActions()
          {
             if (m_player->m_liveUI->IsInGameUIOpened())
             {
+               if (m_buttonCaptureState != 0)
+                  return;
                if (isPressed)
                {
-                  if (action.GetActionId() == m_uiUpActionId)
+                  const unsigned int actionId = action.GetActionId();
+                  if (actionId == m_uiUpActionId || actionId == m_leftMagnaActionId)
                      m_player->m_liveUI->m_inGameUI.OnUIUpAction();
-                  else if (action.GetActionId() == m_uiDownActionId)
+                  else if (actionId == m_uiDownActionId || actionId == m_rightMagnaActionId)
                      m_player->m_liveUI->m_inGameUI.OnUIDownAction();
-                  else if (action.GetActionId() == m_uiLeftActionId)
+                  else if (actionId == m_uiLeftActionId)
                      m_player->m_liveUI->m_inGameUI.OnUILeftAction();
-                  else if (action.GetActionId() == m_uiRightActionId)
+                  else if (actionId == m_uiRightActionId)
                      m_player->m_liveUI->m_inGameUI.OnUIRightAction();
-                  // Somewhat hacky direct UI action mapping (inherited from legacy POV adjustment mode, could benefit from some additional cleanups)
-                  else if (action.GetActionId() == m_launchBallActionId)
+                  else if (actionId == m_launchBallActionId)
                      m_player->m_liveUI->m_inGameUI.OnUIResetToDefaults();
-                  else if (action.GetActionId() == m_addCreditActionId[0])
+                  else if (std::ranges::find(m_addCreditActionId, actionId) != std::end(m_addCreditActionId))
                      m_player->m_liveUI->m_inGameUI.OnUICancelChanges();
-                  else if (action.GetActionId() == m_startActionId)
+                  else if (actionId == m_startActionId)
                      m_player->m_liveUI->m_inGameUI.OnUISaveChanges();
                }
+               return;
             }
-            else
-            {
-               CComVariant rgvar[1] = { CComVariant(0x10000 | static_cast<int>(action.GetActionId())) };
-               DISPPARAMS dispparams = { rgvar, nullptr, 1, 0 };
-               m_player->m_ptable->FireDispID(isPressed ? DISPID_GameEvents_KeyDown : DISPID_GameEvents_KeyUp, &dispparams);
-            }
+            CComVariant rgvar[1] = { CComVariant(0x10000 | static_cast<int>(action.GetActionId())) };
+            DISPPARAMS dispparams = { rgvar, nullptr, 1, 0 };
+            m_player->m_ptable->FireDispID(isPressed ? DISPID_GameEvents_KeyDown : DISPID_GameEvents_KeyUp, &dispparams);
          }));
       return newAction->GetActionId();
    };
@@ -737,8 +1004,19 @@ void InputManager::CreateInputActions()
          [this](const InputAction& action, bool prev, bool isPressed)
          {
             if (m_player->m_liveUI->IsInGameUIOpened())
+            {
+               if (m_buttonCaptureState != 0)
+                  return;
+               if (isPressed)
+               {
+                  if (action.GetActionId() == m_leftFlipperActionId)
+                     m_player->m_liveUI->m_inGameUI.OnUILeftAction();
+                  else if (action.GetActionId() == m_rightFlipperActionId)
+                     m_player->m_liveUI->m_inGameUI.OnUIRightAction();
+               }
                return;
-            if (isPressed && m_player->IsPlaying())
+            }
+            if (isPressed && m_player->IsPlaying() && m_player->ShouldHideDesktopCursor())
                SDL_HideCursor();
          
             if (action.GetActionId() == m_leftFlipperActionId)
@@ -746,7 +1024,9 @@ void InputManager::CreateInputActions()
 
             CComVariant rgvar[1] = { CComVariant(0x10000 | static_cast<int>(action.GetActionId())) };
             DISPPARAMS dispparams = { rgvar, nullptr, 1, 0 };
+            m_inFlipperKeyDispatch = isPressed;
             m_player->m_ptable->FireDispID(isPressed ? DISPID_GameEvents_KeyDown : DISPID_GameEvents_KeyUp, &dispparams);
+            m_inFlipperKeyDispatch = false;
          }));
       return newAction->GetActionId();
    };
@@ -769,9 +1049,11 @@ void InputManager::CreateInputActions()
                constexpr float baseForce = 2.f;
                const float angle = (rand_mt_01() - 0.5f) * 15.f * baseForce;
                const float force = (0.6f + rand_mt_01() * 0.8f) * baseForce;
-               if (action.GetActionId() == m_leftNudgeActionId)
+               // On a mirrored table, the physical left side is the table's right side
+               const bool mirrored = m_player->m_tblMirrorEnabled;
+               if (action.GetActionId() == (mirrored ? m_rightNudgeActionId : m_leftNudgeActionId))
                   m_nudgeHandler->ApplyKeyboardImpulse(75.f + angle, force);
-               else if (action.GetActionId() == m_rightNudgeActionId)
+               else if (action.GetActionId() == (mirrored ? m_leftNudgeActionId : m_rightNudgeActionId))
                   m_nudgeHandler->ApplyKeyboardImpulse(285.f + angle, force);
                else if (action.GetActionId() == m_centerNudgeActionId)
                   m_nudgeHandler->ApplyKeyboardImpulse(angle, force);
@@ -786,10 +1068,10 @@ void InputManager::CreateInputActions()
    m_stagedRightFlipperActionId = addFlipperKeyAction("RightStagedFlipper"s, "Right Staged Flipper"s, SDL_SCANCODE_RSHIFT); // SDL_SCANCODE_RALT
    m_leftMagnaActionId = addKeyAction("LeftMagna"s, "Left Magna"s, SDL_SCANCODE_LCTRL);
    m_rightMagnaActionId = addKeyAction("RightMagna"s, "Right Magna"s, SDL_SCANCODE_RCTRL);
-   m_uiUpActionId = addKeyAction("UIUp"s, "UI: Next Item"s, SDL_SCANCODE_LCTRL);
-   m_uiDownActionId = addKeyAction("UIDown"s, "UI: Previous Item"s, SDL_SCANCODE_RCTRL);
-   m_uiLeftActionId = addKeyAction("UILeft"s, "UI: Decrease/Cancel"s, SDL_SCANCODE_LSHIFT);
-   m_uiRightActionId = addKeyAction("UIRight"s, "UI: Increase/Confirm"s, SDL_SCANCODE_RSHIFT);
+   m_uiUpActionId = addKeyAction("UIPrev"s, "UI: Navigate Previous"s, SDL_SCANCODE_UNKNOWN); // Additional UI input (cabinet input through flipper/magna/... is always mapped)
+   m_uiDownActionId = addKeyAction("UINext"s, "UI: Navigate Next"s, SDL_SCANCODE_UNKNOWN);
+   m_uiLeftActionId = addKeyAction("UIDecrease"s, "UI: Adjust Decrease"s, SDL_SCANCODE_UNKNOWN);
+   m_uiRightActionId = addKeyAction("UIIncrease"s, "UI: Adjust Increase"s, SDL_SCANCODE_UNKNOWN);
    m_launchBallActionId = addKeyAction("LaunchBall"s, "Launch Ball"s, SDL_SCANCODE_RETURN);
    m_leftNudgeActionId = addNudgeKeyAction("LeftNudge"s, "Left Nudge"s, SDL_SCANCODE_Z);
    m_rightNudgeActionId = addNudgeKeyAction("RightNudge"s, "Right Nudge"s, SDL_SCANCODE_SLASH);
@@ -803,38 +1085,57 @@ void InputManager::CreateInputActions()
    m_extraBallActionId = addKeyAction("ExtraBall"s, "Extra Ball"s, SDL_SCANCODE_B);
    m_lockbarActionId = addKeyAction("Lockbar"s, "Lockbar"s, SDL_SCANCODE_LALT);
 
-   auto pause = AddAction(std::make_unique<InputAction>(this, "Pause"s, "Pause Game"s, keyMapping(SDL_SCANCODE_P),
-      [this](const InputAction&, bool, bool isPressed)
-      {
-         if (isPressed)
-            m_player->SetPlayState(!m_player->IsPlaying());
-      }));
+   m_pauseActionId = AddAction(
+      std::make_unique<InputAction>(this, "Pause"s, "Pause Game"s, keyMapping(SDL_SCANCODE_P),
+         [this](const InputAction&, bool, bool isPressed)
+         {
+            if (isPressed)
+               m_player->SetPlayState(!m_player->IsPlaying());
+         }))->GetActionId();
 
-   auto perfOverlay = AddAction(std::make_unique<InputAction>(this, "PerfOverlay"s, "Toggle Perf. Overlay"s, keyMapping(SDL_SCANCODE_F11),
-      [this](const InputAction&, bool, bool isPressed)
-      {
-         if (isPressed)
-            m_player->m_liveUI->ToggleFPS();
-      }));
-   
+   m_perfOverlayActionId = AddAction(
+#ifdef __APPLE__
+      // macOS reserves F11 ('Show Desktop')
+      std::make_unique<InputAction>(this, "PerfOverlay"s, "Toggle Perf. Overlay"s, keyMapping(SDL_SCANCODE_F1),
+#else
+      std::make_unique<InputAction>(this, "PerfOverlay"s, "Toggle Perf. Overlay"s, keyMapping(SDL_SCANCODE_F11),
+#endif
+         [this](const InputAction&, bool, bool isPressed)
+         {
+            if (isPressed)
+               m_player->m_liveUI->ToggleFPS();
+         }))->GetActionId();
+
    m_exitGameActionId = AddAction(
       std::make_unique<InputAction>(this, "ExitGame"s, "Exit Game"s, keyMapping(SDL_SCANCODE_ESCAPE),
          [this](const InputAction& action, bool, bool isPressed)
          {
-            if (isPressed && !m_player->m_liveUI->IsOpened())
+            if (isPressed && m_buttonCaptureState != 0)
+               return;
+            if (isPressed && m_player->m_playMode == Player::PlayMode::CaptureAttract)
             {
-               CComVariant rgvar[1] = { CComVariant(0x10000 | static_cast<int>(action.GetActionId())) };
-               DISPPARAMS dispparams = { rgvar, nullptr, 1, 0 };
-               m_player->m_ptable->FireDispID(isPressed ? DISPID_GameEvents_KeyDown : DISPID_GameEvents_KeyUp, &dispparams);
-#ifdef __STANDALONE__
-               m_player->SetCloseState(g_isMobile ? Player::CS_CLOSE_CAPTURE_SCREENSHOT : Player::CS_CLOSE_APP);
-#else
+               if (m_player->m_captureSpec != nullptr && m_player->m_captureSpec->batchState != nullptr)
+                  m_player->m_captureSpec->batchState->cancelRequested.store(true, std::memory_order_release);
                m_player->SetCloseState(Player::CS_STOP_PLAY);
-#endif
             }
             else if (isPressed && m_player->m_liveUI->IsInGameUIOpened())
             {
                m_player->m_liveUI->m_inGameUI.OnUINavigateBack();
+            }
+            else if (isPressed && m_player->m_playMode == Player::PlayMode::Frontend)
+            {
+               // The frontend gets its back requests first (to close its modals); when it does
+               // not consume them the exit button quits the application like the chrome's QUIT tab
+               if (!m_player->m_liveUI->m_frontendUI.OnNavigateBack())
+                  m_player->SetCloseState(Player::CS_CLOSE_APP);
+            }
+            else if (isPressed && !m_player->m_liveUI->IsOpened())
+            {
+               CComVariant rgvar[1] = { CComVariant(0x10000 | static_cast<int>(action.GetActionId())) };
+               DISPPARAMS dispparams = { rgvar, nullptr, 1, 0 };
+               m_player->m_ptable->FireDispID(isPressed ? DISPID_GameEvents_KeyDown : DISPID_GameEvents_KeyUp, &dispparams);
+               // A play test stacked over an editor session gets back to the editor, like the Win32 editor does
+               m_player->SetCloseState(m_player->HasStackedTableSession() ? Player::CS_STOP_PLAY : g_isMobile ? Player::CS_CLOSE_CAPTURE_SCREENSHOT : g_isStandalone ? Player::CS_CLOSE_APP : Player::CS_STOP_PLAY);
             }
          }))->GetActionId();
 
@@ -842,6 +1143,8 @@ void InputManager::CreateInputActions()
       std::make_unique<InputAction>(this, "InGameUI"s, "Toggle InGame UI"s, keyMapping(SDL_SCANCODE_F12),
          [this](const InputAction&, bool, bool isPressed)
          {
+            if (isPressed && (m_buttonCaptureState != 0 || m_player->m_playMode == Player::PlayMode::CaptureAttract))
+               return;
             if (isPressed && !m_player->m_liveUI->IsOpened())
             {
                m_player->m_liveUI->OpenInGameUI();
@@ -857,12 +1160,16 @@ void InputManager::CreateInputActions()
    AddAction(std::make_unique<InputAction>(this, "BallHistoryMenu"s, "Ball History Menu"s, keyMapping(SDL_SCANCODE_V),
       [this](const InputAction&, bool, bool isPressed)
       {
+         if (!m_player->m_BallHistory.m_SessionActive)
+            return;
          uint32_t tick = msec();
          m_player->m_BallHistory.ProcessKeys(*m_player, eBallHistoryMenu, isPressed, tick, true);
       }));
    AddAction(std::make_unique<InputAction>(this, "BallHistoryRecall"s, "Ball History Recall"s, keyMapping(SDL_SCANCODE_R),
       [this](const InputAction&, bool, bool isPressed)
       {
+         if (!m_player->m_BallHistory.m_SessionActive)
+            return;
          uint32_t tick = msec();
          m_player->m_BallHistory.ProcessKeys(*m_player, eBallHistoryRecall, isPressed, tick, true);
       }));
@@ -894,24 +1201,26 @@ void InputManager::CreateInputActions()
    volumeUp->SetRepeatPeriod(75);
    m_volumeUpActionId = volumeUp->GetActionId();
 
-   auto showRules = AddAction(std::make_unique<InputAction>(this, "ShowRules"s, "Show Rules"s, ""s,
-      [this](const InputAction&, bool, bool isPressed)
-      {
-         if (!isPressed)
-            return;
-         if (m_player->m_liveUI->m_inGameUI.IsOpened("table/rules"s))
-            m_player->m_liveUI->HideUI();
-         else
+   m_rulesActionId = AddAction(
+      std::make_unique<InputAction>(this, "ShowRules"s, "Show Rules"s, ""s,
+         [this](const InputAction&, bool, bool isPressed)
          {
-            m_player->m_liveUI->HideUI();
-            m_player->m_liveUI->OpenInGameUI("table/rules"s);
-         }
-      }));
+            if (!isPressed)
+               return;
+            if (m_player->m_liveUI->m_inGameUI.IsOpened("table/rules"s))
+               m_player->m_liveUI->HideUI();
+            else
+            {
+               m_player->m_liveUI->HideUI();
+               m_player->m_liveUI->OpenInGameUI("table/rules"s);
+            }
+         }))->GetActionId();
 
    m_slamTiltActionId = addKeyAction("SlamTilt"s, "Slam Tilt"s, SDL_SCANCODE_HOME);
    m_coinDoorActionId = addKeyAction("CoinDoor"s, "Coin Door"s, SDL_SCANCODE_END);
    m_resetActionId = addKeyAction("Reset"s, "Reset"s, SDL_SCANCODE_F3);
-   static constexpr SDL_Scancode serviceKeys[8] = { SDL_SCANCODE_7, SDL_SCANCODE_8, SDL_SCANCODE_9, SDL_SCANCODE_0, SDL_SCANCODE_6, SDL_SCANCODE_PAGEUP, SDL_SCANCODE_MINUS, SDL_SCANCODE_UNKNOWN };
+   static constexpr SDL_Scancode serviceKeys[8]
+      = { SDL_SCANCODE_7, SDL_SCANCODE_8, SDL_SCANCODE_9, SDL_SCANCODE_0, SDL_SCANCODE_UNKNOWN, SDL_SCANCODE_PAGEUP, SDL_SCANCODE_UNKNOWN, SDL_SCANCODE_UNKNOWN };
    for (int i = 0; i < 8; ++i)
       m_serviceActionId[i] = addKeyAction("Service" + std::to_string(i + 1), "Service Button #" + std::to_string(i + 1), serviceKeys[i]);
 
@@ -922,7 +1231,10 @@ void InputManager::CreateInputActions()
             action.SetRepeatPeriod(-1);
          else
          {
-            m_player->m_vrDevice->RecenterTable();
+            if (m_player->m_vrDevice->IsUILayerInteractive())
+               m_player->m_vrDevice->RecenterUILayer();
+            else
+               m_player->m_vrDevice->RecenterRoom();
             action.SetRepeatPeriod(wasPressed ? 5 : 250); // Single recenter then continuous if kept pressed
          }
       }));
@@ -936,7 +1248,10 @@ void InputManager::CreateInputActions()
             else
             {
                const float scale = wasPressed ? 0.1f : 1.f;
-               m_player->m_vrDevice->OffsetTable(scale * direction.x, scale * direction.y, scale * direction.z);
+               if (m_player->m_vrDevice->IsUILayerInteractive())
+                  m_player->m_vrDevice->OffsetUILayer(scale * direction.x, scale * direction.y, scale * direction.z);
+               else
+                  m_player->m_vrDevice->OffsetRoom(scale * direction.x, scale * direction.y, scale * direction.z);
                action.SetRepeatPeriod(wasPressed ? 5 : 250); // Single step then continuous slow move if kept pressed
             }
          }));
@@ -946,17 +1261,25 @@ void InputManager::CreateInputActions()
    auto vrDown = addVRPositionAction("VRDown"s, "Move VR view down"s, SDL_SCANCODE_KP_2, vec3(0.f, 0.f, -1.f));
    auto vrFront = addVRPositionAction("VRFront"s, "Move VR view to the front"s, SDL_SCANCODE_UNKNOWN, vec3(0.f, 1.f, 0.f));
    auto vrBack = addVRPositionAction("VRBack"s, "Move VR view to the back"s, SDL_SCANCODE_UNKNOWN, vec3(0.f, -1.f, 0.f));
-   auto vrLeft = addVRPositionAction("VRFront"s, "Move VR view to the left"s, SDL_SCANCODE_UNKNOWN, vec3(-1.f, 0.f, 0.f));
-   auto vrRight = addVRPositionAction("VRBack"s, "Move VR view to the right"s, SDL_SCANCODE_UNKNOWN, vec3(1.f, -0.f, 0.f));
+   auto vrLeft = addVRPositionAction("VRLeft"s, "Move VR view to the left"s, SDL_SCANCODE_UNKNOWN, vec3(-1.f, 0.f, 0.f));
+   auto vrRight = addVRPositionAction("VRRight"s, "Move VR view to the right"s, SDL_SCANCODE_UNKNOWN, vec3(1.f, 0.f, 0.f));
    m_vrViewCenterActionId = vrCenter->GetActionId();
    m_vrViewUpActionId = vrUp;
    m_vrViewDownActionId = vrDown;
-   #ifdef ENABLE_XR
+   m_vrViewLeftActionId = vrLeft;
+   m_vrViewRightActionId = vrRight;
+   m_vrViewFrontActionId = vrFront;
+   m_vrViewBackActionId = vrBack;
+#ifdef ENABLE_XR
    auto vrControllerCalibration = AddAction(std::make_unique<InputAction>(this, "VRControllerCalibration"s, "Align VR view using controllers"s, ""s,
       [this](InputAction& action, bool wasPressed, bool isPressed)
       {
          if (isPressed && m_player->IsVR())
-            m_player->m_vrDevice->EnableControllerViewCentering(!m_player->m_vrDevice->IsControllerViewCenteringEnabled());
+         {
+            m_player->m_vrDevice->EnableControllerRecenter(!m_player->m_vrDevice->IsControllerRecenterEnabled());
+            if (m_player->m_liveUI)
+               m_player->m_liveUI->m_inGameUI.RequestRebuildAll(); // The VR settings page shows whether the lockbar width is measured
+         }
       }));
    m_vrControllerViewCenteringActionId = vrControllerCalibration->GetActionId();
    #endif
@@ -973,7 +1296,7 @@ void InputManager::CreateInputActions()
    AddAction(std::make_unique<InputAction>(this, "DebugBalls"s, "Debug Balls"s, keyMapping(SDL_SCANCODE_O),
       [this](const InputAction&, bool, bool isPressed)
       {
-         if (m_player->m_liveUI->IsInGameUIOpened() || !isPressed)
+         if (m_player->m_liveUI->IsInGameUIOpened() || !isPressed || m_player->m_playMode == Player::PlayMode::CaptureAttract)
             return;
          m_player->m_debugBalls = !m_player->m_debugBalls;
       }));
@@ -982,7 +1305,7 @@ void InputManager::CreateInputActions()
       [this](const InputAction&, bool, bool isPressed)
       {
          m_gameStartedOnce = true; // disable autostart as player as requested debugger instead
-         if (m_player->m_liveUI->IsInGameUIOpened() || !isPressed)
+         if (m_player->m_liveUI->IsInGameUIOpened() || !isPressed || m_player->m_playMode == Player::PlayMode::CaptureAttract)
             return;
          m_player->m_showDebugger = true;
       }));
@@ -992,20 +1315,39 @@ void InputManager::CreateInputActions()
       {
          if (m_player->m_liveUI->IsEditorUIOpened() || !isPressed)
             return;
+         if (m_player->m_playMode == Player::PlayMode::Frontend)
+         {
+            // A frontend session has no stereo display to toggle: the action switches the
+            // session between VR and the desktop instead (when a VR session can run)
+            VPX::Frontend::FrontendUI& frontend = m_player->m_liveUI->m_frontendUI;
+            if (frontend.IsVRAvailable())
+               frontend.RestartFrontendSession(m_player->IsVR() ? Player::VROverride::ForceOff : Player::VROverride::ForceOn);
+            return;
+         }
          if (Is3DTVStereoMode(m_player->m_renderer->m_stereo3D) || IsAnaglyphStereoMode(m_player->m_renderer->m_stereo3D))
          { // Toggle stereo on/off
             m_player->m_renderer->m_stereo3Denabled = !m_player->m_renderer->m_stereo3Denabled;
          }
          else if (m_player->m_renderer->m_stereo3D == STEREO_VR)
-         { // Toggle preview mode
-            m_player->m_renderer->m_vrPreview = (VRPreviewMode)((m_player->m_renderer->m_vrPreview + 1) % (VRPREVIEW_BOTH + 1));
-            m_player->m_liveUI->PushNotification(m_player->m_renderer->m_vrPreview == VRPREVIEW_DISABLED ? "Preview disabled"s // Will only display in headset
-                  : m_player->m_renderer->m_vrPreview == VRPREVIEW_LEFT                                   ? "Preview switched to left eye"s
-                  : m_player->m_renderer->m_vrPreview == VRPREVIEW_RIGHT                                  ? "Preview switched to right eye"s
-                                                                                                           : "Preview switched to both eyes"s,
+         { // Toggle desktop display mode
+            m_player->m_renderer->m_vrDesktop = static_cast<VRDesktopMode>((static_cast<int>(m_player->m_renderer->m_vrDesktop) + 1) % (static_cast<int>(VRDesktopMode::Both) + 1));
+            m_player->m_liveUI->PushNotification(m_player->m_renderer->m_vrDesktop == VRDesktopMode::Disabled ? "Desktop display disabled"s // Will only display in headset
+                  : m_player->m_renderer->m_vrDesktop == VRDesktopMode::All                                   ? "Desktop display switched to all displays"s
+                  : m_player->m_renderer->m_vrDesktop == VRDesktopMode::Playfield                             ? "Desktop display switched to playfield only"s
+                  : m_player->m_renderer->m_vrDesktop == VRDesktopMode::Left                                  ? "Desktop display switched to left eye"s
+                  : m_player->m_renderer->m_vrDesktop == VRDesktopMode::Right                                 ? "Desktop display switched to right eye"s
+                                                                                                              : "Desktop display switched to both eyes"s,
                2000);
          }
-         m_player->m_renderer->InitLayout();
+         if (m_player->IsVR())
+         {
+            // The OS cursor is only hidden when the desktop display presents a game surface (scene render modes)
+            if (m_player->ShouldHideDesktopCursor())
+               SDL_HideCursor();
+            else
+               SDL_ShowCursor();
+         }
+         m_player->m_renderer->InvalidateLayout();
          m_player->m_renderer->UpdateStereoShaderState();
          if (m_player->m_renderer->IsUsingStaticPrepass())
          {
@@ -1031,6 +1373,34 @@ void InputManager::CreateInputActions()
    m_joyCustomActionId[1] = addJoyCustomAction("Custom2"s, "Custom Button #2"s);
    m_joyCustomActionId[2] = addJoyCustomAction("Custom3"s, "Custom Button #3"s);
    m_joyCustomActionId[3] = addJoyCustomAction("Custom4"s, "Custom Button #4"s);
+
+   auto addMouseClickAction = [this](const string& settingId, const string& label, const uint8_t sdlButton)
+   {
+      auto newAction = AddAction(std::make_unique<InputAction>(this, settingId, label, ""s,
+         [this, sdlButton](const InputAction&, bool, bool isPressed)
+         {
+            // Without an enumerated mouse (e.g. a cabinet or VR setup), the click is sent as coming from the global mouse (id 0)
+            int nMice = 0;
+            SDL_MouseID* mice = SDL_GetMice(&nMice);
+            const SDL_MouseID mouseId = (mice != nullptr && nMice > 0) ? mice[0] : 0;
+            if (mice)
+               SDL_free(mice);
+            SDL_Event event;
+            SDL_zero(event);
+            event.type = isPressed ? SDL_EVENT_MOUSE_BUTTON_DOWN : SDL_EVENT_MOUSE_BUTTON_UP;
+            event.common.timestamp = SDL_GetTicksNS();
+            event.button.which = mouseId;
+            event.button.button = sdlButton;
+            event.button.down = isPressed;
+            event.button.clicks = 1;
+            event.button.windowID = m_player->m_playfieldWnd->GetCore() ? SDL_GetWindowID(m_player->m_playfieldWnd->GetCore()) : 0;
+            SDL_GetMouseState(&event.button.x, &event.button.y);
+            SDL_PushEvent(&event);
+         }));
+      return newAction->GetActionId();
+   };
+   m_mouseLeftActionId = addMouseClickAction("MouseLeft"s, "Left Mouse Click"s, SDL_BUTTON_LEFT);
+   m_mouseRightActionId = addMouseClickAction("MouseRight"s, "Right Mouse Click"s, SDL_BUTTON_RIGHT);
 }
 
 InputAction* InputManager::AddAction(std::unique_ptr<InputAction>&& action)
@@ -1040,10 +1410,6 @@ InputAction* InputManager::AddAction(std::unique_ptr<InputAction>&& action)
    return m_inputActions.back().get();
 }
 
-bool InputManager::IsUINavigationActionId(unsigned int id) const
-{
-   return id == m_openInGameUIActionId || id == m_uiUpActionId || id == m_uiDownActionId || id == m_uiLeftActionId || id == m_uiRightActionId;
-}
 
 bool InputManager::IsPressed(int actionId) const
 {
@@ -1053,7 +1419,7 @@ bool InputManager::IsPressed(int actionId) const
 
 int InputManager::GetWindowVirtualKeyForAction(unsigned int actionId) const
 {
-   #ifndef __STANDALONE__
+   #ifdef VPX_HAS_WIN32_SDK
       // Very basic and inefficient way of searching for a keyboard mapping, but this is only used once to detect table mirroring
       assert(0 <= (int)actionId && actionId < static_cast<unsigned int>(m_inputActions.size()));
       vector<ButtonMapping> mapping;
@@ -1093,6 +1459,15 @@ void InputManager::Unregister(ButtonMapping* mapping)
 // Allow plugins to react to action event, eventually disabling local processing
 bool InputManager::OnInputActionStateChanged(InputAction* action)
 {
+   // Before the plugins, which may handle the flipper keys themselves (e.g. sent to the ROM)
+   if (action->IsPressed())
+   {
+      const unsigned int id = action->GetActionId();
+      if (id == m_leftFlipperActionId || id == m_stagedLeftFlipperActionId)
+         OnFlipperKeyPressed(true);
+      else if (id == m_rightFlipperActionId || id == m_stagedRightFlipperActionId)
+         OnFlipperKeyPressed(false);
+   }
    VPXActionEvent event { static_cast<VPXAction>(action->GetActionId()), action->IsPressed(), 1 };
    m_player->m_pluginAPI.BroadcastVPXMsg(m_onActionEventMsgId, &event);
    return event.enableVPXProcessing != 0;
@@ -1165,6 +1540,12 @@ void InputManager::StartButtonCapture()
    m_buttonCapture.clear();
 }
 
+void InputManager::EndButtonCapture()
+{
+   m_buttonCaptureState = 0;
+   m_buttonCapture.clear();
+}
+
 #pragma endregion
 
 
@@ -1186,17 +1567,17 @@ void InputManager::PlayRumble(const float lowFrequencySpeed, const float highFre
       high = 0.f;
    if (low <= 0.f && high <= 0.f)
       return;
-   const uint32_t now = msec();
+   const uint64_t now = SDL_GetTicks();
 
    std::lock_guard<std::mutex> lock(m_rumbleMutex);
    // Take a free slot. With all slots busy, a pulse that would not change the mix - no stronger on either motor
    // and not outlasting it - is not needed; anything else replaces the weakest.
-   const uint32_t endMs = now + static_cast<uint32_t>(max(ms_duration, 1));
+   const uint64_t endMs = now + static_cast<uint64_t>(max(ms_duration, 1));
    int slot = -1;
    float weakest = 2.f;
    float mixLow = 0.f;
    float mixHigh = 0.f;
-   uint32_t mixEndMs = 0;
+   uint64_t mixEndMs = 0;
    for (int i = 0; i < RUMBLE_PULSE_SLOTS; i++)
    {
       const RumblePulse& p = m_rumblePulses[i];
@@ -1217,12 +1598,21 @@ void InputManager::PlayRumble(const float lowFrequencySpeed, const float highFre
    if (m_rumblePulses[slot].endMs > now && low <= mixLow && high <= mixHigh && endMs <= mixEndMs)
       return;
    m_rumblePulses[slot] = { low, high, endMs };
+   // Start kick: a new pulse at hit level gets it when it raises the mix or when no kick is running any more. It
+   // is decided here, per event, and not from the size of a step of the mix: the physics delivers one hit as a
+   // ramp of contacts a few milliseconds apart, whose single steps never exceed any threshold on their own, and a
+   // second hit of the same strength as a running one must be felt as its own hit.
+   if (low >= RUMBLE_KICK_MIN_LEVEL && (low > m_rumbleMixLow || now >= m_rumbleKickLowEndMs))
+      m_rumbleKickLowEndMs = now + RUMBLE_KICK_MS;
+   if (high >= RUMBLE_KICK_MIN_LEVEL && (high > m_rumbleMixHigh || now >= m_rumbleKickHighEndMs))
+      m_rumbleKickHighEndMs = now + RUMBLE_KICK_MS;
    // A pulse that the new one covers on both motors is over: its event has been superseded, and letting it
    // resurface once the new pulse ends would play a vibration for something long past
    for (int i = 0; i < RUMBLE_PULSE_SLOTS; i++)
       if (i != slot && m_rumblePulses[i].endMs > now && m_rumblePulses[i].low <= low && m_rumblePulses[i].high <= high)
          m_rumblePulses[i].endMs = now;
-   UpdateRumbleOutput(now);
+   // The output is sent by UpdateRumble (after each physics update and on input processing), not from here: most pulses come from
+   // the physics steps, which must not wait on the synchronous device call (HID report, possibly over Bluetooth)
 }
 
 void InputManager::UpdateRumble()
@@ -1235,20 +1625,20 @@ void InputManager::UpdateRumble()
       {
          for (RumblePulse& p : m_rumblePulses)
             p.endMs = 0;
-         UpdateRumbleOutput(msec());
+         UpdateRumbleOutput(SDL_GetTicks());
       }
       return;
    }
-   UpdateRumbleOutput(msec());
+   UpdateRumbleOutput(SDL_GetTicks());
 }
 
-void InputManager::UpdateRumbleOutput(const uint32_t now)
+void InputManager::UpdateRumbleOutput(const uint64_t now)
 {
    // Strongest active pulse per motor; the output lasts until the last active pulse ends and is re-evaluated
    // every frame, so it steps down to the next pulse once the strongest has run out.
    float low = 0.f;
    float high = 0.f;
-   uint32_t endMs = 0;
+   uint64_t endMs = 0;
    for (const RumblePulse& p : m_rumblePulses)
    {
       if (p.endMs <= now)
@@ -1257,16 +1647,11 @@ void InputManager::UpdateRumbleOutput(const uint32_t now)
       high = max(high, p.high);
       endMs = max(endMs, p.endMs);
    }
-   // Start kick: a step up of the mix is flagged as a kick for RUMBLE_KICK_MS, for handlers driving motors that
-   // need it to spin up. It goes with every step up, not only with the start from rest, so a ball hit that follows
-   // the flipper solenoid pulse still stands out; only levels meant as a hit get it, a light touch stays light.
-   if (low >= RUMBLE_KICK_MIN_LEVEL && low - m_rumbleMixLow >= RUMBLE_KICK_STEP)
-      m_rumbleKickLowEndMs = now + RUMBLE_KICK_MS;
-   else if (low < m_rumbleMixLow)
-      m_rumbleKickLowEndMs = 0; // the pulse that earned the kick is over; a weaker remainder must not be kicked
-   if (high >= RUMBLE_KICK_MIN_LEVEL && high - m_rumbleMixHigh >= RUMBLE_KICK_STEP)
-      m_rumbleKickHighEndMs = now + RUMBLE_KICK_MS;
-   else if (high < m_rumbleMixHigh)
+   // The kick (see PlayRumble) is flagged for RUMBLE_KICK_MS, for handlers driving motors that need it to spin up. It ends
+   // early when the mix falls: the pulse that earned it is over and a weaker remainder must not be kicked.
+   if (low < m_rumbleMixLow)
+      m_rumbleKickLowEndMs = 0;
+   if (high < m_rumbleMixHigh)
       m_rumbleKickHighEndMs = 0;
    m_rumbleMixLow = low;
    m_rumbleMixHigh = high;
@@ -1279,6 +1664,7 @@ void InputManager::UpdateRumbleOutput(const uint32_t now)
    m_rumbleSentEndMs = endMs;
    m_rumbleSentKickLow = kickLow;
    m_rumbleSentKickHigh = kickHigh;
+   //!! TODO synchronous on the logic thread with m_rumbleMutex held: a slow device (e.g. Bluetooth gamepad) stalls the game loop, send from a rumble thread
    SendRumble(low, high, (endMs > now) ? static_cast<int>(endMs - now) : 0, kickLow, kickHigh);
 }
 
@@ -1297,11 +1683,21 @@ void InputManager::PlayFlipperContactRumble(const float normalImpactSpeed)
    if (m_rumbleFlipperContact < RUMBLE_OFF_LEVEL)
       return;
 
-   // A relative normal velocity of roughly 17 units corresponds to a hard hit. Both motors are
-   // driven, since short pulses on the high frequency motor alone are barely noticeable on many
-   // gamepads.
-   const float impact = clamp(fabsf(normalImpactSpeed) * 0.06f, 0.05f, 1.f);
-   PlayRumble(impact * 0.8f * m_rumbleFlipperContact, impact * m_rumbleFlipperContact, 120);
+   // Impact speed summed over the contacts of a hit (see HitFlipper::Collide). Up to two units it is a light touch,
+   // a held ball rolling on the flipper, and stays a faint pulse. From 2 to 5 the scale is steeper so that a ball
+   // dropping back onto the flipper reaches the kick level at 5. Above that the level rises slowly up to 30, where
+   // only a ball arriving at full speed gets, so an ordinary contact stays below a slingshot and only those stand
+   // out. Both motors are driven,
+   // since short pulses on the high frequency motor alone are barely noticeable; the small one at 0.7 of the
+   // impact, like the plunger, so the click does not get sharper than the thump.
+   const float s = fabsf(normalImpactSpeed);
+   const float impact = clamp(s < 2.f ? s * 0.06f : s < 5.f ? 0.12f + (s - 2.f) * 0.14f : 0.54f + (s - 5.f) * (0.46f / 25.f), 0.05f, 1.f);
+   // The level saturates early, so above it the length carries the strength: the motors need longer than the
+   // short touch pulse to reach full amplitude, so that pulse is cut off before they get there. A touch stays
+   // short, a hit runs long enough for the motors to arrive, and the hardest ones run as long as the plunger
+   // strike.
+   const int ms = s < 5.f ? 120 : 150 + static_cast<int>(100.f * clamp((s - 5.f) * (1.f / 25.f), 0.f, 1.f));
+   PlayRumble(impact * 0.8f * m_rumbleFlipperContact, impact * 0.7f * m_rumbleFlipperContact, ms);
 }
 
 void InputManager::PlayBumperRumble()
@@ -1375,10 +1771,10 @@ void InputManager::PlayNudgeRumble(const Vertex2D& cabinetAcceleration)
    if (m_rumbleNudge < RUMBLE_OFF_LEVEL)
       return;
 
-   // The nudge models settle on 0.5g as the peak of a strong nudge, and the intent handler ignores anything below
-   // 1 m/s^2, so the same bounds are used here. The cooldown keeps the decaying cabinet oscillation from retriggering.
+   // Full rumble at the peak acceleration of a strong nudge, and nothing below 1 m/s^2 which the intent handler ignores.
+   // The cooldown keeps the decaying cabinet oscillation from retriggering
    constexpr float thresholdAcceleration = 1.f; // m/s^2
-   constexpr float fullAcceleration = 0.5f * 9.80665f; // m/s^2
+   constexpr float fullAcceleration = VPX::Physics::NudgeSensor::StrongNudgeAcceleration; // m/s^2
    const float acceleration = cabinetAcceleration.Length();
    if (acceleration < thresholdAcceleration)
       return;
@@ -1401,14 +1797,14 @@ void InputManager::Autostart(const uint32_t initialDelayMs, const uint32_t retry
       return;
    }
 
-   const uint32_t now = msec();
+   const uint64_t now = SDL_GetTicks();
    if (m_autoStartTimestamp == 0)
    {
       m_autoStartTimestamp = now;
       return;
    }
 
-   const uint32_t elapsed = now - m_autoStartTimestamp;
+   const uint64_t elapsed = now - m_autoStartTimestamp;
    if (m_autoStartPressed // Start button is down.
       && (elapsed > 100)) // Start button has been down for at least 0.10 seconds.
    {
@@ -1519,3 +1915,66 @@ void InputManager::AllowAccessibilityShortcutKeys(bool bAllowKeys)
    }
 }
 #endif
+
+void InputManager::OnFlipperKeyPressed(const bool left)
+{
+   if (!m_player->IsPlaying() || m_player->m_physics == nullptr)
+      return;
+   const uint64_t now = SDL_GetTicksNS() / 1000;
+   // Age of the input event (SDL event timestamps share the SDL_GetTicksNS time base)
+   const uint64_t nowNs = SDL_GetTicksNS();
+   const uint64_t ageUs = (m_lastButtonEventNs != 0 && m_lastButtonEventNs <= nowNs) ? min((nowNs - m_lastButtonEventNs) / 1000, (uint64_t)1000000) : 0;
+   m_flipPress.valid = true;
+   m_flipPress.left = left;
+   m_flipPress.processedUs = now;
+   m_flipPress.eventUs = now - ageUs;
+   // Game time runs as real time minus the physics start time (shifted by pauses and skipped stalls)
+   m_flipPress.gameUs = static_cast<int64_t>(m_flipPress.eventUs) - static_cast<int64_t>(m_player->m_physics->GetStartTime());
+   m_flipPress.pollGapUs = m_player->m_logicProfiler.GetPrev(FrameProfiler::ProfileSection::PROFILE_INPUT_POLL_PERIOD);
+}
+
+void InputManager::OnFlipperRotateToEnd(const string& flipperName)
+{
+   if (!m_flipPress.valid || m_player->m_physics == nullptr)
+      return;
+   const uint64_t now = SDL_GetTicksNS() / 1000;
+   if (now > m_flipPress.eventUs + 500000)
+   {
+      m_flipPress.valid = false; // Too old: not the press that turned this flipper on (e.g. a flip by the ROM alone)
+      return;
+   }
+   // The flipper starts moving from the current physics step
+   const int64_t flipGameUs = static_cast<int64_t>(m_player->m_physics->GetCurrentTime()) - static_cast<int64_t>(m_player->m_physics->GetStartTime());
+   // Negative: applied before the press in game time (the physics was behind real time and catches up after)
+   const int64_t gameLatencyUs = flipGameUs - m_flipPress.gameUs;
+   const int64_t realLatencyUs = static_cast<int64_t>(now - m_flipPress.eventUs);
+   m_flipCount++;
+   m_flipGameLatencySumUs += gameLatencyUs;
+   m_flipGameLatencyMaxUs = max(m_flipGameLatencyMaxUs, gameLatencyUs);
+   m_flipRealLatencyMaxUs = max(m_flipRealLatencyMaxUs, realLatencyUs);
+   constexpr int64_t lateThresholdUs = 10000;
+   if (gameLatencyUs > lateThresholdUs)
+   {
+      m_lateFlipCount++;
+      PLOGW << "Late flip: " << (m_flipPress.left ? "left" : "right") << " key -> flipper '" << flipperName << "' ("
+            << (m_inFlipperKeyDispatch ? "by the key event script" : "deferred, e.g. ROM solenoid") << ") at game time " << std::fixed << std::setprecision(3)
+            << (1e-6 * static_cast<double>(flipGameUs)) << "s: latency game time " << std::setprecision(1) << (1e-3 * static_cast<double>(gameLatencyUs))
+            << "ms, real time " << (1e-3 * static_cast<double>(realLatencyUs)) << "ms (input event to processing "
+            << (1e-3 * static_cast<double>(m_flipPress.processedUs - m_flipPress.eventUs)) << "ms, input poll gap " << (1e-3 * m_flipPress.pollGapUs)
+            << "ms, processing to flip " << (1e-3 * static_cast<double>(now - m_flipPress.processedUs)) << "ms)";
+   }
+   // A press may turn on several flippers (e.g. upper and lower): it stays valid for them until the 500 ms limit
+}
+
+void InputManager::LogFlipLatencySummary()
+{
+   if (m_flipCount == 0)
+      return;
+   PLOGI << "Flip latency (flipper key to flipper on, game time): " << m_flipCount << " flips, average " << std::fixed << std::setprecision(1)
+         << (1e-3 * static_cast<double>(m_flipGameLatencySumUs) / static_cast<double>(m_flipCount)) << "ms, max "
+         << (1e-3 * static_cast<double>(m_flipGameLatencyMaxUs)) << "ms (real time max " << (1e-3 * static_cast<double>(m_flipRealLatencyMaxUs)) << "ms), "
+         << m_lateFlipCount << " late (over 10ms, logged above)";
+   m_flipCount = m_lateFlipCount = 0;
+   m_flipGameLatencySumUs = m_flipRealLatencyMaxUs = 0;
+   m_flipGameLatencyMaxUs = INT64_MIN;
+}

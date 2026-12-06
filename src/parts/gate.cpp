@@ -4,12 +4,15 @@
 #include "gate.h"
 
 #include "core/VPApp.h"
+#include "math/matrix.h"
 #include "meshes/gateBracketMesh.h"
 #include "meshes/gateLongPlateMesh.h"
 #include "meshes/gatePlateMesh.h"
 #include "meshes/gateWireMesh.h"
 #include "meshes/gateWireRectangleMesh.h"
 #include "parts/Collection.h"
+#include "physics/collideex.h"
+#include "physics/PhysicsEngine.h"
 #include "renderer/IndexBuffer.h"
 #include "renderer/Renderer.h"
 #include "renderer/Shader.h"
@@ -78,7 +81,7 @@ HRESULT Gate::Init(const float x, const float y, const bool fromMouseClick, cons
    return S_OK;
 }
 
-#define LinkProp(field, prop) field = fromMouseClick ? g_app->m_settings.GetDefaultPropsGate_##prop() : Settings::GetDefaultPropsGate_##prop##_Default()
+#define LinkProp(field, prop) field = fromMouseClick ? g_settingsService.GetAppSettings().GetDefaultPropsGate_##prop() : Settings::GetDefaultPropsGate_##prop##_Default()
 void Gate::SetDefaults(const bool fromMouseClick)
 {
    LinkProp(m_d.m_length, Length);
@@ -102,15 +105,25 @@ void Gate::SetDefaultPhysics(const bool fromMouseClick)
 {
    LinkProp(m_d.m_elasticity, Elasticity);
    LinkProp(m_d.m_friction, Friction);
-   LinkProp(m_d.m_damping, AntiFriction);
    LinkProp(m_d.m_scatter, Scatter);
-   LinkProp(m_d.m_gravityfactor, GravityFactor);
+   if (fromMouseClick)
+   {
+      LinkProp(m_d.m_damping, AntiFriction);
+      LinkProp(m_d.m_gravityfactor, GravityFactor);
+   }
+   else
+   {
+      // Loading: the values of the fields an older file lacks, not the defaults of new gates (which swing as a real
+      // gate, period ~0.35 s): these tables keep loading as before
+      m_d.m_damping = 0.985f;
+      m_d.m_gravityfactor = 0.25f;
+   }
 }
 #undef LinkProp
 
 void Gate::WriteRegDefaults()
 {
-#define LinkProp(field, prop) g_app->m_settings.SetDefaultPropsGate_##prop(field, false)
+#define LinkProp(field, prop) g_settingsService.GetAppSettings().SetDefaultPropsGate_##prop(field, false)
    LinkProp(m_d.m_length, Length);
    LinkProp(m_d.m_height, Height);
    LinkProp(m_d.m_rotation, Rotation);
@@ -122,6 +135,7 @@ void Gate::WriteRegDefaults()
    LinkProp(m_d.m_szSurface, Surface);
    LinkProp(m_d.m_twoWay, TwoWay);
    LinkProp(m_d.m_type, GateType);
+   LinkProp(m_d.m_elasticity, Elasticity);
    LinkProp(m_d.m_friction, Friction);
    LinkProp(m_d.m_damping, AntiFriction);
    LinkProp(m_d.m_scatter, Scatter);
@@ -151,6 +165,7 @@ void Gate::SetOpenAngle(const float angle)
          m_phitgate->m_gateMover.m_angleMax = newVal; // then set new maximum
       else
          m_phitgate->m_gateMover.m_angleMin = newVal; // else set new min
+      m_phitgate->m_gateMover.UpdateZoneExtents();
    }
    else
       m_d.m_angleMax = newVal;
@@ -173,6 +188,7 @@ void Gate::SetCloseAngle(const float angle)
          m_phitgate->m_gateMover.m_angleMin = newVal; // then set new minumum
       else
          m_phitgate->m_gateMover.m_angleMax = newVal; // else set new max
+      m_phitgate->m_gateMover.UpdateZoneExtents();
    }
    else
       m_d.m_angleMin = newVal;
@@ -185,14 +201,33 @@ void Gate::SetCloseAngle(const float angle)
 
 void Gate::PhysicSetup(PhysicsEngine* physics, const bool isUI)
 {
-   if (!isUI && GetPartGroup() != nullptr && GetPartGroup()->GetReferenceSpace() != PartGroupData::SpaceReference::SR_PLAYFIELD)
+   if (!isUI && GetReferenceSpace() != PartGroupData::SpaceReference::Playfield)
       return;
 
-   /* if (isUI)
+   if (isUI)
    {
-      // FIXME implement UI picking
+      // Editor picking proxy: the wire/plate hangs below the pivot axis, a thin line in top view, so use a flat quad
+      // covering the axis and the brackets at its ends, placed at the pivot height. The physics colliders are not suited
+      // for picking as they span a full ball height, which would wrongly occlude parts behind the gate.
+      const float height = m_ptable->GetSurfaceHeight(m_d.m_szSurface, m_d.m_vCenter.x, m_d.m_vCenter.y);
+      const float radangle = ANGTORAD(m_d.m_rotation);
+      const Vertex2D tangent(cosf(radangle), sinf(radangle));
+      const Vertex2D normal(-tangent.y, tangent.x);
+      const float halfLength = m_d.m_length * 0.55f; // extend a bit over the axis ends to include the brackets
+      const float halfWidth = m_d.m_length * 0.1f;
+      // The UI quadtree is a single quadtree in the playfield space: the UI collider bakes the part's reference space transform
+      const Matrix3D uiSpace = m_ptable->GetSceneLayout().GetSpaceToPlayfieldTransform(GetReferenceSpace()).m_transform;
+      Vertex3Ds *const rgv3D = new Vertex3Ds[4]; // CCW winding for upward facing normal
+      for (int i = 0; i < 4; i++)
+      {
+         const Vertex2D p = m_d.m_vCenter + tangent * ((i >= 2) ? halfLength : -halfLength) + normal * ((i == 1 || i == 2) ? halfWidth : -halfWidth);
+         rgv3D[i] = uiSpace * Vertex3Ds(p.x, p.y, height + m_d.m_height);
+      }
+      Hit3DPoly *const ph3dpoly = new Hit3DPoly(this, rgv3D, 4);
+      ph3dpoly->m_ObjType = eGate;
+      AddHitObject(physics, ph3dpoly, isUI);
    }
-   else*/
+   else
    {
       const float height = m_ptable->GetSurfaceHeight(m_d.m_szSurface, m_d.m_vCenter.x, m_d.m_vCenter.y);
       const float h = m_d.m_height; // relative height of the gate
@@ -208,43 +243,129 @@ void Gate::PhysicSetup(PhysicsEngine* physics, const bool isUI)
       const float radangle = ANGTORAD(m_d.m_rotation);
       const Vertex2D tangent(cosf(radangle), sinf(radangle));
 
-      const Vertex2D rgv[2] = { // oversize by the ball's radius to prevent the ball from clipping through
-         m_d.m_vCenter + (halflength + (float)PHYS_SKIN) * tangent, m_d.m_vCenter - (halflength + (float)PHYS_SKIN) * tangent
-      };
+      // The 10.9 physics profile uses a custom precise ball-to-wire/plate model for the wire/plate animation
+      const bool profile109 = physics->GetPhysicProfile() == PhysicProfile::V10_9;
 
-      if (!m_d.m_twoWay)
-      {
-          m_plineseg = new LineSeg(this, rgv[0], rgv[1], height, height + (float)(2.0 * PHYS_SKIN)); //!! = ball diameter
-          m_plineseg->m_elasticity = m_d.m_elasticity;
-          m_plineseg->SetFriction(m_d.m_friction);
-          m_plineseg->m_scatter = ANGTORAD(m_d.m_scatter);
-          physics->AddCollider(m_plineseg, isUI);
-      }
-
-      m_phitgate = new HitGate(this, height);
+      m_phitgate = new HitGate(this, height, physics->GetPhysicProfile());
       m_phitgate->m_twoWay = m_d.m_twoWay;
       m_phitgate->m_obj = (IFireEvents *)this;
       m_phitgate->m_fe = true;
       m_phitgate->m_enabled = m_d.m_collidable;
-      physics->AddCollider(m_phitgate, isUI);
+      AddHitObject(physics, m_phitgate, isUI);
+
+      // V10_9: also for two-way gates, Gate.TwoWay can change at runtime (the mover enables it for one-way gates only)
+      if (!m_d.m_twoWay || profile109)
+      {
+         Vertex2D rgv[2];
+         float zlow = height, zhigh = height + (float)(2.0 * PHYS_SKIN); //!! = ball diameter
+         if (profile109)
+         {
+            // The blocked side is a one-sided rigid segment standing for the
+            // wire/plate resting on its stop: shifted by the rest tip offset when
+            // the min angle is not 0, sized from the colliding wire span. The
+            // mover enables it only while the wire is near its min angle.
+            const SwingLamina &lm = m_phitgate->m_gateMover.m_lamina;
+            const Vertex2D normal(-tangent.y, tangent.x);
+            const Vertex2D c = m_d.m_vCenter - normal * (lm.m_alongMax * sinf(m_d.m_angleMin));
+            // The hit test accepts the ball radius past the ends (m_ballRadiusEndTolerance), to prevent clipping through
+            rgv[0] = c + lm.m_halfSpan * tangent;
+            rgv[1] = c - lm.m_halfSpan * tangent;
+            // Height range of the resting wire/plate, reached with the actual ball radius (m_ballRadiusHeightTolerance):
+            // balls pass below a high mounted gate
+            zlow = lm.m_pivotZ - lm.m_alongMax * cosf(m_d.m_angleMin) - lm.m_halfThick;
+            zhigh = lm.m_pivotZ + lm.m_halfThick;
+         }
+         else
+         {
+            rgv[0] = m_d.m_vCenter + (halflength + (float)PHYS_SKIN) * tangent; // oversize by the ball's radius to prevent the ball from clipping through
+            rgv[1] = m_d.m_vCenter - (halflength + (float)PHYS_SKIN) * tangent;
+         }
+         m_plineseg = new LineSeg(this, rgv[0], rgv[1], zlow, zhigh);
+         m_plineseg->m_ballRadiusEndTolerance = profile109;
+         m_plineseg->m_ballRadiusHeightTolerance = profile109;
+         if (profile109)
+            m_plineseg->m_enabled = m_d.m_collidable && !m_d.m_twoWay;
+         m_plineseg->m_elasticity = m_d.m_elasticity;
+         m_plineseg->SetFriction(m_d.m_friction);
+         m_plineseg->m_scatter = ANGTORAD(m_d.m_scatter);
+         if (profile109)
+            m_phitgate->m_pblockseg = m_plineseg;
+         AddHitObject(physics, m_plineseg, isUI);
+      }
 
       if (m_d.m_showBracket)
       {
-          HitCircle *phitcircle;
-          phitcircle = new HitCircle(this, m_d.m_vCenter + halflength * tangent, 0.01f, height, height + h);
-          physics->AddCollider(phitcircle, isUI);
+         if (profile109)
+         {
+            if (m_d.m_visible) // invisible gates (often used as one-way logic) have no visible bracket
+               AddBracketColliders(physics, height);
+         }
+         else
+         {
+            HitCircle *phitcircle;
+            phitcircle = new HitCircle(this, m_d.m_vCenter + halflength * tangent, 0.01f, height, height + h);
+            AddHitObject(physics, phitcircle, isUI);
 
-          phitcircle = new HitCircle(this, m_d.m_vCenter - halflength * tangent, 0.01f, height, height + h);
-          physics->AddCollider(phitcircle, isUI);
+            phitcircle = new HitCircle(this, m_d.m_vCenter - halflength * tangent, 0.01f, height, height + h);
+            AddHitObject(physics, phitcircle, isUI);
+         }
       }
    }
 }
 
+// V10_9: the bracket side plates holding the axle (src/meshes/gateBracket*, scaled by the length): vertical plates across the
+// axis at 0.335..0.349 length on each side, from 0.069 length before (-normal) to 0.111 behind the axis, from 0.050 length below
+// to 0.088 above the axle. Each plate is its two faces, edges and corners (a ball passing below usually touches it with its upper
+// half). Not modeled: the feet bending outward to the mounting tabs, and the tabs. V10_8: a post on each axis end, from the
+// surface to the axle height
+void Gate::AddBracketColliders(PhysicsEngine* physics, const float height)
+{
+   const float L = m_d.m_length;
+   const float radangle = ANGTORAD(m_d.m_rotation);
+   const Vertex2D tangent(cosf(radangle), sinf(radangle));
+   const Vertex2D normal(-tangent.y, tangent.x);
+   const float axleZ = height + m_d.m_height;
+   const float s0 = -0.069f * L, s1 = 0.111f * L;
+   const float z0 = axleZ - kBracketBelowAxle * L, z1 = axleZ + kBracketAboveAxle * L;
+   const auto setup = [this, physics](HitObject *const ho)
+   {
+      ho->m_elasticity = m_d.m_elasticity;
+      ho->SetFriction(m_d.m_friction);
+      ho->m_scatter = ANGTORAD(m_d.m_scatter);
+      AddHitObject(physics, ho, false);
+   };
+   for (const float side : { -1.f, 1.f })
+      for (const float face : { 0.335f, 0.349f }) // inner and outer face, each with its edges and corners
+      {
+         const Vertex2D c = m_d.m_vCenter + tangent * (side * face * L);
+         const auto at = [&](const float sl, const float z) { const Vertex2D p = c + normal * sl; return Vertex3Ds(p.x, p.y, z); };
+         const Vertex3Ds q[4] = { at(s0, z0), at(s1, z0), at(s1, z1), at(s0, z1) };
+         const float faceDir = face < 0.34f ? -side : side; // the inner face looks toward the gate center
+         for (int t = 0; t < 2; ++t)
+         {
+            Vertex3Ds tri[3] = { q[0], q[1 + t], q[2 + t] };
+            const Vertex3Ds n = CrossProduct(tri[2] - tri[0], tri[1] - tri[0]); // HitTriangle normal
+            if ((n.x * tangent.x + n.y * tangent.y < 0.f) != (faceDir < 0.f))
+               std::swap(tri[1], tri[2]);
+            setup(new HitTriangle(this, tri, physics->GetPhysicProfile()));
+         }
+         for (int i = 0; i < 4; ++i)
+         {
+            setup(new HitPoint(this, q[i]));
+            if (i == 0 || i == 2) // bottom and top edges
+               setup(new HitLine3D(this, q[i], q[i + 1]));
+         }
+         setup(new HitLineZ(this, Vertex2D(q[0].x, q[0].y), z0, z1)); // front and back edges
+         setup(new HitLineZ(this, Vertex2D(q[1].x, q[1].y), z0, z1));
+      }
+}
+
 void Gate::PhysicRelease(PhysicsEngine* physics, const bool isUI)
 {
+   ReleaseHitObjects(isUI);
    if (!isUI)
    {
-      // HitObjects are owned by the physics engine, just clear the reference
+      // HitObjects were deleted by ReleaseHitObjects, just clear the references
       m_phitgate = nullptr;
       m_plineseg = nullptr;
    }
@@ -271,11 +392,9 @@ void Gate::RenderSetup(Renderer *renderer)
    bracketVertexBuffer->Unlock();
    m_bracketMeshBuffer = std::make_shared<MeshBuffer>(GetName() + ".Bracket"s, bracketVertexBuffer, bracketIndexBuffer, true);
 
+   // The wire animation is applied through the object transform, so the vertex buffer holds the mesh in object space and is static
    std::shared_ptr<IndexBuffer> wireIndexBuffer = std::make_shared<IndexBuffer>(m_renderer->m_renderDevice, m_numIndices, m_indices);
-   std::shared_ptr<VertexBuffer> wireVertexBuffer = std::make_shared<VertexBuffer>(m_renderer->m_renderDevice, m_numVertices, nullptr, true);
-   wireVertexBuffer->Lock(buf);
-   GenerateWireMesh(buf);
-   wireVertexBuffer->Unlock();
+   std::shared_ptr<VertexBuffer> wireVertexBuffer = std::make_shared<VertexBuffer>(m_renderer->m_renderDevice, m_numVertices, (float *)m_vertices);
    m_wireMeshBuffer = std::make_shared<MeshBuffer>(GetName() + ".Wire"s, wireVertexBuffer, wireIndexBuffer, true);
 }
 
@@ -286,7 +405,6 @@ void Gate::RenderRelease()
    m_bracketMeshBuffer = nullptr;
    m_wireEdgeMeshBuffer = nullptr;
    m_bracketEdgeMeshBuffer = nullptr;
-   m_vertexbuffer_angle = FLT_MAX;
    m_renderer = nullptr;
 }
 
@@ -317,76 +435,53 @@ void Gate::Render(const unsigned int renderMask)
    || (isReflectionPass && !m_d.m_reflectionEnabled))
       return;
 
-   if (float angle = m_phitgate ? m_phitgate->m_gateMover.m_angle : 0.f; angle != m_vertexbuffer_angle)
-   {
-      m_vertexbuffer_angle = angle;
+   const float angle = m_phitgate ? m_phitgate->m_gateMover.m_angle : 0.f;
+   const Matrix3D fullMatrix = Matrix3D::MatrixRotateX(m_d.m_twoWay ? angle : -angle) * Matrix3D::MatrixRotateZ(ANGTORAD(m_d.m_rotation));
+   const Matrix3D vertMatrix
+      = (fullMatrix * Matrix3D::MatrixScale(m_d.m_length, m_d.m_length, m_d.m_length)) * Matrix3D::MatrixTranslate(m_d.m_vCenter.x, m_d.m_vCenter.y, m_d.m_height + m_baseHeight);
 
-      const Matrix3D fullMatrix = Matrix3D::MatrixRotateX(m_d.m_twoWay ? angle : -angle)
-                                * Matrix3D::MatrixRotateZ(ANGTORAD(m_d.m_rotation));
-      const Matrix3D vertMatrix = (fullMatrix
-                                 * Matrix3D::MatrixScale(m_d.m_length, m_d.m_length, m_d.m_length))
-                                 * Matrix3D::MatrixTranslate(m_d.m_vCenter.x, m_d.m_vCenter.y, m_d.m_height + m_baseHeight);
-      Vertex3D_NoTex2 *buf;
-      m_wireMeshBuffer->m_vb->Lock(buf);
-      vertMatrix.TransformPositions(m_vertices, buf, m_numVertices);
-      fullMatrix.TransformNormals(m_vertices, buf, m_numVertices);
-      m_wireMeshBuffer->m_vb->Unlock();
-   }
+   const Vertex3Ds pos(m_d.m_vCenter.x, m_d.m_vCenter.y, m_baseHeight);
 
-   Vertex3Ds pos(m_d.m_vCenter.x, m_d.m_vCenter.y, m_baseHeight);
+   RenderMeshDesc wire;
+   wire.mesh = m_wireMeshBuffer;
+   wire.indexCount = m_numIndices;
+   wire.sortCenter = pos;
+   wire.transform = &vertMatrix;
+   wire.uiEdgeMesh = &m_wireEdgeMeshBuffer;
+   wire.edgeMode = UIEdgeMode::Outline;
+   wire.edgeTriIndices = m_indices;
+   wire.edgeTriCount = m_numIndices;
+   wire.edgeTriIndices16 = true;
+   wire.edgeVertices = m_vertices;
 
-   if (isUIPass)
-   {
-      if (renderMask & Renderer::UI_FILL)
-      {
-         if (m_d.m_showBracket)
-            m_renderer->m_renderDevice->DrawMesh(m_renderer->m_renderDevice->m_basicShader, false, pos, 0.f, m_bracketMeshBuffer, RenderDevice::TRIANGLELIST, 0, gateBracketNumIndices);
-         m_renderer->m_renderDevice->DrawMesh(m_renderer->m_renderDevice->m_basicShader, false, pos, 0.f, m_wireMeshBuffer, RenderDevice::TRIANGLELIST, 0, m_numIndices);
-      }
-      if (renderMask & Renderer::UI_EDGES)
-      {
-         if (m_wireEdgeMeshBuffer == nullptr)
-         {
-            vector<unsigned int> indices;
-            vector<Vertex3D_NoTex2> vertices;
-            for (unsigned int i = 0; i < m_numIndices; i++)
-               indices.push_back(m_indices[i]);
-            for (unsigned int i = 0; i < m_numVertices; i++)
-               vertices.push_back(m_vertices[i]);
-            m_wireEdgeMeshBuffer = m_wireMeshBuffer->CreateEdgeMeshBuffer(indices, vertices);
-         }
-         m_renderer->m_renderDevice->DrawMesh(m_renderer->m_renderDevice->m_basicShader, false, pos, 0.f, m_wireEdgeMeshBuffer, RenderDevice::LINELIST, 0, m_wireEdgeMeshBuffer->m_ib->m_count);
-         if (m_d.m_showBracket)
-         {
-            if (m_bracketEdgeMeshBuffer == nullptr)
-            {
-               vector<unsigned int> indices;
-               vector<Vertex3D_NoTex2> vertices;
-               for (unsigned int i = 0; i < gateBracketNumIndices; i++)
-                  indices.push_back(gateBracketIndices[i]);
-               for (unsigned int i = 0; i < gateBracketNumVertices; i++)
-                  vertices.push_back(gateBracket[i]);
-               m_bracketEdgeMeshBuffer = m_bracketMeshBuffer->CreateEdgeMeshBuffer(indices, vertices);
-            }
-            m_renderer->m_renderDevice->DrawMesh(m_renderer->m_renderDevice->m_basicShader, false, pos, 0.f, m_bracketEdgeMeshBuffer, RenderDevice::LINELIST, 0, m_bracketEdgeMeshBuffer->m_ib->m_count);
-         }
-      }
-   }
-   else
+   RenderMeshDesc bracket;
+   bracket.mesh = m_bracketMeshBuffer;
+   bracket.indexCount = gateBracketNumIndices;
+   bracket.sortCenter = pos;
+   bracket.uiEdgeMesh = &m_bracketEdgeMeshBuffer;
+   bracket.edgeMode = UIEdgeMode::Outline;
+   bracket.edgeTriIndices = gateBracketIndices;
+   bracket.edgeTriCount = gateBracketNumIndices;
+   bracket.edgeTriIndices16 = true;
+   bracket.edgeVertices = gateBracket;
+
+   VisualMaterial material;
+   if (!isUIPass)
    {
       m_renderer->m_renderDevice->ResetRenderState();
-      m_renderer->m_renderDevice->m_basicShader->SetBasic(m_ptable->GetMaterial(m_d.m_szMaterial), nullptr);
-      if (m_d.m_showBracket)
-         m_renderer->m_renderDevice->DrawMesh(m_renderer->m_renderDevice->m_basicShader, false, pos, 0.f, m_bracketMeshBuffer, RenderDevice::TRIANGLELIST, 0, gateBracketNumIndices);
-      m_renderer->m_renderDevice->DrawMesh(m_renderer->m_renderDevice->m_basicShader, false, pos, 0.f, m_wireMeshBuffer, RenderDevice::TRIANGLELIST, 0, m_numIndices);
+      material.material = m_ptable->GetMaterial(m_d.m_szMaterial);
    }
+
+   if (m_d.m_showBracket)
+      m_renderer->RenderMesh(renderMask, bracket, material);
+   m_renderer->RenderMesh(renderMask, wire, material);
 }
 
 #pragma endregion
 
-void Gate::ExportMesh(ObjLoader& loader)
+void Gate::ExportMesh(ObjLoader &loader)
 {
-   const string name = MakeString(m_wzName);
+   const string &name = m_name;
    m_baseHeight = m_ptable->GetSurfaceHeight(m_d.m_szSurface, m_d.m_vCenter.x, m_d.m_vCenter.y);
 
    if (m_d.m_showBracket)
@@ -463,7 +558,7 @@ void Gate::Save(IObjectWriter& writer, const bool saveForUndo)
    writer.WriteFloat(FID(AFRC), m_d.m_damping);
    writer.WriteFloat(FID(GGFC), m_d.m_gravityfactor);
    writer.WriteBool(FID(GVSB), m_d.m_visible);
-   writer.WriteWideString(FID(NAME), m_wzName);
+   writer.WriteWideString(FID(NAME), MakeWString(m_name));
    writer.WriteBool(FID(TWWA), m_d.m_twoWay);
    writer.WriteBool(FID(REEN), m_d.m_reflectionEnabled);
    writer.WriteInt(FID(GATY), m_d.m_type);
@@ -501,7 +596,7 @@ void Gate::Load(IObjectReader& reader)
          case FID(GVSB): m_d.m_visible = reader.AsBool(); break;
          case FID(REEN): m_d.m_reflectionEnabled = reader.AsBool(); break;
          case FID(SURF): m_d.m_szSurface = reader.AsString(); break;
-         case FID(NAME): m_wzName = reader.AsWideString(); break;
+         case FID(NAME): m_name = MakeString(reader.AsWideString()); break;
          case FID(ELAS): m_d.m_elasticity = reader.AsFloat(); break;
          case FID(GAMA): m_d.m_angleMax = reader.AsFloat(); break;
          case FID(GAMI): m_d.m_angleMin = reader.AsFloat(); break;
@@ -633,7 +728,7 @@ STDMETHODIMP Gate::put_Open(VARIANT_BOOL newVal)
       if (m_phitgate->m_gateMover.m_open)
       {
          m_phitgate->m_enabled = false;
-         if (!m_d.m_twoWay)
+         if (m_plineseg)
             m_plineseg->m_enabled = false;
 
          if (m_phitgate->m_gateMover.m_angle < m_phitgate->m_gateMover.m_angleMax)
@@ -642,7 +737,7 @@ STDMETHODIMP Gate::put_Open(VARIANT_BOOL newVal)
       else
       {
          m_phitgate->m_enabled = m_d.m_collidable;
-         if (!m_d.m_twoWay)
+         if (m_plineseg)
             m_plineseg->m_enabled = m_d.m_collidable;
 
          if (m_phitgate->m_gateMover.m_angle > m_phitgate->m_gateMover.m_angleMin)
@@ -727,12 +822,13 @@ STDMETHODIMP Gate::put_Collidable(VARIANT_BOOL newVal)
    if (m_phitgate)
    {
       m_phitgate->m_enabled = VBTOb(newVal);
-      if (!m_d.m_twoWay)
-         m_plineseg->m_enabled = VBTOb(newVal);
+      if (m_plineseg)
+         m_plineseg->m_enabled = VBTOb(newVal) && !m_d.m_twoWay; // V10_9 also creates it for two-way gates (disabled)
       m_phitgate->m_gateMover.m_angleMax = m_d.m_angleMax;
       m_phitgate->m_gateMover.m_angleMin = m_d.m_angleMin;
 
       if (m_phitgate->m_enabled) m_phitgate->m_gateMover.m_angleMin = 0;
+      m_phitgate->m_gateMover.UpdateZoneExtents();
    }
    else
    {
@@ -757,18 +853,18 @@ STDMETHODIMP Gate::Move(int dir, float speed, float angle)
    m_phitgate->m_gateMover.m_forcedMove = true;
    m_phitgate->m_gateMover.m_open = true; // move always turns off natural swing
    m_phitgate->m_enabled = false;         // and collidable off
-   if (!m_d.m_twoWay)
+   if (m_plineseg)
       m_plineseg->m_enabled = false;
 
    if (speed <= 0.0f)
-      speed = 0.2f;                     // default gate angle speed
+      speed = 0.2f;                   // default gate angle speed
    else
-      speed *= (float)(M_PI / 180.0);   // convert to radians
+      speed *= (float)(M_PI / 180.0); // convert to radians
 
    if (dir == 0 || angle != 0) // if no direction or non-zero angle
    {
       angle = clamp(angle * (float)(M_PI / 180.0), m_d.m_angleMin, m_d.m_angleMax);
-      const float da = angle - m_phitgate->m_gateMover.m_angle; //calc true direction
+      const float da = angle - m_phitgate->m_gateMover.m_angle; // calc true direction
       if (da > 1.0e-5f)
          dir = +1;
       else if (da < -1.0e-5f)
@@ -776,7 +872,7 @@ STDMETHODIMP Gate::Move(int dir, float speed, float angle)
       else
       {
          dir = 0;                                  // do nothing
-         m_phitgate->m_gateMover.m_anglespeed = 0; //stop 
+         m_phitgate->m_gateMover.m_anglespeed = 0; // stop
       }
    }
    else
@@ -810,7 +906,7 @@ STDMETHODIMP Gate::get_Friction(float *pVal)
 
 STDMETHODIMP Gate::put_Friction(float newVal)
 {
-   m_d.m_friction = saturate(newVal);
+   m_d.m_friction = max(newVal, 0.f); // Friction can not be negative, but may exceed 1
    return S_OK;
 }
 
@@ -870,7 +966,15 @@ STDMETHODIMP Gate::get_TwoWay(VARIANT_BOOL *pVal)
 STDMETHODIMP Gate::put_TwoWay(VARIANT_BOOL newVal)
 {
    if (m_phitgate)
+   {
       m_phitgate->m_twoWay = VBTOb(newVal);
+      if (m_phitgate->GetPhysicProfile() == PhysicProfile::V10_9)
+      {
+         // V10_9: the wire/plate model, its limits and the one-way blocking segment follow it (V10_8: only the Hit event side)
+         m_d.m_twoWay = VBTOb(newVal);
+         m_phitgate->m_gateMover.UpdateZoneExtents();
+      }
+   }
    else
       m_d.m_twoWay = VBTOb(newVal);
 

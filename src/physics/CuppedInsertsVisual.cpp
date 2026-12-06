@@ -242,7 +242,7 @@ CuppedInsertsVisual::CuppedInsertsVisual(PinTable* const table, const CuppedInse
          cv.parts.push_back({ p.part, p.part->m_d.m_vPosition.z });
          cv.top = max(cv.top, b.zhigh);
          m_hasStaticInsertParts |= p.part->m_d.m_staticRendering;
-         partNames += (partNames.empty() ? ""s : ", "s) + MakeString(p.part->m_wzName);
+         partNames += (partNames.empty() ? ""s : ", "s) + p.part->GetName();
       }
       if (cv.parts.empty())
          cv.top = 0.f;
@@ -274,24 +274,24 @@ CuppedInsertsVisual::CuppedInsertsVisual(PinTable* const table, const CuppedInse
    table->AddMaterial(m_wearMaterial);
    table->SetupLookUpTables(true); // materials are looked up through a map built at startup
 
-   m_rim.part = CreatePart(L"CuppedInsertRim"s, m_rimMaterial->m_name, false);
+   m_rim.part = CreatePart("CuppedInsertRim"s, m_rimMaterial->m_name, false);
    for (int g = 0; g < 2; g++)
       for (int b = 0; b < WearBands; b++)
       {
-         m_wear[g][b].part = CreatePart(g == Dip ? L"CuppedInsertWearDip"s : L"CuppedInsertWearFlat"s, m_wearMaterial->m_name, true);
+         m_wear[g][b].part = CreatePart(g == Dip ? "CuppedInsertWearDip"s : "CuppedInsertWearFlat"s, m_wearMaterial->m_name, true);
          if (m_wear[g][b].part)
             m_wear[g][b].part->m_d.m_disableLightingTop = 1.f;
       }
    // The recess floor shows the playfield itself: same image and material as the playfield.
    // The recess parts do not write depth: the insert lights draw their glow just above the playfield, below the
    // overlay, and would otherwise be hidden by it (lit inserts showed dark).
-   m_recessFloor.part = CreatePart(L"CuppedInsertRecessFloor"s, table->m_playfieldMaterial, false);
+   m_recessFloor.part = CreatePart("CuppedInsertRecessFloor"s, table->m_playfieldMaterial, false);
    if (m_recessFloor.part)
    {
       m_recessFloor.part->m_d.m_szImage = table->m_image;
       m_recessFloor.part->m_d.m_useDepthMask = false;
    }
-   m_recessWall.part = CreatePart(L"CuppedInsertRecessWall"s, m_rimMaterial->m_name, false);
+   m_recessWall.part = CreatePart("CuppedInsertRecessWall"s, m_rimMaterial->m_name, false);
    if (m_recessWall.part)
       m_recessWall.part->m_d.m_useDepthMask = false;
 
@@ -459,7 +459,7 @@ void CuppedInsertsVisual::AddSlopedRecess(const int cupIndex, const float depth,
 
 CuppedInsertsVisual::~CuppedInsertsVisual() { assert(m_released); }
 
-Primitive* CuppedInsertsVisual::CreatePart(const wstring& name, const string& material, const bool transparent)
+Primitive* CuppedInsertsVisual::CreatePart(const string& name, const string& material, const bool transparent)
 {
    Primitive* const part = static_cast<Primitive*>(EditableRegistry::CreateAndInit(ItemTypeEnum::eItemPrimitive, m_table, 0.f, 0.f));
    if (part == nullptr)

@@ -23,9 +23,12 @@
    - Fixed OLE FAT entries sector indices wrongly considered as 64bit, causing over allocation
    - Fixed DirTree::flush partial last directory block
    - Fixed StorageIO::flush not padding file to sector boundary
+   - Fixed StorageIO::flush writing uninitialized data in the last DIFAT sector
+   - Balance directory sibling trees on flush (deep chains break recursive readers)
+   - Added creation of version 4 files with 4K sectors (Storage::open bLargeSectors)
    2026 VPX team
 
-   Version: 0.5.4 VPX
+   Version: 0.5.5 VPX
 
    Redistribution and use in source and binary forms, with or without 
    modification, are permitted provided that the following conditions 
@@ -60,6 +63,7 @@
 #include <string>
 #include <vector>
 #include <queue>
+#include <algorithm>
 #include <limits>
 #include <mutex>
 
@@ -100,6 +104,7 @@ class Header final
     uint64 num_sbat;         // blocks allocated for small bat
     uint64 mbat_start;       // starting block to store meta bat
     uint64 num_mbat;         // blocks allocated for meta bat
+    uint64 num_dirent;       // blocks allocated for directory (only written for 4K sector files)
     uint64 bb_blocks[109];
     bool dirty;                // Needs to be written
     
@@ -147,16 +152,17 @@ class DirEntry final
 {
   public:
     DirEntry(): valid(), dir(), size(), start(), prev(), next(), child() {}
-    bool valid;          // false if invalid (should be skipped)
-    std::string name;    // the name, not in unicode anymore 
-    bool dir;            // true if directory   
-    uint64 size;         // size (not valid if directory)
-    uint64 start;        // starting block
-    uint64 prev;         // previous sibling
-    uint64 next;         // next sibling
-    uint64 child;        // first child
-    int compare(const DirEntry& de);
-    int compare(const std::string& name2) const;
+    bool valid;            // false if invalid (should be skipped)
+    std::string name;      // the name (UTF-8, or as given when created)
+    std::u16string name16; // the name as stored in the file (UTF-16, at most 31 code units)
+    bool dir;              // true if directory   
+    uint64 size;           // size (not valid if directory)
+    uint64 start;          // starting block
+    uint64 prev;           // previous sibling
+    uint64 next;           // next sibling
+    uint64 child;          // first child
+    int compare(const DirEntry& de) const;
+    int compare(const std::u16string& name2) const;
 
 };
 
@@ -170,17 +176,18 @@ class DirTree final
     uint64 unusedEntryCount() const;
     DirEntry* entry( uint64 index );
     DirEntry* entry( const std::string& name, bool create = false, int64 bigBlockSize = 0, StorageIO *const io = 0, int64 streamSize = 0);
-    int64 indexOf( DirEntry* e );
+    int64 indexOf( const DirEntry* const e );
     int64 parent( uint64 index );
     std::string fullName( uint64 index );
     std::vector<uint64> children( uint64 index );
-    uint64 find_child( uint64 index, const std::string& name, uint64 &closest );
+    uint64 find_child( uint64 index, const std::string& name, const std::u16string& name16, uint64 &closest, bool scanSiblings );
     void load( unsigned char* buffer, uint64 len );
     void save( unsigned char* buffer );
     uint64 size();
     void debug();
     bool isDirty() const;
     void markAsDirty(uint64 dataIndex, int64 bigBlockSize);
+    void rebalance(int64 bigBlockSize);
     void flush(const std::vector<uint64>& blocks, StorageIO *const io, uint64 bigBlockSize, uint64 sb_start, uint64 sb_size);
     size_t unused();
     void findParentAndSib(uint64 inIdx, const std::string& inFullName, uint64 &parentIdx, uint64 &sibIdx);
@@ -203,7 +210,8 @@ class StorageIO final
     bool opened;              // true if file is opened
     uint64 filesize;   // size of the file
     bool writeable;           // true if the file can be modified
-    
+    bool writeError;          // true if any write failed since opening
+
     std::mutex readMutex;
 
     Header* header;           // storage header 
@@ -221,9 +229,10 @@ class StorageIO final
     StorageIO( Storage* storage, const char* filename );
     ~StorageIO();
     
-    bool open(bool bWriteAccess = false, bool bCreate = false);
+    bool open(bool bWriteAccess = false, bool bCreate = false, bool bLargeSectors = false);
     void close();
     void flush();
+    void writeCheck();        // like fileCheck, but records failures
     void load(bool bWriteAccess);
     void create();
     void init();
@@ -366,6 +375,121 @@ static inline void writeU32( unsigned char* ptr, uint32 data )
   ptr[3] = (unsigned char)((data >> 24) & 0xff);
 }
 
+// Directory entry names are stored as UTF-16, at most 31 code units plus a terminator (MS-CFB 2.6.1), and are UTF-8 in memory
+static constexpr size_t MaxNameUnits = 31;
+
+// Bytes that are not valid UTF-8 are taken as Latin-1 code units, as earlier versions stored names one byte per code unit
+static std::u16string NameToUTF16(const std::string& name)
+{
+    std::u16string result;
+    result.reserve(name.size());
+    const size_t n = name.size();
+    for (size_t i = 0; i < n;)
+    {
+        const unsigned char c = static_cast<unsigned char>(name[i]);
+        uint32 cp = c;
+        size_t len = 1;
+        if (c >= 0xC2 && c <= 0xF4)
+        {
+            len = (c < 0xE0) ? 2 : (c < 0xF0) ? 3 : 4;
+            cp = c & ((c < 0xE0) ? 0x1F : (c < 0xF0) ? 0x0F : 0x07);
+            bool valid = i + len <= n;
+            for (size_t k = 1; valid && k < len; k++)
+            {
+                const unsigned char cc = static_cast<unsigned char>(name[i + k]);
+                valid = (cc & 0xC0) == 0x80;
+                cp = (cp << 6) | (cc & 0x3F);
+            }
+            // Reject overlong forms, surrogates and code points past U+10FFFF
+            if (!valid || (len == 3 && cp < 0x800) || (len == 4 && (cp < 0x10000 || cp > 0x10FFFF)) || (cp >= 0xD800 && cp <= 0xDFFF))
+            {
+                cp = c;
+                len = 1;
+            }
+        }
+        if (cp >= 0x10000)
+        {
+            cp -= 0x10000;
+            result.push_back(static_cast<char16_t>(0xD800 + (cp >> 10)));
+            result.push_back(static_cast<char16_t>(0xDC00 + (cp & 0x3FF)));
+        }
+        else
+            result.push_back(static_cast<char16_t>(cp));
+        i += len;
+    }
+    return result;
+}
+
+static std::string NameFromUTF16(const std::u16string& name)
+{
+    std::string result;
+    result.reserve(name.size());
+    for (size_t i = 0; i < name.size(); i++)
+    {
+        uint32 cp = name[i];
+        if (cp >= 0xD800 && cp <= 0xDBFF && i + 1 < name.size() && name[i + 1] >= 0xDC00 && name[i + 1] <= 0xDFFF)
+            cp = 0x10000 + ((cp - 0xD800) << 10) + (name[++i] - 0xDC00);
+        else if (cp >= 0xD800 && cp <= 0xDFFF)
+            cp = 0xFFFD; // Unpaired surrogate
+        if (cp < 0x80)
+            result += static_cast<char>(cp);
+        else if (cp < 0x800)
+        {
+            result += static_cast<char>(0xC0 | (cp >> 6));
+            result += static_cast<char>(0x80 | (cp & 0x3F));
+        }
+        else if (cp < 0x10000)
+        {
+            result += static_cast<char>(0xE0 | (cp >> 12));
+            result += static_cast<char>(0x80 | ((cp >> 6) & 0x3F));
+            result += static_cast<char>(0x80 | (cp & 0x3F));
+        }
+        else
+        {
+            result += static_cast<char>(0xF0 | (cp >> 18));
+            result += static_cast<char>(0x80 | ((cp >> 12) & 0x3F));
+            result += static_cast<char>(0x80 | ((cp >> 6) & 0x3F));
+            result += static_cast<char>(0x80 | (cp & 0x3F));
+        }
+    }
+    return result;
+}
+
+static std::u16string TruncateName(std::u16string name)
+{
+    if (name.size() > MaxNameUnits)
+    {
+        size_t len = MaxNameUnits;
+        if (name[len - 1] >= 0xD800 && name[len - 1] <= 0xDBFF) // Do not split a surrogate pair
+            len--;
+        name.resize(len);
+    }
+    return name;
+}
+
+// Whether a stored name matches a looked up one, also accepting the forms written by earlier versions:
+// names truncated to 32 code units, and names stored one byte per code unit (compared as bytes, truncated to 32)
+static bool NameMatches(const std::u16string& stored, const std::u16string& name16, const std::string& name)
+{
+    size_t len = stored.size();
+    if (len > MaxNameUnits)
+        len = (stored[MaxNameUnits - 1] >= 0xD800 && stored[MaxNameUnits - 1] <= 0xDBFF) ? MaxNameUnits - 1 : MaxNameUnits;
+    if (len == name16.size() && stored.compare(0, len, name16) == 0)
+        return true;
+    if (stored.size() != std::min<size_t>(name.size(), 32))
+        return false;
+    for (size_t i = 0; i < stored.size(); i++)
+        if (stored[i] != static_cast<unsigned char>(name[i]))
+            return false;
+    return true;
+}
+
+// Simple uppercase for ASCII and Latin-1 (Windows uses a full Unicode table: other letters keep their case here)
+static constexpr char16_t UpcaseNameUnit(const char16_t c)
+{
+    return ((c >= u'a' && c <= u'z') || (c >= 0xE0 && c <= 0xFE && c != 0xF7)) ? static_cast<char16_t>(c - 0x20) : c;
+}
+
 static const unsigned char pole_magic[] = 
  { 0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1 };
 
@@ -381,6 +505,7 @@ Header::Header()
     num_sbat(0),                // [40H,04] number of SECTs in the MiniFAT chain
     mbat_start(AllocTable::Eof),// [44H,04] first SECT in the DIFAT chain
     num_mbat(0),                // [48H,04] number of SECTs in the DIFAT chain
+    num_dirent(0),              // [28H,04] number of SECTs in the directory chain (version 4 only)
     dirty(true)	
 
 {
@@ -406,6 +531,7 @@ bool Header::valid() const
 void Header::load( const unsigned char* buffer ) {
   b_shift      = readU16( buffer + 0x1e ); // [1EH,02] size of sectors in power-of-two; typically 9 indicating 512-byte sectors and 12 for 4096
   s_shift      = readU16( buffer + 0x20 ); // [20H,02] size of mini-sectors in power-of-two; typically 6 indicating 64-byte mini-sectors
+  num_dirent   = readU32( buffer + 0x28 ); // [28H,04] number of SECTs in the directory chain (version 4 only)
   num_bat      = readU32( buffer + 0x2c ); // [2CH,04] number of SECTs in the FAT chain
   dirent_start = readU32( buffer + 0x30 ); // [30H,04] first SECT in the directory chain
   threshold    = readU32( buffer + 0x38 ); // [38H,04] maximum size for a mini stream; typically 4096 bytes
@@ -431,10 +557,11 @@ void Header::save( unsigned char* buffer )
   writeU32( buffer + 12, 0 );             // unknown
   writeU32( buffer + 16, 0 );             // unknown
   writeU16( buffer + 24, 0x003e );        // revision ?
-  writeU16( buffer + 26, 3 );             // version ?
+  writeU16( buffer + 26, b_shift == 12 ? 4 : 3 ); // major version: 3 for 512 byte sectors, 4 for 4096 byte sectors
   writeU16( buffer + 28, 0xfffe );        // unknown
   writeU16( buffer + 0x1e, (uint32) b_shift );
   writeU16( buffer + 0x20, (uint32) s_shift );
+  writeU32( buffer + 0x28, b_shift == 12 ? (uint32) num_dirent : 0 );
   writeU32( buffer + 0x2c, (uint32) num_bat );
   writeU32( buffer + 0x30, (uint32) dirent_start );
   writeU32( buffer + 0x38, (uint32) threshold );
@@ -461,7 +588,7 @@ void Header::debug()
   std::cout << "mbat_start " << mbat_start << '\n';
   std::cout << "num_mbat " << num_mbat << '\n';
   
-  uint64 s = (num_bat<=109) ? num_bat : 109;
+  const uint64 s = (num_bat<=109) ? num_bat : 109;
   std::cout << "bat blocks: ";
   for( uint64 i = 0; i < s; i++ )
     std::cout << bb_blocks[i] << ' ';
@@ -492,7 +619,7 @@ size_t AllocTable::count() const
 
 size_t AllocTable::unusedCount() const
 {
-    size_t maxIdx = count();
+    const size_t maxIdx = count();
     size_t nFound = 0;
     for (size_t idx = 0; idx < maxIdx; idx++)
     {
@@ -504,7 +631,7 @@ size_t AllocTable::unusedCount() const
 
 void AllocTable::resize( size_t newsize )
 {
-  size_t oldsize = data.size();
+  const size_t oldsize = data.size();
   data.resize( newsize );
   if( newsize > oldsize )
     for( size_t i = oldsize; i<newsize; i++ )
@@ -556,6 +683,8 @@ std::vector<uint64> AllocTable::follow( uint64 start ) const
   uint64 p = start;
   while( p < count() )
   {
+    // A longer chain loops on itself (corrupted file)
+    if( chain.size() >= count() ) { chain.clear(); break; }
     if( p == (uint64)Eof ) break;
     if( p == (uint64)Bat ) break;
     if( p == (uint64)MetaBat ) break;
@@ -571,7 +700,7 @@ std::vector<uint64> AllocTable::follow( uint64 start ) const
 uint64 AllocTable::unused()
 {
   // find first available block
-  size_t maxIdx = data.size();
+  const size_t maxIdx = data.size();
   if (bMaybeFragmented)
   {
       for( size_t i = 0; i < maxIdx; i++ )
@@ -580,7 +709,7 @@ uint64 AllocTable::unused()
   }
   
   // completely full, so enlarge the table
-  size_t block = maxIdx;
+  const size_t block = maxIdx;
   resize( maxIdx );
   bMaybeFragmented = false;
   return block;
@@ -624,7 +753,9 @@ void AllocTable::markAsDirty(uint64 dataIndex, int64 bigBlockSize)
 void AllocTable::flush(const std::vector<uint64>& blocks, StorageIO *const io, uint64 bigBlockSize)
 {
     assert(bigBlockSize * blocks.size() <= std::numeric_limits<size_t>::max());
-    unsigned char *buffer = new unsigned char[size_t(bigBlockSize * blocks.size())];
+    const size_t bufferSize = size_t(bigBlockSize * blocks.size());
+    unsigned char *buffer = new unsigned char[bufferSize];
+    memset(buffer, 0xff, bufferSize); // Entries past count() are free (FREESECT)
     save(buffer);
     for (size_t idx = 0; idx < blocks.size(); idx++)
     {
@@ -660,22 +791,35 @@ void AllocTable::debug()
 }
 
 // =========== DirEntry ==========
-// "A node with a shorter name is less than a node with a inter name"
-// "For nodes with the same length names, compare the two names." 
-// --Windows Compound Binary File Format Specification, Section 2.5
-int DirEntry::compare(const DirEntry& de)
+// "A node with a shorter name is less than a node with a longer name"
+// "For nodes with the same length names, compare the two names" after converting them to uppercase
+// --Windows Compound Binary File Format Specification (MS-CFB), Section 2.6.4
+// Names only differing by case (not valid, but written by earlier versions) are then compared exactly, to keep a total order
+int DirEntry::compare(const DirEntry& de) const
 {
-    return compare(de.name);
+    return compare(de.name16);
 }
 
-int DirEntry::compare(const std::string& name2) const
+int DirEntry::compare(const std::u16string& name2) const
 {
-    if (name.length() < name2.length())
-        return -1;
-    else if (name.length() > name2.length())
-        return 1;
-    else
-        return name.compare(name2);
+    if (name16.size() != name2.size())
+        return name16.size() < name2.size() ? -1 : 1;
+    // Units before the first exact difference are equal once uppercased too (names often share long prefixes, e.g. GameItem123)
+    auto a = name16.begin();
+    auto b = name2.begin();
+    while (a != name16.end() && *a == *b)
+        ++a, ++b;
+    if (a == name16.end())
+        return 0;
+    const int exact = (*a < *b) ? -1 : 1;
+    for (; a != name16.end(); ++a, ++b)
+    {
+        const char16_t ua = UpcaseNameUnit(*a);
+        const char16_t ub = UpcaseNameUnit(*b);
+        if (ua != ub)
+            return ua < ub ? -1 : 1;
+    }
+    return exact;
 }
 
 
@@ -696,6 +840,7 @@ void DirTree::clear(int64 bigBlockSize)
   entries.resize( 1 );
   entries[0].valid = true;
   entries[0].name = "Root Entry";
+  entries[0].name16 = u"Root Entry";
   entries[0].dir = true;
   entries[0].size = 0;
   entries[0].start = End;
@@ -727,7 +872,7 @@ DirEntry* DirTree::entry( uint64 index )
   return &entries[ (size_t)index ];
 }
 
-int64 DirTree::indexOf( DirEntry* e )
+int64 DirTree::indexOf( const DirEntry* const e )
 {
   for( size_t i = 0; i < entryCount(); i++ )
     if( entry( i ) == e ) return i;
@@ -828,7 +973,9 @@ DirEntry* DirTree::entry( const std::string& name, bool create, int64 bigBlockSi
      */
      // dima: performance optimisation of the previous
      uint64 closest = End;
-     child = find_child( index, *it, closest );
+     const std::u16string fullName16 = NameToUTF16( *it );
+     const std::u16string name16 = TruncateName( fullName16 ); // Names longer than the format allows are consistently truncated
+     child = find_child( index, *it, name16, closest, !create );
      
      // traverse to the child
      if( child > 0 ) index = child;
@@ -838,11 +985,12 @@ DirEntry* DirTree::entry( const std::string& name, bool create, int64 bigBlockSi
        if( !create || !io->writeable) return (DirEntry*)0;
        
        // create a new entry
-       uint64 parent2 = index;
+       const uint64 parent2 = index;
        index = unused();
-       DirEntry* e = entry( index );
+       DirEntry* const e = entry( index );
        e->valid = true;
-       e->name = *it;
+       e->name = (name16.size() < fullName16.size()) ? NameFromUTF16( name16 ) : *it;
+       e->name16 = name16;
        e->dir = (levelsLeft > 0);
        if (!e->dir)
            e->size = streamSize;
@@ -875,11 +1023,11 @@ DirEntry* DirTree::entry( const std::string& name, bool create, int64 bigBlockSi
            markAsDirty(closest, bigBlockSize);
        }
        markAsDirty(index, bigBlockSize);
-       uint64 bbidx = index / (bigBlockSize / 128);
+       const uint64 bbidx = index / (bigBlockSize / 128);
        std::vector <uint64> blocks = io->bbat->follow(io->header->dirent_start);
        while (blocks.size() <= bbidx)
        {
-           uint64 nblock = io->bbat->unused();
+           const uint64 nblock = io->bbat->unused();
            if (blocks.size() > 0)
            {
                io->bbat->set(blocks[blocks.size()-1], nblock);
@@ -888,7 +1036,7 @@ DirEntry* DirTree::entry( const std::string& name, bool create, int64 bigBlockSi
            io->bbat->set(nblock, AllocTable::Eof);
            io->bbat->markAsDirty(nblock, bigBlockSize);
            blocks.push_back(nblock);
-           uint64 bbidxn = nblock / (io->bbat->blockSize / sizeof(uint32));
+           const uint64 bbidxn = nblock / (io->bbat->blockSize / sizeof(uint32));
            while (bbidxn >= io->header->num_bat)
                io->addbbatBlock();
        }
@@ -898,59 +1046,87 @@ DirEntry* DirTree::entry( const std::string& name, bool create, int64 bigBlockSi
    return entry( index );
 }
 
-// helper function: recursively find siblings of index
-static void dirtree_find_siblings( DirTree* dirtree, std::vector<uint64>& result, 
+// helper function: find siblings of index (in-order walk)
+// Iterative and bounded, as a corrupted file may hold cycles or very deep trees
+static void dirtree_find_siblings( DirTree* dirtree, std::vector<uint64>& result,
   uint64 index )
 {
-    DirEntry* e = dirtree->entry( index );
-    if (!e) return;
-    if (e->prev != DirTree::End)
-        dirtree_find_siblings(dirtree, result, e->prev);
-    result.push_back(index);
-    if (e->next != DirTree::End)
-        dirtree_find_siblings(dirtree, result, e->next);
+    const uint64 count = dirtree->entryCount();
+    uint64 visits = 0; // A valid tree visits each entry at most once
+    std::vector<uint64> stack;
+    uint64 current = index;
+    while (true)
+    {
+        // Walk down the 'prev' branch
+        while (current < count)
+        {
+            if (++visits > count) return;
+            DirEntry* const e = dirtree->entry( current );
+            if (!e) break;
+            stack.push_back(current);
+            current = e->prev;
+        }
+        if (stack.empty())
+            break;
+        current = stack.back();
+        stack.pop_back();
+        result.push_back(current);
+        current = dirtree->entry( current )->next;
+    }
 }
 
 std::vector<uint64> DirTree::children( uint64 index )
 {
   std::vector<uint64> result;
   
-  DirEntry* e = entry( index );
+  DirEntry* const e = entry( index );
   if( e ) if( e->valid && e->child < entryCount() )
     dirtree_find_siblings( this, result, e->child );
     
   return result;
 }
 
-static uint64 dirtree_find_sibling( DirTree* dirtree, uint64 index, const std::string& name, uint64& closest ) {
+static uint64 dirtree_find_sibling( DirTree* dirtree, uint64 index, const std::u16string& name, uint64& closest ) {
 
-    uint64 count = dirtree->entryCount();
-    DirEntry* e = dirtree->entry( index );
-    if (!e || !e->valid) return 0;
-    int cval = e->compare(name);
-    if (cval == 0)
-        return index;
-    if (cval > 0)
+    const uint64 count = dirtree->entryCount();
+    // Bounded, as a corrupted file may hold cycles
+    for (uint64 steps = 0; steps < count; steps++)
     {
-        if (e->prev > 0 && e->prev < count)
-            return dirtree_find_sibling( dirtree, e->prev, name, closest );
-    }
-    else
-    {
-        if (e->next > 0 && e->next < count)
-            return dirtree_find_sibling( dirtree, e->next, name, closest );
+        DirEntry* const e = dirtree->entry( index );
+        if (!e || !e->valid) return 0;
+        const int cval = e->compare(name);
+        if (cval == 0)
+            return index;
+        const uint64 next = (cval > 0) ? e->prev : e->next;
+        if (next == 0 || next >= count)
+            break;
+        index = next;
     }
     closest = index;
     return 0;
 }
 
-uint64 DirTree::find_child( uint64 index, const std::string& name, uint64& closest ) {
+uint64 DirTree::find_child( uint64 index, const std::string& name, const std::u16string& name16, uint64& closest, bool scanSiblings ) {
 
-  uint64 count = entryCount();
+  const uint64 count = entryCount();
   DirEntry* p = entry( index );
-  if (p && p->valid && p->child < count )
-    return dirtree_find_sibling( this, p->child, name, closest );
-  
+  if (!p || !p->valid || p->child >= count )
+    return 0;
+
+  if (const uint64 found = dirtree_find_sibling( this, p->child, name16, closest ); found || !scanSiblings)
+    return found;
+
+  // Not found in the tree order: the file may have been written in another order (earlier versions compared case sensitively)
+  // or with names in an earlier form (see NameMatches), so look for the name among all the siblings. Not done when creating
+  // entries (saving), as it would make it quadratic: files are written from scratch, only holding entries created by this version
+  std::vector<uint64> siblings;
+  dirtree_find_siblings( this, siblings, p->child );
+  for (const uint64 sib : siblings)
+  {
+    const DirEntry* const e = entry( sib );
+    if (e && e->valid && !e->name16.empty() && NameMatches( e->name16, name16, name ))
+      return sib;
+  }
   return 0;
 }
 
@@ -960,23 +1136,27 @@ void DirTree::load( unsigned char* buffer, uint64 size )
   
   for( uint64 i = 0; i < size/128; i++ )
   {
-    uint64 p = i * 128;
+    const uint64 p = i * 128;
     
     // would be < 32 if first char in the name isn't printable
     unsigned prefix = 32;
     
-    // parse name of this entry, which stored as Unicode 16-bit
-    std::string name;
+    // parse name of this entry, stored as UTF-16 (length in bytes, terminator included)
+    std::u16string name;
     int name_len = readU16( buffer + 0x40+p );
     if( name_len > 64 ) name_len = 64;
-    for( int j=0; ( buffer[j+p]) && (j<name_len); j+= 2 )
-      name.append( 1, buffer[j+p] );
-      
+    for( int j=0; j+1 < name_len; j+= 2 )
+    {
+      const char16_t c = static_cast<char16_t>( readU16( buffer + j+p ) );
+      if( c == 0 ) break;
+      name.push_back( c );
+    }
+
     // first char isn't printable ? remove it...
-    if( buffer[p] < 32 )
-    { 
-      prefix = buffer[0]; 
-      name.erase( 0,1 ); 
+    if( !name.empty() && name[0] < 32 )
+    {
+      prefix = buffer[0];
+      name.erase( 0,1 );
     }
     
     // 2 = file (aka stream), 1 = directory (aka storage), 5 = root
@@ -984,7 +1164,8 @@ void DirTree::load( unsigned char* buffer, uint64 size )
     
     DirEntry e;
     e.valid = ( type != 0 );
-    e.name = name;
+    e.name = NameFromUTF16( name );
+    e.name16 = name;
     e.start = readU32( buffer + 0x74+p );
     e.size = readU32( buffer + 0x78+p );
     e.prev = readU32( buffer + 0x44+p );
@@ -1012,7 +1193,7 @@ void DirTree::save( unsigned char* buffer )
   memset( buffer, 0, (size_t)size() );
 
   // root is fixed as "Root Entry"
-  DirEntry* root = entry( 0 );
+  DirEntry* const root = entry( 0 );
   std::string name = "Root Entry";
   for( unsigned int j = 0; j < name.length(); j++ )
     buffer[ j*2 ] = name[j];
@@ -1031,20 +1212,16 @@ void DirTree::save( unsigned char* buffer )
     if( !e ) continue;
     if( e->dir )
     {
-      e->start = 0xffffffff;
+      e->start = 0;
       e->size = 0;
     }
     
-    // max length for name is 32 chars
-    name = e->name;
-    if( name.length() > 32 )
-      name.erase( 32, name.length() );
-      
-    // write name as Unicode 16-bit
-    for( unsigned j = 0; j < name.length(); j++ )
-      buffer[ i*128 + j*2 ] = name[j];
+    // write name as UTF-16 (at most 31 code units, entries loaded from files written by earlier versions may hold 32)
+    const std::u16string name16 = TruncateName( e->name16 );
+    for( size_t j = 0; j < name16.size(); j++ )
+      writeU16( buffer + i*128 + j*2, name16[j] );
 
-    writeU16( buffer + i*128 + 0x40, static_cast<uint32>(name.length()*2 + 2) );
+    writeU16( buffer + i*128 + 0x40, static_cast<uint32>(name16.size()*2 + 2) );
     writeU32( buffer + i*128 + 0x74, (uint32) e->start );
     writeU32( buffer + i*128 + 0x78, (uint32) e->size );
     writeU32( buffer + i*128 + 0x44, (uint32) e->prev );
@@ -1066,7 +1243,7 @@ bool DirTree::isDirty() const
 
 void DirTree::markAsDirty(uint64 dataIndex, int64 bigBlockSize)
 {
-    uint64 dbidx = dataIndex / (bigBlockSize / 128);
+    const uint64 dbidx = dataIndex / (bigBlockSize / 128);
     for (size_t idx = 0; idx < dirtyBlocks.size(); idx++)
     {
         if (dirtyBlocks[idx] == dbidx)
@@ -1075,9 +1252,69 @@ void DirTree::markAsDirty(uint64 dataIndex, int64 bigBlockSize)
     dirtyBlocks.push_back(dbidx);
 }
 
+static void dirtree_collect_siblings(DirTree* dirtree, std::vector<uint64>& result, uint64 index)
+{
+    const uint64 count = dirtree->entryCount();
+    std::vector<uint64> pending;
+    pending.push_back(index);
+    while (!pending.empty())
+    {
+        const uint64 idx = pending.back();
+        pending.pop_back();
+        if (idx == DirTree::End || idx >= count)
+            continue;
+        DirEntry* const e = dirtree->entry(idx);
+        if (!e || !e->valid)
+            continue;
+        result.push_back(idx);
+        pending.push_back(e->prev);
+        pending.push_back(e->next);
+    }
+}
+
+static uint64 dirtree_balance(DirTree* dirtree, const std::vector<uint64>& sorted, size_t lo, size_t hi, int64 bigBlockSize)
+{
+    if (lo >= hi)
+        return DirTree::End;
+    const size_t mid = lo + (hi - lo) / 2;
+    const uint64 prev = dirtree_balance(dirtree, sorted, lo, mid, bigBlockSize);
+    const uint64 next = dirtree_balance(dirtree, sorted, mid + 1, hi, bigBlockSize);
+    DirEntry* const e = dirtree->entry(sorted[mid]);
+    if (e->prev != prev || e->next != next)
+    {
+        e->prev = prev;
+        e->next = next;
+        dirtree->markAsDirty(sorted[mid], bigBlockSize);
+    }
+    return sorted[mid];
+}
+
+// Siblings are inserted as a plain binary search tree, so creating streams in sorted order
+// (the common case) degenerates into a linked list. Rebuild each storage's sibling tree as a
+// balanced one before writing, as readers that recurse over it choke on deep chains.
+void DirTree::rebalance(int64 bigBlockSize)
+{
+    for (size_t idx = 0; idx < entryCount(); idx++)
+    {
+        DirEntry* const e = entry(idx);
+        if (!e || !e->valid || !e->dir || e->child == End)
+            continue;
+        std::vector<uint64> children;
+        dirtree_collect_siblings(this, children, e->child);
+        std::sort(children.begin(), children.end(), [this](uint64 a, uint64 b) { return entry(a)->compare(*entry(b)) < 0; });
+        const uint64 child = dirtree_balance(this, children, 0, children.size(), bigBlockSize);
+        if (e->child != child)
+        {
+            e->child = child;
+            markAsDirty(idx, bigBlockSize);
+        }
+    }
+}
+
 void DirTree::flush(const std::vector<uint64>& blocks, StorageIO *const io, uint64 bigBlockSize, uint64 sb_start, uint64 sb_size)
 {
-    uint64 bufLen = size();
+    rebalance(bigBlockSize);
+    const uint64 bufLen = size();
     uint64 allocLen = static_cast<uint64>(blocks.size()) * bigBlockSize;
     if (allocLen < bufLen)
         allocLen = bufLen;
@@ -1151,13 +1388,13 @@ void DirTree::findParentAndSib(uint64 inIdx, const std::string& inFullName, uint
 
 uint64 DirTree::findSib(uint64 inIdx, uint64 sibIdx)
 {
-    DirEntry *sib = entry(sibIdx);
+    DirEntry * const sib = entry(sibIdx);
     if (!sib || !sib->valid)
         return 0;
     if (sib->next == inIdx || sib->prev == inIdx)
         return sibIdx;
-    DirEntry *targetSib = entry(inIdx);
-    int cval = sib->compare(*targetSib);
+    DirEntry * const targetSib = entry(inIdx);
+    const int cval = sib->compare(*targetSib);
     if (cval > 0)
         return findSib(inIdx, sib->prev);
     else
@@ -1168,15 +1405,15 @@ void DirTree::deleteEntry(DirEntry *dirToDel, const std::string& inFullName, int
 {
     uint64 parentIdx;
     uint64 sibIdx;
-    uint64 inIdx = indexOf(dirToDel);
-    uint64 nEntries = entryCount();
+    const uint64 inIdx = indexOf(dirToDel);
+    const uint64 nEntries = entryCount();
     findParentAndSib(inIdx, inFullName, parentIdx, sibIdx);
     uint64 replIdx;
     if (!dirToDel->next || dirToDel->next > nEntries)
         replIdx = dirToDel->prev;
     else
     {
-        DirEntry *sibNext = entry(dirToDel->next);
+        DirEntry * const sibNext = entry(dirToDel->next);
         if (!sibNext->prev || sibNext->prev > nEntries)
         {
             replIdx = dirToDel->next;
@@ -1230,7 +1467,7 @@ void DirTree::debug()
 {
   for( unsigned i = 0; i < entryCount(); i++ )
   {
-    DirEntry* e = entry( i );
+    DirEntry* const e = entry( i );
     if( !e ) continue;
     std::cout << i << ": ";
     if( !e->valid ) std::cout << "INVALID ";
@@ -1253,16 +1490,17 @@ void DirTree::debug()
 // =========== StorageIO ==========
 
 StorageIO::StorageIO( Storage* st, const char* fname )
-: storage(st),        
+: storage(st),
   filename(fname),
-  file(), 
-  result(Storage::Ok),        
-  opened(false),        
-  filesize(0),        
-  writeable(false),        
-  header(new Header()),        
-  dirtree(new DirTree(1ull << header->b_shift)),        
-  bbat(new AllocTable()),        
+  file(),
+  result(Storage::Ok),
+  opened(false),
+  filesize(0),
+  writeable(false),
+  writeError(false),
+  header(new Header()),
+  dirtree(new DirTree(1ull << header->b_shift)),
+  bbat(new AllocTable()),
   sbat(new AllocTable()),
   sb_blocks(),
   mbat_blocks(),
@@ -1283,13 +1521,18 @@ StorageIO::~StorageIO()
   delete header;
 }
 
-bool StorageIO::open(bool bWriteAccess, bool bCreate)
+bool StorageIO::open(bool bWriteAccess, bool bCreate, bool bLargeSectors)
 {
   // already opened ? close first
   if (opened)
       close();
+  writeError = false;
   if (bCreate)
   {
+      header->b_shift = bLargeSectors ? 12 : 9;
+      bbat->blockSize = (uint64) 1 << header->b_shift;
+      sbat->blockSize = (uint64) 1 << header->s_shift;
+      dirtree->clear(bbat->blockSize);
       create();
       init();
       writeable = true;
@@ -1332,8 +1575,8 @@ void StorageIO::load(bool bWriteAccess)
   file.seekg(0, std::ios::end );
   filesize = static_cast<uint64>(file.tellg());
 
-  // load header
-  buffer = new unsigned char[512];
+  // load header (zeroed, as a truncated file may not fill it)
+  buffer = new unsigned char[512]();
   file.seekg( 0 ); 
   file.read( (char*)buffer, 512 );
   fileCheck(file);
@@ -1356,7 +1599,11 @@ void StorageIO::load(bool bWriteAccess)
   // important block size
   bbat->blockSize = (uint64) 1 << header->b_shift;
   sbat->blockSize = (uint64) 1 << header->s_shift;
-  
+
+  // Allocation table sectors are stored in the file, so bounded by its size (corrupted header)
+  const uint64 fileBlocks = filesize / bbat->blockSize;
+  if( header->num_bat > fileBlocks || header->num_mbat > fileBlocks ) return;
+
   blocks = getbbatBlocks(true);
   
   // load big bat
@@ -1364,11 +1611,11 @@ void StorageIO::load(bool bWriteAccess)
   if( buflen > 0 )
   {
     assert(buflen <= std::numeric_limits<size_t>::max());
-    buffer = new unsigned char[ (size_t)buflen ];  
+    buffer = new unsigned char[ (size_t)buflen ]();  // zeroed, as a truncated file may not fill it
     loadBigBlocks( blocks, buffer, buflen );
     bbat->load( buffer, buflen );
     delete[] buffer;
-  }  
+  }
 
   // load small bat
   blocks.clear();
@@ -1377,26 +1624,27 @@ void StorageIO::load(bool bWriteAccess)
   if( buflen > 0 )
   {
     assert(buflen <= std::numeric_limits<size_t>::max());
-    buffer = new unsigned char[ (size_t)buflen ];  
+    buffer = new unsigned char[ (size_t)buflen ]();  // zeroed, as a truncated file may not fill it
     loadBigBlocks( blocks, buffer, buflen );
     sbat->load( buffer, buflen );
     delete[] buffer;
-  }  
-  
+  }
+
   // load directory tree
   blocks.clear();
   blocks = bbat->follow( header->dirent_start );
   buflen = static_cast<uint64>(blocks.size())*bbat->blockSize;
+  if( buflen < 128 ) return; // Root entry needed (mini stream start read below)
   assert(buflen <= std::numeric_limits<size_t>::max());
-  buffer = new unsigned char[ (size_t)buflen ];  
+  buffer = new unsigned char[ (size_t)buflen ]();  // zeroed, as a truncated file may not fill it
   loadBigBlocks( blocks, buffer, buflen );
   dirtree->load( buffer, buflen );
-  unsigned sb_start = readU32( buffer + 0x74 );
+  const unsigned sb_start = readU32( buffer + 0x74 );
   delete[] buffer;
-  
+
   // fetch block chain as data for small-files
   sb_blocks = bbat->follow( sb_start ); // small files
-  
+
   // for troubleshooting, just enable this block
 #if 0
   header->debug();
@@ -1404,7 +1652,7 @@ void StorageIO::load(bool bWriteAccess)
   bbat->debug();
   dirtree->debug();
 #endif
-  
+
   // so far so good
   result = Storage::Ok;
   opened = true;
@@ -1439,7 +1687,7 @@ void StorageIO::init()
     header->num_bat = 1;
     header->num_sbat = 1;
     header->dirty = true;
-    bbat->set(0, AllocTable::Eof);
+    bbat->set(0, AllocTable::Bat);
     bbat->markAsDirty(0, bbat->blockSize);
     bbat->set(1, AllocTable::Eof);
     bbat->markAsDirty(1, bbat->blockSize);
@@ -1453,13 +1701,25 @@ void StorageIO::init()
 
 void StorageIO::flush()
 {
+    if (writeable)
+    {
+        const uint64 num_dirent = static_cast<uint64>(bbat->follow(header->dirent_start).size());
+        if (num_dirent != header->num_dirent)
+        {
+            header->num_dirent = num_dirent;
+            header->dirty = true;
+        }
+    }
     if (header->dirty)
     {
-        unsigned char *buffer = new unsigned char[512];
+        assert(bbat->blockSize >= 512 && bbat->blockSize <= std::numeric_limits<size_t>::max());
+        unsigned char *buffer = new unsigned char[(size_t)bbat->blockSize]();
         header->save( buffer );
         file.seekp( 0 ); 
-        file.write( (char*)buffer, 512 );
-        fileCheck(file);
+        file.write( (char*)buffer, (std::streamsize)bbat->blockSize );
+        writeCheck();
+        if (filesize < bbat->blockSize)
+            filesize = bbat->blockSize;
         delete[] buffer;
     }
     if (bbat->isDirty())
@@ -1477,9 +1737,10 @@ void StorageIO::flush()
     }
     if (mbatDirty && mbat_blocks.size() > 0)
     {
-        uint64 nBytes = bbat->blockSize * static_cast<uint64>(mbat_blocks.size());
+        const uint64 nBytes = bbat->blockSize * static_cast<uint64>(mbat_blocks.size());
         assert(nBytes <= std::numeric_limits<size_t>::max());
         unsigned char *buffer = new unsigned char[(size_t)nBytes];
+        memset(buffer, 0xff, (size_t)nBytes);
         uint64 sIdx = 0;
         uint64 dcount = 0;
         uint64 blockCapacity = bbat->blockSize / sizeof(uint32) - 1;
@@ -1500,6 +1761,8 @@ void StorageIO::flush()
                 dcount = 0;
             }
         }
+        if (dcount != 0)
+            writeU32(buffer + (mbat_blocks.size() - 1) * bbat->blockSize + blockCapacity * 4, AllocTable::Eof);
         saveBigBlocks(mbat_blocks, 0, buffer, nBytes);
         delete[] buffer;
         mbatDirty = false;
@@ -1507,17 +1770,17 @@ void StorageIO::flush()
     // Pad the file to a whole number of sectors; partial writes of the last
     // data or directory block would otherwise leave the file mid-sector.
     const uint64 blockSize = bbat->blockSize;
-    uint64 alignedSize = (filesize + blockSize - 1) / blockSize * blockSize;
+    const uint64 alignedSize = (filesize + blockSize - 1) / blockSize * blockSize;
     if (writeable && alignedSize > filesize)
     {
         std::vector<char> zeros(static_cast<size_t>(alignedSize - filesize), 0);
         file.seekp(filesize);
         file.write(zeros.data(), static_cast<std::streamsize>(zeros.size()));
-        fileCheck(file);
+        writeCheck();
         filesize = alignedSize;
     }
     file.flush();
-    fileCheck(file);
+    writeCheck();
 
   /* Note on Microsoft implementation:
      - directory entries are stored in the last block(s)
@@ -1529,17 +1792,26 @@ void StorageIO::flush()
 void StorageIO::close()
 {
   if( !opened ) return;
-  
+
   std::lock_guard lock(readMutex);
 
   file.close(); 
+  if (writeable && file.fail()) // closing flushes buffered data, which may fail
+    writeError = true;
   opened = false;
-  
+
   std::list<Stream*>::iterator it;
   for( it = streams.begin(); it != streams.end(); ++it )
     delete *it;
 }
 
+
+void StorageIO::writeCheck()
+{
+  if (file.fail())
+    writeError = true;
+  file.clear();
+}
 
 StreamIO* StorageIO::streamIO( const std::string& name, bool bCreate, int64 streamSize )
 {
@@ -1700,15 +1972,15 @@ uint64 StorageIO::saveBigBlocks( const std::vector<uint64>& blocks, uint64 offse
   uint64 bytes = 0;
   for( size_t i=0; (i < blocks.size() ) && ( bytes<len ); i++ )
   {
-    uint64 block = blocks[i];
-    uint64 pos =  (bbat->blockSize * ( block+1 ) ) + offset;
-    uint64 maxWrite = bbat->blockSize - offset;
+    const uint64 block = blocks[i];
+    const uint64 pos =  (bbat->blockSize * ( block+1 ) ) + offset;
+    const uint64 maxWrite = bbat->blockSize - offset;
     uint64 tobeWritten = len - bytes;
     if (tobeWritten > maxWrite)
         tobeWritten = maxWrite;
     file.seekp( pos );
     file.write( (char*)data + bytes, tobeWritten );
-    fileCheck(file);
+    writeCheck();
 
     bytes += tobeWritten;
     offset = 0;
@@ -1756,11 +2028,11 @@ uint64 StorageIO::loadSmallBlocks( const std::vector<uint64>& blocks,
   uint64 loadedIndex = std::numeric_limits<uint64>::max();
   for( size_t i=0; ( i<blocks.size() ) && ( bytes<maxlen ); i++ )
   {
-    uint64 block = blocks[i];
+    const uint64 block = blocks[i];
 
     // find where the small-block exactly is
-    uint64 pos = block * sbat->blockSize;
-    uint64 bbindex = pos / bbat->blockSize;
+    const uint64 pos = block * sbat->blockSize;
+    const uint64 bbindex = pos / bbat->blockSize;
     if( bbindex >= sb_blocks.size() ) break;
 
     if( bbindex != loadedIndex )
@@ -1770,7 +2042,7 @@ uint64 StorageIO::loadSmallBlocks( const std::vector<uint64>& blocks,
     }
 
     // copy the data
-    uint64 offset = pos % bbat->blockSize;
+    const uint64 offset = pos % bbat->blockSize;
     uint64 p = (maxlen-bytes < bbat->blockSize-offset ) ? maxlen-bytes :  bbat->blockSize-offset;
     p = (sbat->blockSize<p ) ? sbat->blockSize : p;
     assert(p <= std::numeric_limits<size_t>::max());
@@ -1817,13 +2089,13 @@ uint64 StorageIO::saveSmallBlocks( const std::vector<uint64>& blocks, uint64 off
   uint64 bytes = 0;
   for( size_t i = startAtBlock; (i < blocks.size() ) && ( bytes<len ); i++ )
   {
-    uint64 block = blocks[i];
+    const uint64 block = blocks[i];
      // find where the small-block exactly is
-    uint64 pos = block * sbat->blockSize;
-    uint64 bbindex = pos / bbat->blockSize;
+    const uint64 pos = block * sbat->blockSize;
+    const uint64 bbindex = pos / bbat->blockSize;
     if( bbindex >= sb_blocks.size() ) break;
-    uint64 offset2 = pos % bbat->blockSize;
-    uint64 maxWrite = sbat->blockSize - offset;
+    const uint64 offset2 = pos % bbat->blockSize;
+    const uint64 maxWrite = sbat->blockSize - offset;
     uint64 tobeWritten = len - bytes;
     if (tobeWritten > maxWrite)
         tobeWritten = maxWrite;
@@ -1885,7 +2157,7 @@ std::vector<uint64> StorageIO::getbbatBlocks(bool bLoading)
         if( (header->num_bat > 109) && (header->num_mbat > 0) ) 
         {
             assert(bbat->blockSize <= std::numeric_limits<size_t>::max());
-            unsigned char* buffer2 = new unsigned char[ (size_t)bbat->blockSize ];
+            unsigned char* buffer2 = new unsigned char[ (size_t)bbat->blockSize ](); // zeroed, as a truncated file may not fill it
             size_t k = 109;
             uint64 sector;
             size_t mdidx = 0;
@@ -1935,7 +2207,7 @@ uint64 StorageIO::ExtendFile( std::vector<uint64> *chain )
 {
     uint64 newblockIdx = bbat->unused();
     bbat->set(newblockIdx, AllocTable::Eof);
-    uint64 bbidx = newblockIdx / (bbat->blockSize / sizeof(uint32));
+    const uint64 bbidx = newblockIdx / (bbat->blockSize / sizeof(uint32));
     while (bbidx >= header->num_bat)
         addbbatBlock();
     bbat->markAsDirty(newblockIdx, bbat->blockSize);
@@ -1950,8 +2222,8 @@ uint64 StorageIO::ExtendFile( std::vector<uint64> *chain )
 
 void StorageIO::addbbatBlock()
 {
-    uint64 newblockIdx = bbat->unused();
-    bbat->set(newblockIdx, AllocTable::MetaBat);
+    const uint64 newblockIdx = bbat->unused();
+    bbat->set(newblockIdx, AllocTable::Bat);
 
     if (header->num_bat < 109)
         header->bb_blocks[header->num_bat] = newblockIdx;
@@ -1959,12 +2231,12 @@ void StorageIO::addbbatBlock()
     {
         mbatDirty = true;
         mbat_data.push_back(newblockIdx);
-        uint64 metaIdx = header->num_bat - 109;
-        uint64 idxPerBlock = bbat->blockSize / sizeof(uint32) - 1; //reserve room for index to next block
-        uint64 idxBlock = metaIdx / idxPerBlock;
+        const uint64 metaIdx = header->num_bat - 109;
+        const uint64 idxPerBlock = bbat->blockSize / sizeof(uint32) - 1; //reserve room for index to next block
+        const uint64 idxBlock = metaIdx / idxPerBlock;
         if (idxBlock == mbat_blocks.size())
         {
-            uint64 newmetaIdx = bbat->unused();
+            const uint64 newmetaIdx = bbat->unused();
             bbat->set(newmetaIdx, AllocTable::MetaBat);
             mbat_blocks.push_back(newmetaIdx);
             if (header->num_mbat == 0)
@@ -2032,7 +2304,7 @@ void StreamIO::setSize(uint64 newSize)
         if (len > entry->size)
             len = entry->size;
         unsigned char *buffer = nullptr;
-        uint64 savePos = tell();
+        const uint64 savePos = tell();
         if (len)
         {
             assert(len <= std::numeric_limits<size_t>::max());
@@ -2102,7 +2374,7 @@ int64 StreamIO::getch()
   // something bad if we don't get good cache
   if( !cache_size ) return -1;
 
-  int64 data = cache_data[m_pos - cache_pos];
+  const int64 data = cache_data[m_pos - cache_pos];
   m_pos++;
 
   return data;
@@ -2115,9 +2387,10 @@ uint64 StreamIO::read( uint64 pos, unsigned char* data, uint64 maxlen )
   if( maxlen == 0 ) return 0;
 
   uint64 totalbytes = 0;
-  
-  DirEntry *entry = io->dirtree->entry(entryIdx);
-  if (pos + maxlen > entry->size)
+
+  DirEntry * const entry = io->dirtree->entry(entryIdx);
+  if (pos >= entry->size) return 0; // also guards the subtraction below
+  if (maxlen > entry->size - pos)
       maxlen = entry->size - pos;
   if ( entry->size < io->header->threshold )
   {
@@ -2211,7 +2484,7 @@ uint64 StreamIO::read( uint64 pos, unsigned char* data, uint64 maxlen )
 
 uint64 StreamIO::read( unsigned char* data, uint64 maxlen )
 {
-  uint64 bytes = read( tell(), data, maxlen );
+  const uint64 bytes = read( tell(), data, maxlen );
   m_pos += bytes;
   return bytes;
 }
@@ -2248,7 +2521,7 @@ uint64 StreamIO::write( uint64 pos, unsigned char* data, uint64 len )
         io->sbat->markAsDirty(nblock, io->bbat->blockSize);
         blocks.resize(blocks.size()+1);
         blocks[blocks.size()-1] = nblock;
-        uint64 bbidx = nblock / (io->bbat->blockSize / sizeof(unsigned int));
+        const uint64 bbidx = nblock / (io->bbat->blockSize / sizeof(unsigned int));
         while (bbidx >= io->header->num_sbat)
         {
             std::vector<uint64> sbat_blocks = io->bbat->follow(io->header->sbat_start);
@@ -2256,14 +2529,14 @@ uint64 StreamIO::write( uint64 pos, unsigned char* data, uint64 len )
             io->header->num_sbat++;
             io->header->dirty = true; //Header will have to be rewritten
         }
-        uint64 sidx = nblock * io->sbat->blockSize / io->bbat->blockSize;
+        const uint64 sidx = nblock * io->sbat->blockSize / io->bbat->blockSize;
         while (sidx >= io->sb_blocks.size()) 
         {
             io->ExtendFile(&io->sb_blocks);
             io->dirtree->markAsDirty(0, io->bbat->blockSize); //make sure to rewrite first directory block
         }
     }
-    uint64 offset = pos % io->sbat->blockSize;
+    const uint64 offset = pos % io->sbat->blockSize;
     index = pos / io->sbat->blockSize;
     //if (index == 0)
         assert(index <= std::numeric_limits<size_t>::max());
@@ -2334,9 +2607,14 @@ int Storage::result() const
   return (int) io->result;
 }
 
-bool Storage::open(bool bWriteAccess, bool bCreate)
+bool Storage::hasWriteError() const
 {
-  return io->open(bWriteAccess, bCreate);
+  return io->writeError;
+}
+
+bool Storage::open(bool bWriteAccess, bool bCreate, bool bLargeSectors)
+{
+  return io->open(bWriteAccess, bCreate, bLargeSectors);
 }
 
 void Storage::close()
@@ -2347,11 +2625,11 @@ void Storage::close()
 std::list<std::string> Storage::entries( const std::string& path )
 {
   std::list<std::string> localResult;
-  DirTree* dt = io->dirtree;
-  DirEntry* e = dt->entry( path, false );
+  DirTree* const dt = io->dirtree;
+  DirEntry* const e = dt->entry( path, false );
   if( e  && e->dir )
   {
-    uint64 parent = dt->indexOf( e );
+    const uint64 parent = dt->indexOf( e );
     std::vector<uint64> children = dt->children( parent );
     for( size_t i = 0; i < children.size(); i++ )
       localResult.push_back( dt->entry( children[i] )->name );
@@ -2362,19 +2640,19 @@ std::list<std::string> Storage::entries( const std::string& path )
 
 bool Storage::isDirectory( const std::string& name )
 {
-  DirEntry* e = io->dirtree->entry( name, false );
+  DirEntry* const e = io->dirtree->entry( name, false );
   return e ? e->dir : false;
 }
 
 bool Storage::exists( const std::string& name )
 {
-    DirEntry* e = io->dirtree->entry( name, false );
+    DirEntry* const e = io->dirtree->entry( name, false );
     return (e != 0);
 }
 
 uint64 Storage::streamOffset( const std::string& name )
 {
-  DirEntry* e = io->dirtree->entry( name, false );
+  DirEntry* const e = io->dirtree->entry( name, false );
   if( !e || e->dir ) return 0;
 
   if( e->size >= io->header->threshold )
@@ -2481,7 +2759,7 @@ uint64 Stream::size()
 {
     if (!io)
         return 0;
-    DirEntry *entry = io->io->dirtree->entry(io->entryIdx);
+    DirEntry * const entry = io->io->dirtree->entry(io->entryIdx);
     return entry->size;
 }
 

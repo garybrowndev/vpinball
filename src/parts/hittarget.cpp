@@ -4,6 +4,7 @@
 #include "hittarget.h"
 
 #include "core/VPApp.h"
+#include "math/matrix.h"
 #include "meshes/dropTargetT2Mesh.h"
 #include "meshes/dropTargetT3Mesh.h"
 #include "meshes/dropTargetT4Mesh.h"
@@ -14,6 +15,8 @@
 #include "meshes/hitTargetT1SlimMesh.h"
 #include "meshes/hitTargetT2SlimMesh.h"
 #include "parts/Collection.h"
+#include "physics/collideex.h"
+#include "physics/PhysicsEngine.h"
 #include "renderer/IndexBuffer.h"
 #include "renderer/Renderer.h"
 #include "renderer/Shader.h"
@@ -120,7 +123,7 @@ HRESULT HitTarget::Init(const float x, const float y, const bool fromMouseClick,
    return S_OK;
 }
 
-#define LinkProp(field, prop) field = fromMouseClick ? g_app->m_settings.GetDefaultPropsHitTarget_##prop() : Settings::GetDefaultPropsHitTarget_##prop##_Default()
+#define LinkProp(field, prop) field = fromMouseClick ? g_settingsService.GetAppSettings().GetDefaultPropsHitTarget_##prop() : Settings::GetDefaultPropsHitTarget_##prop##_Default()
 void HitTarget::SetDefaults(const bool fromMouseClick)
 {
    LinkProp(m_d.m_legacy, LegacyMode);
@@ -142,6 +145,10 @@ void HitTarget::SetDefaults(const bool fromMouseClick)
    LinkProp(m_d.m_reflectionEnabled, ReflectionEnabled);
    LinkProp(m_timerEnabled, TimerEnabled);
    LinkProp(m_timerInterval, TimerInterval);
+   // A negative drop speed (the setting's default) selects the default of the target type
+   LinkProp(m_d.m_dropSpeed, DropSpeed);
+   if (m_d.m_dropSpeed < 0.f)
+      m_d.m_dropSpeed = (m_d.m_targetType == DropTargetBeveled || m_d.m_targetType == DropTargetSimple || m_d.m_targetType == DropTargetFlatSimple) ? 0.5f : 0.2f;
    SetDefaultPhysics(fromMouseClick);
 }
 
@@ -156,7 +163,7 @@ void HitTarget::SetDefaultPhysics(const bool fromMouseClick)
 
 void HitTarget::WriteRegDefaults()
 {
-#define LinkProp(field, prop) g_app->m_settings.SetDefaultPropsHitTarget_##prop(field, false)
+#define LinkProp(field, prop) g_settingsService.GetAppSettings().SetDefaultPropsHitTarget_##prop(field, false)
    LinkProp(m_d.m_legacy, LegacyMode);
    LinkProp(m_d.m_visible, Visible);
    LinkProp(m_d.m_isDropped, IsDropped);
@@ -173,6 +180,7 @@ void HitTarget::WriteRegDefaults()
    LinkProp(m_d.m_disableLightingTop, DisableLighting);
    LinkProp(m_d.m_disableLightingBelow, DisableLightingBelow);
    LinkProp(m_d.m_raiseDelay, RaiseDelay);
+   LinkProp(m_d.m_dropSpeed, DropSpeed);
    LinkProp(m_d.m_elasticity, Elasticity);
    LinkProp(m_d.m_elasticityFalloff, ElasticityFalloff);
    LinkProp(m_d.m_friction, Friction);
@@ -221,10 +229,13 @@ void HitTarget::PhysicSetup(PhysicsEngine* physics, const bool isUI)
 {
    m_hitEvent = false;
 
-   if (!isUI && GetPartGroup() != nullptr && GetPartGroup()->GetReferenceSpace() != PartGroupData::SpaceReference::SR_PLAYFIELD)
+   if (!isUI && GetReferenceSpace() != PartGroupData::SpaceReference::Playfield)
       return;
 
    TransformVertices();
+
+   // The UI quadtree is a single quadtree in the playfield space: UI colliders bake the part's reference space transform
+   const Matrix3D uiSpace = isUI ? m_ptable->GetSceneLayout().GetSpaceToPlayfieldTransform(GetReferenceSpace()).m_transform : Matrix3D::MatrixIdentity();
 
    if (m_d.m_targetType == DropTargetBeveled || m_d.m_targetType == DropTargetFlatSimple || m_d.m_targetType == DropTargetSimple)
    {
@@ -240,10 +251,10 @@ void HitTarget::PhysicSetup(PhysicsEngine* physics, const bool isUI)
          const unsigned int i2 = m_indices[i + 2];
 
          const Vertex3Ds rgv3D[3] = { // NB: HitTriangle wants CCW vertices, but for rendering we have them in CW order
-            Vertex3Ds(m_hitUIVertices[i0].x, m_hitUIVertices[i0].y, m_hitUIVertices[i0].z), Vertex3Ds(m_hitUIVertices[i2].x, m_hitUIVertices[i2].y, m_hitUIVertices[i2].z),
-            Vertex3Ds(m_hitUIVertices[i1].x, m_hitUIVertices[i1].y, m_hitUIVertices[i1].z)
+            uiSpace * Vertex3Ds(m_hitUIVertices[i0].x, m_hitUIVertices[i0].y, m_hitUIVertices[i0].z),
+            uiSpace * Vertex3Ds(m_hitUIVertices[i2].x, m_hitUIVertices[i2].y, m_hitUIVertices[i2].z), uiSpace * Vertex3Ds(m_hitUIVertices[i1].x, m_hitUIVertices[i1].y, m_hitUIVertices[i1].z)
          };
-         HitTriangle *ht = new HitTriangle(this, rgv3D);
+         HitTriangle *ht = new HitTriangle(this, rgv3D, physics->GetPhysicProfile());
          if (ht->IsDegenerate())
             delete ht;
          else
@@ -277,9 +288,7 @@ void HitTarget::PhysicSetup(PhysicsEngine* physics, const bool isUI)
             vert.z *= m_d.m_vSize.z;
             vert = fullMatrix * vert;
 
-            rgv3D[i].x = vert.x + m_d.m_vPosition.x;
-            rgv3D[i].y = vert.y + m_d.m_vPosition.y;
-            rgv3D[i].z = vert.z + m_d.m_vPosition.z;
+            rgv3D[i] = uiSpace * Vertex3Ds(vert.x + m_d.m_vPosition.x, vert.y + m_d.m_vPosition.y, vert.z + m_d.m_vPosition.z);
          }
 
          for (unsigned int i = 0; i < num_dropTargetHitPlaneIndices; i += 3)
@@ -291,7 +300,7 @@ void HitTarget::PhysicSetup(PhysicsEngine* physics, const bool isUI)
             const Vertex3Ds rgv3D2[3] = { // NB: HitTriangle wants CCW vertices, but for rendering we have them in CW order
                rgv3D[i0], rgv3D[i2], rgv3D[i1]
             };
-            HitTriangle *ht = new HitTriangle(this, rgv3D2);
+            HitTriangle *ht = new HitTriangle(this, rgv3D2, physics->GetPhysicProfile());
             if (ht->IsDegenerate())
                delete ht;
             else
@@ -319,10 +328,10 @@ void HitTarget::PhysicSetup(PhysicsEngine* physics, const bool isUI)
          const unsigned int i2 = m_indices[i + 2];
 
          const Vertex3Ds rgv3D[3] = { // NB: HitTriangle wants CCW vertices, but for rendering we have them in CW order
-            Vertex3Ds(m_hitUIVertices[i0].x, m_hitUIVertices[i0].y, m_hitUIVertices[i0].z), Vertex3Ds(m_hitUIVertices[i2].x, m_hitUIVertices[i2].y, m_hitUIVertices[i2].z),
-            Vertex3Ds(m_hitUIVertices[i1].x, m_hitUIVertices[i1].y, m_hitUIVertices[i1].z)
+            uiSpace * Vertex3Ds(m_hitUIVertices[i0].x, m_hitUIVertices[i0].y, m_hitUIVertices[i0].z),
+            uiSpace * Vertex3Ds(m_hitUIVertices[i2].x, m_hitUIVertices[i2].y, m_hitUIVertices[i2].z), uiSpace * Vertex3Ds(m_hitUIVertices[i1].x, m_hitUIVertices[i1].y, m_hitUIVertices[i1].z)
          };
-         HitTriangle *ht = new HitTriangle(this, rgv3D);
+         HitTriangle *ht = new HitTriangle(this, rgv3D, physics->GetPhysicProfile());
          if (ht->IsDegenerate())
             delete ht;
          else
@@ -342,6 +351,7 @@ void HitTarget::PhysicSetup(PhysicsEngine* physics, const bool isUI)
 
 void HitTarget::PhysicRelease(PhysicsEngine* physics, const bool isUI)
 {
+   ReleaseHitObjects(isUI);
    if (!isUI)
       m_vhoCollidable.clear();
 }
@@ -379,7 +389,7 @@ void HitTarget::SetupHitObject(PhysicsEngine* physics, HitObject *obj, const boo
    obj->m_obj = (IFireEvents*)this;
    obj->m_fe = setHitObject && m_d.m_hitEvent;
 
-   physics->AddCollider(obj, isUI);
+   AddHitObject(physics, obj, isUI);
 
    if (!isUI)
       m_vhoCollidable.push_back(obj);	//remember hit components of primitive
@@ -458,7 +468,7 @@ void HitTarget::GetEditorWireframe(vector<Vertex2D> &edges) const
 
 void HitTarget::ExportMesh(ObjLoader& loader)
 {
-   const string name = MakeString(m_wzName);
+   const string& name = m_name;
 
    SetMeshType(m_d.m_targetType);
 
@@ -489,23 +499,20 @@ void HitTarget::RenderSetup(Renderer *renderer)
    m_renderer = renderer;
 
    SetMeshType(m_d.m_targetType);
-   m_transformedVertices.resize(m_numVertices);
 
-   GenerateMesh(m_transformedVertices);
-   std::shared_ptr<VertexBuffer> vertexBuffer = std::make_shared<VertexBuffer>(m_renderer->m_renderDevice, m_numVertices, (float *)m_transformedVertices.data(), true);
+   // The drop/raise animation is applied through the object transform, so the vertex buffer holds the mesh in object space and is static
+   std::shared_ptr<VertexBuffer> vertexBuffer = std::make_shared<VertexBuffer>(m_renderer->m_renderDevice, m_numVertices, (float *)m_vertices);
    std::shared_ptr<IndexBuffer> indexBuffer = std::make_shared<IndexBuffer>(m_renderer->m_renderDevice, m_numIndices, m_indices);
    m_meshBuffer = std::make_shared<MeshBuffer>(GetName(), vertexBuffer, indexBuffer, true);
 
    m_moveAnimationOffset = 0.0f;
    if (m_d.m_targetType == DropTargetBeveled || m_d.m_targetType == DropTargetSimple || m_d.m_targetType == DropTargetFlatSimple)
    {
-       if (m_d.m_isDropped)
-       {
-           m_moveDown = false;
-           m_moveAnimationOffset = -DROP_TARGET_LIMIT;
-           UpdateTarget();
-           return;
-       }
+      if (m_d.m_isDropped)
+      {
+         m_moveDown = false;
+         m_moveAnimationOffset = -DROP_TARGET_LIMIT;
+      }
    }
 }
 
@@ -513,6 +520,7 @@ void HitTarget::RenderRelease()
 {
    assert(m_renderer != nullptr);
    m_meshBuffer = nullptr;
+   m_meshEdgeBuffer = nullptr;
    m_renderer = nullptr;
 }
 
@@ -572,7 +580,6 @@ void HitTarget::UpdateAnimation(const float diff_time_msec)
                         FireGroupEvent(DISPID_TargetEvents_Raised);
                 }
             }
-            UpdateTarget();
             FireGroupEvent(DISPID_AnimateEvents_Animate);
         }
     }
@@ -601,7 +608,6 @@ void HitTarget::UpdateAnimation(const float diff_time_msec)
                     m_moveAnimation = false;
                 }
             }
-            UpdateTarget();
             FireGroupEvent(DISPID_AnimateEvents_Animate);
         }
     }
@@ -616,73 +622,45 @@ void HitTarget::Render(const unsigned int renderMask)
    const bool isReflectionPass = renderMask & Renderer::REFLECTION_PASS;
    const bool isUIPass = renderMask & Renderer::UI_EDGES || renderMask & Renderer::UI_FILL;
    TRACE_FUNCTION();
-   
-   if (isStaticOnly 
-   || !m_d.m_visible 
-   || (isReflectionPass && !m_d.m_reflectionEnabled))
+
+   if (isStaticOnly || !m_d.m_visible || (isReflectionPass && !m_d.m_reflectionEnabled))
       return;
 
-   if (isUIPass)
-   {
-      if (renderMask & Renderer::UI_FILL)
-         m_renderer->m_renderDevice->DrawMesh(m_renderer->m_renderDevice->m_basicShader, true, m_d.m_vPosition, m_d.m_depthBias, m_meshBuffer, RenderDevice::TRIANGLELIST, 0, m_numIndices);
-      // FIXME render wireframe
-   }
-   else
+   // Drop/raise animation offset is applied through the object transform
+   const bool isDropTarget = m_d.m_targetType == DropTargetBeveled || m_d.m_targetType == DropTargetSimple || m_d.m_targetType == DropTargetFlatSimple;
+   const Matrix3D targetMatrix = isDropTarget
+      ? Matrix3D::MatrixScale(m_d.m_vSize.x, m_d.m_vSize.y, m_d.m_vSize.z) * Matrix3D::MatrixRotateZ(ANGTORAD(m_d.m_rotZ))
+         * Matrix3D::MatrixTranslate(m_d.m_vPosition.x, m_d.m_vPosition.y, m_d.m_vPosition.z + m_moveAnimationOffset)
+      : (Matrix3D::MatrixScale(m_d.m_vSize.x, m_d.m_vSize.y, m_d.m_vSize.z) * Matrix3D::MatrixRotateX(ANGTORAD(m_moveAnimationOffset)) * Matrix3D::MatrixRotateZ(ANGTORAD(m_d.m_rotZ)))
+         * Matrix3D::MatrixTranslate(m_d.m_vPosition.x, m_d.m_vPosition.y, m_d.m_vPosition.z);
+
+   RenderMeshDesc body;
+   body.mesh = m_meshBuffer;
+   body.indexCount = m_numIndices;
+   body.sortCenter = m_d.m_vPosition;
+   body.depthBias = m_d.m_depthBias;
+   body.transform = &targetMatrix;
+   body.uiEdgeMesh = &m_meshEdgeBuffer;
+   body.edgeMode = UIEdgeMode::Outline;
+   body.edgeTriIndices = m_indices;
+   body.edgeTriCount = m_numIndices;
+   body.edgeTriIndices16 = true;
+   body.edgeVertices = m_vertices;
+
+   VisualMaterial material;
+   if (!isUIPass)
    {
       m_renderer->m_renderDevice->ResetRenderState();
       m_renderer->m_renderDevice->m_basicShader->SetVector(ShaderUniform::fDisableLighting_top_below, m_d.m_disableLightingTop, m_d.m_disableLightingBelow, 0.f, 0.f);
-      const Material *const mat = m_ptable->GetMaterial(m_d.m_szMaterial);
-      m_renderer->m_renderDevice->m_basicShader->SetBasic(mat, m_ptable->GetImage(m_d.m_szImage));
-      m_renderer->m_renderDevice->DrawMesh(m_renderer->m_renderDevice->m_basicShader, mat->m_bOpacityActive, m_d.m_vPosition, m_d.m_depthBias, m_meshBuffer, RenderDevice::TRIANGLELIST, 0, m_numIndices);
+      Texture *const pin = m_ptable->GetImage(m_d.m_szImage);
+      material.material = m_ptable->GetMaterial(m_d.m_szMaterial);
+      material.image = pin;
+      material.hasTextureAlpha = pin != nullptr && !pin->IsOpaque();
+      body.transparent = material.material->m_bOpacityActive;
+   }
+   m_renderer->RenderMesh(renderMask, body, material);
+   if (!isUIPass)
       m_renderer->m_renderDevice->m_basicShader->SetVector(ShaderUniform::fDisableLighting_top_below, 0.f, 0.f, 0.f, 0.f);
-   }
-}
-
-void HitTarget::UpdateTarget()
-{
-   Vertex3D_NoTex2 *buf;
-   m_meshBuffer->m_vb->Lock(buf);
-   if (m_d.m_targetType == DropTargetBeveled || m_d.m_targetType == DropTargetSimple || m_d.m_targetType == DropTargetFlatSimple)
-   {
-       //TODO Update object Matrix instead
-       for (unsigned int i = 0; i < m_numVertices; i++)
-       {
-           buf[i].x = m_transformedVertices[i].x;
-           buf[i].y = m_transformedVertices[i].y;
-           buf[i].z = m_transformedVertices[i].z + m_moveAnimationOffset;
-           buf[i].nx = m_transformedVertices[i].nx;
-           buf[i].ny = m_transformedVertices[i].ny;
-           buf[i].nz = m_transformedVertices[i].nz;
-           buf[i].tu = m_transformedVertices[i].tu;
-           buf[i].tv = m_transformedVertices[i].tv;
-       }
-   }
-   else
-   {
-       const Matrix3D fullMatrix = Matrix3D::MatrixRotateX(ANGTORAD(m_moveAnimationOffset))
-                                 * Matrix3D::MatrixRotateZ(ANGTORAD(m_d.m_rotZ));
-       const Matrix3D vertMatrix = (Matrix3D::MatrixScale(m_d.m_vSize.x, m_d.m_vSize.y, m_d.m_vSize.z)
-                                  * fullMatrix)
-                                  * Matrix3D::MatrixTranslate(m_d.m_vPosition.x, m_d.m_vPosition.y, m_d.m_vPosition.z);
-
-       //TODO Update object Matrix instead
-       for (unsigned int i = 0; i < m_numVertices; i++)
-       {
-           Vertex3Ds vert = vertMatrix * Vertex3Ds{m_vertices[i].x, m_vertices[i].y, m_vertices[i].z};
-           buf[i].x = vert.x;
-           buf[i].y = vert.y;
-           buf[i].z = vert.z;
-
-           vert = fullMatrix.MultiplyVectorNoTranslate(Vertex3Ds{m_vertices[i].nx, m_vertices[i].ny, m_vertices[i].nz});
-           buf[i].nx = vert.x;
-           buf[i].ny = vert.y;
-           buf[i].nz = vert.z;
-           buf[i].tu = m_vertices[i].tu;
-           buf[i].tv = m_vertices[i].tv;
-       }
-   }
-   m_meshBuffer->m_vb->Unlock();
 }
 
 #pragma endregion
@@ -715,7 +693,7 @@ void HitTarget::Save(IObjectWriter& writer, const bool saveForUndo)
    writer.WriteFloat(FID(ROTZ), m_d.m_rotZ);
    writer.WriteString(FID(IMAG), m_d.m_szImage);
    writer.WriteInt(FID(TRTY), m_d.m_targetType);
-   writer.WriteWideString(FID(NAME), m_wzName);
+   writer.WriteWideString(FID(NAME), MakeWString(m_name));
    writer.WriteString(FID(MATR), m_d.m_szMaterial);
    writer.WriteBool(FID(TVIS), m_d.m_visible);
    writer.WriteBool(FID(LEMO), m_d.m_legacy);
@@ -755,7 +733,7 @@ void HitTarget::Load(IObjectReader& reader)
          case FID(ROTZ): m_d.m_rotZ = reader.AsFloat(); break;
          case FID(IMAG): m_d.m_szImage = reader.AsString(); break;
          case FID(TRTY): m_d.m_targetType = static_cast<TargetType>(reader.AsInt()); break;
-         case FID(NAME): m_wzName = reader.AsWideString(); break;
+         case FID(NAME): m_name = MakeString(reader.AsWideString()); break;
          case FID(MATR): m_d.m_szMaterial = reader.AsString(); break;
          case FID(TVIS): m_d.m_visible = reader.AsBool(); break;
          case FID(LEMO): m_d.m_legacy = reader.AsBool(); break;
@@ -988,7 +966,7 @@ STDMETHODIMP HitTarget::get_Friction(float *pVal)
 
 STDMETHODIMP HitTarget::put_Friction(float newVal)
 {
-   m_d.m_friction = saturate(newVal);
+   m_d.m_friction = max(newVal, 0.f); // Friction can not be negative, but may exceed 1
    return S_OK;
 }
 

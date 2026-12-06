@@ -2,7 +2,9 @@
 
 #include "core/stdafx.h"
 
-#include "parts/dragpoint.h"
+#include <wxx_wincore.h> // Add CMenu
+
+#include "math/dragpoint.h"
 #include "parts/pintable.h"
 #include "ui/win/parts/DragPointWinUIPart.h"
 
@@ -11,6 +13,8 @@ DragPointWinUIPart::DragPointWinUIPart(PinTableWnd* editor, DragPoint* dragPoint
    , m_dragPoint(dragPoint)
 {
 }
+
+int DragPointWinUIPart::GetSubPartIndex() const { return m_dragPoint->GetCurve()->GetPointIndex(m_dragPoint); }
 
 Vertex2D DragPointWinUIPart::GetCenter() const { return m_dragPoint->GetCenter(); }
 
@@ -30,7 +34,7 @@ void DragPointWinUIPart::OnLButtonUp(int x, int y)
 
 void DragPointWinUIPart::UpdateStatusBarObjectPos()
 {
-   SetStatusBarObjectPos(m_dragPoint->m_v.x, m_dragPoint->m_v.y);
+   SetStatusBarObjectPos(m_dragPoint->GetX(), m_dragPoint->GetY());
 }
 
 int DragPointWinUIPart::GetMenuId() const
@@ -40,9 +44,9 @@ int DragPointWinUIPart::GetMenuId() const
 
 void DragPointWinUIPart::EditMenu(CMenu& menu)
 {
-   menu.CheckMenuItem(ID_POINTMENU_SMOOTH, MF_BYCOMMAND | (m_dragPoint->m_smooth ? MF_CHECKED : MF_UNCHECKED));
+   menu.CheckMenuItem(ID_POINTMENU_SMOOTH, MF_BYCOMMAND | (m_dragPoint->IsSmooth() ? MF_CHECKED : MF_UNCHECKED));
    //EnableMenuItem(hmenu, ID_POINTMENU_SLINGSHOT, MF_BYCOMMAND | (m_fSmooth ? MF_GRAYED : MF_ENABLED));
-   menu.CheckMenuItem(ID_POINTMENU_SLINGSHOT, MF_BYCOMMAND | ((m_dragPoint->m_slingshot && !m_dragPoint->m_smooth) ? MF_CHECKED : MF_UNCHECKED));
+   menu.CheckMenuItem(ID_POINTMENU_SLINGSHOT, MF_BYCOMMAND | ((m_dragPoint->m_slingshot && !m_dragPoint->IsSmooth()) ? MF_CHECKED : MF_UNCHECKED));
 }
 
 void DragPointWinUIPart::DoCommand(int icmd, int x, int y)

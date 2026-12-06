@@ -10,14 +10,14 @@
 
 #include "core/stdafx.h"
 
-#ifndef __LIBVPINBALL__
+#if !defined(__LIBVPINBALL__) && !defined(__EMSCRIPTEN__)
 
 #include "input/OpenPinDevHandler.h"
 
 #include "input/PlungerHandler.h"
 #include "physics/cabinet/GamepadNudge.h"
 #include <list>
-#include <hidapi/hidapi.h>
+#include "input/HIDEnumeration.h"
 #include <hid-report-parser/hid_report_parser.h>
 
 
@@ -86,12 +86,12 @@ struct OpenPinballDeviceReport
    }
 };
 
-// Open Pinball Device interface.  This wraps a hidapi device handle
+// Open Pinball Device interface.  This wraps an SDL HIDAPI device handle
 // that we have open for reading from an OPD unit.
 class OpenPinDev final
 {
 public:
-   OpenPinDev(hid_device *hDevice, uint8_t reportID, size_t reportSize, const wchar_t *deviceStructVersionString, uint16_t deviceId) :
+   OpenPinDev(SDL_hid_device *hDevice, uint8_t reportID, size_t reportSize, const wchar_t *deviceStructVersionString, uint16_t deviceId) :
        hDevice(hDevice), 
        reportID(reportID),
        reportSize(reportSize),
@@ -106,7 +106,7 @@ public:
       deviceStructVersion = (ParseUInt(deviceStructVersionString) << 16) | (dot != nullptr ? ParseUInt(dot + 1) : 0);
 
       // put the read handle in non-blocking mode
-      hid_set_nonblocking(hDevice, 1);
+      SDL_hid_set_nonblocking(hDevice, 1);
 
       // allocate space for the report
       buf.resize(reportSize);
@@ -118,7 +118,7 @@ public:
    ~OpenPinDev()
    {
       // close the device handle
-      hid_close(hDevice);
+      SDL_hid_close(hDevice);
    }
 
    // get a reference to the current report
@@ -148,7 +148,7 @@ public:
          // try reading - we're in non-blocking mode, so this will return
          // immediately with a length of zero if no reports are available
          buf[0] = reportID;
-         const int readResult = hid_read(hDevice, buf.data(), buf.size());
+         const int readResult = SDL_hid_read(hDevice, buf.data(), buf.size());
 
          // If we're out of data, or an error occurred, stop looping.  We
          // treat errors the same as no data available, since the error might
@@ -199,8 +199,8 @@ protected:
    // On new report handler
    std::function<void(const OpenPinDev * const pindev, const OpenPinballDeviceReport &prevReport, const OpenPinballDeviceReport &report)> onNewReport;
 
-   // device handle (hidapi library type)
-   hid_device *hDevice = nullptr;
+   // device handle (SDL HIDAPI type)
+   SDL_hid_device *hDevice = nullptr;
 
    // HID report ID for the device.  This is sent as a prefix byte in each
    // report the device sends through the interface, to identify the report
@@ -241,9 +241,16 @@ OpenPinDevHandler::OpenPinDevHandler(InputManager &pininput)
 {
    PLOGI << "OpenPinDev input handler registered";
 
-   // Get a list of available HID devices.  (Passing VID/PID 0/0 
-   // to hid_enumerate() gives us all available HIDs.)
-   auto *hEnum = hid_enumerate(0, 0);
+   if (SDL_hid_init() != 0)
+   {
+      PLOGE << "OpenPinDev: Unable to initialize HID access";
+      return;
+   }
+   m_hidInitialized = true;
+
+   // Get a list of available HID devices.  (Passing VID/PID 0/0
+   // gives us all available HIDs, not only game controllers.)
+   auto *hEnum = EnumerateAllHIDDevices();
    if (hEnum == nullptr)
    {
       // enumeration failed - no Open Pinball Devices are available
@@ -273,13 +280,14 @@ OpenPinDevHandler::OpenPinDevHandler(InputManager &pininput)
          // that no other device will ever duplicate by accident.
 
          // open the device so that we can read its report descriptor
-         std::unique_ptr<hid_device, decltype(&hid_close)> hDevice(hid_open_path(cur->path), &hid_close);
+         std::unique_ptr<SDL_hid_device, decltype(&SDL_hid_close)> hDevice(SDL_hid_open_path(cur->path), &SDL_hid_close);
          if (hDevice != nullptr)
          {
             // read the report descriptor
-            std::unique_ptr<unsigned char[]> reportDescBuf(new unsigned char[HID_API_MAX_REPORT_DESCRIPTOR_SIZE]);
+            constexpr size_t maxReportDescriptorSize = 4096; // HID_API_MAX_REPORT_DESCRIPTOR_SIZE, the most a HID report descriptor can hold
+            std::unique_ptr<unsigned char[]> reportDescBuf(new unsigned char[maxReportDescriptorSize]);
             unsigned char *rp = reportDescBuf.get();
-            const int rdSize = hid_get_report_descriptor(hDevice.get(), rp, HID_API_MAX_REPORT_DESCRIPTOR_SIZE);
+            const int rdSize = SDL_hid_get_report_descriptor(hDevice.get(), rp, maxReportDescriptorSize);
             if (rdSize > 0)
             {
                // parse the usages
@@ -304,10 +312,35 @@ OpenPinDevHandler::OpenPinDevHandler(InputManager &pininput)
                         // with an associated usage string that matches the OPD signature string.
                         constexpr size_t nStrBuf = 128;
                         wchar_t strBuf[nStrBuf];
-                        if (f.usageRanges.size() == 1 && f.usageRanges.front().Equals(USAGE_PAGE_GAMECONTROLS, 0)
-                           && f.stringRanges.size() == 1 && !f.stringRanges.front().IsRange()
-                           && hid_get_indexed_string(hDevice.get(), f.stringRanges.front().GetSingle(), strBuf, nStrBuf) == 0
-                           && std::wstring_view(strBuf).starts_with(L"OpenPinballDeviceStruct/"sv))
+                        if (!(f.usageRanges.size() == 1 && f.usageRanges.front().Equals(USAGE_PAGE_GAMECONTROLS, 0) && f.stringRanges.size() == 1 && !f.stringRanges.front().IsRange()))
+                           continue;
+
+                        // Read the usage string and check it against the OPD signature string.
+                        // Some HIDAPI backends (Linux hidraw, macOS) don't implement
+                        // SDL_hid_get_indexed_string(), so the signature can't always be read.
+                        bool sigMatch;
+                        if (SDL_hid_get_indexed_string(hDevice.get(), f.stringRanges.front().GetSingle(), strBuf, nStrBuf) == 0)
+                        {
+                           sigMatch = std::wstring_view(strBuf).starts_with(L"OpenPinballDeviceStruct/"sv);
+                           if (!sigMatch)
+                           {
+                              PLOGW << "Pinball Device found, but its usage string is not an Open Pinball Device signature";
+                           }
+                        }
+                        else
+                        {
+                           // The signature string can't be read on this platform, so accept the
+                           // device based on the structural match alone, and assume the base
+                           // struct version 1.0.
+                           // (SDL does not report the backend's error text: on Linux and macOS, this is the unsupported case above)
+                           PLOGW << "Pinball Device found, but its usage string could not be read; assuming Open Pinball Device struct version 1.0";
+                           static constexpr wchar_t defaultSig[] = L"OpenPinballDeviceStruct/1.0";
+                           static_assert(std::size(defaultSig) <= nStrBuf);
+                           std::copy(std::begin(defaultSig), std::end(defaultSig), strBuf);
+                           sigMatch = true;
+                        }
+
+                        if (sigMatch)
                         {
                            // matched
                            found = true;
@@ -323,6 +356,9 @@ OpenPinDevHandler::OpenPinDevHandler(InputManager &pininput)
                            const size_t reportSize = (sizeScanner.ReportSize(hidrp::ReportType::input, f.reportID) + 7) / 8 + 1;
 
                            // Register device to the input manager
+                           // TODO merge multiple OPD units: every unit registers under the same settings id, so a second unit trips
+                           // RegisterDevice's assert, and their inputs are not merged (last change wins, a release on one unit releases
+                           // the action held on another). Update() also builds a combined report that is never used.
                            const uint16_t deviceId = m_inputManager.RegisterDevice("OpenPinDev"s, InputManager::DeviceType::OpenPinDev, "OpenPinDev"s);
                            m_inputManager.RegisterElementName(deviceId, false, 0, "Start Game"s);
                            m_inputManager.RegisterElementName(deviceId, false, 1, "Quit Game"s);
@@ -449,7 +485,7 @@ OpenPinDevHandler::OpenPinDevHandler(InputManager &pininput)
                   // stop as soon as we find a match
                   if (found)
                   {
-                     PLOGI << "OpenPinballDevice found and registered.";
+                     PLOGI << "OpenPinballDevice found and registered";
                      break;
                   }
                }
@@ -459,16 +495,18 @@ OpenPinDevHandler::OpenPinDevHandler(InputManager &pininput)
    }
 
    // done with the device list dev
-   hid_free_enumeration(hEnum);
+   SDL_hid_free_enumeration(hEnum);
 }
 
 // Terminate the Open Pinball Device subsystem.  Closes all open
 // devices and discards associated memory structures.
 OpenPinDevHandler::~OpenPinDevHandler()
 {
-   // discard the context object
+   // discard the context object (closing the devices) before releasing HID access
    delete m_OpenPinDevContext;
    m_OpenPinDevContext = nullptr;
+   if (m_hidInitialized)
+      SDL_hid_exit();
 }
 
 // Read input from the Open Pinball Device inputs

@@ -4,8 +4,11 @@
 #include "light.h"
 
 #include "core/VPApp.h"
+#include "math/matrix.h"
 #include "meshes/bulbLightMesh.h"
 #include "meshes/bulbSocketMesh.h"
+#include "physics/collideex.h"
+#include "physics/PhysicsEngine.h"
 #include "renderer/IndexBuffer.h"
 #include "renderer/RenderCommand.h"
 #include "renderer/Renderer.h"
@@ -68,7 +71,7 @@ HRESULT Light::Init(const float x, const float y, const bool fromMouseClick, con
 
 void Light::SetDefaults(const bool fromMouseClick)
 {
-#define LinkProp(field, prop) field = fromMouseClick ? g_app->m_settings.GetDefaultPropsLight_##prop() : Settings::GetDefaultPropsLight_##prop##_Default()
+#define LinkProp(field, prop) field = fromMouseClick ? g_settingsService.GetAppSettings().GetDefaultPropsLight_##prop() : Settings::GetDefaultPropsLight_##prop##_Default()
    LinkProp(m_d.m_falloff, Falloff);
    LinkProp(m_d.m_falloff_power, FalloffPower);
    LinkProp(m_d.m_state, LightState);
@@ -81,7 +84,8 @@ void Light::SetDefaults(const bool fromMouseClick)
    LinkProp(m_d.m_fadeSpeedUp, FadeSpeedUp);
    LinkProp(m_d.m_fadeSpeedDown, FadeSpeedDown);
    LinkProp(m_d.m_intensity, Intensity);
-   LinkProp(m_d.m_transmissionScale, TransmissionScale);
+   // Lights placed in the editor default to some transmission, while loaded lights that do not define it have none
+   m_d.m_transmissionScale = fromMouseClick ? g_settingsService.GetAppSettings().GetDefaultPropsLight_TransmissionScale() : 0.f;
    LinkProp(m_d.m_BulbLight, Bulb);
    LinkProp(m_d.m_imageMode, ImageMode);
    LinkProp(m_d.m_showBulbMesh, ShowBulbMesh);
@@ -102,7 +106,7 @@ void Light::SetDefaults(const bool fromMouseClick)
 
 void Light::WriteRegDefaults()
 {
-#define LinkProp(field, prop) g_app->m_settings.SetDefaultPropsLight_##prop(field, false)
+#define LinkProp(field, prop) g_settingsService.GetAppSettings().SetDefaultPropsLight_##prop(field, false)
    LinkProp(m_d.m_falloff, Falloff);
    LinkProp(m_d.m_falloff_power, FalloffPower);
    LinkProp(m_d.m_state, LightState);
@@ -134,15 +138,20 @@ void Light::PhysicSetup(PhysicsEngine* physics, const bool isUI)
 {
    if (isUI)
    {
-      const float height = m_ptable->GetSurfaceHeight(m_d.m_szSurface, m_d.m_vCenter.x, m_d.m_vCenter.y);
+      // Backdrop lights are flat, in the 2D backdrop XY plane
+      const float height = m_desktopBackdrop ? 0.f : m_ptable->GetSurfaceHeight(m_d.m_szSurface, m_d.m_vCenter.x, m_d.m_vCenter.y);
+
+      // The UI quadtree is a single quadtree in the playfield space: UI colliders bake the part's reference space transform
+      const Matrix3D uiSpace = m_ptable->GetSceneLayout().GetSpaceToPlayfieldTransform(GetReferenceSpace()).m_transform;
 
       switch (m_d.m_shape)
       {
       case ShapeCircle:
       default:
       {
-         Hit3DPoly *const pcircle = new Hit3DPoly(this, m_d.m_vCenter.x, m_d.m_vCenter.y, height, m_d.m_falloff, 32);
-         physics->AddCollider(pcircle, isUI);
+         const Vertex3Ds c = uiSpace * Vertex3Ds(m_d.m_vCenter.x, m_d.m_vCenter.y, height);
+         Hit3DPoly *const pcircle = new Hit3DPoly(this, c.x, c.y, c.z, m_d.m_falloff, 32);
+         AddHitObject(physics, pcircle, isUI);
          break;
       }
 
@@ -157,21 +166,17 @@ void Light::PhysicSetup(PhysicsEngine* physics, const bool isUI)
          Vertex3Ds *const rgv3d = new Vertex3Ds[cvertex];
 
          for (int i = 0; i < cvertex; i++)
-         {
-            rgv3d[i].x = vvertex[i].x;
-            rgv3d[i].y = vvertex[i].y;
-            rgv3d[i].z = height;
-         }
+            rgv3d[i] = uiSpace * Vertex3Ds(vvertex[i].x, vvertex[i].y, height);
 
          Hit3DPoly *const ph3dp = new Hit3DPoly(this, rgv3d, cvertex);
-         physics->AddCollider(ph3dp, isUI);
+         AddHitObject(physics, ph3dp, isUI);
          break;
       }
       }
    }
 }
 
-void Light::PhysicRelease(PhysicsEngine* physics, const bool isUI) { }
+void Light::PhysicRelease(PhysicsEngine *physics, const bool isUI) { ReleaseHitObjects(isUI); }
 
 float Light::GetDepth(const Vertex3Ds& viewDir) const
 {
@@ -183,10 +188,18 @@ void Light::UpdateBounds()
    m_boundingSphereCenter.Set(m_d.m_vCenter.x, m_d.m_vCenter.y, m_initSurfaceHeight);
 }
 
-void Light::ClearForOverwrite() { m_curve.ClearPointsForOverwrite(); }
+void Light::ClearForOverwrite() { m_curve.ClearPoints(); }
 
 void Light::UpdateAnimation(const float diff_time_msec)
 {
+   // If a controller state is linked through a resuri, it drives the light state (unless locked by the light sequencer)
+   if (!m_d.m_stateSrcLink.empty() && !m_lockedByLS)
+   {
+      float state;
+      if (g_pplayer->m_resURIResolver.TryGetFloatState(m_d.m_stateSrcLink, state))
+         setInPlayState(state);
+   }
+
    if ((m_duration > 0) && (m_timerDurationEndTime < g_pplayer->m_time_msec))
    {
       m_inPlayState = m_finalLightState;
@@ -257,9 +270,8 @@ void Light::RenderSetup(Renderer *renderer)
    m_iblinkframe = 0;
 
    m_initSurfaceHeight = m_ptable->GetSurfaceHeight(m_d.m_szSurface, m_d.m_vCenter.x, m_d.m_vCenter.y);
-   const wstring wSurface = MakeWString(m_d.m_szSurface); 
-   m_surfaceMaterial = m_ptable->GetSurfaceMaterial(wSurface);
-   m_surfaceTexture = m_ptable->GetSurfaceImage(wSurface);
+   m_surfaceMaterial = m_ptable->GetSurfaceMaterial(m_d.m_szSurface);
+   m_surfaceTexture = m_ptable->GetSurfaceImage(m_d.m_szSurface);
 
    m_surfaceHeight = m_initSurfaceHeight;
 
@@ -345,7 +357,7 @@ void Light::RenderSetup(Renderer *renderer)
 
    if (vtri.empty())
    {
-      ShowError(MakeString(m_wzName) + " has an invalid shape! It can not be rendered!");
+      ShowError(m_name + " has an invalid shape! It can not be rendered!");
       return;
    }
 
@@ -447,7 +459,8 @@ void Light::Render(const unsigned int renderMask)
 
    if (isUIPass)
    {
-      if (!m_d.m_visible)
+      // No lightmap mesh when RenderSetup bailed out (empty/degenerate shape): nothing to outline
+      if (!m_d.m_visible || m_lightmapMeshBuffer == nullptr)
          return;
 
       UpdateMeshBuffer();
@@ -455,23 +468,12 @@ void Light::Render(const unsigned int renderMask)
       if (m_desktopBackdrop)
          m_renderer->UpdateDesktopBackdropShaderMatrix(true, false, false);
       const vec3 pos = m_desktopBackdrop ? vec3(0.f, 0.f, 0.f) : vec3(m_boundingSphereCenter.x, m_boundingSphereCenter.y, m_surfaceHeight);
-      if (renderMask & Renderer::UI_FILL)
-      {
-         m_renderer->m_renderDevice->DrawMesh(m_renderer->m_renderDevice->m_basicShader, true, pos, 0.f, m_lightmapMeshBuffer, RenderDevice::TRIANGLELIST, 0, m_lightmapMeshBuffer->m_ib->m_count);
-      }
-      if (renderMask & Renderer::UI_EDGES && m_lightmapMeshEdgeBuffer == nullptr)
-      {
-         const unsigned int numVertices = m_lightmapMeshBuffer->m_vb->m_count;
-         vector<unsigned int> indices(numVertices * 2);
-         for (unsigned int i = 0; i < numVertices; i++)
-         {
-            indices[i * 2] = i;
-            indices[i * 2 + 1] = (i + 1) % numVertices;
-         }
-         m_lightmapMeshEdgeBuffer = std::make_shared<MeshBuffer>(m_lightmapMeshBuffer->m_vb, std::make_shared<IndexBuffer>(m_renderer->m_renderDevice, indices), true);
-      }
-      if (renderMask & Renderer::UI_EDGES)
-         m_renderer->m_renderDevice->DrawMesh(m_renderer->m_renderDevice->m_basicShader, true, pos, 0.f, m_lightmapMeshEdgeBuffer, RenderDevice::LINELIST, 0, m_lightmapMeshEdgeBuffer->m_ib->m_count);
+      RenderMeshDesc lightmap;
+      lightmap.mesh = m_lightmapMeshBuffer;
+      lightmap.sortCenter = Vertex3Ds(pos.x, pos.y, pos.z);
+      lightmap.uiEdgeMesh = &m_lightmapMeshEdgeBuffer;
+      lightmap.edgeMode = UIEdgeMode::VertexRing;
+      m_renderer->RenderMesh(renderMask, lightmap, {});
 
       // FIXME render bulb
 
@@ -751,11 +753,12 @@ void Light::Save(IObjectWriter& writer, const bool saveForUndo)
    writer.WriteString(FID(BPAT), m_d.m_rgblinkpattern);
    writer.WriteString(FID(IMG1), m_d.m_szImage);
    writer.WriteInt(FID(BINT), m_d.m_blinkinterval);
+   writer.WriteString(FID(LINK), m_d.m_stateSrcLink);
    //writer.WriteInt(FID(BCOL), m_d.m_bordercolor);
    writer.WriteFloat(FID(BWTH), m_d.m_intensity);
    writer.WriteFloat(FID(TRMS), m_d.m_transmissionScale);
    writer.WriteString(FID(SURF), m_d.m_szSurface);
-   writer.WriteWideString(FID(NAME), m_wzName);
+   writer.WriteWideString(FID(NAME), MakeWString(m_name));
    writer.WriteBool(FID(BGLS), m_desktopBackdrop);
    writer.WriteFloat(FID(LIDB), m_d.m_depthBias);
    writer.WriteFloat(FID(FASP), m_d.m_fadeSpeedUp);
@@ -832,11 +835,12 @@ void Light::Load(IObjectReader& reader)
          case FID(SHAP): roundLight = true; break;
          case FID(BPAT): m_d.m_rgblinkpattern = reader.AsString(); break;
          case FID(BINT): m_d.m_blinkinterval = reader.AsInt(); break;
+         case FID(LINK): m_d.m_stateSrcLink = reader.AsString(); break;
          //case FID(BCOL): m_d.m_bordercolor = reader.AsInt(); break;
          case FID(BWTH): m_d.m_intensity = reader.AsFloat(); break;
          case FID(TRMS): m_d.m_transmissionScale = reader.AsFloat(); break;
          case FID(SURF): m_d.m_szSurface = reader.AsString(); break;
-         case FID(NAME): m_wzName = reader.AsWideString(); break;
+         case FID(NAME): m_name = MakeString(reader.AsWideString()); break;
          case FID(BGLS): m_desktopBackdrop = reader.AsBool(); break;
          case FID(LIDB): m_d.m_depthBias = reader.AsFloat(); break;
          case FID(FASP): m_d.m_fadeSpeedUp = reader.AsFloat(); break;
@@ -880,14 +884,7 @@ void Light::AddPoint(const Vertex2D &v, const bool smooth)
    //if (icp == 0) // need to add point after the last point
    //icp = m_curve.GetPoints().size();
 
-   CComObject<DragPoint> *pdp;
-   CComObject<DragPoint>::CreateInstance(&pdp);
-   if (pdp)
-   {
-      pdp->AddRef();
-      pdp->Init(&m_curve, vOut.x, vOut.y, 0.f, smooth);
-      m_curve.InsertPoint(icp, pdp); // push the second point forward, and replace it with this one.  Should work when index2 wraps.
-   }
+   m_curve.InsertPoint(icp, std::make_unique<DragPoint>(&m_curve, vOut.x, vOut.y, 0.f, smooth)); // push the second point forward, and replace it with this one.  Should work when index2 wraps.
 }
 
 STDMETHODIMP Light::InterfaceSupportsErrorInfo(REFIID riid)
@@ -1063,14 +1060,7 @@ void Light::InitShape()
          const float angle = (float)(M_PI*2.0 / 8.0)*(float)i;
          const float xx = x + sinf(angle)*m_d.m_falloff;
          const float yy = y - cosf(angle)*m_d.m_falloff;
-         CComObject<DragPoint> *pdp;
-         CComObject<DragPoint>::CreateInstance(&pdp);
-         if (pdp)
-         {
-            pdp->AddRef();
-            pdp->Init(&m_curve, xx, yy, 0.f, true);
-            m_curve.PushPoint(pdp);
-         }
+         m_curve.PushPoint(std::make_unique<DragPoint>(&m_curve, xx, yy, 0.f, true));
       }
    }
 }

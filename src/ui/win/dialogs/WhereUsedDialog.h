@@ -2,11 +2,15 @@
 
 #pragma once
 
+#include <wxx_dialog.h>
+
 enum EnumWhereUsedSource // The 'Where Used' button appears on both the 'Image Manager' and the 'Materials Manager'.  The 'WhereUsed' dialog has a property of this enum type to 'remember' whether it's to display a list of images or materials.
 {
    IMAGES,
    MATERIALS
 };
+
+class PinTableWnd;
 
 class WhereUsedDialog final : public CDialog
 {
@@ -14,6 +18,8 @@ public:
    WhereUsedDialog();
    ~WhereUsedDialog() override;
    EnumWhereUsedSource m_whereUsedSource;
+
+   void SetEditor(PinTableWnd* tableEditor) { m_tableEditor = tableEditor; }
 
 protected:
    void OnDestroy() override;
@@ -25,6 +31,7 @@ protected:
    void OnCancel() override;
 
 private:
+   PinTableWnd* m_tableEditor = nullptr;
    CResizer m_resizer;
 
    void LoadPosition();

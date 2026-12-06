@@ -83,7 +83,7 @@ void RenderPass::SortCommands()
          . Draw kickers first (at least before balls)
          . Draw playfield of old tables before other parts. Old table's PF command is opaque with a very high depth bias (this is enforced when loading the table, see pintable.cpp)
          . Sort opaque parts together based on efficiency (state, real view depth, whatever...)
-         . Draw flasher DMD after opaques and before transparents (they are marked as transparent with a depthbias shifted by -10000 to ensure this, see flasher.cpp)
+         . Draw flasher DMD after opaques and transparents (they are marked as transparent with a depthbias shifted by -kOverlayDepthShift to ensure this, see flasher.cpp)
          . Use existing sorting of transparent parts (based on absolute z and depthbias)
          . TODO Sort "deferred draw light render commands" after opaque and before transparents
          . TODO Group draw call of each refraction probe together (after the first part, based on default sorting)
@@ -127,7 +127,23 @@ void RenderPass::SortCommands()
 
          // At this point, both commands are draw commands of opaque items
 
-         // HACKY: if marked with a very high depthbias, render them first. This is needed to avoid breaking playfield rendering of old table 
+         // Deferred light inserts (lightmap meshes) are opaque but are coplanar overlays that must be drawn after
+         // the surface they sit on (e.g. the playfield). With a static prepass the surface is baked separately so
+         // ordering never mattered, but on the no-prepass path (editor views, VR, dynamic-only inspection, ...) the
+         // opaque surface shares this pass with the inserts. Without this rule the inserts sort
+         // ahead of the surface by technique and get overwritten by it. Keep them after other opaque parts and
+         // before transparents (which are already ordered after all opaque items above).
+         const auto isInsertLightmap = [](const RenderCommand* r) {
+            const ShaderTechnique t = r->GetShaderState()->GetTechnique();
+            return t == ShaderTechnique::light_with_texture || t == ShaderTechnique::light_without_texture
+               || t == ShaderTechnique::light_with_texture_isMetal || t == ShaderTechnique::light_without_texture_isMetal;
+         };
+         const bool insert1 = isInsertLightmap(r1);
+         const bool insert2 = isInsertLightmap(r2);
+         if (insert1 != insert2)
+            return insert2; // a non-insert opaque sorts before an insert lightmap
+
+         // HACKY: if marked with a very high depthbias, render them first. This is needed to avoid breaking playfield rendering of old table
          // since before 10.8, playfield was always rendered before all other parts, with alpha testing and depth writing.
          if (r1->GetDepth() != r2->GetDepth() && fabsf(r1->GetDepth() - r2->GetDepth()) > 50000.f)
             return r1->GetDepth() > r2->GetDepth(); // Back to front
@@ -169,7 +185,7 @@ void RenderPass::SortCommands()
 
 void RenderPass::Submit(RenderCommand* command)
 {
-   if (command->IsFullClear(m_rt->HasDepth()))
+   if (!m_commands.empty() && command->IsFullClear(m_rt->HasDepth()))
    {
       for (RenderCommand* cmd : m_commands)
          delete cmd;
@@ -196,6 +212,9 @@ bool RenderPass::Execute(const bool log)
       if (left == right || bottom == top)
          return false;
       #if defined(ENABLE_BGFX)
+      m_rt->GetRenderDevice()->m_scissorCache = bgfx::setScissor(static_cast<uint16_t>(left), static_cast<uint16_t>(m_rt->GetHeight() - top), static_cast<uint16_t>(right - left), static_cast<uint16_t>(top - bottom));
+      // Only keep the cached rect, applied by each draw (ApplyScissor): the pending draw state would leak into the next pass if this one submits no draw
+      bgfx::setScissor(UINT16_MAX);
       #elif defined(ENABLE_OPENGL)
       glEnable(GL_SCISSOR_TEST);
       glScissor((GLint)left, (GLint)bottom, (GLsizei)(right - left), (GLsizei)(top - bottom));
@@ -240,8 +259,6 @@ bool RenderPass::Execute(const bool log)
    {
       m_rt->Activate();
       #if defined(ENABLE_BGFX)
-      if (m_areaOfInterest.x != FLT_MAX)
-         bgfx::setViewScissor(m_rt->GetRenderDevice()->m_activeViewId, left, m_rt->GetHeight() - top, right - left, top - bottom);
       #if defined(_DEBUG)
       bgfx::setViewName(m_rt->GetRenderDevice()->m_activeViewId, m_name.append(" [RT=").append(m_rt->m_name).append(1,']').c_str());
       #endif
@@ -254,8 +271,6 @@ bool RenderPass::Execute(const bool log)
       assert(m_singleLayerRendering < m_rt->m_nLayers);
       m_rt->Activate(m_singleLayerRendering);
       #if defined(ENABLE_BGFX)
-      if (m_areaOfInterest.x != FLT_MAX)
-         bgfx::setViewScissor(m_rt->GetRenderDevice()->m_activeViewId, left, m_rt->GetHeight() - top, right - left, top - bottom);
       #if defined(_DEBUG)
       bgfx::setViewName(m_rt->GetRenderDevice()->m_activeViewId, m_name.append(" [RT=").append(m_rt->m_name).append(" / Layer=").append(std::to_string(m_singleLayerRendering)).append(1,']').c_str());
       #endif
@@ -269,8 +284,6 @@ bool RenderPass::Execute(const bool log)
       {
          m_rt->Activate(layer);
          #if defined(ENABLE_BGFX)
-         if (m_areaOfInterest.x != FLT_MAX)
-            bgfx::setViewScissor(m_rt->GetRenderDevice()->m_activeViewId, left, m_rt->GetHeight() - top, right - left, top - bottom);
          #if defined(_DEBUG)
          bgfx::setViewName(m_rt->GetRenderDevice()->m_activeViewId, m_name.append(" [RT=").append(m_rt->m_name).append(" / Layer=").append(std::to_string(layer)).append(1,']').c_str());
          #endif
@@ -283,6 +296,7 @@ bool RenderPass::Execute(const bool log)
    if (m_areaOfInterest.x != FLT_MAX)
    {
       #if defined(ENABLE_BGFX)
+      m_rt->GetRenderDevice()->m_scissorCache = UINT16_MAX;
       #elif defined(ENABLE_OPENGL)
       glDisable(GL_SCISSOR_TEST);
       #elif defined(ENABLE_DX9)

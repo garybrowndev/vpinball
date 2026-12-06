@@ -4,12 +4,12 @@
 
 #pragma once
 
-#include "dragpoint.h"
+#include "core/resourceid.h"
+#include "math/dragpoint.h"
 #include "parts/pintable.h"
 #include "physics/hitable.h"
 #include "renderer/Renderable.h"
 #include "renderer/RenderDevice.h"
-#include "ui/win/resource.h"
 #include "utils/eventproxy.h"
 
 class MeshBuffer;
@@ -44,6 +44,7 @@ public:
    float m_state; // 0..1 is modulated from off to on, 2 is blinking
    string m_rgblinkpattern;
    int m_blinkinterval;
+   string m_stateSrcLink; // Optional controller state source (resuri, see ResURIResolver) driving the light state when resolved
    COLORREF m_color;
    COLORREF m_color2; // color full
    Shape m_shape;
@@ -83,7 +84,7 @@ class Light :
    public IPerPropertyBrowsing // Ability to fill in dropdown in property browser
 {
 public:
-#ifdef __STANDALONE__
+#ifdef VPX_MANUAL_SCRIPT_DISPATCH
    STDMETHOD(GetIDsOfNames)(REFIID /*riid*/, LPOLESTR* rgszNames, UINT cNames, LCID lcid,DISPID* rgDispId);
    STDMETHOD(Invoke)(DISPID dispIdMember, REFIID /*riid*/, LCID lcid, WORD wFlags, DISPPARAMS* pDispParams, VARIANT* pVarResult, EXCEPINFO* pExcepInfo, UINT* puArgErr);
    STDMETHOD(GetDocumentation)(MEMBERID index, BSTR *pBstrName, BSTR *pBstrDocString, DWORD *pdwHelpContext, BSTR *pBstrHelpFile);

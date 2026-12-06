@@ -5,6 +5,8 @@
 
 #include "core/VPApp.h"
 #include "parts/Collection.h"
+#include "physics/collideex.h"
+#include "physics/PhysicsEngine.h"
 #include "renderer/RenderDevice.h"
 #include "renderer/Renderer.h"
 #include "renderer/Shader.h"
@@ -30,31 +32,20 @@ HRESULT Ramp::Init(const float x, const float y, const bool fromMouseClick, cons
    SetDefaults(fromMouseClick);
    m_d.m_visible = true;
 
-   const float length = 0.5f * g_app->m_settings.GetDefaultPropsRamp_Length();
+   const float length = 0.5f * g_settingsService.GetAppSettings().GetDefaultPropsRamp_Length();
 
-   CComObject<DragPoint> *pdp;
-   CComObject<DragPoint>::CreateInstance(&pdp);
-   if (pdp)
-   {
-      pdp->AddRef();
-      pdp->Init(&m_curve, x, y + length, 0.f, true);
-      pdp->m_calcHeight = m_d.m_heightbottom;
-      m_curve.PushPoint(pdp);
-   }
+   auto pdp = std::make_unique<DragPoint>(&m_curve, x, y + length, 0.f, true);
+   pdp->SetCalcHeight(m_d.m_heightbottom);
+   m_curve.PushPoint(std::move(pdp));
 
-   CComObject<DragPoint>::CreateInstance(&pdp);
-   if (pdp)
-   {
-      pdp->AddRef();
-      pdp->Init(&m_curve, x, y - length, 0.f, true);
-      pdp->m_calcHeight = m_d.m_heighttop;
-      m_curve.PushPoint(pdp);
-   }
+   pdp = std::make_unique<DragPoint>(&m_curve, x, y - length, 0.f, true);
+   pdp->SetCalcHeight(m_d.m_heighttop);
+   m_curve.PushPoint(std::move(pdp));
 
    return S_OK;
 }
 
-#define LinkProp(field, prop) field = fromMouseClick ? g_app->m_settings.GetDefaultPropsRamp_##prop() : Settings::GetDefaultPropsRamp_##prop##_Default()
+#define LinkProp(field, prop) field = fromMouseClick ? g_settingsService.GetAppSettings().GetDefaultPropsRamp_##prop() : Settings::GetDefaultPropsRamp_##prop##_Default()
 void Ramp::SetDefaults(const bool fromMouseClick)
 {
    LinkProp(m_d.m_heightbottom, HeightBottom);
@@ -67,6 +58,8 @@ void Ramp::SetDefaults(const bool fromMouseClick)
    LinkProp(m_d.m_imageWalls, ImageWalls);
    LinkProp(m_d.m_leftwallheight, LeftWallHeight);
    LinkProp(m_d.m_rightwallheight, RightWallHeight);
+   LinkProp(m_d.m_leftwallheightvisible, LeftWallHeightVisible);
+   LinkProp(m_d.m_rightwallheightvisible, RightWallHeightVisible);
    LinkProp(m_d.m_hitEvent, HitEvent);
    LinkProp(m_d.m_threshold, HitThreshold);
    LinkProp(m_d.m_collidable, Collidable);
@@ -90,7 +83,7 @@ void Ramp::SetDefaultPhysics(const bool fromMouseClick)
 
 void Ramp::WriteRegDefaults()
 {
-#define LinkProp(field, prop) g_app->m_settings.SetDefaultPropsRamp_##prop(field, false)
+#define LinkProp(field, prop) g_settingsService.GetAppSettings().SetDefaultPropsRamp_##prop(field, false)
    LinkProp(m_d.m_heightbottom, HeightBottom);
    LinkProp(m_d.m_heighttop, HeightTop);
    LinkProp(m_d.m_widthbottom, WidthBottom);
@@ -101,6 +94,8 @@ void Ramp::WriteRegDefaults()
    LinkProp(m_d.m_imageWalls, ImageWalls);
    LinkProp(m_d.m_leftwallheight, LeftWallHeight);
    LinkProp(m_d.m_rightwallheight, RightWallHeight);
+   LinkProp(m_d.m_leftwallheightvisible, LeftWallHeightVisible);
+   LinkProp(m_d.m_rightwallheightvisible, RightWallHeightVisible);
    LinkProp(m_d.m_hitEvent, HitEvent);
    LinkProp(m_d.m_threshold, HitThreshold);
    LinkProp(m_d.m_collidable, Collidable);
@@ -175,8 +170,8 @@ void Ramp::AssignHeightToControlPoint(const RenderVertex3D &v, const float heigh
 {
    for (size_t i = 0; i < m_curve.GetPoints().size(); i++)
    {
-      if (m_curve.GetPoints()[i]->m_v.x == v.x && m_curve.GetPoints()[i]->m_v.y == v.y)
-         m_curve.GetPoints()[i]->m_calcHeight = height;
+      if (m_curve.GetPoints()[i]->GetX() == v.x && m_curve.GetPoints()[i]->GetY() == v.y)
+         m_curve.GetPoints()[i]->SetCalcHeight(height);
    }
 }
 
@@ -319,7 +314,7 @@ Vertex2D *Ramp::GetRampVertex(
          currentlength += length;
       }
 
-      const float percentage = currentlength / totallength;
+      const float percentage = (totallength != 0.f) ? currentlength / totallength : 0.f;
       float widthcur = percentage * (m_d.m_widthtop - m_d.m_widthbottom) + m_d.m_widthbottom;
       if (ppheight)
       {
@@ -393,7 +388,7 @@ float Ramp::GetSurfaceHeight(float x, float y) const
    const float topHeight = m_d.m_heighttop;
    const float bottomHeight = m_d.m_heightbottom;
 
-   return vvertex[iSeg].z + (startlength / totallength) * (topHeight - bottomHeight) + bottomHeight;
+   return vvertex[iSeg].z + ((totallength != 0.f) ? startlength / totallength : 0.f) * (topHeight - bottomHeight) + bottomHeight;
 }
 
 
@@ -403,12 +398,8 @@ float Ramp::GetSurfaceHeight(float x, float y) const
 
 void Ramp::PhysicSetup(PhysicsEngine* physics, const bool isUI)
 {
-   if (!isUI && GetPartGroup() != nullptr && GetPartGroup()->GetReferenceSpace() != PartGroupData::SpaceReference::SR_PLAYFIELD)
+   if (!isUI && GetReferenceSpace() != PartGroupData::SpaceReference::Playfield)
       return;
-
-   float *rgheight1;
-   int cvertex;
-   const Vertex2D *const rgvLocal = GetRampVertex(cvertex, &rgheight1, nullptr, nullptr, nullptr, HIT_SHAPE_DETAIL_LEVEL, true);
 
    float wallheightright, wallheightleft;
    if (m_d.m_type == RampTypeFlat)
@@ -449,42 +440,68 @@ void Ramp::PhysicSetup(PhysicsEngine* physics, const bool isUI)
       return;
    }
 
+   // The 10.9 physics profile builds the walls as exact sloped quads (see AddWallQuad) instead of
+   // the legacy rectangle approximation which leaks the ball on steep ramp sections (see below)
+   const bool profile109 = physics->GetPhysicProfile() == PhysicProfile::V10_9;
+
+   float *rgheight1;
+   int cvertex;
+   const Vertex2D *const rgvLocal = GetRampVertex(cvertex, &rgheight1, nullptr, nullptr, nullptr, HIT_SHAPE_DETAIL_LEVEL, true);
+
+   // The UI quadtree is a single quadtree in the playfield space: UI colliders bake the part's reference space transform
+   const Matrix3D uiSpace = isUI ? m_ptable->GetSceneLayout().GetSpaceToPlayfieldTransform(GetReferenceSpace()).m_transform : Matrix3D::MatrixIdentity();
+
    // Add line segments for right ramp wall.
    if (wallheightright > 0.f)
    {
-      for (int i = 0; i < (cvertex - 1); i++)
+      if (profile109)
       {
-         const Vertex2D &pv2 = rgvLocal[i];
-         const Vertex2D &pv3 = rgvLocal[i + 1];
-
-         AddWallLineSeg(physics, pv2, pv3, (i > 0), rgheight1[i], rgheight1[i + 1], wallheightright, isUI);
-         AddWallLineSeg(physics, pv3, pv2, (i < (cvertex - 2)), rgheight1[i], rgheight1[i + 1], wallheightright, isUI);
-
-         // add joints at start and end of right wall
-         if (i == 0)
-            AddJoint2D(physics, pv2, rgheight1[0], rgheight1[0] + wallheightright, isUI);
-         if (i == cvertex - 2)
-            AddJoint2D(physics, pv3, rgheight1[cvertex - 1], rgheight1[cvertex - 1] + wallheightright, isUI);
+         Vertex3Ds prevNormal(0.f, 0.f, 0.f); // zero: no previous quad, the first start edge is exposed
+         for (int i = 0; i < (cvertex - 1); i++)
+            prevNormal = AddWallQuad(physics, rgvLocal[i], rgheight1[i], rgvLocal[i + 1], rgheight1[i + 1], wallheightright, prevNormal, i == 0, i == (cvertex - 2), isUI);
       }
+      else
+         for (int i = 0; i < (cvertex - 1); i++)
+         {
+            const Vertex2D &pv2 = rgvLocal[i];
+            const Vertex2D &pv3 = rgvLocal[i + 1];
+
+            AddWallLineSeg(physics, pv2, pv3, (i > 0), rgheight1[i], rgheight1[i + 1], wallheightright, isUI);
+            AddWallLineSeg(physics, pv3, pv2, (i < (cvertex - 2)), rgheight1[i], rgheight1[i + 1], wallheightright, isUI);
+
+            // add joints at start and end of right wall
+            if (i == 0)
+               AddJoint2D(physics, pv2, rgheight1[0], rgheight1[0] + wallheightright, isUI);
+            if (i == cvertex - 2)
+               AddJoint2D(physics, pv3, rgheight1[cvertex - 1], rgheight1[cvertex - 1] + wallheightright, isUI);
+         }
    }
 
    // Add line segments for left ramp wall.
    if (wallheightleft > 0.f)
    {
-      for (int i = 0; i < (cvertex - 1); i++)
+      if (profile109)
       {
-         const Vertex2D &pv2 = rgvLocal[cvertex + i];
-         const Vertex2D &pv3 = rgvLocal[cvertex + i + 1];
-
-         AddWallLineSeg(physics, pv2, pv3, (i > 0), rgheight1[cvertex - i - 2], rgheight1[cvertex - i - 1], wallheightleft, isUI);
-         AddWallLineSeg(physics, pv3, pv2, (i < (cvertex - 2)), rgheight1[cvertex - i - 2], rgheight1[cvertex - i - 1], wallheightleft, isUI);
-
-         // add joints at start and end of left wall
-         if (i == 0)
-            AddJoint2D(physics, pv2, rgheight1[cvertex - 1], rgheight1[cvertex - 1] + wallheightleft, isUI);
-         if (i == cvertex - 2)
-            AddJoint2D(physics, pv3, rgheight1[0], rgheight1[0] + wallheightleft, isUI);
+         Vertex3Ds prevNormal(0.f, 0.f, 0.f);
+         for (int i = 0; i < (cvertex - 1); i++)
+            prevNormal = AddWallQuad(physics, rgvLocal[cvertex + i], rgheight1[cvertex - i - 1], rgvLocal[cvertex + i + 1], rgheight1[cvertex - i - 2], wallheightleft, prevNormal, i == 0,
+               i == (cvertex - 2), isUI);
       }
+      else
+         for (int i = 0; i < (cvertex - 1); i++)
+         {
+            const Vertex2D &pv2 = rgvLocal[cvertex + i];
+            const Vertex2D &pv3 = rgvLocal[cvertex + i + 1];
+
+            AddWallLineSeg(physics, pv2, pv3, (i > 0), rgheight1[cvertex - i - 2], rgheight1[cvertex - i - 1], wallheightleft, isUI);
+            AddWallLineSeg(physics, pv3, pv2, (i < (cvertex - 2)), rgheight1[cvertex - i - 2], rgheight1[cvertex - i - 1], wallheightleft, isUI);
+
+            // add joints at start and end of left wall
+            if (i == 0)
+               AddJoint2D(physics, pv2, rgheight1[cvertex - 1], rgheight1[cvertex - 1] + wallheightleft, isUI);
+            if (i == cvertex - 2)
+               AddJoint2D(physics, pv3, rgheight1[0], rgheight1[0] + wallheightleft, isUI);
+         }
    }
 
    // Add hit triangles for the ramp floor.
@@ -510,20 +527,42 @@ void Ramp::PhysicSetup(PhysicsEngine* physics, const bool isUI)
 
          {
             // left ramp floor triangle, CCW order
-            const Vertex3Ds rgv3D[3] = { Vertex3Ds(pv2->x, pv2->y, rgheight1[i]), Vertex3Ds(pv1->x, pv1->y, rgheight1[i]), Vertex3Ds(pv3->x, pv3->y, rgheight1[i + 1]) };
-
-            // add joint for starting edge of ramp
-            if (i == 0)
-               AddJoint(physics, rgv3D[0], rgv3D[1], isUI);
+            const Vertex3Ds rgv3D[3]
+               = { uiSpace * Vertex3Ds(pv2->x, pv2->y, rgheight1[i]), uiSpace * Vertex3Ds(pv1->x, pv1->y, rgheight1[i]), uiSpace * Vertex3Ds(pv3->x, pv3->y, rgheight1[i + 1]) };
 
             // add joint for left edge
             AddJoint(physics, rgv3D[0], rgv3D[2], isUI);
 
-            HitTriangle *const ph3dpoly = new HitTriangle(this, rgv3D); //!! this is not efficient at all, use native triangle-soup directly somehow
+            HitTriangle *const ph3dpoly = new HitTriangle(this, rgv3D, physics->GetPhysicProfile()); //!! this is not efficient at all, use native triangle-soup directly somehow
 
             if (ph3dpoly->IsDegenerate()) // degenerate triangles happen if width is 0 at some point
             {
                delete ph3dpoly;
+               ph3dpolyOld = nullptr;
+            }
+            else
+            {
+               SetupHitObject(physics, ph3dpoly, isUI);
+
+               // Add joint between this tri and the previous (or joint for starting edge of ramp for the first tri, or after a degenrate)
+               CheckJoint(physics, ph3dpolyOld, ph3dpoly, isUI);
+               ph3dpolyOld = ph3dpoly;
+            }
+         }
+
+         {
+            // right ramp floor triangle, CCW order
+            const Vertex3Ds rgv3D[3]
+               = { uiSpace * Vertex3Ds(pv3->x, pv3->y, rgheight1[i + 1]), uiSpace * Vertex3Ds(pv1->x, pv1->y, rgheight1[i]), uiSpace * Vertex3Ds(pv4->x, pv4->y, rgheight1[i + 1]) };
+
+            // add joint for right edge
+            AddJoint(physics, rgv3D[1], rgv3D[2], isUI);
+
+            HitTriangle *const ph3dpoly = new HitTriangle(this, rgv3D, physics->GetPhysicProfile());
+            if (ph3dpoly->IsDegenerate())
+            {
+               delete ph3dpoly;
+               ph3dpolyOld = nullptr;
             }
             else
             {
@@ -533,32 +572,13 @@ void Ramp::PhysicSetup(PhysicsEngine* physics, const bool isUI)
                ph3dpolyOld = ph3dpoly;
             }
          }
-
-         // right ramp floor triangle, CCW order
-         const Vertex3Ds rgv3D[3] = { Vertex3Ds(pv3->x, pv3->y, rgheight1[i + 1]), Vertex3Ds(pv1->x, pv1->y, rgheight1[i]), Vertex3Ds(pv4->x, pv4->y, rgheight1[i + 1]) };
-
-         // add joint for right edge
-         AddJoint(physics, rgv3D[1], rgv3D[2], isUI);
-
-         HitTriangle *const ph3dpoly = new HitTriangle(this, rgv3D);
-         if (ph3dpoly->IsDegenerate())
-         {
-            delete ph3dpoly;
-         }
-         else
-         {
-            SetupHitObject(physics, ph3dpoly, isUI);
-
-            CheckJoint(physics, ph3dpolyOld, ph3dpoly, isUI);
-            ph3dpolyOld = ph3dpoly;
-         }
       }
 
       if (cvertex >= 2)
       {
          // add joint for final edge of ramp
-         const Vertex3Ds v1(pv4->x, pv4->y, rgheight1[cvertex - 1]);
-         const Vertex3Ds v2(pv3->x, pv3->y, rgheight1[cvertex - 1]);
+         const Vertex3Ds v1 = uiSpace * Vertex3Ds(pv4->x, pv4->y, rgheight1[cvertex - 1]);
+         const Vertex3Ds v2 = uiSpace * Vertex3Ds(pv3->x, pv3->y, rgheight1[cvertex - 1]);
          AddJoint(physics, v1, v2, isUI);
       }
    }
@@ -578,9 +598,9 @@ void Ramp::PhysicSetup(PhysicsEngine* physics, const bool isUI)
 
       {
          // left ramp triangle, order CW
-         const Vertex3Ds rgv3D[3] = { Vertex3Ds(pv1.x, pv1.y, rgheight1[i]), Vertex3Ds(pv2.x, pv2.y, rgheight1[i]), Vertex3Ds(pv3.x, pv3.y, rgheight1[i + 1]) };
+         const Vertex3Ds rgv3D[3] = { uiSpace * Vertex3Ds(pv1.x, pv1.y, rgheight1[i]), uiSpace * Vertex3Ds(pv2.x, pv2.y, rgheight1[i]), uiSpace * Vertex3Ds(pv3.x, pv3.y, rgheight1[i + 1]) };
 
-         HitTriangle *const ph3dpoly = new HitTriangle(this, rgv3D);
+         HitTriangle *const ph3dpoly = new HitTriangle(this, rgv3D, physics->GetPhysicProfile());
          if (ph3dpoly->IsDegenerate())
          {
             delete ph3dpoly;
@@ -590,18 +610,20 @@ void Ramp::PhysicSetup(PhysicsEngine* physics, const bool isUI)
             SetupHitObject(physics, ph3dpoly, isUI);
          }
       }
-
-      // right ramp triangle, order CW
-      const Vertex3Ds rgv3D[3] = { Vertex3Ds(pv3.x, pv3.y, rgheight1[i + 1]), Vertex3Ds(pv4.x, pv4.y, rgheight1[i + 1]), Vertex3Ds(pv1.x, pv1.y, rgheight1[i]) };
-
-      HitTriangle *const ph3dpoly = new HitTriangle(this, rgv3D);
-      if (ph3dpoly->IsDegenerate())
       {
-         delete ph3dpoly;
-      }
-      else
-      {
-         SetupHitObject(physics, ph3dpoly, isUI);
+         // right ramp triangle, order CW
+         const Vertex3Ds rgv3D[3]
+            = { uiSpace * Vertex3Ds(pv3.x, pv3.y, rgheight1[i + 1]), uiSpace * Vertex3Ds(pv4.x, pv4.y, rgheight1[i + 1]), uiSpace * Vertex3Ds(pv1.x, pv1.y, rgheight1[i]) };
+
+         HitTriangle *const ph3dpoly = new HitTriangle(this, rgv3D, physics->GetPhysicProfile());
+         if (ph3dpoly->IsDegenerate())
+         {
+            delete ph3dpoly;
+         }
+         else
+         {
+            SetupHitObject(physics, ph3dpoly, isUI);
+         }
       }
    }
 
@@ -611,6 +633,7 @@ void Ramp::PhysicSetup(PhysicsEngine* physics, const bool isUI)
 
 void Ramp::PhysicRelease(PhysicsEngine* physics, const bool isUI)
 {
+   ReleaseHitObjects(isUI);
    if (!isUI)
       m_vhoCollidable.clear();
 }
@@ -636,12 +659,16 @@ void Ramp::AddJoint(PhysicsEngine* physics, const Vertex3Ds& v1, const Vertex3Ds
 
 void Ramp::AddJoint2D(PhysicsEngine* physics, const Vertex2D& p, const float zlow, const float zhigh, const bool isUI)
 {
-   SetupHitObject(physics, new HitLineZ(this, p, zlow, zhigh), isUI);
+   // The UI quadtree is a single quadtree in the playfield space: UI colliders bake the part's reference space transform
+   const Vertex3Ds low = (isUI ? m_ptable->GetSceneLayout().GetSpaceToPlayfieldTransform(GetReferenceSpace()).m_transform : Matrix3D::MatrixIdentity()) * Vertex3Ds(p.x, p.y, zlow);
+   const Vertex3Ds high = (isUI ? m_ptable->GetSceneLayout().GetSpaceToPlayfieldTransform(GetReferenceSpace()).m_transform : Matrix3D::MatrixIdentity()) * Vertex3Ds(p.x, p.y, zhigh);
+   SetupHitObject(physics, new HitLineZ(this, Vertex2D(low.x, low.y), low.z, high.z), isUI);
 }
 
 void Ramp::AddWallLineSeg(PhysicsEngine* physics, const Vertex2D &pv1, const Vertex2D &pv2, const bool pv3_exists, const float height1, const float height2, const float wallheight, const bool isUI)
 {
    //!! Hit-walls are still done via 2D line segments with only a single lower and upper border, so the wall will always reach below and above the actual ramp -between- two points of the ramp
+   // (kept for the 10.8 physics profile; the 10.9 profile builds the exact sloped wall in AddWallQuad instead)
 
    // Thus, subdivide until at some point the approximation error is 'subtle' enough so that one will usually not notice (i.e. dependent on ball size)
    if (height2-height1 > (float)(2.0*PHYS_SKIN)) //!! use ballsize
@@ -651,13 +678,64 @@ void Ramp::AddWallLineSeg(PhysicsEngine* physics, const Vertex2D &pv1, const Ver
    }
    else
    {
-      LineSeg * const plineseg = new LineSeg(this, pv1, pv2, height1, height2+wallheight);
+      // The UI quadtree is a single quadtree in the playfield space: UI colliders bake the part's reference space transform
+      const Matrix3D uiSpace = isUI ? m_ptable->GetSceneLayout().GetSpaceToPlayfieldTransform(GetReferenceSpace()).m_transform : Matrix3D::MatrixIdentity();
+      const Vertex3Ds p1 = uiSpace * Vertex3Ds(pv1.x, pv1.y, height1);
+      const Vertex3Ds p2 = uiSpace * Vertex3Ds(pv2.x, pv2.y, height1);
+      const Vertex3Ds pTop = uiSpace * Vertex3Ds(pv1.x, pv1.y, height2 + wallheight);
+      LineSeg *const plineseg = new LineSeg(this, Vertex2D(p1.x, p1.y), Vertex2D(p2.x, p2.y), p1.z, pTop.z);
 
       SetupHitObject(physics, plineseg, isUI);
 
       if (pv3_exists)
          AddJoint2D(physics, pv1, height1, height2+wallheight, isUI);
    }
+}
+
+// 10.9 physics profile: the wall between two consecutive ramp outline points is an exact sloped quad
+// (its bottom edge is the ramp edge itself), instead of the LineSeg rectangle approximation whose
+// subdivided height windows could be swapped to the wrong segment end on one direction, leaving dead
+// zones where the ball escaped through the wall on steep sections. Returns the quad's face normal for
+// the caller's seam test (a zero normal marks a degenerate quad, treated as a gap in the wall strip).
+Vertex3Ds Ramp::AddWallQuad(PhysicsEngine *physics, const Vertex2D &pv1, const float height1, const Vertex2D &pv2, const float height2, const float wallheight, const Vertex3Ds &prevNormal,
+   const bool addStartJoint, const bool addEndJoint, const bool isUI)
+{
+   // The UI quadtree is a single quadtree in the playfield space: UI colliders bake the part's reference space transform
+   const Matrix3D uiSpace = isUI ? m_ptable->GetSceneLayout().GetSpaceToPlayfieldTransform(GetReferenceSpace()).m_transform : Matrix3D::MatrixIdentity();
+   const Vertex3Ds quad[4] = { uiSpace * Vertex3Ds(pv1.x, pv1.y, height1), // bottom edge at pv1
+      uiSpace * Vertex3Ds(pv2.x, pv2.y, height2), // bottom edge at pv2
+      uiSpace * Vertex3Ds(pv2.x, pv2.y, height2 + wallheight), // top edge at pv2
+      uiSpace * Vertex3Ds(pv1.x, pv1.y, height1 + wallheight) }; // top edge at pv1
+
+   // HitTriangle is single-sided: emit the quad twice, once per winding
+   static const unsigned int quadTris[4][3] = { { 0, 1, 2 }, { 0, 2, 3 }, { 0, 2, 1 }, { 0, 3, 2 } };
+   Vertex3Ds normal(0.f, 0.f, 0.f);
+   for (const unsigned int (&tri)[3] : quadTris)
+   {
+      const Vertex3Ds rgv3D[3] = { quad[tri[0]], quad[tri[1]], quad[tri[2]] };
+      HitTriangle *const ph3dpoly = new HitTriangle(this, rgv3D, physics->GetPhysicProfile());
+      if (ph3dpoly->IsDegenerate())
+         delete ph3dpoly;
+      else
+      {
+         normal = ph3dpoly->m_normal;
+         SetupHitObject(physics, ph3dpoly, isUI);
+      }
+   }
+
+   if (normal.IsZero())
+      return normal; // degenerate quad (zero-length edge): the next quad's start edge is exposed
+
+   AddJoint(physics, quad[3], quad[2], isUI); // the top edge is always exposed
+
+   // The start vertical edge is exposed at the strip start, after a degenerate gap, or when the
+   // previous quad forms a crease (the floor uses the same coplanarity test in CheckJoint)
+   if (addStartJoint || prevNormal.IsZero() || CrossProduct(prevNormal, normal).LengthSquared() >= 1e-8f)
+      AddJoint(physics, quad[0], quad[3], isUI);
+   if (addEndJoint)
+      AddJoint(physics, quad[1], quad[2], isUI);
+
+   return normal;
 }
 
 void Ramp::SetupHitObject(PhysicsEngine* physics, HitObject *obj, const bool isUI)
@@ -683,7 +761,7 @@ void Ramp::SetupHitObject(PhysicsEngine* physics, HitObject *obj, const bool isU
    obj->m_obj = (IFireEvents*)this;
    obj->m_fe = m_d.m_hitEvent;
 
-   physics->AddCollider(obj, isUI);
+   AddHitObject(physics, obj, isUI);
    if (!isUI)
       m_vhoCollidable.push_back(obj); //remember hit components of primitive
 }
@@ -742,114 +820,112 @@ void Ramp::Render(const unsigned int renderMask)
    {
       if (!m_meshBuffer || m_dynamicVertexBufferRegenerate)
          PrepareHabitrail();
+      if (!m_meshBuffer)
+         return; // Nothing to draw on a degenerate curve
 
-      if (isUIPass)
-      {
-         if (renderMask & Renderer::UI_FILL)
-            m_renderer->m_renderDevice->DrawMesh(m_renderer->m_renderDevice->m_basicShader, true, m_boundingSphereCenter, 0.f, m_meshBuffer, RenderDevice::TRIANGLELIST, 0, m_numIndices);
-         /* if (renderMask & Renderer::UI_EDGES)
-         {
-            // FIXME create line list index buffer and reuse vertex buffer
-            m_renderer->m_renderDevice->DrawMesh(m_renderer->m_renderDevice->m_basicShader, true, m_boundingSphereCenter, 0.f, m_meshBuffer, RenderDevice::LINELIST, 0, m_numIndices);
-         }*/
-         return;
-      }
+      RenderMeshDesc body;
+      body.mesh = m_meshBuffer;
+      body.indexCount = m_numIndices;
+      body.sortCenter = m_boundingSphereCenter;
+      body.depthBias = m_d.m_depthBias;
+      body.uiEdgeMesh = &m_meshEdgeBuffer;
+      body.edgeMode = UIEdgeMode::Quads;
+      body.edgeTriIndices = m_meshIndices.data();
+      body.edgeTriCount = m_meshIndices.size();
+      body.edgeTriIndices16 = true;
 
-      /* TODO: This is a misnomer right now, but clamp fixes some visual glitches (single-pixel lines)
-       * with transparent textures. Probably the option should simply be renamed to ImageModeClamp,
-       * since the texture coordinates always stay within [0,1] anyway. */
-      const SamplerAddressMode sam = m_d.m_imagealignment == ImageModeWrap ? SamplerAddressMode::SA_CLAMP : SamplerAddressMode::SA_REPEAT;
-      m_renderer->m_renderDevice->ResetRenderState();
-      m_renderer->m_renderDevice->SetRenderState(RenderState::CULLMODE, RenderState::CULL_NONE);
-      Texture * const pin = m_ptable->GetImage(m_d.m_szImage);
-      if (!pin)
+      VisualMaterial material;
+      if (!isUIPass)
       {
-         m_renderer->m_renderDevice->m_basicShader->SetTechniqueMaterial(ShaderTechnique::basic_without_texture, *mat);
-         m_renderer->m_renderDevice->m_basicShader->SetMaterial(mat, false);
+         Texture *const pin = m_ptable->GetImage(m_d.m_szImage);
+         /* TODO: This is a misnomer right now, but clamp fixes some visual glitches (single-pixel lines)
+          * with transparent textures. Probably the option should simply be renamed to ImageModeClamp,
+          * since the texture coordinates always stay within [0,1] anyway. */
+         const SamplerAddressMode sam = m_d.m_imagealignment == ImageModeWrap ? SamplerAddressMode::SA_CLAMP : SamplerAddressMode::SA_REPEAT;
+         m_renderer->m_renderDevice->ResetRenderState();
+         m_renderer->m_renderDevice->SetRenderState(RenderState::CULLMODE, RenderState::CULL_NONE);
+         material.material = mat;
+         material.image = pin;
+         material.filter = SamplerFilter::SF_TRILINEAR;
+         material.clampU = material.clampV = sam;
+         material.hasTextureAlpha = pin != nullptr && !pin->IsOpaque();
+         body.transparent = mat->m_bOpacityActive;
       }
-      else
-      {
-         m_renderer->m_renderDevice->m_basicShader->SetTexture(ShaderUniform::tex_base_color, pin, false, SamplerFilter::SF_TRILINEAR, sam, sam);
-         m_renderer->m_renderDevice->m_basicShader->SetTechniqueMaterial(ShaderTechnique::basic_with_texture, *mat, pin->m_alphaTestValue >= 0.f && !pin->IsOpaque());
-         m_renderer->m_renderDevice->m_basicShader->SetAlphaTestValue(pin->m_alphaTestValue);
-         m_renderer->m_renderDevice->m_basicShader->SetMaterial(mat, !pin->IsOpaque());
-      }
-      m_renderer->m_renderDevice->DrawMesh(m_renderer->m_renderDevice->m_basicShader, mat->m_bOpacityActive, m_boundingSphereCenter, m_d.m_depthBias, m_meshBuffer, RenderDevice::TRIANGLELIST, 0, m_numIndices);
+      m_renderer->RenderMesh(renderMask, body, material);
    }
    else
    {
       if (!m_meshBuffer || m_dynamicVertexBufferRegenerate)
-         GenerateVertexBuffer();
-
-      if (isUIPass)
       {
-         if (renderMask & Renderer::UI_FILL)
-            m_renderer->m_renderDevice->DrawMesh(m_renderer->m_renderDevice->m_basicShader, true, m_boundingSphereCenter, 0.f, m_meshBuffer, RenderDevice::TRIANGLELIST, 0, (m_rampVertex - 1) * 6 * 3);
-         if (renderMask & Renderer::UI_EDGES && m_meshEdgeBuffer == nullptr)
-         {
-            vector<unsigned int> indices(8 * m_meshIndices.size() / 6);
-            for (int i = 0; i < (int)m_meshIndices.size() / 6; i++)
-            {
-               indices[i * 8 + 0] = m_meshIndices[i * 6 + 0];
-               indices[i * 8 + 1] = m_meshIndices[i * 6 + 1];
-               indices[i * 8 + 2] = m_meshIndices[i * 6 + 1];
-               indices[i * 8 + 3] = m_meshIndices[i * 6 + 2];
-               indices[i * 8 + 4] = m_meshIndices[i * 6 + 3];
-               indices[i * 8 + 5] = m_meshIndices[i * 6 + 5];
-               indices[i * 8 + 6] = m_meshIndices[i * 6 + 5];
-               indices[i * 8 + 7] = m_meshIndices[i * 6 + 4];
-            }
-            m_meshEdgeBuffer = std::make_shared<MeshBuffer>(m_meshBuffer->m_vb, std::make_shared<IndexBuffer>(m_renderer->m_renderDevice, indices), true);
-         }
-         if (renderMask & Renderer::UI_EDGES)
-            m_renderer->m_renderDevice->DrawMesh(m_renderer->m_renderDevice->m_basicShader, mat->m_bOpacityActive, m_boundingSphereCenter, 0.f, m_meshEdgeBuffer, RenderDevice::LINELIST, 0, m_meshEdgeBuffer->m_ib->m_count);
-         return;
+         GenerateVertexBuffer();
+         m_meshEdgeBuffer = nullptr; // Edge mesh shares the previous vertex buffer
       }
 
-      m_renderer->m_renderDevice->ResetRenderState();
-      m_renderer->m_renderDevice->SetRenderState(RenderState::CULLMODE, RenderState::CULL_NONE); // as both floor and walls are thinwalled
+      if (!m_meshBuffer)
+         return; // Nothing to draw on a degenerate curve
 
-      Texture * const pin = m_ptable->GetImage(m_d.m_szImage);
-      if (pin)
+      const uint32_t floorIndexCount = (m_rampVertex - 1) * 6;
+      const bool hasWalls = m_d.m_leftwallheightvisible != 0.f || m_d.m_rightwallheightvisible != 0.f;
+
+      RenderMeshDesc floor;
+      floor.mesh = m_meshBuffer;
+      floor.indexCount = floorIndexCount;
+      floor.sortCenter = m_boundingSphereCenter;
+      floor.depthBias = m_d.m_depthBias;
+      floor.uiEdgeMesh = &m_meshEdgeBuffer;
+      floor.edgeMode = UIEdgeMode::Quads;
+      floor.edgeTriIndices = m_meshIndices.data();
+      floor.edgeTriCount = hasWalls ? m_meshIndices.size() : floorIndexCount;
+      floor.edgeTriIndices16 = true;
+
+      RenderMeshDesc rightWall = floor;
+      rightWall.startIndex = floorIndexCount;
+      rightWall.uiEdgeMesh = nullptr;
+      rightWall.edgeMode = UIEdgeMode::None;
+
+      RenderMeshDesc leftWall = rightWall;
+      leftWall.startIndex = floorIndexCount * 2;
+
+      VisualMaterial material;
+      VisualMaterial wallsMaterial;
+      Texture *const pin = isUIPass ? nullptr : m_ptable->GetImage(m_d.m_szImage);
+      if (!isUIPass)
       {
          /* TODO: This is a misnomer right now, but clamp fixes some visual glitches (single-pixel lines)
           * with transparent textures. Probably the option should simply be renamed to ImageModeClamp,
           * since the texture coordinates always stay within [0,1] anyway. */
          const SamplerAddressMode sam = m_d.m_imagealignment == ImageModeWrap ? SamplerAddressMode::SA_CLAMP : SamplerAddressMode::SA_REPEAT;
-         m_renderer->m_renderDevice->m_basicShader->SetTechniqueMaterial(ShaderTechnique::basic_with_texture, *mat, pin->m_alphaTestValue >= 0.f && !pin->IsOpaque());
-         m_renderer->m_renderDevice->m_basicShader->SetTexture(ShaderUniform::tex_base_color, pin, false, SamplerFilter::SF_TRILINEAR, sam, sam);
-         m_renderer->m_renderDevice->m_basicShader->SetAlphaTestValue(pin->m_alphaTestValue);
-         m_renderer->m_renderDevice->m_basicShader->SetMaterial(mat, !pin->IsOpaque());
-      }
-      else
-      {
-         m_renderer->m_renderDevice->m_basicShader->SetTechniqueMaterial(ShaderTechnique::basic_without_texture, *mat);
-         m_renderer->m_renderDevice->m_basicShader->SetMaterial(mat, false);
+         m_renderer->m_renderDevice->ResetRenderState();
+         m_renderer->m_renderDevice->SetRenderState(RenderState::CULLMODE, RenderState::CULL_NONE); // as both floor and walls are thinwalled
+         material.material = mat;
+         material.image = pin;
+         material.filter = SamplerFilter::SF_TRILINEAR;
+         material.clampU = material.clampV = sam;
+         material.hasTextureAlpha = pin != nullptr && !pin->IsOpaque();
+         wallsMaterial = material;
+         if (pin != nullptr && !m_d.m_imageWalls)
+            wallsMaterial.technique = ShaderTechnique::basic_without_texture;
+         floor.transparent = rightWall.transparent = leftWall.transparent = mat->m_bOpacityActive;
       }
 
-      if (m_d.m_rightwallheightvisible != 0.f && m_d.m_leftwallheightvisible != 0.f && (!pin || m_d.m_imageWalls))
+      if ((isUIPass && hasWalls) || (m_d.m_rightwallheightvisible != 0.f && m_d.m_leftwallheightvisible != 0.f && (!pin || m_d.m_imageWalls)))
       {
          // both walls with image and floor
-         m_renderer->m_renderDevice->DrawMesh(m_renderer->m_renderDevice->m_basicShader, mat->m_bOpacityActive, m_boundingSphereCenter, m_d.m_depthBias, m_meshBuffer, RenderDevice::TRIANGLELIST, 0, (m_rampVertex - 1) * 6 * 3);
+         m_renderer->RenderMesh(renderMask, floor, material);
+         m_renderer->RenderMesh(renderMask, rightWall, wallsMaterial);
+         m_renderer->RenderMesh(renderMask, leftWall, wallsMaterial);
       }
       else
       {
          // only floor
-         m_renderer->m_renderDevice->DrawMesh(m_renderer->m_renderDevice->m_basicShader, mat->m_bOpacityActive, m_boundingSphereCenter, m_d.m_depthBias, m_meshBuffer, RenderDevice::TRIANGLELIST, 0, (m_rampVertex - 1) * 6);
+         m_renderer->RenderMesh(renderMask, floor, material);
 
          if (m_d.m_rightwallheightvisible != 0.f || m_d.m_leftwallheightvisible != 0.f)
          {
-            if (pin && !m_d.m_imageWalls)
-               m_renderer->m_renderDevice->m_basicShader->SetTechniqueMaterial(ShaderTechnique::basic_without_texture, *mat);
-            if (m_d.m_rightwallheightvisible != 0.f && m_d.m_leftwallheightvisible != 0.f) //only render left & right side if the height is >0
-               m_renderer->m_renderDevice->DrawMesh(m_renderer->m_renderDevice->m_basicShader, mat->m_bOpacityActive, m_boundingSphereCenter, m_d.m_depthBias, m_meshBuffer, RenderDevice::TRIANGLELIST, (m_rampVertex - 1) * 6,
-                  (m_rampVertex - 1) * 6 * 2);
-            else if (m_d.m_rightwallheightvisible != 0.f) //only render right side if the height is >0
-               m_renderer->m_renderDevice->DrawMesh(m_renderer->m_renderDevice->m_basicShader, mat->m_bOpacityActive, m_boundingSphereCenter, m_d.m_depthBias, m_meshBuffer, RenderDevice::TRIANGLELIST, (m_rampVertex - 1) * 6,
-                  (m_rampVertex - 1) * 6);
-            else if (m_d.m_leftwallheightvisible != 0.f) //only render left side if the height is >0
-               m_renderer->m_renderDevice->DrawMesh(m_renderer->m_renderDevice->m_basicShader, mat->m_bOpacityActive, m_boundingSphereCenter, m_d.m_depthBias, m_meshBuffer, RenderDevice::TRIANGLELIST, (m_rampVertex - 1) * 6 * 2,
-                  (m_rampVertex - 1) * 6);
+            if (m_d.m_rightwallheightvisible != 0.f)
+               m_renderer->RenderMesh(renderMask, rightWall, wallsMaterial);
+            if (m_d.m_leftwallheightvisible != 0.f)
+               m_renderer->RenderMesh(renderMask, leftWall, wallsMaterial);
          }
       }
    }
@@ -964,6 +1040,16 @@ void Ramp::GenerateWireMesh(Vertex3D_NoTex2 **meshBuf1, Vertex3D_NoTex2 **meshBu
 
    const int numRings = splinePoints;
    const int numSegments = accuracy;
+   if (numRings < 2)
+   {
+      // a wire needs at least 2 rings to be drawn, emit an empty mesh otherwise
+      m_numVertices = 0;
+      m_numIndices = 0;
+      m_meshIndices.clear();
+      delete[] rgvLocal;
+      delete[] middlePoints;
+      return;
+   }
    m_numVertices = numRings*numSegments;
    m_numIndices = 6 * ((numRings-1)*numSegments); //m_numVertices*2+2;
 
@@ -1057,6 +1143,12 @@ void Ramp::PrepareHabitrail()
    Vertex3D_NoTex2 *tmpBuf1 = nullptr;
    Vertex3D_NoTex2 *tmpBuf2 = nullptr;
    GenerateWireMesh(&tmpBuf1, &tmpBuf2);
+   if (m_numIndices == 0) // Degenerate curve: no mesh buffer (buffers can not be empty)
+   {
+      delete[] tmpBuf1;
+      delete[] tmpBuf2;
+      return;
+   }
 
    switch (m_d.m_type)
    {
@@ -1169,16 +1261,23 @@ void Ramp::PrepareHabitrail()
       delete[] tmpBuf2;
    }
 
-   m_meshIndices.clear();
+   // Keep the final (wire duplicated) triangle list for UI edge rendering (each copy is offset by one base vertex set)
+   const unsigned int baseIndexCount = (unsigned int)m_meshIndices.size();
+   if (m_numIndices != (int)baseIndexCount)
+   {
+      const int copies = m_numIndices / (int)baseIndexCount;
+      vector<WORD> wireIndices(m_numIndices);
+      for (int c = 0; c < copies; c++)
+         for (unsigned int i = 0; i < baseIndexCount; i++)
+            wireIndices[c * baseIndexCount + i] = m_meshIndices[i] + (WORD)(c * (m_numVertices / copies));
+      m_meshIndices = std::move(wireIndices);
+   }
 }
 
 #pragma endregion
 
 
-void Ramp::ClearForOverwrite()
-{
-   m_curve.ClearPointsForOverwrite();
-}
+void Ramp::ClearForOverwrite() { m_curve.ClearPoints(); }
 
 void Ramp::Save(IObjectWriter& writer, const bool saveForUndo)
 {
@@ -1190,7 +1289,7 @@ void Ramp::Save(IObjectWriter& writer, const bool saveForUndo)
    writer.WriteBool(FID(TMON), m_timerEnabled);
    writer.WriteInt(FID(TMIN), m_timerInterval);
    writer.WriteInt(FID(TYPE), m_d.m_type);
-   writer.WriteWideString(FID(NAME), m_wzName);
+   writer.WriteWideString(FID(NAME), MakeWString(m_name));
    writer.WriteString(FID(IMAG), m_d.m_szImage);
    writer.WriteInt(FID(ALGN), m_d.m_imagealignment);
    writer.WriteBool(FID(IMGW), m_d.m_imageWalls);
@@ -1237,7 +1336,7 @@ void Ramp::Load(IObjectReader& reader)
          case FID(IMAG): m_d.m_szImage = reader.AsString(); break;
          case FID(ALGN): m_d.m_imagealignment = static_cast<RampImageAlignment>(reader.AsInt()); break;
          case FID(IMGW): m_d.m_imageWalls = reader.AsBool(); break;
-         case FID(NAME): m_wzName = reader.AsWideString(); break;
+         case FID(NAME): m_name = MakeString(reader.AsWideString()); break;
          case FID(WLHL): m_d.m_leftwallheight = reader.AsFloat(); break;
          case FID(WLHR): m_d.m_rightwallheight = reader.AsFloat(); break;
          case FID(WVHL): m_d.m_leftwallheightvisible = reader.AsFloat(); break;
@@ -1273,6 +1372,15 @@ void Ramp::AddPoint(const Vertex2D &v, const bool smooth)
    Vertex2D vOut;
    ClosestPointOnPolygon(vvertex, v, vOut, iSeg, false);
 
+   if (iSeg == -1)
+   {
+      // the point does not project on any curve segment (e.g. empty curve): append it at the end
+      const float z = m_curve.GetPoints().empty() ? m_d.m_heightbottom : m_curve.GetPoints().back()->GetZ();
+      m_curve.InsertPoint(m_curve.GetPoints().size(), std::make_unique<DragPoint>(&m_curve, v.x, v.y, z, smooth));
+      m_curve.OnPointsModified();
+      return;
+   }
+
    // Go through vertices (including iSeg itself) counting control points until iSeg
    int icp = 0;
    for (int i = 0; i < (iSeg + 1); i++)
@@ -1282,15 +1390,9 @@ void Ramp::AddPoint(const Vertex2D &v, const bool smooth)
    //if (icp == 0) // need to add point after the last point
    //icp = m_curve.GetPoints().size();
 
-   CComObject<DragPoint> *pdp;
-   CComObject<DragPoint>::CreateInstance(&pdp);
-   if (pdp)
-   {
-      pdp->AddRef();
-      pdp->Init(&m_curve, vOut.x, vOut.y, (vvertex[max(iSeg - 1, 0)].z + vvertex[min(iSeg + 1, (int)vvertex.size() - 1)].z)*0.5f, smooth); // Ramps are usually always smooth
-      m_curve.InsertPoint(icp, pdp); // push the second point forward, and replace it with this one.  Should work when index2 wraps.
-      m_curve.OnPointsModified();
-   }
+   // Ramps are usually always smooth; push the second point forward, and replace it with this one. Should work when index2 wraps.
+   m_curve.InsertPoint(icp, std::make_unique<DragPoint>(&m_curve, vOut.x, vOut.y, (vvertex[max(iSeg - 1, 0)].z + vvertex[min(iSeg + 1, (int)vvertex.size() - 1)].z) * 0.5f, smooth));
+   m_curve.OnPointsModified();
 }
 
 void Ramp::FlipY(const Vertex2D& pvCenter)
@@ -1578,7 +1680,7 @@ STDMETHODIMP Ramp::get_Friction(float *pVal)
 
 STDMETHODIMP Ramp::put_Friction(float newVal)
 {
-   newVal = saturate(newVal);
+   newVal = max(newVal, 0.f); // Friction can not be negative, but may exceed 1
    m_d.m_friction = newVal;
 
    return S_OK;
@@ -1756,14 +1858,14 @@ void Ramp::ExportMesh(ObjLoader& loader)
 {
    if (m_d.m_visible)
    {
-      const string name = MakeString(m_wzName);
+      const string& name = m_name;
       loader.WriteObjectName(name);
       if (!IsHabitrail())
       {
          Vertex3D_NoTex2 *rampMesh = nullptr;
          GenerateRampMesh(&rampMesh);
          const Material * const mat = m_ptable->GetMaterial(m_d.m_szMaterial);
-         const int listLength = (m_rampVertex - 1) * 6;
+         const int listLength = max(0, (m_rampVertex - 1) * 6);
          unsigned int numVers = m_numVertices * 3;
          if (m_d.m_rightwallheightvisible == 0.0f && m_d.m_leftwallheightvisible == 0.0f)
             numVers = m_numVertices;
@@ -1928,6 +2030,18 @@ void Ramp::GenerateRampMesh(Vertex3D_NoTex2 **meshBuf)
    float *rgheight;
    float *rgratio = nullptr;
    const Vertex2D * const rgvLocal = GetRampVertex(m_rampVertex, &rgheight, nullptr, (m_d.m_imagealignment == ImageModeWorld) ? nullptr : &rgratio, nullptr, -1, true);
+
+   if (m_rampVertex == 0)
+   {
+      // degenerate curve, emit an empty mesh
+      m_numVertices = 0;
+      m_numIndices = 0;
+      m_meshIndices.clear();
+      delete[] rgvLocal;
+      delete[] rgheight;
+      delete[] rgratio;
+      return;
+   }
 
    const float inv_tablewidth = 1.0f / (m_ptable->m_right - m_ptable->m_left);
    const float inv_tableheight = 1.0f / (m_ptable->m_bottom - m_ptable->m_top);
@@ -2114,11 +2228,18 @@ void Ramp::GenerateVertexBuffer()
 
    Vertex3D_NoTex2 *tmpBuffer = nullptr;
    GenerateRampMesh(&tmpBuffer);
+   if (m_numIndices == 0) // Degenerate curve: no mesh buffer (buffers can not be empty)
+   {
+      delete[] tmpBuffer;
+      m_meshBuffer = nullptr;
+      m_meshEdgeBuffer = nullptr;
+      return;
+   }
    std::shared_ptr<VertexBuffer> dynamicVertexBuffer
       = std::make_shared<VertexBuffer>(m_renderer->m_renderDevice, m_numVertices * 3, (float *)tmpBuffer); //!! use USAGE_DYNAMIC if it would actually be "really" dynamic
    delete[] tmpBuffer;
 
    std::shared_ptr<IndexBuffer> dynamicIndexBuffer = std::make_shared<IndexBuffer>(m_renderer->m_renderDevice, m_meshIndices);
-   
+
    m_meshBuffer = std::make_shared<MeshBuffer>(GetName(), dynamicVertexBuffer, dynamicIndexBuffer, true);
 }

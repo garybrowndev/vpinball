@@ -11,6 +11,8 @@
 #include "pinmame/PinMAMEPlugin.h"
 #include <altsound.h>
 
+#include "plugins/PluginStrings.h"
+
 using namespace std::string_literals;
 using namespace std::string_view_literals;
 
@@ -23,7 +25,7 @@ namespace AltSound
 
 LPI_IMPLEMENT_CPP // Implement shared log support
 
-   MSGPI_STRING_VAL_SETTING(altsoundFolderProp, "Folder", "AltSound Folder", "", true, "", 1024);
+   MSGPI_FOLDER_VAL_SETTING(altsoundFolderProp, "Folder", "AltSound Folder", "Folder named 'altsound' with one subfolder per ROM. Used when none is found next to the table (altsound or pinmame/altsound)", true, "", 1024);
 
 static constexpr uint32_t BUFFER_SIZE_FRAMES = 128;
 
@@ -34,6 +36,7 @@ static uint32_t endpointId;
 static unsigned int getVpxApiId;
 static unsigned int getMachineStateId = 0;
 static unsigned int onAudioCmdId = 0;
+static unsigned int onAudioLegacyCmdId = 0;
 static unsigned int onAudioUpdateId = 0;
 static std::unique_ptr<PinballPlugin::Controller::CtrlItemConsumer<ControllerDef>> controllers;
 static std::unique_ptr<PinballPlugin::Controller::CtrlItemProvider<AudioSrcId>> altsoundAudioSrc;
@@ -85,7 +88,14 @@ static void AudioCallback(const float* samples, size_t frameCount, uint32_t samp
 static void OnGameEvent(const unsigned int eventId, void* userData, void* msgData)
 {
    if (isRunning.load(std::memory_order_relaxed))
-      AltSoundProcessCommand(static_cast<const PinMAMEChildBoardEventMsg*>(msgData)->cmd, 0);
+   {
+      // The board number lets AltSound tell apart the two sound boards of System 11 machines (board 1 commands as 0x01xx).
+      // The source and the legacy board flag let it take only the stream the pack was made for (new_sound_commands):
+      // OnAudioCmd brings the driver's commands and the data writes, OnAudioLegacyCmd the old data writes of the boards
+      // whose logging changed in PinMAME 3.7, for the old packs
+      const PinMAMEChildBoardEventMsg* const msg = static_cast<const PinMAMEChildBoardEventMsg*>(msgData);
+      AltSoundProcessBoardCommandSrc(msg->boardNo, msg->cmd, static_cast<ALTSOUND_CMD_SRC>(msg->src), msg->legacyBoard != 0, 0);
+   }
 }
 
 static void SetupAltSound()
@@ -98,46 +108,72 @@ static void SetupAltSound()
    const string pinmamePrefix(PMPI_GAMEID_PREFIX);
    const string gameId = string(controller.gameId).substr(pinmamePrefix.length());
 
-   VPXTableInfo tableInfo;
+   VPXTableInfo tableInfo {};
    vpxApi->GetTableInfo(&tableInfo);
-   std::filesystem::path tablePath = tableInfo.path;
+   const std::filesystem::path tablePath = PluginStrings::PathFromNative(tableInfo.path);
 
    std::filesystem::path basePath;
+   std::filesystem::path altsoundGamePath;
 
    // Priority 1: altsound/<rom> (library adds /altsound/<rom> to basePath)
-   if (auto path1 = find_case_insensitive_file_path(tablePath.parent_path() / "altsound"sv / gameId); !path1.empty())
-      basePath = tablePath.parent_path();
+   // The base comes from the match, keeping the actual case of its folders (e.g. 'pinmame')
+   if (std::filesystem::path path1 = tablePath.empty() ? std::filesystem::path() : find_case_insensitive_file_path(tablePath.parent_path() / "altsound"sv / PluginStrings::PathFromUTF8(gameId)); !path1.empty())
+   {
+      altsoundGamePath = path1;
+      basePath = path1.parent_path().parent_path();
+   }
    // Priority 2: pinmame/altsound/<rom>
-   else if (auto path2 = find_case_insensitive_file_path(tablePath.parent_path() / "pinmame"sv / "altsound"sv / gameId); !path2.empty())
-      basePath = tablePath.parent_path() / "pinmame"sv;
+   else if (std::filesystem::path path2 = tablePath.empty() ? std::filesystem::path() : find_case_insensitive_file_path(tablePath.parent_path() / "pinmame"sv / "altsound"sv / PluginStrings::PathFromUTF8(gameId)); !path2.empty())
+   {
+      altsoundGamePath = path2;
+      basePath = path2.parent_path().parent_path();
+   }
    // Priority 3: global setting
    else
    {
-      std::filesystem::path altsoundFolder = altsoundFolderProp_Get();
+      std::filesystem::path altsoundFolder = PluginStrings::PathFromUTF8OrNative(altsoundFolderProp_Get());
       if (!altsoundFolder.empty())
+      {
          basePath = altsoundFolder.parent_path();
+         altsoundGamePath = find_case_insensitive_file_path(altsoundFolder / PluginStrings::PathFromUTF8(gameId));
+      }
    }
 
    if (basePath.empty())
       return;
 
-   std::filesystem::path altsoundGamePath = basePath / "altsound"sv / gameId;
-   if (!std::filesystem::exists(altsoundGamePath))
+   // The library appends 'altsound/<rom>' to the base as is: pass the rom folder name as found on disk, the 'altsound' folder still needs this exact case
+   const string romName = altsoundGamePath.empty() ? gameId : PluginStrings::PathToUTF8(altsoundGamePath.filename());
+   const std::filesystem::path libraryGamePath = basePath / "altsound"sv / PluginStrings::PathFromUTF8(romName);
+   if (std::error_code ec; !std::filesystem::exists(libraryGamePath, ec))
+   {
+      if (!altsoundGamePath.empty())
+         LOGW(std::format("AltSound folder {} is not used: its parent folder must be named 'altsound', with this case", PluginStrings::PathToUTF8(altsoundGamePath)));
       return;
+   }
+   if (altsoundGamePath.empty())
+      altsoundGamePath = libraryGamePath;
 
-   LOGI(std::format("Found altsound directory for game: {} at {}", gameId, altsoundGamePath.string()));
+   LOGI(std::format("Found altsound directory for game: {} at {}", gameId, PluginStrings::PathToUTF8(altsoundGamePath)));
    PinMAMEMachineStateMsg state { };
    state.version = 1;
    state.hardwareGen = 0;
    msgApi->BroadcastMsg(endpointId, getMachineStateId, &state);
 
-   VPXInfo vpxInfo;
+   VPXInfo vpxInfo {};
    vpxApi->GetVpxInfo(&vpxInfo);
-   AltSoundSetLogger(vpxInfo.prefPath, ALTSOUND_LOG_LEVEL_INFO, false);
+   AltSoundSetLogger(vpxInfo.prefPath ? vpxInfo.prefPath : "", ALTSOUND_LOG_LEVEL_INFO, false); // Native narrow path, as the library expects
 
-   LOGI(std::format("Initializing AltSound for game: {}, basePath: {}", gameId, basePath.string()));
+   LOGI(std::format("Initializing AltSound for game: {}, basePath: {}", gameId, PluginStrings::PathToUTF8(basePath)));
 
-   if (!AltSoundInit(basePath.string(), gameId, 44100, 2, BUFFER_SIZE_FRAMES))
+   // Mix at the host output rate so that the host does not resample the stream again
+   GetAudioOutputMsg output { .target = CTLPI_AUDIO_TARGET_BACKGLASS, .sampleRate = 0 };
+   const unsigned int getAudioOutputMsgId = msgApi->GetMsgID(CTLPI_NAMESPACE, CTLPI_AUDIO_GET_OUTPUT_MSG);
+   msgApi->BroadcastMsg(endpointId, getAudioOutputMsgId, &output);
+   msgApi->ReleaseMsgID(getAudioOutputMsgId);
+   const unsigned int sampleRate = (output.sampleRate >= 8000 && output.sampleRate <= 96000) ? output.sampleRate : 48000;
+
+   if (!AltSoundInit(PluginStrings::PathToNative(basePath), romName, sampleRate, 2, BUFFER_SIZE_FRAMES))
    {
       LOGE("Failed to initialize AltSound for game: " + gameId);
       return;
@@ -204,6 +240,7 @@ MSGPI_EXPORT void MSGPIAPI AltSoundPluginLoad(const uint32_t sessionId, const Ms
    controllers->Subscribe();
 
    msgApi->SubscribeMsg(endpointId, onAudioCmdId = msgApi->GetMsgID(PMPI_NAMESPACE, PMPI_EVT_ON_AUDIO_CMD), OnGameEvent, nullptr);
+   msgApi->SubscribeMsg(endpointId, onAudioLegacyCmdId = msgApi->GetMsgID(PMPI_NAMESPACE, PMPI_EVT_ON_AUDIO_LEGACY_CMD), OnGameEvent, nullptr);
    getMachineStateId = msgApi->GetMsgID(PMPI_NAMESPACE, PMPI_GET_MACHINE_STATE);
 }
 
@@ -220,8 +257,10 @@ MSGPI_EXPORT void MSGPIAPI AltSoundPluginUnload()
    altsoundAudioSrc = nullptr;
 
    msgApi->UnsubscribeMsg(onAudioCmdId, OnGameEvent, nullptr);
+   msgApi->UnsubscribeMsg(onAudioLegacyCmdId, OnGameEvent, nullptr);
    msgApi->ReleaseMsgID(onAudioUpdateId);
    msgApi->ReleaseMsgID(onAudioCmdId);
+   msgApi->ReleaseMsgID(onAudioLegacyCmdId);
 
    msgApi->ReleaseMsgID(getMachineStateId);
 

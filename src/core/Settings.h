@@ -21,12 +21,14 @@ public:
 
    void SetIniPath(const std::filesystem::path &path);
    const std::filesystem::path &GetIniPath() const;
+   void AddSaveExcludedGroup(const string &groupId) { m_store.AddSaveExcludedGroup(groupId); }
    void Reset();
    bool Load(const bool createDefault);
    void Load(const Settings &settings);
    void Save();
    bool IsModified() const { return m_store.IsModified(); }
    void SetModified(const bool modified) { m_store.SetModified(modified); } // Allow to set the modified flag, for example to force a save
+   void SetSaveEnabled(const bool enabled) { m_store.SetSaveEnabled(enabled); }
 
    static VPX::Properties::PropertyRegistry &GetRegistry();
    float GetFloat(VPX::Properties::PropertyRegistry::PropId propId) const { return m_store.GetFloat(propId); }

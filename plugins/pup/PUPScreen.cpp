@@ -8,7 +8,12 @@
 #include "PUPLabel.h"
 #include "PUPMediaManager.h"
 
+#include <algorithm>
+#include <cmath>
+
 namespace PUP {
+
+static constexpr int PUP_VOLUME_MAX = 200;
 
 /*
    screens.pup: ScreenNum,ScreenDes,PlayList,PlayFile,Loopit,Active,Priority,CustomPos
@@ -26,17 +31,19 @@ namespace PUP {
      CustomPos = CustomPos
 */
 
-PUPScreen::PUPScreen(PUPManager* manager, PUPScreen::Mode mode, int screenNum, const string& szScreenDes, bool transparent, float volume, std::unique_ptr<PUPCustomPos> pCustomPos, const std::vector<PUPPlaylist*>& playlists)
+PUPScreen::PUPScreen(PUPManager* manager, PUPScreen::Mode mode, int screenNum, const string& szScreenDes, bool transparent, int volumeMultiplier, std::unique_ptr<PUPCustomPos> pCustomPos, const std::vector<PUPPlaylist*>& playlists)
    : m_pManager(manager)
    , m_screenNum(screenNum)
    , m_mode(mode)
    , m_topmost(mode == Mode::ForceOn || mode == Mode::ForcePop)
    , m_screenDes(szScreenDes)
    , m_transparent(transparent)
-   , m_volume(volume)
+   , m_volumeMultiplier(volumeMultiplier)
    , m_pCustomPos(std::move(pCustomPos))
    , m_apiThread(std::this_thread::get_id())
 {
+   m_raiseOnPlay = (mode != Mode::ForceBack);
+   m_customImageMode = (manager->GetEngine() == PUPManager::Engine::PinUP20);
    m_pMediaPlayerManager = std::make_unique<PUPMediaManager>(this);
 
    for (const PUPPlaylist* pPlaylist : playlists) {
@@ -64,11 +71,14 @@ PUPScreen::~PUPScreen()
 
 std::unique_ptr<PUPScreen> PUPScreen::CreateFromCSV(PUPManager* manager, const string& line, const std::vector<PUPPlaylist*>& playlists)
 {
+   if (trim_string(line).empty())
+      return nullptr;
    vector<string> parts = parse_csv_line(line);
-   if (parts.size() != 8) {
-      LOGE(std::format("Failed to parse screen line, expected 8 columns but got {}: {}", parts.size(), line));
+   if (parts.size() < 6) {
+      LOGE(std::format("Failed to parse screen line, expected at least 6 columns but got {}: {}", parts.size(), line));
       return nullptr;
    }
+   parts.resize(std::max<size_t>(parts.size(), 8));
 
    PUPScreen::Mode mode;
    if (StrCompareNoCase(parts[5], "Show"s))
@@ -81,14 +91,16 @@ std::unique_ptr<PUPScreen> PUPScreen::CreateFromCSV(PUPManager* manager, const s
       mode = PUPScreen::Mode::ForceBack;
    else if (StrCompareNoCase(parts[5], "ForcePopBack"s))
       mode = PUPScreen::Mode::ForcePopBack;
-   else if (StrCompareNoCase(parts[5], "MusicOnly"s))
+   else if (StrCompareNoCase(parts[5], "MusicOnly"s) || StrCompareNoCase(parts[5], "ForceHide"s))
       mode = PUPScreen::Mode::MusicOnly;
-   else if (StrCompareNoCase(parts[5], "Off"s))
+   else if (StrCompareNoCase(parts[5], "Off"s) || StrCompareNoCase(parts[5], "Disable"s) || StrCompareNoCase(parts[5], "JavaScript"s))
       mode = PUPScreen::Mode::Off;
    else {
       LOGE("Invalid screen mode: " + parts[5]);
       mode = PUPScreen::Mode::Off;
    }
+
+   const int volumeColumn = string_to_int(parts[6], 100);
 
    auto screen = std::make_unique<PUPScreen>(
       manager,
@@ -96,25 +108,27 @@ std::unique_ptr<PUPScreen> PUPScreen::CreateFromCSV(PUPManager* manager, const s
       string_to_int(parts[0], 0), // screenNum
       parts[1], // screenDes
       parts[4] == "1", // transparent
-      string_to_float(parts[6], 100.0f), // volume
+      volumeColumn > 0 ? volumeColumn : 100,
       PUPCustomPos::CreateFromCSV(parts[7]), playlists);
 
    // Optional initial background playlist
    if (PUPPlaylist* const backgroundPlaylist = parts[2].empty() ? nullptr : screen->GetPlaylist(parts[2]); backgroundPlaylist)
-      screen->Play(backgroundPlaylist, parts[3], screen->GetVolume(), -1, PlayAction::SetBG, 0);
+      screen->Play(backgroundPlaylist, PluginStrings::PathFromUTF8(parts[3]), 0.f, -1, PlayAction::SetBG, 0);
 
    return screen;
 }
 
 std::unique_ptr<PUPScreen> PUPScreen::CreateDefault(PUPManager* manager, int screenNum, const std::vector<PUPPlaylist*>& playlists)
 {
-   switch(screenNum) {
-   case PUP_SCREEN_TOPPER: return std::make_unique<PUPScreen>(manager, PUPScreen::Mode::Show, PUP_SCREEN_TOPPER, "Topper"s, false, 100.0f, nullptr, playlists);
-   case PUP_SCREEN_DMD: return std::make_unique<PUPScreen>(manager, PUPScreen::Mode::Show, PUP_SCREEN_DMD, "DMD"s, false, 100.0f, nullptr, playlists);
-   case PUP_SCREEN_BACKGLASS: return std::make_unique<PUPScreen>(manager, PUPScreen::Mode::Show, PUP_SCREEN_BACKGLASS, "Backglass"s, false, 100.0f, nullptr, playlists);
-   case PUP_SCREEN_PLAYFIELD: return std::make_unique<PUPScreen>(manager, PUPScreen::Mode::Show, PUP_SCREEN_PLAYFIELD, "Playfield"s, false, 100.0f, nullptr, playlists);
-   default: return std::make_unique<PUPScreen>(manager, PUPScreen::Mode::Show, screenNum, "Unknown"s, false, 100.0f, nullptr, playlists);
+   const char* screenDes;
+   switch (screenNum) {
+   case PUP_SCREEN_TOPPER: screenDes = "Topper"; break;
+   case PUP_SCREEN_DMD: screenDes = "DMD"; break;
+   case PUP_SCREEN_BACKGLASS: screenDes = "Backglass"; break;
+   case PUP_SCREEN_PLAYFIELD: screenDes = "Playfield"; break;
+   default: screenDes = "Unknown"; break;
    }
+   return std::make_unique<PUPScreen>(manager, PUPScreen::Mode::Show, screenNum, string(screenDes), false, 100, nullptr, playlists);
 }
 
 void PUPScreen::LoadTriggers()
@@ -131,7 +145,7 @@ void PUPScreen::LoadTriggers()
       {
          if (++i == 1)
             continue;
-         AddTrigger(PUPTrigger::CreateFromCSV(this, line));
+         AddTrigger(PUPTrigger::CreateFromCSV(this, PluginStrings::TextFromUTF8OrCP1252(line)));
       }
    }
 }
@@ -147,47 +161,313 @@ void PUPScreen::SetMode(Mode mode)
       m_pMediaPlayerManager->Stop();
 }
 
+int PUPScreen::ResolveVolume(float volume, const PUPPlaylist* pPlaylist) const
+{
+   int vol = static_cast<int>(std::lround(volume));
+   if (vol == -1 && pPlaylist)
+      vol = static_cast<int>(std::lround(pPlaylist->GetVolume()));
+   return std::clamp(vol, 1, PUP_VOLUME_MAX);
+}
+
+float PUPScreen::EffectiveVolume(int volume) const
+{
+   const int scaled = std::clamp(static_cast<int>(std::lround(volume * m_volumeMultiplier / 100.0)), 1, 100);
+   return m_mainVolume * static_cast<float>(scaled);
+}
+
+void PUPScreen::ApplyVolume(int volume)
+{
+   m_currentVolume = volume;
+   m_pMediaPlayerManager->SetVolume(EffectiveVolume(volume));
+}
+
+// An item (main, queued, background, or a loop pass of either) starts playing: its own level becomes the
+// screen's live level, which is what a duck fades from and restores to. A duck or fade that was running
+// belonged to the previous item. Returns the volume to hand to the player.
+float PUPScreen::StartMediaVolume(int volume)
+{
+   assert(std::this_thread::get_id() == m_apiThread);
+   CancelVolumeFade();
+   m_duckOrigVolume = -1;
+   m_currentVolume = volume;
+   return EffectiveVolume(volume);
+}
+
+// The level of the item that is playing was changed by a new request for the same file
+void PUPScreen::SetMediaVolume(int volume)
+{
+   assert(std::this_thread::get_id() == m_apiThread);
+   ApplyVolume(volume);
+}
+
 void PUPScreen::SetMainVolume(float volume)
 {
    assert(std::this_thread::get_id() == m_apiThread);
    m_mainVolume = volume;
-   m_pMediaPlayerManager->SetVolume(m_mainVolume * m_volume);
+   m_pMediaPlayerManager->SetVolume(EffectiveVolume(m_currentVolume));
 }
 
-void PUPScreen::SetVolume(float volume)
+void PUPScreen::SetVolumeMultiplier(int multiplier)
 {
    assert(std::this_thread::get_id() == m_apiThread);
-   m_volume = volume;
-   m_pMediaPlayerManager->SetVolume(m_mainVolume * m_volume);
+   m_volumeMultiplier = std::max(multiplier, 0);
+   m_pMediaPlayerManager->SetVolume(EffectiveVolume(m_currentVolume));
 }
 
-void PUPScreen::OnMainMediaEnd()
+void PUPScreen::SetDefaultVolume(int volume)
 {
    assert(std::this_thread::get_id() == m_apiThread);
+   m_defaultVolume = std::clamp(volume, 1, PUP_VOLUME_MAX);
+}
+
+void PUPScreen::SetVolumeCurrent(int volume)
+{
+   assert(std::this_thread::get_id() == m_apiThread);
+   CancelVolumeFade();
+   const int clamped = std::clamp(volume, 1, PUP_VOLUME_MAX);
+   m_pMediaPlayerManager->SetCurrentItemVolume(clamped);
+   ApplyVolume(clamped);
+}
+
+void PUPScreen::StartVolumeFade(int from, int to, int step)
+{
+   m_fadeVolume = from;
+   m_fadeTarget = to;
+   m_volumeFadeStep = step;
+   if (!m_videoTimer)
+   {
+      m_videoTimer = true;
+      m_videoTimerNext = SDL_GetTicks() + m_videoTimerInterval;
+   }
+}
+
+void PUPScreen::CancelVolumeFade()
+{
+   if (m_fadeVolume < 0)
+      return;
+   m_fadeVolume = -1;
+   m_videoTimer = false;
+}
+
+void PUPScreen::FadeOut(int endMode, int interval)
+{
+   assert(std::this_thread::get_id() == m_apiThread);
+   if (m_videoTimer)
+      return;
+   m_pManager->m_fadeOutCounter = 255;
+   m_fadeOutMode = endMode;
+   if (interval > 30)
+      m_videoTimerInterval = interval;
+   m_videoTimer = true;
+   m_videoTimerNext = SDL_GetTicks() + m_videoTimerInterval;
+}
+
+void PUPScreen::HardStop()
+{
+   assert(std::this_thread::get_id() == m_apiThread);
+   if (m_pMediaPlayerManager->IsMainPlaying() || m_pMediaPlayerManager->IsBackgroundPlaying())
+      m_pMediaPlayerManager->Halt();
+}
+
+void PUPScreen::SetSafeMode(bool safeMode)
+{
+   assert(std::this_thread::get_id() == m_apiThread);
+   if (safeMode == m_safeMode)
+      return;
+   m_safeMode = safeMode;
+   if (!safeMode)
+      return;
+   const bool playing = m_pMediaPlayerManager->IsMainPlaying() || m_pMediaPlayerManager->IsBackgroundPlaying();
+   m_pMediaPlayerManager->Halt();
+   if (playing)
+      OnMediaEnd();
+}
+
+void PUPScreen::UpdateVideoTimer()
+{
+   assert(std::this_thread::get_id() == m_apiThread);
+   if (!m_videoTimer)
+      return;
+   const uint64_t now = SDL_GetTicks();
+   if (now < m_videoTimerNext)
+      return;
+   m_videoTimerNext = now + m_videoTimerInterval;
+   if (m_fadeVolume < 0)
+   {
+      FadeOutTick();
+      return;
+   }
+   if (m_fadeVolume > m_fadeTarget)
+      m_fadeVolume = std::max(m_fadeTarget, m_fadeVolume - m_volumeFadeStep);
+   else
+      m_fadeVolume = std::min(m_fadeTarget, m_fadeVolume + m_volumeFadeStep);
+   ApplyVolume(m_fadeVolume);
+   if (m_fadeVolume == m_fadeTarget)
+   {
+      m_fadeVolume = -1;
+      m_videoTimer = false;
+   }
+}
+
+void PUPScreen::FadeOutTick()
+{
+   int& counter = m_pManager->m_fadeOutCounter;
+   if (counter < 0)
+      return;
+   counter -= 10;
+   if (counter >= 1)
+   {
+      m_screenAlpha = static_cast<float>(counter) / 255.f;
+      if (m_currentVolume > 0)
+         m_pMediaPlayerManager->SetVolume(EffectiveVolume(std::max(1, static_cast<int>(std::lround(m_currentVolume * counter / 255.0)))));
+      return;
+   }
+   m_videoTimer = false;
+   const bool pause = (m_fadeOutMode == 1 || m_fadeOutMode == 3) && !m_stopInsteadOfPause;
+   if (m_fadeOutMode >= 0 && m_fadeOutMode <= 3)
+   {
+      if (pause)
+         Pause();
+      else
+         Stop();
+      if (m_fadeOutMode >= 2)
+         m_hidden = true;
+   }
+   m_screenAlpha = 1.f;
+   SetDefaultVolume(m_currentVolume);
+}
+
+void PUPScreen::Duck(int percent)
+{
+   assert(std::this_thread::get_id() == m_apiThread);
+   if (!m_pMediaPlayerManager->IsMainPlaying() && !m_pMediaPlayerManager->IsBackgroundPlaying())
+      return;
+   if (m_duckOrigVolume < 0)
+      m_duckOrigVolume = m_currentVolume;
+   const int target = std::clamp(static_cast<int>(std::lround(percent / 100.0 * m_duckOrigVolume)), 1, PUP_VOLUME_MAX);
+   StartVolumeFade(m_currentVolume, target, 5);
+}
+
+void PUPScreen::Unduck()
+{
+   assert(std::this_thread::get_id() == m_apiThread);
+   if (m_duckOrigVolume < 0)
+      return;
+   const int orig = m_duckOrigVolume;
+   m_duckOrigVolume = -1;
+   if (m_pMediaPlayerManager->IsMainPlaying() || m_pMediaPlayerManager->IsBackgroundPlaying())
+      StartVolumeFade(m_currentVolume, orig, 6);
+   else
+      ApplyVolume(orig);
+}
+
+void PUPScreen::OnMediaStart(const std::filesystem::path& path)
+{
+   if (PluginStrings::PathToUTF8(path).find('@') != string::npos)
+   {
+      if (m_labelLayer)
+         SetHideDuringPlay(true);
+      else if (PUPScreen* host = GetHost(); host && host->m_labelLayer)
+         host->SetHideDuringPlay(true);
+   }
+   else if (m_labelLayer && m_hideDuringPlay && !path.empty() && m_pManager->GetEngine() == PUPManager::Engine::PinUP20)
+   {
+      m_hideDuringPlay = false;
+      m_hudVisible = true;
+   }
+
+   if (m_mode == Mode::Off || m_mode == Mode::MusicOnly)
+      return;
+   m_hidden = false;
+   m_windowHidden = false;
+   if (m_raiseOnPlay)
+      m_pManager->RaiseLayer(this, PUPManager::Layer::Window);
+   if (m_labelLayer && m_raiseLabelsOnPlay && !m_hideDuringPlay)
+   {
+      m_hudVisible = true;
+      m_pManager->RaiseLayer(this, PUPManager::Layer::Labels);
+   }
+   if (m_keepBack)
+   {
+      m_pManager->LowerLayer(this, PUPManager::Layer::Window);
+      if (m_labelLayer)
+         m_pManager->LowerLayer(this, PUPManager::Layer::Labels);
+   }
+}
+
+void PUPScreen::OnLoaded()
+{
+   if (m_mode == Mode::ForceOn
+      || (m_raiseOnPlay && m_mode != Mode::Off && m_mode != Mode::MusicOnly && (m_pMediaPlayerManager->IsMainPlaying() || m_pMediaPlayerManager->IsBackgroundPlaying())))
+      m_pManager->RaiseLayer(this, PUPManager::Layer::Window);
+   if (m_labelLayer)
+      m_pManager->RaiseLayer(this, PUPManager::Layer::Labels);
+}
+
+void PUPScreen::BringToFront()
+{
+   m_pManager->RaiseLayer(this, PUPManager::Layer::Window);
+   if (m_labelLayer)
+      m_pManager->RaiseLayer(this, PUPManager::Layer::Labels);
+}
+
+void PUPScreen::KeepAtBack()
+{
+   m_topmost = false;
+   m_labelsTopmost = false;
+   m_raiseLabelsOnPlay = false;
+   m_keepBack = true;
+   m_pManager->LowerLayer(this, PUPManager::Layer::Window);
+   if (m_labelLayer)
+      m_pManager->LowerLayer(this, PUPManager::Layer::Labels);
+}
+
+void PUPScreen::SetHideDuringPlay(bool hide)
+{
+   const bool shown = m_hideDuringPlay && !hide;
+   m_hideDuringPlay = hide;
+   m_hudVisible = !hide;
+   if (shown && m_labelLayer && m_raiseLabelsOnPlay)
+      m_pManager->RaiseLayer(this, PUPManager::Layer::Labels);
+}
+
+void PUPScreen::OnMediaEnd()
+{
+   assert(std::this_thread::get_id() == m_apiThread);
+   if (m_hideDuringPlay)
+      SetHideDuringPlay(false);
    // Resolve whatever LabelShowPage queued when a splash page started.
-   // Clear state before any replay so a re-entrant trigger doesn't loop here.
    const HudReturn action = m_hudReturn;
    m_hudReturn = HudReturn::None;
    if (action == HudReturn::RestoreHud)
-      m_hudVisible = true;
-   else if (action == HudReturn::ReplayTrigger && m_lastPlayedTrigger)
-      m_lastPlayedTrigger->Invoke();
-}
+   {
+      SetPage(m_defaultPagenum, 0);
+      if (PUPLabel* pBackground = GetLabel("pBackground"s); pBackground && !pBackground->IsAnimating())
+         pBackground->SetVisible(true);
+   }
+   else if (action == HudReturn::RestorePage)
+      SetPage(m_defaultPagenum, 0);
 
-void PUPScreen::SetOnMainEndCallback(const std::function<void()>& callback)
-{
-   m_pMediaPlayerManager->SetOnMainEndCallback(callback);
-}
-
-void PUPScreen::SetVolumeCurrent(float volume)
-{
-   assert(std::this_thread::get_id() == m_apiThread);
-   m_pMediaPlayerManager->SetVolume(m_mainVolume * volume);
+   CancelVolumeFade();
+   m_duckOrigVolume = -1;
+   if (m_duckMaster)
+   {
+      m_duckMaster = false;
+      m_pManager->Unduck();
+   }
 }
 
 void PUPScreen::AddChild(std::shared_ptr<PUPScreen> pScreen)
 {
    assert(std::this_thread::get_id() == m_apiThread);
+   for (const PUPScreen* ancestor = this; ancestor; ancestor = ancestor->m_pParent)
+   {
+      if (ancestor == pScreen.get())
+      {
+         LOGE(std::format("Screen {} is not positioned on screen {}: screen {} is already positioned on it", pScreen->GetScreenNum(), GetScreenNum(), GetScreenNum()));
+         return;
+      }
+   }
    m_children.push_back(pScreen);
    pScreen->m_pParent = this;
 }
@@ -208,7 +488,7 @@ void PUPScreen::AddPlaylist(PUPPlaylist* pPlaylist)
    if (!pPlaylist)
       return;
 
-   m_playlistMap[lowerCase(pPlaylist->GetFolder().string())] = pPlaylist;
+   m_playlistMap[lowerCase(PluginStrings::PathToUTF8(pPlaylist->GetFolder()))] = pPlaylist;
 }
 
 PUPPlaylist* PUPScreen::GetPlaylist(const string& szFolder)
@@ -227,11 +507,25 @@ void PUPScreen::AddTrigger(PUPTrigger* pTrigger)
    m_triggerMap[pTrigger->GetTrigger()].push_back(pTrigger);
 }
 
-vector<PUPTrigger*>* PUPScreen::GetTriggers(const string& szTrigger)
+void PUPScreen::LabelInit()
 {
    assert(std::this_thread::get_id() == m_apiThread);
-   ankerl::unordered_dense::map<string, vector<PUPTrigger*>>::iterator it = m_triggerMap.find(szTrigger);
-   return it != m_triggerMap.end() ? &it->second : nullptr;
+   if (!m_labelLayer)
+   {
+      m_labelLayer = true;
+      m_pManager->RaiseLayer(this, PUPManager::Layer::Labels);
+      if (m_pManager->GetEngine() == PUPManager::Engine::PinUP20
+         && (m_hidden || (IsPop() && !m_pMediaPlayerManager->IsMainPlaying() && !m_pMediaPlayerManager->IsBackgroundPlaying())))
+         m_hudVisible = false;
+   }
+   // PinUP's label canvas always starts with a pBACKGROUND label drawn below the others.
+   if (!GetLabel("pBackground"s))
+   {
+      PUPLabel* const pBackground = new PUPLabel(m_pManager, "pBackground"s, "Liberation Sans"s, 50.f, 0xFF, 0.f,
+         PUP_LABEL_XALIGN_CENTER, PUP_LABEL_YALIGN_CENTER, 0.f, 0.f, -1, true);
+      AddLabel(pBackground);
+      SendLabelToBack(pBackground);
+   }
 }
 
 void PUPScreen::AddLabel(PUPLabel* pLabel)
@@ -271,29 +565,99 @@ void PUPScreen::SendLabelToFront(PUPLabel* pLabel)
       std::rotate(it, it + 1, m_labels.end());
 }
 
-void PUPScreen::SetPage(int pagenum, int seconds)
+void PUPScreen::SendLabelToBackground(PUPLabel* pLabel)
 {
    assert(std::this_thread::get_id() == m_apiThread);
+   auto it = std::find(m_labels.begin(), m_labels.end(), pLabel);
+   if (it == m_labels.end())
+      return;
+   // PUP's zback value other than -1 puts the label just in front of the first
+   // (background) label rather than behind everything.
+   const size_t target = std::min<size_t>(1, m_labels.size() - 1);
+   if (static_cast<size_t>(it - m_labels.begin()) == target)
+      return;
+   m_labels.erase(it);
+   m_labels.insert(m_labels.begin() + target, pLabel);
+}
 
-   // Reapply each label's on-show default ONLY when the page actually changes. A same-page
-   // hold (e.g. KOTH ball-save LabelShowPage(5,1,3)) must leave script-toggled labels alone -
-   // that was the disappearing-bonus-labels bug.
-   const bool pageChanged = (pagenum != m_pagenum);
-   m_pagenum = pagenum;
+void PUPScreen::RemoveLabel(PUPLabel* pLabel)
+{
+   assert(std::this_thread::get_id() == m_apiThread);
+   auto it = std::find(m_labels.begin(), m_labels.end(), pLabel);
+   if (it == m_labels.end())
+      return;
+   m_labelMap.erase(lowerCase(pLabel->GetName()));
+   m_labels.erase(it);
+   delete pLabel;
+}
 
-   if (pageChanged)
+void PUPScreen::SetPage(int pagenum, int durationMs, const string& special)
+{
+   assert(std::this_thread::get_id() == m_apiThread);
+   if (m_hideDuringPlay)
+      return;
+
+   // Mirrors PinUpDisplayX TtextForm.SetPageNum: hidehudplay/returnplay arm an action for
+   // the end of the current media, forceshow/forcehide only touch visibility, a same-page
+   // call with nothing armed just clears animations and extends the timer, otherwise the
+   // page switches, animations end, and labels on the new page get 'clear' / their default
+   // visibility (pages above 1 only, and only when dodefault is on).
+   const string szSpecial = lowerCase(special);
+   if (szSpecial == "hidehudplay"s)
    {
-      for (const auto& label : m_labels)
-         label->SetVisible(label->GetOnShowVisible());
+      m_hudReturn = HudReturn::RestoreHud;
+      if (PUPLabel* pBackground = GetLabel("pBackground"s); pBackground && !pBackground->IsAnimating())
+         pBackground->SetVisible(false);
    }
-
-   if (seconds == 0)
-   {
-      m_defaultPagenum = pagenum;
-      m_pageExpiry = 0;
-   }
+   else if (szSpecial == "returnplay"s)
+      m_hudReturn = HudReturn::RestorePage;
    else
-      m_pageExpiry = SDL_GetTicks() + static_cast<uint64_t>(seconds) * 1000;
+      m_hudReturn = HudReturn::None;
+
+   if (special == "forceshow"s || special == "forcehide"s)
+   {
+      if (pagenum >= 0)
+         for (PUPLabel* pLabel : m_labels)
+            if (pLabel->GetPagenum() == pagenum)
+               pLabel->SetVisible(special == "forceshow"s && pLabel->GetOnShowVisible());
+      return;
+   }
+
+   if (pagenum == m_pagenum && m_hudReturn == HudReturn::None)
+   {
+      for (PUPLabel* pLabel : m_labels)
+         pLabel->ClearAnimation();
+      if (m_pageExpiry && durationMs > 0)
+         m_pageExpiry += static_cast<uint64_t>(durationMs);
+      return;
+   }
+
+   m_pagenum = pagenum;
+   for (PUPLabel* pLabel : m_labels)
+   {
+      pLabel->ClearAnimation();
+      if (pLabel->GetPagenum() != pagenum)
+         continue;
+      if (szSpecial == "clear"s)
+         pLabel->SetCaption(""s);
+      if (pagenum > 1 && pLabel->GetDoDefault())
+         pLabel->SetVisible(pLabel->GetOnShowVisible());
+   }
+
+   if (durationMs > 0)
+      m_pageExpiry = SDL_GetTicks() + static_cast<uint64_t>(durationMs);
+   else
+   {
+      m_pageExpiry = 0;
+      if (pagenum >= 0)
+         m_defaultPagenum = pagenum;
+   }
+}
+
+void PUPScreen::OnIdle()
+{
+   if (IsPop())
+      m_windowHidden = true;
 }
 
 void PUPScreen::UpdateTimers()
@@ -303,7 +667,7 @@ void PUPScreen::UpdateTimers()
    if (m_pageExpiry && now >= m_pageExpiry)
    {
       m_pageExpiry = 0;
-      m_pagenum = m_defaultPagenum;
+      SetPage(m_defaultPagenum, 0);
    }
    if (m_imageExpiry && now >= m_imageExpiry)
    {
@@ -315,10 +679,14 @@ void PUPScreen::UpdateTimers()
 void PUPScreen::SetBounds(int x, int y, int w, int h)
 {
    assert(std::this_thread::get_id() == m_apiThread);
-   m_rect = m_pCustomPos ? m_pCustomPos->ScaledRect(w, h) : SDL_Rect { 0, 0, w, h };
-   m_rect.x += x;
-   m_rect.y += y;
-   m_pMediaPlayerManager->SetBounds(m_rect);
+   SDL_Rect rect = m_pCustomPos ? m_pCustomPos->ScaledRect(w, h) : SDL_Rect { 0, 0, w, h };
+   rect.x += x;
+   rect.y += y;
+   if (rect.x != m_rect.x || rect.y != m_rect.y || rect.w != m_rect.w || rect.h != m_rect.h)
+   {
+      m_rect = rect;
+      m_pMediaPlayerManager->SetBounds(m_rect);
+   }
 
    for (auto pChildren : m_children)
       pChildren->SetBounds(x, y, w, h);
@@ -332,7 +700,15 @@ void PUPScreen::SetCustomPos(const string& szCustomPos)
 
 void PUPScreen::SetGameTime(double gameTime) { m_pMediaPlayerManager->SetGameTime(gameTime); }
 
-void PUPScreen::Play(const string& szPlaylist, const std::filesystem::path& szPlayFile, float volume, int priority, PlayAction action)
+void PUPScreen::Update(double gameTime)
+{
+   assert(std::this_thread::get_id() == m_apiThread);
+   UpdateTimers();
+   UpdateVideoTimer();
+   m_pMediaPlayerManager->SetGameTime(gameTime);
+}
+
+void PUPScreen::Play(const string& szPlaylist, const std::filesystem::path& szPlayFile, float volume, int priority, PlayAction action, int length)
 {
    assert(std::this_thread::get_id() == m_apiThread);
    PUPPlaylist* const pPlaylist = GetPlaylist(szPlaylist);
@@ -341,67 +717,51 @@ void PUPScreen::Play(const string& szPlaylist, const std::filesystem::path& szPl
       LOGE(std::format("Playlist not found: screen={{{}}}, playlist={}", ToString(false), szPlaylist));
       return;
    }
-   Play(pPlaylist, szPlayFile, volume, priority, action, 0);
+   Play(pPlaylist, szPlayFile, volume, priority, action, length);
 }
 
 void PUPScreen::Play(PUPPlaylist* pPlaylist, const std::filesystem::path& szPlayFile, float volume, int priority, PlayAction action, int length)
 {
    assert(std::this_thread::get_id() == m_apiThread);
-   //LOGD(std::format("play, screen={{{}}}, playlist={{{}}}, playFile={}, volume={:.0f}, priority={}", ToString(false), pPlaylist->ToString(), szPlayFile.string(), volume, priority));
+   if (m_safeMode)
+      return;
+   //LOGD(std::format("play, screen={{{}}}, playlist={{{}}}, playFile={}, volume={:.0f}, priority={}", ToString(false), pPlaylist->ToString(), PluginStrings::PathToUTF8(szPlayFile), volume, priority));
    //StopMedia(); // Does it stop the played media on all request like overlays or alphas ? I don't think so but unsure
    const bool background = (action == PlayAction::SetBG);
    switch (pPlaylist->GetFunction())
    {
    case PUPPlaylist::Function::Default:
    {
-      // PNGs/JPGs bypass FFmpeg — loaded as static image on the video layer.
-      // Persists until replaced by a new image or video play.
-      const string ext = extension_from_path(szPlayFile.string());
-      if (ext == "png" || ext == "jpg" || ext == "jpeg" || ext == "bmp")
+      // In custom image mode, PNGs/JPGs bypass FFmpeg — loaded as static image on the video layer.
+      // Persists until replaced by a new image or video play. Otherwise they play as media.
+      const string ext = extension_from_path(PluginStrings::PathToUTF8(szPlayFile.empty() ? pPlaylist->PeekNextPlayFile() : szPlayFile));
+      const bool stillImage = (ext == "png" || ext == "jpg" || ext == "jpeg" || (ext == "bmp" && m_pManager->GetEngine() == PUPManager::Engine::PinUP15));
+      if (m_customImageMode && stillImage)
       {
+         const std::filesystem::path imagePath = pPlaylist->GetPlayFilePath(szPlayFile);
+         if (imagePath.empty())
+         {
+            LOGE(std::format("PlayFile not found: screen={{{}}}, playlist={{{}}}, playFile={}", ToString(false), pPlaylist->ToString(), PluginStrings::PathToUTF8(szPlayFile)));
+            break;
+         }
          if (background)
          {
-            m_background.Load(pPlaylist->GetPlayFilePath(szPlayFile));
+            m_background.Load(imagePath);
             m_pMediaPlayerManager->StopBackground();
          }
          else
          {
-            Stop();
-            m_staticImage.Load(pPlaylist->GetPlayFilePath(szPlayFile));
+            m_pMediaPlayerManager->Halt();
+            m_staticImage.Load(imagePath);
             m_imageExpiry = (length > 0) ? (SDL_GetTicks() + static_cast<uint64_t>(length) * 1000) : 0;
          }
+         OnMediaStart({});
          break;
       }
-      switch (m_mode)
-      {
-      case Mode::Off:
+      if (m_mode == Mode::Off)
          return;
-
-      case Mode::ForceBack:
-         // Don't send to back: this is only done on creation
-         break;
-
-      case Mode::ForcePopBack:
-         m_pManager->SendScreenToBack(this);
-         break;
-
-      case Mode::ForceOn:
-         // Don't send to front: this is only done on creation
-         break;
-
-      case Mode::ForcePop:
-         m_pManager->SendScreenToFront(this);
-         break;
-
-      case Mode::MusicOnly:
-         // No window ordering as we are only playing music
-         break;
-
-      case Mode::Show:
-         break;
-      }
-      m_staticImage.Clear();
-      m_pMediaPlayerManager->Play(pPlaylist, szPlayFile, m_mainVolume * (m_pParent ? (volume / 100.0f) * m_pParent->GetVolume() : volume), priority, action, length);
+      if (m_pMediaPlayerManager->Play(pPlaylist, szPlayFile, ResolveVolume(volume, pPlaylist), priority, action, length))
+         m_staticImage.Clear();
       break;
    }
 
@@ -411,7 +771,15 @@ void PUPScreen::Play(PUPPlaylist* pPlaylist, const std::filesystem::path& szPlay
 
    case PUPPlaylist::Function::Overlays:
    case PUPPlaylist::Function::Alphas:
-      m_overlay.Load(pPlaylist->GetPlayFilePath(szPlayFile));
+      // PinUP routes both through assignAlphaFramePNG: the file becomes the pBackground
+      // label's image, stretched over the label canvas, so it follows pBackground's
+      // visibility (pDMDSetHUD, hidehudplay) and sits below the other labels.
+      LabelInit();
+      if (PUPLabel* pBackground = GetLabel("pBackground"s))
+      {
+         pBackground->SetCaption(PluginStrings::PathToUTF8(pPlaylist->GetFolder() / szPlayFile));
+         pBackground->SetSpecial("{\"mt\":2, \"width\":100, \"height\":100, \"xpos\":50, \"ypos\":50}"s);
+      }
       break;
 
    case PUPPlaylist::Function::Shapes:
@@ -434,7 +802,6 @@ void PUPScreen::Stop()
 {
    assert(std::this_thread::get_id() == m_apiThread);
    m_pMediaPlayerManager->Stop();
-   m_imageExpiry = 0;
 }
 
 void PUPScreen::Stop(int priority)
@@ -467,12 +834,47 @@ void PUPScreen::SetLoop(int state)
    m_pMediaPlayerManager->SetLoop(state != 0);
 }
 
-void PUPScreen::SetLength(int length)
+bool PUPScreen::IsJukebox() const
+{
+   return m_pMediaPlayerManager->IsJukebox();
+}
+
+void PUPScreen::SetJukebox(bool jukebox)
 {
    assert(std::this_thread::get_id() == m_apiThread);
-   m_pMediaPlayerManager->SetMaxLength(length);
-   if (length > 0 && !m_staticImage.GetFile().empty())
-      m_imageExpiry = SDL_GetTicks() + static_cast<uint64_t>(length) * 1000;
+   m_pMediaPlayerManager->SetJukebox(jukebox);
+}
+
+void PUPScreen::JukeboxSkip(int direction)
+{
+   assert(std::this_thread::get_id() == m_apiThread);
+   m_pMediaPlayerManager->JukeboxSkip(direction);
+}
+
+void PUPScreen::SetSafeLoop()
+{
+   assert(std::this_thread::get_id() == m_apiThread);
+   m_pMediaPlayerManager->SetSafeLoop();
+}
+
+void PUPScreen::Seek(int ms)
+{
+   assert(std::this_thread::get_id() == m_apiThread);
+   m_pMediaPlayerManager->Seek(ms);
+}
+
+void PUPScreen::Jump(int direction, int percent)
+{
+   assert(std::this_thread::get_id() == m_apiThread);
+   m_pMediaPlayerManager->Jump(direction, percent);
+}
+
+void PUPScreen::SetLength(int seconds)
+{
+   assert(std::this_thread::get_id() == m_apiThread);
+   m_pMediaPlayerManager->SetLengthFromNow(seconds);
+   if (seconds > 0 && !m_staticImage.GetFile().empty())
+      m_imageExpiry = SDL_GetTicks() + static_cast<uint64_t>(seconds) * 1000;
 }
 
 void PUPScreen::SetAsBackGround(int mode)
@@ -498,16 +900,24 @@ bool PUPScreen::IsBackgroundPlaying() const
    return m_pMediaPlayerManager->IsBackgroundPlaying();
 }
 
+PUPScreen* PUPScreen::GetHost() const
+{
+   if (m_pParent && m_pCustomPos && m_pCustomPos->GetFlag() == 6 && m_pManager->GetEngine() == PUPManager::Engine::PinUP20)
+      return m_pParent;
+   return nullptr;
+}
+
 void PUPScreen::Render(VPXRenderContext2D* const ctx, int pass) {
    assert(std::this_thread::get_id() == m_apiThread);
 
-   UpdateTimers();
+   if (GetHost())
+      return;
 
-   // ForcePop / ForcePopBack only affect z-order (topmost), handled by the render-order tiers
-   // in PUPManager::Render. The screen still renders its background, overlay, labels and static
-   // image when no main video is playing, so packs that drive a screen purely via background
-   // videos, overlays, or labels stay visible.
-   if (m_mode == Mode::Off || m_mode == Mode::MusicOnly)
+   // ForcePop / ForcePopBack hide their window (underlay, image and video, not the label overlay)
+   // when their media ends with no background to return to, until the next media start or FN 1.
+   if (m_mode == Mode::Off || m_mode == Mode::MusicOnly || m_hidden)
+      return;
+   if (m_windowHidden && (pass != 3 || m_labelsInVideo))
       return;
 
    switch (pass)
@@ -518,16 +928,22 @@ void PUPScreen::Render(VPXRenderContext2D* const ctx, int pass) {
       m_pMediaPlayerManager->Render(ctx, m_screenAlpha);
       if (!m_pMediaPlayerManager->IsMainPlaying() && !m_pMediaPlayerManager->IsBackgroundPlaying())
          m_staticImage.Render(ctx, m_rect, m_screenAlpha);
-      break;
-
-   case 2:
-      if (m_hudVisible)
-         m_overlay.Render(ctx, m_rect, m_screenAlpha);
+      for (const auto& pChild : m_children)
+         if (pChild->GetHost() == this && pChild->m_mode != Mode::Off && pChild->m_mode != Mode::MusicOnly)
+            pChild->m_pMediaPlayerManager->Render(ctx, m_rect, pChild->m_screenAlpha);
       break;
 
    case 3:
+      if (!m_hudVisible)
+         break;
+      // PUP draws the animation copies after all regular labels, so an animated
+      // label overlays the rest of the page regardless of its creation order.
       for (PUPLabel* pLabel : m_labels)
-         pLabel->Render(ctx, m_rect, m_pagenum, m_screenAlpha);
+         if (!pLabel->IsAnimating())
+            pLabel->Render(ctx, m_rect, m_pagenum, m_screenAlpha * m_overlayAlpha);
+      for (PUPLabel* pLabel : m_labels)
+         if (pLabel->IsAnimating())
+            pLabel->Render(ctx, m_rect, m_pagenum, m_screenAlpha * m_overlayAlpha);
       break;
    }
 }
@@ -539,7 +955,8 @@ string PUPScreen::ToString(bool full) const
          ", screenNum=" + std::to_string(m_screenNum) +
          ", screenDes=" + m_screenDes +
          ", transparent=" + (m_transparent ? "true" : "false") +
-         ", volume=" + std::to_string(m_volume) +
+         ", volumeMultiplier=" + std::to_string(m_volumeMultiplier) +
+         ", defaultVolume=" + std::to_string(m_defaultVolume) +
          ", m_customPos={" + (m_pCustomPos ? m_pCustomPos->ToString() : ""s) + '}';
    }
 

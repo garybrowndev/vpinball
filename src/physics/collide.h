@@ -3,6 +3,7 @@
 #pragma once
 
 #include "core/ieditable.h"
+#include "math/bbox.h"
 
 
 enum eObjType : unsigned char
@@ -37,6 +38,7 @@ extern float c_hardScatter;
 struct BallS;
 class HitBall;
 class HitObject;
+class PhysicsEngine;
 struct ImDrawList;
 class IEditable;
 
@@ -46,6 +48,13 @@ public:
    virtual bool AddToList() const = 0;
    virtual void UpdateDisplacements(const float dtime) = 0;
    virtual void UpdateVelocities() = 0;
+
+   PhysicsEngine* m_physics = nullptr; // Set through SetPhysics
+
+   // Profile of the owning engine (see PhysicsEngine::GetPhysicProfile), cached as hot paths read it. Detached movers (unit tests) run the latest
+   PhysicProfile GetPhysicProfile() const { return m_physicProfile; }
+   void SetPhysics(PhysicsEngine* physics); // Sets m_physics and caches its profile
+   PhysicProfile m_physicProfile = PhysicProfile::V10_9; // Also set by the constructor of a mover built for a profile (flipper)
 };
 
 // Ported at: VisualPinball.Engine/Math/Functions.cs
@@ -100,7 +109,7 @@ public:
    virtual float HitTest(const BallS& ball, const float dtime, CollisionEvent& coll) const { return -1.f; } //!! shouldn't need to do this, but for whatever reason there is a pure virtual function call triggered otherwise that refuses to be debugged (all derived classes DO implement this one!)
    virtual int GetType() const = 0;
    virtual void Collide(const CollisionEvent& coll) = 0;
-   virtual void Contact(CollisionEvent& coll, const float dtime); // apply contact forces for the given time interval. Ball, Spinner and Gate do nothing here, Flipper has a specialized handling
+   virtual void Contact(CollisionEvent& coll, const float dtime); // apply contact forces for the given time interval. Spinner and Gate do nothing here, Flipper has a specialized handling
    virtual void CalcHitBBox() = 0;
 
    virtual MoverObject *GetMoverObject() { return nullptr; }
@@ -113,6 +122,13 @@ public:
    // Editable that created this hitobject, used for by UI for selecting editables.
    // An hitobject is only valid if this part is not null (so a new HitObject is not valid at creation until this is set...)
    IEditable* m_editable = nullptr;
+
+   PhysicsEngine* m_physics = nullptr; // Set through SetPhysics
+
+   // Profile of the owning engine (see PhysicsEngine::GetPhysicProfile), cached as the hit tests read it. Detached colliders (unit tests) run the latest
+   PhysicProfile GetPhysicProfile() const { return m_physicProfile; }
+   void SetPhysics(PhysicsEngine* physics); // Sets m_physics and caches its profile, for the collider's mover too
+   PhysicProfile m_physicProfile = PhysicProfile::V10_9; // Also set by the constructors of colliders built for a profile (flipper, triangle)
 
    // Collision events
    bool  m_fe = false;  // FireEvents for m_obj?
@@ -173,6 +189,12 @@ public:
    Vertex2D v1, v2;
    Vertex2D normal;
    float length;
+   // V10_9 gate/spinner segments: a hit is accepted up to the ball radius past the segment ends
+   // (instead of the segment being extended by a fixed PHYS_SKIN, which matched the default ball size only)
+   bool m_ballRadiusEndTolerance = false;
+   // V10_9 (gate blocking segment, spinner axis segments): a ball hits when its center is within its radius of the height
+   // range, i.e. touches it (legacy: within half the ball radius)
+   bool m_ballRadiusHeightTolerance = false;
 };
 
 class HitCircle : public HitObject

@@ -80,33 +80,10 @@ uniform vec4 lightCenter_doShadow;
 #include "material.sh"
 #include "ball_shadows.sh"
 
-mat3 TBN_trafo(const vec3 N, const vec3 V, const vec2 uv)
-{
-   // derivatives: edge vectors for tri-pos and tri-uv
-   const vec3 dpx = dFdx(V);
-   const vec3 dpy = dFdy(V);
-   #if TEX_V_IS_UP
-      const vec2 duvx = dFdx(uv);
-      const vec2 duvy = dFdy(uv);
-   #else
-      const vec2 duvx = dFdx(vec2(uv.x, -uv.y));
-      const vec2 duvy = dFdy(vec2(uv.x, -uv.y));
-   #endif
-
-   // solve linear system
-   const vec3 dp2perp = cross(N, dpy);
-   const vec3 dp1perp = cross(dpx, N);
-   const vec3 T = dp2perp * duvx.x + dp1perp * duvy.x;
-   const vec3 B = dp2perp * duvx.y + dp1perp * duvy.y;
-
-   // construct scale-invariant transformation
-   return mat3(T, B, N * sqrt( max(dot(T,T), dot(B,B)) )); // inverse scale, as will be normalized anyhow later-on (to save some mul's)
-}
-
 #ifdef STEREO
-vec3 normal_map(const vec3 N, const vec3 V, const vec2 uv, const float v_eye)
+vec3 normal_map(const vec3 N, const vec3 pos, const vec2 uv, const float v_eye)
 #else
-vec3 normal_map(const vec3 N, const vec3 V, const vec2 uv)
+vec3 normal_map(const vec3 N, const vec3 pos, const vec2 uv)
 #endif
 {
    vec3 tn;
@@ -121,7 +98,7 @@ vec3 normal_map(const vec3 N, const vec3 V, const vec2 uv)
    }
    else
    { // Tangent space
-      return normalize(mul(TBN_trafo(N, V, uv), tn).xyz);
+      return normalize(mul(TBN_trafo(N, pos, uv), tn).xyz);
    }
 }
 
@@ -136,8 +113,7 @@ vec3 compute_reflection(const vec2 screenCoord, const vec3 N)
    // Only apply to faces pointing in the direction of the probe (normal = [0,0,-1])
    // the smoothstep values are *magic* values taken from visual tests
    // dot(mirrorNormal, N) does not really needs to be done per pixel and could be moved to the vertx shader
-   // Offset by half a texel to use GPU filtering for some blur
-   return smoothstep(0.5, 0.9, dot(mirrorNormal, N)) * mirrorFactor * texStereo(tex_reflection, (screenCoord.xy + vec2_splat(0.5)) * w_h_height.xy).rgb;
+   return smoothstep(0.5, 0.9, dot(mirrorNormal, N)) * mirrorFactor * texStereo(tex_reflection, screenCoord.xy * w_h_height.xy).rgb;
 }
 
 // Compute refractions from screen space probe
@@ -242,14 +218,12 @@ vec3 compute_refraction(const vec3 pos, const vec3 screenCoord, const vec3 N, co
 
       const vec3 V = -normalize(v_worldPos);
       vec3 N = normalize(v_normal);
-      #ifdef TEX
-         BRANCH if (doNormalMapping)
-            #ifdef STEREO
-               N = normal_map(N, -V, v_texcoord0, v_eye);
-            #else
-               N = normal_map(N, -V, v_texcoord0);
-            #endif
-      #endif
+      BRANCH if (doNormalMapping)
+         #ifdef STEREO
+            N = normal_map(N, v_worldPos, v_texcoord0, v_eye);
+         #else
+            N = normal_map(N, v_worldPos, v_texcoord0);
+         #endif
 
       //color = vec4((N+1.0)*0.5,1.0); return; // visualize normals
 

@@ -9,12 +9,28 @@ static std::mutex mtx;
 
 #include "imgui/imgui.h"
 
+#include "collide.h"
 #include "parts/Collection.h"
 #include "parts/hittarget.h"
 #include "physics/CuppedInserts.h"
+#include "physics/PhysicsEngine.h"
 
 float c_hardScatter = 0.0f;
 
+
+void MoverObject::SetPhysics(PhysicsEngine* const physics)
+{
+   m_physics = physics;
+   m_physicProfile = physics ? physics->GetPhysicProfile() : PhysicProfile::V10_9;
+}
+
+void HitObject::SetPhysics(PhysicsEngine* const physics)
+{
+   m_physics = physics;
+   m_physicProfile = physics ? physics->GetPhysicProfile() : PhysicProfile::V10_9;
+   if (MoverObject* const mover = GetMoverObject())
+      mover->SetPhysics(physics);
+}
 
 void HitObject::Contact(CollisionEvent& coll, const float dtime) { coll.m_ball->HandleStaticContact(coll, m_friction, dtime); }
 
@@ -79,6 +95,7 @@ float LineSeg::HitTestBasic(const BallS& ball, const float dtime, CollisionEvent
 
    const bool inside = (bnd <= 0.f);                        // in ball inside object volume
 
+   const bool profile109 = GetPhysicProfile() == PhysicProfile::V10_9;
    float hittime;
    if (rigid)
    {
@@ -92,11 +109,11 @@ float LineSeg::HitTestBasic(const BallS& ball, const float dtime, CollisionEvent
             || (bnd <= (float)(-PHYS_TOUCH)))
             hittime = 0;                                    // slow moving but embedded
          else {
-#ifdef NEW_PHYSICS
-            hittime = bnd / -bnv;
-#else
-            hittime = bnd * (float)(1.0/(2.0*PHYS_TOUCH)) + 0.5f; // don't compete for fast zero time events
-#endif
+            if (profile109)
+               hittime = 0; // slow and within touch distance: contact (flagged below), not a collision in the future
+            else
+               hittime = bnd * (float)(1.0 / (2.0 * PHYS_TOUCH))
+                  + 0.5f; // don't compete for fast zero time events //!! TODO: >= 0.5 never fits the 1 ms step of 0.1 VPT, i.e. no hit; kept for compatibility (its like that since physmod days)
          }
       }
       else if (fabsf(bnv) > C_LOWNORMVEL)                   // not velocity low ????
@@ -112,6 +129,7 @@ float LineSeg::HitTestBasic(const BallS& ball, const float dtime, CollisionEvent
              (!ball.m_vpVolObjs) ||
              // is a trigger, so test:
              (fabsf(bnd) >= ball.m_radius*0.5f) ||          // not too close ... nor too far away
+             (profile109 && fabsf(bnd) <= C_VOLUME_EDGE_TOL) || // V10_9: on the edge, e.g. left there by the last event
              (inside != (FindIndexOf(*(ball.m_vpVolObjs), m_obj) < 0))) // ...ball outside and hit set or ball inside and no hit set
          {
               return -1.0f;
@@ -120,7 +138,17 @@ float LineSeg::HitTestBasic(const BallS& ball, const float dtime, CollisionEvent
          bUnHit = !inside; // ball on outside is UnHit, otherwise it's a Hit
       }
       else
+      {
          hittime = bnd / -bnv;
+         if (profile109 && m_ObjType == eTrigger && ball.m_vpVolObjs)
+         {
+            // V10_9: only the crossing the volume state expects (leaving if the ball is in the volume, entering if not).
+            // The other one is the event just processed, the ball being still on the edge: it was skipped by moving the ball forward
+            bUnHit = (bnv > 0.f);
+            if (bUnHit == (FindIndexOf(*(ball.m_vpVolObjs), m_obj) < 0))
+               return -1.0f;
+         }
+      }
    }
 
    if (infNaN(hittime) || hittime < 0.f || hittime > dtime)
@@ -131,7 +159,8 @@ float LineSeg::HitTestBasic(const BallS& ball, const float dtime, CollisionEvent
    const float btd = (ballx - v1.x)*normal.y - (bally - v1.y)*normal.x // ball tangent distance
       + btv * hittime;                                       // ball tangent distance (projection) (initial position + velocity * hitime)
 
-   if (btd < -C_TOL_ENDPNTS || btd > length + C_TOL_ENDPNTS) // is the contact off the line segment??? 
+   const float endTolerance = m_ballRadiusEndTolerance ? ball.m_radius : C_TOL_ENDPNTS;
+   if (btd < -endTolerance || btd > length + endTolerance) // is the contact off the line segment???
    {
        return -1.0f;
    }
@@ -140,8 +169,9 @@ float LineSeg::HitTestBasic(const BallS& ball, const float dtime, CollisionEvent
 
    const float hitz = ball.m_pos.z + ball.m_vel.z*hittime;   // check too high or low relative to ball rolling point at hittime
 
-   if (hitz + ball.m_radius*0.5f < m_hitBBox.zlow            // check limits of object's height and depth  
-    || hitz - ball.m_radius*0.5f > m_hitBBox.zhigh)
+   const float heightTolerance = m_ballRadiusHeightTolerance ? ball.m_radius : ball.m_radius*0.5f;
+   if (hitz + heightTolerance < m_hitBBox.zlow               // check limits of object's height and depth
+    || hitz - heightTolerance > m_hitBBox.zhigh)
    {
        return -1.0f;
    }
@@ -216,6 +246,7 @@ float HitCircle::HitTestBasicRadius(const BallS& ball, const float dtime, Collis
    Vertex3Ds dv = ball.m_vel;
 
    const bool capsule3D = (!lateral && ball.m_pos.z > m_hitBBox.zhigh);
+   const bool profile109 = GetPhysicProfile() == PhysicProfile::V10_9;
 
    float targetRadius;
    if (capsule3D)
@@ -276,7 +307,10 @@ float HitCircle::HitTestBasicRadius(const BallS& ball, const float dtime, Collis
          hittime = std::max(0.0f, -bnd / bnv);
    }
    else if (m_ObjType >= eTrigger // triggers & kickers
-      && ball.m_vpVolObjs && ((bnd < 0.f) == (FindIndexOf(*(ball.m_vpVolObjs), m_obj) < 0)))
+      && ball.m_vpVolObjs
+      && (profile109 // V10_9: beyond C_VOLUME_EDGE_TOL, so that a ball the last event left on the edge does not flip back
+            ? ((FindIndexOf(*(ball.m_vpVolObjs), m_obj) < 0) ? (bnd < -C_VOLUME_EDGE_TOL) : (bnd > C_VOLUME_EDGE_TOL))
+            : ((bnd < 0.f) == (FindIndexOf(*(ball.m_vpVolObjs), m_obj) < 0))))
    { // here if ... ball inside and no hit set .... or ... ball outside and hit set
 
       if (fabsf(bnd - radius) < 0.05f) // if ball appears in center of trigger, then assumed it was gen'ed there
@@ -297,8 +331,18 @@ float HitCircle::HitTestBasicRadius(const BallS& ball, const float dtime, Collis
       if (!SolveQuadraticEq(a, 2.0f*b, bcddsq - targetRadius*targetRadius, time1, time2))
          return -1.0f;
 
-      bUnhit = (time1*time2 < 0.f);
-      hittime = bUnhit ? max(time1, time2) : min(time1, time2); // ball is inside the circle
+      if (profile109 && m_ObjType >= eTrigger && ball.m_vpVolObjs)
+      {
+         // V10_9: only the crossing the volume state expects (leaving if the ball is in the volume, entering if not).
+         // The other one is the event just processed, the ball being still on the edge: it was skipped by moving the ball forward
+         bUnhit = (FindIndexOf(*(ball.m_vpVolObjs), m_obj) >= 0);
+         hittime = bUnhit ? max(time1, time2) : min(time1, time2);
+      }
+      else
+      {
+         bUnhit = (time1*time2 < 0.f);
+         hittime = bUnhit ? max(time1, time2) : min(time1, time2); // ball is inside the circle
+      }
    }
 
    if (infNaN(hittime) || hittime < 0.f || hittime > dtime)
@@ -438,6 +482,8 @@ float HitLineZ::HitTest(const BallS &ball, const float dtime, CollisionEvent& co
          isContact = true;
          hittime = 0.f;
       }
+      else if (GetPhysicProfile() == PhysicProfile::V10_9)
+         hittime = std::max(0.0f, -bnd / bnv); // overlapping (bnd < 0) and approaching fast: hit now, as other colliders (V10_8: negative time, no hit)
       else
          hittime = /*std::max(0.0f,*/ -bnd / bnv /*)*/; // estimate based on distance and speed along distance
    }
@@ -544,12 +590,8 @@ float HitPoint::HitTest(const BallS &ball, const float dtime, CollisionEvent& co
          isContact = true;
          hittime = 0.f;
       }
-      else // estimate based on distance and speed along distance
-#ifdef NEW_PHYSICS
-         hittime = -bnd / bnv;
-#else
+      else // estimate based on distance and speed along distance (already overlapping: max(0, ...) collides immediately)
          hittime = std::max(0.0f, -bnd / bnv);
-#endif
    }
    else
    {
@@ -612,12 +654,13 @@ void DoHitTest(const HitBall*const pball, const HitObject *const pho, CollisionE
       return;
 
    // Over a cupped insert, the insert's own collider replaces the playfield surface
-   if (pho->m_isPlayfieldSurface && g_pplayer->m_physics->GetCuppedInserts().IsOverCup(pball->m_d.m_pos))
+   if (pho->m_isPlayfieldSurface && pho->m_physics && pho->m_physics->GetCuppedInserts().IsOverCup(pball->m_d.m_pos))
       return;
 
-   #ifdef DEBUGPHYSICS
-      g_pplayer->m_physics->c_deepTested++; //!! atomic needed if USE_EMBREE
-   #endif
+#ifdef DEBUGPHYSICS
+   if (pho->m_physics) // stand-alone hit objects (e.g. in tests) have no physics engine
+      pho->m_physics->c_deepTested++; //!! atomic needed if USE_EMBREE
+#endif
 
    CollisionEvent newColl;
    const float newtime = pho->HitTest(pball->m_d, coll.m_hittime, newColl);
@@ -627,7 +670,7 @@ void DoHitTest(const HitBall*const pball, const HitObject *const pho, CollisionE
       newColl.m_ball = const_cast<HitBall*>(pball); //!! meh, but will not be changed in here
       newColl.m_obj = const_cast<HitObject*>(pho);  //!! meh, but will not be changed in here
       newColl.m_hittime = newtime;
-      if (!newColl.m_isContact || !g_pplayer->m_physics->RecordContact(newColl))
+      if (!newColl.m_isContact || !pho->m_physics->RecordContact(newColl))
          coll = newColl; // record first collision event
    }
 }

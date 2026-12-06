@@ -8,6 +8,7 @@
 #include "parts/hittarget.h"
 #include "parts/primitive.h"
 #include "physics/hitable.h"
+#include "physics/PhysicsEngine.h"
 #include "utils/denormals.h"
 
 #include "ThreadPool.h"
@@ -45,8 +46,8 @@
 #endif
 
 
-
-HitQuadtree::HitQuadtree()
+HitQuadtree::HitQuadtree(PhysicsEngine* physics)
+  : m_physics(physics)
 {
    m_bounds.Clear();
 #ifdef USE_EMBREE
@@ -382,15 +383,36 @@ void HitQuadtreeNode::CreateNextLevel(HitQuadtree* const quadTree, const FRect& 
             if (shouldDispatch)
             {
                if (quadTree->m_threadPool == nullptr)
-                  quadTree->m_threadPool = new ThreadPool(g_app->GetLogicalNumberOfProcessors());
-               quadTree->m_threadPool->enqueue([child, quadTree, childBounds, level, level_empty]
+                  quadTree->m_threadPool = new progschj::ThreadPool(g_app->GetLogicalNumberOfProcessors());
+               std::future<void> queued = quadTree->m_threadPool->enqueue([child, quadTree, childBounds, level, level_empty]
                {
                   set_denormals_flush_to_zero_once(); // the pool's worker threads are not ours to initialize
                   child->CreateNextLevel(quadTree, childBounds, level + 1, level_empty);
                });
-               continue;
+               // A full queue drops the task, returning a ready future holding would_block. As workers dispatch here too,
+               // enqueue_block could deadlock with all of them waiting for room: build the node on this thread instead
+               bool dropped = false;
+               if (queued.wait_for(std::chrono::seconds(0)) == std::future_status::ready)
+               {
+                  try
+                  {
+                     queued.get();
+                  }
+                  catch (const progschj::would_block&)
+                  {
+                     dropped = true;
+                  }
+                  catch (...)
+                  {
+                     // Already ran: its errors are ignored, as for tasks still running
+                  }
+               }
+               if (!dropped)
+                  continue;
             }
+#ifndef __EMSCRIPTEN__
             shouldDispatch = true;
+#endif
          }
          child->CreateNextLevel(quadTree, childBounds, level + 1, level_empty);
       }
@@ -465,22 +487,34 @@ void HitQuadtree::HitTestBall(const HitBall* const pball, CollisionEvent& coll) 
       {
          if (current->m_items != 0) // does node contain hitables?
          {
-            const unsigned int size = (current->m_start + current->m_items + 3) / 4;
-            const unsigned int start = traversal_order ? current->m_start / 4 : (size - 1);
-            const unsigned int end = traversal_order ? size : (current->m_start / 4 - 1);
+            const unsigned int m_s = current->m_start;
+            const unsigned int itemsEnd = m_s + current->m_items;
+            const unsigned int size = (itemsEnd + 3) / 4;
+            const unsigned int start = traversal_order ? m_s / 4 : (size - 1);
+            const unsigned int end = traversal_order ? size : (m_s / 4 - 1);
+
+            // The groups of 4 are not aligned with the node's items: the lanes of the first and last group outside
+            // [m_start, itemsEnd) belong to other nodes (testing them here too duplicates contacts). Masked out at the
+            // first comparison, so that a group only hitting such lanes is skipped early
+            const unsigned int firstGroup = m_s / 4;
+            const unsigned int lastGroup = (itemsEnd - 1) / 4;
+            const int firstLanes = (0xF << (m_s & 3)) & 0xF;
+            const int lastLanes = 0xF >> (3 - ((itemsEnd - 1) & 3));
 
             // loop implements 4 collision checks at once
             // (rc1.right >= rc2.left && rc1.bottom >= rc2.top && rc1.left <= rc2.right && rc1.top <= rc2.bottom && rc1.zlow <= rc2.zhigh && rc1.zhigh >= rc2.zlow)
             for (unsigned int i = start; i != end; i += dt)
             {
                #ifdef DEBUGPHYSICS
-                  g_pplayer->m_physics->c_tested++; //!! +=4? or is this more fair?
+                  if (m_physics) m_physics->c_tested++; //!! +=4? or is this more fair?
                #endif
+
+               const int lanes = (i == firstGroup ? firstLanes : 0xF) & (i == lastGroup ? lastLanes : 0xF); // this node's lanes
 
                // comparisons set bits if bounds miss. if all bits are set, there is no collision. otherwise continue comparisons
                // bits set, there is a bounding box collision
                __m128 cmp = _mm_cmpge_ps(bright, pL[i]);
-               int mask = _mm_movemask_ps(cmp);
+               int mask = _mm_movemask_ps(cmp) & lanes;
                if (mask == 0) continue;
 
                cmp = _mm_cmple_ps(bleft, pR[i]);
@@ -521,7 +555,7 @@ void HitQuadtree::HitTestBall(const HitBall* const pball, CollisionEvent& coll) 
                   const __m128 d = _mm_add_ps(ex, ey);
                #endif
                const __m128 cmp2 = _mm_cmple_ps(d, rsqr);
-               const int mask2 = _mm_movemask_ps(cmp2);
+               const int mask2 = _mm_movemask_ps(cmp2) & lanes;
                if (mask2 == 0) continue;
 
                // now there is at least one bbox collision
@@ -556,7 +590,7 @@ void HitQuadtree::HitTestBall(const HitBall* const pball, CollisionEvent& coll) 
          if (current->m_children != nullptr)
          {
             #ifdef DEBUGPHYSICS
-               g_pplayer->m_physics->c_traversed++;
+               if (m_physics) m_physics->c_traversed++;
             #endif
             const bool left = (pball->m_hitBBox.left <= current->m_vcenter.x);
             const bool right = (pball->m_hitBBox.right >= current->m_vcenter.x);
@@ -585,9 +619,9 @@ void HitQuadtreeNode::HitTestBall(const HitQuadtree* const quadTree, const HitBa
 
    for (unsigned int i = m_start; i < m_start + m_items; i++)
    {
-      #ifdef DEBUGPHYSICS
-         g_pplayer->m_physics->c_tested++;
-      #endif
+#ifdef DEBUGPHYSICS
+      if (quadTree->m_physics) quadTree->m_physics->c_tested++;
+#endif
       HitObject* pho = quadTree->m_vho[i];
       if ((pball != pho) // ball can not hit itself
          && fRectIntersect3D(pball->m_hitBBox, pho->m_hitBBox)
@@ -599,9 +633,9 @@ void HitQuadtreeNode::HitTestBall(const HitQuadtree* const quadTree, const HitBa
 
    if (m_children != nullptr)
    {
-      #ifdef DEBUGPHYSICS
-         g_pplayer->m_physics->c_tested++;
-      #endif
+#ifdef DEBUGPHYSICS
+      if (quadTree->m_physics) quadTree->m_physics->c_tested++;
+#endif
       const bool left = (pball->m_hitBBox.left <= m_vcenter.x);
       const bool right = (pball->m_hitBBox.right >= m_vcenter.x);
       if (pball->m_hitBBox.top <= m_vcenter.y) // Top
@@ -623,17 +657,17 @@ void HitQuadtreeNode::HitTestXRay(const HitQuadtree* const quadTree, const HitBa
 
    for (unsigned int i = m_start; i < m_start + m_items; i++)
    {
-      #ifdef DEBUGPHYSICS
-         g_pplayer->m_physics->c_tested++;
-      #endif
+#ifdef DEBUGPHYSICS
+      if (quadTree->m_physics) quadTree->m_physics->c_tested++;
+#endif
       HitObject* pho = quadTree->m_vho[i];
       if ((pho != nullptr) && (pball != pho) // ball can not hit itself
          && fRectIntersect3D(pball->m_hitBBox, pho->m_hitBBox)
          && fRectIntersect3D(pball->m_d.m_pos, rcHitRadiusSqr, pho->m_hitBBox))
       {
          #ifdef DEBUGPHYSICS
-            g_pplayer->m_physics->c_deepTested++;
-         #endif
+         if (quadTree->m_physics) quadTree->m_physics->c_deepTested++;
+#endif
          const float newtime = pho->HitTest(pball->m_d, coll.m_hittime, coll);
          if (newtime >= 0.f)
             pvhoHit.emplace_back(pho, newtime);
@@ -642,9 +676,9 @@ void HitQuadtreeNode::HitTestXRay(const HitQuadtree* const quadTree, const HitBa
 
    if (m_children != nullptr)
    {
-      #ifdef DEBUGPHYSICS
-         g_pplayer->m_physics->c_tested++;
-      #endif
+#ifdef DEBUGPHYSICS
+      if (quadTree->m_physics) quadTree->m_physics->c_tested++;
+#endif
       const bool left = (pball->m_hitBBox.left <= m_vcenter.x);
       const bool right = (pball->m_hitBBox.right >= m_vcenter.x);
       if (pball->m_hitBBox.top <= m_vcenter.y) // Top

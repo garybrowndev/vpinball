@@ -27,8 +27,21 @@
 #include "ui/win/WinEditor.h"
 
 
-DrawingOrderDialog::DrawingOrderDialog(bool select)
+// The parts the dialog operates on, in dialog order: either the current selection or all hit elements
+static vector<IEditable *> GetDrawingOrderParts(const PinTableWnd *const ptw, const bool drawingOrderSelect)
+{
+   const vector<IWinUIPart *> &uiParts = drawingOrderSelect ? ptw->GetMultiSelParts() : ptw->m_allHitElements;
+   vector<IEditable *> parts;
+   parts.reserve(uiParts.size());
+   for (IWinUIPart *const uiPart : uiParts)
+      parts.push_back(uiPart->GetEditable());
+   return parts;
+}
+
+
+DrawingOrderDialog::DrawingOrderDialog(PinTableWnd *tableEditor, bool select)
    : CDialog(IDD_DRAWING_ORDER)
+   , m_tableEditor(tableEditor)
    , m_drawingOrderSelect(select)
    , hOrderList(nullptr)
 {
@@ -45,7 +58,7 @@ void DrawingOrderDialog::OnClose()
 
 BOOL DrawingOrderDialog::OnInitDialog()
 {
-   PinTableWnd *const ptw = g_pvp->GetActiveTableEditor();
+   PinTableWnd *const ptw = m_tableEditor;
    CComObject<PinTable> *const pt = ptw->m_table;
    hOrderList = GetDlgItem(IDC_DRAWING_ORDER_LIST).GetHwnd();
    LVITEM lv;
@@ -198,7 +211,7 @@ void DrawingOrderDialog::OnOK()
 
 void DrawingOrderDialog::UpdateDrawingOrder(IEditable *ptr, bool up)
 {
-   PinTableWnd *const ptw = g_pvp->GetActiveTableEditor();
+   PinTableWnd *const ptw = m_tableEditor;
    CComObject<PinTable> *const pt = ptw->m_table;
    char text0[256], text1[256], text2[256];
    LVITEM lv;
@@ -214,6 +227,9 @@ void DrawingOrderDialog::UpdateDrawingOrder(IEditable *ptr, bool up)
          ListView_GetItemText(hOrderList, idx, 0, text0, std::size(text0));
          ListView_GetItemText(hOrderList, idx, 1, text1, std::size(text1));
          ListView_GetItemText(hOrderList, idx, 2, text2, std::size(text2));
+         text0[std::size(text0)-1] = '\0';
+         text1[std::size(text1)-1] = '\0';
+         text2[std::size(text2)-1] = '\0';
          ListView_DeleteItem(hOrderList, idx);
          lv.iItem = idx - 1;
          lv.iSubItem = 0;
@@ -228,20 +244,20 @@ void DrawingOrderDialog::UpdateDrawingOrder(IEditable *ptr, bool up)
          if (m_drawingOrderSelect)
          {
             ptw->MoveSelection(idx, idx - 1);
-            pt->ReorderParts(m_drawingOrderSelect);
+            pt->ReorderParts(GetDrawingOrderParts(ptw, m_drawingOrderSelect));
          }
          else
          {
             IWinUIPart * const psel = ptw->m_allHitElements[idx];
             ptw->m_allHitElements.erase(ptw->m_allHitElements.begin() + idx);
             ptw->m_allHitElements.insert(ptw->m_allHitElements.begin() + (idx - 1), psel);
-            pt->ReorderParts(m_drawingOrderSelect);
+            pt->ReorderParts(GetDrawingOrderParts(ptw, m_drawingOrderSelect));
          }
       }
    }
    else
    {
-      pt->SetNonUndoableDirty(eSaveDirty);
+      pt->SetNonUndoableDirty(SaveDirtyState::Dirty);
       if (m_drawingOrderSelect)
       {
          if (idx < ptw->GetMultiSelCount() - 1)
@@ -249,6 +265,9 @@ void DrawingOrderDialog::UpdateDrawingOrder(IEditable *ptr, bool up)
             ListView_GetItemText(hOrderList, idx, 0, text0, std::size(text0));
             ListView_GetItemText(hOrderList, idx, 1, text1, std::size(text1));
             ListView_GetItemText(hOrderList, idx, 2, text2, std::size(text2));
+            text0[std::size(text0)-1] = '\0';
+            text1[std::size(text1)-1] = '\0';
+            text2[std::size(text2)-1] = '\0';
             ListView_DeleteItem(hOrderList, idx);
             lv.iItem = idx + 1;
             lv.iSubItem = 0;
@@ -261,7 +280,7 @@ void DrawingOrderDialog::UpdateDrawingOrder(IEditable *ptr, bool up)
             ListView_SetItemState(hOrderList, idx + 1, LVIS_FOCUSED, LVIS_FOCUSED);
             ::SetFocus(hOrderList);
             ptw->MoveSelection(idx, idx + 1);
-            pt->ReorderParts(m_drawingOrderSelect);
+            pt->ReorderParts(GetDrawingOrderParts(ptw, m_drawingOrderSelect));
          }
       }
       else
@@ -271,6 +290,9 @@ void DrawingOrderDialog::UpdateDrawingOrder(IEditable *ptr, bool up)
             ListView_GetItemText(hOrderList, idx, 0, text0, std::size(text0));
             ListView_GetItemText(hOrderList, idx, 1, text1, std::size(text1));
             ListView_GetItemText(hOrderList, idx, 2, text2, std::size(text2));
+            text0[std::size(text0)-1] = '\0';
+            text1[std::size(text1)-1] = '\0';
+            text2[std::size(text2)-1] = '\0';
             ListView_DeleteItem(hOrderList, idx);
             lv.iItem = idx + 1;
             lv.iSubItem = 0;
@@ -291,7 +313,7 @@ void DrawingOrderDialog::UpdateDrawingOrder(IEditable *ptr, bool up)
             else
                ptw->m_allHitElements.insert(ptw->m_allHitElements.begin() + (idx+1), psel);
 
-            pt->ReorderParts(m_drawingOrderSelect);
+            pt->ReorderParts(GetDrawingOrderParts(ptw, m_drawingOrderSelect));
          }
       }
    }

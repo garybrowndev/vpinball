@@ -11,29 +11,35 @@
 #include <format>
 #include <fstream>
 
+#include "plugins/ColorSpace.h"
 #include "plugins/VPXPlugin.h" // Only used for optional feature (visual feedback on error)
 #include <climits>
+
+#include "plugins/PluginStrings.h"
 
 using json = nlohmann::json;
 
 namespace PinMAME
 {
 
-__forceinline uint8_t saturatedByte(float v) { return (uint8_t)(255.0f * (v < 0.0f ? 0.0f : v > 1.0f ? 1.0f : v)); }
+// [0..1] scaled to [0..scale], saturated and rounded. LUM32F is specified as [0..1] but
+// nothing stops a producer overshooting, and truncating would bias every shade down
+__forceinline uint8_t saturatedScale(const float v, const float scale) { return (uint8_t)(scale * (v < 0.0f ? 0.0f : v > 1.0f ? 1.0f : v) + 0.5f); }
 
-Controller::Controller(const MsgPluginAPI* api, unsigned int endpointId, const PinmameConfig& config, const std::filesystem::path& memmapPath)
+Controller::Controller(const MsgPluginAPI* api, unsigned int endpointId, const PinmameConfig& config, const std::filesystem::path& memmapPath, const std::filesystem::path& gamedefPath)
    : m_vpmPath(config.vpmPath)
    , m_memmapPath(memmapPath)
+   , m_gamedefPath(gamedefPath)
    , m_msgApi(api)
    , m_endpointId(endpointId)
    , m_threadLock(std::this_thread::get_id())
-   , m_pinmameConfig({ })
+   , m_pinmameConfig({})
    , m_stateSources(
         api, endpointId, CTLPI_STATE_GET_SRC_MSG, CTLPI_STATE_ON_SRC_CHG_MSG,
         [this](std::vector<StateSrcId>& stateSources) { std::erase_if(stateSources, [this](const StateSrcId& src) { return src.id.endpointId != m_endpointId; }); },
-        [this]() { m_stateSources.With([this](const std::vector<StateSrcId>& stateSources) { OnStateSrcChanged({ }); }); },
+        [this]() { m_stateSources.With([this](const std::vector<StateSrcId>& stateSources) { OnStateSrcChanged({}); }); },
         [this]() { m_stateSources.With([this](const std::vector<StateSrcId>& stateSources) { OnStateSrcChanged(stateSources); }); })
-   {
+{
    memcpy(&m_pinmameConfig, &config, sizeof(m_pinmameConfig));
    memcpy(const_cast<char*>(m_pinmameConfig.vpmPath), config.vpmPath, sizeof(m_pinmameConfig.vpmPath));
 
@@ -64,6 +70,8 @@ Controller::~Controller()
       m_onDestroyHandler(this);
    for (const auto& settings : m_gameSettings)
       settings.second->Release();
+   for (const auto& roms : m_gameRoms)
+      roms.second->Release();
    if (m_settings)
       m_settings->Release();
    delete m_pPinmameMechConfig;
@@ -82,31 +90,41 @@ string Controller::GetVersion() const
 
 Game* Controller::GetGames(const string& name) const
 {
+   // Game names are case insensitive (PinMAME looks them up ignoring case), so are their settings
+   const string key = string_to_lower(name);
    GameSettings* settings;
-   if (const auto it = m_gameSettings.find(name); it != m_gameSettings.end())
+   if (const auto it = m_gameSettings.find(key); it != m_gameSettings.end())
       settings = it->second;
    else
    {
       // shared settings instance so values written through one Game object
       // are seen by later Games(name) accesses
       settings = new GameSettings();
-      m_gameSettings[name] = settings;
+      m_gameSettings[key] = settings;
    }
+   // Same for the ROM list, so that its audit state survives too (VPinMAME also keeps one game list per Controller)
+   const auto romsIt = m_gameRoms.find(key);
+   Roms* const roms = romsIt != m_gameRoms.end() ? romsIt->second : nullptr;
    struct GameCBData
    {
       const Controller* controller;
       GameSettings* settings;
+      Roms* roms;
       Game* game;
    };
-   GameCBData cbData { this, settings, nullptr };
+   GameCBData cbData { this, settings, roms, nullptr };
    PinmameGetGame(
       name.c_str(),
       [](PinmameGame* pPinmameGame, void* const pUserData)
       {
          GameCBData* pGame = static_cast<GameCBData*>(pUserData);
-         pGame->game = new Game(const_cast<Controller*>(pGame->controller), *pPinmameGame, pGame->settings);
+         pGame->game = new Game(const_cast<Controller*>(pGame->controller), *pPinmameGame, pGame->settings, pGame->roms);
       },
       &cbData);
+   if (cbData.game == nullptr)
+      cbData.game = new Game(const_cast<Controller*>(this), name, settings, roms);
+   if (roms == nullptr)
+      m_gameRoms[key] = cbData.game->GetRoms(); // Keeps a reference
    return cbData.game;
 }
 
@@ -149,12 +167,10 @@ void Controller::SetGameName(const string& name)
    }
 }
 
-void Controller::Run(long hParentWnd, int nMinVersion)
+void Controller::Run(int32_t hParentWnd, int nMinVersion)
 {
    if (m_szRomName.empty())
       return;
-
-   PinmameSetCheat(m_cheat);
 
    // Disable sound if requested through game's settings object
    Game* game = GetGames(m_szGameName);
@@ -174,6 +190,9 @@ void Controller::Run(long hParentWnd, int nMinVersion)
       settings->Release();
       game->Release();
    }
+
+   // Apply after PinmameSetConfig: it clears the whole options struct
+   PinmameSetCheat(m_cheat);
 
    // Search and load a memory map with its platform if provided (see https://github.com/tomlogic/pinmame-nvram-maps)
    if (std::error_code ec; std::filesystem::exists(m_memmapPath, ec))
@@ -196,7 +215,7 @@ void Controller::Run(long hParentWnd, int nMinVersion)
                   if (index.is_object() && index.contains(m_szRomName) && index[m_szRomName].is_string())
                   {
                      // Load memmap
-                     const std::filesystem::path subPath(index[m_szRomName].get<string>());
+                     const std::filesystem::path subPath = PluginStrings::PathFromUTF8(index[m_szRomName].get<string>());
                      std::ifstream memmapFile(m_memmapPath / subPath, std::ios::binary | std::ios::ate);
                      std::streamsize memmapSize = memmapFile.tellg();
                      memmapFile.seekg(0, std::ios::beg);
@@ -211,9 +230,10 @@ void Controller::Run(long hParentWnd, int nMinVersion)
                         && memMapDef["_metadata"]["platform"].is_string())
                      {
                         string platformFilename = memMapDef["_metadata"]["platform"].get<string>() + ".json";
-                        if (!platformFilename.empty() && std::filesystem::exists(m_memmapPath / "platforms" / platformFilename))
+                        const std::filesystem::path platformPath = m_memmapPath / "platforms" / PluginStrings::PathFromUTF8(platformFilename);
+                        if (!platformFilename.empty() && std::filesystem::exists(platformPath, ec))
                         {
-                           std::ifstream platformFile(m_memmapPath / "platforms" / platformFilename, std::ios::binary | std::ios::ate);
+                           std::ifstream platformFile(platformPath, std::ios::binary | std::ios::ate);
                            std::streamsize platformSize = platformFile.tellg();
                            platformFile.seekg(0, std::ios::beg);
                            platform.resize(platformSize);
@@ -226,7 +246,7 @@ void Controller::Run(long hParentWnd, int nMinVersion)
                }
                catch (const json::parse_error& e)
                {
-                  LOGE("JSON parse error while parsing memmap in "s + it->path().string() + ": " + e.what());
+                  LOGE("JSON parse error while parsing memmap in " + PluginStrings::PathToUTF8(it->path()) + ": " + e.what());
                }
             }
             break;
@@ -234,10 +254,57 @@ void Controller::Run(long hParentWnd, int nMinVersion)
       }
    }
 
+   // Search and load a game definition providing user friendly names for the machine's inputs and outputs
+   // (see https://github.com/vpinball/pinmame-game-defs), resolving the running driver through the catalog
+   vector<uint8_t> gameDef;
+   const std::filesystem::path catalogPath = m_gamedefPath / "catalog"sv / "pinmame.json"sv;
+   if (std::error_code ec; std::filesystem::exists(m_gamedefPath, ec) && std::filesystem::exists(catalogPath, ec))
+   {
+      std::ifstream catalogFile(catalogPath);
+      if (catalogFile.is_open())
+      {
+         try
+         {
+            json catalog;
+            catalogFile >> catalog;
+            if (catalog.is_object() && catalog.contains("drivers") && catalog["drivers"].is_array())
+            {
+               for (const json& driver : catalog["drivers"])
+               {
+                  if (driver.is_object() && driver.contains("id") && driver["id"].is_string() && driver["id"].get<string>() == m_szRomName && driver.contains("definition")
+                     && driver["definition"].is_string())
+                  {
+                     const std::filesystem::path defPath = m_gamedefPath / PluginStrings::PathFromUTF8(driver["definition"].get<string>());
+                     std::ifstream defFile(defPath, std::ios::binary | std::ios::ate);
+                     if (defFile.is_open())
+                     {
+                        std::streamsize defSize = defFile.tellg();
+                        defFile.seekg(0, std::ios::beg);
+                        gameDef.resize(defSize);
+                        defFile.read(reinterpret_cast<char*>(gameDef.data()), defSize);
+                     }
+                     break;
+                  }
+               }
+            }
+         }
+         catch (const json::parse_error& e)
+         {
+            LOGE("JSON parse error while parsing gamedef catalog in " + PluginStrings::PathToUTF8(catalogPath) + ": " + e.what());
+         }
+      }
+   }
+   PinmameSetGameDef(gameDef.data(), gameDef.size());
+
    // Trigger startup, status will be either 2 (starting), 1 (running), 0 (stopped, likely after failure)
    PINMAME_STATUS status = PinmameRun(m_szGameName.c_str());
    while (PinmameIsRunning() == 2) // Wait until the machine is either running or stopped
       std::this_thread::sleep_for(std::chrono::milliseconds(75));
+
+   // libpinmame queues its game start notification (which registers all the state sources) to this
+   // thread through RunOnMainThread. Dispatch it now so that when Run returns, the state mappings
+   // are available and script access to switches/dips/lamps/... reads real emulation states
+   m_msgApi->FlushPendingCallbacks(m_endpointId);
 
    if ((PinmameIsRunning() == 1) && status == PINMAME_STATUS_OK)
    {
@@ -353,6 +420,10 @@ const vector<PinmameSoundCommand>& Controller::GetNewSoundCommands()
 // Some PinMAME drivers defines a virtual matrix column for cabinet switches and use negative indices to access it (Whitestar for example)
 static constexpr int SWITCH_OFFSET = 16;
 
+// Provider-supplied mapping ids are trusted to build the index maps below: bound them to
+// keep a buggy source from triggering an out-of-bounds index or a multi-GB vector resize
+static constexpr uint32_t MAX_MAPPING_ID = 4095;
+
 void Controller::OnStateSrcChanged(const std::vector<StateSrcId>& stateSources)
 {
    m_switches = { };
@@ -376,7 +447,8 @@ void Controller::OnStateSrcChanged(const std::vector<StateSrcId>& stateSources)
             if (m_switches.stateDefs[i].dataFormat == CTLPI_STATE_FORMAT_UINT8 && m_switches.stateDefs[i].GetState != nullptr && m_switches.stateDefs[i].SetState != nullptr)
             {
                const int switchOfs = static_cast<int16_t>(m_switches.stateDefs[i].mappingId) + SWITCH_OFFSET;
-               assert(switchOfs >= 0);
+               if (switchOfs < 0 || switchOfs > MAX_MAPPING_ID)
+                  continue;
                if (m_switchMap.size() < switchOfs + 1)
                   m_switchMap.resize(switchOfs + 1, UINT_MAX);
                m_switchMap[switchOfs] = i;
@@ -395,13 +467,17 @@ void Controller::OnStateSrcChanged(const std::vector<StateSrcId>& stateSources)
          {
             if (src.stateDefs[i].dataFormat == CTLPI_STATE_FORMAT_UINT8 && m_dipSwitches.stateDefs[i].GetState != nullptr && m_dipSwitches.stateDefs[i].SetState != nullptr)
             {
-               if (m_dipSwitchMap.size() < m_dipSwitches.stateDefs[i].mappingId + 1)
-                  m_dipSwitchMap.resize(m_dipSwitches.stateDefs[i].mappingId + 1, UINT_MAX);
-               m_dipSwitchMap[m_dipSwitches.stateDefs[i].mappingId] = i;
-               if (m_dipSwitches.stateDefs[i].mappingId < m_dipSwitchStates.size())
+               // DIP switches are numbered from 1 while Dip(bank) bits are numbered from 0
+               if (m_dipSwitches.stateDefs[i].mappingId < 1 || m_dipSwitches.stateDefs[i].mappingId > MAX_MAPPING_ID)
+                  continue;
+               const unsigned int dipSwitchNo = m_dipSwitches.stateDefs[i].mappingId - 1;
+               if (m_dipSwitchMap.size() < dipSwitchNo + 1)
+                  m_dipSwitchMap.resize(dipSwitchNo + 1, UINT_MAX);
+               m_dipSwitchMap[dipSwitchNo] = i;
+               if (dipSwitchNo < m_dipSwitchStates.size() && m_dipSwitchSet[dipSwitchNo])
                {
                   // Applied cached DIP switch states that may have been defined before starting the machine
-                  uint8_t bv = m_dipSwitchStates[m_dipSwitches.stateDefs[i].mappingId] ? 0xFF : 0;
+                  uint8_t bv = m_dipSwitchStates[dipSwitchNo] ? 0xFF : 0;
                   m_dipSwitches.stateDefs[i].SetState(m_dipSwitches.stateDefs[i].callContext, &bv);
                }
             }
@@ -415,6 +491,8 @@ void Controller::OnStateSrcChanged(const std::vector<StateSrcId>& stateSources)
          {
             if (m_solenoids.stateDefs[i].dataFormat == CTLPI_STATE_FORMAT_UINT8 && m_solenoids.stateDefs[i].GetState != nullptr)
             {
+               if (m_solenoids.stateDefs[i].mappingId > MAX_MAPPING_ID)
+                  continue;
                if (m_solenoidMap.size() < m_solenoids.stateDefs[i].mappingId + 1)
                   m_solenoidMap.resize(m_solenoids.stateDefs[i].mappingId + 1, UINT_MAX);
                m_solenoidMap[m_solenoids.stateDefs[i].mappingId] = i;
@@ -429,6 +507,8 @@ void Controller::OnStateSrcChanged(const std::vector<StateSrcId>& stateSources)
          {
             if (m_gis.stateDefs[i].dataFormat == CTLPI_STATE_FORMAT_UINT8 && m_gis.stateDefs[i].GetState != nullptr)
             {
+               if (m_gis.stateDefs[i].mappingId > MAX_MAPPING_ID)
+                  continue;
                if (m_giMap.size() < m_gis.stateDefs[i].mappingId + 1)
                   m_giMap.resize(m_gis.stateDefs[i].mappingId + 1, UINT_MAX);
                m_giMap[m_gis.stateDefs[i].mappingId] = i;
@@ -443,6 +523,8 @@ void Controller::OnStateSrcChanged(const std::vector<StateSrcId>& stateSources)
          {
             if (m_lamps.stateDefs[i].dataFormat == CTLPI_STATE_FORMAT_UINT8 && m_lamps.stateDefs[i].GetState != nullptr)
             {
+               if (m_lamps.stateDefs[i].mappingId > MAX_MAPPING_ID)
+                  continue;
                if (m_lampMap.size() < m_lamps.stateDefs[i].mappingId + 1)
                   m_lampMap.resize(m_lamps.stateDefs[i].mappingId + 1, UINT_MAX);
                m_lampMap[m_lamps.stateDefs[i].mappingId] = i;
@@ -510,30 +592,32 @@ void Controller::SetSwitch(int switchNo, bool state)
 int Controller::GetDip(int nDipBank) const
 {
    if (nDipBank < 0)
-      return false;
+      return 0;
 
    uint8_t result = 0;
    m_stateSources.With(
       [this, &nDipBank, &result](const std::vector<StateSrcId>& states)
       {
-         uint8_t state = 0;
          for (int i = 0; i < 8; i++)
          {
-            if (const int dipSwitchNo = nDipBank * 8 + i; dipSwitchNo < m_dipSwitchMap.size())
+            const int dipSwitchNo = nDipBank * 8 + i;
+            if (dipSwitchNo < m_dipSwitchMap.size())
             {
                if (const unsigned int index = m_dipSwitchMap[dipSwitchNo]; index < m_dipSwitches.nStates && m_dipSwitches.stateDefs[index].GetState != nullptr)
                {
+                  uint8_t state = 0;
                   const StateDef& def = m_dipSwitches.stateDefs[index];
                   def.GetState(def.callContext, &state);
                   if (state != 0)
                      result |= 1u << i;
+                  continue;
                }
             }
-            else if (dipSwitchNo < m_dipSwitchStates.size())
-            {
-               if (m_dipSwitchStates[dipSwitchNo])
-                  result |= 1u << i;
-            }
+            // Not provided by the core yet (it comes after the machine started): use the state the script set, else the one of the machine
+            // (its defaults or its NVRAM), as core.vbs takes this value as the default of the table options, which it then writes back
+            const bool state = dipSwitchNo < m_dipSwitchStates.size() && m_dipSwitchSet[dipSwitchNo] ? m_dipSwitchStates[dipSwitchNo] : (PinmameGetDIP(nDipBank) & (1 << i)) != 0;
+            if (state)
+               result |= 1u << i;
          }
       });
    return result;
@@ -553,8 +637,12 @@ void Controller::SetDip(int nDipBank, int byteState)
             bool state = (byteState & (1u << i)) != 0;
 
             if (m_dipSwitchStates.size() < dipSwitchNo + 1)
+            {
                m_dipSwitchStates.resize(dipSwitchNo + 1, false);
+               m_dipSwitchSet.resize(dipSwitchNo + 1, false);
+            }
             m_dipSwitchStates[dipSwitchNo] = state;
+            m_dipSwitchSet[dipSwitchNo] = true;
 
             if (dipSwitchNo < m_dipSwitchMap.size())
             {
@@ -568,23 +656,25 @@ void Controller::SetDip(int nDipBank, int byteState)
       });
 }
 
-long Controller::GetSolMask(int nLow) const
+// Each mask half is a 32-bit integer for scripts, as in VPinMAME (bit 31 set reads as negative)
+int32_t Controller::GetSolMask(int nLow) const
 {
    switch (nLow)
    {
-   case 0: return m_solMask & 0x0FFFFFFFFULL;
-   case 1: return (m_solMask >> 32) & 0x0FFFFFFFFULL;
+   case 0: return static_cast<int32_t>(static_cast<uint32_t>(m_solMask));
+   case 1: return static_cast<int32_t>(static_cast<uint32_t>(m_solMask >> 32));
    case 2: return m_deviceMode;
    default: return -1;
    }
 }
 
-void Controller::SetSolMask(int nLow, long newVal)
+void Controller::SetSolMask(int nLow, int32_t newVal)
 {
    switch (nLow)
    {
-   case 0: m_solMask = (m_solMask & 0xFFFFFFFF00000000ULL) | newVal; break;
-   case 1: m_solMask = (m_solMask & 0x00000000FFFFFFFFULL) | (((uint64_t)newVal) << 32); break;
+   // Through uint32_t: a negative half (e.g. -1, all solenoids) must not sign extend into the other half
+   case 0: m_solMask = (m_solMask & 0xFFFFFFFF00000000ULL) | static_cast<uint32_t>(newVal); break;
+   case 1: m_solMask = (m_solMask & 0x00000000FFFFFFFFULL) | (static_cast<uint64_t>(static_cast<uint32_t>(newVal)) << 32); break;
    case 2:
       if (DM_BINARY <= newVal && newVal <= DM_PHYSOUT)
       {
@@ -619,8 +709,9 @@ bool Controller::GetSolenoid(int solenoid) const
                def.GetState(def.callContext, &solState);
             }
          });
-   // state is either 0/1 or 0..255
-   return solState > (m_deviceMode == DM_BINARY ? 0 : 127);
+   // state is either 0/1 or 0..255; any level above 0 is on, as in VPinMAME: a coil may report less than half while on
+   // (Capcom's flippers report their strength setting)
+   return solState > 0;
 }
 
 bool Controller::GetLamp(int lamp) const
@@ -799,15 +890,23 @@ std::vector<uint8_t> Controller::GetRawDmdPixels()
    {
       pixels.resize(size);
       const float* const __restrict framef = static_cast<const float*>(frame.frame);
+      // Scaling the linear luminance is intended, and is not the sRGB encode the rest
+      // of this file does: it reproduces VPinMAME's legacy default dmd_perc0/33/66 curve, which sends
+      // the PWM duty cycles 0, 1/3, 2/3, 1 out as 0, 33, 67, 100 (see core_dmd_send_vpm).
+      // Consumers decode that with an sRGB EOTF, so encoding here too would brighten every mid
+      // shade (61 and 84 instead of 33 and 67). The one thing VPinMAME does differently though is to
+      // lift an unlit dot to dmd_perc0, 20 by default, which this side has no setting for
       for (int i = 0; i < size; i++)
-         pixels[i] = static_cast<uint8_t>(framef[i] * 100.f);
+         pixels[i] = saturatedScale(framef[i], 100.f);
    }
    else if (m_defaultDmd.frameFormat == CTLPI_DISPLAY_FORMAT_SRGB888)
    {
       pixels.resize(size);
       const uint8_t* const __restrict framef = static_cast<const uint8_t*>(frame.frame);
+      // Linearize, weight, then re-encode: the 0..100 percentage is itself gamma encoded,
+      // while the Rec.709 weights only give a luminance on linear values
       for (int i = 0; i < size; i++)
-         pixels[i] = static_cast<uint8_t>(21.26f * (float)framef[i * 3] + 71.52f * (float)framef[i * 3 + 1] + 7.22f * (float)framef[i * 3 + 2]);
+         pixels[i] = VPXColorSpace::LinearToPercent(VPXColorSpace::SRGBToLuminance(framef[i * 3], framef[i * 3 + 1], framef[i * 3 + 2]));
    }
    return pixels;
 }
@@ -827,7 +926,9 @@ std::vector<uint32_t> Controller::GetRawDmdColoredPixels()
       for (int i = 0; i < size; i++)
       {
          // TODO implement original PinMAME / VPinMAME coloring
-         const uint32_t lum = static_cast<int32_t>(framef[i] * 255.f);
+
+         // Scaled, not sRGB encoded, for the same reason as GetRawDmdPixels above: VPinMAME emits tint * perc/100 per component
+         const uint32_t lum = saturatedScale(framef[i], 255.f);
          pixels[i] = (lum << 16) | (lum << 8) | lum;
       }
    }

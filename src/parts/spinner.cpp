@@ -4,9 +4,12 @@
 #include "spinner.h"
 
 #include "core/VPApp.h"
+#include "math/matrix.h"
 #include "meshes/spinnerBracketMesh.h"
 #include "meshes/spinnerPlateMesh.h"
 #include "parts/Collection.h"
+#include "physics/collideex.h"
+#include "physics/PhysicsEngine.h"
 #include "renderer/IndexBuffer.h"
 #include "renderer/Renderer.h"
 #include "renderer/Shader.h"
@@ -90,7 +93,7 @@ HRESULT Spinner::Init(const float x, const float y, const bool fromMouseClick, c
 
 void Spinner::WriteRegDefaults()
 {
-#define LinkProp(field, prop) g_app->m_settings.SetDefaultPropsSpinner_##prop(field, false)
+#define LinkProp(field, prop) g_settingsService.GetAppSettings().SetDefaultPropsSpinner_##prop(field, false)
    LinkProp(m_d.m_length, Length);
    LinkProp(m_d.m_rotation, Rotation);
    LinkProp(m_d.m_showBracket, ShowBracket);
@@ -108,7 +111,7 @@ void Spinner::WriteRegDefaults()
 #undef LinkProp
 }
 
-#define LinkProp(field, prop) field = fromMouseClick ? g_app->m_settings.GetDefaultPropsSpinner_##prop() : Settings::GetDefaultPropsSpinner_##prop##_Default()
+#define LinkProp(field, prop) field = fromMouseClick ? g_settingsService.GetAppSettings().GetDefaultPropsSpinner_##prop() : Settings::GetDefaultPropsSpinner_##prop##_Default()
 void Spinner::SetDefaults(const bool fromMouseClick)
 {
    LinkProp(m_d.m_length, Length);
@@ -139,12 +142,30 @@ void Spinner::SetDefaultPhysics(const bool fromMouseClick)
 
 void Spinner::PhysicSetup(PhysicsEngine* physics, const bool isUI)
 {
-   if (!isUI && GetPartGroup() != nullptr && GetPartGroup()->GetReferenceSpace() != PartGroupData::SpaceReference::SR_PLAYFIELD)
+   if (!isUI && GetReferenceSpace() != PartGroupData::SpaceReference::Playfield)
       return;
 
    if (isUI)
    {
-      // FIXME implement UI picking
+      // Editor picking proxy: the plate rotates around a horizontal axis, a thin line in top view, so use a flat quad
+      // covering the axis and the brackets at its ends, placed at the pivot height
+      const float height = m_ptable->GetSurfaceHeight(m_d.m_szSurface, m_d.m_vCenter.x, m_d.m_vCenter.y);
+      const float radangle = ANGTORAD(m_d.m_rotation);
+      const Vertex2D tangent(cosf(radangle), sinf(radangle));
+      const Vertex2D normal(-tangent.y, tangent.x);
+      const float halfLength = m_d.m_length * 0.75f; // extend over the axis ends to include the brackets
+      const float halfWidth = m_d.m_length * 0.1f;
+      // The UI quadtree is a single quadtree in the playfield space: the UI collider bakes the part's reference space transform
+      const Matrix3D uiSpace = m_ptable->GetSceneLayout().GetSpaceToPlayfieldTransform(GetReferenceSpace()).m_transform;
+      Vertex3Ds *const rgv3D = new Vertex3Ds[4]; // CCW winding for upward facing normal
+      for (int i = 0; i < 4; i++)
+      {
+         const Vertex2D p = m_d.m_vCenter + tangent * ((i >= 2) ? halfLength : -halfLength) + normal * ((i == 1 || i == 2) ? halfWidth : -halfWidth);
+         rgv3D[i] = uiSpace * Vertex3Ds(p.x, p.y, height + m_d.m_height);
+      }
+      Hit3DPoly *const ph3dpoly = new Hit3DPoly(this, rgv3D, 4);
+      ph3dpoly->m_ObjType = eSpinner;
+      AddHitObject(physics, ph3dpoly, isUI);
    }
    else
    {
@@ -157,9 +178,9 @@ void Spinner::PhysicSetup(PhysicsEngine* physics, const bool isUI)
       m_d.m_angleMin = angleMin;
       m_d.m_angleMax = angleMax;
 
-      m_phitspinner = new HitSpinner(this, height);
+      m_phitspinner = new HitSpinner(this, height, physics->GetPhysicProfile());
 
-      physics->AddCollider(m_phitspinner, isUI);
+      AddHitObject(physics, m_phitspinner, isUI);
 
       if (m_d.m_showBracket)
       {
@@ -171,16 +192,17 @@ void Spinner::PhysicSetup(PhysicsEngine* physics, const bool isUI)
 
             HitCircle *phitcircle;
             phitcircle = new HitCircle(this, Vertex2D(m_d.m_vCenter.x + cs * halflength, m_d.m_vCenter.y + sn * halflength), m_d.m_length * 0.075f, height + m_d.m_height, height + h);
-            physics->AddCollider(phitcircle, isUI);
+            AddHitObject(physics, phitcircle, isUI);
 
             phitcircle = new HitCircle(this, Vertex2D(m_d.m_vCenter.x - cs * halflength, m_d.m_vCenter.y - sn * halflength), m_d.m_length * 0.075f, height + m_d.m_height, height + h);
-            physics->AddCollider(phitcircle, isUI);
+            AddHitObject(physics, phitcircle, isUI);
       }
    }
 }
 
 void Spinner::PhysicRelease(PhysicsEngine* physics, const bool isUI)
 {
+   ReleaseHitObjects(isUI);
    if (!isUI)
    {
       m_phitspinner = nullptr;
@@ -192,7 +214,7 @@ void Spinner::PhysicRelease(PhysicsEngine* physics, const bool isUI)
 
 void Spinner::ExportMesh(ObjLoader& loader)
 {
-   const string name = MakeString(m_wzName);
+   const string& name = m_name;
    vector<Vertex3D_NoTex2> transformedVertices;
    vector<HitObject*> dummyHitObj;
 
@@ -239,7 +261,6 @@ void Spinner::ExportMesh(ObjLoader& loader)
    }
 
    transformedVertices.resize(spinnerPlateNumVertices);
-   m_vertexBuffer_spinneranimangle = -FLT_MAX;
    UpdatePlate(transformedVertices.data());
 
    const string subObjName = name + "Plate";
@@ -286,12 +307,10 @@ void Spinner::RenderSetup(Renderer *renderer)
    }
    bracketVertexBuffer->Unlock();
 
+   // The plate animation is applied through the object transform, so the vertex buffer holds the mesh in object space and is static
    std::shared_ptr<IndexBuffer> plateIndexBuffer = std::make_shared<IndexBuffer>(m_renderer->m_renderDevice, spinnerPlateNumFaces, spinnerPlateIndices);
-   std::shared_ptr<VertexBuffer> plateVertexBuffer = std::make_shared<VertexBuffer>(m_renderer->m_renderDevice, spinnerPlateNumVertices, nullptr, true);
+   std::shared_ptr<VertexBuffer> plateVertexBuffer = std::make_shared<VertexBuffer>(m_renderer->m_renderDevice, spinnerPlateNumVertices, (float *)spinnerPlate);
    m_plateMeshBuffer = std::make_shared<MeshBuffer>(GetName() + ".Plate"s, plateVertexBuffer, plateIndexBuffer, true);
-
-   m_vertexBuffer_spinneranimangle = -FLT_MAX;
-   UpdatePlate(nullptr);
 }
 
 void Spinner::RenderRelease()
@@ -300,6 +319,8 @@ void Spinner::RenderRelease()
    m_renderer = nullptr;
    m_bracketMeshBuffer = nullptr;
    m_plateMeshBuffer = nullptr;
+   m_bracketEdgeMeshBuffer = nullptr;
+   m_plateEdgeMeshBuffer = nullptr;
 }
 
 void Spinner::UpdateAnimation(const float diff_time_msec)
@@ -326,55 +347,75 @@ void Spinner::Render(const unsigned int renderMask)
    || (isReflectionPass && !m_d.m_reflectionEnabled))
       return;
 
-   m_renderer->m_renderDevice->ResetRenderState();
+   const Vertex3Ds pos(m_d.m_vCenter.x, m_d.m_vCenter.y, m_posZ);
+
+   RenderMeshDesc bracket;
+   bracket.mesh = m_bracketMeshBuffer;
+   bracket.indexCount = spinnerBracketNumFaces;
+   bracket.sortCenter = pos;
+   bracket.uiEdgeMesh = &m_bracketEdgeMeshBuffer;
+   bracket.edgeMode = UIEdgeMode::Outline;
+   bracket.edgeTriIndices = spinnerBracketIndices;
+   bracket.edgeTriCount = spinnerBracketNumFaces;
+   bracket.edgeTriIndices16 = true;
+   bracket.edgeVertices = spinnerBracket;
+
+   const float angle = m_phitspinner ? m_phitspinner->m_spinnerMover.m_angle : clamp(0.f, ANGTORAD(min(m_d.m_angleMin, m_d.m_angleMax)), ANGTORAD(max(m_d.m_angleMin, m_d.m_angleMax)));
+   const Matrix3D vertMatrix = (Matrix3D::MatrixRotateX(-angle) * Matrix3D::MatrixRotateZ(ANGTORAD(m_d.m_rotation))) * Matrix3D::MatrixScale(m_d.m_length, m_d.m_length, m_d.m_length)
+      * Matrix3D::MatrixTranslate(m_d.m_vCenter.x, m_d.m_vCenter.y, m_posZ);
+
+   RenderMeshDesc plate;
+   plate.mesh = m_plateMeshBuffer;
+   plate.indexCount = spinnerPlateNumFaces;
+   plate.sortCenter = pos;
+   plate.transform = &vertMatrix;
+   plate.uiEdgeMesh = &m_plateEdgeMeshBuffer;
+   plate.edgeMode = UIEdgeMode::Outline;
+   plate.edgeTriIndices = spinnerPlateIndices;
+   plate.edgeTriCount = spinnerPlateNumFaces;
+   plate.edgeTriIndices16 = true;
+   plate.edgeVertices = spinnerPlate;
+
+   Material bracketMat;
+   VisualMaterial bracketMaterial;
+   VisualMaterial plateMaterial;
+   if (!(renderMask & (Renderer::UI_EDGES | Renderer::UI_FILL)))
+   {
+      m_renderer->m_renderDevice->ResetRenderState();
+      bracketMat.m_type = Material::MaterialType::METAL;
+      bracketMat.m_cBase = 0x20202020;
+      bracketMat.m_fWrapLighting = 0.9f;
+      bracketMat.m_cGlossy = 0x60606060;
+      bracketMat.m_fRoughness = 0.4f;
+      bracketMat.m_fGlossyImageLerp = 1.0f;
+      bracketMat.m_fThickness = 0.05f;
+      bracketMat.m_cClearcoat = 0x20202020;
+      bracketMat.m_fEdge = 1.0f;
+      bracketMat.m_fEdgeAlpha = 1.0f;
+      bracketMaterial.material = &bracketMat;
+      Texture *const pin = m_ptable->GetImage(m_d.m_szImage);
+      plateMaterial.material = m_ptable->GetMaterial(m_d.m_szMaterial);
+      plateMaterial.image = pin;
+      plateMaterial.hasTextureAlpha = pin != nullptr && !pin->IsOpaque();
+   }
 
    if (m_d.m_showBracket && !isDynamicOnly)
-   {
-      Material mat;
-      mat.m_type = Material::MaterialType::METAL;
-      mat.m_cBase = 0x20202020;
-      mat.m_fWrapLighting = 0.9f;
-      mat.m_cGlossy = 0x60606060;
-      mat.m_fRoughness = 0.4f;
-      mat.m_fGlossyImageLerp = 1.0f;
-      mat.m_fThickness = 0.05f;
-      mat.m_cClearcoat = 0x20202020;
-      mat.m_fEdge = 1.0f;
-      mat.m_fEdgeAlpha = 1.0f;
-      m_renderer->m_renderDevice->m_basicShader->SetBasic(&mat, nullptr);
-      Vertex3Ds pos(m_d.m_vCenter.x, m_d.m_vCenter.y, m_posZ);
-      m_renderer->m_renderDevice->DrawMesh(m_renderer->m_renderDevice->m_basicShader, false, pos, 0.f, m_bracketMeshBuffer, RenderDevice::TRIANGLELIST, 0, spinnerBracketNumFaces);
-   }
+      m_renderer->RenderMesh(renderMask, bracket, bracketMaterial);
 
    const bool plateVisible = m_phitspinner ? m_phitspinner->m_spinnerMover.m_visible : m_d.m_visible;
    if (plateVisible && !isStaticOnly)
-   {
-      UpdatePlate(nullptr);
-      Vertex3Ds pos(m_d.m_vCenter.x, m_d.m_vCenter.y, m_posZ);
-      m_renderer->m_renderDevice->m_basicShader->SetBasic(m_ptable->GetMaterial(m_d.m_szMaterial), m_ptable->GetImage(m_d.m_szImage));
-      m_renderer->m_renderDevice->DrawMesh(m_renderer->m_renderDevice->m_basicShader, false, pos, 0.f, m_plateMeshBuffer, RenderDevice::TRIANGLELIST, 0, spinnerPlateNumFaces);
-   }
+      m_renderer->RenderMesh(renderMask, plate, plateMaterial);
 }
 
-void Spinner::UpdatePlate(Vertex3D_NoTex2 * const vertBuffer)
+// Used by the OBJ mesh exporter only; rendering applies the same transform through the object matrix
+void Spinner::UpdatePlate(Vertex3D_NoTex2 *const vertBuffer)
 {
-   const float angle = m_phitspinner ? m_phitspinner->m_spinnerMover.m_angle
-      : clamp(0.f, ANGTORAD(min(m_d.m_angleMin, m_d.m_angleMax)), ANGTORAD(max(m_d.m_angleMin, m_d.m_angleMax)));
-
-   // early out in case still same rotation
-   if (angle == m_vertexBuffer_spinneranimangle)
-       return;
-
-   m_vertexBuffer_spinneranimangle = angle;
+   const float angle = m_phitspinner ? m_phitspinner->m_spinnerMover.m_angle : clamp(0.f, ANGTORAD(min(m_d.m_angleMin, m_d.m_angleMax)), ANGTORAD(max(m_d.m_angleMin, m_d.m_angleMax)));
 
    const Matrix3D fullMatrix = Matrix3D::MatrixRotateX(-angle)
                              * Matrix3D::MatrixRotateZ(ANGTORAD(m_d.m_rotation));
 
-   Vertex3D_NoTex2 *buf;
-   if (vertBuffer == nullptr)
-      m_plateMeshBuffer->m_vb->Lock(buf);
-   else
-      buf = vertBuffer;
+   Vertex3D_NoTex2 *buf = vertBuffer;
 
    for (unsigned int i = 0; i < spinnerPlateNumVertices; i++)
    {
@@ -427,7 +468,7 @@ void Spinner::Save(IObjectWriter& writer, const bool saveForUndo)
    writer.WriteString(FID(MATR), m_d.m_szMaterial);
    writer.WriteString(FID(IMGF), m_d.m_szImage);
    writer.WriteString(FID(SURF), m_d.m_szSurface);
-   writer.WriteWideString(FID(NAME), m_wzName);
+   writer.WriteWideString(FID(NAME), MakeWString(m_name));
    writer.WriteBool(FID(REEN), m_d.m_reflectionEnabled);
 
    SaveSharedEditableFields(writer);
@@ -459,7 +500,7 @@ void Spinner::Load(IObjectReader& reader)
          case FID(SVIS): m_d.m_visible = reader.AsBool(); break;
          case FID(IMGF): m_d.m_szImage = reader.AsString(); break;
          case FID(SURF): m_d.m_szSurface = reader.AsString(); break;
-         case FID(NAME): m_wzName = reader.AsWideString(); break;
+         case FID(NAME): m_name = MakeString(reader.AsWideString()); break;
          case FID(REEN): m_d.m_reflectionEnabled = reader.AsBool(); break;
          default: LoadSharedEditableField(tag, reader); break;
          }

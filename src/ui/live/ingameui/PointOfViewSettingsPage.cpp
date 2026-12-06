@@ -46,13 +46,19 @@ void PointOfViewSettingsPage::Close(bool isBackwardAnimation)
       m_player->m_renderer->DisableStaticPrePass(false);
 }
 
+bool PointOfViewSettingsPage::IsPovEditAction() const
+{
+   // POV edit playtests from the editor run on a live copy of the edited table: only standalone sessions
+   // (PovEdit command line action) are meant to close the application once the user is done
+   return m_player->m_playMode == Player::PlayMode::EditPOV && m_player->m_ptable->m_liveBaseTable == nullptr;
+}
+
 void PointOfViewSettingsPage::Save()
 {
    InGameUIPage::Save();
 
-   // FIXME this should be part of the action, not of the ingameui
-   /* FIXME if (g_app->m_commandLineProcessor.m_povEdit)
-      g_pvp->QuitPlayer(Player::CloseState::CS_CLOSE_APP); */
+   if (IsPovEditAction())
+      m_player->SetCloseState(Player::CS_CLOSE_APP);
 }
 
 void PointOfViewSettingsPage::ResetToStoredValues()
@@ -62,9 +68,8 @@ void PointOfViewSettingsPage::ResetToStoredValues()
    UpdateDefaults();
    RequestRebuild();
 
-   // FIXME this should be part of the action, not of the ingameui
-   /* FIXME if (g_app->m_commandLineProcessor.m_povEdit)
-      g_pvp->QuitPlayer(Player::CloseState::CS_CLOSE_APP);*/
+   if (IsPovEditAction())
+      m_player->SetCloseState(Player::CS_CLOSE_APP);
 }
 
 void PointOfViewSettingsPage::ResetToDefaults()
@@ -74,7 +79,7 @@ void PointOfViewSettingsPage::ResetToDefaults()
    if (ViewSetup& viewSetup = GetCurrentViewSetup(); viewSetup.mMode == VLM_WINDOW)
    {
       const PinTable* table = m_player->m_ptable;
-      const float screenInclination = table->m_settings.GetPlayer_ScreenInclination();
+      const float screenInclination = table->GetSettings().GetPlayer_ScreenInclination();
       viewSetup.SetViewPosFromPlayerPosition(table, m_playerPos, screenInclination);
    }
    OnPointOfViewChanged();
@@ -90,7 +95,7 @@ void PointOfViewSettingsPage::OnPointOfViewChanged()
       m_player->m_renderer->DisableStaticPrePass(true);
       m_staticPrepassDisabled = true;
    }
-   m_player->m_renderer->InitLayout();
+   m_player->m_renderer->InvalidateLayout();
 }
 
 VPX::Properties::PropertyRegistry::PropId PointOfViewSettingsPage::SelectProp(
@@ -231,6 +236,7 @@ void PointOfViewSettingsPage::BuildPage()
       [this](const Settings&) { return m_lockScale; }, //
       [this](bool v) { m_lockScale = v; }, [](Settings&) { /* UI state, not persisted */ }, //
       [](bool, const Settings&, bool) { /* UI state, not persisted */ });
+   lockScale->m_excludeFromDefault = true;
 
    const float zoomDisplayScale = 100.f / viewSetup.GetRealToVirtualScale(table);
    auto xScale = std::make_unique<InGameUIItem>(
@@ -285,7 +291,7 @@ void PointOfViewSettingsPage::BuildPage()
       [this](float, float v)
       {
          m_playerPos.x = v;
-         const float screenInclination = m_player->m_ptable->m_settings.GetPlayer_ScreenInclination();
+         const float screenInclination = g_settingsService.GetActiveSettings().GetPlayer_ScreenInclination();
          GetCurrentViewSetup().SetViewPosFromPlayerPosition(m_player->m_ptable, m_playerPos, screenInclination);
          OnPointOfViewChanged();
          RequestRebuild();
@@ -298,7 +304,7 @@ void PointOfViewSettingsPage::BuildPage()
       [this](float, float v)
       {
          m_playerPos.y = v;
-         const float screenInclination = m_player->m_ptable->m_settings.GetPlayer_ScreenInclination();
+         const float screenInclination = g_settingsService.GetActiveSettings().GetPlayer_ScreenInclination();
          GetCurrentViewSetup().SetViewPosFromPlayerPosition(m_player->m_ptable, m_playerPos, screenInclination);
          OnPointOfViewChanged();
          RequestRebuild();
@@ -311,7 +317,7 @@ void PointOfViewSettingsPage::BuildPage()
       [this](float, float v)
       {
          m_playerPos.z = v;
-         const float screenInclination = m_player->m_ptable->m_settings.GetPlayer_ScreenInclination();
+         const float screenInclination = g_settingsService.GetActiveSettings().GetPlayer_ScreenInclination();
          GetCurrentViewSetup().SetViewPosFromPlayerPosition(m_player->m_ptable, m_playerPos, screenInclination);
          OnPointOfViewChanged();
          RequestRebuild();
@@ -374,7 +380,7 @@ void PointOfViewSettingsPage::BuildPage()
       [this](float, float v)
       {
          GetCurrentViewSetup().mWindowTopZOfs = v;
-         const float screenInclination = m_player->m_ptable->m_settings.GetPlayer_ScreenInclination();
+         const float screenInclination = g_settingsService.GetActiveSettings().GetPlayer_ScreenInclination();
          m_player->m_ptable->GetViewSetup().SetViewPosFromPlayerPosition(m_player->m_ptable, m_playerPos, screenInclination);
          OnPointOfViewChanged();
          RequestRebuild(); // As it changes the real to virtual world scale
@@ -386,7 +392,7 @@ void PointOfViewSettingsPage::BuildPage()
       [this](float, float v)
       {
          GetCurrentViewSetup().mWindowBottomZOfs = v;
-         const float screenInclination = m_player->m_ptable->m_settings.GetPlayer_ScreenInclination();
+         const float screenInclination = g_settingsService.GetActiveSettings().GetPlayer_ScreenInclination();
          m_player->m_ptable->GetViewSetup().SetViewPosFromPlayerPosition(m_player->m_ptable, m_playerPos, screenInclination);
          OnPointOfViewChanged();
          RequestRebuild(); // As it changes the real to virtual world scale
@@ -475,20 +481,33 @@ void PointOfViewSettingsPage::BuildPage()
    }
 }
 
-void PointOfViewSettingsPage::Render(float elapsed)
+void PointOfViewSettingsPage::Update(float elapsedS)
 {
+   InGameUIPage::Update(elapsedS);
+
    if ((m_player->m_ptable->GetViewMode() == ViewSetupID::BG_FULLSCREEN) && (m_player->m_ptable->GetViewSetup().mMode == VLM_WINDOW))
    {
-      const float screenInclination = m_player->m_ptable->m_settings.GetPlayer_ScreenInclination();
+      const float screenInclination = g_settingsService.GetActiveSettings().GetPlayer_ScreenInclination();
       m_playerPos = m_player->m_ptable->GetViewSetup().GetPlayerPositionFromViewPos(m_player->m_ptable, screenInclination);
    }
-
-   InGameUIPage::Render(elapsed);
-
-   if ((m_player->m_ptable->GetViewMode() == ViewSetupID::BG_FULLSCREEN) && (m_player->m_ptable->GetViewSetup().mMode == VLM_WINDOW))
-      m_cabinetRender.Render(
-         ImVec4(GetWindowPos().x, GetWindowPos().y - ImGui::GetStyle().ItemSpacing.y, GetWindowSize().x, min(GetWindowSize().x, GetWindowPos().y - 2.f * ImGui::GetStyle().ItemSpacing.y)),
-         m_player->m_ptable, m_playerPos);
 }
 
+void PointOfViewSettingsPage::CollectPanes(vector<InGameUIPane>& panes)
+{
+   InGameUIPage::CollectPanes(panes);
+
+   if ((m_player->m_ptable->GetViewMode() == ViewSetupID::BG_FULLSCREEN) && (m_player->m_ptable->GetViewSetup().mMode == VLM_WINDOW))
+   {
+      InGameUIPane pane;
+      pane.id = "cabinet"s;
+      pane.measure = [](float availW, float availH)
+      {
+         const float spacing = ImGui::GetStyle().ItemSpacing.y;
+         return ImVec2(availW, min(availW, availH - spacing));
+      };
+      // CabinetRender expects its rect as (x, bottomY, w, h)
+      pane.render = [this](const ImVec4& rect) { m_cabinetRender.Render(ImVec4(rect.x, rect.y + rect.w, rect.z, rect.w), m_player->m_ptable, m_playerPos); };
+      panes.push_back(std::move(pane));
+   }
+}
 }

@@ -189,6 +189,24 @@ float3 decompress_normal(const float2 c)
 }
 #endif
 
+float4 depthToViewPosH(const float2 u, const float d, const float eye) // homogeneous view space position from depth buffer value (before the divide by w)
+{
+   // OpenGL and OpenGL ES use -1..1 NDC mapped to 0..1 depth buffer and bottom-up texture coordinates
+   const float4 clip = float4(u.x * 2.0 - 1.0, u.y * 2.0 - 1.0, d * 2.0 - 1.0, 1.0);
+   return matProjInv[int(eye)] * clip;
+}
+
+float3 depthToViewPos(const float2 u, const float d, const float eye) // view space position from depth buffer value
+{
+   const float4 p = depthToViewPosH(u, d, eye);
+   return p.xyz / p.w;
+}
+
+float depthToViewZ(const float2 u, const float d, const float eye) // view space z from depth buffer value
+{
+   return depthToViewPos(u, d, eye).z;
+}
+
 ////ps_main_ao
 
 void main()
@@ -208,16 +226,37 @@ void main()
 	const float3 ushift = /*hash(uv1) + w_h_height.zw*/ // jitter samples via hash of position on screen and then jitter samples by time //!! see below for non-shifted variant
 	                      texNoLod(tex_ao_dither, uv1/(64.0*w_h_height.xy) + w_h_height.zw).xyz; // use dither texture instead nowadays // 64 is the hardcoded dither texture size for AOdither.bmp
 	//const float base = 0.0;
-	const float area = 0.06; //!!
-	const float falloff = 0.0002; //!!
 	const int samples = 8/*9*/; //4,8,9,13,16,21,25,32 korobov,fibonacci
 	const float samples_float = float(samples);
-	const float radius = 0.001+/*frac*/(ushift.z)*0.009; // sample radius
-	const float depth_threshold_normal = 0.005;
+	// Kernel radius & occlusion thresholds are expressed in view space units, as the depth buffer
+	// is highly non linear (a fixed world gap shrinks super linearly in depth value with distance,
+	// which used to make AO vanish when zooming out)
+	const float radius = 3.0 + /*frac*/(ushift.z) * 12.0; // sample radius in view space units
+	// depth_threshold_normal must cover the tangent plane depth delta (radius * surface tilt): below it,
+	// the coplanarity term (1 - dot(n_occ,n)^2) rejects flat surface self occlusion. Above it, a real
+	// depth discontinuity counts as full occlusion.
+	const float depth_threshold_normal = 40.0;
+	const float falloff = 0.5;
+	const float area = 200.0; // fade out of occluders deeper than ~4 ball diameters (must cover real occluder gaps in VPU)
 	const float total_strength = AO_scale_timeblur.x * (/*1.0 for uniform*/0.5 / samples_float);
 	const float3 normal = normalize(get_nonunit_normal(depth0, u, eye));
 	//const float3 normal = texNoLod(tex_normals, u).xyz *2.0-1.0; // use 8bitRGB pregenerated normals
-	const float radius_depth = radius/depth0;
+	// Screen footprint of the view space sampling disc: view space units per uv unit
+	// ratio, evaluated by unprojecting the neighboring texels. This supports the rotated,
+	// scaled and sheared projections of the cabinet/legacy view setups, for which the
+	// footprint can not be reduced to a single projection matrix term.
+	// Computed incrementally: the unprojection is linear before the divide by w and a one texel shift only changes one clip
+	// coordinate (by 2 w_h_height.x or 2 w_h_height.y, as clip = 2 u - 1 here), so a neighbor is p0 plus that shift times the
+	// matching matrix column (1 matrix product instead of 3), so same result as:
+	//   const float3 vp0 = depthToViewPos(u, depth0, eye);
+	//   const float2 radius_uv = radius * w_h_height.xy / float2(length(depthToViewPos(u + float2(w_h_height.x, 0.), depth0, eye) - vp0),
+	//                                                            length(depthToViewPos(u + float2(0., w_h_height.y), depth0, eye) - vp0));
+	const float4 p0 = depthToViewPosH(u, depth0, eye);
+	const float4 px = p0 + (2.0 * w_h_height.x) * matProjInv[int(eye)][0]; // = depthToViewPosH(u + float2(w_h_height.x, 0.), depth0, eye)
+	const float4 py = p0 + (2.0 * w_h_height.y) * matProjInv[int(eye)][1]; // = depthToViewPosH(u + float2(0., w_h_height.y), depth0, eye)
+	const float3 vp0 = p0.xyz / p0.w;
+	const float2 radius_uv = radius * w_h_height.xy / float2(length(px.xyz / px.w - vp0), length(py.xyz / py.w - vp0));
+	const float z0 = vp0.z;
 
 	float occlusion = 0.0;
 	UNROLL for(int i=0; i < samples; ++i) {
@@ -227,11 +266,12 @@ void main()
 		const float2 ray = rotate_to_vector_upper(cos_hemisphere_sample(frac(r+ushift.xy)), normal).xy; // shift lattice
 		//!! maybe a bit worse distribution: const float2 ray = cos_hemisphere_sample(normal,frac(r+ushift.xy)).xy; // shift lattice
 		//const float rdotn = dot(ray,normal);
-		const float2 hemi_ray = u + (radius_depth /** sign(rdotn) for uniform*/) * ray.xy;
+		const float2 hemi_ray = u + (radius_uv /** sign(rdotn) for uniform*/) * ray.xy;
 		const float occ_depth = texStereoNoLod(tex_depth, hemi_ray).x;
 		const float3 occ_normal = get_nonunit_normal(occ_depth, hemi_ray, eye);
 		//const float3 occ_normal = texNoLod(tex_normals, hemi_ray).xyz *2.0-1.0;  // use 8bitRGB pregenerated normals, can also omit normalization below then
-		const float diff_depth = depth0 - occ_depth;
+		// View space z is negative in front of the camera: a closer sample has a LARGER z
+		const float diff_depth = depthToViewZ(hemi_ray, occ_depth, eye) - z0;
 		const float diff_norm = dot(occ_normal,normal);
 		occlusion += step(falloff, diff_depth) * /*abs(rdotn)* for uniform*/ (diff_depth < depth_threshold_normal ? (1.0-diff_norm*diff_norm/dot(occ_normal,occ_normal)) : 1.0) * (1.0-smoothstep(falloff, area, diff_depth));
 	}
@@ -1092,11 +1132,9 @@ void main()
 	const float3 rcpMRGB = rcp(mxRGB);
 	float3 ampRGB = saturate(min(mnRGB, 2.0 - mxRGB) * rcpMRGB);
 
-	// Shaping amount of sharpening.
-	ampRGB = rsqrt(ampRGB);
-
+	// Shaping amount of sharpening: w = 1/(rsqrt(amp) * -peak) = sqrt(amp) * (-1/peak)
 	const float peak = -3.0 * Contrast + 8.0;
-	const float3 wRGB = rcp(ampRGB * -peak);
+	const float3 wRGB = sqrt(ampRGB) * (-1.0 / peak);
 
 	const float3 rcpWeightRGB = float3(1.0) / (4.0 * wRGB + float3(1.0));
 
@@ -1112,9 +1150,10 @@ void main()
 
 ////ps_main_BilateralSharp_CAS
 
+// Unnormalized gaussian: the 1/(sqrt(2pi)*sigma) factor cancels in the weighted average (final_colour/Z)
 float normpdf(const float3 v, const float sigma)
 {
-	return exp(dot(v,v)*(-0.5/(sigma*sigma)))*(0.39894228040143/sigma);
+	return exp(dot(v,v)*(-0.5/(sigma*sigma))); // see above: *(0.39894228040143/sigma);
 }
 
 float LI(const float3 l)

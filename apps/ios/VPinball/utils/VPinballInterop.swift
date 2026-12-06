@@ -1,0 +1,157 @@
+import SwiftUI
+
+// VPinball Enums
+
+enum VPinballLogLevel: CInt {
+    case debug
+    case info
+    case warn
+    case error
+}
+
+enum VPinballPath: CInt {
+    case root
+    case tables
+    case preferences
+    case assets
+}
+
+enum VPinballStatus: CInt {
+    case success
+    case failure
+}
+
+enum VPinballSettingsSection: String {
+    case standalone = "Standalone"
+    case player = "Player"
+    case pluginDMDUtil = "Plugin.DMDUtil"
+}
+
+enum VPinballExternalDMD: CInt {
+    case none
+    case dmdServer
+    case zedmdWiFi
+
+    static let all: [VPinballExternalDMD] = [.none,
+                                             .dmdServer,
+                                             .zedmdWiFi]
+
+    var name: String {
+        switch self {
+        case .none:
+            return "None"
+        case .dmdServer:
+            return "DMDServer"
+        case .zedmdWiFi:
+            return "ZeDMD WiFi"
+        }
+    }
+}
+
+// VPinball Event Enums
+
+enum VPinballEvent: CInt {
+    case initComplete
+    case extractScript
+    case loading
+    case playerReady
+    case playerClosed
+    case playerFailed
+    case webServer
+    case command
+
+    var name: String? {
+        switch self {
+        case .extractScript:
+            return "Extracting Script"
+        case .loading:
+            return "Loading"
+        default:
+            return nil
+        }
+    }
+}
+
+// Event Data Structures
+
+struct ProgressEventData: Codable {
+    let progress: Int
+}
+
+struct WebServerData: Codable {
+    let url: String
+}
+
+struct CommandData: Codable {
+    let command: String
+    let data: String?
+}
+
+// VPinball Callbacks (hybrid approach: JSON)
+
+typealias VPinballEventCallback = @convention(c) (CInt, UnsafePointer<CChar>?) -> Void
+typealias VPinballRumbleCallback = @convention(c) (Float, Float, CUnsignedInt) -> Void
+
+// VPinball C Definitions
+
+@_silgen_name("VPinballGetVersionStringFull")
+func VPinballGetVersionStringFull() -> UnsafePointer<CChar>
+
+@_silgen_name("VPinballInit")
+func VPinballInit(_ eventCallback: VPinballEventCallback, _ rumbleCallback: VPinballRumbleCallback?)
+
+@_silgen_name("VPinballLog")
+func VPinballLog(_ level: CInt, _ pMessage: UnsafePointer<CChar>)
+
+@_silgen_name("VPinballSetHint")
+func VPinballSetHint(_ pName: UnsafePointer<CChar>, _ pValue: UnsafePointer<CChar>?)
+
+@_silgen_name("VPinballLoadValueInt")
+func VPinballLoadValueInt(_ section: UnsafePointer<CChar>, _ pKey: UnsafePointer<CChar>, _ defaultValue: CInt) -> CInt
+
+@_silgen_name("VPinballLoadValueFloat")
+func VPinballLoadValueFloat(_ section: UnsafePointer<CChar>, _ pKey: UnsafePointer<CChar>, _ defaultValue: Float) -> Float
+
+@_silgen_name("VPinballLoadValueString")
+func VPinballLoadValueString(_ section: UnsafePointer<CChar>, _ pKey: UnsafePointer<CChar>, _ defaultValue: UnsafePointer<CChar>) -> UnsafePointer<CChar>
+
+@_silgen_name("VPinballLoadValueBool")
+func VPinballLoadValueBool(_ section: UnsafePointer<CChar>, _ pKey: UnsafePointer<CChar>, _ defaultValue: CInt) -> CInt
+
+@_silgen_name("VPinballSaveValueInt")
+func VPinballSaveValueInt(_ section: UnsafePointer<CChar>, _ pKey: UnsafePointer<CChar>, _ value: CInt)
+
+@_silgen_name("VPinballSaveValueFloat")
+func VPinballSaveValueFloat(_ section: UnsafePointer<CChar>, _ pKey: UnsafePointer<CChar>, _ value: Float)
+
+@_silgen_name("VPinballSaveValueString")
+func VPinballSaveValueString(_ section: UnsafePointer<CChar>, _ pKey: UnsafePointer<CChar>, _ value: UnsafePointer<CChar>)
+
+@_silgen_name("VPinballSaveValueBool")
+func VPinballSaveValueBool(_ section: UnsafePointer<CChar>, _ pKey: UnsafePointer<CChar>, _ value: CInt)
+
+@_silgen_name("VPinballResetIni")
+func VPinballResetIni() -> CInt
+
+@_silgen_name("VPinballUpdateWebServer")
+func VPinballUpdateWebServer()
+
+@_silgen_name("VPinballGetPath")
+func VPinballGetPath(_ pathType: CInt) -> UnsafePointer<CChar>
+
+@_silgen_name("VPinballExtractTableScript")
+func VPinballExtractTableScript(_ pPath: UnsafePointer<CChar>) -> CInt
+
+@_silgen_name("VPinballPlay")
+func VPinballPlay(_ pPath: UnsafePointer<CChar>?) -> CInt
+
+@_silgen_name("VPinballStop")
+func VPinballStop()
+
+typealias VPinballZipCallback = @convention(c) (CInt, CInt, UnsafePointer<CChar>?) -> Void
+
+@_silgen_name("VPinballZipCreate")
+func VPinballZipCreate(_ pSourcePath: UnsafePointer<CChar>, _ pDestPath: UnsafePointer<CChar>, _ callback: VPinballZipCallback?) -> CInt
+
+@_silgen_name("VPinballZipExtract")
+func VPinballZipExtract(_ pSourcePath: UnsafePointer<CChar>, _ pDestPath: UnsafePointer<CChar>, _ callback: VPinballZipCallback?) -> CInt

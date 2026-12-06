@@ -2,8 +2,10 @@ cmake_minimum_required(VERSION 3.25)
 
 # Single build file for every target, selected by three cache variables (default to host BGFX):
 #   RENDERER  BGFX (default), GL, DX9
-#   PLATFORM  macos, linux, windows, windows-mingw, ios, ios-simulator, android
-#   ARCH      x64, x86, arm64, aarch64, arm64-v8a
+#   PLATFORM  macos, linux, windows, windows-mingw, ios, ios-simulator, android, wasm
+#   ARCH      x64, x86, arm64, aarch64, arm64-v8a, wasm64
+# With PLATFORM=windows, -DBUILD_STANDALONE=ON builds the standalone player with MSVC instead of the editor
+# (windows-mingw is the former MinGW standalone build, kept for reference)
 
 if(CMAKE_HOST_APPLE)
    set(_vpx_host_platform "macos")
@@ -47,6 +49,7 @@ set(_vpx_valid_combos
    BGFX-ios
    BGFX-ios-simulator
    BGFX-android
+   BGFX-wasm
    GL-windows
    GL-macos
    GL-linux
@@ -87,13 +90,24 @@ option(BUILD_APP "Build the application; the plugins are always built" ON)
 message(STATUS "BUILD_APP: ${BUILD_APP}")
 
 option(POST_BUILD_COPY_EXT_LIBS "Copy external libraries to build directory" ON)
+if(PLATFORM STREQUAL "windows")
+   option(BUILD_STANDALONE "Build the standalone player (no Win32 editor, libwinevbs as VBScript engine) with MSVC instead of the editor; BGFX x64 only" OFF)
+   message(STATUS "BUILD_STANDALONE: ${BUILD_STANDALONE}")
+   if(BUILD_STANDALONE AND NOT (RENDERER STREQUAL "BGFX" AND ARCH STREQUAL "x64"))
+      message(FATAL_ERROR "BUILD_STANDALONE is only supported for RENDERER=BGFX ARCH=x64 (libwinevbs is only built for x64)")
+   endif()
+endif()
 if(PLATFORM STREQUAL "macos")
    option(ENABLE_SANITIZERS "Enable AddressSanitizer and UBSan" OFF)
    message(STATUS "ENABLE_SANITIZERS: ${ENABLE_SANITIZERS}")
+   option(ENABLE_XR "Enable OpenXR support (BGFX only)" ON)
+   message(STATUS "ENABLE_XR: ${ENABLE_XR}")
 endif()
 if(PLATFORM STREQUAL "linux")
    option(BUILD_RPI "Build for Raspberry PI" OFF)
    option(BUILD_RK3588 "Build for RK3588" OFF)
+   option(ENABLE_XR "Enable OpenXR support (BGFX only)" ON)
+   message(STATUS "ENABLE_XR: ${ENABLE_XR}")
 endif()
 if(PLATFORM STREQUAL "ios" OR PLATFORM STREQUAL "ios-simulator" OR PLATFORM STREQUAL "android")
    option(ENABLE_XR "Enable OpenXR support" OFF)
@@ -107,6 +121,10 @@ set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_C_STANDARD 99)
 
 add_compile_definitions($<$<CONFIG:Release>:IMGUI_DISABLE_DEBUG_TOOLS>)
+# Log messages are UTF-8 like all narrow strings (the default on other platforms), must be the same for all sources using plog
+if(WIN32)
+   add_compile_definitions(PLOG_CHAR_IS_UTF8=1)
+endif()
 add_compile_options(
    $<$<CXX_COMPILER_ID:MSVC>:/we4172>
    $<$<OR:$<CXX_COMPILER_ID:GNU>,$<CXX_COMPILER_ID:Clang>,$<CXX_COMPILER_ID:AppleClang>>:-Werror=return-local-addr>
@@ -119,16 +137,24 @@ add_compile_options(
 option(USE_SYSTEM_LIBS "Search system locations for third-party libs before the bundled tree" OFF)
 set(SYSTEM_LIBS_INCLUDE_DIR "/usr/include" CACHE PATH "System include dir searched first when USE_SYSTEM_LIBS")
 set(SYSTEM_LIBS_LIB_DIR "/usr/lib" CACHE PATH "System library dir searched first when USE_SYSTEM_LIBS")
+set(FREEIMAGE_DIR "" CACHE PATH "FreeImage prefix (include/, lib/) searched before the system dirs when USE_SYSTEM_LIBS")
 
 if(USE_SYSTEM_LIBS)
    # include_directories(BEFORE) prepends each entry, so the resulting search order is the
    # reverse of this list: libwinevbs/atl must shadow wine for atlbase.h/atlcom.h.
    include_directories(BEFORE
       "${SYSTEM_LIBS_INCLUDE_DIR}"
+      "${SYSTEM_LIBS_INCLUDE_DIR}/opus"
       "${SYSTEM_LIBS_INCLUDE_DIR}/libwinevbs/wine"
-      "${SYSTEM_LIBS_INCLUDE_DIR}/libwinevbs/atlmfc"
       "${SYSTEM_LIBS_INCLUDE_DIR}/libwinevbs/atl")
    link_directories(BEFORE "${SYSTEM_LIBS_LIB_DIR}")
+   # FreeImage should still be our own build (github.com/toxieainc/freeimage, see platforms/*/external.sh), not a distribution
+   # package: it is more up to date than the last official release (3.18), and adds an fp16 path (EXR_ALLOW_FOR_FP16 loads EXR
+   # images as FIT_RGB16F/FIT_RGBA16F, used by src/renderer/Texture.cpp) that a stock FreeImage.h does not even declare
+   if(FREEIMAGE_DIR)
+      include_directories(BEFORE "${FREEIMAGE_DIR}/include")
+      link_directories(BEFORE "${FREEIMAGE_DIR}/lib")
+   endif()
    message(STATUS "USE_SYSTEM_LIBS: include=${SYSTEM_LIBS_INCLUDE_DIR} lib=${SYSTEM_LIBS_LIB_DIR}")
 endif()
 
@@ -136,6 +162,17 @@ endif()
 
 if(PLATFORM STREQUAL "windows")
    add_compile_options(/Zc:__cplusplus)
+   if(ARCH STREQUAL "arm64")
+      add_compile_options(/bigobj) # pintable.cpp exceeds the default object section limit
+   endif()
+
+   # Intermediate dir where generated files (e.g. compiled DX9 shaders) are placed.
+   # $(IntDir) is a Visual Studio macro; use $<CONFIG> for other multi-config generators.
+   if(CMAKE_GENERATOR MATCHES "Visual Studio")
+      set(_vpx_intdir "$(IntDir)")
+   else()
+      set(_vpx_intdir "$<CONFIG>")
+   endif()
 
    if(RENDERER STREQUAL "BGFX")
       add_compile_options(/Zc:preprocessor)
@@ -162,11 +199,18 @@ elseif(PLATFORM STREQUAL "linux")
    set(CMAKE_BUILD_WITH_INSTALL_RPATH TRUE)
 elseif(PLATFORM STREQUAL "ios" OR PLATFORM STREQUAL "ios-simulator" OR PLATFORM STREQUAL "android")
    add_compile_options(-fPIC)
+elseif(PLATFORM STREQUAL "wasm")
+   add_compile_options(-pthread -fwasm-exceptions -m64)
+   add_link_options(-pthread -fwasm-exceptions -m64)
 endif()
 
 if(BUILD_APP)
    include("${CMAKE_SOURCE_DIR}/make/CMakeLists_sources.txt")
+   include("${CMAKE_SOURCE_DIR}/make/CMakeLists_shaders.txt")
    include("${CMAKE_SOURCE_DIR}/make/CMakeLists_app.txt")
+   if(NOT (PLATFORM STREQUAL "ios" OR PLATFORM STREQUAL "ios-simulator" OR PLATFORM STREQUAL "android" OR PLATFORM STREQUAL "wasm" OR BUILD_STANDALONE))
+      include("${CMAKE_SOURCE_DIR}/make/CMakeLists_test.txt")
+   endif()
 endif()
 
 include("${CMAKE_SOURCE_DIR}/make/CMakeLists_plugins.txt")

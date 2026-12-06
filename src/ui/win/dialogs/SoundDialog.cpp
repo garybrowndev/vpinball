@@ -5,6 +5,7 @@
 
 #include "core/VPApp.h"
 #include "parts/pintable.h"
+#include "ui/win/PinTableWnd.h"
 #include "ui/win/resource.h"
 #include "ui/win/WinEditor.h"
 
@@ -20,8 +21,9 @@ extern SORTDATA SortData;
 extern int CALLBACK MyCompProc( LPARAM lSortParam1, LPARAM lSortParam2, LPARAM lSortOption );
 int SoundDialog::m_columnSortOrder;
 
-SoundDialog::SoundDialog()
+SoundDialog::SoundDialog(PinTableWnd *tableEditor)
    : CDialog(IDD_SOUNDDIALOG)
+   , m_tableEditor(tableEditor)
    , hSoundList(nullptr)
 {
    m_columnSortOrder = 1;
@@ -63,102 +65,103 @@ static int DPIValue(int value)
 
 BOOL SoundDialog::OnInitDialog()
 {
-   m_audioPlayer = std::make_unique<VPX::AudioPlayer>(
-      g_app->m_settings.GetPlayer_SoundDeviceBG(), g_app->m_settings.GetPlayer_SoundDevice(), static_cast<VPX::SoundConfigTypes>(g_app->m_settings.GetPlayer_Sound3D()));
+   m_audioPlayer = std::make_unique<VPX::AudioPlayer>(g_settingsService.GetAppSettings().GetPlayer_SoundDeviceBG(), g_settingsService.GetAppSettings().GetPlayer_SoundDevice(),
+      static_cast<VPX::SoundConfigTypes>(g_settingsService.GetAppSettings().GetPlayer_Sound3D()),
+      static_cast<VPX::BackglassConfigTypes>(g_settingsService.GetAppSettings().GetPlayer_Sound3DBackglass()), g_settingsService.GetAppSettings().GetPlayer_SoundDeviceHaptic(),
+      static_cast<VPX::SoundConfigTypes>(g_settingsService.GetAppSettings().GetPlayer_Sound3DHaptic()));
 
-    const HWND toolTipHwnd = CreateWindowEx(
-      0, TOOLTIPS_CLASS, nullptr, WS_POPUP | TTS_ALWAYSTIP | TTS_BALLOON, CW_USEDEFAULT, CW_USEDEFAULT, CW_USEDEFAULT, CW_USEDEFAULT, GetHwnd(), nullptr, g_app->GetInstanceHandle(), nullptr);
-    hSoundList = GetDlgItem( IDC_SOUNDLIST ).GetHwnd();
-    AddToolTip("Import a new sound from a file.", GetHwnd(), toolTipHwnd, GetDlgItem(IDC_IMPORT).GetHwnd());
-    AddToolTip("ReImport selected sound(s) using the existing file path(s).", GetHwnd(), toolTipHwnd, GetDlgItem(IDC_REIMPORT).GetHwnd());
-    AddToolTip("ReImport selected sound (using a different file path).", GetHwnd(), toolTipHwnd, GetDlgItem(IDC_REIMPORTFROM).GetHwnd());
-    AddToolTip("Delete the selected sound(s).", GetHwnd(), toolTipHwnd, GetDlgItem(IDC_DELETE_SOUND).GetHwnd());
-    AddToolTip("Rename the selected sound.", GetHwnd(), toolTipHwnd, GetDlgItem(IDC_RENAME).GetHwnd());
-    AddToolTip("Play the selected sound to preview it.", GetHwnd(), toolTipHwnd, GetDlgItem(IDC_PLAY).GetHwnd());
-    AddToolTip("Stop playing the selected sound.", GetHwnd(), toolTipHwnd, GetDlgItem(IDC_STOP).GetHwnd());
-    AddToolTip("Export the selected sound(s).", GetHwnd(), toolTipHwnd, GetDlgItem(IDC_SNDEXPORT).GetHwnd());
-    AddToolTip("Toggle the sound to play through Table vs Backglass speakers for the selected sound(s).", GetHwnd(), toolTipHwnd, GetDlgItem(IDC_SNDTOBG).GetHwnd());
-    AddToolTip("Set the volume, left/right (pan) and front/back (fade) sound position for the selected sound(s).", GetHwnd(), toolTipHwnd, GetDlgItem(IDC_SNDPOSITION).GetHwnd());
-    AddToolTip("The 'Name' value from the list will be used when exporting instead of the file name from the 'Import Path'.", GetHwnd(), toolTipHwnd, GetDlgItem(IDC_CHECK_RENAME_ON_EXPORT).GetHwnd());
-    AddToolTip("Click 'OK' to close this window.", GetHwnd(), toolTipHwnd, GetDlgItem(IDC_OK).GetHwnd());
-    m_resizer.Initialize(GetHwnd(), CRect(0, 0, 514, 231));
-    m_resizer.AddChild(hSoundList, CResizer::topleft, RD_STRETCH_WIDTH | RD_STRETCH_HEIGHT);
-    m_resizer.AddChild(GetDlgItem(IDC_IMPORT).GetHwnd(), CResizer::topright, 0);
-    m_resizer.AddChild(GetDlgItem(IDC_REIMPORT).GetHwnd(), CResizer::topright, 0);
-    m_resizer.AddChild(GetDlgItem(IDC_REIMPORTFROM).GetHwnd(), CResizer::topright, 0);
-    m_resizer.AddChild(GetDlgItem(IDC_DELETE_SOUND).GetHwnd(), CResizer::topright, 0);
-    m_resizer.AddChild(GetDlgItem(IDC_RENAME).GetHwnd(), CResizer::topright, 0);
-    m_resizer.AddChild(GetDlgItem(IDC_PLAY).GetHwnd(), CResizer::topright, 0);
-    m_resizer.AddChild(GetDlgItem(IDC_STOP).GetHwnd(), CResizer::topright, 0);
-    m_resizer.AddChild(GetDlgItem(IDC_SNDEXPORT).GetHwnd(), CResizer::topright, 0);
-    m_resizer.AddChild(GetDlgItem(IDC_SNDTOBG).GetHwnd(), CResizer::topright, 0);
-    m_resizer.AddChild(GetDlgItem(IDC_SNDPOSITION).GetHwnd(), CResizer::topright, 0);
-    m_resizer.AddChild(GetDlgItem(IDC_CHECK_RENAME_ON_EXPORT).GetHwnd(), CResizer::topright, 0);
-    m_resizer.AddChild(GetDlgItem(IDC_STATIC).GetHwnd(), CResizer::topright, 0);
-    m_resizer.AddChild(GetDlgItem(IDC_OK).GetHwnd(), CResizer::topright, 0);
+   const HWND toolTipHwnd = CreateWindowEx(0, TOOLTIPS_CLASS, nullptr, WS_POPUP | TTS_ALWAYSTIP | TTS_BALLOON, CW_USEDEFAULT, CW_USEDEFAULT, CW_USEDEFAULT, CW_USEDEFAULT, GetHwnd(), nullptr,
+      GetApp()->GetInstanceHandle(), nullptr);
+   hSoundList = GetDlgItem(IDC_SOUNDLIST).GetHwnd();
+   AddToolTip("Import a new sound from a file.", GetHwnd(), toolTipHwnd, GetDlgItem(IDC_IMPORT).GetHwnd());
+   AddToolTip("ReImport selected sound(s) using the existing file path(s).", GetHwnd(), toolTipHwnd, GetDlgItem(IDC_REIMPORT).GetHwnd());
+   AddToolTip("ReImport selected sound (using a different file path).", GetHwnd(), toolTipHwnd, GetDlgItem(IDC_REIMPORTFROM).GetHwnd());
+   AddToolTip("Delete the selected sound(s).", GetHwnd(), toolTipHwnd, GetDlgItem(IDC_DELETE_SOUND).GetHwnd());
+   AddToolTip("Rename the selected sound.", GetHwnd(), toolTipHwnd, GetDlgItem(IDC_RENAME).GetHwnd());
+   AddToolTip("Play the selected sound to preview it.", GetHwnd(), toolTipHwnd, GetDlgItem(IDC_PLAY).GetHwnd());
+   AddToolTip("Stop playing the selected sound.", GetHwnd(), toolTipHwnd, GetDlgItem(IDC_STOP).GetHwnd());
+   AddToolTip("Export the selected sound(s).", GetHwnd(), toolTipHwnd, GetDlgItem(IDC_SNDEXPORT).GetHwnd());
+   AddToolTip("Toggle the sound to play through Table vs Backglass speakers for the selected sound(s).", GetHwnd(), toolTipHwnd, GetDlgItem(IDC_SNDTOBG).GetHwnd());
+   AddToolTip("Set the volume, left/right (pan) and front/back (fade) sound position for the selected sound(s).", GetHwnd(), toolTipHwnd, GetDlgItem(IDC_SNDPOSITION).GetHwnd());
+   AddToolTip("The 'Name' value from the list will be used when exporting instead of the file name from the 'Import Path'.", GetHwnd(), toolTipHwnd,
+      GetDlgItem(IDC_CHECK_RENAME_ON_EXPORT).GetHwnd());
+   AddToolTip("Click 'OK' to close this window.", GetHwnd(), toolTipHwnd, GetDlgItem(IDC_OK).GetHwnd());
+   m_resizer.Initialize(GetHwnd(), CRect(0, 0, 514, 231));
+   m_resizer.AddChild(hSoundList, CResizer::topleft, RD_STRETCH_WIDTH | RD_STRETCH_HEIGHT);
+   m_resizer.AddChild(GetDlgItem(IDC_IMPORT).GetHwnd(), CResizer::topright, 0);
+   m_resizer.AddChild(GetDlgItem(IDC_REIMPORT).GetHwnd(), CResizer::topright, 0);
+   m_resizer.AddChild(GetDlgItem(IDC_REIMPORTFROM).GetHwnd(), CResizer::topright, 0);
+   m_resizer.AddChild(GetDlgItem(IDC_DELETE_SOUND).GetHwnd(), CResizer::topright, 0);
+   m_resizer.AddChild(GetDlgItem(IDC_RENAME).GetHwnd(), CResizer::topright, 0);
+   m_resizer.AddChild(GetDlgItem(IDC_PLAY).GetHwnd(), CResizer::topright, 0);
+   m_resizer.AddChild(GetDlgItem(IDC_STOP).GetHwnd(), CResizer::topright, 0);
+   m_resizer.AddChild(GetDlgItem(IDC_SNDEXPORT).GetHwnd(), CResizer::topright, 0);
+   m_resizer.AddChild(GetDlgItem(IDC_SNDTOBG).GetHwnd(), CResizer::topright, 0);
+   m_resizer.AddChild(GetDlgItem(IDC_SNDPOSITION).GetHwnd(), CResizer::topright, 0);
+   m_resizer.AddChild(GetDlgItem(IDC_CHECK_RENAME_ON_EXPORT).GetHwnd(), CResizer::topright, 0);
+   m_resizer.AddChild(GetDlgItem(IDC_STATIC).GetHwnd(), CResizer::topright, 0);
+   m_resizer.AddChild(GetDlgItem(IDC_OK).GetHwnd(), CResizer::topright, 0);
 
-    LoadPosition();
+   LoadPosition();
 
-    m_columnSortOrder = 1;
+   m_columnSortOrder = 1;
 
-    ListView_SetExtendedListViewStyle( hSoundList, LVS_EX_FULLROWSELECT | LVS_EX_GRIDLINES );
-    LVCOLUMN lvcol = {};
-    lvcol.mask = LVCF_TEXT | LVCF_WIDTH | LVCF_FMT; 
-    const LocalString ls( IDS_NAME );
-    lvcol.pszText = (LPSTR)ls.m_szbuffer; // = "Name";
-    lvcol.cx = DPIValue(150);
-    ListView_InsertColumn(hSoundList, 0, &lvcol);
+   ListView_SetExtendedListViewStyle(hSoundList, LVS_EX_FULLROWSELECT | LVS_EX_GRIDLINES);
+   LVCOLUMN lvcol = { };
+   lvcol.mask = LVCF_TEXT | LVCF_WIDTH | LVCF_FMT;
+   const LocalString ls(IDS_NAME);
+   lvcol.pszText = (LPSTR)ls.m_szbuffer; // = "Name";
+   lvcol.cx = DPIValue(150);
+   ListView_InsertColumn(hSoundList, 0, &lvcol);
 
-    const LocalString ls2( IDS_IMPORTPATH );
-    lvcol.pszText = (LPSTR)ls2.m_szbuffer; // = "Import Path";
-    lvcol.cx = DPIValue(200);
-    ListView_InsertColumn(hSoundList, 1, &lvcol);
+   const LocalString ls2(IDS_IMPORTPATH);
+   lvcol.pszText = (LPSTR)ls2.m_szbuffer; // = "Import Path";
+   lvcol.cx = DPIValue(200);
+   ListView_InsertColumn(hSoundList, 1, &lvcol);
 
-    lvcol.pszText = (LPSTR)"Output"; //!! use LocalString
-    lvcol.cx = DPIValue(80);
-    ListView_InsertColumn(hSoundList, 2, &lvcol);
+   lvcol.pszText = (LPSTR) "Output"; //!! use LocalString
+   lvcol.cx = DPIValue(80);
+   ListView_InsertColumn(hSoundList, 2, &lvcol);
 
-    lvcol.pszText = (LPSTR)"Pan"; //!! use LocalString
-    lvcol.cx = DPIValue(40);
-    ListView_InsertColumn(hSoundList, 3, &lvcol);
+   lvcol.pszText = (LPSTR) "Pan"; //!! use LocalString
+   lvcol.cx = DPIValue(40);
+   ListView_InsertColumn(hSoundList, 3, &lvcol);
 
-    lvcol.pszText = (LPSTR)"Fade"; //!! use LocalString
-    lvcol.cx = DPIValue(40);
-    ListView_InsertColumn(hSoundList, 4, &lvcol);
+   lvcol.pszText = (LPSTR) "Fade"; //!! use LocalString
+   lvcol.cx = DPIValue(40);
+   ListView_InsertColumn(hSoundList, 4, &lvcol);
 
-    lvcol.pszText = (LPSTR)"Vol"; //!! use LocalString
-    lvcol.cx = DPIValue(40);
-    ListView_InsertColumn(hSoundList, 5, &lvcol);
+   lvcol.pszText = (LPSTR) "Vol"; //!! use LocalString
+   lvcol.cx = DPIValue(40);
+   ListView_InsertColumn(hSoundList, 5, &lvcol);
 
-    lvcol.pszText = (LPSTR) "Freq"; //!! use LocalString
-    lvcol.cx = DPIValue(50);
-    ListView_InsertColumn(hSoundList, 6, &lvcol);
+   lvcol.pszText = (LPSTR) "Freq"; //!! use LocalString
+   lvcol.cx = DPIValue(50);
+   ListView_InsertColumn(hSoundList, 6, &lvcol);
 
-    lvcol.pszText = (LPSTR) "Chan."; //!! use LocalString
-    lvcol.cx = DPIValue(30);
-    ListView_InsertColumn(hSoundList, 7, &lvcol);
+   lvcol.pszText = (LPSTR) "Chan."; //!! use LocalString
+   lvcol.cx = DPIValue(30);
+   ListView_InsertColumn(hSoundList, 7, &lvcol);
 
-    lvcol.pszText = (LPSTR) "Length"; //!! use LocalString
-    lvcol.cx = DPIValue(70);
-    ListView_InsertColumn(hSoundList, 8, &lvcol);
+   lvcol.pszText = (LPSTR) "Length"; //!! use LocalString
+   lvcol.cx = DPIValue(70);
+   ListView_InsertColumn(hSoundList, 8, &lvcol);
 
-    ListSounds();
+   ListSounds();
 
-    ListView_SetItemState(hSoundList, 0, LVIS_SELECTED | LVIS_FOCUSED, LVIS_SELECTED | LVIS_FOCUSED);
-    GotoDlgCtrl(hSoundList);
+   ListView_SetItemState(hSoundList, 0, LVIS_SELECTED | LVIS_FOCUSED, LVIS_SELECTED | LVIS_FOCUSED);
+   GotoDlgCtrl(hSoundList);
 
-    return FALSE;
+   return FALSE;
 }
 
 void SoundDialog::ListSounds()
 {
    ListView_DeleteAllItems(hSoundList);
-   CCO(PinTable) *const pt = g_pvp->GetActiveTable();
-   if (pt)
+   if (CCO(PinTable) *const pt = m_tableEditor->m_table)
       for (const auto sound : pt->m_vsound)
          AddListSound(sound);
 }
-
 
 int SoundDialog::AddListSound(const VPX::Sound *const pps)
 {
@@ -171,7 +174,7 @@ int SoundDialog::AddListSound(const VPX::Sound *const pps)
 
    const int index = ListView_InsertItem(hSoundList, &lvitem);
 
-   ListView_SetItemText_Safe(hSoundList, index, 1, pps->GetImportPath().string().c_str());
+   ListView_SetItemText_Safe(hSoundList, index, 1, PathToString(pps->GetImportPath()).c_str());
 
    const string pan = f2sz(dequantizeSignedPercent(pps->GetPan()));
    ListView_SetItemText_Safe(hSoundList, index, 3, pan.c_str());
@@ -205,7 +208,7 @@ int SoundDialog::AddListSound(const VPX::Sound *const pps)
 INT_PTR SoundDialog::DialogProc(UINT uMsg, WPARAM wParam, LPARAM lParam)
 {
     m_resizer.HandleMessage(uMsg, wParam, lParam);
-    CCO( PinTable ) * const pt = g_pvp->GetActiveTable();
+    CCO(PinTable) *const pt = m_tableEditor->m_table;
 
     switch(uMsg)
     {
@@ -244,7 +247,7 @@ INT_PTR SoundDialog::DialogProc(UINT uMsg, WPARAM wParam, LPARAM lParam)
                     VPX::Sound *const pps = (VPX::Sound *)lvitem.lParam;
                     pps->SetName(pinfo->item.pszText);
                     if (pt)
-                        pt->SetNonUndoableDirty( eSaveDirty );
+                       pt->SetNonUndoableDirty(SaveDirtyState::Dirty);
                     return TRUE;
                 }
                 break;
@@ -351,25 +354,22 @@ void SoundDialog::OnCancel()
 
 void SoundDialog::Import()
 {
-   CCO(PinTable)* const pt = g_pvp->GetActiveTable();
+   CCO(PinTable) *const pt = m_tableEditor->m_table;
 
    if (pt == nullptr)
       return;
 
-   const string& szInitialDir = g_app->m_settings.GetRecentDir_SoundDir();
+   const string& szInitialDir = g_settingsService.GetAppSettings().GetRecentDir_SoundDir();
 
    vector<string> szFileName;
-   if (g_pvp->OpenFileDialog(szInitialDir, szFileName, "Sound Files (.wav/.ogg/.mp3)\0*.wav;*.ogg;*.mp3\0", "mp3", OFN_EXPLORER | OFN_ALLOWMULTISELECT))
+   if (m_tableEditor->m_vpxEditor->OpenFileDialog(szInitialDir, szFileName, "Sound Files (.wav/.ogg/.opus/.mp3/.flac)\0*.wav;*.ogg;*.opus;*.mp3;*.flac\0", "mp3", OFN_EXPLORER | OFN_ALLOWMULTISELECT))
    {
-      g_app->m_settings.SetRecentDir_SoundDir(std::filesystem::path(szFileName[0]).parent_path().string(), false);
+      g_settingsService.GetAppSettings().SetRecentDir_SoundDir(PathToString(std::filesystem::path(szFileName[0]).parent_path()), false);
       for (const string &file : szFileName)
-      {
-         VPX::Sound* sound = pt->ImportSound(file);
-         const int indexs = AddListSound(sound);
-         ListView_SetItemState(hSoundList, indexs, LVIS_SELECTED, LVIS_SELECTED);
-      }
+         if (VPX::Sound* sound = pt->ImportSound(file))
+            ListView_SetItemState(hSoundList, AddListSound(sound), LVIS_SELECTED, LVIS_SELECTED);
 
-      pt->SetNonUndoableDirty(eSaveDirty);
+      pt->SetNonUndoableDirty(SaveDirtyState::Dirty);
    }
 
    SetFocus();
@@ -377,200 +377,198 @@ void SoundDialog::Import()
 
 void SoundDialog::ReImport()
 {
-    CCO( PinTable ) * const pt = g_pvp->GetActiveTable();
-    const int count = ListView_GetSelectedCount( hSoundList );
-    if (count > 0)
-    {
-        const int ans = MessageBox( LocalString( IDS_REPLACESOUND ).m_szbuffer/*"Are you sure you want to remove this image?"*/, "Confirm Reimport", MB_YESNO | MB_DEFBUTTON2 );
-        if (ans == IDYES)
-        {
-            int sel = ListView_GetNextItem( hSoundList, -1, LVNI_SELECTED );
-            while(sel != -1)
+   CCO(PinTable) *const pt = m_tableEditor->m_table;
+   const int count = ListView_GetSelectedCount(hSoundList);
+   if (count > 0)
+   {
+      const int ans = MessageBox(LocalString(IDS_REPLACESOUND).m_szbuffer /*"Are you sure you want to remove this image?"*/, "Confirm Reimport", MB_YESNO | MB_DEFBUTTON2);
+      if (ans == IDYES)
+      {
+         int sel = ListView_GetNextItem(hSoundList, -1, LVNI_SELECTED);
+         while (sel != -1)
+         {
+            LVITEM lvitem;
+            lvitem.mask = LVIF_PARAM;
+            lvitem.iItem = sel;
+            lvitem.iSubItem = 0;
+            ListView_GetItem(hSoundList, &lvitem);
+            VPX::Sound *const pps = (VPX::Sound *)lvitem.lParam;
+
+            const auto &importPath = pps->GetImportPath();
+            if (std::filesystem::exists(importPath))
             {
-                LVITEM lvitem;
-                lvitem.mask = LVIF_PARAM;
-                lvitem.iItem = sel;
-                lvitem.iSubItem = 0;
-                ListView_GetItem( hSoundList, &lvitem );
-                VPX::Sound *const pps = (VPX::Sound *)lvitem.lParam;
-
-                const auto &importPath = pps->GetImportPath();
-                if (std::filesystem::exists(importPath))
-                {
-                   pt->ReImportSound(pps, importPath);
-                   pt->SetNonUndoableDirty(eSaveDirty);
-                }
-                else
-                   MessageBox(importPath.string().c_str(), "FILE NOT FOUND!", MB_OK);
-
-                sel = ListView_GetNextItem( hSoundList, sel, LVNI_SELECTED );
+               m_audioPlayer->ReleaseSound(pps); // The dialog's own players decode the data replaced below
+               pt->ReImportSound(pps, importPath);
+               pt->SetNonUndoableDirty(SaveDirtyState::Dirty);
             }
-        }
-        //pt->SetNonUndoableDirty(eSaveDirty);
-    }
+            else
+               MessageBox(PathToString(importPath).c_str(), "FILE NOT FOUND!", MB_OK);
+
+            sel = ListView_GetNextItem(hSoundList, sel, LVNI_SELECTED);
+         }
+      }
+      //pt->SetNonUndoableDirty(SaveDirtyState::Dirty);
+   }
     SetFocus();
 }
 
 void SoundDialog::ReImportFrom()
 {
-    CCO( PinTable ) * const pt = g_pvp->GetActiveTable();
-    const int sel = ListView_GetNextItem( hSoundList, -1, LVNI_SELECTED );
-    if (sel != -1)
-    {
-        const int ans = MessageBox(LocalString( IDS_REPLACESOUND ).m_szbuffer/*"Are you sure you want to replace this sound with a new one?"*/, "Confirm Reimport", MB_YESNO | MB_DEFBUTTON2);
-        if (ans == IDYES)
-        {
-            const string& szInitialDir = g_app->m_settings.GetRecentDir_SoundDir();
+   CCO(PinTable) *const pt = m_tableEditor->m_table;
+   const int sel = ListView_GetNextItem(hSoundList, -1, LVNI_SELECTED);
+   if (sel != -1)
+   {
+      const int ans = MessageBox(LocalString(IDS_REPLACESOUND).m_szbuffer /*"Are you sure you want to replace this sound with a new one?"*/, "Confirm Reimport", MB_YESNO | MB_DEFBUTTON2);
+      if (ans == IDYES)
+      {
+         const string &szInitialDir = g_settingsService.GetAppSettings().GetRecentDir_SoundDir();
 
-            vector<string> szFileName;
-            if (g_pvp->OpenFileDialog(szInitialDir, szFileName, "Sound Files (.wav/.ogg/.mp3)\0*.wav;*.ogg;*.mp3\0", "mp3", 0))
-            {
-                LVITEM lvitem;
-                lvitem.mask = LVIF_PARAM;
-                lvitem.iItem = sel;
-                lvitem.iSubItem = 0;
-                ListView_GetItem( hSoundList, &lvitem );
-                VPX::Sound *const pps = (VPX::Sound *)lvitem.lParam;
+         vector<string> szFileName;
+         if (m_tableEditor->m_vpxEditor->OpenFileDialog(szInitialDir, szFileName, "Sound Files (.wav/.ogg/.opus/.mp3/.flac)\0*.wav;*.ogg;*.opus;*.mp3;*.flac\0", "mp3", 0))
+         {
+            LVITEM lvitem;
+            lvitem.mask = LVIF_PARAM;
+            lvitem.iItem = sel;
+            lvitem.iSubItem = 0;
+            ListView_GetItem(hSoundList, &lvitem);
+            VPX::Sound *const pps = (VPX::Sound *)lvitem.lParam;
 
-                pt->ReImportSound(pps, szFileName[0] );
-                ListView_SetItemText_Safe(hSoundList, sel, 1, szFileName[0].c_str());
+            m_audioPlayer->ReleaseSound(pps); // The dialog's own players decode the data replaced below
+            pt->ReImportSound(pps, szFileName[0]);
+            ListView_SetItemText_Safe(hSoundList, sel, 1, szFileName[0].c_str());
 
-                const size_t index = szFileName[0].find_last_of(PATH_SEPARATOR_CHAR);
-                if (index != string::npos)
-                   g_app->m_settings.SetRecentDir_SoundDir(szFileName[0].substr(0, index), false);
+            const size_t index = szFileName[0].find_last_of(PATH_SEPARATOR_CHAR);
+            if (index != string::npos)
+               g_settingsService.GetAppSettings().SetRecentDir_SoundDir(szFileName[0].substr(0, index), false);
 
-                pt->SetNonUndoableDirty( eSaveDirty );
-            }
-        }
-    }
+            pt->SetNonUndoableDirty(SaveDirtyState::Dirty);
+         }
+      }
+   }
     SetFocus();
 }
 
 void SoundDialog::Export()
 {
-    CCO( PinTable ) * const pt = g_pvp->GetActiveTable();
-    const int selectedItemsCount = ListView_GetSelectedCount(hSoundList);
-    const size_t renameOnExport = IsDlgButtonChecked(IDC_CHECK_RENAME_ON_EXPORT);
+   CCO(PinTable) *const pt = m_tableEditor->m_table;
+   const int selectedItemsCount = ListView_GetSelectedCount(hSoundList);
+   const size_t renameOnExport = IsDlgButtonChecked(IDC_CHECK_RENAME_ON_EXPORT);
 
-    if (selectedItemsCount)
-    {
-        int sel = ListView_GetNextItem( hSoundList, -1, LVNI_SELECTED ); //next selected item 	
-        if (sel != -1)
-        {
-            LVITEM lvitem;
-            lvitem.mask = LVIF_PARAM;
-            lvitem.iItem = sel;
-            lvitem.iSubItem = 0;
-            ListView_GetItem( hSoundList, &lvitem );
-            VPX::Sound *pps = (VPX::Sound *)lvitem.lParam;
+   if (selectedItemsCount)
+   {
+      int sel = ListView_GetNextItem(hSoundList, -1, LVNI_SELECTED); //next selected item
+      if (sel != -1)
+      {
+         LVITEM lvitem;
+         lvitem.mask = LVIF_PARAM;
+         lvitem.iItem = sel;
+         lvitem.iSubItem = 0;
+         ListView_GetItem(hSoundList, &lvitem);
+         VPX::Sound *pps = (VPX::Sound *)lvitem.lParam;
 
-            OPENFILENAME ofn = {};
-            ofn.lStructSize = sizeof( OPENFILENAME );
-            ofn.hInstance = g_app->GetInstanceHandle();
-            ofn.hwndOwner = g_pvp->GetHwnd();
-            ofn.lpstrFilter = "Sound Files (.wav/.ogg/.mp3)\0*.wav;*.ogg;*.mp3\0";
+         OPENFILENAME ofn = {};
+         ofn.lStructSize = sizeof(OPENFILENAME);
+         ofn.hInstance = GetApp()->GetInstanceHandle();
+         ofn.hwndOwner = m_tableEditor->m_vpxEditor->GetHwnd();
+         ofn.lpstrFilter = "Sound Files (.wav/.ogg/.opus/.mp3/.flac)\0*.wav;*.ogg;*.opus;*.mp3;*.flac\0";
 
-            char filename[MAXSTRING];
-            if (!renameOnExport)
-               strncpy_s(filename, std::size(filename), pps->GetImportPath().filename().string().c_str());
-            else
+         char filename[MAXSTRING];
+         if (!renameOnExport)
+            strncpy_s(filename, std::size(filename), PathToString(pps->GetImportPath().filename()).c_str());
+         else
+         {
+            const auto ext = pps->GetImportPath().extension();
+            const string filename2 = pps->GetName() + (ext.empty() ? ".ogg"s : PathToString(ext));
+            strncpy_s(filename, std::size(filename), filename2.c_str());
+         }
+         ofn.lpstrFile = filename;
+         ofn.nMaxFile = std::size(filename);
+         ofn.lpstrDefExt = "ogg";
+
+         string initDir = g_settingsService.GetAppSettings().GetRecentDir_SoundDir();
+
+         ofn.lpstrInitialDir = initDir.c_str();
+         //ofn.lpstrTitle = "SAVE AS";
+         ofn.Flags = OFN_NOREADONLYRETURN | OFN_CREATEPROMPT | OFN_OVERWRITEPROMPT | OFN_EXPLORER;
+
+         if (GetSaveFileName(&ofn)) //Get filename from user
+         {
+            string pathName = ofn.lpstrFile;
+            const size_t pos = pathName.find_last_of(PATH_SEPARATOR_CHAR);
+            if (pos != string::npos)
+               pathName.resize(pos + 1);
+
+            while (sel != -1 && pps != nullptr)
             {
-               const auto ext = pps->GetImportPath().extension();
-               const string filename2 = pps->GetName() + (ext.empty() ? ".ogg"s : ext.string());
-               strncpy_s(filename, std::size(filename), filename2.c_str());
-            }
-            ofn.lpstrFile = filename;
-            ofn.nMaxFile = std::size(filename);
-            ofn.lpstrDefExt = "ogg";
-
-            string initDir = g_app->m_settings.GetRecentDir_SoundDir();
-
-            ofn.lpstrInitialDir = initDir.c_str();
-            //ofn.lpstrTitle = "SAVE AS";
-            ofn.Flags = OFN_NOREADONLYRETURN | OFN_CREATEPROMPT | OFN_OVERWRITEPROMPT | OFN_EXPLORER;
-
-            if (GetSaveFileName( &ofn ))	//Get filename from user
-            {
-               string pathName = ofn.lpstrFile;
-               const size_t pos = pathName.find_last_of(PATH_SEPARATOR_CHAR);
-               if (pos != string::npos)
-                  pathName.resize(pos + 1);
-
-               while (sel != -1 && pps != nullptr)
+               string filen;
+               if (selectedItemsCount > 1)
                {
-                  string filen;
-                  if (selectedItemsCount > 1)
+                  filen = pathName;
+                  if (!renameOnExport)
                   {
-                     filen = pathName;
-                     if (!renameOnExport)
-                     {
-                        filen += pps->GetImportPath().filename().string();
-                     }
-                     else
-                     {
-                        filen += pps->GetName();
-                        filen += pps->GetImportPath().extension().string();
-                     }
+                     filen += PathToString(pps->GetImportPath().filename());
                   }
-
-                  if (!pt->ExportSound(pps, (selectedItemsCount > 1) ? filen : filename))
-                     ShowError("Could not export Sound");
-                  sel = ListView_GetNextItem( hSoundList, sel, LVNI_SELECTED ); //next selected item
-                  lvitem.iItem = sel;
-                  lvitem.iSubItem = 0;
-                  ListView_GetItem( hSoundList, &lvitem );
-                  pps = (VPX::Sound *)lvitem.lParam;
+                  else
+                  {
+                     filen += pps->GetName();
+                     filen += PathToString(pps->GetImportPath().extension());
+                  }
                }
 
-               g_app->m_settings.SetRecentDir_SoundDir(pathName, false);
+               if (!pt->ExportSound(pps, (selectedItemsCount > 1) ? filen : filename))
+                  ShowError("Could not export Sound");
+               sel = ListView_GetNextItem(hSoundList, sel, LVNI_SELECTED); //next selected item
+               lvitem.iItem = sel;
+               lvitem.iSubItem = 0;
+               ListView_GetItem(hSoundList, &lvitem);
+               pps = (VPX::Sound *)lvitem.lParam;
             }
-        }
-    }
+
+            g_settingsService.GetAppSettings().SetRecentDir_SoundDir(pathName, false);
+         }
+      }
+   }
 
     SetFocus();
 }
 
 void SoundDialog::SoundToBG()
 {
-    CCO( PinTable ) * const pt = g_pvp->GetActiveTable();
+   CCO(PinTable) *const pt = m_tableEditor->m_table;
 
-    if (ListView_GetSelectedCount( hSoundList ))
-    {
-        LVITEM lvitem;
-        int sel = ListView_GetNextItem( hSoundList, -1, LVNI_SELECTED ); //next selected item 	
-        while(sel != -1)
-        {
-            lvitem.mask = LVIF_PARAM;
-            lvitem.iItem = sel;
-            lvitem.iSubItem = 0;
-            ListView_GetItem( hSoundList, &lvitem );
-            VPX::Sound *const pps = (VPX::Sound *)lvitem.lParam;
-            pps->SetOutputTarget((pps->GetOutputTarget() != VPX::SNDOUT_BACKGLASS) ? VPX::SNDOUT_BACKGLASS : VPX::SNDOUT_TABLE);
-            switch (pps->GetOutputTarget())
-            {
-               case VPX::SNDOUT_BACKGLASS:
-                  ListView_SetItemText_Safe(hSoundList, sel, 2, "Backglass");
-                  break;
-               case VPX::SNDOUT_TABLE:
-               default:
-                  ListView_SetItemText_Safe(hSoundList, sel, 2, "Table");
-                  break;
-            }
-            pt->SetNonUndoableDirty(eSaveDirty);
-            sel = ListView_GetNextItem(hSoundList, sel, LVNI_SELECTED ); //next selected item
-        }
-    }
+   if (ListView_GetSelectedCount(hSoundList))
+   {
+      LVITEM lvitem;
+      int sel = ListView_GetNextItem(hSoundList, -1, LVNI_SELECTED); //next selected item
+      while (sel != -1)
+      {
+         lvitem.mask = LVIF_PARAM;
+         lvitem.iItem = sel;
+         lvitem.iSubItem = 0;
+         ListView_GetItem(hSoundList, &lvitem);
+         VPX::Sound *const pps = (VPX::Sound *)lvitem.lParam;
+         pps->SetOutputTarget((pps->GetOutputTarget() != VPX::SNDOUT_BACKGLASS) ? VPX::SNDOUT_BACKGLASS : VPX::SNDOUT_TABLE);
+         switch (pps->GetOutputTarget())
+         {
+         case VPX::SNDOUT_BACKGLASS: ListView_SetItemText_Safe(hSoundList, sel, 2, "Backglass"); break;
+         case VPX::SNDOUT_TABLE:
+         default: ListView_SetItemText_Safe(hSoundList, sel, 2, "Table"); break;
+         }
+         pt->SetNonUndoableDirty(SaveDirtyState::Dirty);
+         sel = ListView_GetNextItem(hSoundList, sel, LVNI_SELECTED); //next selected item
+      }
+   }
     SetFocus();
 }
 
 void SoundDialog::SoundPosition()
 {
-	CCO(PinTable) * const pt = g_pvp->GetActiveTable();
+   CCO(PinTable) *const pt = m_tableEditor->m_table;
 
-	if (ListView_GetSelectedCount(hSoundList))
-	{
-		LVITEM lvitem;
-		int sel = ListView_GetNextItem(hSoundList, -1, LVNI_SELECTED); //next selected item 	
+   if (ListView_GetSelectedCount(hSoundList))
+   {
+      LVITEM lvitem;
+      int sel = ListView_GetNextItem(hSoundList, -1, LVNI_SELECTED); //next selected item 	
 
 		lvitem.mask = LVIF_PARAM;
 		lvitem.iItem = sel;
@@ -593,54 +591,55 @@ void SoundDialog::SoundPosition()
 				pps->SetFrontRearFade(spd.m_fade);
 				pps->SetVolume(spd.m_volume);
 
-				pt->SetNonUndoableDirty(eSaveDirty);
+            pt->SetNonUndoableDirty(SaveDirtyState::Dirty);
 
-				sel = ListView_GetNextItem(hSoundList, sel, LVNI_SELECTED); //next selected item
-			}
-			ListSounds();
-			SetFocus();
-		}
-	}
+            sel = ListView_GetNextItem(hSoundList, sel, LVNI_SELECTED); //next selected item
+         }
+         ListSounds();
+         SetFocus();
+      }
+   }
 }
 
 
 void SoundDialog::DeleteSound()
 {
-    CCO( PinTable ) * const pt = g_pvp->GetActiveTable();
+   CCO(PinTable) *const pt = m_tableEditor->m_table;
 
-    const int count = ListView_GetSelectedCount( hSoundList );
-    if (count > 0)
-    {
-        const int ans = MessageBox(LocalString( IDS_REMOVESOUND ).m_szbuffer/*"Are you sure you want to remove this image?"*/, "Confirm Deletion", MB_YESNO | MB_DEFBUTTON2);
-        if (ans == IDYES)
-        {
-            int sel = ListView_GetNextItem( hSoundList, -1, LVNI_SELECTED );
-            while(sel != -1)
-            {
-                LVITEM lvitem;
-                lvitem.mask = LVIF_PARAM;
-                lvitem.iItem = sel;
-                lvitem.iSubItem = 0;
-                ListView_GetItem( hSoundList, &lvitem );
-                VPX::Sound *const pps = (VPX::Sound *)lvitem.lParam;
-                ListView_DeleteItem( hSoundList, sel );
-                pt->RemoveSound(pps);
+   const int count = ListView_GetSelectedCount(hSoundList);
+   if (count > 0)
+   {
+      const int ans = MessageBox(LocalString(IDS_REMOVESOUND).m_szbuffer /*"Are you sure you want to remove this image?"*/, "Confirm Deletion", MB_YESNO | MB_DEFBUTTON2);
+      if (ans == IDYES)
+      {
+         int sel = ListView_GetNextItem(hSoundList, -1, LVNI_SELECTED);
+         while (sel != -1)
+         {
+            LVITEM lvitem;
+            lvitem.mask = LVIF_PARAM;
+            lvitem.iItem = sel;
+            lvitem.iSubItem = 0;
+            ListView_GetItem(hSoundList, &lvitem);
+            VPX::Sound *const pps = (VPX::Sound *)lvitem.lParam;
+            ListView_DeleteItem(hSoundList, sel);
+            m_audioPlayer->ReleaseSound(pps); // The dialog's own players decode the sound's data
+            pt->RemoveSound(pps);
 
-                // The previous selection is now deleted, so look again from the top of the list
-                sel = ListView_GetNextItem( hSoundList, -1, LVNI_SELECTED );
-            }
-        }
-        pt->SetNonUndoableDirty( eSaveDirty );
-    }
+            // The previous selection is now deleted, so look again from the top of the list
+            sel = ListView_GetNextItem(hSoundList, -1, LVNI_SELECTED);
+         }
+      }
+      pt->SetNonUndoableDirty(SaveDirtyState::Dirty);
+   }
     SetFocus();
 }
 
 void SoundDialog::LoadPosition()
 {
-   const int x = g_app->m_settings.GetEditor_SoundMngPosX();
-   const int y = g_app->m_settings.GetEditor_SoundMngPosY();
-   const int w = g_app->m_settings.GetEditor_SoundMngWidth();
-   const int h = g_app->m_settings.GetEditor_SoundMngHeight();
+   const int x = g_settingsService.GetAppSettings().GetEditor_SoundMngPosX();
+   const int y = g_settingsService.GetAppSettings().GetEditor_SoundMngPosY();
+   const int w = g_settingsService.GetAppSettings().GetEditor_SoundMngWidth();
+   const int h = g_settingsService.GetAppSettings().GetEditor_SoundMngHeight();
    POINT p { x, y };
    if (MonitorFromPoint(p, MONITOR_DEFAULTTONULL) != nullptr) // Do not apply if point is offscreen
       SetWindowPos( nullptr, x, y, w, h, SWP_NOOWNERZORDER | SWP_NOZORDER | SWP_NOACTIVATE );
@@ -649,10 +648,10 @@ void SoundDialog::LoadPosition()
 void SoundDialog::SavePosition()
 {
     const CRect rect = GetWindowRect();
-    g_app->m_settings.SetEditor_SoundMngPosX((int)rect.left, false);
-    g_app->m_settings.SetEditor_SoundMngPosY((int)rect.top, false);
-    g_app->m_settings.SetEditor_SoundMngWidth(rect.right - rect.left, false);
-    g_app->m_settings.SetEditor_SoundMngHeight(rect.bottom - rect.top, false);
+    g_settingsService.GetAppSettings().SetEditor_SoundMngPosX((int)rect.left, false);
+    g_settingsService.GetAppSettings().SetEditor_SoundMngPosY((int)rect.top, false);
+    g_settingsService.GetAppSettings().SetEditor_SoundMngWidth(rect.right - rect.left, false);
+    g_settingsService.GetAppSettings().SetEditor_SoundMngHeight(rect.bottom - rect.top, false);
 }
 
 void SoundDialog::AddToolTip(const char *const text, HWND parentHwnd, HWND toolTipHwnd, HWND controlHwnd)
@@ -734,12 +733,11 @@ void SoundPositionDialog::SetSliderValues()
 INT_PTR SoundPositionDialog::DialogProc(UINT uMsg, WPARAM wParam, LPARAM lParam)
 {
 	//const HWND hwndDlg = GetHwnd();
-	//CCO(PinTable) * const pt = g_pvp->GetActiveTable();
 
-	switch (uMsg)
-	{
-	case WM_HSCROLL:
-	case WM_VSCROLL:
+   switch (uMsg)
+   {
+   case WM_HSCROLL:
+   case WM_VSCROLL:
 		switch (LOWORD(wParam))
 		{
 		case TB_ENDTRACK:
@@ -762,8 +760,8 @@ INT_PTR SoundPositionDialog::DialogProc(UINT uMsg, WPARAM wParam, LPARAM lParam)
 			break;
 		}
 		break;
-	}
-	return DialogProcDefault(uMsg, wParam, lParam);
+   }
+   return DialogProcDefault(uMsg, wParam, lParam);
 }
 
 void SoundPositionDialog::ReadTextValue(int item, int &oValue)
