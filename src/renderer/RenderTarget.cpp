@@ -103,7 +103,7 @@ RenderTarget::RenderTarget(RenderDevice* const rd, const SurfaceType type, bgfx:
 }
 #endif
 
-RenderTarget::RenderTarget(RenderDevice* const rd, const SurfaceType type, const string& name, const int width, const int height, const colorFormat format, bool with_depth, int nMSAASamples, const char* failureMessage, RenderTarget* sharedDepth)
+RenderTarget::RenderTarget(RenderDevice* const rd, const SurfaceType type, const string& name, const int width, const int height, const colorFormat format, bool with_depth, int nMSAASamples, const char* failureMessage, RenderTarget* sharedDepth, const bool withMipmaps)
    : m_name(name)
    , m_type(type)
    , m_nLayers(type == SurfaceType::RT_DEFAULT ? 1
@@ -135,16 +135,11 @@ RenderTarget::RenderTarget(RenderDevice* const rd, const SurfaceType type, const
    // FIXME most render target are not blit destination and are only used as write target then GPU sampling
    default: texFlags = BGFX_TEXTURE_RT | BGFX_TEXTURE_BLIT_DST; break;
    }
-   bgfx::TextureFormat::Enum m_colorFormat;
    switch (format)
    {
    case colorFormat::RED16F: m_colorFormat = bgfx::TextureFormat::R16F; break;
    case colorFormat::RG16F: m_colorFormat = bgfx::TextureFormat::RG16F; break;
-#ifdef __ANDROID__
-   case colorFormat::RGB16F: m_colorFormat = bgfx::TextureFormat::RG11B10F; break;
-#else
    case colorFormat::RGB16F: m_colorFormat = bgfx::TextureFormat::RGBA16F; break;
-#endif
    case colorFormat::RGBA16F: m_colorFormat = bgfx::TextureFormat::RGBA16F; break;
    case colorFormat::RGB32F: m_colorFormat = bgfx::TextureFormat::RGBA32F; break;
    case colorFormat::RGBA32F: m_colorFormat = bgfx::TextureFormat::RGBA32F; break;
@@ -156,7 +151,9 @@ RenderTarget::RenderTarget(RenderDevice* const rd, const SurfaceType type, const
    case colorFormat::GREY8: m_colorFormat = bgfx::TextureFormat::R8; break;
    default: assert(false); // Unsupported texture format 
    }
-   m_color_tex = bgfx::createTexture2D(m_width, m_height, false, m_nLayers, m_colorFormat, texFlags);
+   // Mipmapped render target: the attachment resolve flag makes BGFX regenerate the mip chain after rendering
+   const bool hasMips = withMipmaps && (nMSAASamples == 1) && ((bgfx::getCaps()->formats[m_colorFormat] & BGFX_CAPS_FORMAT_TEXTURE_MIP_AUTOGEN) != 0);
+   m_color_tex = bgfx::createTexture2D(m_width, m_height, hasMips, m_nLayers, m_colorFormat, texFlags);
    m_color_sampler = std::make_shared<Sampler>(m_rd, name + ".Color", m_type, m_color_tex, m_colorFormat, m_width, m_height, false);
 
    if (m_shared_depth)
@@ -175,47 +172,25 @@ RenderTarget::RenderTarget(RenderDevice* const rd, const SurfaceType type, const
       if (g_pplayer->m_vrDevice)
          m_depthFormat = g_pplayer->m_vrDevice->GetDepthFormat();
       #endif
-      if (IsMSAA())
-      {
-         m_msaaResolveDepthTex = bgfx::createTexture2D(m_width, m_height, false, m_nLayers, m_depthFormat, texFlags | BGFX_TEXTURE_MSAA_SAMPLE);
-         m_msaa_depth_sampler = std::make_shared<Sampler>(m_rd, name + ".MSAADepth", m_type, m_msaaResolveDepthTex, m_depthFormat, m_width, m_height, false);
-         // Create a non-MSAA texture to resolve the MSAA depth buffer into. Note that BGFX is inconsistent regarding depth buffer resolve: OpenGL will resolve it while other platforms don't.
-         m_depth_tex = bgfx::createTexture2D(m_width, m_height, false, m_nLayers, m_depthFormat, BGFX_TEXTURE_RT);
-         m_depth_sampler = std::make_shared<Sampler>(m_rd, name + ".Depth", m_type, m_depth_tex, m_depthFormat, m_width, m_height, false);
-         m_depth_sampler->m_msaaDepthResolve = this;
-      }
-      else
-      {
-         m_depth_tex = bgfx::createTexture2D(m_width, m_height, false, m_nLayers, m_depthFormat, texFlags);
-         m_depth_sampler = std::make_shared<Sampler>(m_rd, name + ".Depth", m_type, m_depth_tex, m_depthFormat, m_width, m_height, false);
-      }
+      // For MSAA, the depth attachment is a MSAA surface which BGFX automatically resolves into the texture when the framebuffer is unbound
+      m_depth_tex = bgfx::createTexture2D(m_width, m_height, false, m_nLayers, m_depthFormat, texFlags);
+      m_depth_sampler = std::make_shared<Sampler>(m_rd, name + ".Depth", m_type, m_depth_tex, m_depthFormat, m_width, m_height, false);
    }
 
    {
+      const uint8_t colorResolve = hasMips ? BGFX_ATTACHMENT_AUTO_GEN_MIPS : BGFX_ATTACHMENT_NONE;
       bgfx::Attachment colorAttachment;
       if (with_depth)
       {
          bgfx::Attachment depthAttachment;
-         colorAttachment.init(m_color_tex, bgfx::Access::Write, 0, m_nLayers, 0, BGFX_RESOLVE_NONE);
-         depthAttachment.init(IsMSAA() ? m_msaaResolveDepthTex : m_depth_tex, bgfx::Access::Write, 0, m_nLayers, 0, BGFX_RESOLVE_NONE);
+         colorAttachment.init(m_color_tex, bgfx::Access::Write, 0, m_nLayers, 0, colorResolve);
+         depthAttachment.init(m_depth_tex, bgfx::Access::Write, 0, m_nLayers, 0, BGFX_ATTACHMENT_NONE);
          const std::array<bgfx::Attachment, 2> attachments { colorAttachment, depthAttachment };
          m_framebuffer = bgfx::createFrameBuffer(2, attachments.data());
-         if (IsMSAA())
-         {
-            // A color attachment is needed alongside the depth attachment because bgfx skips binding the pixel shader for depth-only framebuffers (shadow map optimization).
-            // A dedicated non-MSAA color texture is used since m_color_tex is MSAA and all framebuffer attachments must have matching sample counts.
-            m_msaaDepthResolveColorTex = bgfx::createTexture2D(m_width, m_height, false, m_nLayers, bgfx::TextureFormat::R8, BGFX_TEXTURE_RT);
-            bgfx::Attachment resolveColorAttachment;
-            resolveColorAttachment.init(m_msaaDepthResolveColorTex, bgfx::Access::Write, 0, m_nLayers, 0, BGFX_RESOLVE_NONE);
-            bgfx::Attachment resolveDepthAttachment;
-            resolveDepthAttachment.init(m_depth_tex, bgfx::Access::Write, 0, m_nLayers, 0, BGFX_RESOLVE_NONE);
-            const std::array<bgfx::Attachment, 2> attachments { resolveColorAttachment, resolveDepthAttachment };
-            m_msaaDepthResolveFramebuffer = bgfx::createFrameBuffer(2, attachments.data());
-         }
       }
       else
       {
-         colorAttachment.init(m_color_tex, bgfx::Access::Write, 0, m_nLayers, 0, BGFX_RESOLVE_NONE);
+         colorAttachment.init(m_color_tex, bgfx::Access::Write, 0, m_nLayers, 0, colorResolve);
          m_framebuffer = bgfx::createFrameBuffer(1, &colorAttachment);
       }
       if (!bgfx::isValid(m_framebuffer))
@@ -236,14 +211,14 @@ RenderTarget::RenderTarget(RenderDevice* const rd, const SurfaceType type, const
          if (with_depth)
          {
             bgfx::Attachment depthAttachment;
-            colorAttachment.init(m_color_tex, bgfx::Access::Write, i, 1, 0, BGFX_RESOLVE_NONE);
-            depthAttachment.init(IsMSAA() ? m_msaaResolveDepthTex : m_depth_tex, bgfx::Access::Write, i, 1, 0, BGFX_RESOLVE_NONE);
+            colorAttachment.init(m_color_tex, bgfx::Access::Write, i, 1, 0, BGFX_ATTACHMENT_NONE);
+            depthAttachment.init(m_depth_tex, bgfx::Access::Write, i, 1, 0, BGFX_ATTACHMENT_NONE);
             const std::array<bgfx::Attachment, 2> attachments { colorAttachment, depthAttachment };
             m_framebuffer_layers[i] = bgfx::createFrameBuffer(2, attachments.data());
          }
          else
          {
-            colorAttachment.init(m_color_tex, bgfx::Access::Write, i, 1, 0, BGFX_RESOLVE_NONE);
+            colorAttachment.init(m_color_tex, bgfx::Access::Write, i, 1, 0, BGFX_ATTACHMENT_NONE);
             m_framebuffer_layers[i] = bgfx::createFrameBuffer(1, &colorAttachment);
          }
          if (!bgfx::isValid(m_framebuffer_layers[i]))
@@ -552,24 +527,33 @@ RenderTarget::RenderTarget(RenderDevice* const rd, const SurfaceType type, const
 RenderTarget::~RenderTarget()
 {
 #if defined(ENABLE_BGFX)
+   if (m_color_sampler)
+      m_color_sampler->ReleaseCoreTexture();
+   if (m_depth_sampler && !m_shared_depth)
+      m_depth_sampler->ReleaseCoreTexture();
    if (bgfx::isValid(m_framebuffer))
       bgfx::destroy(m_framebuffer);
    for (uint16_t i = 0; i < static_cast<uint16_t>(m_nLayers); i++)
       if (bgfx::isValid(m_framebuffer_layers[i]))
          bgfx::destroy(m_framebuffer_layers[i]);
    if (bgfx::isValid(m_color_tex))
+   {
+      // The color sampler does not own the texture: keep its handle in sync for released render targets
+      m_color_sampler->Invalidate();
       bgfx::destroy(m_color_tex);
+   }
    if (!m_shared_depth && bgfx::isValid(m_depth_tex))
+   {
+      m_depth_sampler->Invalidate();
       bgfx::destroy(m_depth_tex);
-
-   if (bgfx::isValid(m_msaaDepthResolveFramebuffer))
-      bgfx::destroy(m_msaaDepthResolveFramebuffer);
-   if (bgfx::isValid(m_msaaDepthResolveColorTex))
-      bgfx::destroy(m_msaaDepthResolveColorTex);
-   if (bgfx::isValid(m_msaaResolveDepthTex))
-      bgfx::destroy(m_msaaResolveDepthTex);
+   }
 
 #elif defined(ENABLE_OPENGL)
+   // The samplers may outlive this render target (shader state, recorded commands)
+   if (m_color_sampler)
+      m_color_sampler->Invalidate();
+   if (m_depth_sampler && !m_shared_depth)
+      m_depth_sampler->Invalidate();
    glDeleteTextures(1, &m_color_tex);
    if (m_depth_tex && !m_shared_depth)
       glDeleteTextures(1, &m_depth_tex);
@@ -578,6 +562,11 @@ RenderTarget::~RenderTarget()
       glDeleteFramebuffers(m_nLayers, m_framebuffer_layers);
 
 #elif defined(ENABLE_DX9)
+   // The samplers may outlive this render target (shader state, recorded commands)
+   if (m_color_sampler)
+      m_color_sampler->Invalidate();
+   if (m_depth_sampler && !m_shared_depth)
+      m_depth_sampler->Invalidate();
    // Texture and surface share refcount (GetSurfaceLevel adds a ref that won't reach 0 until both are released).
    // DX9 may also hold an internal ref if the surface was bound as a render target during the current frame.
    SAFE_RELEASE_NO_RCC(m_color_tex);
@@ -642,8 +631,10 @@ void RenderTarget::CopyTo(RenderTarget* const dest, const bool copyColor, const 
    assert(srcLayer != -1 || dstLayer != -1 || m_nLayers == dest->m_nLayers); // Either we copy a single layer or the full set in which case they must match
 
 #if defined(ENABLE_BGFX)
-   assert(dest->m_nMSAASamples == 1);
-   if (w1 == w2 && h1 == h2)
+   // A MSAA destination can not be a blit target (BGFX does not allow blitting into a MSAA texture, and the resolved
+   // texture would be overwritten by the resolve on unbind anyway), so the copy is performed as quad draws writing
+   // the same value to all samples (same semantics as a non-MSAA to MSAA replicate blit)
+   if (pw1 == pw2 && ph1 == ph2 && !dest->IsMSAA())
    {
       // BGFX does not support blitting multiple layers at once on all target platform (supported on Vulkan, not supported on DX11, untested for the other backends)
       bgfx::TextureRegion src;
@@ -652,11 +643,11 @@ void RenderTarget::CopyTo(RenderTarget* const dest, const bool copyColor, const 
       {
          if (copyColor)
          {
-            src.init(m_color_tex, px1, py1, w1, h1);
+            src.init(m_color_tex, px1, py1, pw1, ph1);
             src.mip = 0;
             src.z = pz1 + z;
             src.depth = 1;
-            dst.init(dest->m_color_tex, px2, py2, w2, h2);
+            dst.init(dest->m_color_tex, px2, py2, pw2, ph2);
             dst.mip = 0;
             dst.z = pz2 + z;
             dst.depth = 1;
@@ -664,13 +655,11 @@ void RenderTarget::CopyTo(RenderTarget* const dest, const bool copyColor, const 
          }
          if (m_has_depth && dest->m_has_depth && copyDepth)
          {
-            if (m_nMSAASamples > 1)
-               ResolveMSAADepth();
-            src.init(m_depth_tex, px1, py1, w1, h1);
+            src.init(m_depth_tex, px1, py1, pw1, ph1);
             src.mip = 0;
             src.z = pz1 + z;
             src.depth = 1;
-            dst.init(dest->m_depth_tex, px2, py2, w2, h2);
+            dst.init(dest->m_depth_tex, px2, py2, pw2, ph2);
             dst.mip = 0;
             dst.z = pz2 + z;
             dst.depth = 1;
@@ -680,36 +669,51 @@ void RenderTarget::CopyTo(RenderTarget* const dest, const bool copyColor, const 
    }
    else
    {
-      assert((dstLayer == 0) || ((dstLayer == -1) && (dest->m_nLayers == 1)));
-      assert(srcLayer >= 0);
-      const float px1 = 2.f * (static_cast<float>(x2)      / static_cast<float>(dest->GetWidth())) - 1.f;
-      const float py1 = 2.f * (static_cast<float>(y2)      / static_cast<float>(dest->GetHeight())) - 1.f;
-      const float px2 = 2.f * (static_cast<float>(x2 + w2) / static_cast<float>(dest->GetWidth())) - 1.f;
-      const float py2 = 2.f * (static_cast<float>(y2 + h2) / static_cast<float>(dest->GetHeight())) - 1.f;
-      const float qx1 =        static_cast<float>(x1)      / static_cast<float>(m_width);
-      const float qy1 = 1.f -  static_cast<float>(y1)      / static_cast<float>(m_height);
-      const float qx2 =        static_cast<float>(x1 + w1) / static_cast<float>(m_width);
-      const float qy2 = 1.f -  static_cast<float>(y1 + h1) / static_cast<float>(m_height);
-      const Vertex3D_TexelOnly verts[4] = {
-         { px1, py1, 0.0f, qx1, qy1 },
-         { px2, py1, 0.0f, qx2, qy1 },
-         { px1, py2, 0.0f, qx1, qy2 },
-         { px2, py2, 0.0f, qx2, qy2 }
-      };
-      Shader* shader = m_rd->m_FBShader;
-      shader->SetTechnique(ShaderTechnique::fb_mirror);
-      shader->SetVector(ShaderUniform::w_h_height, 1.f, 1.f, 1.f, 0.f);
-      shader->SetInt(ShaderUniform::layer, srcLayer);
-      shader->SetTexture(ShaderUniform::tex_fb_unfiltered, GetColorSampler());
-      shader->Begin();
+      // BGFX does not support scaled blits: emulate them with a quad draw into the destination. Layered copies
+      // are performed as instanced draws (the vertex shader writes gl_Layer = gl_InstanceID and samples source
+      // layer 'layer' + gl_InstanceID), so they require all the destination layers to be bound to the active view.
+      // When the destination is bound to a single layer (per layer rendering), only the matching layer is drawn.
+      assert(dstLayer <= 0); // Instanced drawing can only reach destination layers starting at 0
+      assert(srcLayer == -1 || srcLayer < m_nLayers);
+      assert(srcLayer != -1 || m_nLayers <= dest->m_nLayers);
+      const float dx1 = 2.f * (static_cast<float>(px2) / static_cast<float>(dest->GetWidth())) - 1.f;
+      const float dy1 = 2.f * (static_cast<float>(py2) / static_cast<float>(dest->GetHeight())) - 1.f;
+      const float dx2 = 2.f * (static_cast<float>(px2 + pw2) / static_cast<float>(dest->GetWidth())) - 1.f;
+      const float dy2 = 2.f * (static_cast<float>(py2 + ph2) / static_cast<float>(dest->GetHeight())) - 1.f;
+      const float qx1 = static_cast<float>(px1) / static_cast<float>(m_width);
+      const float qy1 = 1.f - static_cast<float>(py1) / static_cast<float>(m_height);
+      const float qx2 = static_cast<float>(px1 + pw1) / static_cast<float>(m_width);
+      const float qy2 = 1.f - static_cast<float>(py1 + ph1) / static_cast<float>(m_height);
+      const Vertex3D_TexelOnly verts[4] = { { dx1, dy1, 0.0f, qx1, qy1 }, { dx2, dy1, 0.0f, qx2, qy1 }, { dx1, dy2, 0.0f, qx1, qy2 }, { dx2, dy2, 0.0f, qx2, qy2 } };
       bgfx::TransientVertexBuffer tvb; // TODO only allocate one per frame instead of one per CopyTo
       bgfx::allocTransientVertexBuffer(&tvb, 4, *m_rd->m_pVertexTexelDeclaration);
       memcpy(tvb.data, verts, 4 * sizeof(Vertex3D_TexelOnly));
-      bgfx::setVertexBuffer(0, &tvb);
-      bgfx::setInstanceCount(1);
-      bgfx::setState(m_rd->m_bgfxState | BGFX_STATE_PT_TRISTRIP);
-      bgfx::submit(m_rd->m_activeViewId, shader->GetCore());
-      shader->End();
+      const uint32_t nInstances = srcLayer == -1 && current_render_layer < 0 ? static_cast<uint32_t>(nLayers) : 1;
+      Shader* shader = m_rd->m_FBShader;
+      shader->SetInt(ShaderUniform::layer, srcLayer == -1 && current_render_layer >= 0 ? std::min(current_render_layer, m_nLayers - 1) : pz1);
+      if (copyColor)
+      {
+         shader->SetTechnique(ShaderTechnique::fb_mirror);
+         shader->SetVector(ShaderUniform::w_h_height, 1.f, 1.f, 1.f, 0.f);
+         shader->SetTexture(ShaderUniform::tex_fb_unfiltered, GetColorSampler(), SamplerFilter::SF_BILINEAR);
+         shader->Begin();
+         bgfx::setVertexBuffer(0, &tvb);
+         bgfx::setInstanceCount(nInstances);
+         bgfx::setState(BGFX_STATE_WRITE_RGB | BGFX_STATE_WRITE_A | BGFX_STATE_PT_TRISTRIP);
+         bgfx::submit(m_rd->m_activeViewId, shader->GetCore());
+         shader->End();
+      }
+      if (m_has_depth && dest->m_has_depth && copyDepth)
+      {
+         shader->SetTechnique(ShaderTechnique::fb_copy_depth);
+         shader->SetTexture(ShaderUniform::tex_depth, GetDepthSampler(), SamplerFilter::SF_NONE); // Should be bilinear, but this is unsupported
+         shader->Begin();
+         bgfx::setVertexBuffer(0, &tvb);
+         bgfx::setInstanceCount(nInstances);
+         bgfx::setState(BGFX_STATE_WRITE_Z | BGFX_STATE_DEPTH_TEST_ALWAYS | BGFX_STATE_PT_TRISTRIP);
+         bgfx::submit(m_rd->m_activeViewId, shader->GetCore());
+         shader->End();
+      }
    }
    
 #elif defined(ENABLE_OPENGL)
@@ -738,11 +742,11 @@ void RenderTarget::CopyTo(RenderTarget* const dest, const bool copyColor, const 
    }
    
 #elif defined(ENABLE_DX9)
-   assert(pw1 == pw2 && ph1 == ph2); // we do not support scaling (only used for VR preview)
+   assert(pw1 == pw2 && ph1 == ph2); // we do not support scaling (only used for the VR desktop display)
    assert(srcLayer == -1); // Layered rendering is not supported for DirectX 9
    if (copyColor)
    {
-      CHECKD3D(m_rd->GetCoreDevice()->StretchRect(m_color_surface, nullptr, dest->m_color_surface, nullptr, w1 == w2 && h1 == h2 ? D3DTEXF_NONE : D3DTEXF_LINEAR));
+      CHECKD3D(m_rd->GetCoreDevice()->StretchRect(m_color_surface, nullptr, dest->m_color_surface, nullptr, pw1 == pw2 && ph1 == ph2 ? D3DTEXF_NONE : D3DTEXF_LINEAR));
    }
    if (m_has_depth && dest->m_has_depth && copyDepth)
    {
@@ -767,7 +771,6 @@ void RenderTarget::Activate(const int layer)
    // Either bind all layers for instanced rendering or the only requested one for normal rendering (one pass per layer)
    bgfx::setViewFrameBuffer(m_rd->m_activeViewId, (layer == -1 || m_nLayers == 1) ? m_framebuffer : m_framebuffer_layers[layer]);
    bgfx::setViewRect(m_rd->m_activeViewId, 0, 0, m_width, m_height);
-   m_needResolve = true;
 
    #elif defined(ENABLE_OPENGL)
    if (m_color_sampler)
@@ -794,39 +797,3 @@ void RenderTarget::Activate(const int layer)
    }
    #endif
 }
-
-#ifdef ENABLE_BGFX
-void RenderTarget::ResolveMSAADepth()
-{
-   if (!m_needResolve)
-      return;
-
-   // Activate this target, but on the resolved depth buffer, not the MSAA one
-   assert(current_render_target != this);
-   assert(bgfx::isValid(m_msaaDepthResolveFramebuffer));
-   RenderTarget* previousRenderTarget = current_render_target;
-   int previousRenderLayer = current_render_layer;
-   current_render_target = nullptr;
-   current_render_layer = -1;
-   m_rd->NextView();
-   bgfx::setViewName(m_rd->m_activeViewId, (m_name + ".Resolve").c_str());
-   bgfx::setViewFrameBuffer(m_rd->m_activeViewId, m_msaaDepthResolveFramebuffer);
-   bgfx::setViewRect(m_rd->m_activeViewId, 0, 0, m_width, m_height);
-
-   auto quad = m_rd->GetQuadMeshBuffer();
-   vec4 layer(0.f, 0.f, 0.f, 0.f);
-   bgfx::setUniform(m_rd->m_FBShader->GetUniformHandle(ShaderUniform::layer), &layer.x);
-   bgfx::setTexture(0, m_rd->m_FBShader->GetUniformHandle(ShaderUniform::tex_depth), m_msaaResolveDepthTex, BGFX_SAMPLER_NONE);
-   quad->bind();
-   if (quad->m_vb->m_isStatic)
-      bgfx::setVertexBuffer(0, quad->m_vb->GetStaticBuffer(), quad->m_vb->GetVertexOffset(), 4);
-   else
-      bgfx::setVertexBuffer(0, quad->m_vb->GetDynamicBuffer(), quad->m_vb->GetVertexOffset(), 4);
-   bgfx::setInstanceCount(m_nLayers);
-   bgfx::setState(BGFX_STATE_PT_TRISTRIP | BGFX_STATE_WRITE_Z | BGFX_STATE_DEPTH_TEST_ALWAYS);
-   bgfx::submit(m_rd->m_activeViewId, m_rd->m_FBShader->GetProgramHandle(ShaderTechnique::fb_resolve_depth_msaa));
-
-   previousRenderTarget->Activate(previousRenderLayer);
-   m_needResolve = false;
-}
-#endif

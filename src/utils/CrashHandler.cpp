@@ -6,8 +6,6 @@
 #include "StackTrace.h"
 #include <cstdio>
 #include <cstdlib>
-#define WIN32_LEAN_AND_MEAN
-#define NOMINMAX
 #include <windows.h>
 #include <dbghelp.h>
 #include <cassert>
@@ -67,7 +65,10 @@ namespace
       fprintf(f, "System: ");
       if (major == 10)
       {
-         fprintf(f, "Windows 10 (%lu.%lu %lu%s)\n", major, minor, build, VER_NT_WORKSTATION ? "" : " Server");
+         if (product != VER_NT_WORKSTATION) // Server 2016 to 2025 all report 10.0, so tell apart by build
+            fprintf(f, "Windows Server %s (%lu.%lu %lu)\n", build >= 26100 ? "2025" : build >= 20348 ? "2022" : build >= 17763 ? "2019" : "2016", major, minor, build);
+         else
+            fprintf(f, "Windows %u (%lu.%lu %lu)\n", build >= 22000 ? 11u : 10u, major, minor, build);
       }
       else if (major == 6 && minor == 2)
       {
@@ -166,7 +167,7 @@ namespace
       fprintf(f, "Reason: 0x%X - %s", exceptionPtrs->ExceptionRecord->ExceptionCode,
          GetExceptionString(exceptionPtrs->ExceptionRecord->ExceptionCode));
 #if defined(_M_ARM64)
-#pragma message ( "Warning: No CPU exception debug output implemented yet" )
+      fprintf(f, " at %p\n", exceptionPtrs->ExceptionRecord->ExceptionAddress);
 #else
       fprintf(f, " at %04X:%p\n", exceptionPtrs->ContextRecord->SegCs,
          exceptionPtrs->ExceptionRecord->ExceptionAddress);
@@ -246,7 +247,10 @@ namespace
       const CONTEXT* ctx = exceptionPtrs->ContextRecord;
       fprintf(f, "Registers\n=========\n");
 #if defined(_M_ARM64)
-#pragma message ( "Warning: No CPU state debug output implemented yet" )
+      for (int i = 0; i < 29; ++i)
+         fprintf(f, "X%-2d=%016llX%s", i, (unsigned long long)ctx->X[i], (i % 4 == 3 || i == 28) ? "\n" : " ");
+      fprintf(f, "FP =%016llX LR =%016llX SP =%016llX PC =%016llX\nCPSR=%08X\n\n",
+         (unsigned long long)ctx->Fp, (unsigned long long)ctx->Lr, (unsigned long long)ctx->Sp, (unsigned long long)ctx->Pc, (unsigned int)ctx->Cpsr);
 #else
 #ifdef _WIN64
       fprintf(f, "RAX=%08X RBX=%08X RCX=%08X RDX=%08X\n" \

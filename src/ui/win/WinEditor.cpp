@@ -30,23 +30,19 @@
 #include "parts/textbox.h"
 #include "parts/timer.h"
 #include "parts/trigger.h"
+#include "ui/live/LiveUI.h"
 #include "ui/VPXFileFeedback.h"
-#include "ui/win/codeview.h"
 #include "ui/win/PinTableMDI.h"
+#include "ui/win/ProgressDialog.h"
 #include "ui/win/resource.h"
 #include "ui/win/WinUIPartRegistry.h"
-#include "ui/win/worker.h"
 #include "utils/fileio.h"
 #include "utils/objloader.h"
 
-#ifndef __STANDALONE__
 #include <iostream>
 #include "FreeImage.h"
 #include "dialogs/DrawingOrderDialog.h"
 #include "ui/win/dialogs/Win32ProgressBar.h"
-#else
-#include "standalone/FreeImage.h"
-#endif
 
 #ifdef __LIBVPINBALL__
 #include "lib/src/VPinballLib.h"
@@ -112,6 +108,7 @@ SORTDATA SortData;
 
 WinEditor::WinEditor(HINSTANCE appInstance)
    : m_instance(appInstance)
+   , m_editorOptDialog(this)
 {
    // DLL_API void DLL_CALLCONV FreeImage_Initialise(BOOL load_local_plugins_only FI_DEFAULT(FALSE)); // would only be needed if linking statically
    m_closing = false;
@@ -125,13 +122,8 @@ WinEditor::WinEditor(HINSTANCE appInstance)
 
    m_NextTableID = 1;
 
-   m_workerthread = nullptr;//Workerthread - only for hanging scripts and autosave - will be created later
-
    m_ToolCur = IDC_SELECT;
 
-   m_hbmInPlayMode = nullptr;
-
-#ifndef __STANDALONE__
 #ifdef _WIN64
    m_scintillaDll = LoadLibrary("SciLexerVP64.DLL");
 #else
@@ -152,61 +144,21 @@ WinEditor::WinEditor(HINSTANCE appInstance)
            ShowError("Unable to load SciLexerVP.DLL or SciLexer.DLL");
        #endif
    }
-#endif
-
-   wintimer_init();
 }
 
-//deletes clipboard
 //Releases Resources for Script editor
 WinEditor::~WinEditor()
 {
    // DLL_API void DLL_CALLCONV FreeImage_DeInitialise(); // would only be needed if linking statically
-   SetClipboard(nullptr);
-#ifndef __STANDALONE__
    FreeLibrary(m_scintillaDll);
-#endif
 }
 
-
-//Post Work to the worker Thread
-//Creates Worker-Thread if not present
-//See Worker::VPWorkerThreadStart for infos
-//workid int for the type of message (COMPLETE_AUTOSAVE | HANG_SNOOP_START | HANG_SNOOP_STOP)
-//Second Parameter for message (AutoSavePackage (see worker.h) if COMPLETE_AUTOSAVE, otherwise nullptr)
-//returns Handle to Event that get ack. If event is finished (unsure)
-HANDLE WinEditor::PostWorkToWorkerThread(int workid, LPARAM lParam)
-{
-#ifndef __STANDALONE__
-   // Check if Workerthread was created once, otherwise create
-   if (!m_workerthread)
-   {
-      g_hWorkerStarted = CreateEvent(nullptr, TRUE, FALSE, nullptr);
-      m_workerthread = (HANDLE)_beginthreadex(nullptr, 0, VPWorkerThreadStart, 0, 0, &m_workerthreadid);
-      if (WaitForSingleObject(g_hWorkerStarted, 5000) == WAIT_TIMEOUT)
-      {
-      }
-      SetThreadPriority(m_workerthread, THREAD_PRIORITY_LOWEST);
-   }
-   HANDLE hEvent = CreateEvent(nullptr, TRUE, FALSE, nullptr);
-   PostThreadMessage(m_workerthreadid, workid, (WPARAM)hEvent, lParam);
-   return hEvent;
-#else
-   return nullptr;
-#endif
-}
 
 void WinEditor::SetAutoSaveMinutes(const int minutes)
 {
    m_autosaveTime = (minutes <= 0) ? -1 : minutes * (60 * 1000); // convert to milliseconds
 }
 
-//Post Work to the worker Thread
-//Creates Worker-Thread if not present
-//See Worker::VPWorkerThreadStart for infos
-//workid int for the type of message (COMPLETE_AUTOSAVE | HANG_SNOOP_START | HANG_SNOOP_STOP)
-//Second Parameter for message (AutoSavePackage (see worker.h) if COMPLETE_AUTOSAVE, otherwise nullptr)
-//returns Handle to Event that get ack. If event is finished (unsure)
 void WinEditor::InitTools()
 {
    m_ToolCur = IDC_SELECT;
@@ -215,80 +167,76 @@ void WinEditor::InitTools()
 // Load editor behavior options from the settings
 void WinEditor::LoadEditorSetupFromSettings()
 {
-   m_alwaysDrawDragPoints = g_app->m_settings.GetEditor_ShowDragPoints();
-   m_alwaysDrawLightCenters = g_app->m_settings.GetEditor_DrawLightCenters();
-   m_gridSize = g_app->m_settings.GetEditor_GridSize();
+   m_alwaysDrawDragPoints = g_settingsService.GetAppSettings().GetEditor_ShowDragPoints();
+   m_alwaysDrawLightCenters = g_settingsService.GetAppSettings().GetEditor_DrawLightCenters();
+   m_gridSize = g_settingsService.GetAppSettings().GetEditor_GridSize();
 
-   const bool autoSave = g_app->m_settings.GetEditor_AutoSaveOn();
+   const bool autoSave = g_settingsService.GetAppSettings().GetEditor_AutoSaveOn();
    if (autoSave)
    {
-      m_autosaveTime = g_app->m_settings.GetEditor_AutoSaveTime();
+      m_autosaveTime = g_settingsService.GetAppSettings().GetEditor_AutoSaveTime();
       SetAutoSaveMinutes(m_autosaveTime);
    }
    else
       m_autosaveTime = -1;
 
-   m_elemSelectColor = g_app->m_settings.GetEditor_ElementSelectColor();
-   m_elemSelectLockedColor = g_app->m_settings.GetEditor_ElementSelectLockedColor();
-   m_backgroundColor = g_app->m_settings.GetEditor_BackGroundColor();
-   m_fillColor = g_app->m_settings.GetEditor_FillColor();
+   m_elemSelectColor = g_settingsService.GetAppSettings().GetEditor_ElementSelectColor();
+   m_elemSelectLockedColor = g_settingsService.GetAppSettings().GetEditor_ElementSelectLockedColor();
+   m_backgroundColor = g_settingsService.GetAppSettings().GetEditor_BackGroundColor();
+   m_fillColor = g_settingsService.GetAppSettings().GetEditor_FillColor();
 
-   m_recentTableList.clear();
-   // get the list of the last n loaded tables
-   for (int i = 0; i < LAST_OPENED_TABLE_COUNT; i++)
-   {
-      string szTableName = g_app->m_settings.GetRecentDir_TableFileName(i);
-      if (!szTableName.empty())
-         m_recentTableList.push_back(std::move(szTableName));
-   }
+   m_recentTableList = GetMenuRecentTables(ReadRecentTables());
 
-   m_convertToUnit = g_app->m_settings.GetEditor_Units();
-}
-
-void WinEditor::SetClipboard(vector<InMemStream *> *const pvstm)
-{
-   for (size_t i = 0; i < m_vstmclipboard.size(); i++)
-      delete m_vstmclipboard[i];
-   m_vstmclipboard.clear();
-
-   if (pvstm)
-      for (size_t i = 0; i < pvstm->size(); i++)
-         m_vstmclipboard.push_back((*pvstm)[i]);
+   m_convertToUnit = g_settingsService.GetAppSettings().GetEditor_Units();
 }
 
 void WinEditor::SetCursorCur(LPCTSTR lpCursorName)
 {
-#ifndef __STANDALONE__
    const HCURSOR hcursor = LoadCursor(NULL, lpCursorName);
    SetCursor(hcursor);
-#endif
 }
 
 void WinEditor::SetActionCur(const string& szaction)
 {
-#ifndef __STANDALONE__
    ::SendMessage(m_hwndStatusBar, SB_SETTEXT, 3 | 0, (size_t)szaction.c_str());
-#endif
 }
 
 void WinEditor::SetStatusBarElementInfo(const string& info)
 {
-#ifndef __STANDALONE__
    ::SendMessage(m_hwndStatusBar, SB_SETTEXT, 4 | 0, (size_t)info.c_str());
-#endif
 }
 
 bool WinEditor::OpenFileDialog(const string& initDir, vector<string>& filename, const char* const fileFilter, const char* const defaultExt, const DWORD flags, const string& windowTitle) //!! use this all over the place and move to some standard header
 {
-#ifndef __STANDALONE__
-   CFileDialog fileDlg(TRUE, defaultExt, initDir.c_str(), nullptr, OFN_HIDEREADONLY | OFN_OVERWRITEPROMPT | OFN_EXPLORER | flags, fileFilter); // OFN_EXPLORER needed, otherwise GetNextPathName buggy 
+   CFileDialog fileDlg(
+      TRUE, defaultExt, initDir.c_str(), nullptr, OFN_HIDEREADONLY | OFN_OVERWRITEPROMPT | OFN_EXPLORER | flags, fileFilter); // OFN_EXPLORER needed, otherwise GetNextPathName buggy
    if (!windowTitle.empty())
       fileDlg.SetTitle(windowTitle.c_str());
    if (fileDlg.DoModal(GetHwnd()) == IDOK)
    {
-      int pos = 0;
-      while (pos != -1)
-         filename.emplace_back(fileDlg.GetNextPathName(pos));
+      if (flags & OFN_ALLOWMULTISELECT)
+      {
+         // win32xx 10.3 GetNextPathName truncates at the first NUL, so parse lpstrFile
+         // directly: "dir\0file1\0file2\0\0" for multiple files, full path otherwise.
+         const char *pos = fileDlg.GetParameters().lpstrFile;
+         const string dir(pos);
+         pos += dir.length() + 1;
+         if (*pos == '\0')
+            filename.emplace_back(dir);
+         else
+            while (*pos != '\0')
+            {
+               const string name(pos);
+               filename.emplace_back(dir + (dir.back() == '\\' ? "" : "\\") + name);
+               pos += name.length() + 1;
+            }
+      }
+      else
+      {
+         int pos = 0;
+         while (pos != -1)
+            filename.emplace_back(fileDlg.GetNextPathName(pos));
+      }
 
       return true;
    }
@@ -298,14 +246,10 @@ bool WinEditor::OpenFileDialog(const string& initDir, vector<string>& filename, 
 
       return false;
    }
-#else
-   return false;
-#endif
 }
 
 bool WinEditor::SaveFileDialog(const string& initDir, vector<string>& filename, const char* const fileFilter, const char* const defaultExt, const DWORD flags, const string& windowTitle) //!! use this all over the place and move to some standard header
 {
-#ifndef __STANDALONE__
    CFileDialog fileDlg(FALSE, defaultExt, initDir.c_str(), nullptr, OFN_HIDEREADONLY | OFN_OVERWRITEPROMPT | OFN_EXPLORER | flags, fileFilter); // OFN_EXPLORER needed, otherwise GetNextPathName buggy 
    if (!windowTitle.empty())
       fileDlg.SetTitle(windowTitle.c_str());
@@ -323,87 +267,73 @@ bool WinEditor::SaveFileDialog(const string& initDir, vector<string>& filename, 
 
       return false;
    }
-#else
-   return false;
-#endif
 }
 
 CDockProperty *WinEditor::GetPropertiesDocker()
 {
-   #ifndef __STANDALONE__
       if (m_propertyDialog == nullptr || !m_dockProperties->IsWindow())
       {
          constexpr int dockStyle = DS_DOCKED_RIGHT | DS_CLIENTEDGE | DS_NO_CLOSE;
-         m_dockProperties = (CDockProperty *)AddDockedChild(new CDockProperty, dockStyle, 280, IDD_PROPERTY_DIALOG);
+         m_dockProperties = (CDockProperty *)AddDockedChild(new CDockProperty(), dockStyle, 280, IDD_PROPERTY_DIALOG);
          assert(m_dockProperties->GetContainer());
          m_dockProperties->GetContainer()->SetHideSingleTab(TRUE);
          m_propertyDialog = m_dockProperties->GetContainProperties()->GetPropertyDialog();
       }
-   #endif
    return m_dockProperties;
 }
 
 CDockToolbar *WinEditor::GetToolbarDocker()
 {
-   #ifndef __STANDALONE__
       if (m_dockToolbar == nullptr || !m_dockToolbar->IsWindow())
       {
          constexpr int dockStyle = DS_DOCKED_LEFT | DS_CLIENTEDGE | DS_NO_CLOSE;
-         m_dockToolbar = (CDockToolbar *)AddDockedChild(new CDockToolbar, dockStyle, 110, IDD_TOOLBAR);
+         m_dockToolbar = (CDockToolbar *)AddDockedChild(new CDockToolbar(this), dockStyle, 110, IDD_TOOLBAR);
          assert(m_dockToolbar->GetContainer());
          m_dockToolbar->GetContainer()->SetHideSingleTab(TRUE);
          m_toolbarDialog = m_dockToolbar->GetContainToolbar()->GetToolbarDialog();
       }
-   #endif
    return m_dockToolbar;
 }
 
 void WinEditor::ResetAllDockers()
 {
-#ifndef __STANDALONE__
    const bool createNotes = m_dockNotes != nullptr;
    CloseAllDockers();
-   // FIXME these are Windows only registry key. Move to g_app->m_settings. ?
+   // FIXME these are Windows only registry key. Move to g_settingsService.GetAppSettings(). ?
    // DeleteSubKey("Editor\\Dock Windows"s); // Old Win32xx
    // DeleteSubKey("Editor\\Dock Settings"s);// Win32xx 9+
    CreateDocker();
    if (createNotes)
       GetDefaultNotesDocker();
-#endif
 }
 
 CDockNotes* WinEditor::GetDefaultNotesDocker()
 {
-#ifndef __STANDALONE__
    constexpr int dockStyle = DS_CLIENTEDGE;
    RECT rc;
    rc.left = 0;
    rc.top = 0;
    rc.right = 480;
    rc.bottom = 380;
-   m_dockNotes = (CDockNotes*)AddUndockedChild(new CDockNotes, dockStyle, 200, rc, IDD_NOTES_DIALOG);
+   m_dockNotes = (CDockNotes *)AddUndockedChild(new CDockNotes(this), dockStyle, 200, rc, IDD_NOTES_DIALOG);
    assert(m_dockNotes->GetContainer());
    m_dockNotes->GetContainer()->SetHideSingleTab(TRUE);
    m_notesDialog = m_dockNotes->GetContainNotes()->GetNotesDialog();
-#endif
    return m_dockNotes;
 }
 
 CDockNotes* WinEditor::GetNotesDocker()
 {
-#ifndef __STANDALONE__
    if (m_dockNotes != nullptr && !m_dockNotes->IsWindowEnabled())
    {
       m_dockNotes->ShowWindow();
       m_dockNotes->Enable();
    }
-#endif
    return m_dockNotes;
 }
 
 CDockLayers *WinEditor::GetLayersDocker()
 {
-#ifndef __STANDALONE__
    if (m_dockLayers == nullptr || !m_dockLayers->IsWindow())
    {
       constexpr int dockStyle = DS_DOCKED_BOTTOM | DS_CLIENTEDGE | DS_NO_CLOSE;
@@ -411,23 +341,19 @@ CDockLayers *WinEditor::GetLayersDocker()
       assert(m_dockLayers->GetContainer());
       m_dockLayers->GetContainer()->SetHideSingleTab(TRUE);
    }
-#endif
    return m_dockLayers;
 }
 
 void WinEditor::CreateDocker()
 {
-#ifndef __STANDALONE__
    LoadDockRegistrySettings(DOCKER_REGISTRY_KEY);
    GetPropertiesDocker()->GetContainer()->SetHideSingleTab(TRUE);
    GetLayersDocker()->GetContainer()->SetHideSingleTab(TRUE);
    GetToolbarDocker()->GetContainer()->SetHideSingleTab(TRUE);
-#endif
 }
 
 void WinEditor::SetPosCur(float x, float y)
 {
-#ifndef __STANDALONE__
    // display position 1st column in VP units
    char szT[256];
    sprintf_s(szT, std::size(szT), "%.4f, %.4f", x, y);
@@ -453,23 +379,18 @@ void WinEditor::SetPosCur(float x, float y)
 
    m_mouseCursorPosition.x = x;
    m_mouseCursorPosition.y = y;
-#endif
 }
 
 void WinEditor::SetObjectPosCur(float x, float y)
 {
-#ifndef __STANDALONE__
    char szT[256];
    sprintf_s(szT, std::size(szT), "%.4f, %.4f", x, y);
    ::SendMessage(m_hwndStatusBar, SB_SETTEXT, 1 | 0, (size_t)szT);
-#endif
 }
 
 void WinEditor::ClearObjectPosCur()
 {
-#ifndef __STANDALONE__
    ::SendMessage(m_hwndStatusBar, SB_SETTEXT, 1 | 0, (size_t)"");
-#endif
 }
 
 float WinEditor::ConvertToUnit(const float value) const
@@ -486,73 +407,57 @@ float WinEditor::ConvertToUnit(const float value) const
    return 0;
 }
 
+void WinEditor::ReleasePropSel(const vector<IWinUIPart *> &pvsel)
+{
+   if (m_propertyDialog && m_propertyDialog->IsWindow())
+      m_propertyDialog->ReleaseSelection(pvsel);
+}
+
 void WinEditor::SetPropSel(const vector<IWinUIPart *> &pvsel)
 {
-#ifndef __STANDALONE__
    if (m_propertyDialog && m_propertyDialog->IsWindow())
       m_propertyDialog->UpdateTabs(pvsel);
    if (const auto pt = GetActiveTableEditor(); pt && !g_pplayer)
       pt->SetFocus();
-#endif
 }
 
 void WinEditor::RenameEditable(IEditable *editable, const string &name)
 {
-#ifndef __STANDALONE__
+   const string oldName = editable->GetIScriptable()->m_name;
+   if (name == oldName)
+      return;
+
+   // Mark for undo before changing anything, so that undo restores the old name (and the surface references below)
    PinTable *const pt = editable->GetPTable();
-   pt->m_tableEditor->BeginUndo();
-   pt->m_tableEditor->MarkForUndo(editable);
-#endif
+   PinTableWnd *const tableEditor = GetTableEditor(pt);
+   tableEditor->BeginUndo();
+   tableEditor->MarkForUndo(editable);
 
-   const string oldName = MakeString(editable->GetIScriptable()->m_wzName);
-   editable->SetName(MakeWString(name));
-
-#ifndef __STANDALONE__
-   g_pvp->SetPropSel(pt->m_tableEditor->GetMultiSelParts());
-   g_pvp->GetLayersListDialog()->Update();
-
-   if (editable->GetItemType() == eItemSurface && g_pvp->MessageBox("Replace the name also in all table elements that use this surface?", "Replace", MB_ICONQUESTION | MB_YESNO) == IDYES)
+   editable->SetName(name);
+   const string newName = editable->GetIScriptable()->m_name; // SetName may adjust it (length, uniqueness)
+   if (newName == oldName)
    {
-      for (IEditable *const pedit : pt->GetParts())
-      {
-         if (pedit->GetItemType() == ItemTypeEnum::eItemBumper && ((Bumper *)pedit)->m_d.m_szSurface == oldName)
-            ((Bumper *)pedit)->m_d.m_szSurface = name;
-         else if (pedit->GetItemType() == ItemTypeEnum::eItemDecal && ((Decal *)pedit)->m_d.m_szSurface == oldName)
-            ((Decal *)pedit)->m_d.m_szSurface = name;
-         else if (pedit->GetItemType() == ItemTypeEnum::eItemFlipper && ((Flipper *)pedit)->m_d.m_szSurface == oldName)
-            ((Flipper *)pedit)->m_d.m_szSurface = name;
-         else if (pedit->GetItemType() == ItemTypeEnum::eItemGate && ((Gate *)pedit)->m_d.m_szSurface == oldName)
-            ((Gate *)pedit)->m_d.m_szSurface = name;
-         else if (pedit->GetItemType() == ItemTypeEnum::eItemKicker && ((Kicker *)pedit)->m_d.m_szSurface == oldName)
-            ((Kicker *)pedit)->m_d.m_szSurface = name;
-         else if (pedit->GetItemType() == ItemTypeEnum::eItemLight && ((Light *)pedit)->m_d.m_szSurface == oldName)
-            ((Light *)pedit)->m_d.m_szSurface = name;
-         else if (pedit->GetItemType() == ItemTypeEnum::eItemPlunger && ((Plunger *)pedit)->m_d.m_szSurface == oldName)
-            ((Plunger *)pedit)->m_d.m_szSurface = name;
-         else if (pedit->GetItemType() == ItemTypeEnum::eItemSpinner && ((Spinner *)pedit)->m_d.m_szSurface == oldName)
-            ((Spinner *)pedit)->m_d.m_szSurface = name;
-         else if (pedit->GetItemType() == ItemTypeEnum::eItemTrigger && ((Trigger *)pedit)->m_d.m_szSurface == oldName)
-            ((Trigger *)pedit)->m_d.m_szSurface = name;
-      }
+      tableEditor->EndUndo();
+      tableEditor->DiscardUndo();
+      return;
    }
 
-   pt->m_tableEditor->EndUndo();
+   SetPropSel(tableEditor->GetMultiSelParts());
+   GetLayersListDialog()->Update();
+
+   pt->UpdateSurfaceReferences(editable, oldName, [tableEditor](IEditable *part) { tableEditor->MarkForUndo(part); });
+
+   tableEditor->EndUndo();
    pt->SetDirtyDraw();
-#endif
 }
 
 CMenu WinEditor::GetMainMenu(int id)
 {
-#ifndef __STANDALONE__
    const CMenu& cm = GetMenu();
    const int count = /*m_mainMenu*/cm.GetMenuItemCount();
    return /*m_mainMenu*/cm.GetSubMenu(id + ((count > NUM_MENUS) ? 1 : 0)); // MDI has added its stuff (table icon for first menu item)
-#else
-   return CMenu();
-#endif
 }
 
-#ifndef __STANDALONE__
 class InfoDialog final : public CDialog
 {
 public:
@@ -570,11 +475,9 @@ public:
 
    string m_message;
 };
-#endif
 
 bool WinEditor::ParseCommand(const size_t code, const bool notify)
 {
-#ifndef __STANDALONE__
    // check if it's an Editable tool
    const ItemTypeEnum type = WinUIPartRegistry::TypeFromToolID((int)code);
    if (type != eItemInvalid)
@@ -632,6 +535,7 @@ bool WinEditor::ParseCommand(const size_t code, const bool notify)
       CComObject<PinTable> *const ptCur = GetActiveTable();
       if (ptCur)
       {
+         PinTableWnd *const tableEditor = GetActiveTableEditor();
          if (ptCur->IsLocked())
          {
             if (IDYES
@@ -639,25 +543,25 @@ bool WinEditor::ParseCommand(const size_t code, const bool notify)
                              "to unlock the table ?",
                   "Table Unlocking", MB_YESNO | MB_ICONINFORMATION))
             {
-               ptCur->m_tableEditor->StartUndo();
+               tableEditor->StartUndo();
                ptCur->ToggleLock();
-               ptCur->m_tableEditor->StopUndo();
+               tableEditor->StopUndo();
             }
          }
          else if (!ptCur->IsLocked())
          {
             if (IDYES == MessageBox("This will lock the table to prevent unexpected modifications.\n\nAre you sure you want to lock the table ?", "Table locking", MB_YESNO | MB_ICONINFORMATION))
             {
-               ptCur->m_tableEditor->StartUndo();
+               tableEditor->StartUndo();
                ptCur->ToggleLock();
-               ptCur->m_tableEditor->StopUndo();
+               tableEditor->StopUndo();
                string msg = ptCur->AuditTable(true);
                InfoDialog info(msg);
                info.DoModal();
             }
          }
-         ptCur->m_tableEditor->ClearMultiSel();
-         SetPropSel(ptCur->m_tableEditor->GetMultiSelParts());
+         tableEditor->ClearMultiSel();
+         SetPropSel(tableEditor->GetMultiSelParts());
          GetLayersListDialog()->ResetView();
          ToggleToolbar();
          SetEnableMenuItems();
@@ -764,9 +668,7 @@ bool WinEditor::ParseCommand(const size_t code, const bool notify)
       OpenRecentFile(code);
       return true;
 
-   case IDM_OPEN:
-      LoadFile(true);
-      return true;
+   case IDM_OPEN: LoadFile(); return true;
 
    case IDM_CLOSE:
    case SC_CLOSE:
@@ -787,8 +689,8 @@ bool WinEditor::ParseCommand(const size_t code, const bool notify)
       return true;
 
    case ID_EDIT_UNDO:
-      if (CComObject<PinTable> *const ptCur = GetActiveTable(); ptCur)
-         ptCur->m_tableEditor->Undo();
+      if (PinTableWnd *const ptCur = GetActiveTableEditor(); ptCur)
+         ptCur->Undo();
       return true;
 
    case ID_FILE_EXPORT_BLUEPRINT:
@@ -817,7 +719,8 @@ bool WinEditor::ParseCommand(const size_t code, const bool notify)
       return true;
 
    case ID_EDIT_PHYSICSOPTIONS:
-      m_physicsOptDialog.DoModal(GetHwnd());
+      if (PinTableWnd *const ptCur = GetActiveTableEditor(); ptCur)
+         ptCur->m_physicsOptDialog.DoModal(GetHwnd());
       return true;
 
    case ID_EDIT_EDITOROPTIONS:
@@ -830,26 +733,26 @@ bool WinEditor::ParseCommand(const size_t code, const bool notify)
       return true;
 
    case ID_TABLE_TABLEINFO:
-      if (CComObject<PinTable> *const ptCur = GetActiveTable(); ptCur)
-         m_tableInfoDialog.DoModal(GetHwnd());
+      if (PinTableWnd *const ptCur = GetActiveTableEditor(); ptCur)
+         ptCur->m_tableInfoDialog.DoModal(GetHwnd());
       return true;
 
    case IDM_IMAGE_EDITOR:
    case ID_TABLE_IMAGEMANAGER:
-      if (CComObject<PinTable> *const ptCur = GetActiveTable(); ptCur)
-         ShowSubDialog(m_imageMngDlg, true);
+      if (PinTableWnd *const ptCur = GetActiveTableEditor(); ptCur)
+         ShowSubDialog(ptCur->m_imageMngDlg, true);
       return true;
 
    case IDM_SOUND_EDITOR:
    case ID_TABLE_SOUNDMANAGER:
-      if (CComObject<PinTable> *const ptCur = GetActiveTable(); ptCur)
-         ShowSubDialog(m_soundMngDlg, true);
+      if (PinTableWnd *const ptCur = GetActiveTableEditor(); ptCur)
+         ShowSubDialog(ptCur->m_soundMngDlg, true);
       return true;
 
    case IDM_MATERIAL_EDITOR:
    case ID_TABLE_MATERIALMANAGER:
-      if (CComObject<PinTable> *const ptCur = GetActiveTable(); ptCur)
-         ShowSubDialog(m_materialDialog, true);
+      if (PinTableWnd *const ptCur = GetActiveTableEditor(); ptCur)
+         ShowSubDialog(ptCur->m_materialDialog, true);
       return true;
 
    case ID_TABLE_NOTES:
@@ -865,17 +768,19 @@ bool WinEditor::ParseCommand(const size_t code, const bool notify)
       return true;
 
    case ID_TABLE_DIMENSIONMANAGER:
-      ShowSubDialog(m_dimensionDialog, true);
+      if (PinTableWnd *const ptCur = GetActiveTableEditor(); ptCur)
+         ShowSubDialog(ptCur->m_dimensionDialog, true);
       return true;
 
    case IDM_COLLECTION_EDITOR:
    case ID_TABLE_COLLECTIONMANAGER:
-      if (CComObject<PinTable> *const ptCur = GetActiveTable(); ptCur)
-         ShowSubDialog(m_collectionMngDlg, true);
+      if (PinTableWnd *const ptCur = GetActiveTableEditor(); ptCur)
+         ShowSubDialog(ptCur->m_collectionMngDlg, true);
       return true;
 
    case ID_TABLE_RENDERPROBEMANAGER:
-      ShowSubDialog(m_renderProbeDialog, true);
+      if (PinTableWnd *const ptCur = GetActiveTableEditor(); ptCur)
+         ShowSubDialog(ptCur->m_renderProbeDialog, true);
       return true;
 
    case ID_PREFERENCES_SECURITYOPTIONS:
@@ -902,16 +807,13 @@ bool WinEditor::ParseCommand(const size_t code, const bool notify)
       MDIIconArrange();
       return true;
    }
-#endif
    return false;
 }
 
 void WinEditor::ToggleToolbar()
 {
-#ifndef __STANDALONE__
    if (m_toolbarDialog)
       m_toolbarDialog->EnableButtons();
-#endif
 }
 
 void WinEditor::DoPlay(const int playMode)
@@ -922,12 +824,9 @@ void WinEditor::DoPlay(const int playMode)
    PinTableWnd *const tableEditor = GetActiveTableEditor();
    CComObject<PinTable> *const table = GetActiveTable(); //!! no const here because of CopyForPlay call below that changes some data implicitly inside
    if (tableEditor == nullptr || table == nullptr)
-   {
-      m_table_played_via_SelectTableOnStart = false;
       return;
-   }
 
-   if (playMode == 0 && g_app->m_settings.GetGlobal_ResetLogOnPlay())
+   if (playMode == 0 && g_settingsService.GetAppSettings().GetGlobal_ResetLogOnPlay())
       Logger::Truncate();
 
    PLOGI << "Starting Play mode [table: " << table->m_tableName << ", play mode: " << playMode << ']';
@@ -935,25 +834,43 @@ void WinEditor::DoPlay(const int playMode)
    // Create the player on a (shallow) copy of the table, that will be animated by the script, animations, ...
    PinTable *live_table = table->CopyForPlay();
    if (live_table == nullptr)
-   {
-      m_table_played_via_SelectTableOnStart = false;
       return;
-   }
+
+   Player::PlayMode sessionMode;
    switch (playMode)
    {
-   case 0: new Player(live_table, Player::PlayMode::Play); break;
-   case 1: new Player(live_table, Player::PlayMode::EditPOV); break;
-   case 2: new Player(live_table, Player::PlayMode::LiveEdit); break;
-   default: assert(false); break;
+   case 0: sessionMode = Player::PlayMode::Play; break;
+   case 1: sessionMode = Player::PlayMode::EditPOV; break;
+   case 2: sessionMode = Player::PlayMode::LiveEdit; break;
+   default:
+      assert(false);
+      sessionMode = Player::PlayMode::Play;
+      break;
+   }
+
+   // The session loop takes a reference on the played table, released when the session ends. The
+   // live table's own reference is kept for the settings copy back below.
+   PinTable *sessionTable = live_table;
+   sessionTable->AddRef();
+
+   // Only show the load progress dialog when the editor window is not minimized
+   {
+      ProgressDialog loadProgress;
+      if (!IsIconic())
+      {
+         loadProgress.Create(GetHwnd());
+         loadProgress.ShowWindow(SW_SHOWNORMAL);
+      }
+      new Player(sessionTable, sessionMode, loadProgress);
+      loadProgress.Destroy();
    }
 
    if (g_pplayer == nullptr)
    {
-      m_table_played_via_SelectTableOnStart = false;
+      sessionTable->Release();
       return;
    }
 
-#ifndef __STANDALONE__
    tableEditor->EndAutoSaveCounter();
    GetPropertiesDocker()->EnableWindow(FALSE);
    GetLayersDocker()->EnableWindow(FALSE);
@@ -962,19 +879,54 @@ void WinEditor::DoPlay(const int playMode)
       GetNotesDocker()->EnableWindow(FALSE);
    if (const auto pt = GetActiveTableEditor(); pt)
       pt->EnableWindow(FALSE);
-#endif
 
-   // Switch to Player's main loop (needed to avoid interference between editor's Window Msg loop and player's specific msg loop, also Player has a fairly specific msg loop)
-   g_pplayer->GameLoop();
-   delete g_pplayer;
-   assert(g_pplayer == nullptr);
+   // Switch to Player's main loop (needed to avoid interference between editor's Window Msg loop and player's specific msg loop, also Player has a fairly specific msg loop).
+   // Consecutive sessions are run when the player ends on a session switch request (table switch to a
+   // different base table, or a session restart like a VR play test from the live editor).
+   bool appExitRequested = false;
+   while (true)
+   {
+      g_pplayer->GameLoop();
+      appExitRequested |= (g_pplayer->GetCloseState() == Player::CS_CLOSE_APP);
+      Player::SessionSwitch sessionSwitch;
+      const bool hasNext = g_pplayer->TakeTableSwitch(sessionSwitch);
+      delete g_pplayer;
+      assert(g_pplayer == nullptr);
+      sessionTable->Release();
+      if (!hasNext)
+         break;
+      sessionTable = sessionSwitch.table;
+      // Only show the load progress dialog when the editor window is not minimized
+      ProgressDialog loadProgress;
+      if (!IsIconic())
+      {
+         loadProgress.Create(GetHwnd());
+         loadProgress.ShowWindow(SW_SHOWNORMAL);
+      }
+      Player *const player = new Player(sessionTable, sessionSwitch.playMode, loadProgress, sessionSwitch.vr);
+      loadProgress.Destroy();
+      if (g_pplayer == nullptr)
+      {
+         sessionTable->Release();
+         for (Player::StackedTable &stacked : sessionSwitch.suspended)
+            stacked.table->Release();
+         break;
+      }
+      player->AdoptSuspendedSessions(std::move(sessionSwitch.suspended));
+      if (sessionSwitch.openEditor)
+         player->m_liveUI->OpenEditorUI();
+   }
+
+   // Play session ended with a request to close the application: go through the normal frame close path
+   // (dirty-table prompts, settings persistence). Posted, so it is processed once the message loop resumes.
+   if (appExitRequested)
+      PostMessage(WM_CLOSE, 0, 0);
 
    // The table settings may have been edited during play (camera, rendering, ...), so copy them back to the editor table's settings
-   table->m_settings.Load(live_table->m_settings);
-   table->m_settings.SetModified(live_table->m_settings.IsModified());
+   table->GetSettings().Load(live_table->GetSettings());
+   table->GetSettings().SetModified(live_table->GetSettings().IsModified());
    live_table->Release();
 
-#ifndef __STANDALONE__
    GetPropertiesDocker()->EnableWindow();
    GetLayersDocker()->EnableWindow();
    GetToolbarDocker()->EnableWindow();
@@ -990,37 +942,26 @@ void WinEditor::DoPlay(const int playMode)
    tableEditor->EnableWindow();
    tableEditor->SetFocus();
    tableEditor->SetActiveWindow();
-#endif
-
-   // If the table was played via the "Select Table on Start" option, then close the table and propose to load another one
-   if (m_table_played_via_SelectTableOnStart)
-   {
-      CloseTable(tableEditor);
-      m_table_played_via_SelectTableOnStart = LoadFile(false);
-      if (m_table_played_via_SelectTableOnStart)
-         DoPlay(0);
-   }
 }
 
-bool WinEditor::LoadFile(const bool updateEditor)
+bool WinEditor::LoadFile()
 {
-   const string& szInitialDir = g_app->m_settings.GetRecentDir_LoadDir();
+   const string& szInitialDir = g_settingsService.GetAppSettings().GetRecentDir_LoadDir();
 
    vector<string> filename;
-   if (!OpenFileDialog(szInitialDir, filename, "Visual Pinball Tables (*.vpx)\0*.vpx\0Old Visual Pinball Tables(*.vpt)\0*.vpt\0", "vpx", 0,
-          !updateEditor ? "Select a Table to Play or press Cancel to enter Editor-Mode"s : string()))
+   if (!OpenFileDialog(szInitialDir, filename, "Visual Pinball Tables (*.vpx)\0*.vpx\0Old Visual Pinball Tables(*.vpt)\0*.vpt\0", "vpx", 0, string()))
       return false;
 
    const size_t index = filename[0].find_last_of(PATH_SEPARATOR_CHAR);
    if (index != string::npos)
-      g_app->m_settings.SetRecentDir_LoadDir(filename[0].substr(0, index), false);
+      g_settingsService.GetAppSettings().SetRecentDir_LoadDir(filename[0].substr(0, index), false);
 
-   LoadFileName(filename[0], updateEditor);
+   LoadFileName(PathFromString(filename[0])); // Native narrow path from the dialog
 
    return true;
 }
 
-void WinEditor::LoadFileName(const string& filename, const bool updateEditor)
+void WinEditor::LoadFileName(const std::filesystem::path &filename)
 {
    if (m_vtable.size() == MAX_OPEN_TABLES)
    {
@@ -1030,7 +971,7 @@ void WinEditor::LoadFileName(const string& filename, const bool updateEditor)
 
    if (!FileExists(filename))
    {
-      ShowError("File not found \"" + filename + '"');
+      ShowError("File not found \"" + PathToUTF8(filename) + '"');
       return;
    }
 
@@ -1038,11 +979,7 @@ void WinEditor::LoadFileName(const string& filename, const bool updateEditor)
 
    PinTableMDI * const mdiTable = new PinTableMDI(this);
    PinTableWnd *const ppt = mdiTable->GetTableWnd();
-#ifndef __STANDALONE__
-   Win32ProgressBar feedback(g_app->GetInstanceHandle(), m_hwndStatusBar);
-#else
-   VPXFileFeedback feedback;
-#endif
+   Win32ProgressBar feedback(GetApp()->GetInstanceHandle(), m_hwndStatusBar);
    const HRESULT hr = ppt->m_table->LoadGameFromFilename(filename, feedback);
 
    const bool hashing_error = (hr == APPX_E_BLOCK_HASH_INVALID || hr == APPX_E_CORRUPT_CONTENT);
@@ -1059,39 +996,32 @@ void WinEditor::LoadFileName(const string& filename, const bool updateEditor)
    {
       m_vtable.push_back(ppt);
 
-#ifdef __STANDALONE__
-      m_ptableActive = ppt->m_table;
-#endif
 
       AddMDIChild(mdiTable);
 
       // make sure the load directory is the active directory
       const std::filesystem::path tablePath = PathFromFilename(filename);
-      SetCurrentDirectory(tablePath.string().c_str());
+      std::error_code cwdError; // Ignored, as before
+      std::filesystem::current_path(tablePath, cwdError);
 
       PLOGI << "UI Post Load Start";
 
-      g_app->m_settings.SetRecentDir_LoadDir(tablePath.string(), false);
+      g_settingsService.GetAppSettings().SetRecentDir_LoadDir(PathToString(tablePath), false);
       UpdateRecentFileList(filename);
 
       ppt->AddMultiSel(ppt->GetUIPart(ppt->m_table), false, true, false);
-      if (updateEditor)
+      GetLayersListDialog()->ResetView();
+      ToggleToolbar();
+      if (m_dockNotes != nullptr)
+         m_dockNotes->Enable();
+
+      SetFocus();
+
+      const string &audit = ppt->m_table->AuditTable(true);
+      if (audit.find(". Error:"s) != std::string::npos)
       {
-#ifndef __STANDALONE__
-         GetLayersListDialog()->ResetView();
-         ToggleToolbar();
-         if (m_dockNotes != nullptr)
-            m_dockNotes->Enable();
-
-         SetFocus();
-
-         const string &audit = ppt->m_table->AuditTable(true);
-         if (audit.find(". Error:"s) != std::string::npos)
-         {
-            InfoDialog info("This table contains error(s) that need to be fixed to ensure correct play.\r\n\r\n" + audit);
-            info.DoModal(GetHwnd());
-         }
-#endif
+         InfoDialog info("This table contains error(s) that need to be fixed to ensure correct play.\r\n\r\n" + audit);
+         info.DoModal(GetHwnd());
       }
 
       PLOGI << "UI Post Load End";
@@ -1102,6 +1032,14 @@ PinTableWnd* WinEditor::GetActiveTableEditor()
 {
    if (const auto mdiTable = (PinTableMDI *)GetActiveMDIChild(); mdiTable && !m_unloadingTable)
       return mdiTable->GetTableWnd();
+   return nullptr;
+}
+
+PinTableWnd *WinEditor::GetTableEditor(const PinTable *const table) const
+{
+   for (PinTableWnd *const editor : m_vtable)
+      if (editor->m_table == table)
+         return editor;
    return nullptr;
 }
 
@@ -1116,18 +1054,18 @@ bool WinEditor::CloseWhatIsPossible()
 {
    while (!m_vtable.empty())
    {
-      if (!m_vtable[0]->GetMDITable()->CanClose())
+      if (!CloseTable(m_vtable[0]))
          return false;
-
-      CloseTable(m_vtable[0]);
    }
 
    return true;
 }
 
-void WinEditor::CloseTable(PinTableWnd * ppt)
+bool WinEditor::CloseTable(PinTableWnd *ppt)
 {
-#ifndef __STANDALONE__
+   if (!ppt->GetMDITable()->CanClose())
+      return false;
+
    m_unloadingTable = true;
    ppt->GetMDITable()->SendMessage(WM_SYSCOMMAND, SC_CLOSE, 0);
    m_unloadingTable = false;
@@ -1140,18 +1078,11 @@ void WinEditor::CloseTable(PinTableWnd * ppt)
       if (m_notesDialog && m_notesDialog->IsWindow())
          m_notesDialog->Disable();
    }
-#else
-    PinTableMDI* mdiTable = ppt->GetMDITable();
-    if (mdiTable)
-        RemoveMDIChild(mdiTable);
-
-    RemoveFromVectorSingle(m_vtable, ppt);
-#endif
+   return true;
 }
 
 void WinEditor::SetEnableMenuItems()
 {
-#ifndef __STANDALONE__
    const auto editor = GetActiveTableEditor();
 
    // Set menu item to the correct state
@@ -1164,7 +1095,7 @@ void WinEditor::SetEnableMenuItems()
    if (editor)
    {
       CComObject<PinTable> *const ptCur = editor->m_table;
-      mainMenu.CheckMenuItem(ID_EDIT_SCRIPT, MF_BYCOMMAND | ((editor->m_pcv != nullptr && editor->m_pcv->m_visible && !editor->m_pcv->m_minimized) ? MF_CHECKED : MF_UNCHECKED));
+      mainMenu.CheckMenuItem(ID_EDIT_SCRIPT, MF_BYCOMMAND | (editor->IsScriptEditorVisible() ? MF_CHECKED : MF_UNCHECKED));
 
       mainMenu.EnableMenuItem(IDM_CLOSE, enabled);
       mainMenu.EnableMenuItem(ID_EDIT_UNDO, ptCur->IsLocked() ? grayed : enabled);
@@ -1234,6 +1165,8 @@ void WinEditor::SetEnableMenuItems()
 
       mainMenu.CheckMenuItem(ID_VIEW_GRID, MF_BYCOMMAND | (editor->GetDisplayGrid() ? MF_CHECKED : MF_UNCHECKED));
       mainMenu.CheckMenuItem(ID_VIEW_BACKDROP, MF_BYCOMMAND | (editor->GetDisplayBackdrop() ? MF_CHECKED : MF_UNCHECKED));
+
+      mainMenu.EnableMenuItem(ID_EDIT_PHYSICSOPTIONS, enabled);
    }
    else
    {
@@ -1295,52 +1228,71 @@ void WinEditor::SetEnableMenuItems()
       mainMenu.EnableMenuItem(ID_INSERT_PRIMITIVE, grayed);
       mainMenu.EnableMenuItem(ID_INSERT_FLASHER, grayed);
       mainMenu.EnableMenuItem(ID_INSERT_RUBBER, grayed);
+
+      mainMenu.EnableMenuItem(ID_EDIT_PHYSICSOPTIONS, grayed);
    }
-#endif
+}
+
+// The recent table list is shared with the live editor through the RecentDir.TableFileName settings, so it
+// is read from them on each update instead of being cached (the live editor may have updated it meanwhile)
+vector<std::filesystem::path> WinEditor::ReadRecentTables()
+{
+   vector<std::filesystem::path> recents;
+   for (int i = 0; i < LAST_OPENED_TABLE_COUNT; i++)
+   {
+      const string& tableName = g_settingsService.GetAppSettings().GetRecentDir_TableFileName(i);
+      if (!tableName.empty())
+         recents.push_back(PathFromUTF8OrString(tableName)); // UTF-8, older versions stored native narrow paths
+   }
+   return recents;
+}
+
+// The live editor also records folder packs, which this editor can not open: they stay in the shared
+// list but are not shown in the menu
+vector<std::filesystem::path> WinEditor::GetMenuRecentTables(const vector<std::filesystem::path> &recents)
+{
+   vector<std::filesystem::path> tables;
+   for (const std::filesystem::path &recent : recents)
+      if (!DirExists(recent))
+         tables.push_back(recent);
+   return tables;
 }
 
 void WinEditor::UpdateRecentFileList(const std::filesystem::path &filename)
 {
-   const size_t old_count = m_recentTableList.size();
+   const size_t old_count = m_recentTableList.size(); // Recent file items currently in the menu
 
+   vector<std::filesystem::path> recents = ReadRecentTables();
    // if the loaded file name is a valid one then add it to the top of the list
    if (!filename.empty())
    {
-      vector<string> newList;
-      newList.push_back(filename.string());
+      vector<std::filesystem::path> newList;
+      newList.push_back(filename);
 
-      for (const string &tableName : m_recentTableList)
+      for (const std::filesystem::path &tableName : recents)
       {
-         if (tableName != newList[0]) // does this file name already exist in the list?
+         if (tableName != newList[0] && newList.size() < LAST_OPENED_TABLE_COUNT) // does this file name already exist in the list?
             newList.push_back(tableName);
       }
 
-      m_recentTableList.clear();
-
-      int i = 0;
-      for (const string &tableName : newList)
-      {
-         m_recentTableList.push_back(tableName);
-         // write entry to the registry
-         g_app->m_settings.SetRecentDir_TableFileName(i, tableName, false);
-
-         if (++i == LAST_OPENED_TABLE_COUNT)
-            break;
-      }
+      // write entries to the settings, as UTF-8 so that any path can be stored
+      for (size_t i = 0; i < newList.size(); i++)
+         g_settingsService.GetAppSettings().SetRecentDir_TableFileName(static_cast<int>(i), PathToUTF8(newList[i]), false);
+      recents = std::move(newList);
    }
+   m_recentTableList = GetMenuRecentTables(recents);
 
    // update the file menu to contain the last n recent loaded files
-   // must be at least 1 recent file in the list
-   if (!m_recentTableList.empty())
-   {
-#ifndef __STANDALONE__
-      // update the file menu to contain the last n recent loaded files
-      const CMenu menuFile = GetMainMenu(FILEMENU);
+   const CMenu menuFile = GetMainMenu(FILEMENU);
 
-      // delete all the recent file IDM's and the separator from this menu
+   // delete all the recent file IDM's and the separator from this menu
+   if (old_count > 0)
       for (UINT i = RECENT_FIRST_MENU_IDM; i <= RECENT_FIRST_MENU_IDM+(UINT)old_count; i++)
          menuFile.DeleteMenu(i, MF_BYCOMMAND);
 
+   // must be at least 1 recent file in the list
+   if (!m_recentTableList.empty())
+   {
       // get the number of entries in the file menu
       // insert the items before the EXIT menu (assuming it is the last entry)
       int count = menuFile.GetMenuItemCount() - 1;
@@ -1349,19 +1301,19 @@ void WinEditor::UpdateRecentFileList(const std::filesystem::path &filename)
       for (size_t i = 0; i < m_recentTableList.size(); i++)
       {
          // now search for filenames with & and replace with && so that these display correctly, and add shortcut 1..X in front
-         const string recentMenuname = '&' + std::to_string(i+1) + "  " + string_replace_all(m_recentTableList[i], '&', "&&"s);
+         const wstring recentMenuname = MakeWString('&' + std::to_string(i+1) + "  " + string_replace_all(PathToUTF8(m_recentTableList[i]), '&', "&&"s));
 
          // set the IDM of this menu item
-         // set up the menu info block
-         MENUITEMINFO menuInfo = {};
-         menuInfo.cbSize = sizeof(MENUITEMINFO);
+         // set up the menu info block (wide, to show any path)
+         MENUITEMINFOW menuInfo = {};
+         menuInfo.cbSize = sizeof(MENUITEMINFOW);
          menuInfo.fMask = MIIM_ID | MIIM_STRING | MIIM_STATE;
          menuInfo.fState = MFS_ENABLED;
          menuInfo.wID = RECENT_FIRST_MENU_IDM + (UINT)i;
-         menuInfo.dwTypeData = (char*)recentMenuname.c_str();
+         menuInfo.dwTypeData = const_cast<LPWSTR>(recentMenuname.c_str());
          menuInfo.cch = (UINT)recentMenuname.length();
 
-         menuFile.InsertMenuItem(count, menuInfo, TRUE);
+         ::InsertMenuItemW(menuFile.GetHandle(), count, TRUE, &menuInfo);
          //or: menuFile.InsertMenu(count, MF_BYPOSITION | MF_ENABLED | MF_STRING, RECENT_FIRST_MENU_IDM + (UINT)i, recentMenuname);
          count++;
       }
@@ -1378,7 +1330,6 @@ void WinEditor::UpdateRecentFileList(const std::filesystem::path &filename)
 
       // update the menu bar
       DrawMenuBar();
-#endif
    }
 }
 
@@ -1409,10 +1360,8 @@ void WinEditor::PreCreate(CREATESTRUCT& cs)
 
 void WinEditor::PreRegisterClass(WNDCLASS& wc)
 {
-#ifndef __STANDALONE__
    wc.hIcon = LoadIcon(m_instance, MAKEINTRESOURCE(IDI_VPINBALL));
    wc.hCursor = LoadCursor(nullptr, IDC_ARROW);
-#endif
    wc.style = CS_DBLCLKS; //CS_NOCLOSE | CS_OWNDC;
    wc.lpszClassName = _T("VPinball");
    wc.lpszMenuName = _T("IDR_APPMENU");
@@ -1431,7 +1380,6 @@ void WinEditor::OnClose()
       while (ptable->m_savingActive)
          Sleep(THREADS_PAUSE);
 
-#ifndef __STANDALONE__
    const bool allClosed = CloseWhatIsPossible();
    if (allClosed)
    {
@@ -1440,30 +1388,28 @@ void WinEditor::OnClose()
 
       if (GetWindowPlacement(winpl))
       {
-         g_app->m_settings.SetEditor_WindowLeft((int)winpl.rcNormalPosition.left, false);
-         g_app->m_settings.SetEditor_WindowTop((int)winpl.rcNormalPosition.top, false);
-         g_app->m_settings.SetEditor_WindowRight((int)winpl.rcNormalPosition.right, false);
-         g_app->m_settings.SetEditor_WindowBottom((int)winpl.rcNormalPosition.bottom, false);
-         g_app->m_settings.SetEditor_WindowMaximized(!!IsZoomed(), false);
+         g_settingsService.GetAppSettings().SetEditor_WindowLeft((int)winpl.rcNormalPosition.left, false);
+         g_settingsService.GetAppSettings().SetEditor_WindowTop((int)winpl.rcNormalPosition.top, false);
+         g_settingsService.GetAppSettings().SetEditor_WindowRight((int)winpl.rcNormalPosition.right, false);
+         g_settingsService.GetAppSettings().SetEditor_WindowBottom((int)winpl.rcNormalPosition.bottom, false);
+         g_settingsService.GetAppSettings().SetEditor_WindowMaximized(!!IsZoomed(), false);
       }
       if (!IsIconic()) // otherwise the window/dock settings are screwed up and have to be manually restored each time
          SaveDockRegistrySettings(DOCKER_REGISTRY_KEY);
 
       CWnd::OnClose();
    }
-#endif
+   else
+      m_closing = false;
 }
 
 void WinEditor::OnDestroy()
 {
-#ifndef __STANDALONE__
     PostMessage(WM_QUIT, 0, 0);
-#endif
 }
 
 void WinEditor::ShowSubDialog(CDialog &dlg, const bool show)
 {
-#ifndef __STANDALONE__
    if (!dlg.IsWindow())
    {
       dlg.Create(GetHwnd());
@@ -1471,13 +1417,11 @@ void WinEditor::ShowSubDialog(CDialog &dlg, const bool show)
    }
    else
       dlg.SetForegroundWindow();
-#endif
 }
 
 
 int WinEditor::OnCreate(CREATESTRUCT& cs)
 {
-#ifndef __STANDALONE__
    // OnCreate controls the way the frame is created.
    // Overriding CFrame::OnCreate is optional.
    // Uncomment the lines below to change frame options.
@@ -1500,32 +1444,24 @@ int WinEditor::OnCreate(CREATESTRUCT& cs)
    CreateDocker();
 
    return result;
-#else
-   return 0;
-#endif
 }
 
 LRESULT WinEditor::OnPaint(UINT msg, WPARAM wparam, LPARAM lparam)
 {
-#ifndef __STANDALONE__
    PAINTSTRUCT ps;
    const HDC hdc = BeginPaint(ps);
    const CRect rc = GetClientRect();
    SelectObject(hdc, GetStockObject(WHITE_BRUSH));
    PatBlt(hdc, rc.left, rc.top, rc.right - rc.left, rc.bottom - rc.top, PATCOPY);
    EndPaint(ps);
-#endif
    return 0;
 }
 
 // Called when window is initially updated to be able to perform initial setup of the window and its children
 void WinEditor::OnInitialUpdate()
 {
-   PLOGI << "OnInitialUpdate";
-
    LoadEditorSetupFromSettings();
 
-#ifndef __STANDALONE__
    SetAccelerators(IDR_VPACCEL);
 
    m_hwndStatusBar = CreateStatusWindow(WS_CHILD | WS_VISIBLE, "", GetHwnd(), 1); // Create Status Line at the bottom
@@ -1535,11 +1471,11 @@ void WinEditor::OnInitialUpdate()
 
    SendMessage(WM_SIZE, 0, 0);         // Make our window relay itself out
 
-   const int left = g_app->m_settings.GetEditor_WindowLeft();
-   const int top = g_app->m_settings.GetEditor_WindowTop();
-   const int right = g_app->m_settings.GetEditor_WindowRight();
-   const int bottom = g_app->m_settings.GetEditor_WindowBottom();
-   const bool maximized = g_app->m_settings.GetEditor_WindowMaximized();
+   const int left = g_settingsService.GetAppSettings().GetEditor_WindowLeft();
+   const int top = g_settingsService.GetAppSettings().GetEditor_WindowTop();
+   const int right = g_settingsService.GetAppSettings().GetEditor_WindowRight();
+   const int bottom = g_settingsService.GetAppSettings().GetEditor_WindowBottom();
+   const bool maximized = g_settingsService.GetAppSettings().GetEditor_WindowMaximized();
    if (right > left && bottom > top)
    {
       WINDOWPLACEMENT winpl = {};
@@ -1551,10 +1487,8 @@ void WinEditor::OnInitialUpdate()
       winpl.rcNormalPosition.top = top;
       winpl.rcNormalPosition.right = right;
       winpl.rcNormalPosition.bottom = bottom;
-      
-      if (m_open_minimized)
-         winpl.showCmd |= SW_MINIMIZE;
-      else if (maximized)
+
+      if (maximized)
          winpl.showCmd |= SW_MAXIMIZE;
       else
          winpl.showCmd |= SW_SHOWNORMAL;
@@ -1563,10 +1497,6 @@ void WinEditor::OnInitialUpdate()
    }
 
    ShowWindow(SW_SHOW);
-
-   // Load 'in playing mode' image for UI
-   m_hbmInPlayMode = (HBITMAP)LoadImage(m_instance, MAKEINTRESOURCE(IDB_INPLAYMODE), IMAGE_BITMAP, 0, 0, LR_CREATEDIBSECTION);
-#endif
 
    UpdateRecentFileList(string()); // update the recent loaded file list
 
@@ -1577,7 +1507,6 @@ void WinEditor::OnInitialUpdate()
 
 BOOL WinEditor::OnCommand(WPARAM wparam, LPARAM lparam)
 {
-#ifndef __STANDALONE__
    if (!ParseCommand(LOWORD(wparam), HIWORD(wparam) == 1))
    {
       const auto mdiTable = GetActiveMDIChild();
@@ -1585,11 +1514,9 @@ BOOL WinEditor::OnCommand(WPARAM wparam, LPARAM lparam)
          mdiTable->SendMessage(WM_COMMAND, wparam, lparam);
       return FALSE;
    }
-#endif
    return TRUE;
 }
 
-#ifndef __STANDALONE__
 BOOL WinEditor::PreTranslateMessage(MSG& msg)
 {
    if (msg.message >= WM_KEYFIRST && msg.message <= WM_KEYLAST)
@@ -1604,16 +1531,20 @@ BOOL WinEditor::PreTranslateMessage(MSG& msg)
    }
    return false;
 }
-#endif
 
 LRESULT WinEditor::WndProc(UINT uMsg, WPARAM wParam, LPARAM lParam)
 {
-#ifndef __STANDALONE__
    switch (uMsg)
    {
    case WM_ACTIVATE:
       if (LOWORD(wParam) != WA_INACTIVE)
          GetApp()->SetAccelerators(GetFrameAccel(), GetHwnd());
+      break;
+
+   case WM_INITMENUPOPUP:
+      // Refresh the recent files from the shared settings before showing them (the live editor may have updated them)
+      if (reinterpret_cast<HMENU>(wParam) == GetMainMenu(FILEMENU).GetHandle())
+         UpdateRecentFileList({});
       break;
 
    case WM_KEYUP:
@@ -1661,34 +1592,22 @@ LRESULT WinEditor::WndProc(UINT uMsg, WPARAM wParam, LPARAM lParam)
       break;
    }
    return WndProcDefault(uMsg, wParam, lParam);
-#else
-   return 0;
-#endif
 }
 
 LRESULT WinEditor::OnMDIActivated(UINT msg, WPARAM wparam, LPARAM lparam)
 {
-#ifndef __STANDALONE__
    if (m_dockNotes != nullptr)
       m_dockNotes->Refresh();
    return CMDIFrameT::OnMDIActivated(msg, wparam, lparam);
-#else 
-   return 0;
-#endif
 }
 
 LRESULT WinEditor::OnMDIDestroyed(UINT msg, WPARAM wparam, LPARAM lparam)
 {
-#ifndef __STANDALONE__
    if (GetAllMDIChildren().size() == 1)
       GetLayersListDialog()->SetActiveTable(nullptr);
    return CMDIFrameT::OnMDIDestroyed(msg, wparam, lparam);
-#else
-   return 0;
-#endif
 }
 
-#ifndef __STANDALONE__
 Win32xx::DockPtr WinEditor::NewDockerFromID(int id)
 {
    switch (id)
@@ -1700,7 +1619,7 @@ Win32xx::DockPtr WinEditor::NewDockerFromID(int id)
       return DockPtr(m_dockProperties);
    case IDD_TOOLBAR:
       assert(m_dockToolbar == nullptr);
-      m_dockToolbar = new CDockToolbar();
+      m_dockToolbar = new CDockToolbar(this);
       m_toolbarDialog = m_dockToolbar->GetContainToolbar()->GetToolbarDialog();
       return DockPtr(m_dockToolbar);
    case IDD_LAYERS:
@@ -1711,19 +1630,17 @@ Win32xx::DockPtr WinEditor::NewDockerFromID(int id)
    //   {
    //      if (m_dockNotes == nullptr)
    //      {
-   //         m_dockNotes = new CDockNotes();
-   //         m_notesDialog = m_dockNotes->GetContainNotes()->GetNotesDialog();
-   //      }
-   //      return DockPtr(m_dockNotes);
-   //   }
+      //         m_dockNotes = new CDockNotes(this);
+      //         m_notesDialog = m_dockNotes->GetContainNotes()->GetNotesDialog();
+      //      }
+      //      return DockPtr(m_dockNotes);
+      //   }
    }
    return nullptr;
 }
-#endif
 
 int CALLBACK MyCompProc(LPARAM lSortParam1, LPARAM lSortParam2, LPARAM lSortOption)
 {
-#ifndef __STANDALONE__
    LVFINDINFO lvf;
    const SORTDATA *lpsd = (SORTDATA *)lSortOption;
 
@@ -1737,6 +1654,8 @@ int CALLBACK MyCompProc(LPARAM lSortParam1, LPARAM lSortParam2, LPARAM lSortOpti
    char buf1[MAX_PATH], buf2[MAX_PATH];
    ListView_GetItemText(lpsd->hwndList, nItem1, lpsd->subItemIndex, buf1, std::size(buf1));
    ListView_GetItemText(lpsd->hwndList, nItem2, lpsd->subItemIndex, buf2, std::size(buf2));
+   buf1[std::size(buf1)-1] = '\0';
+   buf2[std::size(buf2)-1] = '\0';
 
    if (nItem2 == -1 || nItem1 == -1)
       return 0;
@@ -1744,14 +1663,10 @@ int CALLBACK MyCompProc(LPARAM lSortParam1, LPARAM lSortParam2, LPARAM lSortOpti
       return ( lstrcmpi(buf1, buf2));
    else
       return (-lstrcmpi(buf1, buf2));
-#else
-   return 0;
-#endif
 }
 
 int CALLBACK MyCompProcIntValues(LPARAM lSortParam1, LPARAM lSortParam2, LPARAM lSortOption)
 {
-#ifndef __STANDALONE__
    LVFINDINFO lvf;
    const SORTDATA * const lpsd = (SORTDATA *)lSortOption;
 
@@ -1761,10 +1676,12 @@ int CALLBACK MyCompProcIntValues(LPARAM lSortParam1, LPARAM lSortParam2, LPARAM 
    lvf.lParam = lSortParam2;
    const int nItem2 = ListView_FindItem(lpsd->hwndList, -1, &lvf);
 
-   char buf1[64] = {};
-   char buf2[64] = {};
+   char buf1[64];
+   char buf2[64];
    ListView_GetItemText(lpsd->hwndList, nItem1, lpsd->subItemIndex, buf1, std::size(buf1));
    ListView_GetItemText(lpsd->hwndList, nItem2, lpsd->subItemIndex, buf2, std::size(buf2));
+   buf1[std::size(buf1)-1] = '\0';
+   buf2[std::size(buf2)-1] = '\0';
    int value1, value2;
    if(!try_parse_int(string(buf1), value1))
       value1 = 0;
@@ -1775,9 +1692,6 @@ int CALLBACK MyCompProcIntValues(LPARAM lSortParam1, LPARAM lSortParam2, LPARAM 
       return (value1 - value2);
    else
       return (value2 - value1);
-#else
-   return 0;
-#endif
 }
 
 int CALLBACK MyCompProcMemValues(LPARAM lSortParam1, LPARAM lSortParam2, LPARAM lSortOption)
@@ -1797,7 +1711,6 @@ static constexpr int rgDlgIDFromSecurityLevel[] = { IDC_ACTIVEX0, IDC_ACTIVEX1, 
 
 INT_PTR CALLBACK SecurityOptionsProc(HWND hwndDlg, UINT uMsg, WPARAM wParam, LPARAM lParam)
 {
-#ifndef __STANDALONE__
    switch (uMsg)
    {
    case WM_INITDIALOG:
@@ -1813,7 +1726,7 @@ INT_PTR CALLBACK SecurityOptionsProc(HWND hwndDlg, UINT uMsg, WPARAM wParam, LPA
          (rcMain.bottom + rcMain.top) / 2 - (rcDlg.bottom - rcDlg.top) / 2,
          0, 0, SWP_NOOWNERZORDER | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE/* | SWP_NOMOVE*/);
 
-      int security = g_app->m_settings.GetPlayer_SecurityLevel();
+      int security = g_settingsService.GetAppSettings().GetPlayer_SecurityLevel();
       if (security < 0 || security > 4)
          security = 0;
 
@@ -1821,7 +1734,7 @@ INT_PTR CALLBACK SecurityOptionsProc(HWND hwndDlg, UINT uMsg, WPARAM wParam, LPA
 
       SendMessage(GetDlgItem(hwndDlg, buttonid), BM_SETCHECK, BST_CHECKED, 0);
 
-      const bool hangdetect = g_app->m_settings.GetPlayer_DetectHang();
+      const bool hangdetect = g_settingsService.GetAppSettings().GetPlayer_DetectHang();
       SendMessage(GetDlgItem(hwndDlg, IDC_HANGDETECT), BM_SETCHECK, hangdetect ? BST_CHECKED : BST_UNCHECKED, 0);
 
       return TRUE;
@@ -1841,11 +1754,11 @@ INT_PTR CALLBACK SecurityOptionsProc(HWND hwndDlg, UINT uMsg, WPARAM wParam, LPA
             {
                const size_t checked = SendMessage(GetDlgItem(hwndDlg, rgDlgIDFromSecurityLevel[i]), BM_GETCHECK, 0, 0);
                if (checked == BST_CHECKED)
-                  g_app->m_settings.SetPlayer_SecurityLevel(i, false);
+                  g_settingsService.GetAppSettings().SetPlayer_SecurityLevel(i, false);
             }
 
             const bool hangdetect = (SendMessage(GetDlgItem(hwndDlg, IDC_HANGDETECT), BM_GETCHECK, 0, 0) != 0);
-            g_app->m_settings.SetPlayer_DetectHang(hangdetect, false);
+            g_settingsService.GetAppSettings().SetPlayer_DetectHang(hangdetect, false);
 
             EndDialog(hwndDlg, TRUE);
          }
@@ -1863,14 +1776,12 @@ INT_PTR CALLBACK SecurityOptionsProc(HWND hwndDlg, UINT uMsg, WPARAM wParam, LPA
       EndDialog(hwndDlg, FALSE);
       break;
    }
-#endif
 
    return FALSE;
 }
 
 INT_PTR CALLBACK FontManagerProc(HWND hwndDlg, UINT uMsg, WPARAM wParam, LPARAM lParam)
 {
-#ifndef __STANDALONE__
    PinTableWnd *pt = (PinTableWnd *)GetWindowLongPtr(hwndDlg, GWLP_USERDATA);
 
    switch (uMsg)
@@ -1919,13 +1830,13 @@ INT_PTR CALLBACK FontManagerProc(HWND hwndDlg, UINT uMsg, WPARAM wParam, LPARAM 
 
          case IDC_IMPORT:
          {
-            const string& szInitialDir = g_app->m_settings.GetRecentDir_FontDir();
+            const string& szInitialDir = g_settingsService.GetAppSettings().GetRecentDir_FontDir();
             vector<string> filename;
-            if (g_pvp->OpenFileDialog(szInitialDir, filename, "Font Files (*.ttf)\0*.ttf\0", "ttf", 0))
+            if (pt->m_vpxEditor->OpenFileDialog(szInitialDir, filename, "Font Files (*.ttf)\0*.ttf\0", "ttf", 0))
             {
                const size_t index = filename[0].find_last_of(PATH_SEPARATOR_CHAR);
                if (index != string::npos)
-                  g_app->m_settings.SetRecentDir_FontDir(filename[0].substr(0, index), false);
+                  g_settingsService.GetAppSettings().SetRecentDir_FontDir(filename[0].substr(0, index), false);
 
                pt->ImportFont(GetDlgItem(hwndDlg, IDC_SOUNDLIST), filename[0]);
             }
@@ -1969,7 +1880,6 @@ INT_PTR CALLBACK FontManagerProc(HWND hwndDlg, UINT uMsg, WPARAM wParam, LPARAM 
       }
       break;
    }
-#endif
 
    return FALSE;
 }
@@ -1977,36 +1887,21 @@ INT_PTR CALLBACK FontManagerProc(HWND hwndDlg, UINT uMsg, WPARAM wParam, LPARAM 
 
 void WinEditor::ShowDrawingOrderDialog(bool select)
 {
-#ifndef __STANDALONE__
-   DrawingOrderDialog orderDlg(select);
-   orderDlg.DoModal();
-#endif
+   if (PinTableWnd *const ptCur = GetActiveTableEditor(); ptCur)
+   {
+      DrawingOrderDialog orderDlg(ptCur, select);
+      orderDlg.DoModal();
+   }
 }
 
 void WinEditor::CloseAllDialogs()
 {
-#ifndef __STANDALONE__
-   if (m_imageMngDlg.IsWindow())
-      m_imageMngDlg.Destroy();
-   if (m_soundMngDlg.IsWindow())
-      m_soundMngDlg.Destroy();
+   for (PinTableWnd *const tableEditor : m_vtable)
+      tableEditor->CloseAllDialogs();
    if (m_editorOptDialog.IsWindow())
       m_editorOptDialog.Destroy();
-   if (m_collectionMngDlg.IsWindow())
-      m_collectionMngDlg.Destroy();
-   if (m_physicsOptDialog.IsWindow())
-      m_physicsOptDialog.Destroy();
-   if (m_tableInfoDialog.IsWindow())
-      m_tableInfoDialog.Destroy();
-   if (m_dimensionDialog.IsWindow())
-      m_dimensionDialog.Destroy();
-   if (m_renderProbeDialog.IsWindow())
-      m_renderProbeDialog.Destroy();
-   if (m_materialDialog.IsWindow())
-      m_materialDialog.Destroy();
    if (m_aboutDialog.IsWindow())
       m_aboutDialog.Destroy();
-#endif
 }
 
 void WinEditor::ToggleBackglassView()
@@ -2020,55 +1915,48 @@ void WinEditor::ToggleBackglassView()
       ptT->m_table->SetDirtyDraw();
    }
 
-   CComObject<PinTable> * const ptCur = GetActiveTable();
-   if (ptCur)
+   if (PinTableWnd *const tableEditor = GetActiveTableEditor(); tableEditor)
       // Set selection to something in the new view (unless hiding table elements)
-      ptCur->m_tableEditor->AddMultiSel(ptCur->m_tableEditor->GetUIPart(ptCur), false, true, false);
+      tableEditor->AddMultiSel(tableEditor->GetUIPart(tableEditor->m_table), false, true, false);
 
    ToggleToolbar();
 }
 
 void WinEditor::ToggleScriptEditor()
 {
-#ifndef __STANDALONE__
    const auto editor = GetActiveTableEditor();
    if (editor)
    {
-      const bool alwaysViewScript = g_app->m_settings.GetEditor_AlwaysViewScript();
-      editor->m_pcv->SetVisible(alwaysViewScript || !(editor->m_pcv->m_visible && !editor->m_pcv->m_minimized));
-      //SendMessage(m_hwndToolbarMain, TB_CHECKBUTTON, ID_EDIT_SCRIPT, MAKELONG(editor->m_pcv->m_visible && !editor->m_pcv->m_minimized, 0));
+      const bool alwaysViewScript = g_settingsService.GetAppSettings().GetEditor_AlwaysViewScript();
+      editor->SetScriptEditorVisible(alwaysViewScript || !editor->IsScriptEditorVisible());
    }
-#endif
 }
 
 void WinEditor::ShowSearchSelect()
 {
-#ifndef __STANDALONE__
    if (PinTableWnd *const ptCur = GetActiveTableEditor(); ptCur)
       ptCur->ShowSearchSelectDlg();
-#endif
 }
 
 void WinEditor::SetDefaultPhysics()
 {
-   CComObject<PinTable> * const ptCur = GetActiveTable();
+   PinTableWnd *const ptCur = GetActiveTableEditor();
    if (ptCur)
    {
       const int answ = MessageBox(LocalString(IDS_DEFAULTPHYSICS).m_szbuffer, "Continue?", MB_YESNO | MB_ICONWARNING);
       if (answ == IDYES)
       {
-         ptCur->m_tableEditor->BeginUndo();
-         for (IWinUIPart *const uiPart : ptCur->m_tableEditor->GetMultiSelParts())
+         ptCur->BeginUndo();
+         for (IWinUIPart *const uiPart : ptCur->GetMultiSelParts())
             if (IEditable *const editable = uiPart->GetEditable(); editable)
                editable->SetDefaultPhysics(true);
-         ptCur->m_tableEditor->EndUndo();
+         ptCur->EndUndo();
       }
    }
 }
 
 void WinEditor::SetViewSolidOutline(size_t viewId)
 {
-#ifndef __STANDALONE__
    CComObject<PinTable> * const ptCur = GetActiveTable();
    if (ptCur)
    {
@@ -2077,32 +1965,27 @@ void WinEditor::SetViewSolidOutline(size_t viewId)
       GetMenu().CheckMenuItem(ID_VIEW_OUTLINE, MF_BYCOMMAND | (ptCur->RenderSolid() ? MF_UNCHECKED : MF_CHECKED));
 
       ptCur->SetDirtyDraw();
-      g_app->m_settings.SetEditor_RenderSolid(ptCur->m_renderSolid, false);
+      g_settingsService.GetAppSettings().SetEditor_RenderSolid(ptCur->m_renderSolid, false);
    }
-#endif
 }
 
 void WinEditor::ShowGridView()
 {
-#ifndef __STANDALONE__
    auto ptCur = GetActiveTableEditor();
    if (ptCur)
    {
       ptCur->SetDisplayGrid(!ptCur->GetDisplayGrid());
       GetMenu().CheckMenuItem(ID_VIEW_GRID, MF_BYCOMMAND | (ptCur->GetDisplayGrid() ? MF_CHECKED : MF_UNCHECKED));
    }
-#endif
 }
 
 void WinEditor::ShowBackdropView()
 {
-#ifndef __STANDALONE__
    if (const auto ptCur = GetActiveTableEditor(); ptCur)
    {
       ptCur->SetDisplayBackdrop(!ptCur->GetDisplayBackdrop());
       GetMenu().CheckMenuItem(ID_VIEW_BACKDROP, MF_BYCOMMAND | (ptCur->GetDisplayBackdrop() ? MF_CHECKED : MF_UNCHECKED));
    }
-#endif
 }
 
 void WinEditor::AddControlPoint()
@@ -2231,7 +2114,6 @@ void WinEditor::AddSmoothControlPoint()
 
 void WinEditor::ExportTableMesh()
 {
-#ifndef __STANDALONE__
    CComObject<PinTable> *const ptCur = GetActiveTable();
    if (ptCur == nullptr)
       return;
@@ -2239,7 +2121,7 @@ void WinEditor::ExportTableMesh()
    //need to get a file name
    OPENFILENAME ofn = {};
    ofn.lStructSize = sizeof(OPENFILENAME);
-   ofn.hInstance = g_app->GetInstanceHandle();
+   ofn.hInstance = GetApp()->GetInstanceHandle();
    ofn.hwndOwner = GetHwnd();
    // TEXT
    ofn.lpstrFilter = "Wavefront obj(*.obj)\0*.obj\0";
@@ -2247,7 +2129,7 @@ void WinEditor::ExportTableMesh()
    std::filesystem::path objPath = ptCur->m_filename;
    objPath.replace_extension(".obj");
    char szObjFileName[MAXSTRING];
-   strncpy_s(szObjFileName, std::size(szObjFileName), objPath.string().c_str());
+   strncpy_s(szObjFileName, std::size(szObjFileName), PathToString(objPath).c_str());
    ofn.lpstrFile = szObjFileName;
    ofn.nMaxFile = std::size(szObjFileName);
    ofn.lpstrDefExt = "obj";
@@ -2260,7 +2142,11 @@ void WinEditor::ExportTableMesh()
       return;
 
    ObjLoader loader;
-   loader.ExportStart(szObjFileName);
+   if (!loader.ExportStart(PathFromString(szObjFileName))) // Native narrow path from the dialog
+   {
+      ShowError("The file \"" + PathToUTF8(PathFromString(szObjFileName)) + "\" could not be written.");
+      return;
+   }
    ptCur->ExportMesh(loader);
    for (const auto pedit : ptCur->GetParts())
       if (pedit->IsUIVisible(false) && pedit->m_desktopBackdrop == m_desktopBackdropView)
@@ -2268,72 +2154,81 @@ void WinEditor::ExportTableMesh()
    loader.ExportEnd();
 
    MessageBox("Export finished!", "Info", MB_OK | MB_ICONEXCLAMATION);
-#endif
 }
 
 void WinEditor::SaveTable(const bool saveAs)
 {
-#ifndef __STANDALONE__
    CComObject<PinTable> *const ptCur = GetActiveTable();
    if (ptCur == nullptr)
       return;
    
    HRESULT hr;
+   // The table is saved through its filename: 'Save As' sets it for the save, and restores it if the save fails
+   const std::filesystem::path previousFilename = ptCur->m_filename;
+   const string previousTitle = ptCur->m_title;
+   bool renamed = false;
    if (saveAs || ptCur->m_filename.empty())
    {
-      //need to get a file name
-      OPENFILENAME ofn = {};
-      ofn.lStructSize = sizeof(OPENFILENAME);
-      ofn.hInstance = g_app->GetInstanceHandle();
+      // Need to get a file name: wide dialog, so that any file name can be used
+      OPENFILENAMEW ofn = {};
+      ofn.lStructSize = sizeof(OPENFILENAMEW);
+      ofn.hInstance = GetApp()->GetInstanceHandle();
       ofn.hwndOwner = GetHwnd();
-      // TEXT
-      ofn.lpstrFilter = "Visual Pinball Tables (*.vpx)\0*.vpx\0";
+      ofn.lpstrFilter = L"Visual Pinball Tables (*.vpx)\0*.vpx\0";
 
       std::filesystem::path vpxPath = ptCur->m_filename;
       vpxPath.replace_extension(".vpx");
-      char fileName[MAXSTRING];
-      strncpy_s(fileName, std::size(fileName), vpxPath.string().c_str());
+      wchar_t fileName[MAXSTRING];
+      wcsncpy_s(fileName, std::size(fileName), vpxPath.c_str(), _TRUNCATE);
       ofn.lpstrFile = fileName;
-      ofn.nMaxFile = std::size(fileName);
-      ofn.lpstrDefExt = "vpx";
+      ofn.nMaxFile = static_cast<DWORD>(std::size(fileName));
+      ofn.lpstrDefExt = L"vpx";
       ofn.Flags = OFN_NOREADONLYRETURN | OFN_CREATEPROMPT | OFN_OVERWRITEPROMPT | OFN_EXPLORER;
 
       {
-         string szInitialDir;
          // First, use dir of current table
-         std::filesystem::path currentTablePath = ptCur->m_filename.parent_path();
-         if (!currentTablePath.empty())
-            szInitialDir = currentTablePath.string();
+         std::filesystem::path initialDir = ptCur->m_filename.parent_path();
          // Or try with the standard last-used dir
-         else
+         if (initialDir.empty())
          {
-            Settings::SetRecentDir_LoadDir_Default(g_app->m_fileLocator.GetAppPath(FileLocator::AppSubFolder::Tables).string() + PATH_SEPARATOR_CHAR);
-            szInitialDir = ptCur->m_settings.GetRecentDir_LoadDir();
+            Settings::SetRecentDir_LoadDir_Default(PathToString(g_app->m_fileLocator.GetAppPath(FileLocator::AppSubFolder::Tables)) + PATH_SEPARATOR_CHAR);
+            initialDir = PathFromString(ptCur->GetSettings().GetRecentDir_LoadDir());
          }
-         ofn.lpstrInitialDir = szInitialDir.c_str();
+         const std::wstring initialDirW = initialDir.wstring();
+         ofn.lpstrInitialDir = initialDirW.c_str();
 
-         const int ret = GetSaveFileName(&ofn);
+         const int ret = GetSaveFileNameW(&ofn);
          // user cancelled
          if (ret == 0)
             return;
       }
 
-      // assign user selected file name as new internal filename, and save as new default
-      ptCur->m_filename = fileName;
+      // assign user selected file name as new internal filename
+      ptCur->m_filename = std::filesystem::path(fileName);
       ptCur->m_title = TitleFromFilename(ptCur->m_filename);
-      g_app->m_settings.SetRecentDir_LoadDir(ptCur->m_filename.parent_path().string(), false); // truncate after folder(s)
       SetCaption(ptCur->m_title.c_str());
+      renamed = true;
    }
 
-   Win32ProgressBar feedback(g_app->GetInstanceHandle(), m_hwndStatusBar);
+   Win32ProgressBar feedback(GetApp()->GetInstanceHandle(), m_hwndStatusBar);
    SetActionCur(LocalString(IDS_SAVING).m_szbuffer);
    SetCursorCur(IDC_WAIT);
+   ptCur->RemoveInvalidReferences();
    hr = ptCur->Save(feedback);
    SetActionCur(string());
    SetCursorCur(IDC_ARROW);
    if (hr == S_OK)
+   {
       UpdateRecentFileList(ptCur->m_filename);
-#endif
+      if (renamed)
+         g_settingsService.GetAppSettings().SetRecentDir_LoadDir(PathToString(ptCur->m_filename.parent_path()), false); // save as new default, truncated after folder(s)
+   }
+   else if (renamed) // Save reports the error
+   {
+      ptCur->m_filename = previousFilename;
+      ptCur->m_title = previousTitle;
+      SetCaption(ptCur->m_title.c_str());
+   }
 }
 
 void WinEditor::OpenNewTable(size_t tableId)
@@ -2344,26 +2239,25 @@ void WinEditor::OpenNewTable(size_t tableId)
       return;
    }
 
-#ifndef __STANDALONE__
    PinTableMDI * const mdiTable = new PinTableMDI(this);
    CComObject<PinTable> *const ppt = mdiTable->GetTable();
    string path;
    switch (tableId)
    {
-   case ID_NEW_EXAMPLETABLE: path = "exampleTable.vpx"sv; break;
-   case ID_NEW_STRIPPEDTABLE: path = "strippedTable.vpx"sv; break;
-   case ID_NEW_LIGHTSEQTABLE: path = "lightSeqTable.vpx"sv; break;
+   case ID_NEW_EXAMPLETABLE: path = "exampleTable.vpz"sv; break;
+   case ID_NEW_STRIPPEDTABLE: path = "strippedTable.vpz"sv; break;
+   case ID_NEW_LIGHTSEQTABLE: path = "lightSeqTable.vpz"sv; break;
    case ID_NEW_BLANKTABLE:
-   default: path = "blankTable.vpx"sv;
+   default: path = "blankTable.vpz"sv;
    }
    ppt->m_glassTopHeight = ppt->m_glassBottomHeight = 210;
    for (int i = 0; i < 16; i++)
       ppt->m_rgcolorcustom[i] = RGB(0, 0, 0);
-   Win32ProgressBar feedback(g_app->GetInstanceHandle(), m_hwndStatusBar);
+   Win32ProgressBar feedback(GetApp()->GetInstanceHandle(), m_hwndStatusBar);
    ppt->LoadGameFromFilename(g_app->m_fileLocator.GetAppPath(FileLocator::AppSubFolder::Assets, path), feedback);
    ppt->m_title = LocalString(IDS_TABLE).m_szbuffer /*"Table"*/ + std::to_string(m_NextTableID);
    m_NextTableID++;
-   ppt->m_settings.SetIniPath(std::filesystem::path());
+   ppt->GetSettings().SetIniPath(std::filesystem::path());
    ppt->m_filename.clear();
 
    m_vtable.push_back(mdiTable->GetTableWnd());
@@ -2375,7 +2269,6 @@ void WinEditor::OpenNewTable(size_t tableId)
       m_dockNotes->Enable();
 
    SetFocus();
-#endif
 }
 
 void WinEditor::ProcessDeleteElement()
@@ -2388,8 +2281,10 @@ void WinEditor::OpenRecentFile(const size_t menuId)
 {
    // get the index into the recent list menu
    const size_t Index = menuId - RECENT_FIRST_MENU_IDM;
-   // copy it into a temporary string so it can be correctly processed
-   LoadFileName(m_recentTableList[Index], true);
+   if (Index >= m_recentTableList.size())
+      return;
+   const std::filesystem::path filename = m_recentTableList[Index]; // A copy, as loading updates the list
+   LoadFileName(filename);
 }
 
 void WinEditor::CopyPasteElement(const CopyPasteModes mode)

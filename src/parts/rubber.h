@@ -2,17 +2,18 @@
 
 #pragma once
 
+#include "core/resourceid.h"
 #include "math/MeshUtils.h"
-#include "parts/dragpoint.h"
+#include "math/dragpoint.h"
 #include "parts/pintable.h"
 #include "physics/hitable.h"
 #include "renderer/Renderable.h"
-#include "ui/win/resource.h"
 #include "utils/eventproxy.h"
 
 #include "unordered_dense.h"
 
 
+class HitObject;
 class MeshBuffer;
 
 class RubberData final : public BaseProperty
@@ -45,7 +46,7 @@ class Rubber :
    public IPerPropertyBrowsing // Ability to fill in dropdown in property browser
 {
 public:
-#ifdef __STANDALONE__
+#ifdef VPX_MANUAL_SCRIPT_DISPATCH
    STDMETHOD(GetIDsOfNames)(REFIID /*riid*/, LPOLESTR* rgszNames, UINT cNames, LCID lcid,DISPID* rgDispId);
    STDMETHOD(Invoke)(DISPID dispIdMember, REFIID /*riid*/, LCID lcid, WORD wFlags, DISPPARAMS* pDispParams, VARIANT* pVarResult, EXCEPINFO* pExcepInfo, UINT* puArgErr);
    STDMETHOD(GetDocumentation)(MEMBERID index, BSTR *pBstrName, BSTR *pBstrDocString, DWORD *pdwHelpContext, BSTR *pBstrHelpFile);
@@ -94,6 +95,8 @@ public:
    void Translate(const Vertex2D &offset) final;
    void AddDragPoint(const Vertex3Ds& dragPoint); // Ball History: builds the drawn line/corridor geometry
    Vertex2D GetCenter() const final { return m_curve.GetCenter(); }
+
+   bool IsShownInEditor() const final { return m_d.m_showInEditor; }
 
    void GetBoundingVertices(vector<Vertex3Ds> &bounds, vector<Vertex3Ds> *const legacy_bounds) final;
 

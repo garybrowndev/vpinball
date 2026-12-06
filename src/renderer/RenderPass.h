@@ -5,6 +5,11 @@
 class RenderTarget;
 class RenderCommand;
 
+// Depth sort key shift drawing overlays after all transparent parts (transparent render commands are drawn by decreasing depth, see
+// RenderPass::SortCommands): DMD/Display/Alpha Segment and desktop backdrop External Render flashers use their depth bias - shift,
+// screen space overlays (Textbox DMD, LiveUI, ...) -shift and below
+constexpr float kOverlayDepthShift = 10000.f;
+
 class RenderPass final
 {
 public:
@@ -21,6 +26,9 @@ public:
    bool Execute(const bool log = false);
 
    void RecycleCommands(std::vector<RenderCommand*>& commandPool);
+
+   // Marks this pass as interrupted by an intermediate pass and resumed afterwards: the suffix keeps the two segments distinguishable in frame logs
+   void MarkInterrupted() { m_name += '-'; }
 
    unsigned int GetCommandCount() const { return (unsigned int)m_commands.size(); }
 

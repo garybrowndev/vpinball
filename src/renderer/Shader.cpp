@@ -5,6 +5,7 @@
 
 #include "core/VPApp.h"
 #include "core/vpversion.h"
+#include "math/matrix.h"
 #include "typedefs3D.h"
 #include "renderer/RenderDevice.h"
 #include "utils/color.h"
@@ -12,8 +13,10 @@
 #include <plog/Log.h>
 #include <plog/Initializers/RollingFileInitializer.h>
 
+#include <atomic>
+
 #if defined(ENABLE_BGFX)
-#ifdef __STANDALONE__
+#if defined(__STANDALONE__) && !defined(_MSC_VER) // wine's headers (non MSVC standalone builds) define _WIN64 on any 64 bit target
 #pragma push_macro("_WIN64")
 #undef _WIN64
 #endif
@@ -21,7 +24,7 @@
 #include <bx/file.h>
 #include <bx/readerwriter.h>
 #include <bgfx/bgfx.h>
-#ifdef __STANDALONE__
+#if defined(__STANDALONE__) && !defined(_MSC_VER)
 #pragma pop_macro("_WIN64")
 #endif
 
@@ -40,38 +43,20 @@ ShaderTechnique Shader::m_boundTechnique = ShaderTechnique::COUNT; // FIXME move
 
 #endif
 
-#define SHADER_TECHNIQUE(name, ...) { #name, InitTechUniforms( {__VA_ARGS__}) }
-static vector<ShaderUniform> InitTechUniforms() { return vector<ShaderUniform>(); }
-static vector<ShaderUniform> InitTechUniforms(std::initializer_list<ShaderUniform> args) { return vector<ShaderUniform> { args }; }
+// BGFX derives technique uniforms from shader reflection at runtime (see loadProgram); DX9/OpenGL
+   // populate m_uniforms from their own shader introspection. Only technique names are needed here.
+#define SHADER_TECHNIQUE(name){ #name }
 Shader::TechniqueDef Shader::shaderTechniqueNames[static_cast<unsigned int>(ShaderTechnique::COUNT)] {
-   SHADER_TECHNIQUE(LiveUI, ShaderUniform::matWorldView, ShaderUniform::tex_base_color, ShaderUniform::staticColor_Alpha, ShaderUniform::clip_plane),
-   SHADER_TECHNIQUE(LiveUI_mono, ShaderUniform::matWorldView, ShaderUniform::tex_base_color, ShaderUniform::staticColor_Alpha, ShaderUniform::clip_plane),
-   SHADER_TECHNIQUE(RenderBall, ShaderUniform::layer, ShaderUniform::matProj, ShaderUniform::matRotViewProj, ShaderUniform::cameraPosWorld, ShaderUniform::matView, ShaderUniform::matWorldView, ShaderUniform::matWorldViewInverse,
-      ShaderUniform::ballLightEmission, ShaderUniform::ballLightPos, ShaderUniform::Roughness_WrapL_Edge_Thickness, ShaderUniform::cBase_Alpha, ShaderUniform::fDisableLighting_top_below, ShaderUniform::fenvEmissionScale_TexWidth,
-      ShaderUniform::cAmbient_LightRange, ShaderUniform::tex_diffuse_env, ShaderUniform::orientation, ShaderUniform::invTableRes_reflection, ShaderUniform::w_h_disableLighting, ShaderUniform::tex_ball_color, ShaderUniform::tex_ball_playfield,
-      ShaderUniform::tex_ball_decal, ShaderUniform::clip_plane),
-   SHADER_TECHNIQUE(RenderBall_DecalMode, ShaderUniform::layer, ShaderUniform::matProj, ShaderUniform::matRotViewProj, ShaderUniform::cameraPosWorld, ShaderUniform::matView, ShaderUniform::matWorldView, ShaderUniform::matWorldViewInverse,
-      ShaderUniform::ballLightEmission, ShaderUniform::ballLightPos, ShaderUniform::Roughness_WrapL_Edge_Thickness, ShaderUniform::cBase_Alpha, ShaderUniform::fDisableLighting_top_below, ShaderUniform::fenvEmissionScale_TexWidth,
-      ShaderUniform::cAmbient_LightRange, ShaderUniform::tex_diffuse_env, ShaderUniform::orientation, ShaderUniform::invTableRes_reflection, ShaderUniform::w_h_disableLighting, ShaderUniform::tex_ball_color, ShaderUniform::tex_ball_playfield,
-      ShaderUniform::tex_ball_decal, ShaderUniform::clip_plane),
-   SHADER_TECHNIQUE(RenderBall_SphericalMap, ShaderUniform::layer, ShaderUniform::matProj, ShaderUniform::matRotViewProj, ShaderUniform::cameraPosWorld, ShaderUniform::matView, ShaderUniform::matWorldView, ShaderUniform::matWorldViewInverse,
-      ShaderUniform::ballLightEmission, ShaderUniform::ballLightPos, ShaderUniform::Roughness_WrapL_Edge_Thickness, ShaderUniform::cBase_Alpha, ShaderUniform::fDisableLighting_top_below, ShaderUniform::fenvEmissionScale_TexWidth,
-      ShaderUniform::cAmbient_LightRange, ShaderUniform::tex_diffuse_env, ShaderUniform::orientation, ShaderUniform::invTableRes_reflection, ShaderUniform::w_h_disableLighting, ShaderUniform::tex_ball_color, ShaderUniform::tex_ball_playfield,
-      ShaderUniform::tex_ball_decal, ShaderUniform::clip_plane),
-   SHADER_TECHNIQUE(RenderBall_SphericalMap_DecalMode, ShaderUniform::layer, ShaderUniform::matProj, ShaderUniform::matRotViewProj, ShaderUniform::cameraPosWorld, ShaderUniform::matView, ShaderUniform::matWorldView,
-      ShaderUniform::matWorldViewInverse, ShaderUniform::ballLightEmission, ShaderUniform::ballLightPos, ShaderUniform::Roughness_WrapL_Edge_Thickness, ShaderUniform::cBase_Alpha, ShaderUniform::fDisableLighting_top_below,
-      ShaderUniform::fenvEmissionScale_TexWidth, ShaderUniform::cAmbient_LightRange, ShaderUniform::tex_diffuse_env, ShaderUniform::orientation, ShaderUniform::invTableRes_reflection, ShaderUniform::w_h_disableLighting,
-      ShaderUniform::tex_ball_color, ShaderUniform::tex_ball_playfield, ShaderUniform::tex_ball_decal, ShaderUniform::clip_plane),
-   SHADER_TECHNIQUE(RenderBall_Debug, ShaderUniform::layer, ShaderUniform::matRotViewProj, ShaderUniform::cameraPosWorld, ShaderUniform::matWorldView, ShaderUniform::matWorldViewInverse, ShaderUniform::orientation, ShaderUniform::clip_plane),
-   SHADER_TECHNIQUE(RenderBallTrail, ShaderUniform::layer, ShaderUniform::matRotViewProj, ShaderUniform::cameraPosWorld, ShaderUniform::cBase_Alpha, ShaderUniform::fenvEmissionScale_TexWidth, ShaderUniform::w_h_disableLighting,
-      ShaderUniform::tex_ball_color, ShaderUniform::clip_plane),
+   SHADER_TECHNIQUE(LiveUI),
+   SHADER_TECHNIQUE(LiveUI_mono),
+   SHADER_TECHNIQUE(RenderBall),
+   SHADER_TECHNIQUE(RenderBall_DecalMode),
+   SHADER_TECHNIQUE(RenderBall_SphericalMap),
+   SHADER_TECHNIQUE(RenderBall_SphericalMap_DecalMode),
+   SHADER_TECHNIQUE(RenderBall_Debug),
+   SHADER_TECHNIQUE(RenderBallTrail),
    // OpenGL only has the first variant. DX9 needs all of them due to shader compiler limitation
-   SHADER_TECHNIQUE(basic_with_texture, ShaderUniform::layer, ShaderUniform::matProj, ShaderUniform::matRotViewProj, ShaderUniform::cameraPosWorld, ShaderUniform::matWorld, ShaderUniform::matView, ShaderUniform::matWorldView,
-      ShaderUniform::matWorldViewInverseTranspose, ShaderUniform::lightCenter_doShadow, ShaderUniform::balls, ShaderUniform::staticColor_Alpha, ShaderUniform::w_h_height, ShaderUniform::basicLightEmission, ShaderUniform::basicLightPos,
-      ShaderUniform::Roughness_WrapL_Edge_Thickness, ShaderUniform::cBase_Alpha, ShaderUniform::fDisableLighting_top_below, ShaderUniform::fenvEmissionScale_TexWidth, ShaderUniform::cAmbient_LightRange, ShaderUniform::tex_env,
-      ShaderUniform::tex_diffuse_env, ShaderUniform::cClearcoat_EdgeAlpha, ShaderUniform::cGlossy_ImageLerp, ShaderUniform::u_basic_shade_mode, ShaderUniform::refractionTint_thickness, ShaderUniform::mirrorNormal_factor,
-      ShaderUniform::objectSpaceNormalMap, ShaderUniform::tex_base_color, ShaderUniform::tex_base_transmission, ShaderUniform::tex_base_normalmap, ShaderUniform::tex_reflection, ShaderUniform::tex_refraction, ShaderUniform::tex_probe_depth,
-      ShaderUniform::clip_plane),
+   SHADER_TECHNIQUE(basic_with_texture),
    SHADER_TECHNIQUE(basic_with_texture_isMetal),
    SHADER_TECHNIQUE(basic_with_texture_normal),
    SHADER_TECHNIQUE(basic_with_texture_normal_isMetal),
@@ -88,12 +73,7 @@ Shader::TechniqueDef Shader::shaderTechniqueNames[static_cast<unsigned int>(Shad
    SHADER_TECHNIQUE(basic_with_texture_refr_refl_normal),
    SHADER_TECHNIQUE(basic_with_texture_refr_refl_normal_isMetal),
    // OpenGL only has the first variant. DX9 needs all of them due to shader compiler limitation
-   SHADER_TECHNIQUE(basic_with_texture_at, ShaderUniform::layer, ShaderUniform::alphaTestValue, ShaderUniform::matProj, ShaderUniform::matRotViewProj, ShaderUniform::cameraPosWorld, ShaderUniform::matWorld, ShaderUniform::matView,
-      ShaderUniform::matWorldView, ShaderUniform::matWorldViewInverseTranspose, ShaderUniform::lightCenter_doShadow, ShaderUniform::balls, ShaderUniform::staticColor_Alpha, ShaderUniform::w_h_height, ShaderUniform::basicLightEmission,
-      ShaderUniform::basicLightPos, ShaderUniform::Roughness_WrapL_Edge_Thickness, ShaderUniform::cBase_Alpha, ShaderUniform::fDisableLighting_top_below, ShaderUniform::fenvEmissionScale_TexWidth, ShaderUniform::cAmbient_LightRange,
-      ShaderUniform::tex_env, ShaderUniform::tex_diffuse_env, ShaderUniform::cClearcoat_EdgeAlpha, ShaderUniform::cGlossy_ImageLerp, ShaderUniform::u_basic_shade_mode, ShaderUniform::refractionTint_thickness, ShaderUniform::mirrorNormal_factor,
-      ShaderUniform::objectSpaceNormalMap, ShaderUniform::tex_base_color, ShaderUniform::tex_base_transmission, ShaderUniform::tex_base_normalmap, ShaderUniform::tex_reflection, ShaderUniform::tex_refraction, ShaderUniform::tex_probe_depth,
-      ShaderUniform::clip_plane),
+   SHADER_TECHNIQUE(basic_with_texture_at),
    SHADER_TECHNIQUE(basic_with_texture_at_isMetal),
    SHADER_TECHNIQUE(basic_with_texture_at_normal),
    SHADER_TECHNIQUE(basic_with_texture_at_normal_isMetal),
@@ -110,210 +90,146 @@ Shader::TechniqueDef Shader::shaderTechniqueNames[static_cast<unsigned int>(Shad
    SHADER_TECHNIQUE(basic_with_texture_at_refr_refl_normal),
    SHADER_TECHNIQUE(basic_with_texture_at_refr_refl_normal_isMetal),
    // OpenGL only has the first variant. DX9 needs all of them due to shader compiler limitation
-   SHADER_TECHNIQUE(basic_without_texture, ShaderUniform::layer, ShaderUniform::matProj, ShaderUniform::matRotViewProj, ShaderUniform::cameraPosWorld, ShaderUniform::matWorld, ShaderUniform::matView, ShaderUniform::matWorldView,
-      ShaderUniform::matWorldViewInverseTranspose, ShaderUniform::lightCenter_doShadow, ShaderUniform::balls, ShaderUniform::staticColor_Alpha, ShaderUniform::w_h_height, ShaderUniform::basicLightEmission, ShaderUniform::basicLightPos,
-      ShaderUniform::Roughness_WrapL_Edge_Thickness, ShaderUniform::cBase_Alpha, ShaderUniform::fDisableLighting_top_below, ShaderUniform::fenvEmissionScale_TexWidth, ShaderUniform::cAmbient_LightRange, ShaderUniform::tex_env,
-      ShaderUniform::tex_diffuse_env, ShaderUniform::cClearcoat_EdgeAlpha, ShaderUniform::cGlossy_ImageLerp, ShaderUniform::u_basic_shade_mode, ShaderUniform::refractionTint_thickness, ShaderUniform::mirrorNormal_factor,
-      ShaderUniform::tex_base_transmission, ShaderUniform::tex_reflection, ShaderUniform::tex_refraction, ShaderUniform::tex_probe_depth, ShaderUniform::clip_plane),
+   SHADER_TECHNIQUE(basic_without_texture),
    SHADER_TECHNIQUE(basic_without_texture_isMetal),
+   SHADER_TECHNIQUE(basic_without_texture_normal),
+   SHADER_TECHNIQUE(basic_without_texture_normal_isMetal),
    SHADER_TECHNIQUE(basic_without_texture_refl),
    SHADER_TECHNIQUE(basic_without_texture_refl_isMetal),
+   SHADER_TECHNIQUE(basic_without_texture_refl_normal),
+   SHADER_TECHNIQUE(basic_without_texture_refl_normal_isMetal),
    SHADER_TECHNIQUE(basic_without_texture_refr),
    SHADER_TECHNIQUE(basic_without_texture_refr_isMetal),
+   SHADER_TECHNIQUE(basic_without_texture_refr_normal),
+   SHADER_TECHNIQUE(basic_without_texture_refr_normal_isMetal),
    SHADER_TECHNIQUE(basic_without_texture_refr_refl),
    SHADER_TECHNIQUE(basic_without_texture_refr_refl_isMetal),
+   SHADER_TECHNIQUE(basic_without_texture_refr_refl_normal),
+   SHADER_TECHNIQUE(basic_without_texture_refr_refl_normal_isMetal),
 
    // Unshaded
-   SHADER_TECHNIQUE(unshaded_without_texture, ShaderUniform::layer, ShaderUniform::matRotViewProj, ShaderUniform::cameraPosWorld, ShaderUniform::matWorld, ShaderUniform::matWorldView, ShaderUniform::matWorldViewInverseTranspose,
-      ShaderUniform::staticColor_Alpha, ShaderUniform::clip_plane),
-   SHADER_TECHNIQUE(unshaded_with_texture, ShaderUniform::layer, ShaderUniform::matRotViewProj, ShaderUniform::cameraPosWorld, ShaderUniform::matWorld, ShaderUniform::matWorldView, ShaderUniform::matWorldViewInverseTranspose,
-      ShaderUniform::staticColor_Alpha, ShaderUniform::tex_base_color, ShaderUniform::clip_plane),
-   SHADER_TECHNIQUE(unshaded_without_texture_shadow, ShaderUniform::layer, ShaderUniform::matRotViewProj, ShaderUniform::cameraPosWorld, ShaderUniform::matWorld, ShaderUniform::matWorldView, ShaderUniform::matWorldViewInverseTranspose,
-      ShaderUniform::lightCenter_doShadow, ShaderUniform::balls, ShaderUniform::staticColor_Alpha, ShaderUniform::clip_plane),
-   SHADER_TECHNIQUE(unshaded_with_texture_shadow, ShaderUniform::layer, ShaderUniform::matRotViewProj, ShaderUniform::cameraPosWorld, ShaderUniform::matWorld, ShaderUniform::matWorldView, ShaderUniform::matWorldViewInverseTranspose,
-      ShaderUniform::lightCenter_doShadow, ShaderUniform::balls, ShaderUniform::staticColor_Alpha, ShaderUniform::tex_base_color, ShaderUniform::clip_plane),
+   SHADER_TECHNIQUE(unshaded_without_texture),
+   SHADER_TECHNIQUE(unshaded_with_texture),
+   SHADER_TECHNIQUE(unshaded_without_texture_shadow),
+   SHADER_TECHNIQUE(unshaded_with_texture_shadow),
 
-   SHADER_TECHNIQUE(basic_reflection_only, ShaderUniform::layer, ShaderUniform::matRotViewProj, ShaderUniform::cameraPosWorld, ShaderUniform::matWorld, ShaderUniform::matWorldView, ShaderUniform::matWorldViewInverseTranspose,
-      ShaderUniform::staticColor_Alpha, ShaderUniform::w_h_height, ShaderUniform::mirrorNormal_factor, ShaderUniform::tex_reflection, ShaderUniform::clip_plane),
+   SHADER_TECHNIQUE(basic_reflection_only),
 
    // BGFX OpenXR shaders
-   SHADER_TECHNIQUE(vr_mask, ShaderUniform::matWorldViewProj, ShaderUniform::staticColor_Alpha),
-   SHADER_TECHNIQUE(vr_passthrough, ShaderUniform::layer, ShaderUniform::tex_fb_unfiltered, ShaderUniform::tex_depth),
+   SHADER_TECHNIQUE(vr_mask),
+   SHADER_TECHNIQUE(vr_passthrough),
 
-   SHADER_TECHNIQUE(bg_decal_without_texture, ShaderUniform::layer, ShaderUniform::matRotViewProj, ShaderUniform::cameraPosWorld, ShaderUniform::matWorld, ShaderUniform::matWorldView, ShaderUniform::matWorldViewInverseTranspose,
-      ShaderUniform::cBase_Alpha, ShaderUniform::clip_plane),
-   SHADER_TECHNIQUE(bg_decal_with_texture, ShaderUniform::layer, ShaderUniform::alphaTestValue, ShaderUniform::matRotViewProj, ShaderUniform::cameraPosWorld, ShaderUniform::matWorld, ShaderUniform::matWorldView,
-      ShaderUniform::matWorldViewInverseTranspose, ShaderUniform::cBase_Alpha, ShaderUniform::tex_base_color, ShaderUniform::clip_plane),
+   SHADER_TECHNIQUE(bg_decal_without_texture),
+   SHADER_TECHNIQUE(bg_decal_with_texture),
 
-   SHADER_TECHNIQUE(kickerBoolean, ShaderUniform::layer, ShaderUniform::matProj, ShaderUniform::matRotViewProj, ShaderUniform::cameraPosWorld, ShaderUniform::matWorld, ShaderUniform::matView, ShaderUniform::matWorldView,
-      ShaderUniform::matWorldViewInverseTranspose, ShaderUniform::lightCenter_doShadow, ShaderUniform::balls, ShaderUniform::staticColor_Alpha, ShaderUniform::w_h_height, ShaderUniform::basicLightEmission, ShaderUniform::basicLightPos,
-      ShaderUniform::Roughness_WrapL_Edge_Thickness, ShaderUniform::cBase_Alpha, ShaderUniform::fDisableLighting_top_below, ShaderUniform::fenvEmissionScale_TexWidth, ShaderUniform::cAmbient_LightRange, ShaderUniform::tex_env,
-      ShaderUniform::tex_diffuse_env, ShaderUniform::cClearcoat_EdgeAlpha, ShaderUniform::cGlossy_ImageLerp, ShaderUniform::u_basic_shade_mode, ShaderUniform::refractionTint_thickness, ShaderUniform::mirrorNormal_factor,
-      ShaderUniform::tex_base_transmission, ShaderUniform::tex_reflection, ShaderUniform::tex_refraction, ShaderUniform::tex_probe_depth, ShaderUniform::clip_plane),
+   SHADER_TECHNIQUE(kickerBoolean),
    SHADER_TECHNIQUE(kickerBoolean_isMetal),
 
-   SHADER_TECHNIQUE(light_with_texture, ShaderUniform::layer, ShaderUniform::matRotViewProj, ShaderUniform::cameraPosWorld, ShaderUniform::matWorld, ShaderUniform::matView, ShaderUniform::matWorldView, ShaderUniform::matWorldViewInverseTranspose,
-      ShaderUniform::basicLightEmission, ShaderUniform::basicLightPos, ShaderUniform::Roughness_WrapL_Edge_Thickness, ShaderUniform::cBase_Alpha, ShaderUniform::fDisableLighting_top_below, ShaderUniform::fenvEmissionScale_TexWidth,
-      ShaderUniform::cAmbient_LightRange, ShaderUniform::tex_env, ShaderUniform::tex_diffuse_env, ShaderUniform::cClearcoat_EdgeAlpha, ShaderUniform::cGlossy_ImageLerp, ShaderUniform::u_basic_shade_mode, ShaderUniform::lightCenter_maxRange,
-      ShaderUniform::lightColor2_falloff_power, ShaderUniform::lightColor_intensity, ShaderUniform::lightingOff, ShaderUniform::tex_light_color, ShaderUniform::clip_plane),
-   SHADER_TECHNIQUE(light_without_texture, ShaderUniform::layer, ShaderUniform::matRotViewProj, ShaderUniform::cameraPosWorld, ShaderUniform::matWorld, ShaderUniform::matView, ShaderUniform::matWorldView,
-      ShaderUniform::matWorldViewInverseTranspose, ShaderUniform::basicLightEmission, ShaderUniform::basicLightPos, ShaderUniform::Roughness_WrapL_Edge_Thickness, ShaderUniform::cBase_Alpha, ShaderUniform::fDisableLighting_top_below,
-      ShaderUniform::fenvEmissionScale_TexWidth, ShaderUniform::cAmbient_LightRange, ShaderUniform::tex_env, ShaderUniform::tex_diffuse_env, ShaderUniform::cClearcoat_EdgeAlpha, ShaderUniform::cGlossy_ImageLerp, ShaderUniform::u_basic_shade_mode,
-      ShaderUniform::lightCenter_maxRange, ShaderUniform::lightColor2_falloff_power, ShaderUniform::lightColor_intensity, ShaderUniform::lightingOff, ShaderUniform::clip_plane),
+   SHADER_TECHNIQUE(light_with_texture),
+   SHADER_TECHNIQUE(light_without_texture),
    SHADER_TECHNIQUE(light_with_texture_isMetal),
    SHADER_TECHNIQUE(light_without_texture_isMetal),
 
-   SHADER_TECHNIQUE(basic_DMD, ShaderUniform::glassPad, ShaderUniform::glassArea, ShaderUniform::vRes_Alpha_time, ShaderUniform::vColor_Intensity, ShaderUniform::tex_dmd),
-   SHADER_TECHNIQUE(basic_DMD_world, ShaderUniform::glassPad, ShaderUniform::glassArea, ShaderUniform::matWorld, ShaderUniform::matRotViewProj, ShaderUniform::cameraPosWorld, ShaderUniform::vRes_Alpha_time, ShaderUniform::vColor_Intensity,
-      ShaderUniform::tex_dmd, ShaderUniform::clip_plane),
+   SHADER_TECHNIQUE(basic_DMD),
+   SHADER_TECHNIQUE(basic_DMD_world),
 
-   SHADER_TECHNIQUE(display_DMD, ShaderUniform::vRes_Alpha_time, ShaderUniform::w_h_height, ShaderUniform::displayProperties, ShaderUniform::glassPad, ShaderUniform::glassArea, ShaderUniform::glassTint_Roughness, ShaderUniform::displayGlass,
-      ShaderUniform::vColor_Intensity, ShaderUniform::staticColor_Alpha, ShaderUniform::displayTex),
-   SHADER_TECHNIQUE(display_DMD_world, ShaderUniform::matWorld, ShaderUniform::matRotViewProj, ShaderUniform::cameraPosWorld, ShaderUniform::vRes_Alpha_time, ShaderUniform::w_h_height, ShaderUniform::displayProperties, ShaderUniform::glassPad,
-      ShaderUniform::glassArea, ShaderUniform::glassTint_Roughness, ShaderUniform::displayGlass, ShaderUniform::vColor_Intensity, ShaderUniform::staticColor_Alpha, ShaderUniform::displayTex, ShaderUniform::clip_plane),
-   SHADER_TECHNIQUE(display_Seg, ShaderUniform::alphaSegState, ShaderUniform::glassPad, ShaderUniform::glassArea, ShaderUniform::glassTint_Roughness, ShaderUniform::displayGlass, ShaderUniform::vColor_Intensity, ShaderUniform::staticColor_Alpha,
-      ShaderUniform::w_h_height, ShaderUniform::displayTex),
-   SHADER_TECHNIQUE(display_Seg_world, ShaderUniform::matWorld, ShaderUniform::matRotViewProj, ShaderUniform::cameraPosWorld, ShaderUniform::alphaSegState, ShaderUniform::glassPad, ShaderUniform::glassArea, ShaderUniform::glassTint_Roughness,
-      ShaderUniform::displayGlass, ShaderUniform::vColor_Intensity, ShaderUniform::staticColor_Alpha, ShaderUniform::w_h_height, ShaderUniform::displayTex, ShaderUniform::clip_plane),
-   SHADER_TECHNIQUE(display_CRT, ShaderUniform::vRes_Alpha_time, ShaderUniform::glassPad, ShaderUniform::glassArea, ShaderUniform::glassTint_Roughness, ShaderUniform::displayGlass, ShaderUniform::vColor_Intensity,
-      ShaderUniform::staticColor_Alpha, ShaderUniform::w_h_height, ShaderUniform::displayTex, ShaderUniform::displayProperties),
+   SHADER_TECHNIQUE(display_DMD),
+   SHADER_TECHNIQUE(display_DMD_world),
+   SHADER_TECHNIQUE(display_Seg),
+   SHADER_TECHNIQUE(display_Seg_world),
+   SHADER_TECHNIQUE(display_CRT),
    // Lottes-CRT
-   SHADER_TECHNIQUE(display_CRT_world, ShaderUniform::matWorld, ShaderUniform::matRotViewProj, ShaderUniform::cameraPosWorld, ShaderUniform::vRes_Alpha_time, ShaderUniform::glassPad, ShaderUniform::glassArea, ShaderUniform::glassTint_Roughness,
-      ShaderUniform::displayGlass, ShaderUniform::vColor_Intensity, ShaderUniform::staticColor_Alpha, ShaderUniform::w_h_height, ShaderUniform::displayTex, ShaderUniform::displayProperties, ShaderUniform::clip_plane),
+   SHADER_TECHNIQUE(display_CRT_world),
    // Same as above but built with the Nuance-CRT filter, the renderer picking between them per display (see Renderer::SetupCRTRender)
-   SHADER_TECHNIQUE(display_CRTnuance_world, ShaderUniform::matWorld, ShaderUniform::matRotViewProj, ShaderUniform::cameraPosWorld, ShaderUniform::vRes_Alpha_time, ShaderUniform::glassPad, ShaderUniform::glassArea, ShaderUniform::glassTint_Roughness,
-      ShaderUniform::displayGlass, ShaderUniform::vColor_Intensity, ShaderUniform::staticColor_Alpha, ShaderUniform::w_h_height, ShaderUniform::displayTex, ShaderUniform::displayProperties, ShaderUniform::clip_plane),
+   SHADER_TECHNIQUE(display_CRTnuance_world),
 
-   SHADER_TECHNIQUE(basic_noDMD, ShaderUniform::glassPad, ShaderUniform::glassArea, ShaderUniform::alphaTestValue, ShaderUniform::vColor_Intensity, ShaderUniform::tex_sprite, ShaderUniform::u_basic_shade_mode),
-   SHADER_TECHNIQUE(basic_noDMD_notex, ShaderUniform::glassPad, ShaderUniform::glassArea, ShaderUniform::vColor_Intensity),
-   SHADER_TECHNIQUE(basic_noDMD_world, ShaderUniform::glassPad, ShaderUniform::glassArea, ShaderUniform::alphaTestValue, ShaderUniform::matWorld, ShaderUniform::matRotViewProj, ShaderUniform::cameraPosWorld, ShaderUniform::vColor_Intensity,
-      ShaderUniform::tex_sprite, ShaderUniform::u_basic_shade_mode, ShaderUniform::clip_plane),
+   SHADER_TECHNIQUE(basic_noDMD),
+   SHADER_TECHNIQUE(basic_noDMD_notex),
+   SHADER_TECHNIQUE(basic_noDMD_world),
 
-   SHADER_TECHNIQUE(basic_noLight, ShaderUniform::matRotViewProj, ShaderUniform::cameraPosWorld, ShaderUniform::lightCenter_doShadow, ShaderUniform::balls, ShaderUniform::staticColor_Alpha,
-      ShaderUniform::alphaTestValueAB_filterMode_addBlend, ShaderUniform::amount_blend_modulate_vs_add_flasherMode, ShaderUniform::tex_flasher_A, ShaderUniform::tex_flasher_B, ShaderUniform::clip_plane),
+   SHADER_TECHNIQUE(basic_noLight),
 
-   SHADER_TECHNIQUE(bulb_light, ShaderUniform::matRotViewProj, ShaderUniform::cameraPosWorld, ShaderUniform::blend_modulate_vs_add, ShaderUniform::lightCenter_maxRange, ShaderUniform::lightColor2_falloff_power,
-      ShaderUniform::lightColor_intensity, ShaderUniform::clip_plane),
-   SHADER_TECHNIQUE(bulb_light_with_ball_shadows, ShaderUniform::matRotViewProj, ShaderUniform::cameraPosWorld, ShaderUniform::balls, ShaderUniform::blend_modulate_vs_add, ShaderUniform::lightCenter_maxRange,
-      ShaderUniform::lightColor2_falloff_power, ShaderUniform::lightColor_intensity, ShaderUniform::clip_plane),
+   SHADER_TECHNIQUE(bulb_light),
+   SHADER_TECHNIQUE(bulb_light_with_ball_shadows),
 
-   SHADER_TECHNIQUE(
-      fb_rhtonemap, ShaderUniform::layer, ShaderUniform::w_h_height, ShaderUniform::bloom_dither_colorgrade, ShaderUniform::exposure_wcg, ShaderUniform::tex_fb_filtered, ShaderUniform::tex_bloom, ShaderUniform::tex_color_lut, ShaderUniform::tex_depth),
-   SHADER_TECHNIQUE(fb_rhtonemap_AO, ShaderUniform::layer, ShaderUniform::w_h_height, ShaderUniform::bloom_dither_colorgrade, ShaderUniform::exposure_wcg, ShaderUniform::tex_fb_filtered, ShaderUniform::tex_bloom, ShaderUniform::tex_color_lut,
-      ShaderUniform::tex_ao, ShaderUniform::tex_depth),
-   SHADER_TECHNIQUE(fb_rhtonemap_no_filter, ShaderUniform::layer, ShaderUniform::w_h_height, ShaderUniform::bloom_dither_colorgrade, ShaderUniform::exposure_wcg, ShaderUniform::tex_fb_unfiltered, ShaderUniform::tex_bloom,
-      ShaderUniform::tex_color_lut, ShaderUniform::tex_depth),
-   SHADER_TECHNIQUE(fb_rhtonemap_AO_no_filter, ShaderUniform::layer, ShaderUniform::w_h_height, ShaderUniform::bloom_dither_colorgrade, ShaderUniform::exposure_wcg, ShaderUniform::tex_fb_unfiltered, ShaderUniform::tex_bloom,
-      ShaderUniform::tex_color_lut, ShaderUniform::tex_ao, ShaderUniform::tex_depth),
-   SHADER_TECHNIQUE(
-      fb_fmtonemap, ShaderUniform::layer, ShaderUniform::w_h_height, ShaderUniform::bloom_dither_colorgrade, ShaderUniform::exposure_wcg, ShaderUniform::tex_fb_filtered, ShaderUniform::tex_bloom, ShaderUniform::tex_color_lut, ShaderUniform::tex_depth),
-   SHADER_TECHNIQUE(fb_fmtonemap_AO, ShaderUniform::layer, ShaderUniform::w_h_height, ShaderUniform::bloom_dither_colorgrade, ShaderUniform::exposure_wcg, ShaderUniform::tex_fb_filtered, ShaderUniform::tex_bloom, ShaderUniform::tex_color_lut,
-      ShaderUniform::tex_ao, ShaderUniform::tex_depth),
-   SHADER_TECHNIQUE(fb_fmtonemap_no_filter, ShaderUniform::layer, ShaderUniform::w_h_height, ShaderUniform::bloom_dither_colorgrade, ShaderUniform::exposure_wcg, ShaderUniform::tex_fb_unfiltered, ShaderUniform::tex_bloom,
-      ShaderUniform::tex_color_lut, ShaderUniform::tex_depth),
-   SHADER_TECHNIQUE(fb_fmtonemap_AO_no_filter, ShaderUniform::layer, ShaderUniform::w_h_height, ShaderUniform::bloom_dither_colorgrade, ShaderUniform::exposure_wcg, ShaderUniform::tex_fb_unfiltered, ShaderUniform::tex_bloom,
-      ShaderUniform::tex_color_lut, ShaderUniform::tex_ao, ShaderUniform::tex_depth),
-   SHADER_TECHNIQUE(
-      fb_nttonemap, ShaderUniform::layer, ShaderUniform::w_h_height, ShaderUniform::bloom_dither_colorgrade, ShaderUniform::exposure_wcg, ShaderUniform::tex_fb_filtered, ShaderUniform::tex_bloom, ShaderUniform::tex_color_lut, ShaderUniform::tex_depth),
-   SHADER_TECHNIQUE(fb_nttonemap_AO, ShaderUniform::layer, ShaderUniform::w_h_height, ShaderUniform::bloom_dither_colorgrade, ShaderUniform::exposure_wcg, ShaderUniform::tex_fb_filtered, ShaderUniform::tex_bloom, ShaderUniform::tex_color_lut,
-      ShaderUniform::tex_ao, ShaderUniform::tex_depth),
-   SHADER_TECHNIQUE(fb_nttonemap_no_filter, ShaderUniform::layer, ShaderUniform::w_h_height, ShaderUniform::bloom_dither_colorgrade, ShaderUniform::exposure_wcg, ShaderUniform::tex_fb_unfiltered, ShaderUniform::tex_bloom,
-      ShaderUniform::tex_color_lut, ShaderUniform::tex_depth),
-   SHADER_TECHNIQUE(fb_nttonemap_AO_no_filter, ShaderUniform::layer, ShaderUniform::w_h_height, ShaderUniform::bloom_dither_colorgrade, ShaderUniform::exposure_wcg, ShaderUniform::tex_fb_unfiltered, ShaderUniform::tex_bloom,
-      ShaderUniform::tex_color_lut, ShaderUniform::tex_ao, ShaderUniform::tex_depth),
-   SHADER_TECHNIQUE(
-      fb_agxtonemap, ShaderUniform::layer, ShaderUniform::w_h_height, ShaderUniform::bloom_dither_colorgrade, ShaderUniform::exposure_wcg, ShaderUniform::tex_fb_filtered, ShaderUniform::tex_bloom, ShaderUniform::tex_color_lut, ShaderUniform::tex_depth),
-   SHADER_TECHNIQUE(fb_agxtonemap_AO, ShaderUniform::layer, ShaderUniform::w_h_height, ShaderUniform::bloom_dither_colorgrade, ShaderUniform::exposure_wcg, ShaderUniform::tex_fb_filtered, ShaderUniform::tex_bloom, ShaderUniform::tex_color_lut,
-      ShaderUniform::tex_ao, ShaderUniform::tex_depth),
-   SHADER_TECHNIQUE(fb_agxtonemap_no_filter, ShaderUniform::layer, ShaderUniform::w_h_height, ShaderUniform::bloom_dither_colorgrade, ShaderUniform::exposure_wcg, ShaderUniform::tex_fb_unfiltered, ShaderUniform::tex_bloom,
-      ShaderUniform::tex_color_lut, ShaderUniform::tex_depth),
-   SHADER_TECHNIQUE(fb_agxtonemap_AO_no_filter, ShaderUniform::layer, ShaderUniform::w_h_height, ShaderUniform::bloom_dither_colorgrade, ShaderUniform::exposure_wcg, ShaderUniform::tex_fb_unfiltered, ShaderUniform::tex_bloom,
-      ShaderUniform::tex_color_lut, ShaderUniform::tex_ao, ShaderUniform::tex_depth),
-   SHADER_TECHNIQUE(
-      fb_agxptonemap, ShaderUniform::layer, ShaderUniform::w_h_height, ShaderUniform::bloom_dither_colorgrade, ShaderUniform::exposure_wcg, ShaderUniform::tex_fb_filtered, ShaderUniform::tex_bloom, ShaderUniform::tex_color_lut, ShaderUniform::tex_depth),
-   SHADER_TECHNIQUE(fb_agxptonemap_AO, ShaderUniform::layer, ShaderUniform::w_h_height, ShaderUniform::bloom_dither_colorgrade, ShaderUniform::exposure_wcg, ShaderUniform::tex_fb_filtered, ShaderUniform::tex_bloom, ShaderUniform::tex_color_lut,
-      ShaderUniform::tex_ao, ShaderUniform::tex_depth),
-   SHADER_TECHNIQUE(fb_agxptonemap_no_filter, ShaderUniform::layer, ShaderUniform::w_h_height, ShaderUniform::bloom_dither_colorgrade, ShaderUniform::exposure_wcg, ShaderUniform::tex_fb_unfiltered, ShaderUniform::tex_bloom,
-      ShaderUniform::tex_color_lut, ShaderUniform::tex_depth),
-   SHADER_TECHNIQUE(fb_agxptonemap_AO_no_filter, ShaderUniform::layer, ShaderUniform::w_h_height, ShaderUniform::bloom_dither_colorgrade, ShaderUniform::exposure_wcg, ShaderUniform::tex_fb_unfiltered, ShaderUniform::tex_bloom,
-      ShaderUniform::tex_color_lut, ShaderUniform::tex_ao, ShaderUniform::tex_depth),
-   SHADER_TECHNIQUE(
-      fb_agxgtonemap, ShaderUniform::layer, ShaderUniform::w_h_height, ShaderUniform::bloom_dither_colorgrade, ShaderUniform::exposure_wcg, ShaderUniform::tex_fb_filtered, ShaderUniform::tex_bloom, ShaderUniform::tex_color_lut, ShaderUniform::tex_depth),
-   SHADER_TECHNIQUE(fb_agxgtonemap_AO, ShaderUniform::layer, ShaderUniform::w_h_height, ShaderUniform::bloom_dither_colorgrade, ShaderUniform::exposure_wcg, ShaderUniform::tex_fb_filtered, ShaderUniform::tex_bloom, ShaderUniform::tex_color_lut,
-      ShaderUniform::tex_ao, ShaderUniform::tex_depth),
-   SHADER_TECHNIQUE(fb_agxgtonemap_no_filter, ShaderUniform::layer, ShaderUniform::w_h_height, ShaderUniform::bloom_dither_colorgrade, ShaderUniform::exposure_wcg, ShaderUniform::tex_fb_unfiltered, ShaderUniform::tex_bloom,
-      ShaderUniform::tex_color_lut, ShaderUniform::tex_depth),
-   SHADER_TECHNIQUE(fb_agxgtonemap_AO_no_filter, ShaderUniform::layer, ShaderUniform::w_h_height, ShaderUniform::bloom_dither_colorgrade, ShaderUniform::exposure_wcg, ShaderUniform::tex_fb_unfiltered, ShaderUniform::tex_bloom,
-      ShaderUniform::tex_color_lut, ShaderUniform::tex_ao, ShaderUniform::tex_depth),
-   SHADER_TECHNIQUE(fb_wcgtonemap, ShaderUniform::layer, ShaderUniform::w_h_height, ShaderUniform::bloom_dither_colorgrade, ShaderUniform::exposure_wcg, ShaderUniform::spline1, ShaderUniform::spline2, ShaderUniform::tex_fb_filtered,
-      ShaderUniform::tex_bloom, ShaderUniform::tex_color_lut, ShaderUniform::tex_depth),
-   SHADER_TECHNIQUE(fb_wcgtonemap_AO, ShaderUniform::layer, ShaderUniform::w_h_height, ShaderUniform::bloom_dither_colorgrade, ShaderUniform::exposure_wcg, ShaderUniform::spline1, ShaderUniform::spline2, ShaderUniform::tex_fb_filtered,
-      ShaderUniform::tex_bloom, ShaderUniform::tex_color_lut, ShaderUniform::tex_ao, ShaderUniform::tex_depth),
-   SHADER_TECHNIQUE(fb_wcgtonemap_no_filter, ShaderUniform::layer, ShaderUniform::w_h_height, ShaderUniform::bloom_dither_colorgrade, ShaderUniform::exposure_wcg, ShaderUniform::spline1, ShaderUniform::spline2, ShaderUniform::tex_fb_unfiltered,
-      ShaderUniform::tex_bloom, ShaderUniform::tex_color_lut, ShaderUniform::tex_depth),
-   SHADER_TECHNIQUE(fb_wcgtonemap_AO_no_filter, ShaderUniform::layer, ShaderUniform::w_h_height, ShaderUniform::bloom_dither_colorgrade, ShaderUniform::exposure_wcg, ShaderUniform::spline1, ShaderUniform::spline2,
-      ShaderUniform::tex_fb_unfiltered, ShaderUniform::tex_bloom, ShaderUniform::tex_color_lut, ShaderUniform::tex_ao, ShaderUniform::tex_depth),
+   SHADER_TECHNIQUE(fb_rhtonemap),
+   SHADER_TECHNIQUE(fb_rhtonemap_AO),
+   SHADER_TECHNIQUE(fb_rhtonemap_no_filter),
+   SHADER_TECHNIQUE(fb_rhtonemap_AO_no_filter),
+   SHADER_TECHNIQUE(fb_fmtonemap),
+   SHADER_TECHNIQUE(fb_fmtonemap_AO),
+   SHADER_TECHNIQUE(fb_fmtonemap_no_filter),
+   SHADER_TECHNIQUE(fb_fmtonemap_AO_no_filter),
+   SHADER_TECHNIQUE(fb_nttonemap),
+   SHADER_TECHNIQUE(fb_nttonemap_AO),
+   SHADER_TECHNIQUE(fb_nttonemap_no_filter),
+   SHADER_TECHNIQUE(fb_nttonemap_AO_no_filter),
+   SHADER_TECHNIQUE(fb_agxtonemap),
+   SHADER_TECHNIQUE(fb_agxtonemap_AO),
+   SHADER_TECHNIQUE(fb_agxtonemap_no_filter),
+   SHADER_TECHNIQUE(fb_agxtonemap_AO_no_filter),
+   SHADER_TECHNIQUE(fb_wcgtonemap),
+   SHADER_TECHNIQUE(fb_wcgtonemap_AO),
+   SHADER_TECHNIQUE(fb_wcgtonemap_no_filter),
+   SHADER_TECHNIQUE(fb_wcgtonemap_AO_no_filter),
 
-   SHADER_TECHNIQUE(fb_blur_horiz7x7, ShaderUniform::layer, ShaderUniform::w_h_height, ShaderUniform::tex_fb_filtered),
-   SHADER_TECHNIQUE(fb_blur_vert7x7, ShaderUniform::layer, ShaderUniform::w_h_height, ShaderUniform::tex_fb_filtered),
-   SHADER_TECHNIQUE(fb_blur_horiz9x9, ShaderUniform::layer, ShaderUniform::w_h_height, ShaderUniform::tex_fb_filtered),
-   SHADER_TECHNIQUE(fb_blur_vert9x9, ShaderUniform::layer, ShaderUniform::w_h_height, ShaderUniform::tex_fb_filtered),
-   SHADER_TECHNIQUE(fb_blur_horiz11x11, ShaderUniform::layer, ShaderUniform::w_h_height, ShaderUniform::tex_fb_filtered),
-   SHADER_TECHNIQUE(fb_blur_vert11x11, ShaderUniform::layer, ShaderUniform::w_h_height, ShaderUniform::tex_fb_filtered),
-   SHADER_TECHNIQUE(fb_blur_horiz13x13, ShaderUniform::layer, ShaderUniform::w_h_height, ShaderUniform::tex_fb_filtered),
-   SHADER_TECHNIQUE(fb_blur_vert13x13, ShaderUniform::layer, ShaderUniform::w_h_height, ShaderUniform::tex_fb_filtered),
-   SHADER_TECHNIQUE(fb_blur_horiz15x15, ShaderUniform::layer, ShaderUniform::w_h_height, ShaderUniform::tex_fb_filtered),
-   SHADER_TECHNIQUE(fb_blur_vert15x15, ShaderUniform::layer, ShaderUniform::w_h_height, ShaderUniform::tex_fb_filtered),
-   SHADER_TECHNIQUE(fb_blur_horiz19x19, ShaderUniform::layer, ShaderUniform::w_h_height, ShaderUniform::tex_fb_filtered),
-   SHADER_TECHNIQUE(fb_blur_vert19x19, ShaderUniform::layer, ShaderUniform::w_h_height, ShaderUniform::tex_fb_filtered),
-   SHADER_TECHNIQUE(fb_blur_horiz23x23, ShaderUniform::layer, ShaderUniform::w_h_height, ShaderUniform::tex_fb_filtered),
-   SHADER_TECHNIQUE(fb_blur_vert23x23, ShaderUniform::layer, ShaderUniform::w_h_height, ShaderUniform::tex_fb_filtered),
-   SHADER_TECHNIQUE(fb_blur_horiz27x27, ShaderUniform::layer, ShaderUniform::w_h_height, ShaderUniform::tex_fb_filtered),
-   SHADER_TECHNIQUE(fb_blur_vert27x27, ShaderUniform::layer, ShaderUniform::w_h_height, ShaderUniform::tex_fb_filtered),
-   SHADER_TECHNIQUE(fb_blur_horiz39x39, ShaderUniform::layer, ShaderUniform::w_h_height, ShaderUniform::tex_fb_filtered),
-   SHADER_TECHNIQUE(fb_blur_vert39x39, ShaderUniform::layer, ShaderUniform::w_h_height, ShaderUniform::tex_fb_filtered),
+   SHADER_TECHNIQUE(fb_blur_horiz7x7),
+   SHADER_TECHNIQUE(fb_blur_vert7x7),
+   SHADER_TECHNIQUE(fb_blur_horiz9x9),
+   SHADER_TECHNIQUE(fb_blur_vert9x9),
+   SHADER_TECHNIQUE(fb_blur_horiz11x11),
+   SHADER_TECHNIQUE(fb_blur_vert11x11),
+   SHADER_TECHNIQUE(fb_blur_horiz13x13),
+   SHADER_TECHNIQUE(fb_blur_vert13x13),
+   SHADER_TECHNIQUE(fb_blur_horiz15x15),
+   SHADER_TECHNIQUE(fb_blur_vert15x15),
+   SHADER_TECHNIQUE(fb_blur_horiz19x19),
+   SHADER_TECHNIQUE(fb_blur_vert19x19),
+   SHADER_TECHNIQUE(fb_blur_horiz23x23),
+   SHADER_TECHNIQUE(fb_blur_vert23x23),
+   SHADER_TECHNIQUE(fb_blur_horiz27x27),
+   SHADER_TECHNIQUE(fb_blur_vert27x27),
+   SHADER_TECHNIQUE(fb_blur_horiz39x39),
+   SHADER_TECHNIQUE(fb_blur_vert39x39),
 
-   SHADER_TECHNIQUE(AO, ShaderUniform::layer, ShaderUniform::w_h_height, ShaderUniform::AO_scale_timeblur, ShaderUniform::tex_fb_filtered, ShaderUniform::tex_depth, ShaderUniform::tex_ao_dither),
-   SHADER_TECHNIQUE(fb_AO, ShaderUniform::layer, ShaderUniform::w_h_height, ShaderUniform::tex_ao), // Display debug AO
-   SHADER_TECHNIQUE(fb_AO_static, ShaderUniform::layer, ShaderUniform::w_h_height, ShaderUniform::tex_fb_filtered, ShaderUniform::tex_ao), // Apply AO during static prerender pass (no tonemapping)
-   SHADER_TECHNIQUE(fb_AO_no_filter_static, ShaderUniform::layer, ShaderUniform::w_h_height, ShaderUniform::tex_fb_unfiltered, ShaderUniform::tex_ao), // Apply AO during static prerender pass (no tonemapping)
-   SHADER_TECHNIQUE(fb_motionblur, ShaderUniform::layer, ShaderUniform::w_h_height, ShaderUniform::tex_bloom, ShaderUniform::tex_fb_filtered, ShaderUniform::tex_depth, ShaderUniform::matProj, ShaderUniform::matProjInv, ShaderUniform::balls),
-   SHADER_TECHNIQUE(fb_bloom, ShaderUniform::layer, ShaderUniform::w_h_height, ShaderUniform::tex_fb_filtered),
-   SHADER_TECHNIQUE(fb_mirror, ShaderUniform::layer, ShaderUniform::w_h_height, ShaderUniform::tex_fb_unfiltered),
-   SHADER_TECHNIQUE(fb_copy, ShaderUniform::layer, ShaderUniform::tex_fb_filtered),
-   SHADER_TECHNIQUE(SSReflection, ShaderUniform::layer, ShaderUniform::w_h_height, ShaderUniform::SSR_bumpHeight_fresnelRefl_scale_FS, ShaderUniform::tex_fb_filtered, ShaderUniform::tex_depth, ShaderUniform::tex_ao_dither),
+   SHADER_TECHNIQUE(AO),
+   SHADER_TECHNIQUE(fb_AO), // Display debug AO
+   SHADER_TECHNIQUE(fb_AO_static), // Apply AO during static prerender pass (no tonemapping)
+   SHADER_TECHNIQUE(fb_AO_no_filter_static), // Apply AO during static prerender pass (no tonemapping)
+   SHADER_TECHNIQUE(fb_motionblur),
+   SHADER_TECHNIQUE(fb_bloom),
+   SHADER_TECHNIQUE(fb_mirror),
+   SHADER_TECHNIQUE(fb_copy),
+   SHADER_TECHNIQUE(SSReflection),
 #ifdef ENABLE_BGFX
-   SHADER_TECHNIQUE(fb_resolve_depth_msaa, ShaderUniform::layer, ShaderUniform::tex_depth),
+   SHADER_TECHNIQUE(fb_copy_depth),
+   SHADER_TECHNIQUE(fb_output_encode), // Convert to the colorspace of a HDR output (HDR10 PQ or scRGB)
 #endif
 
-   SHADER_TECHNIQUE(NFAA, ShaderUniform::layer, ShaderUniform::w_h_height, ShaderUniform::tex_fb_filtered, ShaderUniform::tex_depth),
-   SHADER_TECHNIQUE(DLAA_edge, ShaderUniform::layer, ShaderUniform::w_h_height, ShaderUniform::tex_fb_filtered),
-   SHADER_TECHNIQUE(DLAA, ShaderUniform::layer, ShaderUniform::w_h_height, ShaderUniform::tex_fb_filtered, ShaderUniform::tex_depth),
-   SHADER_TECHNIQUE(FXAA1, ShaderUniform::layer, ShaderUniform::w_h_height, ShaderUniform::tex_fb_filtered, ShaderUniform::tex_depth),
-   SHADER_TECHNIQUE(FXAA2, ShaderUniform::layer, ShaderUniform::w_h_height, ShaderUniform::tex_fb_filtered, ShaderUniform::tex_depth),
-   SHADER_TECHNIQUE(FXAA3, ShaderUniform::layer, ShaderUniform::w_h_height, ShaderUniform::tex_fb_filtered, ShaderUniform::tex_depth),
-   SHADER_TECHNIQUE(FAAA, ShaderUniform::layer, ShaderUniform::w_h_height, ShaderUniform::tex_fb_filtered, ShaderUniform::tex_depth),
-   SHADER_TECHNIQUE(CAS, ShaderUniform::layer, ShaderUniform::w_h_height, ShaderUniform::tex_fb_unfiltered, ShaderUniform::tex_depth),
-   SHADER_TECHNIQUE(BilateralSharp_CAS, ShaderUniform::layer, ShaderUniform::w_h_height, ShaderUniform::tex_fb_unfiltered, ShaderUniform::tex_depth),
+   SHADER_TECHNIQUE(NFAA),
+   SHADER_TECHNIQUE(DLAA_edge),
+   SHADER_TECHNIQUE(DLAA),
+   SHADER_TECHNIQUE(FXAA1),
+   SHADER_TECHNIQUE(FXAA2),
+   SHADER_TECHNIQUE(FXAA3),
+   SHADER_TECHNIQUE(FAAA),
+   SHADER_TECHNIQUE(CAS),
+   SHADER_TECHNIQUE(BilateralSharp_CAS),
 #ifndef __OPENGLES__
-   SHADER_TECHNIQUE(SMAA_ColorEdgeDetection, ShaderUniform::w_h_height, ShaderUniform::tex_fb_filtered),
-   SHADER_TECHNIQUE(SMAA_BlendWeightCalculation, ShaderUniform::w_h_height, ShaderUniform::edgesTex, ShaderUniform::areaTex, ShaderUniform::searchTex),
-   SHADER_TECHNIQUE(SMAA_NeighborhoodBlending, ShaderUniform::w_h_height, ShaderUniform::tex_fb_filtered, ShaderUniform::blendTex),
+   SHADER_TECHNIQUE(SMAA_ColorEdgeDetection),
+   SHADER_TECHNIQUE(SMAA_BlendWeightCalculation),
+   SHADER_TECHNIQUE(SMAA_NeighborhoodBlending),
 #endif
 
-   SHADER_TECHNIQUE(stereo_SBS, ShaderUniform::tex_stereo_fb),
-   SHADER_TECHNIQUE(stereo_TB, ShaderUniform::tex_stereo_fb),
-   SHADER_TECHNIQUE(stereo_Int, ShaderUniform::tex_stereo_fb),
-   SHADER_TECHNIQUE(stereo_Flipped_Int, ShaderUniform::tex_stereo_fb),
-   SHADER_TECHNIQUE(Stereo_sRGBAnaglyph, ShaderUniform::tex_stereo_fb, ShaderUniform::Stereo_LeftMat, ShaderUniform::Stereo_RightMat),
-   SHADER_TECHNIQUE(Stereo_GammaAnaglyph, ShaderUniform::tex_stereo_fb, ShaderUniform::Stereo_LeftMat, ShaderUniform::Stereo_RightMat, ShaderUniform::Stereo_LeftLuminance_Gamma),
-   SHADER_TECHNIQUE(
-      Stereo_sRGBDynDesatAnaglyph, ShaderUniform::tex_stereo_fb, ShaderUniform::Stereo_LeftMat, ShaderUniform::Stereo_RightMat, ShaderUniform::Stereo_LeftLuminance_Gamma, ShaderUniform::Stereo_RightLuminance_DynDesat),
-   SHADER_TECHNIQUE(
-      Stereo_GammaDynDesatAnaglyph, ShaderUniform::tex_stereo_fb, ShaderUniform::Stereo_LeftMat, ShaderUniform::Stereo_RightMat, ShaderUniform::Stereo_LeftLuminance_Gamma, ShaderUniform::Stereo_RightLuminance_DynDesat),
-   SHADER_TECHNIQUE(Stereo_DeghostAnaglyph, ShaderUniform::tex_stereo_fb, ShaderUniform::Stereo_LeftMat, ShaderUniform::Stereo_RightMat, ShaderUniform::Stereo_DeghostGamma, ShaderUniform::Stereo_DeghostFilter),
-
-   SHADER_TECHNIQUE(irradiance, ShaderUniform::layer, ShaderUniform::tex_env),
+   SHADER_TECHNIQUE(stereo_SBS),
+   SHADER_TECHNIQUE(stereo_TB),
+   SHADER_TECHNIQUE(stereo_Int),
+   SHADER_TECHNIQUE(stereo_Flipped_Int),
+   SHADER_TECHNIQUE(Stereo_sRGBAnaglyph),
+   SHADER_TECHNIQUE(Stereo_GammaAnaglyph),
+   SHADER_TECHNIQUE(Stereo_sRGBDynDesatAnaglyph),
+   SHADER_TECHNIQUE(Stereo_GammaDynDesatAnaglyph),
+   SHADER_TECHNIQUE(Stereo_DeghostAnaglyph),
 };
 #undef SHADER_TECHNIQUE
 
@@ -355,6 +271,7 @@ static unsigned int GetUniformStateSize(ShaderUniformType type, const int count)
    { type, #name, count, GetUniformStateSize(type, count), 0, SamplerAddressMode::SA_UNDEFINED, SamplerAddressMode::SA_UNDEFINED, SamplerFilter::SF_UNDEFINED }
 #define SHADER_SAMPLER(name, tex_unit, default_clampu, default_clampv, default_filter) \
    { ShaderUniformType::Sampler, #name, 1, GetUniformStateSize(ShaderUniformType::Sampler, 1), tex_unit, default_clampu, default_clampv, default_filter }
+// clang-format off: one entry per line, mirroring the ShaderUniform enum in Shader.h
 ShaderUniformDef ShaderUniformDef::coreUniforms[static_cast<unsigned int>(ShaderUniform::COUNT)] {
    // Shared uniforms
    SHADER_UNIFORM(ShaderUniformType::Int, layer, 1),
@@ -372,20 +289,20 @@ ShaderUniformDef ShaderUniformDef::coreUniforms[static_cast<unsigned int>(Shader
    SHADER_UNIFORM(ShaderUniformType::Float4x4, matRotViewProj, 2), // BGFX only, view rotation x proj (camera-relative path), +1 for stereo
    SHADER_UNIFORM(ShaderUniformType::Float4v, cameraPosWorld, 2), // BGFX only, camera world position (camera-relative path), +1 for stereo
    SHADER_UNIFORM(ShaderUniformType::Float4, lightCenter_doShadow, 1), // Basic & Flasher (for ball shadows)
-   SHADER_UNIFORM(ShaderUniformType::Float4v, balls, 8), // Basic & Flasher (for ball shadows)
+   SHADER_UNIFORM(ShaderUniformType::Float4v, balls, 16), // Basic & Flasher (for ball shadows)
    SHADER_UNIFORM(ShaderUniformType::Float4, staticColor_Alpha, 1), // Basic & Flasher
    SHADER_UNIFORM(ShaderUniformType::Float4, w_h_height, 1), // Post process & Basic (for screen space reflection/refraction)
 
    // Shared material for Ball, Basic and Classic light shaders
-   SHADER_UNIFORM(ShaderUniformType::Float4, clip_plane, 1), // OpenGL & BGFX only
+   SHADER_UNIFORM(ShaderUniformType::Float4, clip_plane, 1), // Table space clip plane (all renderers, only where supported)
    SHADER_UNIFORM(ShaderUniformType::Float4v, basicLightEmission, 2), // OpenGL & BGFX only
    SHADER_UNIFORM(ShaderUniformType::Float4v, basicLightPos, 2), // OpenGL & BGFX only
    SHADER_UNIFORM(ShaderUniformType::Float4v, ballLightEmission, 10), // OpenGL & BGFX only
    SHADER_UNIFORM(ShaderUniformType::Float4v, ballLightPos, 10), // OpenGL & BGFX only
    SHADER_UNIFORM(ShaderUniformType::Bool, is_metal, 1), // OpenGL & BGFX only
    SHADER_UNIFORM(ShaderUniformType::Bool, doNormalMapping, 1), // OpenGL & BGFX only
-   SHADER_UNIFORM(ShaderUniformType::Float4v, basicPackedLights, 3), // DX9 only
-   SHADER_UNIFORM(ShaderUniformType::Float4v, ballPackedLights, 15), // DX9 only
+   SHADER_UNIFORM(ShaderUniformType::Float4v, basicPackedLights, 4), // DX9 only
+   SHADER_UNIFORM(ShaderUniformType::Float4v, ballPackedLights, 20), // DX9 only
    SHADER_UNIFORM(ShaderUniformType::Float4, Roughness_WrapL_Edge_Thickness, 1),
    SHADER_UNIFORM(ShaderUniformType::Float4, cBase_Alpha, 1),
    SHADER_UNIFORM(ShaderUniformType::Float2, fDisableLighting_top_below, 1),
@@ -411,8 +328,10 @@ ShaderUniformDef ShaderUniformDef::coreUniforms[static_cast<unsigned int>(Shader
 
    // Ball Shader
    SHADER_UNIFORM(ShaderUniformType::Float4x3, orientation, 1),
+   SHADER_UNIFORM(ShaderUniformType::Float4x4, ballViewToObj, 2), // Raytraced impostor: view space to unit sphere space, +1 Matrix for stereo
    SHADER_UNIFORM(ShaderUniformType::Float4, invTableRes_reflection, 1),
    SHADER_UNIFORM(ShaderUniformType::Float4, w_h_disableLighting, 1),
+   SHADER_UNIFORM(ShaderUniformType::Float4x4, matPrevViewProj, 2), // Previous frame view-projection (to reproject the previous frame render as ball reflection probe), +1 Matrix for stereo
    SHADER_SAMPLER(tex_ball_color, 0, SamplerAddressMode::SA_REPEAT, SamplerAddressMode::SA_REPEAT, SamplerFilter::SF_TRILINEAR), // base texture
    SHADER_SAMPLER(tex_ball_playfield, 4, SamplerAddressMode::SA_CLAMP, SamplerAddressMode::SA_CLAMP, SamplerFilter::SF_TRILINEAR), // playfield
    SHADER_SAMPLER(tex_ball_decal, 3, SamplerAddressMode::SA_REPEAT, SamplerAddressMode::SA_REPEAT, SamplerFilter::SF_TRILINEAR), // ball decal
@@ -441,6 +360,7 @@ ShaderUniformDef ShaderUniformDef::coreUniforms[static_cast<unsigned int>(Shader
    SHADER_SAMPLER(
       displayTex, 0, SamplerAddressMode::SA_CLAMP, SamplerAddressMode::SA_CLAMP, SamplerFilter::SF_NONE), // DMD (Point sampling), Alpha seg (bilinear sampling), Display (Point sampling)
    SHADER_SAMPLER(displayGlass, 1, SamplerAddressMode::SA_CLAMP, SamplerAddressMode::SA_CLAMP, SamplerFilter::SF_TRILINEAR),
+   SHADER_SAMPLER(displayCov, 2, SamplerAddressMode::SA_CLAMP, SamplerAddressMode::SA_CLAMP, SamplerFilter::SF_TRILINEAR), // Alpha seg prefiltered coverage atlas
 
    // Flasher Shader
    SHADER_UNIFORM(ShaderUniformType::Float4, alphaTestValueAB_filterMode_addBlend, 1),
@@ -451,8 +371,9 @@ ShaderUniformDef ShaderUniformDef::coreUniforms[static_cast<unsigned int>(Shader
    // Post Process Shader
    SHADER_UNIFORM(ShaderUniformType::Float4, bloom_dither_colorgrade, 1),
    SHADER_UNIFORM(ShaderUniformType::Float4, exposure_wcg, 1),
+   SHADER_UNIFORM(ShaderUniformType::Float4, agx_params, 1),
    SHADER_UNIFORM(ShaderUniformType::Float4, spline1, 1),
-   SHADER_UNIFORM(ShaderUniformType::Float2, spline2, 1),
+   SHADER_UNIFORM(ShaderUniformType::Float4, spline2, 1),
    SHADER_UNIFORM(ShaderUniformType::Float4, SSR_bumpHeight_fresnelRefl_scale_FS, 1),
    SHADER_UNIFORM(ShaderUniformType::Float2, AO_scale_timeblur, 1),
    SHADER_SAMPLER(tex_fb_unfiltered, 0, SamplerAddressMode::SA_CLAMP, SamplerAddressMode::SA_CLAMP, SamplerFilter::SF_NONE), // Framebuffer (unfiltered)
@@ -479,6 +400,7 @@ ShaderUniformDef ShaderUniformDef::coreUniforms[static_cast<unsigned int>(Shader
    SHADER_UNIFORM(ShaderUniformType::Float4, Stereo_LeftLuminance_Gamma, 1), // Anaglyph Stereo
    SHADER_UNIFORM(ShaderUniformType::Float4, Stereo_RightLuminance_DynDesat, 1), // Anaglyph Stereo
 };
+// clang-format on
 #undef SHADER_UNIFORM
 #undef SHADER_SAMPLER
 
@@ -487,7 +409,11 @@ ShaderUniform Shader::getUniformByName(const string& name) const
    for (int i = 0; i < static_cast<unsigned int>(ShaderUniform::COUNT); ++i)
       if (name == ShaderUniformDef::coreUniforms[i].name)
          return (ShaderUniform)i;
-   PLOGE << '[' << m_shaderCodeName << "] getUniformByName Could not find uniform " << name << " in ShaderUniformDef::coreUniforms";
+   // "Point"/"Linear" are bogus entries reported by shaderc for the standalone SamplerState of the SMAA shaders (known issue): don't log them.
+   if (name != "Point" && name != "Linear")
+   {
+      PLOGE << '[' << m_shaderCodeName << "] getUniformByName Could not find uniform " << name << " in ShaderUniformDef::coreUniforms";
+   }
    return ShaderUniform::COUNT;
 }
 
@@ -503,7 +429,7 @@ SamplerFilter Shader::GetDefaultSamplerFilter(const ShaderUniform sampler)
 
 // When changed, this list must also be copied unchanged to Shader.cpp (for its implementation)
 #define SHADER_ATTRIBUTE(name, shader_name) #shader_name
-const string Shader::shaderAttributeNames[static_cast<unsigned int>(ShaderTechnique::COUNT)] {
+const string Shader::shaderAttributeNames[static_cast<unsigned int>(ShaderAttribute::COUNT)] {
    SHADER_ATTRIBUTE(POS, vPosition),
    SHADER_ATTRIBUTE(NORM, vNormal),
    SHADER_ATTRIBUTE(TC, tc),
@@ -521,6 +447,14 @@ ShaderAttribute Shader::getAttributeByName(const string& name) const
 }
 
 bool ShaderState::m_disableMipmaps = false;
+
+#if defined(ENABLE_BGFX)
+uint64_t ShaderState::NextUniformRevision()
+{
+   static std::atomic<uint64_t> counter { 1 };
+   return counter.fetch_add(1, std::memory_order_relaxed);
+}
+#endif
 
 Shader* Shader::current_shader = nullptr;
 Shader* Shader::GetCurrentShader() { return current_shader;  }
@@ -546,6 +480,8 @@ Shader::Shader(RenderDevice* renderDevice, const ShaderId id, const bool isStere
    updateCount(ShaderUniform::matWorldViewInverseTranspose, nEyes);
    updateCount(ShaderUniform::matProj, nEyes);
    updateCount(ShaderUniform::matProjInv, nEyes);
+   updateCount(ShaderUniform::matPrevViewProj, nEyes);
+   updateCount(ShaderUniform::ballViewToObj, nEyes);
    updateCount(ShaderUniform::matWorldViewProj, nEyes);
    updateCount(ShaderUniform::matRotViewProj, nEyes);
    updateCount(ShaderUniform::cameraPosWorld, nEyes);
@@ -582,61 +518,73 @@ Shader::Shader(RenderDevice* renderDevice, const ShaderId id, const bool isStere
          }
          m_uniformHandles[i] = bgfx::createUniform(u.name.c_str(), type, n);
       }
+      m_renderDevice->InvalidateUniformCache();
 
-   #elif defined(ENABLE_OPENGL)
-      memset(m_techniques, 0, sizeof(ShaderTechnique*) * static_cast<unsigned int>(ShaderTechnique::COUNT));
+#elif defined(ENABLE_OPENGL)
+   memset(m_techniques, 0, sizeof(ShaderTechnique*) * static_cast<unsigned int>(ShaderTechnique::COUNT));
 
-   #elif defined(ENABLE_DX9)
-      memset(m_boundTexture, 0, sizeof(IDirect3DTexture9*) * TEXTURESET_STATE_CACHE_SIZE);
-   
-   #endif
+#elif defined(ENABLE_DX9)
+   memset(m_boundTexture, 0, sizeof(IDirect3DTexture9*) * TEXTURESET_STATE_CACHE_SIZE);
 
-   Load();
-   #ifdef __STANDALONE__
-   if (HasError())
-      exit(-1);
-   #endif
+#endif
 
-   // Evaluate state size for this shader
-   memset(m_stateOffsets, -1, sizeof(m_stateOffsets));
-   for (int i = 0; i < static_cast<unsigned int>(ShaderTechnique::COUNT); i++)
-      for (ShaderUniform uniform : m_uniforms[i])
-         if (m_stateOffsets[static_cast<unsigned int>(uniform)] == -1)
-         {
-            m_stateOffsets[static_cast<unsigned int>(uniform)] = m_stateSize;
-            m_stateSize += ShaderUniformDef::coreUniforms[static_cast<unsigned int>(uniform)].stateSize;
-         }
-   m_state = new ShaderState(this, m_renderDevice->UseLowPrecision());
-   m_state->Clear();
+      Load();
+#ifdef __STANDALONE__
+      if (HasError())
+         exit(-1);
+#endif
 
-   #if defined(ENABLE_BGFX) || defined(ENABLE_OPENGL)
-   for (int i = 0; i < static_cast<unsigned int>(ShaderTechnique::COUNT); i++)
-      #if defined(ENABLE_BGFX)
-      if (bgfx::isValid(m_techniques[i]))
-      #else
-      if (m_techniques[i])
-      #endif
+      // Evaluate state size for this shader, 16 byte slots first, then 4 byte ones, then bools, so each slot is naturally aligned
+      memset(m_stateOffsets, -1, sizeof(m_stateOffsets));
+      for (const unsigned int alignment : { 16u, 4u, 1u })
+         for (int i = 0; i < static_cast<unsigned int>(ShaderTechnique::COUNT); i++)
+            for (ShaderUniform uniform : m_uniforms[i])
+               if (m_stateOffsets[static_cast<unsigned int>(uniform)] == -1 && (ShaderUniformDef::coreUniforms[static_cast<unsigned int>(uniform)].stateSize % alignment) == 0)
+               {
+                  m_stateOffsets[static_cast<unsigned int>(uniform)] = m_stateSize;
+                  m_stateSize += ShaderUniformDef::coreUniforms[static_cast<unsigned int>(uniform)].stateSize;
+               }
+#if defined(ENABLE_BGFX)
+      std::fill(std::begin(m_uniformRevisionSlots), std::end(m_uniformRevisionSlots), -1);
+      for (int i = 0; i < static_cast<unsigned int>(ShaderUniform::COUNT); i++)
       {
-         m_boundState[i] = new ShaderState(this, m_renderDevice->UseLowPrecision());
-         m_boundState[i]->Clear();
-         for (ShaderUniform uniform : m_uniforms[i])
+         const ShaderUniformType type = ShaderUniformDef::coreUniforms[i].type;
+         if (m_stateOffsets[i] != -1 && type != ShaderUniformType::Sampler && type != ShaderUniformType::DataBlock)
+            m_uniformRevisionSlots[i] = static_cast<int>(m_uniformRevisionCount++);
+      }
+#endif
+
+      m_state = new ShaderState(this, m_renderDevice->UseLowPrecision());
+      m_state->Clear();
+
+#if defined(ENABLE_BGFX) || defined(ENABLE_OPENGL)
+      for (int i = 0; i < static_cast<unsigned int>(ShaderTechnique::COUNT); i++)
+#if defined(ENABLE_BGFX)
+         if (bgfx::isValid(m_techniques[i]))
+#else
+         if (m_techniques[i])
+#endif
          {
-            if (ShaderUniformDef::coreUniforms[static_cast<unsigned int>(uniform)].type == ShaderUniformType::Sampler)
+            m_boundState[i] = new ShaderState(this, m_renderDevice->UseLowPrecision());
+            m_boundState[i]->Clear();
+            for (ShaderUniform uniform : m_uniforms[i])
             {
-               m_boundState[i]->SetTexture(uniform, m_renderDevice->m_nullTexture);
-               m_state->SetTexture(uniform, m_renderDevice->m_nullTexture);
+               if (ShaderUniformDef::coreUniforms[static_cast<unsigned int>(uniform)].type == ShaderUniformType::Sampler)
+               {
+                  m_boundState[i]->SetTexture(uniform, m_renderDevice->m_nullTexture);
+                  m_state->SetTexture(uniform, m_renderDevice->m_nullTexture);
+               }
             }
          }
-      }
-      else
-         m_boundState[i] = nullptr;
-   // Set default values from Material.fxh for uniforms.
-   if (m_stateOffsets[static_cast<unsigned int>(ShaderUniform::cBase_Alpha)] != -1)
-      SetVector(ShaderUniform::cBase_Alpha, 0.5f, 0.5f, 0.5f, 1.0f);
-   if (m_stateOffsets[static_cast<unsigned int>(ShaderUniform::Roughness_WrapL_Edge_Thickness)] != -1)
-      SetVector(ShaderUniform::Roughness_WrapL_Edge_Thickness, 4.0f, 0.5f, 1.0f, 0.05f);
+         else
+            m_boundState[i] = nullptr;
+      // Set default values from Material.fxh for uniforms.
+      if (m_stateOffsets[static_cast<unsigned int>(ShaderUniform::cBase_Alpha)] != -1)
+         SetVector(ShaderUniform::cBase_Alpha, 0.5f, 0.5f, 0.5f, 1.0f);
+      if (m_stateOffsets[static_cast<unsigned int>(ShaderUniform::Roughness_WrapL_Edge_Thickness)] != -1)
+         SetVector(ShaderUniform::Roughness_WrapL_Edge_Thickness, 4.0f, 0.5f, 1.0f, 0.05f);
 
-   #elif defined(ENABLE_DX9)
+#elif defined(ENABLE_DX9)
    m_boundState = new ShaderState(this, m_renderDevice->UseLowPrecision());
    m_boundState->Clear();
    for (ShaderUniform uniform : m_uniforms[0])
@@ -648,7 +596,7 @@ Shader::Shader(RenderDevice* renderDevice, const ShaderId id, const bool isStere
       }
    }
 
-   #endif
+#endif
 }
 
 Shader::~Shader()
@@ -671,23 +619,24 @@ Shader::~Shader()
          if (bgfx::isValid(m_uniformHandles[i]))
             bgfx::destroy(m_uniformHandles[i]);
       }
+      m_renderDevice->InvalidateUniformCache();
 
-   #elif defined(ENABLE_OPENGL)
-      for (int j = 0; j < static_cast<unsigned int>(ShaderTechnique::COUNT); ++j)
+#elif defined(ENABLE_OPENGL)
+   for (int j = 0; j < static_cast<unsigned int>(ShaderTechnique::COUNT); ++j)
+   {
+      if (m_techniques[j] != nullptr)
       {
-         if (m_techniques[j] != nullptr)
-         {
-            glDeleteProgram(m_techniques[j]->program);
-            delete m_techniques[j];
-            delete m_boundState[j];
-         }
+         glDeleteProgram(m_techniques[j]->program);
+         delete m_techniques[j];
+         delete m_boundState[j];
       }
+   }
 
-   #elif defined(ENABLE_DX9)
-      delete m_boundState;
-      SAFE_RELEASE(m_shader);
+#elif defined(ENABLE_DX9)
+   delete m_boundState;
+   SAFE_RELEASE(m_shader);
 
-   #endif
+#endif
 }
 
 void Shader::Begin()
@@ -777,6 +726,13 @@ void Shader::SetVector(const ShaderUniform uniformName, const float x, const flo
 }
 vec4 Shader::GetVector(const ShaderUniform uniformName) const { return m_state->GetVector(uniformName); }
 void Shader::SetFloat4v(const ShaderUniform uniformName, const vec4* const pData, const unsigned int count) { m_state->SetVector(uniformName, pData, count); }
+void Shader::SetFloat4v(const ShaderUniform uniformName, const float* const pData, const unsigned int count)
+{
+   vec4 data[16];
+   assert(count <= std::size(data));
+   memcpy(data, pData, count * sizeof(vec4));
+   m_state->SetVector(uniformName, data, count);
+}
 void Shader::SetTexture(const ShaderUniform uniformName, const std::shared_ptr<const Sampler>& sampler, const SamplerFilter filter, const SamplerAddressMode clampU, const SamplerAddressMode clampV)
 {
    m_state->SetTexture(uniformName, sampler, filter, clampU, clampV);
@@ -821,7 +777,7 @@ void Shader::SetMaterial(const Material* const mat, const bool has_alpha)
       fEdge = 1.0f;
       fEdgeAlpha = 1.0f;
       fOpacity = 1.0f;
-      cBase = g_app->m_settings.GetEditor_DefaultMaterialColor();
+      cBase = g_settingsService.GetAppSettings().GetEditor_DefaultMaterialColor();
       cGlossy = 0;
       cClearcoat = 0;
       bIsMetal = false;
@@ -952,17 +908,25 @@ void Shader::SetTechniqueMaterial(ShaderTechnique technique, const Material& mat
    }
    case ShaderTechnique::basic_without_texture:
    {
-      static ShaderTechnique tech_without_texture[8] = {
+      static ShaderTechnique tech_without_texture[16] = {
          ShaderTechnique::basic_without_texture,
          ShaderTechnique::basic_without_texture_isMetal,
+         ShaderTechnique::basic_without_texture_normal,
+         ShaderTechnique::basic_without_texture_normal_isMetal,
          ShaderTechnique::basic_without_texture_refl,
          ShaderTechnique::basic_without_texture_refl_isMetal,
+         ShaderTechnique::basic_without_texture_refl_normal,
+         ShaderTechnique::basic_without_texture_refl_normal_isMetal,
          ShaderTechnique::basic_without_texture_refr,
          ShaderTechnique::basic_without_texture_refr_isMetal,
+         ShaderTechnique::basic_without_texture_refr_normal,
+         ShaderTechnique::basic_without_texture_refr_normal_isMetal,
          ShaderTechnique::basic_without_texture_refr_refl,
          ShaderTechnique::basic_without_texture_refr_refl_isMetal,
+         ShaderTechnique::basic_without_texture_refr_refl_normal,
+         ShaderTechnique::basic_without_texture_refr_refl_normal_isMetal,
       };
-      int idx = (isMetal ? 1 : 0) + (doReflections ? 2 : 0) + (doRefractions ? 4 : 0);
+      int idx = (isMetal ? 1 : 0) + (doNormalMapping ? 2 : 0) + (doReflections ? 4 : 0) + (doRefractions ? 8 : 0);
       tech = tech_without_texture[idx];
       break;
    }
@@ -1035,22 +999,34 @@ void Shader::ApplyUniform(const ShaderUniform uniformName)
    #endif
 
    const uint8_t* const src = m_state->m_state.data() + m_stateOffsets[static_cast<unsigned int>(uniformName)];
-   #if !defined(ENABLE_BGFX)
+#if defined(ENABLE_BGFX)
+   const ShaderUniformType uniformType = ShaderUniformDef::coreUniforms[static_cast<unsigned int>(uniformName)].type;
+   const bool cacheableUniform = uniformType != ShaderUniformType::Sampler && uniformType != ShaderUniformType::DataBlock;
+   const size_t uniformStateSize = ShaderUniformDef::coreUniforms[static_cast<unsigned int>(uniformName)].stateSize;
+   uint64_t uniformRevision = 0;
+   if (cacheableUniform)
+   {
+      uniformRevision = m_state->GetUniformRevision(uniformName);
+      if (m_renderDevice->TrySkipUniformUpload(desc, uniformRevision, src, uniformStateSize))
+         return;
+   }
+#endif
+#if !defined(ENABLE_BGFX)
    if ((ShaderUniformDef::coreUniforms[static_cast<unsigned int>(uniformName)].type != ShaderUniformType::Sampler)
       && memcmp(dst, src, ShaderUniformDef::coreUniforms[static_cast<unsigned int>(uniformName)].stateSize) == 0)
    {
-      #if defined(ENABLE_OPENGL)
+#if defined(ENABLE_OPENGL)
       if (ShaderUniformDef::coreUniforms[static_cast<unsigned int>(uniformName)].type == ShaderUniformType::DataBlock)
       {
          glUniformBlockBinding(m_techniques[static_cast<unsigned int>(m_state->m_technique)]->program, desc.location, 0);
          glBindBufferRange(GL_UNIFORM_BUFFER, 0, desc.blockBuffer, 0, ShaderUniformDef::coreUniforms[static_cast<unsigned int>(uniformName)].stateSize);
          return;
       }
-      #elif defined(ENABLE_DX9)
+#elif defined(ENABLE_DX9)
       return;
-      #endif
+#endif
    }
-   #endif
+#endif
    m_renderDevice->m_curParameterChanges++;
 
    switch (ShaderUniformDef::coreUniforms[static_cast<unsigned int>(uniformName)].type)
@@ -1126,7 +1102,7 @@ void Shader::ApplyUniform(const ShaderUniform uniformName)
          glUniform2fv(desc.location, 1, (const GLfloat*)src);
          #elif defined(ENABLE_DX9)
          memcpy(dst, src, ShaderUniformDef::coreUniforms[static_cast<unsigned int>(uniformName)].stateSize);
-         CHECKD3D(m_shader->SetVector(desc.handle, (D3DXVECTOR4*)src));
+         CHECKD3D(m_shader->SetFloatArray(desc.handle, (const float*)src, 2));
          #endif
          break;
       }
@@ -1141,7 +1117,7 @@ void Shader::ApplyUniform(const ShaderUniform uniformName)
          glUniform3fv(desc.location, 1, (const GLfloat*)src);
          #elif defined(ENABLE_DX9)
          memcpy(dst, src, ShaderUniformDef::coreUniforms[static_cast<unsigned int>(uniformName)].stateSize);
-         CHECKD3D(m_shader->SetVector(desc.handle, (D3DXVECTOR4*)src));
+         CHECKD3D(m_shader->SetFloatArray(desc.handle, (const float*)src, 3));
          #endif
          break;
       }
@@ -1239,7 +1215,6 @@ void Shader::ApplyUniform(const ShaderUniform uniformName)
          default: break;
          }
          const bgfx::TextureHandle texHandle = const_cast<Sampler*>(texel.get())->GetCoreTexture(filter != SamplerFilter::SF_NONE && filter != SamplerFilter::SF_BILINEAR);
-         assert(bgfx::isValid(texHandle));
          if (!bgfx::isValid(texHandle))
          {
             bgfx::setTexture(ShaderUniformDef::coreUniforms[static_cast<unsigned int>(uniformName)].tex_unit, desc, m_renderDevice->m_nullTexture->GetCoreTexture(false));
@@ -1303,7 +1278,7 @@ void Shader::ApplyUniform(const ShaderUniform uniformName)
          // - adjust the sampling state (filter, wrapping, ...) of the choosen texture stage (partly done by DirectX effect framework which only applies the ones defined in the effect file)
          // - set the shader constant buffer to point to the selected texture stage (done by DirectX effect framework)
          // So, for DirectX, we simply fetch the Texture, DirectX will then use the texture for one or more samplers, applying there default states if any
-         // This is not perfect though since we also use sampler state overrides that can break here if not defined correctly
+         // Sampler state overrides are set before BeginPass on the registers found at load time, so states defined in the effect file take precedence
          int unit = desc.sampler;
          assert(0 <= unit && unit < TEXTURESET_STATE_CACHE_SIZE);
 
@@ -1317,14 +1292,22 @@ void Shader::ApplyUniform(const ShaderUniform uniformName)
             m_renderDevice->m_curTextureChanges++;
          }
 
-         // Apply the texture sampling states
+         // Apply the texture sampling states to the sampler registers that sample this texture in the current technique
          //CHECKD3D(m_renderDevice->GetCoreDevice()->SetSamplerState(unit, D3DSAMP_SRGBTEXTURE, !tex->IsLinear()));
-         m_renderDevice->SetSamplerState(unit, filter, clampu, clampv);
+         const uint32_t registers = m_samplerRegisters[static_cast<unsigned int>(m_state->m_technique)][unit];
+         for (int reg = 0; reg < static_cast<int>(TEXTURESET_STATE_CACHE_SIZE); reg++)
+            if (registers & (1u << reg))
+               m_renderDevice->SetSamplerState(reg, filter, clampu, clampv);
          #endif
       }
       break;
    default: assert(false);
    }
+
+#if defined(ENABLE_BGFX)
+   if (cacheableUniform)
+      m_renderDevice->CommitUniformUpload(desc, uniformRevision, src, uniformStateSize);
+#endif
 }
 
 #if defined(ENABLE_BGFX)
@@ -1363,80 +1346,56 @@ void Shader::loadProgram(const bgfx::EmbeddedShader* embeddedShaders, ShaderTech
    }
    (isClipVariant ? m_clipPlaneTechniques[static_cast<unsigned int>(technique)] : m_techniques[static_cast<unsigned int>(technique)]) = ph;
 
-   // BGFX is not entirely reliable regarding the list of uniforms it produces, so we only use it in debug build to validate what we can
-   #ifdef _DEBUG
+   // Derive the technique uniform list from bgfx shader reflection: union of the live
+   // uniforms reported for the vertex and fragment shader, accumulated across all program
+   // variants (clip planes included). coreUniforms still provides the metadata bgfx does
+   // not expose (logical type, texture stage, default sampler state).
+   auto& techniqueUniforms = m_uniforms[static_cast<unsigned int>(technique)];
+   for (int j = 0; j < 2; j++)
    {
-      m_uniforms[static_cast<unsigned int>(technique)].clear();
-      for (int j = 0; j < 2; j++)
+      bgfx::UniformHandle uniforms[static_cast<unsigned int>(ShaderUniform::COUNT)];
+      const uint16_t n_uniforms = bgfx::getShaderUniforms(j == 0 ? vsh : fsh, uniforms, static_cast<unsigned int>(ShaderUniform::COUNT));
+      for (int i = 0; i < n_uniforms; i++)
       {
-         bgfx::UniformHandle uniforms[static_cast<unsigned int>(ShaderUniform::COUNT)];
-         const uint16_t n_uniforms = bgfx::getShaderUniforms(j == 0 ? vsh : fsh, uniforms, static_cast<unsigned int>(ShaderUniform::COUNT));
-         for (int i = 0; i < n_uniforms; i++)
+         bgfx::UniformInfo info;
+         bgfx::getUniformInfo(uniforms[i], info);
+         const ShaderUniform uniformIndex = getUniformByName(info.name);
+         if (uniformIndex == ShaderUniform::COUNT)
          {
-            bgfx::UniformInfo info;
-            bgfx::getUniformInfo(uniforms[i], info);
-            if (const string uniName(info.name); uniName == "Point" || uniName == "Linear") // Skip PointSampler/LinearSampler from SMAA.hlsl, wrongly identified as uniforms by shaderc
-               continue;
-            const ShaderUniform uniformIndex = getUniformByName(info.name);
-            if (uniformIndex == ShaderUniform::COUNT)
+            // Bogus entries may be reported by shaderc, skip unknown names. "Point"/"Linear" from the
+            // standalone SamplerState of SMAA.hlsl on DX are a known issue: skip them without logging.
+            if (string(info.name) != "Point" && string(info.name) != "Linear")
             {
-               PLOGE << "Invalid uniform defined in shader " << (j == 0 ? vsName : fsName) << ": " << info.name;
+               PLOGW << "Ignoring unknown uniform '" << info.name << "' in shader " << (j == 0 ? vsName : fsName);
             }
-            else if (std::ranges::find(m_uniforms[static_cast<unsigned int>(technique)], uniformIndex) == m_uniforms[static_cast<unsigned int>(technique)].end())
-            {
-               assert(info.num == ShaderUniformDef::coreUniforms[static_cast<unsigned int>(uniformIndex)].count);
-               m_uniforms[static_cast<unsigned int>(technique)].push_back(uniformIndex);
-            }
+            continue;
          }
+         assert(info.num == ShaderUniformDef::coreUniforms[static_cast<unsigned int>(uniformIndex)].count);
+         if (std::ranges::find(techniqueUniforms, uniformIndex) == techniqueUniforms.end())
+            techniqueUniforms.push_back(uniformIndex);
       }
-      vector<ShaderUniform> uniforms = shaderTechniqueNames[static_cast<unsigned int>(technique)].uniforms;
-      assert(!isClipVariant || FindIndexOf(uniforms, ShaderUniform::clip_plane) != -1);
-      for (ShaderUniform uniform : m_uniforms[static_cast<unsigned int>(technique)])
-      {
-         const int pos = FindIndexOf(uniforms, uniform);
-         if (pos == -1)
-         {
-            PLOGE << "Technique " << shaderTechniqueNames[static_cast<unsigned int>(technique)].name << " declaration is missing uniform " << ShaderUniformDef::coreUniforms[static_cast<unsigned int>(uniform)].name;
-            assert(pos != -1); // Missing uniform
-         }
-         else
-         {
-            uniforms.erase(uniforms.begin() + pos);
-         }
-      }
-      RemoveFromVectorSingle(uniforms, ShaderUniform::clip_plane);
-      RemoveFromVectorSingle(uniforms, ShaderUniform::layer);
-      if (!((bgfx::getRendererType() == bgfx::RendererType::Enum::Vulkan || bgfx::getRendererType() == bgfx::RendererType::Enum::OpenGL || bgfx::getRendererType() == bgfx::RendererType::Enum::OpenGLES)
-             && (technique == ShaderTechnique::fb_wcgtonemap
-                || technique == ShaderTechnique::fb_wcgtonemap_no_filter 
-                || technique == ShaderTechnique::fb_wcgtonemap_AO
-                || technique == ShaderTechnique::fb_wcgtonemap_AO_no_filter))
-         && !(technique == ShaderTechnique::display_DMD
-                || technique == ShaderTechnique::display_DMD_world
-                || technique == ShaderTechnique::SMAA_ColorEdgeDetection
-                || technique == ShaderTechnique::SMAA_BlendWeightCalculation
-                || technique == ShaderTechnique::SMAA_NeighborhoodBlending
-                || technique == ShaderTechnique::fb_resolve_depth_msaa)
-         )
-      {
-         for (const auto uniform : uniforms)
-         {
-            PLOGE << "Technique " << shaderTechniqueNames[static_cast<unsigned int>(technique)].name << " declaration wrongly includes uniform " << ShaderUniformDef::coreUniforms[static_cast<unsigned int>(uniform)].name;
-         }
-         assert(uniforms.empty()); // Uniforms are declared in the code, but not in the shader
-      }
-      /* Can be used to update the list of used uniforms for OpenGL / OpenGL ES backends
-      std::sort(m_uniforms[static_cast<unsigned int>(technique)].begin(), m_uniforms[static_cast<unsigned int>(technique)].end());
-      std::stringstream ss;
-      ss << "SHADER_TECHNIQUE(" << GetTechniqueName(static_cast<unsigned int>(technique));
-      for (const ShaderUniform& uniform : m_uniforms[static_cast<unsigned int>(technique)])
-         ss << ", " << ShaderUniformDef::coreUniforms[(int)uniform].name;
-      ss << "),";
-      PLOGD << ss.str();
-      */
    }
-   #endif
-   m_uniforms[static_cast<unsigned int>(technique)] = shaderTechniqueNames[static_cast<unsigned int>(technique)].uniforms;
+
+   // Direct3D 11/12 shaderc reflection only reports *live sampler states* and used
+   // cbuffer variables: textures bound without their paired SamplerState (SMAA's
+   // standalone LinearSampler/PointSampler, texelFetch'd displayTex, the raw
+   // Texture2DMS tex_depth) are invisible to reflection so bgfx cannot report them.
+   // They are still bound by texture stage, so declare them explicitly for DX only.
+   if (bgfx::getRendererType() == bgfx::RendererType::Direct3D11 || bgfx::getRendererType() == bgfx::RendererType::Direct3D12)
+   {
+      static const std::pair<ShaderTechnique, std::vector<ShaderUniform>> d3dSamplerExtras[] = {
+         { ShaderTechnique::SMAA_ColorEdgeDetection,     { ShaderUniform::tex_fb_filtered } },
+         { ShaderTechnique::SMAA_BlendWeightCalculation, { ShaderUniform::edgesTex, ShaderUniform::areaTex, ShaderUniform::searchTex } },
+         { ShaderTechnique::SMAA_NeighborhoodBlending,   { ShaderUniform::blendTex, ShaderUniform::tex_fb_filtered } },
+         { ShaderTechnique::display_DMD,                 { ShaderUniform::displayTex } },
+         { ShaderTechnique::display_DMD_world,           { ShaderUniform::displayTex } },
+      };
+      for (const auto& [tech, extra] : d3dSamplerExtras)
+         if (tech == technique)
+            for (ShaderUniform uniform : extra)
+               if (std::ranges::find(techniqueUniforms, uniform) == techniqueUniforms.end())
+                  techniqueUniforms.push_back(uniform);
+   }
 
    // Put sampler uniforms at the beginning to speed up binding (see ApplyUniform)
    std::ranges::stable_sort(m_uniforms[static_cast<unsigned int>(technique)].begin(), m_uniforms[static_cast<unsigned int>(technique)].end(),
@@ -1467,147 +1426,63 @@ void Shader::Load()
    #define BGFX_EMBEDDED_SHADER_ST(a) BGFX_EMBEDDED_SHADER(a), BGFX_EMBEDDED_SHADER(a##_st)
    #define BGFX_EMBEDDED_SHADER_CLIP(a) BGFX_EMBEDDED_SHADER(a##_clip), BGFX_EMBEDDED_SHADER(a##_noclip)
    #define BGFX_EMBEDDED_SHADER_ST_CLIP(a) BGFX_EMBEDDED_SHADER_ST(a##_clip), BGFX_EMBEDDED_SHADER_ST(a##_noclip)
-   static const bgfx::EmbeddedShader embeddedShaders[] =
-   {
-      // ImGui shaders
-      BGFX_EMBEDDED_SHADER_ST(vs_imgui),
-      BGFX_EMBEDDED_SHADER(fs_imgui),
+   static const bgfx::EmbeddedShader embeddedShaders[] = { // ImGui shaders
+      BGFX_EMBEDDED_SHADER_ST(vs_imgui), BGFX_EMBEDDED_SHADER(fs_imgui),
       // Basic material shaders
-      BGFX_EMBEDDED_SHADER_ST_CLIP(vs_basic_tex),
-      BGFX_EMBEDDED_SHADER_ST_CLIP(vs_basic_notex),
-      BGFX_EMBEDDED_SHADER_ST_CLIP(vs_kicker),
-      BGFX_EMBEDDED_SHADER_ST_CLIP(vs_classic_light_tex),
-      BGFX_EMBEDDED_SHADER_ST_CLIP(vs_classic_light_notex),
-      BGFX_EMBEDDED_SHADER_ST_CLIP(fs_basic_tex_noat),
-      BGFX_EMBEDDED_SHADER_ST_CLIP(fs_basic_tex_at),
-      BGFX_EMBEDDED_SHADER_ST_CLIP(fs_basic_notex_noat),
-      BGFX_EMBEDDED_SHADER_ST_CLIP(fs_basic_refl),
-      BGFX_EMBEDDED_SHADER_ST_CLIP(fs_decal_tex),
-      BGFX_EMBEDDED_SHADER_ST_CLIP(fs_decal_notex),
-      BGFX_EMBEDDED_SHADER_ST_CLIP(fs_classic_light_tex),
-      BGFX_EMBEDDED_SHADER_ST_CLIP(fs_classic_light_notex),
-      BGFX_EMBEDDED_SHADER_ST_CLIP(fs_unshaded_notex),
-      BGFX_EMBEDDED_SHADER_ST_CLIP(fs_unshaded_notex_ballshadow),
-      BGFX_EMBEDDED_SHADER_ST_CLIP(fs_unshaded_tex),
-      BGFX_EMBEDDED_SHADER_ST_CLIP(fs_unshaded_tex_ballshadow),
-      BGFX_EMBEDDED_SHADER(vs_vr_mask),
+      BGFX_EMBEDDED_SHADER_ST_CLIP(vs_basic_tex), BGFX_EMBEDDED_SHADER_ST_CLIP(vs_basic_notex), BGFX_EMBEDDED_SHADER_ST_CLIP(vs_kicker), BGFX_EMBEDDED_SHADER_ST_CLIP(vs_classic_light_tex),
+      BGFX_EMBEDDED_SHADER_ST_CLIP(vs_classic_light_notex), BGFX_EMBEDDED_SHADER_ST_CLIP(fs_basic_tex_noat), BGFX_EMBEDDED_SHADER_ST_CLIP(fs_basic_tex_at),
+      BGFX_EMBEDDED_SHADER_ST_CLIP(fs_basic_notex_noat), BGFX_EMBEDDED_SHADER_ST_CLIP(fs_basic_refl), BGFX_EMBEDDED_SHADER_ST_CLIP(fs_decal_tex),
+      BGFX_EMBEDDED_SHADER_ST_CLIP(fs_decal_notex), BGFX_EMBEDDED_SHADER_ST_CLIP(fs_classic_light_tex), BGFX_EMBEDDED_SHADER_ST_CLIP(fs_classic_light_notex),
+      BGFX_EMBEDDED_SHADER_ST_CLIP(fs_unshaded_notex), BGFX_EMBEDDED_SHADER_ST_CLIP(fs_unshaded_notex_ballshadow), BGFX_EMBEDDED_SHADER_ST_CLIP(fs_unshaded_tex),
+      BGFX_EMBEDDED_SHADER_ST_CLIP(fs_unshaded_tex_ballshadow), BGFX_EMBEDDED_SHADER(vs_vr_mask),
       // Ball shaders
-      BGFX_EMBEDDED_SHADER_ST_CLIP(vs_ball),
-      BGFX_EMBEDDED_SHADER_ST_CLIP(vs_ball_trail),
-      BGFX_EMBEDDED_SHADER_ST_CLIP(fs_ball_equirectangular_nodecal),
-      BGFX_EMBEDDED_SHADER_ST_CLIP(fs_ball_equirectangular_decal),
-      BGFX_EMBEDDED_SHADER_ST_CLIP(fs_ball_spherical_nodecal),
-      BGFX_EMBEDDED_SHADER_ST_CLIP(fs_ball_spherical_decal),
-      BGFX_EMBEDDED_SHADER_ST_CLIP(fs_ball_trail),
-      BGFX_EMBEDDED_SHADER_ST_CLIP(fs_ball_debug),
+      BGFX_EMBEDDED_SHADER_ST_CLIP(vs_ball), BGFX_EMBEDDED_SHADER_ST_CLIP(vs_ball_raycast), BGFX_EMBEDDED_SHADER_ST_CLIP(vs_ball_trail),
+      BGFX_EMBEDDED_SHADER_ST_CLIP(fs_ball_equirectangular_nodecal), BGFX_EMBEDDED_SHADER_ST_CLIP(fs_ball_equirectangular_decal), BGFX_EMBEDDED_SHADER_ST_CLIP(fs_ball_spherical_nodecal),
+      BGFX_EMBEDDED_SHADER_ST_CLIP(fs_ball_spherical_decal), BGFX_EMBEDDED_SHADER_ST_CLIP(fs_ball_trail), BGFX_EMBEDDED_SHADER_ST_CLIP(fs_ball_debug),
       // DMD, Display & Sprite shaders
-      BGFX_EMBEDDED_SHADER_ST(vs_dmd_noworld),
-      BGFX_EMBEDDED_SHADER_ST_CLIP(vs_dmd_world),
-      BGFX_EMBEDDED_SHADER_CLIP(fs_dmd),
-      BGFX_EMBEDDED_SHADER_CLIP(fs_display_dmd),
-      BGFX_EMBEDDED_SHADER_CLIP(fs_display_seg),
-      BGFX_EMBEDDED_SHADER_CLIP(fs_display_crt),
-      BGFX_EMBEDDED_SHADER_CLIP(fs_display_crtnuance),
-      BGFX_EMBEDDED_SHADER_CLIP(fs_sprite_tex),
+      BGFX_EMBEDDED_SHADER_ST(vs_dmd_noworld), BGFX_EMBEDDED_SHADER_ST_CLIP(vs_dmd_world), BGFX_EMBEDDED_SHADER_CLIP(fs_dmd), BGFX_EMBEDDED_SHADER_CLIP(fs_display_dmd),
+      BGFX_EMBEDDED_SHADER_CLIP(fs_display_seg), BGFX_EMBEDDED_SHADER_CLIP(fs_display_crt), BGFX_EMBEDDED_SHADER_CLIP(fs_display_crtnuance), BGFX_EMBEDDED_SHADER_CLIP(fs_sprite_tex),
       BGFX_EMBEDDED_SHADER_CLIP(fs_sprite_notex),
       // Bulb light shaders
-      BGFX_EMBEDDED_SHADER_ST_CLIP(vs_light),
-      BGFX_EMBEDDED_SHADER_CLIP(fs_light_noshadow),
-      BGFX_EMBEDDED_SHADER_CLIP(fs_light_ballshadow),
+      BGFX_EMBEDDED_SHADER_ST_CLIP(vs_light), BGFX_EMBEDDED_SHADER_CLIP(fs_light_noshadow), BGFX_EMBEDDED_SHADER_CLIP(fs_light_ballshadow),
       // Flasher shaders
-      BGFX_EMBEDDED_SHADER_ST_CLIP(vs_flasher),
-      BGFX_EMBEDDED_SHADER_CLIP(fs_flasher),
+      BGFX_EMBEDDED_SHADER_ST_CLIP(vs_flasher), BGFX_EMBEDDED_SHADER_CLIP(fs_flasher),
       // Stereo post-processes
-      BGFX_EMBEDDED_SHADER_ST(vs_postprocess),
-      BGFX_EMBEDDED_SHADER(fs_pp_stereo_tb),
-      BGFX_EMBEDDED_SHADER(fs_pp_stereo_sbs),
-      BGFX_EMBEDDED_SHADER(fs_pp_stereo_int),
-      BGFX_EMBEDDED_SHADER(fs_pp_stereo_flipped_int),
-      BGFX_EMBEDDED_SHADER(fs_pp_stereo_anaglyph_lin_srgb_nodesat),
-      BGFX_EMBEDDED_SHADER(fs_pp_stereo_anaglyph_lin_gamma_nodesat),
-      BGFX_EMBEDDED_SHADER(fs_pp_stereo_anaglyph_lin_srgb_dyndesat),
-      BGFX_EMBEDDED_SHADER(fs_pp_stereo_anaglyph_lin_gamma_dyndesat),
-      BGFX_EMBEDDED_SHADER(fs_pp_stereo_anaglyph_deghost),
+      BGFX_EMBEDDED_SHADER_ST(vs_postprocess), BGFX_EMBEDDED_SHADER(fs_pp_stereo_tb), BGFX_EMBEDDED_SHADER(fs_pp_stereo_sbs), BGFX_EMBEDDED_SHADER(fs_pp_stereo_int),
+      BGFX_EMBEDDED_SHADER(fs_pp_stereo_flipped_int), BGFX_EMBEDDED_SHADER(fs_pp_stereo_anaglyph_lin_srgb_nodesat), BGFX_EMBEDDED_SHADER(fs_pp_stereo_anaglyph_lin_gamma_nodesat),
+      BGFX_EMBEDDED_SHADER(fs_pp_stereo_anaglyph_lin_srgb_dyndesat), BGFX_EMBEDDED_SHADER(fs_pp_stereo_anaglyph_lin_gamma_dyndesat), BGFX_EMBEDDED_SHADER(fs_pp_stereo_anaglyph_deghost),
       // Tonemappers
-      BGFX_EMBEDDED_SHADER_ST(fs_pp_tonemap_reinhard_noao_filter_rgb),
-      BGFX_EMBEDDED_SHADER_ST(fs_pp_tonemap_reinhard_ao_filter_rgb),
-      BGFX_EMBEDDED_SHADER_ST(fs_pp_tonemap_reinhard_noao_nofilter_rgb),
-      BGFX_EMBEDDED_SHADER_ST(fs_pp_tonemap_reinhard_ao_nofilter_rgb),
-      BGFX_EMBEDDED_SHADER_ST(fs_pp_tonemap_filmic_noao_filter),
-      BGFX_EMBEDDED_SHADER_ST(fs_pp_tonemap_filmic_ao_filter),
-      BGFX_EMBEDDED_SHADER_ST(fs_pp_tonemap_filmic_noao_nofilter),
-      BGFX_EMBEDDED_SHADER_ST(fs_pp_tonemap_filmic_ao_nofilter),
-      BGFX_EMBEDDED_SHADER_ST(fs_pp_tonemap_neutral_noao_filter),
-      BGFX_EMBEDDED_SHADER_ST(fs_pp_tonemap_neutral_ao_filter),
-      BGFX_EMBEDDED_SHADER_ST(fs_pp_tonemap_neutral_noao_nofilter),
-      BGFX_EMBEDDED_SHADER_ST(fs_pp_tonemap_neutral_ao_nofilter),
-      BGFX_EMBEDDED_SHADER_ST(fs_pp_tonemap_agx_noao_filter),
-      BGFX_EMBEDDED_SHADER_ST(fs_pp_tonemap_agx_ao_filter),
-      BGFX_EMBEDDED_SHADER_ST(fs_pp_tonemap_agx_noao_nofilter),
-      BGFX_EMBEDDED_SHADER_ST(fs_pp_tonemap_agx_ao_nofilter),
-      BGFX_EMBEDDED_SHADER_ST(fs_pp_tonemap_agx_punchy_noao_filter),
-      BGFX_EMBEDDED_SHADER_ST(fs_pp_tonemap_agx_punchy_ao_filter),
-      BGFX_EMBEDDED_SHADER_ST(fs_pp_tonemap_agx_punchy_noao_nofilter),
-      BGFX_EMBEDDED_SHADER_ST(fs_pp_tonemap_agx_punchy_ao_nofilter),
-      BGFX_EMBEDDED_SHADER_ST(fs_pp_tonemap_wcg_noao_filter),
-      BGFX_EMBEDDED_SHADER_ST(fs_pp_tonemap_wcg_ao_filter),
-      BGFX_EMBEDDED_SHADER_ST(fs_pp_tonemap_wcg_noao_nofilter),
+      BGFX_EMBEDDED_SHADER_ST(fs_pp_tonemap_reinhard_noao_filter_rgb), BGFX_EMBEDDED_SHADER_ST(fs_pp_tonemap_reinhard_ao_filter_rgb),
+      BGFX_EMBEDDED_SHADER_ST(fs_pp_tonemap_reinhard_noao_nofilter_rgb), BGFX_EMBEDDED_SHADER_ST(fs_pp_tonemap_reinhard_ao_nofilter_rgb),
+      BGFX_EMBEDDED_SHADER_ST(fs_pp_tonemap_filmic_noao_filter), BGFX_EMBEDDED_SHADER_ST(fs_pp_tonemap_filmic_ao_filter), BGFX_EMBEDDED_SHADER_ST(fs_pp_tonemap_filmic_noao_nofilter),
+      BGFX_EMBEDDED_SHADER_ST(fs_pp_tonemap_filmic_ao_nofilter), BGFX_EMBEDDED_SHADER_ST(fs_pp_tonemap_neutral_noao_filter), BGFX_EMBEDDED_SHADER_ST(fs_pp_tonemap_neutral_ao_filter),
+      BGFX_EMBEDDED_SHADER_ST(fs_pp_tonemap_neutral_noao_nofilter), BGFX_EMBEDDED_SHADER_ST(fs_pp_tonemap_neutral_ao_nofilter), BGFX_EMBEDDED_SHADER_ST(fs_pp_tonemap_agx_noao_filter),
+      BGFX_EMBEDDED_SHADER_ST(fs_pp_tonemap_agx_ao_filter), BGFX_EMBEDDED_SHADER_ST(fs_pp_tonemap_agx_noao_nofilter), BGFX_EMBEDDED_SHADER_ST(fs_pp_tonemap_agx_ao_nofilter),
+      BGFX_EMBEDDED_SHADER_ST(fs_pp_tonemap_wcg_noao_filter), BGFX_EMBEDDED_SHADER_ST(fs_pp_tonemap_wcg_ao_filter), BGFX_EMBEDDED_SHADER_ST(fs_pp_tonemap_wcg_noao_nofilter),
       BGFX_EMBEDDED_SHADER_ST(fs_pp_tonemap_wcg_ao_nofilter),
       // Screen Space post-processes
-      BGFX_EMBEDDED_SHADER_ST(fs_pp_ao_filter),
-      BGFX_EMBEDDED_SHADER_ST(fs_pp_ao_nofilter),
-      BGFX_EMBEDDED_SHADER_ST(fs_pp_ao_display),
-      BGFX_EMBEDDED_SHADER_ST(fs_pp_ssao),
-      BGFX_EMBEDDED_SHADER_ST(fs_pp_bloom),
-      BGFX_EMBEDDED_SHADER_ST(fs_pp_mirror),
-      BGFX_EMBEDDED_SHADER_ST(fs_pp_copy),
-      BGFX_EMBEDDED_SHADER_ST(fs_pp_ssr),
-      BGFX_EMBEDDED_SHADER_ST(fs_pp_irradiance),
-      BGFX_EMBEDDED_SHADER_ST(fs_pp_msaa_depth),
-      BGFX_EMBEDDED_SHADER(fs_pp_passthrough),
+      BGFX_EMBEDDED_SHADER_ST(fs_pp_ao_filter), BGFX_EMBEDDED_SHADER_ST(fs_pp_ao_nofilter), BGFX_EMBEDDED_SHADER_ST(fs_pp_ao_display), BGFX_EMBEDDED_SHADER_ST(fs_pp_ssao),
+      BGFX_EMBEDDED_SHADER_ST(fs_pp_bloom), BGFX_EMBEDDED_SHADER_ST(fs_pp_mirror), BGFX_EMBEDDED_SHADER_ST(fs_pp_copy), BGFX_EMBEDDED_SHADER_ST(fs_pp_ssr),
+      BGFX_EMBEDDED_SHADER_ST(fs_pp_copy_depth), BGFX_EMBEDDED_SHADER_ST(fs_pp_output_encode), BGFX_EMBEDDED_SHADER(fs_pp_passthrough),
       // Motion Blur as post-processes
       BGFX_EMBEDDED_SHADER_ST(fs_pp_motionblur),
       // Anti-Aliasing as post-processes
-      BGFX_EMBEDDED_SHADER_ST(fs_pp_nfaa),
-      BGFX_EMBEDDED_SHADER_ST(fs_pp_dlaa_edge),
-      BGFX_EMBEDDED_SHADER_ST(fs_pp_dlaa),
-      BGFX_EMBEDDED_SHADER_ST(fs_pp_fxaa1),
-      BGFX_EMBEDDED_SHADER_ST(fs_pp_fxaa2),
-      BGFX_EMBEDDED_SHADER_ST(fs_pp_fxaa3),
-      BGFX_EMBEDDED_SHADER_ST(fs_pp_faaa),
-      BGFX_EMBEDDED_SHADER_ST(fs_pp_cas),
-      BGFX_EMBEDDED_SHADER_ST(fs_pp_bilateral_cas),
-      BGFX_EMBEDDED_SHADER(fs_pp_passthrough),
-      BGFX_EMBEDDED_SHADER(vs_pp_smaa_edgedetection),
-      BGFX_EMBEDDED_SHADER(fs_pp_smaa_edgedetection),
-      BGFX_EMBEDDED_SHADER(vs_pp_smaa_blendweightcalculation),
-      BGFX_EMBEDDED_SHADER(fs_pp_smaa_blendweightcalculation),
-      BGFX_EMBEDDED_SHADER(vs_pp_smaa_neighborhoodblending),
-      BGFX_EMBEDDED_SHADER(fs_pp_smaa_neighborhoodblending),
+      BGFX_EMBEDDED_SHADER_ST(fs_pp_nfaa), BGFX_EMBEDDED_SHADER_ST(fs_pp_dlaa_edge), BGFX_EMBEDDED_SHADER_ST(fs_pp_dlaa), BGFX_EMBEDDED_SHADER_ST(fs_pp_fxaa1),
+      BGFX_EMBEDDED_SHADER_ST(fs_pp_fxaa2), BGFX_EMBEDDED_SHADER_ST(fs_pp_fxaa3), BGFX_EMBEDDED_SHADER_ST(fs_pp_faaa), BGFX_EMBEDDED_SHADER_ST(fs_pp_cas),
+      BGFX_EMBEDDED_SHADER_ST(fs_pp_bilateral_cas), BGFX_EMBEDDED_SHADER_ST(vs_pp_smaa_edgedetection), BGFX_EMBEDDED_SHADER_ST(fs_pp_smaa_edgedetection),
+      BGFX_EMBEDDED_SHADER_ST(vs_pp_smaa_blendweightcalculation), BGFX_EMBEDDED_SHADER_ST(fs_pp_smaa_blendweightcalculation), BGFX_EMBEDDED_SHADER_ST(vs_pp_smaa_neighborhoodblending),
+      BGFX_EMBEDDED_SHADER_ST(fs_pp_smaa_neighborhoodblending),
       // Blur shaders
-      BGFX_EMBEDDED_SHADER_ST(fs_blur_7_h),
-      BGFX_EMBEDDED_SHADER_ST(fs_blur_7_v),
-      BGFX_EMBEDDED_SHADER_ST(fs_blur_9_h),
-      BGFX_EMBEDDED_SHADER_ST(fs_blur_9_v),
-      BGFX_EMBEDDED_SHADER_ST(fs_blur_11_h),
-      BGFX_EMBEDDED_SHADER_ST(fs_blur_11_v),
-      BGFX_EMBEDDED_SHADER_ST(fs_blur_13_h),
-      BGFX_EMBEDDED_SHADER_ST(fs_blur_13_v),
-      BGFX_EMBEDDED_SHADER_ST(fs_blur_15_h),
-      BGFX_EMBEDDED_SHADER_ST(fs_blur_15_v),
-      BGFX_EMBEDDED_SHADER_ST(fs_blur_19_h),
-      BGFX_EMBEDDED_SHADER_ST(fs_blur_19_v),
-      BGFX_EMBEDDED_SHADER_ST(fs_blur_23_h),
-      BGFX_EMBEDDED_SHADER_ST(fs_blur_23_v),
-      BGFX_EMBEDDED_SHADER_ST(fs_blur_27_h),
-      BGFX_EMBEDDED_SHADER_ST(fs_blur_27_v),
-      BGFX_EMBEDDED_SHADER_ST(fs_blur_39_h),
-      BGFX_EMBEDDED_SHADER_ST(fs_blur_39_v),
+      BGFX_EMBEDDED_SHADER_ST(fs_blur_7_h), BGFX_EMBEDDED_SHADER_ST(fs_blur_7_v), BGFX_EMBEDDED_SHADER_ST(fs_blur_9_h), BGFX_EMBEDDED_SHADER_ST(fs_blur_9_v),
+      BGFX_EMBEDDED_SHADER_ST(fs_blur_11_h), BGFX_EMBEDDED_SHADER_ST(fs_blur_11_v), BGFX_EMBEDDED_SHADER_ST(fs_blur_13_h), BGFX_EMBEDDED_SHADER_ST(fs_blur_13_v),
+      BGFX_EMBEDDED_SHADER_ST(fs_blur_15_h), BGFX_EMBEDDED_SHADER_ST(fs_blur_15_v), BGFX_EMBEDDED_SHADER_ST(fs_blur_19_h), BGFX_EMBEDDED_SHADER_ST(fs_blur_19_v),
+      BGFX_EMBEDDED_SHADER_ST(fs_blur_23_h), BGFX_EMBEDDED_SHADER_ST(fs_blur_23_v), BGFX_EMBEDDED_SHADER_ST(fs_blur_27_h), BGFX_EMBEDDED_SHADER_ST(fs_blur_27_v),
+      BGFX_EMBEDDED_SHADER_ST(fs_blur_39_h), BGFX_EMBEDDED_SHADER_ST(fs_blur_39_v),
       //
       BGFX_EMBEDDED_SHADER_END()
    };
-   #undef BGFX_EMBEDDED_SHADER_ST
-   #define STEREO(n) m_isStereo ? n##_st.name : #n
+#undef BGFX_EMBEDDED_SHADER_ST
+#define STEREO(n) m_isStereo ? n##_st.name : #n
    switch (m_shaderId)
    {
    case UI_SHADER:
@@ -1647,17 +1522,17 @@ void Shader::Load()
          loadProgram(embeddedShaders, ShaderTechnique::vr_mask, "vs_vr_mask", "fs_unshaded_notex_noclip");
       break;
    case BALL_SHADER:
-      loadProgram(embeddedShaders, ShaderTechnique::RenderBall,                        STEREO(vs_ball_noclip), STEREO(fs_ball_equirectangular_nodecal_noclip));
-      loadProgram(embeddedShaders, ShaderTechnique::RenderBall_DecalMode,              STEREO(vs_ball_noclip), STEREO(fs_ball_equirectangular_decal_noclip));
-      loadProgram(embeddedShaders, ShaderTechnique::RenderBall_SphericalMap,           STEREO(vs_ball_noclip), STEREO(fs_ball_spherical_nodecal_noclip));
-      loadProgram(embeddedShaders, ShaderTechnique::RenderBall_SphericalMap_DecalMode, STEREO(vs_ball_noclip), STEREO(fs_ball_spherical_decal_noclip));
+      loadProgram(embeddedShaders, ShaderTechnique::RenderBall, STEREO(vs_ball_raycast_noclip), STEREO(fs_ball_equirectangular_nodecal_noclip));
+      loadProgram(embeddedShaders, ShaderTechnique::RenderBall_DecalMode, STEREO(vs_ball_raycast_noclip), STEREO(fs_ball_equirectangular_decal_noclip));
+      loadProgram(embeddedShaders, ShaderTechnique::RenderBall_SphericalMap, STEREO(vs_ball_raycast_noclip), STEREO(fs_ball_spherical_nodecal_noclip));
+      loadProgram(embeddedShaders, ShaderTechnique::RenderBall_SphericalMap_DecalMode, STEREO(vs_ball_raycast_noclip), STEREO(fs_ball_spherical_decal_noclip));
       loadProgram(embeddedShaders, ShaderTechnique::RenderBall_Debug,                  STEREO(vs_ball_noclip), STEREO(fs_ball_debug_noclip));
       loadProgram(embeddedShaders, ShaderTechnique::RenderBallTrail,                   STEREO(vs_ball_trail_noclip), STEREO(fs_ball_trail_noclip));
       // Variants with a clipping plane
-      loadProgram(embeddedShaders, ShaderTechnique::RenderBall,                        STEREO(vs_ball_clip), STEREO(fs_ball_equirectangular_nodecal_clip), true);
-      loadProgram(embeddedShaders, ShaderTechnique::RenderBall_DecalMode,              STEREO(vs_ball_clip), STEREO(fs_ball_equirectangular_decal_clip), true);
-      loadProgram(embeddedShaders, ShaderTechnique::RenderBall_SphericalMap,           STEREO(vs_ball_clip), STEREO(fs_ball_spherical_nodecal_clip), true);
-      loadProgram(embeddedShaders, ShaderTechnique::RenderBall_SphericalMap_DecalMode, STEREO(vs_ball_clip), STEREO(fs_ball_spherical_decal_clip), true);
+      loadProgram(embeddedShaders, ShaderTechnique::RenderBall, STEREO(vs_ball_raycast_clip), STEREO(fs_ball_equirectangular_nodecal_clip), true);
+      loadProgram(embeddedShaders, ShaderTechnique::RenderBall_DecalMode, STEREO(vs_ball_raycast_clip), STEREO(fs_ball_equirectangular_decal_clip), true);
+      loadProgram(embeddedShaders, ShaderTechnique::RenderBall_SphericalMap, STEREO(vs_ball_raycast_clip), STEREO(fs_ball_spherical_nodecal_clip), true);
+      loadProgram(embeddedShaders, ShaderTechnique::RenderBall_SphericalMap_DecalMode, STEREO(vs_ball_raycast_clip), STEREO(fs_ball_spherical_decal_clip), true);
       loadProgram(embeddedShaders, ShaderTechnique::RenderBall_Debug,                  STEREO(vs_ball_clip), STEREO(fs_ball_debug_clip), true);
       loadProgram(embeddedShaders, ShaderTechnique::RenderBallTrail,                   STEREO(vs_ball_trail_clip), STEREO(fs_ball_trail_clip), true);
       break;
@@ -1724,10 +1599,6 @@ void Shader::Load()
       loadProgram(embeddedShaders, ShaderTechnique::fb_agxtonemap_AO, STEREO(vs_postprocess), STEREO(fs_pp_tonemap_agx_ao_filter));
       loadProgram(embeddedShaders, ShaderTechnique::fb_agxtonemap_no_filter, STEREO(vs_postprocess), STEREO(fs_pp_tonemap_agx_noao_nofilter));
       loadProgram(embeddedShaders, ShaderTechnique::fb_agxtonemap_AO_no_filter, STEREO(vs_postprocess), STEREO(fs_pp_tonemap_agx_ao_nofilter));
-      loadProgram(embeddedShaders, ShaderTechnique::fb_agxptonemap, STEREO(vs_postprocess), STEREO(fs_pp_tonemap_agx_punchy_noao_filter));
-      loadProgram(embeddedShaders, ShaderTechnique::fb_agxptonemap_AO, STEREO(vs_postprocess), STEREO(fs_pp_tonemap_agx_punchy_ao_filter));
-      loadProgram(embeddedShaders, ShaderTechnique::fb_agxptonemap_no_filter, STEREO(vs_postprocess), STEREO(fs_pp_tonemap_agx_punchy_noao_nofilter));
-      loadProgram(embeddedShaders, ShaderTechnique::fb_agxptonemap_AO_no_filter, STEREO(vs_postprocess), STEREO(fs_pp_tonemap_agx_punchy_ao_nofilter));
       loadProgram(embeddedShaders, ShaderTechnique::fb_wcgtonemap, STEREO(vs_postprocess), STEREO(fs_pp_tonemap_wcg_noao_filter));
       loadProgram(embeddedShaders, ShaderTechnique::fb_wcgtonemap_AO, STEREO(vs_postprocess), STEREO(fs_pp_tonemap_wcg_ao_filter));
       loadProgram(embeddedShaders, ShaderTechnique::fb_wcgtonemap_no_filter, STEREO(vs_postprocess), STEREO(fs_pp_tonemap_wcg_noao_nofilter));
@@ -1742,8 +1613,8 @@ void Shader::Load()
       loadProgram(embeddedShaders, ShaderTechnique::fb_mirror, STEREO(vs_postprocess), STEREO(fs_pp_mirror));
       loadProgram(embeddedShaders, ShaderTechnique::fb_copy, STEREO(vs_postprocess), STEREO(fs_pp_copy));
       loadProgram(embeddedShaders, ShaderTechnique::SSReflection, STEREO(vs_postprocess), STEREO(fs_pp_ssr));
-      loadProgram(embeddedShaders, ShaderTechnique::irradiance, STEREO(vs_postprocess), STEREO(fs_pp_irradiance));
-      loadProgram(embeddedShaders, ShaderTechnique::fb_resolve_depth_msaa, STEREO(vs_postprocess), STEREO(fs_pp_msaa_depth));
+      loadProgram(embeddedShaders, ShaderTechnique::fb_copy_depth, STEREO(vs_postprocess), STEREO(fs_pp_copy_depth));
+      loadProgram(embeddedShaders, ShaderTechnique::fb_output_encode, STEREO(vs_postprocess), STEREO(fs_pp_output_encode));
 
       // Postprocessed motion blur
       loadProgram(embeddedShaders, ShaderTechnique::fb_motionblur, STEREO(vs_postprocess), STEREO(fs_pp_motionblur));
@@ -1762,10 +1633,9 @@ void Shader::Load()
       loadProgram(embeddedShaders, ShaderTechnique::FAAA, STEREO(vs_postprocess), STEREO(fs_pp_faaa));
       loadProgram(embeddedShaders, ShaderTechnique::CAS, STEREO(vs_postprocess), STEREO(fs_pp_cas));
       loadProgram(embeddedShaders, ShaderTechnique::BilateralSharp_CAS, STEREO(vs_postprocess), STEREO(fs_pp_bilateral_cas));
-      // FIXME add stereo support to SMAA
-      loadProgram(embeddedShaders, ShaderTechnique::SMAA_ColorEdgeDetection, "vs_pp_smaa_edgedetection", "fs_pp_smaa_edgedetection");
-      loadProgram(embeddedShaders, ShaderTechnique::SMAA_BlendWeightCalculation, "vs_pp_smaa_blendweightcalculation", "fs_pp_smaa_blendweightcalculation");
-      loadProgram(embeddedShaders, ShaderTechnique::SMAA_NeighborhoodBlending, "vs_pp_smaa_neighborhoodblending", "fs_pp_smaa_neighborhoodblending");
+      loadProgram(embeddedShaders, ShaderTechnique::SMAA_ColorEdgeDetection, STEREO(vs_pp_smaa_edgedetection), STEREO(fs_pp_smaa_edgedetection));
+      loadProgram(embeddedShaders, ShaderTechnique::SMAA_BlendWeightCalculation, STEREO(vs_pp_smaa_blendweightcalculation), STEREO(fs_pp_smaa_blendweightcalculation));
+      loadProgram(embeddedShaders, ShaderTechnique::SMAA_NeighborhoodBlending, STEREO(vs_pp_smaa_neighborhoodblending), STEREO(fs_pp_smaa_neighborhoodblending));
 
       // Blur Kernels
       loadProgram(embeddedShaders, ShaderTechnique::fb_blur_horiz7x7, STEREO(vs_postprocess), STEREO(fs_blur_7_h));
@@ -2182,15 +2052,12 @@ string Shader::PreprocessGLShader(const string& shaderCode) {
       if (line.starts_with("#version ")) {
          #if defined(__OPENGLES__)
             header += "#version 300 es\n"sv;
-            header += "#define ShaderUniform::GLES30\n"sv;
+            header += "#define SHADER_GLES30\n"sv;
          #elif defined(__APPLE__)
             header += "#version 410\n"sv;
-            header += "#define ShaderUniform::GL410\n"sv;
+            header += "#define SHADER_GL410\n"sv;
          #else
             header += line + '\n';
-         #endif
-         #ifdef __STANDALONE__
-            header += "#define ShaderUniform::STANDALONE\n"sv;
          #endif
       }
       else if (line.starts_with("#extension "))
@@ -2460,6 +2327,43 @@ void Shader::Load()
             // TODO we do not filter on technique for DX9. Not a big problem, but not that clean either (all uniforms are applied for all techniques)
             for (int j = 0; j < static_cast<unsigned int>(ShaderTechnique::COUNT); j++)
                m_uniforms[j].push_back(uniformIndex);
+      }
+   }
+
+   // The TEXUNIT semantic only identifies the texture (TextureN), sampler registers are assigned by the compiler per pixel shader,
+   // so collect the registers used by each technique to apply the sampler states (filter, address modes) to them
+   memset(m_samplerRegisters, 0, sizeof(m_samplerRegisters));
+   for (unsigned int t = 0; t < static_cast<unsigned int>(ShaderTechnique::COUNT); t++)
+   {
+      const D3DXHANDLE technique = m_shader->GetTechniqueByName(shaderTechniqueNames[t].name.c_str());
+      const D3DXHANDLE pass = technique ? m_shader->GetPass(technique, 0) : nullptr;
+      D3DXPASS_DESC pass_desc;
+      if (pass == nullptr || FAILED(m_shader->GetPassDesc(pass, &pass_desc)))
+         continue;
+      for (const DWORD* const function : { pass_desc.pVertexShaderFunction, pass_desc.pPixelShaderFunction })
+      {
+         LPD3DXCONSTANTTABLE constants = nullptr;
+         if (function == nullptr || FAILED(D3DXGetShaderConstantTable(function, &constants)))
+            continue;
+         D3DXCONSTANTTABLE_DESC table_desc;
+         constants->GetDesc(&table_desc);
+         for (UINT i = 0; i < table_desc.Constants; i++)
+         {
+            D3DXCONSTANT_DESC constant_desc;
+            UINT count = 1;
+            if (FAILED(constants->GetConstantDesc(constants->GetConstant(nullptr, i), &constant_desc, &count)) || constant_desc.RegisterSet != D3DXRS_SAMPLER)
+               continue;
+            const ShaderUniform uniformIndex = getUniformByName(constant_desc.Name);
+            const int unit = uniformIndex == ShaderUniform::COUNT ? -1 : m_uniform_desc[static_cast<unsigned int>(uniformIndex)].sampler;
+            if (function == pass_desc.pVertexShaderFunction || unit < 0 || constant_desc.RegisterIndex + constant_desc.RegisterCount > TEXTURESET_STATE_CACHE_SIZE)
+            {
+               PLOGE << "Unsupported sampler " << constant_desc.Name << " in technique " << shaderTechniqueNames[t].name;
+               continue;
+            }
+            for (UINT reg = constant_desc.RegisterIndex; reg < constant_desc.RegisterIndex + constant_desc.RegisterCount; reg++)
+               m_samplerRegisters[t][unit] |= 1u << reg;
+         }
+         constants->Release();
       }
    }
 }

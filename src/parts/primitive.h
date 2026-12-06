@@ -2,17 +2,19 @@
 
 #pragma once
 
+#include "core/resourceid.h"
 #include "math/Mesh.h"
 #include "math/MeshUtils.h"
+#include "math/matrix.h"
 #include "parts/pintable.h"
 #include "physics/hitable.h"
 #include "renderer/Renderable.h"
-#include "ui/win/resource.h"
 #include "utils/eventproxy.h"
 
 #include "unordered_dense.h"
 
 
+class HitObject;
 class MeshBuffer;
 
 // Indices for RotAndTra:
@@ -56,6 +58,7 @@ public:
    float m_alpha = 1.0f;
 
    string m_szLightmap;
+   string m_stateSrcLink; // Optional controller state source (resuri, see ResURIResolver) modulating opacity, overriding the lightmap
 
    string m_szReflectionProbe;
    float m_reflectionStrength = 1.0f;
@@ -86,7 +89,7 @@ class Primitive :
    public IPerPropertyBrowsing // Ability to fill in dropdown in property browser
 {
 public:
-#ifdef __STANDALONE__
+#ifdef VPX_MANUAL_SCRIPT_DISPATCH
    STDMETHOD(GetIDsOfNames)(REFIID /*riid*/, LPOLESTR* rgszNames, UINT cNames, LCID lcid,DISPID* rgDispId);
    STDMETHOD(Invoke)(DISPID dispIdMember, REFIID /*riid*/, LCID lcid, WORD wFlags, DISPPARAMS* pDispParams, VARIANT* pVarResult, EXCEPINFO* pExcepInfo, UINT* puArgErr);
    STDMETHOD(GetDocumentation)(MEMBERID index, BSTR *pBstrName, BSTR *pBstrDocString, DWORD *pdwHelpContext, BSTR *pBstrHelpFile);
@@ -97,6 +100,7 @@ public:
 
    STDMETHOD(get_Sides)(/*[out, retval]*/ int *pVal);
    STDMETHOD(put_Sides)(/*[in]*/ int newVal);
+   void SetSides(int sides);
    STDMETHOD(get_Material)(/*[out, retval]*/ BSTR *pVal);
    STDMETHOD(put_Material)(/*[in]*/ BSTR newVal);
    STDMETHOD(get_SideColor)(/*[out, retval]*/ OLE_COLOR *pVal);
@@ -260,16 +264,15 @@ public:
    void WriteRegDefaults() final;
 
    bool LoadMesh(
-      const string &filename, const MeshUnits units, const bool importAbsolutePosition, const bool centerMesh, const bool importMaterial, const bool importAnimation, const bool doForsyth);
+      const std::filesystem::path &filename, const MeshUnits units, const bool importAbsolutePosition, const bool centerMesh, const bool importMaterial, const bool importAnimation, const bool doForsyth);
 
-#if (GET_PLATFORM_OS_ENUM==0) // Windows
-   bool IsPlayfield() const { return _wcsicmp(m_wzName.c_str(), L"playfield_mesh") == 0; }
-#else // Linux and variants (POSIX.1-2008)
-   bool IsPlayfield() const { return wcscasecmp(m_wzName.c_str(), L"playfield_mesh") == 0; }
-#endif
+   bool IsPlayfield() const { return StrCompareNoCase(m_name, "playfield_mesh"s); }
 
    float GetAlpha() const { return m_d.m_alpha; }
    void SetAlpha(const float value) { m_d.m_alpha = max(value, 0.f); }
+
+   // The playfield mesh follows the table setting (edited from both the table and the playfield mesh panes)
+   bool IsShownInEditor() const final { return (IsPlayfield() && GetPTable()) ? GetPTable()->m_winEditorBackdrop : m_d.m_displayTexture; }
 
    void GetBoundingVertices(vector<Vertex3Ds> &bounds, vector<Vertex3Ds> *const legacy_bounds) final;
 
@@ -283,6 +286,7 @@ public:
    void ExportMesh(ObjLoader &loader) final;
 
    const Matrix3D &RecalculateMatrices();
+   void OnMeshVerticesChanged(); // Mesh vertices were edited in place: refresh the cached bounds
    void TransformVertices();
 
    // Fills 'triangles' with 3 consecutive 2D vertices per mesh triangle, in reversed winding order
@@ -320,6 +324,9 @@ private:
    float m_speed = 0.f;
    bool m_doAnimation = false;
    bool m_endless = false;
+
+   void DropInvalidMesh();
+   bool m_meshLoadFailed = false; // only used during loading
 
    int m_numIndices = 0;         // only used during loading
    int m_numVertices = 0;        // only used during loading

@@ -23,17 +23,20 @@
 //   - flipper button press to coil drive is even shorter - again suggesting a faster sample rate of the button is better
 
 #include "core/stdafx.h"
+#include "hitflipper.h"
 #include "parts/flipper.h"
 
+#include "physics/PhysicsEngine.h"
 #include "ui/live/LiveUI.h"
 #include "imgui/imgui.h"
 
 // Ported at: VisualPinball.Engine/VPT/Flipper/FlipperMover.cs
 
 FlipperMoverObject::FlipperMoverObject(const Vertex2D& center, const float baser, const float endr, const float flipr, const float angleStart, float angleEnd,
-   const float zlow, const float zhigh, Flipper* const pflipper)
+   const float zlow, const float zhigh, Flipper* const pflipper, const PhysicProfile profile)
    : m_hitcircleBase(pflipper, center, baser, zlow, zhigh) // base section
 {
+   m_physicProfile = profile;  // Before PhysicsEngine::AddCollider: the inertia model below depends on it
    m_pflipper = pflipper;
 
    m_endradius = endr;         // radius of flipper end
@@ -56,73 +59,114 @@ FlipperMoverObject::FlipperMoverObject(const Vertex2D& center, const float baser
    m_angularAcceleration = 0;
    m_angleSpeed = 0;
 
-   const float ratio = (baser - endr) / flipr;
-
-   //const float fa = asinf(ratio); // face to centerline angle (center to center)
-   //const float faceNormOffset = (float)(M_PI / 2.0) - fa; // angle of normal when flipper center line at angle zero
-
-   // model inertia of flipper as that of rod of length flipper around its end
-   const float mass = (m_pflipper->m_d.m_OverridePhysics || (m_pflipper->m_ptable->m_overridePhysicsFlipper && m_pflipper->m_ptable->m_overridePhysics)) ? m_pflipper->m_d.m_OverrideMass : m_pflipper->m_d.m_mass;
-   m_inertia = (float)(1.0 / 3.0) * mass * (flipr*flipr);
-
    m_lastHitFace = false; // used to optimize hit face search order
 
-   //m_faceLength = m_flipperradius * sqrtf(1.0f-ratio*ratio); // Cosine of face angle X hypotenuse // = m_flipperradius * cosf(fa)
+   // V10_9: shape-accurate inertia; V10_8: legacy rod approximation
+   if (GetPhysicProfile() == PhysicProfile::V10_9)
+      UpdateInertia();
+   else
+   {
+      const float ratio = (baser - endr) / flipr;
 
-   m_zeroAngNorm.x =  sqrtf(1.0f-ratio*ratio); // F2 Norm, used in Green's transform, in FPM time search  // =  sinf(faceNormOffset)
-   m_zeroAngNorm.y = -ratio;                   // F1 norm, change sign of x component, i.e -zeroAngNorm.x // = -cosf(faceNormOffset)
+      //const float fa = asinf(ratio); // face to centerline angle (center to center)
+      //const float faceNormOffset = (float)(M_PI / 2.0) - fa; // angle of normal when flipper center line at angle zero
 
-#if 0 // needs wiring of moment of inertia
-   // now calculate moment of inertia using isoceles trapizoid and two circular sections
-   // ISOSCELES TRAPEZOID, Area Moment of Inertia
-   // I(area)FF = h/(144*(a+b)*(16*h^2*a*b+4*h^2*b^2+4*h^2*a^2+3*a^4+6*a^2*b^2+6*a^3*b+6*a*b^3+3*b^4)) (centroidial axis)
-   // circular sections, Area Moment of Inertia
-   // I(area)FB = rb^4/4*(theta - sin(theta)+2/3*sin(theta)*sin(theta/2)^2), where rb is flipper base radius
-   // I(area)FE = re^4/4*(theta - sin(theta)+2/3*sin(theta)*sin(theta/2)^2),requires translation to centroidial axis
-   // then translate these using the parallel axis theorem to the flipper rotational axis
+      // model inertia of flipper as that of rod of length flipper around its end
+      const float mass = (m_pflipper->m_d.m_OverridePhysics || (m_pflipper->m_ptable->m_overridePhysicsFlipper && m_pflipper->m_ptable->m_overridePhysics)) ? m_pflipper->m_d.m_OverrideMass
+                                                                                                                                                            : m_pflipper->m_d.m_mass;
+      m_inertia = (float)(1.0 / 3.0) * mass * (flipr * flipr);
 
-   const float etheta = (float)M_PI - (fa+fa); // end radius section angle
-   const float btheta = (float)M_PI + (fa+fa); // base radius section angle
-   const float tmp1 = sinf(btheta*0.5f);
-   const float tmp2 = sinf(etheta*0.5f);
-   const float a = 2.0f*endr*tmp2; 
-   const float b = 2.0f*baser*tmp1; // face thickness at end and base radii
+      //m_faceLength = m_flipperradius * sqrtf(1.0f-ratio*ratio); // Cosine of face angle X hypotenuse // = m_flipperradius * cosf(fa)
 
-   const float baseh = baser*cosf(btheta*0.5f);
-   const float endh = endr*cosf(etheta*0.5f);
-   const float h = flipr + baseh + endh;
+      m_zeroAngNorm.x = sqrtf(1.0f - ratio * ratio); // F2 Norm, used in Green's transform, in FPM time search  // =  sinf(faceNormOffset)
+      m_zeroAngNorm.y = -ratio; // F1 norm, change sign of x component, i.e -zeroAngNorm.x // = -cosf(faceNormOffset)
+   }
+}
 
-   float Irb_inertia = (baser*baser)*(baser*baser)*0.25f*(btheta - sinf(btheta) + (float)(2.0/3.0)*sinf(btheta)*tmp1*tmp1);//base radius
-   Irb_inertia /= baser*baser*(btheta - sinf(btheta)); // divide by area to obtain simple Inertia
+void FlipperMoverObject::UpdateInertia()
+{
+   const float baser = m_hitcircleBase.radius;
+   const float endr  = m_endradius;
+   const float flipr = m_flipperradius;
 
-   float Ire_inertia = (endr*endr)*(endr*endr)*0.25f*(etheta - sinf(etheta) + (float)(2.0/3.0)*sinf(etheta)*(tmp2*tmp2));//end radius
-   Ire_inertia /= endr*endr*(etheta - sinf(etheta));   // divide by area
+   const float ratio = (baser - endr) / flipr;
 
-   // translate to centroidal and then flipper axis.. subtract section radius squared then add (flipper radius + section radius) squared
-   const float tmp3 = (float)(4.0/3.0)*endr*(tmp2*tmp2)*tmp2/(etheta-sinf(etheta));
-   Ire_inertia = Ire_inertia + ((flipr+tmp3)*(flipr+tmp3)
-      -       tmp3 *       tmp3); // double parallel axis
+   m_zeroAngNorm.x = sqrtf(1.0f - ratio*ratio); // F2 norm, used in Green's transform, in FPM time search // = sinf(M_PI/2 - fa) = cos(fa)
+   m_zeroAngNorm.y = -ratio; // F1 norm, change sign of x component, i.e -zeroAngNorm.x // = -cosf(M_PI/2 - fa)
 
-   // flipper body trapizoidal section
-   float Ifb_inertia = h/(144.0f*(a+b))*(16.0f*(h*h)*a*b + 4.0f*(h*h)*((b*b)+(a*a)) + 3.0f*(a*a)*(a*a)
-      + 6.0f*(a*a)*(b*b) + 6.0f*(a*b)*((b*b)+(a*a)) + 3.0f*(b*b)*(b*b));
-   Ifb_inertia /= h*0.5f*(a+b); // divide by area
+   m_inertiaShape = ComputeInertiaShape(baser, endr, flipr);
 
-   const float tmp4 = h*(float)(1.0/3.0)*(a+(a+b))/(a+b);
-   Ifb_inertia = Ifb_inertia + tmp4*tmp4; // flipper body translated to flipper axis ...parallel axis
+   const float mass = (m_pflipper->m_d.m_OverridePhysics || (m_pflipper->m_ptable->m_overridePhysicsFlipper && m_pflipper->m_ptable->m_overridePhysics)) ? m_pflipper->m_d.m_OverrideMass : m_pflipper->m_d.m_mass;
+   m_inertia = mass * m_inertiaShape;
+   m_angularMomentum = m_angleSpeed * m_inertia; // keep the angular speed if the mass changes at runtime (e.g. OverridePhysics toggled)
 
-   const float Iff = Irb_inertia + Ifb_inertia + Ire_inertia; // scalar moment of inertia ... multiply by weight next
+   // Differs from the rod model (mass * flipr^2 / 3) older tables were tuned against: smaller for tapered flippers, larger
+   // for near-uniform ones, changing swing speed and kick/bounce. V10_8 keeps the rod model. With k = 3 * m_inertiaShape / flipr^2,
+   // Mass / k keeps the legacy swing and response, Strength * k only the swing (see PhysicsProfileMigration)
+}
 
-   m_inertia = Iff * mass; // mass of flipper body
+float FlipperMoverObject::ComputeInertiaShape(const float baser, const float endr, const float flipr)
+{
+   const float ratio = (baser - endr) / flipr;
 
-   //m_inertia = mass;     // stubbed to mass of flipper body
-#endif
+   //!! compute things in double??
+
+   const float fa    = asinf(ratio); // face-to-centerline angle (center to center)
+   const float sinFa = ratio;
+   const float cosFa = sqrtf(1.0f - ratio*ratio); // = cos(fa)
+
+   // Moment of inertia: model the flipper as the convex hull of base and end
+   // circles -- an isosceles trapezoid plus two circular segments -- with
+   // uniform area mass density. Compute each section's polar second moment
+   // about the rotation axis (base-circle center, x=0; end-circle center is
+   // at x = flipr), then combine as I = (mass / A_total) * sum(I_section)
+   const float twoFa  = fa + fa;
+   const float etheta = (float)M_PI - twoFa; // end segment central angle (minor)
+   const float btheta = (float)M_PI + twoFa; // base segment central angle (major)
+   const float sin2Fa = sinf(twoFa);
+   const float sinE   =  sin2Fa;             // sin(pi - 2fa)
+   const float sinB   = -sin2Fa;             // sin(pi + 2fa)
+   const float cosFa2 = cosFa * cosFa;       // sin^2(theta/2) for both segments
+
+   // Trapezoid: parallel sides b (base end) and a (flipper end), height ht
+   //   chord b at x = baser*sinFa, width  2*baser*cosFa
+   //   chord a at x = flipr + endr*sinFa, width  2*endr*cosFa
+   const float a   = endr  * (2.0f * cosFa);
+   const float b   = baser * (2.0f * cosFa);
+   const float ht  = flipr - sinFa * (baser - endr); // = flipr * cos^2(fa)
+   const float A_t = 0.5f * ht * (a + b);
+   const float I_t_c = ht * (16.0f*(ht*ht)*(a*b) + 4.0f*(ht*ht)*(a*a + b*b)
+                          + 3.0f*(a*a)*(a*a) + 6.0f*(a*a)*(b*b)
+                          + 6.0f*(a*b)*(a*a + b*b) + 3.0f*(b*b)*(b*b))
+                     / (144.0f * (a + b));
+   const float xc_t = baser * sinFa + ht * (2.0f*a + b) / (3.0f * (a + b));
+   const float I_t  = I_t_c + A_t * xc_t * xc_t;
+
+   // Base segment (major) -- chord at x = baser*sinFa, segment wraps the back.
+   // Polar moment formula gives the answer about the base-circle center,
+   // which already coincides with the rotation axis
+   const float A_b = 0.5f * (baser*baser) * (btheta - sinB);
+   const float I_b = 0.25f * (baser*baser)*(baser*baser)
+                   * (btheta - sinB + (float)(2.0/3.0) * sinB * cosFa2);
+
+   // End segment (minor) -- chord at x = flipr + endr*sinFa, segment on the
+   // far side. Translate from end-circle center, through the segment centroid,
+   // out to the rotation axis
+   const float A_e       = 0.5f * (endr*endr) * (etheta - sinE);
+   const float I_e_local = 0.25f * (endr*endr)*(endr*endr)
+                         * (etheta - sinE + (float)(2.0/3.0) * sinE * cosFa2);
+   const float d_e       = (float)(4.0/3.0) * endr * cosFa*cosFa2 / (etheta - sinE);
+   const float I_e       = I_e_local + A_e * ((flipr + d_e)*(flipr + d_e) - d_e*d_e);
+
+   const float A_total = A_t + A_b + A_e;
+   return (I_t + I_b + I_e) / A_total;
 }
 
 HitFlipper::HitFlipper(const Vertex2D& center, const float baser, const float endr, const float flipr, const float angleStart, const float angleEnd,
-   const float zlow, const float zhigh, Flipper* const pflipper)
-   : HitObject(pflipper), m_flipperMover(center, baser, endr, flipr, angleStart, angleEnd, zlow, zhigh, pflipper)
+   const float zlow, const float zhigh, Flipper* const pflipper, const PhysicProfile profile)
+   : HitObject(pflipper), m_flipperMover(center, baser, endr, flipr, angleStart, angleEnd, zlow, zhigh, pflipper, profile)
 {
+   m_physicProfile = profile;
    UpdatePhysicsFromFlipper();
 
    m_last_hittime = 0;
@@ -134,6 +178,8 @@ void HitFlipper::UpdatePhysicsFromFlipper()
    m_elasticity = (m_flipperMover.m_pflipper->m_d.m_OverridePhysics || (m_flipperMover.m_pflipper->m_ptable->m_overridePhysicsFlipper && m_flipperMover.m_pflipper->m_ptable->m_overridePhysics)) ? m_flipperMover.m_pflipper->m_d.m_OverrideElasticity : m_flipperMover.m_pflipper->m_d.m_elasticity;
    SetFriction((m_flipperMover.m_pflipper->m_d.m_OverridePhysics || (m_flipperMover.m_pflipper->m_ptable->m_overridePhysicsFlipper && m_flipperMover.m_pflipper->m_ptable->m_overridePhysics)) ? m_flipperMover.m_pflipper->m_d.m_OverrideFriction : m_flipperMover.m_pflipper->m_d.m_friction);
    m_scatter = ANGTORAD((m_flipperMover.m_pflipper->m_d.m_OverridePhysics || (m_flipperMover.m_pflipper->m_ptable->m_overridePhysicsFlipper && m_flipperMover.m_pflipper->m_ptable->m_overridePhysics)) ? m_flipperMover.m_pflipper->m_d.m_OverrideScatterAngle : m_flipperMover.m_pflipper->m_d.m_scatter);
+   if (m_flipperMover.GetPhysicProfile() == PhysicProfile::V10_9)
+      m_flipperMover.UpdateInertia(); // V10_8 did not propagate mass/geometry edits to the mover's inertia
 }
 
 // helpers for BBox computation:
@@ -240,7 +286,7 @@ void HitFlipper::CalcHitBBox()
    aabb = ExtendBoundsAtPosition(aabb, c, m_flipperMover.m_flipperradius, r2, a0);
    aabb = ExtendBoundsAtPosition(aabb, c, m_flipperMover.m_flipperradius, r2, a1);
 
-   // extend with extremes (-90°, 0°, 90° and 180°)
+   // extend with extremes (-90, 0, 90 and 180)
    aabb = ExtendBoundsAtExtreme(aabb, c, m_flipperMover.m_flipperradius, r2, r3, a0, a1, -90.f);
    aabb = ExtendBoundsAtExtreme(aabb, c, m_flipperMover.m_flipperradius, r2, r3, a0, a1, 0.f);
    aabb = ExtendBoundsAtExtreme(aabb, c, m_flipperMover.m_flipperradius, r2, r3, a0, a1, 90.f);
@@ -286,22 +332,35 @@ float FlipperMoverObject::GetStrength() const
 
 float FlipperMoverObject::GetMass() const
 {
-   return 3.0f * m_inertia / (m_flipperradius*m_flipperradius); //!! also change if wiring of moment of inertia happens (see ctor)
+   if (GetPhysicProfile() == PhysicProfile::V10_9)
+      return m_inertia / m_inertiaShape;
+   else
+      return 3.0f * m_inertia / (m_flipperradius * m_flipperradius); // V10_8 rod model //!! also change if wiring of moment of inertia happens (see ctor)
 }
 
 void FlipperMoverObject::SetMass(const float m)
 {
-   m_inertia = (float)(1.0 / 3.0) * m * (m_flipperradius*m_flipperradius); //!! also change if wiring of moment of inertia happens (see ctor)
+   if (GetPhysicProfile() == PhysicProfile::V10_9)
+      m_inertia = m * m_inertiaShape;
+   else
+      m_inertia = (float)(1.0 / 3.0) * m * (m_flipperradius * m_flipperradius); // V10_8 rod model //!! also change if wiring of moment of inertia happens (see ctor)
 }
 
 // Ported at: VisualPinball.Unity/VisualPinball.Unity/VPT/Flipper/FlipperDisplacementSystem.cs
 
 void FlipperMoverObject::UpdateDisplacements(const float dtime)
 {
-   m_angleCur += m_angleSpeed*dtime; // move flipper angle
-
    const float angleMin = min(m_angleStart, m_angleEnd);
    const float angleMax = max(m_angleStart, m_angleEnd);
+
+   // A step reaching the stop (dtime >= GetHitTime) lands exactly on it: m_angleSpeed * hittime falls ~2^-24 of the distance
+   // short, and next to a stop at angle 0 each event leaves a smaller remainder, down to FLT_MIN where FTZ/DAZ stalls the angle
+   // and PhysicsSimulateCycle loops forever on the same event time
+   const float stopTime = GetHitTime();
+   if (stopTime >= 0.f && dtime >= stopTime)
+      m_angleCur = m_angleSpeed > 0.f ? angleMax : angleMin;
+   else
+      m_angleCur += m_angleSpeed*dtime; // move flipper angle
 
    if (m_angleCur > angleMax)
       m_angleCur = angleMax;
@@ -323,11 +382,11 @@ void FlipperMoverObject::UpdateDisplacements(const float dtime)
 #ifdef DEBUG_FLIPPERS
          if (m_startTime)
          {
-            const uint32_t dur = g_pplayer->m_time_msec - m_startTime;
+            const uint32_t dur = m_physics->GetTimeMsec() - m_startTime;
             m_startTime = 0;
             PLOGD << "Stroke duration: " << dur << " ms";
             PLOGD << "Ang. velocity: " << m_angleSpeed;
-            PLOGD << "Ball velocity: " << g_pplayer->m_vball[0]->GetVelocity().Length();
+            PLOGD << "Ball velocity: " << (!m_physics->GetBalls().empty() ? m_physics->GetBalls()[0]->m_d.m_vel.Length() : 0.f);
          }
 #endif
          handle_event = true;
@@ -422,8 +481,8 @@ void FlipperMoverObject::UpdateVelocities()
 
 void FlipperMoverObject::ApplyImpulse(const Vertex3Ds& rotI)
 {
-   m_angularMomentum += rotI.z;                  // only rotation about z axis
-   m_angleSpeed = m_angularMomentum / m_inertia; // TODO: figure out moment of inertia
+   m_angularMomentum += rotI.z; // only rotation about z axis
+   m_angleSpeed = m_angularMomentum / m_inertia;
 }
 
 void FlipperMoverObject::SetSolenoidState(const bool s) // true = button pressed, false = released
@@ -431,7 +490,7 @@ void FlipperMoverObject::SetSolenoidState(const bool s) // true = button pressed
    m_solState = s;
 #ifdef DEBUG_FLIPPERS
    if (m_angleCur == m_angleStart)
-      m_startTime = g_pplayer->m_time_msec;
+      m_startTime = m_physics->GetTimeMsec();
 #endif
 }
 
@@ -884,10 +943,10 @@ void HitFlipper::Collide(const CollisionEvent& coll)
       else return;
 #endif
    }
-   if (g_pplayer->m_liveUI)
-      g_pplayer->m_liveUI->m_ballControl.SetDraggedBall(pball->m_pBall); // Ball control most recently collided with flipper
+   if (BallControl* const ballControl = m_physics->GetBallControl())
+      ballControl->SetDraggedBall(pball->m_pBall); // Ball control most recently collided with flipper
 
-#ifdef C_DISP_GAIN 
+#ifdef C_DISP_GAIN
    // correct displacements, mostly from low velocity blindness, an alternative to true acceleration processing
    float hdist = -C_DISP_GAIN * coll.m_hitdistance; // distance found in hit detection
    if (hdist > 1.0e-4f)
@@ -921,8 +980,7 @@ void HitFlipper::Collide(const CollisionEvent& coll)
    const float epsilon = ElasticityWithFalloff(m_elasticity, m_elasticityFalloff, bnv);
 
    const float invMass = 1.0f/pball->m_d.m_mass;
-   float impulse = -(1.0f + epsilon) * bnv
-      / (invMass + normal.Dot(CrossProduct(angResp / m_flipperMover.m_inertia, rF)));
+   float impulse = -(1.0f + epsilon) * bnv / (invMass + normal.Dot(CrossProduct(angResp / m_flipperMover.m_inertia, rF)));
    Vertex3Ds flipperImp = -(impulse * flipperResponseScaling) * normal;
 
 #ifdef DEBUG_FLIPPERS
@@ -979,7 +1037,8 @@ void HitFlipper::Collide(const CollisionEvent& coll)
       kt += tangent.Dot(CrossProduct(crossF / m_flipperMover.m_inertia, rF)); // flipper only has angular response
 
       // friction impulse can't be greater than coefficient of friction times collision impulse (Coulomb friction cone)
-      const float maxFric = m_friction * impulse;
+      // (a negative friction coefficient or impulse means no friction; loading and setters already clamp the coefficient at 0)
+      const float maxFric = fmaxf(m_friction, 0.f) * fmaxf(impulse, 0.f);
       const float jt = clamp(-vt / kt, -maxFric, maxFric);
 
       pball->ApplySurfaceImpulse(jt * crossB, jt * tangent);
@@ -990,7 +1049,7 @@ void HitFlipper::Collide(const CollisionEvent& coll)
    pball->m_dynamic = C_DYNAMIC; // reactive ball if quenched
 #endif
 
-   if ((bnv < -0.25f) && (g_pplayer->m_time_msec - m_last_hittime) > 250) // limit rate to 250 milliseconds per event
+   if ((bnv < -0.25f) && (m_physics->GetTimeMsec() - m_last_hittime) > 250) // limit rate to 250 milliseconds per event
    {
       //!! unused const float distance = coll.m_hitmoment;                // moment .... and the flipper response
       const float flipperHit = /*(distance == 0.0f)*/ coll.m_hitmoment_bit ? -1.0f : -bnv; // move event processing to end of collision handler...
@@ -1000,22 +1059,50 @@ void HitFlipper::Collide(const CollisionEvent& coll)
          m_flipperMover.m_pflipper->FireVoidEventParm(DISPID_FlipperEvents_Collide, flipperHit); // collision velocity (normal to face)
    }
 
-   const uint32_t sinceLastContact = g_pplayer->m_time_msec - m_last_hittime;
-   m_last_hittime = g_pplayer->m_time_msec; // keep resetting until idle for 250 milliseconds
+   m_last_hittime = m_physics->GetTimeMsec(); // keep resetting until idle for 250 milliseconds
 
    // Haptics use their own trigger rather than the script event gate above: that gate counts from the last
    // contact of any kind, and a ball resting on the raised flipper touches it every few milliseconds, so the
-   // slap that follows never qualified. Contacts less than 80 ms apart form one sequence: its first contact
-   // always plays, later ones only when they exceed the strongest impact of the sequence by a unit, so a slap
-   // (collisions with rising impact) follows to its peak while a resting ball stays silent.
-   if (bnv < -0.25f)
+   // slap that follows never qualified.
+   //
+   // The impact is the impulse the flipper puts into the ball, and the physics delivers it as a run of contacts:
+   // a ball hitting a resting flipper is one contact with the full relative speed, a ball slapped or riding along
+   // the moving flipper is a dozen small ones a few milliseconds apart. The normal impact speed of a single
+   // contact therefore says little about a slap; the sum over a short window does: it follows the speed the ball
+   // leaves with far better than the strongest single contact. What is summed is the speed the ball itself brings
+   // towards the flipper face, not the speed relative to the moving face: a flipper firing at a resting ball puts
+   // everything into the contact from its own motion, and that is the solenoid the cabinet feels through the
+   // button pulse, not a ball hitting the flipper. Contacts of the last RUMBLE_WINDOW_MS are summed. The
+   // first contact of a run always plays (the ball arriving, however softly: a held ball rolling on the flipper
+   // is felt through these), later ones only when the sum exceeds what was last played by a unit, up to the
+   // saturation of the impact scale, so a hit follows to its full strength through the mixer while a resting
+   // ball stays silent.
+   const float arrival = -normal.Dot(vB); // the ball's own speed towards the face, positive when approaching
+   if (bnv < -0.25f && arrival > 0.25f)
    {
-      if (sinceLastContact > 80)
-         m_rumblePeak = 0.f;
-      if (m_rumblePeak == 0.f || -bnv > m_rumblePeak + 1.f)
+      const uint32_t now = m_physics->GetTimeMsec();
+      while (m_rumbleContactCount > 0 && now - m_rumbleContactMs[m_rumbleContactTail] > RUMBLE_WINDOW_MS)
       {
-         m_rumblePeak = -bnv;
-         g_pplayer->m_pininput.PlayFlipperContactRumble(bnv);
+         m_rumbleContactTail = (m_rumbleContactTail + 1) % RUMBLE_CONTACTS;
+         m_rumbleContactCount--;
+      }
+      const bool firstOfRun = (m_rumbleContactCount == 0);
+      if (firstOfRun)
+         m_rumblePlayed = 0.f;
+      if (m_rumbleContactCount < RUMBLE_CONTACTS)
+      {
+         const int head = (m_rumbleContactTail + m_rumbleContactCount) % RUMBLE_CONTACTS;
+         m_rumbleContactMs[head] = now;
+         m_rumbleContactImpact[head] = arrival;
+         m_rumbleContactCount++;
+      }
+      float sum = 0.f;
+      for (int i = 0; i < m_rumbleContactCount; i++)
+         sum += m_rumbleContactImpact[(m_rumbleContactTail + i) % RUMBLE_CONTACTS];
+      if (firstOfRun || (sum > m_rumblePlayed + 1.f && m_rumblePlayed < RUMBLE_FULL_IMPACT))
+      {
+         m_rumblePlayed = sum;
+         m_physics->PlayFlipperContactRumble(-sum);
       }
    }
 
@@ -1069,7 +1156,23 @@ void HitFlipper::Contact(CollisionEvent& coll, const float dtime)
       const Vertex3Ds normalDeriv = CrossZ(m_flipperMover.m_angleSpeed, normal);
 
       // relative acceleration in the normal direction
-      const float normAcc = arel.Dot(normal) + 2.0f * normalDeriv.Dot(vrel);
+      // V10_9: gap g = (c - p).n - R between the ball center c and the flipper surface point p (n body-fixed: exact on the faces):
+      // g'' = (a_c - a_p).n + 2 (v_c - v_p).n' + (c - p).n'', the last term being -R w^2 (n'' = alpha x n - w^2 n, c - p = R n),
+      // so a ball turning with the flipper keeps its gap.
+      //!! TODO: on the end/base circles the normal follows the ball, not the flipper: the gap acceleration then misses
+      // |v_rel,t - w (R + r)|^2 / (R + r) (r: circle radius, v_rel,t: tangential velocity of the ball center relative to the circle
+      // center), so a ball sliding over the tip gets too much support. Needs the touched feature (face, end, base) recorded in the
+      // CollisionEvent by HitTest; do it together with end cap contacts (HitTestFlipperEnd rejects resting contacts, see the
+      // should_fail test "The flipper end cap provides the same contact support")
+      // V10_8: uses the ball's material contact point instead of its center, and omits -R w^2. The material point's centripetal
+      // term (w x (w x rB), >= 0 along n for any spin) reads as separating, so a spinning ball loses its support (early out or a
+      // weaker impulse), and its spin enters the n' term; without -R w^2 (e.g. ~6 VPU/VPT^2 late in a stroke, against a drive of
+      // ~35) a ball on a swinging flipper lags behind and bounces off as a collision. Friction below keeps the material point (slip)
+      const bool profile109 = m_flipperMover.GetPhysicProfile() == PhysicProfile::V10_9;
+      const float normAcc = profile109
+         ? (pball->m_physics->GetGravity() + pball->m_physics->GetFrameAcceleration() - aF).Dot(normal) + 2.0f * normalDeriv.Dot(pball->m_d.m_vel - vF)
+            - pball->m_d.m_radius * (m_flipperMover.m_angleSpeed * m_flipperMover.m_angleSpeed)
+         : arel.Dot(normal) + 2.0f * normalDeriv.Dot(vrel);
 
       if (normAcc >= 0.f) // objects accelerating away from each other, nothing to do
          return;
@@ -1079,7 +1182,16 @@ void HitFlipper::Contact(CollisionEvent& coll, const float dtime)
       const Vertex3Ds aBc = invMass * normal;
       const Vertex3Ds cross = CrossProduct(rF, -normal);
       const Vertex3Ds aFc = CrossProduct(cross / m_flipperMover.m_inertia, rF);
-      const float contactForceAcc = normal.Dot(aBc - aFc);
+      // V10_9: a flipper on its stop stays static when the ball presses it into the stop (rigid), or pushes it off the stop
+      // (against the coil) with less torque than the coil holds it with (cradled ball): the ball takes the whole support and
+      // friction. V10_8 treats it as free: the ball gets only part of the support (~44% for a default flipper), the flipper's
+      // share (and part of the friction) is discarded when UpdateVelocities puts it back on its stop; the normal velocity reset
+      // below covers the support shortfall
+      bool flipperStatic = false;
+      if (profile109 && m_flipperMover.m_isInContact)
+         flipperStatic = cross.z * m_flipperMover.m_contactTorque >= 0.f
+            || (-normAcc * pball->m_d.m_mass) * fabsf(cross.z) <= fabsf(m_flipperMover.m_contactTorque);
+      const float contactForceAcc = flipperStatic ? normal.Dot(aBc) : normal.Dot(aBc - aFc);
 
       assert(contactForceAcc > 0.f);
 
@@ -1088,14 +1200,15 @@ void HitFlipper::Contact(CollisionEvent& coll, const float dtime)
       const float j = -normAcc / contactForceAcc;
 
       pball->m_d.m_vel += ((j * dtime) * invMass - coll.m_hit_org_normalvelocity) * normal; // kill any existing normal velocity
-      m_flipperMover.ApplyImpulse((j * dtime) * cross);
+      if (!flipperStatic)
+         m_flipperMover.ApplyImpulse((j * dtime) * cross);
 
       // apply friction
 
       // first check for slippage
       const Vertex3Ds slip = vrel - normVel * normal; // calc the tangential slip velocity
 
-      const float maxFric = j * m_friction;
+      const float maxFric = j * fmaxf(m_friction, 0.f); // j >= 0, a negative friction coefficient means no friction
 
       const float slipspeed = slip.Length();
       Vertex3Ds slipDir,crossF;
@@ -1113,7 +1226,8 @@ void HitFlipper::Contact(CollisionEvent& coll, const float dtime)
 
          numer = -slipDir.Dot(arel);
          crossF = CrossProduct(rF, slipDir);
-         denomF = slipDir.Dot(CrossProduct(crossF / -m_flipperMover.m_inertia, rF));
+         // V10_8 had a sign quirk here (a negative flipper inertia in the static friction response)
+         denomF = slipDir.Dot(CrossProduct(crossF / (profile109 ? m_flipperMover.m_inertia : -m_flipperMover.m_inertia), rF));
       }
       else // nonzero slip speed - dynamic friction case
       {
@@ -1124,12 +1238,22 @@ void HitFlipper::Contact(CollisionEvent& coll, const float dtime)
          denomF = slipDir.Dot(CrossProduct(crossF / m_flipperMover.m_inertia, rF));
       }
 
+      if (flipperStatic)
+         denomF = 0.f;
       const Vertex3Ds crossB = CrossProduct(rB, slipDir);
       const float denomB = invMass + slipDir.Dot(CrossProduct(crossB / pball->Inertia(), rB));
-      const float fric = clamp(numer / (denomB + denomF), -maxFric, maxFric);
+      // Dynamic case, V10_9: the full slip-removing impulse, bounded by mu * j * dtime; V10_8: dtime times it (sliding friction
+      // depends on the step length, as in HitBall::ApplyFriction). Static case: numer is an acceleration, times dtime
+      const float fricImpulse = (profile109 && slipspeed >= C_PRECISION)
+         ? clamp(numer / (denomB + denomF), -maxFric * dtime, maxFric * dtime)
+         : dtime * clamp(numer / (denomB + denomF), -maxFric, maxFric);
 
-      pball->ApplySurfaceImpulse((dtime * fric) * crossB, (dtime * fric) * slipDir);
-      m_flipperMover.ApplyImpulse(-(dtime * fric) * crossF);
+      pball->ApplySurfaceImpulse(fricImpulse * crossB, fricImpulse * slipDir);
+      if (!flipperStatic)
+         m_flipperMover.ApplyImpulse(-fricImpulse * crossF);
+#ifdef NEW_PHYSICS
+      pball->ApplyRotationalFriction(normal, m_friction, (j * dtime) * invMass); // spin and rolling friction on the flipper too
+#endif
    }
 }
 

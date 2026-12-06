@@ -5,7 +5,10 @@
 
 //#include "forsyth.h"
 #include "core/VPApp.h"
+#include "math/matrix.h"
 #include "parts/Collection.h"
+#include "physics/collideex.h"
+#include "physics/PhysicsEngine.h"
 #include "renderer/MeshBuffer.h"
 #include "renderer/RenderDevice.h"
 #include "renderer/Renderer.h"
@@ -35,20 +38,13 @@ HRESULT Rubber::Init(const float x, const float y, const bool fromMouseClick, co
       const float angle = (float)(M_PI*2.0 / 8.0)*(float)i;
       const float xx = x + sinf(angle)*50.0f;
       const float yy = y - cosf(angle)*50.0f;
-      CComObject<DragPoint> *pdp;
-      CComObject<DragPoint>::CreateInstance(&pdp);
-      if (pdp)
-      {
-         pdp->AddRef();
-         pdp->Init(&m_curve, xx, yy, 0.f, true);
-         m_curve.PushPoint(pdp);
-      }
+      m_curve.PushPoint(std::make_unique<DragPoint>(&m_curve, xx, yy, 0.f, true));
    }
 
    return S_OK;
 }
 
-#define LinkProp(field, prop) field = fromMouseClick ? g_app->m_settings.GetDefaultPropsRubber_##prop() : Settings::GetDefaultPropsRubber_##prop##_Default()
+#define LinkProp(field, prop) field = fromMouseClick ? g_settingsService.GetAppSettings().GetDefaultPropsRubber_##prop() : Settings::GetDefaultPropsRubber_##prop##_Default()
 void Rubber::SetDefaults(const bool fromMouseClick)
 {
    LinkProp(m_d.m_height, Height);
@@ -70,17 +66,28 @@ void Rubber::SetDefaults(const bool fromMouseClick)
 
 void Rubber::SetDefaultPhysics(const bool fromMouseClick)
 {
-   LinkProp(m_d.m_elasticity, Elasticity);
-   LinkProp(m_d.m_elasticityFalloff, ElasticityFalloff);
-   LinkProp(m_d.m_friction, Friction);
-   LinkProp(m_d.m_scatter, Scatter);
+   if (fromMouseClick)
+   {
+      LinkProp(m_d.m_elasticity, Elasticity);
+      LinkProp(m_d.m_elasticityFalloff, ElasticityFalloff);
+      LinkProp(m_d.m_friction, Friction);
+      LinkProp(m_d.m_scatter, Scatter);
+   }
+   else
+   {
+      // Loading: the values of the fields an older file lacks (early VP10 betas had no elasticity falloff), not the defaults of new rubbers
+      m_d.m_elasticity = 0.8f;
+      m_d.m_elasticityFalloff = 0.3f;
+      m_d.m_friction = 0.6f;
+      m_d.m_scatter = 5.f;
+   }
    LinkProp(m_d.m_hitHeight, HitHeight);
 }
 #undef LinkProp
 
 void Rubber::WriteRegDefaults()
 {
-#define LinkProp(field, prop) g_app->m_settings.SetDefaultPropsRubber_##prop(field, false)
+#define LinkProp(field, prop) g_settingsService.GetAppSettings().SetDefaultPropsRubber_##prop(field, false)
    LinkProp(m_d.m_elasticity, Elasticity);
    LinkProp(m_d.m_elasticityFalloff, ElasticityFalloff);
    LinkProp(m_d.m_friction, Friction);
@@ -412,7 +419,7 @@ float Rubber::GetSurfaceHeight(float x, float y) const
 
 void Rubber::PhysicSetup(PhysicsEngine* physics, const bool isUI)
 {
-   if (!isUI && GetPartGroup() != nullptr && GetPartGroup()->GetReferenceSpace() != PartGroupData::SpaceReference::SR_PLAYFIELD)
+   if (!isUI && GetReferenceSpace() != PartGroupData::SpaceReference::Playfield)
       return;
 
    ankerl::unordered_dense::set<std::pair<unsigned, unsigned>> addedEdges;
@@ -421,18 +428,21 @@ void Rubber::PhysicSetup(PhysicsEngine* physics, const bool isUI)
       GenerateMesh(6, true); //!! adapt hacky code in the function if changing the "6" here
    UpdateRubber(false, m_d.m_hitHeight);
 
+   // The UI quadtree is a single quadtree in the playfield space: UI colliders bake the part's reference space transform
+   const Matrix3D uiSpace = isUI ? m_ptable->GetSceneLayout().GetSpaceToPlayfieldTransform(GetReferenceSpace()).m_transform : Matrix3D::MatrixIdentity();
+
    // add collision triangles and edges
    for (size_t i = 0; i < m_ringIndices.size(); i += 3)
    {
       Vertex3Ds rgv3D[3];
       // HitTriangle wants CCW vertices, but for rendering we have them in CW order
       const Vertex3D_NoTex2 *v = &m_vertices[m_ringIndices[i]];
-      rgv3D[0] = Vertex3Ds(v->x, v->y, v->z);
+      rgv3D[0] = uiSpace * Vertex3Ds(v->x, v->y, v->z);
       v = &m_vertices[m_ringIndices[i + 2]];
-      rgv3D[1] = Vertex3Ds(v->x, v->y, v->z);
+      rgv3D[1] = uiSpace * Vertex3Ds(v->x, v->y, v->z);
       v = &m_vertices[m_ringIndices[i + 1]];
-      rgv3D[2] = Vertex3Ds(v->x, v->y, v->z);
-      HitTriangle *ht = new HitTriangle(this, rgv3D);
+      rgv3D[2] = uiSpace * Vertex3Ds(v->x, v->y, v->z);
+      HitTriangle *ht = new HitTriangle(this, rgv3D, physics->GetPhysicProfile());
       if (ht->IsDegenerate())
          delete ht;
       else
@@ -454,6 +464,7 @@ void Rubber::PhysicSetup(PhysicsEngine* physics, const bool isUI)
 
 void Rubber::PhysicRelease(PhysicsEngine* physics, const bool isUI)
 {
+   ReleaseHitObjects(isUI);
    if (!isUI)
       m_vhoCollidable.clear();
 }
@@ -496,8 +507,8 @@ void Rubber::SetupHitObject(PhysicsEngine* physics, HitObject *obj, const bool i
    obj->m_obj = (IFireEvents *)this;
    obj->m_fe = m_d.m_hitEvent;
 
-   physics->AddCollider(obj, isUI);
-   
+   AddHitObject(physics, obj, isUI);
+
    if (!isUI)
       m_vhoCollidable.push_back(obj);	//remember hit components of primitive
 }
@@ -529,29 +540,15 @@ void Rubber::AddPoint(const Vertex2D &v, const bool smooth)
    //if (icp == 0) // need to add point after the last point
    //icp = m_curve.GetPoints().size();
 
-   CComObject<DragPoint> *pdp;
-   CComObject<DragPoint>::CreateInstance(&pdp);
-   if (pdp)
-   {
-      pdp->AddRef();
-      pdp->Init(&m_curve, vOut.x, vOut.y, 0.f, smooth); // Rubbers are usually always smooth
-      m_curve.InsertPoint(icp, pdp); // push the second point forward, and replace it with this one.  Should work when index2 wraps.
-   }
+   // Rubbers are usually always smooth; push the second point forward, and replace it with this one. Should work when index2 wraps.
+   m_curve.InsertPoint(icp, std::make_unique<DragPoint>(&m_curve, vOut.x, vOut.y, 0.f, smooth));
 }
 
 void Rubber::AddDragPoint(const Vertex3Ds& dragPoint)
 {
-   CComObject<DragPoint> *pdp;
-   CComObject<DragPoint>::CreateInstance(&pdp);
-   if (pdp)
-   {
-      pdp->AddRef();
-
-      pdp->Init(&m_curve, dragPoint.x, dragPoint.y, 0.0f, true);
-      pdp->m_calcHeight = dragPoint.z;
-
-      m_curve.PushPoint(pdp);
-   }
+   auto pdp = std::make_unique<DragPoint>(&m_curve, dragPoint.x, dragPoint.y, 0.f, true);
+   pdp->SetCalcHeight(dragPoint.z);
+   m_curve.PushPoint(std::move(pdp));
 }
 
 #pragma region Rendering
@@ -570,13 +567,15 @@ void Rubber::RenderSetup(Renderer *renderer)
 
    GenerateMesh();
 
+   const Vertex2D& center2D = m_curve.GetCenter();
+   m_boundingSphereCenter.Set(center2D.x, center2D.y, m_d.m_height);
+
+   if (m_numIndices == 0) // Degenerate curve: no mesh buffer (buffers can not be empty)
+      return;
    std::shared_ptr<VertexBuffer> dynamicVertexBuffer = std::make_shared<VertexBuffer>(m_renderer->m_renderDevice, m_numVertices, (float *)m_vertices.data(), !m_d.m_staticRendering);
    std::shared_ptr<IndexBuffer> dynamicIndexBuffer = std::make_shared<IndexBuffer>(m_renderer->m_renderDevice, m_ringIndices);
    m_meshBuffer = std::make_shared<MeshBuffer>(GetName(), dynamicVertexBuffer, dynamicIndexBuffer, true);
    UpdateRubber(true, m_d.m_height);
-
-   const Vertex2D& center2D = m_curve.GetCenter();
-   m_boundingSphereCenter.Set(center2D.x, center2D.y, m_d.m_height);
 }
 
 void Rubber::RenderRelease()
@@ -606,47 +605,39 @@ void Rubber::Render(const unsigned int renderMask)
    || (isReflectionPass && !m_d.m_reflectionEnabled)
    || m_d.m_thickness == 0
    || (isDynamicOnly && m_d.m_staticRendering)
-   || (isStaticOnly && !m_d.m_staticRendering))
+   || (isStaticOnly && !m_d.m_staticRendering)
+   || m_meshBuffer == nullptr) // Degenerate curve
       return;
 
    if (m_dynamicVertexBufferRegenerate && !m_d.m_staticRendering)
       UpdateRubber(true, m_d.m_height);
 
-   if (isUIPass)
-   {
-      if (renderMask & Renderer::UI_FILL)
-         m_renderer->m_renderDevice->DrawMesh(m_renderer->m_renderDevice->m_basicShader, true, m_boundingSphereCenter, 0.f, m_meshBuffer, RenderDevice::TRIANGLELIST, 0, m_numIndices);
-      if (renderMask & Renderer::UI_EDGES && m_meshEdgeBuffer == nullptr)
-      {
-         vector<WORD> indices(8 * m_numVertices);
-         for (int i = 0; i < m_numVertices; i++)
-         {
-            indices[i * 8 + 0] = m_ringIndices[i * 6 + 0];
-            indices[i * 8 + 1] = m_ringIndices[i * 6 + 1];
-            indices[i * 8 + 2] = m_ringIndices[i * 6 + 1];
-            indices[i * 8 + 3] = m_ringIndices[i * 6 + 3];
-            indices[i * 8 + 4] = m_ringIndices[i * 6 + 3];
-            indices[i * 8 + 5] = m_ringIndices[i * 6 + 2];
-            indices[i * 8 + 6] = m_ringIndices[i * 6 + 2];
-            indices[i * 8 + 7] = m_ringIndices[i * 6 + 0];
-         }
-         m_meshEdgeBuffer = std::make_shared<MeshBuffer>(m_meshBuffer->m_vb, std::make_shared<IndexBuffer>(m_renderer->m_renderDevice, indices), true);
-      }
-      if (renderMask & Renderer::UI_EDGES)
-         m_renderer->m_renderDevice->DrawMesh(m_renderer->m_renderDevice->m_basicShader, false, m_boundingSphereCenter, 0.f, m_meshEdgeBuffer, RenderDevice::LINELIST, 0, 8 * m_numVertices);
-   }
-   else
+   RenderMeshDesc body;
+   body.mesh = m_meshBuffer;
+   body.indexCount = m_numIndices;
+   body.sortCenter = m_boundingSphereCenter;
+   body.uiEdgeMesh = &m_meshEdgeBuffer;
+   body.edgeMode = UIEdgeMode::Quads;
+   body.edgeTriIndices = m_ringIndices.data();
+   body.edgeTriCount = m_ringIndices.size();
+   body.edgeTriIndices16 = true;
+
+   VisualMaterial material;
+   if (!isUIPass)
    {
       m_renderer->m_renderDevice->ResetRenderState();
-      m_renderer->m_renderDevice->m_basicShader->SetBasic(m_ptable->GetMaterial(m_d.m_szMaterial), m_ptable->GetImage(m_d.m_szImage));
-      m_renderer->m_renderDevice->DrawMesh(m_renderer->m_renderDevice->m_basicShader, false, m_boundingSphereCenter, 0.f, m_meshBuffer, RenderDevice::TRIANGLELIST, 0, m_numIndices);
+      Texture *const pin = m_ptable->GetImage(m_d.m_szImage);
+      material.material = m_ptable->GetMaterial(m_d.m_szMaterial);
+      material.image = pin;
+      material.hasTextureAlpha = pin != nullptr && !pin->IsOpaque();
    }
+   m_renderer->RenderMesh(renderMask, body, material);
 }
 
 #pragma endregion
 
 
-void Rubber::ClearForOverwrite() { m_curve.ClearPointsForOverwrite(); }
+void Rubber::ClearForOverwrite() { m_curve.ClearPoints(); }
 
 void Rubber::Save(IObjectWriter& writer, const bool saveForUndo)
 {
@@ -657,7 +648,7 @@ void Rubber::Save(IObjectWriter& writer, const bool saveForUndo)
    writer.WriteString(FID(MATR), m_d.m_szMaterial);
    writer.WriteBool(FID(TMON), m_timerEnabled);
    writer.WriteInt(FID(TMIN), m_timerInterval);
-   writer.WriteWideString(FID(NAME), m_wzName);
+   writer.WriteWideString(FID(NAME), MakeWString(m_name));
    writer.WriteString(FID(IMAG), m_d.m_szImage);
    writer.WriteFloat(FID(ELAS), m_d.m_elasticity);
    writer.WriteFloat(FID(ELFO), m_d.m_elasticityFalloff);
@@ -696,7 +687,7 @@ void Rubber::Load(IObjectReader& reader)
          case FID(TMON): m_timerEnabled = reader.AsBool(); break;
          case FID(TMIN): m_timerInterval = reader.AsInt(); break;
          case FID(IMAG): m_d.m_szImage = reader.AsString(); break;
-         case FID(NAME): m_wzName = reader.AsWideString(); break;
+         case FID(NAME): m_name = MakeString(reader.AsWideString()); break;
          case FID(ELAS): m_d.m_elasticity = reader.AsFloat(); break;
          case FID(ELFO): m_d.m_elasticityFalloff = reader.AsFloat(); break;
          case FID(RFCT): m_d.m_friction = reader.AsFloat(); break;
@@ -878,7 +869,7 @@ STDMETHODIMP Rubber::get_Friction(float *pVal)
 
 STDMETHODIMP Rubber::put_Friction(float newVal)
 {
-   newVal = saturate(newVal);
+   newVal = max(newVal, 0.f); // Friction can not be negative, but may exceed 1
    m_d.m_friction = newVal;
 
    return S_OK;
@@ -1050,7 +1041,7 @@ void Rubber::ExportMesh(ObjLoader& loader)
       GenerateMesh();
       UpdateRubber(false, m_d.m_height);
 
-      loader.WriteObjectName(MakeString(m_wzName));
+      loader.WriteObjectName(m_name);
       loader.WriteVertexInfo(m_vertices.data(), m_numVertices);
       const Material * const mat = m_ptable->GetMaterial(m_d.m_szMaterial);
       loader.WriteMaterial(m_d.m_szMaterial, string(), mat);
@@ -1082,6 +1073,14 @@ void Rubber::GenerateMesh(const int _accuracy, const bool createHitShape) //!! h
    Vertex2D * middlePoints = nullptr;
    int splinePoints;
    const Vertex2D * const rgvLocal = GetSplineVertex(splinePoints, nullptr, &middlePoints, (_accuracy != -1) ? 4.0f*powf(10.0f, (10.0f - HIT_SHAPE_DETAIL_LEVEL)*(float)(1.0 / 1.5)) : -1.f);
+   if (rgvLocal == nullptr)
+   {
+      m_numVertices = 0;
+      m_numIndices = 0;
+      m_vertices.clear();
+      m_ringIndices.clear();
+      return;
+   }
    const int numRings = splinePoints - 1;
    const int numSegments = accuracy;
    m_numVertices = numRings*numSegments;

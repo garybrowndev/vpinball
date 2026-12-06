@@ -19,6 +19,7 @@ PushRetractKeyboardNudge::PushRetractKeyboardNudge(float nudgeStrength)
 {
    m_cabinetAcceleration.SetZero();
    m_cabinetPosition.SetZero();
+   m_impulse.SetZero();
 }
 
 PushRetractKeyboardNudge::~PushRetractKeyboardNudge() { }
@@ -85,6 +86,8 @@ BoxModelKeyboardNudge::BoxModelKeyboardNudge(float nudgeStrength)
    : m_strength(nudgeStrength)
 {
    m_cabinetAcceleration.SetZero();
+   m_cabinetVelocity.SetZero();
+   m_cabinetPrevVelocity.SetZero();
    m_cabinetPositionVPU.SetZero();
    m_cabinetPosition.SetZero();
 
@@ -159,9 +162,8 @@ bool CabModelKeyboardNudge::IsActive() const { return m_deactivationDelay > 0; }
 
 void CabModelKeyboardNudge::Nudge(float angle, float force)
 {
-   constexpr float g = 9.80665f;
    constexpr float coreScriptStrength = 2.f; // Value hardcoded in core script, also used by most tables as a reference (no unit)
-   constexpr float baseScale = 0.5f * g / coreScriptStrength; // Scale to match the base script force value to a 0.5g max peak acceleration on strong nudge
+   constexpr float baseScale = NudgeSensor::StrongNudgeAcceleration / coreScriptStrength; // Scale to match the base script force value to the peak acceleration of a strong nudge
    const float actualStrength = force * m_strength * baseScale;
    const float a = ANGTORAD(angle);
    const float xForce =  sinf(a) * actualStrength;
@@ -176,7 +178,7 @@ CabModelKeyboardNudge::Impulse::Impulse(const int length, Vertex2D impulse)
 {
 }
 
-Vertex2D CabModelKeyboardNudge::Impulse::GetImpulseAceleration() const
+Vertex2D CabModelKeyboardNudge::Impulse::GetImpulseAcceleration() const
 {
    if (!IsInProgress())
       return { 0.f, 0.f };
@@ -195,7 +197,7 @@ void CabModelKeyboardNudge::StepOneMillisecond()
       it->StepOneMillisecond();
       if (it->IsInProgress())
       {
-         impulse += it->GetImpulseAceleration();
+         impulse += it->GetImpulseAcceleration();
          it++;
       }
       else

@@ -28,6 +28,12 @@ enum TypeID
 // Set to 1 to log all COM Invoke
 #define LOG_INVOKES 0
 
+// Plugin strings are UTF-8 (a null string is an empty one)
+static BSTR ScriptStringToBSTR(const char* const str)
+{
+   return str ? MakeWideBSTR(str, strlen(str)) : SysAllocString(L"");
+}
+
 DynamicTypeLibrary::DynamicTypeLibrary() { Reset(); }
 
 DynamicTypeLibrary::~DynamicTypeLibrary()
@@ -325,7 +331,7 @@ int DynamicTypeLibrary::ResolveMemberId(const ScriptClassDef* classDef, const ch
 {
    if ((classDef->name.id == TypeID::TYPEID_UNRESOLVED) || (classDef->name.id >= m_types.size()))
       return -1;
-   
+
    const TypeDef& type = m_types[classDef->name.id];
    if (type.category != TypeDef::TD_CLASS)
       return -1;
@@ -349,11 +355,11 @@ ScriptClassDef* DynamicTypeLibrary::GetClass(const ScriptTypeNameDef& name) cons
 
 bool DynamicTypeLibrary::COMToScriptVariant(const VARIANT* cv, const ScriptTypeNameDef& type, ScriptVariant& sv) const
 {
-   // Since we are copying from COM data structure to our own data layout, there is no difference between normal and 
+   // Since we are copying from COM data structure to our own data layout, there is no difference between normal and
    // byref arguments. The difference is after call where we need to update byref COM arguments from ScripVariants
    if (V_VT(cv) == (VT_BYREF | VT_VARIANT))
       return COMToScriptVariant(V_VARIANTREF(cv), type, sv);
-   
+
    assert(type.id != TypeID::TYPEID_UNRESOLVED);
    const TypeDef& typeDef = m_types[type.id];
    switch (typeDef.category)
@@ -369,7 +375,6 @@ bool DynamicTypeLibrary::COMToScriptVariant(const VARIANT* cv, const ScriptTypeN
       #define CHANGE_TYPE(type) \
          if (VariantChangeType(&v, cv, 0, type) != S_OK) { \
             PLOGE << "Failed to convert from COM variant type " << V_VT(cv); \
-            assert(false); \
             return false; \
          }
       VARIANT v;
@@ -398,16 +403,14 @@ bool DynamicTypeLibrary::COMToScriptVariant(const VARIANT* cv, const ScriptTypeN
       case TypeID::TYPEID_UINT64: CHANGE_TYPE(VT_UI8);  sv.vUInt64 = V_UI8(&v); break;
       case TypeID::TYPEID_STRING: CHANGE_TYPE(VT_BSTR);
          {
-            int sizeNeeded = WideCharToMultiByte(CP_ACP, 0, V_BSTR(&v), -1, nullptr, 0, nullptr, nullptr);
-            if (sizeNeeded <= 0) 
+            char* const charStr = MakeCharArray(V_BSTR(&v), static_cast<int>(SysStringLen(V_BSTR(&v))));
+            if (charStr == nullptr)
             {
                // TODO raise an error and prevent further processing
                PLOGE << "Failed to convert COM's BSTR to char*";
                assert(false);
                return false;
             }
-            char* charStr = new char[sizeNeeded];
-            WideCharToMultiByte(CP_ACP, 0, V_BSTR(&v), -1, charStr, sizeNeeded, nullptr, nullptr);
             sv.vString = { [](ScriptString* s) { delete[] s->string; }, charStr };
          }
          break;
@@ -606,9 +609,7 @@ void DynamicTypeLibrary::ScriptToCOMVariant(const ScriptTypeNameDef& type, Scrip
       case TypeID::TYPEID_STRING:
       {
          V_VT(cv) = VT_BSTR;
-         const int len = MultiByteToWideChar(CP_ACP, 0, sv.vString.string, -1, nullptr, 0);
-         V_BSTR(cv) = SysAllocStringLen(nullptr, len - 1);
-         MultiByteToWideChar(CP_ACP, 0, sv.vString.string, -1, V_BSTR(cv), len);
+         V_BSTR(cv) = ScriptStringToBSTR(sv.vString.string);
          break;
       }
       default: assert(false);
@@ -629,7 +630,13 @@ void DynamicTypeLibrary::ScriptToCOMVariant(const ScriptTypeNameDef& type, Scrip
 
    case TypeDef::TD_ARRAY:
    {
-      if (typeDef.arrayDef->nDimensions == 1)
+      if (sv.vArray == nullptr)
+      {
+         SAFEARRAYBOUND bounds[2] = { { 0, typeDef.arrayDef->lowerBounds[0] }, { 0, typeDef.arrayDef->lowerBounds[1] } };
+         V_VT(cv) = VT_ARRAY | VT_VARIANT;
+         V_ARRAY(cv) = SafeArrayCreate(VT_VARIANT, typeDef.arrayDef->nDimensions, bounds);
+      }
+      else if (typeDef.arrayDef->nDimensions == 1)
       {
          SAFEARRAY* psa = SafeArrayCreateVector(VT_VARIANT, typeDef.arrayDef->lowerBounds[0], sv.vArray->lengths[0]);
          VARIANT* pData;
@@ -667,9 +674,7 @@ void DynamicTypeLibrary::ScriptToCOMVariant(const ScriptTypeNameDef& type, Scrip
             {
                VariantInit(&pData[i]);
                V_VT(&pData[i]) = VT_BSTR;
-               const int len = MultiByteToWideChar(CP_ACP, 0, pSrc[i].string, -1, nullptr, 0);
-               V_BSTR(&pData[i]) = SysAllocStringLen(nullptr, len - 1);
-               MultiByteToWideChar(CP_ACP, 0, pSrc[i].string, -1, V_BSTR(&pData[i]), len);
+               V_BSTR(&pData[i]) = ScriptStringToBSTR(pSrc[i].string);
             }
             break;
          }
@@ -698,20 +703,20 @@ void DynamicTypeLibrary::ScriptToCOMVariant(const ScriptTypeNameDef& type, Scrip
          assert(typeDef.arrayDef->type.id != TypeID::TYPEID_UNRESOLVED);
          const TypeDef& arrayTypeDef = m_types[typeDef.arrayDef->type.id];
          assert(arrayTypeDef.category == TypeDef::TD_NATIVE); // Other types are not yet supported
-         VARIANT varValue;
-         VariantInit(&varValue);
-         LONG ix[2];
+         // Filled in-place rather than with a locked, bounds checked SafeArrayPutElement per element. The source is row
+         // major while the SAFEARRAY is column major: element (i,j) is at i + j * len0
+         VARIANT* pData;
+         SafeArrayAccessData(psa, reinterpret_cast<void**>(&pData));
+         const unsigned int len0 = sv.vArray->lengths[0], len1 = sv.vArray->lengths[1];
          #define COPY_ARRAY(natType, varType) { \
-               V_VT(&varValue) = VT_##varType; \
                const natType* const pSrc = reinterpret_cast<natType*>(&sv.vArray->lengths[2]); \
-               for (ix[0] = 0; ix[0] < static_cast<LONG>(sv.vArray->lengths[0]); ix[0]++) \
-               { \
-                  for (ix[1] = 0; ix[1] < static_cast<LONG>(sv.vArray->lengths[1]); ix[1]++) \
+               for (unsigned int i = 0; i < len0; i++) \
+                  for (unsigned int j = 0; j < len1; j++) \
                   { \
-                     V_##varType(&varValue) = pSrc[ix[0] * sv.vArray->lengths[1] + ix[1]]; \
-                     SafeArrayPutElement(psa, ix, &varValue); \
+                     VARIANT* const pDst = &pData[i + j * len0]; \
+                     V_VT(pDst) = VT_##varType; \
+                     V_##varType(pDst) = pSrc[i * len1 + j]; \
                   } \
-               } \
             }
          switch (arrayTypeDef.nativeType.id)
          {
@@ -730,38 +735,30 @@ void DynamicTypeLibrary::ScriptToCOMVariant(const ScriptTypeNameDef& type, Scrip
          case TypeID::TYPEID_STRING:
          {
             const ScriptString* const pSrc = reinterpret_cast<const ScriptString*>(&sv.vArray->lengths[2]);
-            for (ix[0] = 0; ix[0] < static_cast<LONG>(sv.vArray->lengths[0]); ix[0]++)
-            {
-               for (ix[1] = 0; ix[1] < static_cast<LONG>(sv.vArray->lengths[1]); ix[1]++)
+            for (unsigned int i = 0; i < len0; i++)
+               for (unsigned int j = 0; j < len1; j++)
                {
-                  VariantInit(&varValue);
-                  V_VT(&varValue) = VT_BSTR;
-                  const char* str = pSrc[ix[0] * sv.vArray->lengths[1] + ix[1]].string;
-                  const int len = MultiByteToWideChar(CP_ACP, 0, str, -1, nullptr, 0);
-                  V_BSTR(&varValue) = SysAllocStringLen(nullptr, len - 1);
-                  MultiByteToWideChar(CP_ACP, 0, str, -1, V_BSTR(&varValue), len);
-                  SafeArrayPutElement(psa, ix, &varValue);
-                  VariantClear(&varValue);
+                  VARIANT* const pDst = &pData[i + j * len0];
+                  V_VT(pDst) = VT_BSTR;
+                  V_BSTR(pDst) = ScriptStringToBSTR(pSrc[i * len1 + j].string);
                }
-            }
             break;
          }
          case TypeID::TYPEID_BOOL:
          {
-            V_VT(&varValue) = VT_BOOL;
             const char* pSrc = reinterpret_cast<const char*>(&sv.vArray->lengths[2]);
-            for (ix[0] = 0; ix[0] < static_cast<LONG>(sv.vArray->lengths[0]); ix[0]++)
-            {
-               for (ix[1] = 0; ix[1] < static_cast<LONG>(sv.vArray->lengths[1]); ix[1]++)
+            for (unsigned int i = 0; i < len0; i++)
+               for (unsigned int j = 0; j < len1; j++)
                {
-                  V_BOOL(&varValue) = pSrc[ix[0] * sv.vArray->lengths[1] + ix[1]] ? VARIANT_TRUE : VARIANT_FALSE;
-                  SafeArrayPutElement(psa, ix, &varValue);
+                  VARIANT* const pDst = &pData[i + j * len0];
+                  V_VT(pDst) = VT_BOOL;
+                  V_BOOL(pDst) = pSrc[i * len1 + j] ? VARIANT_TRUE : VARIANT_FALSE;
                }
-            }
             break;
          }
          default: assert(false); // not yet implemented
          }
+         SafeArrayUnaccessData(psa);
          #undef COPY_ARRAY
          V_VT(cv) = VT_ARRAY | VT_VARIANT;
          V_ARRAY(cv) = psa;
@@ -774,6 +771,29 @@ void DynamicTypeLibrary::ScriptToCOMVariant(const ScriptTypeNameDef& type, Scrip
    }
    default:
       break;
+   }
+}
+
+void DynamicTypeLibrary::InitScriptVariant(const ScriptTypeNameDef& type, ScriptVariant& sv) const
+{
+   memset(&sv, 0, sizeof(sv));
+   if (type.id >= m_types.size())
+      return;
+   const TypeDef& typeDef = m_types[type.id];
+   switch (typeDef.category)
+   {
+   case TypeDef::TD_ALIAS: InitScriptVariant(typeDef.aliasDef.typeDef, sv); break;
+
+   case TypeDef::TD_NATIVE:
+      if (typeDef.nativeType.id == TypeID::TYPEID_STRING)
+         sv.vString = { [](ScriptString* s) { delete[] s->string; }, nullptr };
+      break;
+
+   case TypeDef::TD_CLASS: sv.vObject = nullptr; break;
+
+   case TypeDef::TD_ARRAY: sv.vArray = nullptr; break;
+
+   default: break;
    }
 }
 
@@ -796,6 +816,8 @@ void DynamicTypeLibrary::ReleaseScriptVariant(const ScriptTypeNameDef& type, Scr
       break;
 
    case TypeDef::TD_ARRAY:
+      if (sv.vArray == nullptr)
+         break;
       // String elements carry a per-element lifecycle (ScriptString::Release), mirroring the
       // scalar string convention. Release each element before freeing the array block itself.
       if (typeDef.arrayDef->type.id == TypeID::TYPEID_STRING)
@@ -856,7 +878,17 @@ string DynamicTypeLibrary::ScriptVariantToString(const ScriptTypeNameDef& type, 
    return "<< bug >>"s;
 }
 
-HRESULT DynamicTypeLibrary::Invoke(const ScriptClassDef * classDef, void* nativeObject, DISPID dispIdMember, REFIID, LCID, WORD wFlags, DISPPARAMS* pDispParams, VARIANT* pVarResult, EXCEPINFO*, UINT* puArgErr) const
+void DynamicTypeLibrary::ReportCallError(const string& message) const
+{
+   // Only reports coming from the thread executing a member call are recorded, so that
+   // unrelated plugin notifications (e.g. timer driven polls) do not corrupt script calls
+   assert(!message.empty());
+   if ((std::this_thread::get_id() == m_callThread.load()) && m_pendingCallError.empty())
+      m_pendingCallError = message.empty() ? "Unknown plugin error"s : message;
+}
+
+HRESULT DynamicTypeLibrary::Invoke(const ScriptClassDef* classDef, void* nativeObject, DISPID dispIdMember, REFIID, LCID, WORD wFlags, DISPPARAMS* pDispParams, VARIANT* pVarResult,
+   EXCEPINFO* pExcepInfo, UINT* puArgErr) const
 {
    assert(classDef->name.id != TypeID::TYPEID_UNRESOLVED);
    assert(classDef->name.id < m_types.size());
@@ -887,11 +919,11 @@ HRESULT DynamicTypeLibrary::Invoke(const ScriptClassDef * classDef, void* native
 
    // FIXME match overload on type and arguments
    //
-   // For now, search for the right overload matching on arg count, then disambiguating string (VT_BSTR) 
+   // For now, search for the right overload matching on arg count, then disambiguating string (VT_BSTR)
    // vs non-string args. Falls back to first arg-count match if nothing type-matches.
    //
    // Needed for several B2S functions such as B2SSetData(int, int) vs (string, int)
- 
+
    const std::vector<int>& members = cd->members[dispIdMember - 1];
    int memberIndex = -1;
    if (wFlags & DISPATCH_METHOD)
@@ -907,7 +939,10 @@ HRESULT DynamicTypeLibrary::Invoke(const ScriptClassDef * classDef, void* native
             bool argsMatch = true;
             for (unsigned int j = 0; j < pDispParams->cArgs; j++)
             {
-               if ((V_VT(&pDispParams->rgvarg[pDispParams->cArgs - 1 - j]) & ~VT_BYREF) == VT_BSTR)
+               const VARIANT* arg = &pDispParams->rgvarg[pDispParams->cArgs - 1 - j];
+               while ((V_VT(arg) == (VT_BYREF | VT_VARIANT)) && (V_VARIANTREF(arg) != nullptr))
+                  arg = V_VARIANTREF(arg);
+               if ((V_VT(arg) & ~VT_BYREF) == VT_BSTR)
                {
                   if (memberDef.callArgType[j].id != TYPEID_STRING)
                   {
@@ -972,13 +1007,16 @@ HRESULT DynamicTypeLibrary::Invoke(const ScriptClassDef * classDef, void* native
    const ScriptClassMemberDef& memberDef = classDef->members[memberIndex];
 
    // Convert all incoming COM arguments to ScriptVariants
-   ScriptVariant args[PSC_CALL_MAX_ARG_COUNT];
+   ScriptVariant args[PSC_CALL_MAX_ARG_COUNT] = {};
    for (unsigned int i = 0; i < pDispParams->cArgs; i++)
    {
       if (!COMToScriptVariant(&pDispParams->rgvarg[pDispParams->cArgs - 1 - i], memberDef.callArgType[i], args[i]))
       {
-         PLOGE << "Failed to convert a parameter in call to " << classDef->name.name << '.' << memberDef.name.name;
-         *puArgErr = pDispParams->cArgs - 1 - i;
+         PLOGE << "Failed to convert parameter " << (i + 1) << " in call to " << classDef->name.name << '.' << memberDef.name.name;
+         for (unsigned int j = 0; j < i; j++)
+            ReleaseScriptVariant(memberDef.callArgType[j], args[j]);
+         if (puArgErr != nullptr)
+            *puArgErr = pDispParams->cArgs - 1 - i;
          return DISP_E_TYPEMISMATCH;
       }
    }
@@ -992,6 +1030,16 @@ HRESULT DynamicTypeLibrary::Invoke(const ScriptClassDef * classDef, void* native
    #endif
 
    ScriptVariant retValue;
+   InitScriptVariant(memberDef.type, retValue);
+
+   // Track the call so that errors reported through the plugin OnError callback while it is
+   // processed can be raised as an actual script error instead of only being logged. Outer
+   // pending state is saved and restored to support nested calls (e.g. a plugin running script).
+   const std::string outerCallError = std::move(m_pendingCallError);
+   m_pendingCallError.clear();
+   if (m_callDepth++ == 0)
+      m_callThread = std::this_thread::get_id();
+   HRESULT callResult = S_OK;
    try
    {
       memberDef.Call(nativeObject, memberIndex, args, &retValue);
@@ -999,13 +1047,19 @@ HRESULT DynamicTypeLibrary::Invoke(const ScriptClassDef * classDef, void* native
    catch (const std::exception& e)
    {
       PLOGE << "Standard exception occurred while processing script call: " << e.what();
-      return DISP_E_EXCEPTION;
+      callResult = DISP_E_EXCEPTION;
    }
    catch (...)
    {
       PLOGE << "Exception occured while processing script call";
-      return DISP_E_EXCEPTION;
+      callResult = DISP_E_EXCEPTION;
    }
+   const std::string callError = std::move(m_pendingCallError);
+   m_pendingCallError = outerCallError;
+   if (--m_callDepth == 0)
+      m_callThread = std::thread::id {};
+   if (callResult != S_OK)
+      return callResult;
 
    // Update byref args and dispose temporary allocations
    for (unsigned int i = 0; i < pDispParams->cArgs; i++)
@@ -1061,7 +1115,22 @@ HRESULT DynamicTypeLibrary::Invoke(const ScriptClassDef * classDef, void* native
       }
       ReleaseScriptVariant(memberDef.callArgType[i], args[i]);
    }
-   
+
+   // Raise an error reported through the plugin OnError callback during the call as a script error
+   if (!callError.empty())
+   {
+      if (memberDef.type.id != TypeID::TYPEID_VOID)
+         ReleaseScriptVariant(memberDef.type, retValue);
+      if (pExcepInfo != nullptr)
+      {
+         *pExcepInfo = EXCEPINFO {};
+         pExcepInfo->bstrSource = MakeWideBSTR(classDef->name.name + "."s + memberDef.name.name);
+         pExcepInfo->bstrDescription = MakeWideBSTR(callError);
+         pExcepInfo->scode = E_FAIL;
+      }
+      return DISP_E_EXCEPTION;
+   }
+
    // Convert then dispose the return value if any
    if (memberDef.type.id != TypeID::TYPEID_VOID)
    {

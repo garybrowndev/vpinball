@@ -10,10 +10,11 @@
 #include "core/VPXPluginAPIImpl.h"
 #include "parts/pintable.h"
 #include "renderer/Renderer.h"
+#include "ui/LoadProgress.h"
+#include "ui/live/LiveUI.h"
 #include "VPXProgress.h"
 #include "WebServer.h"
 
-#include <zip.h>
 #include <filesystem>
 #include <chrono>
 #include <thread>
@@ -34,8 +35,6 @@ MSGPI_EXPORT void MSGPIAPI AltSoundPluginLoad(const uint32_t sessionId, const Ms
 MSGPI_EXPORT void MSGPIAPI AltSoundPluginUnload();
 MSGPI_EXPORT void MSGPIAPI B2SPluginLoad(const uint32_t sessionId, const MsgPluginAPI* api);
 MSGPI_EXPORT void MSGPIAPI B2SPluginUnload();
-MSGPI_EXPORT void MSGPIAPI B2SLegacyPluginLoad(const uint32_t sessionId, const MsgPluginAPI* api);
-MSGPI_EXPORT void MSGPIAPI B2SLegacyPluginUnload();
 MSGPI_EXPORT void MSGPIAPI DOFPluginLoad(const uint32_t sessionId, const MsgPluginAPI* api);
 MSGPI_EXPORT void MSGPIAPI DOFPluginUnload();
 MSGPI_EXPORT void MSGPIAPI DMDUtilPluginLoad(const uint32_t sessionId, const MsgPluginAPI* api);
@@ -50,8 +49,8 @@ MSGPI_EXPORT void MSGPIAPI PUPPluginLoad(const uint32_t sessionId, const MsgPlug
 MSGPI_EXPORT void MSGPIAPI PUPPluginUnload();
 MSGPI_EXPORT void MSGPIAPI RemoteControlPluginLoad(const uint32_t sessionId, const MsgPluginAPI* api);
 MSGPI_EXPORT void MSGPIAPI RemoteControlPluginUnload();
-MSGPI_EXPORT void MSGPIAPI ScoreViewPluginLoad(const uint32_t sessionId, const MsgPluginAPI* api);
-MSGPI_EXPORT void MSGPIAPI ScoreViewPluginUnload();
+MSGPI_EXPORT void MSGPIAPI NixiePluginLoad(const uint32_t sessionId, const MsgPluginAPI* api);
+MSGPI_EXPORT void MSGPIAPI NixiePluginUnload();
 MSGPI_EXPORT void MSGPIAPI SerumPluginLoad(const uint32_t sessionId, const MsgPluginAPI* api);
 MSGPI_EXPORT void MSGPIAPI SerumPluginUnload();
 MSGPI_EXPORT void MSGPIAPI UpscaleDMDPluginLoad(const uint32_t sessionId, const MsgPluginAPI* api);
@@ -102,7 +101,9 @@ int VPinballLib::AppInit(int argc, char** argv)
 void VPinballLib::AppIterate()
 {
    if (m_gameLoop) {
+      m_inAppIterate = true;
       m_gameLoop();
+      m_inAppIterate = false;
 
       if (g_pplayer && (g_pplayer->GetCloseState() == Player::CS_PLAYING
          || g_pplayer->GetCloseState() == Player::CS_USER_INPUT))
@@ -117,21 +118,24 @@ void VPinballLib::AppIterate()
          std::filesystem::path imagePath = tablePath.parent_path() / imageFilename;
 
          std::error_code ec;
-         if (std::filesystem::exists(imagePath, ec)) {
+         if (std::filesystem::exists(imagePath, ec) && std::filesystem::file_size(imagePath, ec) > 0) {
             g_pplayer->SetCloseState(Player::CS_CLOSE_APP);
             return;
          }
 
          m_captureInProgress = true;
 
-         g_pplayer->m_renderer->m_renderDevice->CaptureScreenshot({ g_pplayer->m_playfieldWnd }, { imagePath },
-            [this, imagePath](bool success) {
+         g_pplayer->m_renderer->m_renderDevice->CaptureScreenshot({ g_pplayer->m_playfieldWnd }, {}, { imagePath },
+            [this, imagePath](bool success)
+            {
                m_captureInProgress = false;
 
-               if (success) {
+               if (success)
+               {
                   PLOGI.printf("Screenshot saved: %s", imagePath.string().c_str());
                }
-               else {
+               else
+               {
                   PLOGE.printf("Failed to save screenshot: %s", imagePath.string().c_str());
                }
 
@@ -145,11 +149,30 @@ void VPinballLib::AppIterate()
 
       m_gameLoop = nullptr;
 
+      // If the session was ended by a session switch request (table switch to a different base table, or
+      // a session restart like a VR play test), take it over and restart a new player on the requested
+      // table (all played tables are CComObject<PinTable> instances)
+      Player::SessionSwitch sessionSwitch;
+      const bool hasNext = g_pplayer->TakeTableSwitch(sessionSwitch);
+
       delete g_pplayer;
       g_pplayer = nullptr;
+      SendEvent(VPINBALL_EVENT_PLAYER_CLOSED, nullptr);
 
       m_pTable->Release();
       m_pTable = nullptr;
+
+      if (hasNext)
+      {
+         m_pTable = static_cast<CComObject<PinTable>*>(sessionSwitch.table);
+         static LoadProgress loadProgress;
+         m_playerReadySent = false;
+         Player* const player = new Player(m_pTable, sessionSwitch.playMode, loadProgress, sessionSwitch.vr);
+         player->AdoptSuspendedSessions(std::move(sessionSwitch.suspended));
+         if (sessionSwitch.openEditor)
+            player->m_liveUI->OpenEditorUI();
+         OnPlayerCreated();
+      }
    }
 }
 
@@ -171,15 +194,56 @@ void VPinballLib::AppEvent(SDL_Event* event)
    }
 }
 
+void VPinballLib::OnPlayerCreated()
+{
+   if (g_pplayer == nullptr) {
+      SendEvent(VPINBALL_EVENT_PLAYER_FAILED, nullptr);
+      return;
+   }
+   g_pplayer->GameLoop();
+   if (!m_playerReadySent) {
+      m_playerReadySent = true;
+      SendEvent(VPINBALL_EVENT_PLAYER_READY, nullptr);
+   }
+}
+
 bool VPinballLib::PollAppEvent(SDL_Event& event)
 {
-   std::lock_guard<std::mutex> lock(m_eventMutex);
-   if (m_eventQueue.empty())
+   {
+      std::lock_guard<std::mutex> lock(m_eventMutex);
+      if (!m_eventQueue.empty()) {
+         event = m_eventQueue.front();
+         m_eventQueue.pop();
+         return true;
+      }
+   }
+
+   if (m_inAppIterate)
       return false;
 
-   event = m_eventQueue.front();
-   m_eventQueue.pop();
-   return true;
+   if (!m_playerReadySent && g_pplayer && g_pplayer->m_isLoading) {
+      m_playerReadySent = true;
+      SendEvent(VPINBALL_EVENT_PLAYER_READY, nullptr);
+   }
+
+   const uint64_t now = SDL_GetTicksNS();
+   if (now - m_lastPumpNs >= 2000000) {
+      m_lastPumpNs = now;
+#ifdef __APPLE__
+      PumpIOSEvents();
+#endif
+      SDL_PumpEvents();
+   }
+   while (SDL_PeepEvents(&event, 1, SDL_GETEVENT, SDL_EVENT_FIRST, SDL_EVENT_LAST) > 0) {
+#ifdef __APPLE__
+      if (event.type == SDL_EVENT_DROP_FILE && event.drop.data) {
+         VPinball_CallIOSOpenURLHandler(event.drop.data);
+         continue;
+      }
+#endif
+      return true;
+   }
+   return false;
 }
 
 void VPinballLib::Init(VPinballEventCallback eventCallback, VPinballRumbleCallback rumbleCallback)
@@ -210,7 +274,6 @@ void VPinballLib::SetEventCallback(VPinballEventCallback callback)
       if (data != nullptr) {
          switch(event) {
             case VPINBALL_EVENT_LOADING:
-            case VPINBALL_EVENT_PRERENDERING:
             case VPINBALL_EVENT_EXTRACT_SCRIPT: {
                ProgressData* progressData = (ProgressData*)data;
                j["progress"] = progressData->progress;
@@ -256,7 +319,7 @@ void VPinballLib::SendEvent(VPINBALL_EVENT event, void* data)
    if (callback)
       callback(event, data);
 
-   if (event == VPINBALL_EVENT_PLAYER_STARTED || event == VPINBALL_EVENT_PLAYER_CLOSED)
+   if (event == VPINBALL_EVENT_PLAYER_READY || event == VPINBALL_EVENT_PLAYER_CLOSED)
       WebServer::BroadcastStatus();
 }
 
@@ -270,15 +333,14 @@ void VPinballLib::SetupStaticPlugins(MsgPI::MsgPluginManager& manager)
       { "AlphaDMD",      &AlphaDMDPluginLoad,      &AlphaDMDPluginUnload      },
       { "AltSound",      &AltSoundPluginLoad,      &AltSoundPluginUnload      },
       { "B2S",           &B2SPluginLoad,           &B2SPluginUnload           },
-      { "B2SLegacy",     &B2SLegacyPluginLoad,     &B2SLegacyPluginUnload     },
       { "DOF",           &DOFPluginLoad,           &DOFPluginUnload           },
       { "DMDUtil",       &DMDUtilPluginLoad,       &DMDUtilPluginUnload       },
       { "FlexDMD",       &FlexDMDPluginLoad,       &FlexDMDPluginUnload       },
       { "Inspector",     &InspectorPluginLoad,     &InspectorPluginUnload     },
+      { "Nixie",         &NixiePluginLoad,         &NixiePluginUnload         },
       { "PinMAME",       &PinMAMEPluginLoad,       &PinMAMEPluginUnload       },
       { "PUP",           &PUPPluginLoad,           &PUPPluginUnload           },
       { "RemoteControl", &RemoteControlPluginLoad, &RemoteControlPluginUnload },
-      { "ScoreView",     &ScoreViewPluginLoad,     &ScoreViewPluginUnload     },
       { "Serum",         &SerumPluginLoad,         &SerumPluginUnload         },
       { "WMP",           &WMPPluginLoad,           &WMPPluginUnload           },
       { "UpscaleDMD",    &UpscaleDMDPluginLoad,    &UpscaleDMDPluginUnload    },
@@ -318,23 +380,23 @@ int VPinballLib::LoadValueInt(const string& sectionName, const string& key, int 
       if (existingProp->m_type == VPX::Properties::PropertyDef::Type::Enum ||
           existingProp->m_type == VPX::Properties::PropertyDef::Type::Int ||
           existingProp->m_type == VPX::Properties::PropertyDef::Type::Bool)
-         return g_app->m_settings.GetInt(existingId.value());
+         return g_settingsService.GetAppSettings().GetInt(existingId.value());
 
       PLOGW << "LoadValueInt: property " << sectionName << '.' << key << " exists but is not int-compatible type";
       return defaultValue;
    }
 
    const auto propId = Settings::GetRegistry().Register(std::make_unique<VPX::Properties::IntPropertyDef>(sectionName, key, ""s, ""s, true, INT_MIN, INT_MAX, defaultValue));
-   return g_app->m_settings.GetInt(propId);
+   return g_settingsService.GetAppSettings().GetInt(propId);
 }
 
 void VPinballLib::SaveValueInt(const string& sectionName, const string& key, int value)
 {
    if (const auto existingId = Settings::GetRegistry().GetPropertyId(sectionName, key); existingId.has_value())
-      g_app->m_settings.Set(existingId.value(), value, false);
+      g_settingsService.GetAppSettings().Set(existingId.value(), value, false);
    else
-      g_app->m_settings.Set(Settings::GetRegistry().Register(std::make_unique<VPX::Properties::IntPropertyDef>(sectionName, key, ""s, ""s, true, INT_MIN, INT_MAX, value)), value, false);
-   g_app->m_settings.Save();
+      g_settingsService.GetAppSettings().Set(Settings::GetRegistry().Register(std::make_unique<VPX::Properties::IntPropertyDef>(sectionName, key, ""s, ""s, true, INT_MIN, INT_MAX, value)), value, false);
+   g_settingsService.GetAppSettings().Save();
 }
 
 float VPinballLib::LoadValueFloat(const string& sectionName, const string& key, float defaultValue)
@@ -343,23 +405,23 @@ float VPinballLib::LoadValueFloat(const string& sectionName, const string& key, 
    {
       const auto* existingProp = Settings::GetRegistry().GetProperty(existingId.value());
       if (existingProp->m_type == VPX::Properties::PropertyDef::Type::Float)
-         return g_app->m_settings.GetFloat(existingId.value());
+         return g_settingsService.GetAppSettings().GetFloat(existingId.value());
 
       PLOGW << "LoadValueFloat: property " << sectionName << '.' << key << " exists but is not float type";
       return defaultValue;
    }
 
    const auto propId = Settings::GetRegistry().Register(std::make_unique<VPX::Properties::FloatPropertyDef>(sectionName, key, ""s, ""s, true, -FLT_MAX, FLT_MAX, 0.f, defaultValue));
-   return g_app->m_settings.GetFloat(propId);
+   return g_settingsService.GetAppSettings().GetFloat(propId);
 }
 
 void VPinballLib::SaveValueFloat(const string& sectionName, const string& key, float value)
 {
    if (const auto existingId = Settings::GetRegistry().GetPropertyId(sectionName, key); existingId.has_value())
-      g_app->m_settings.Set(existingId.value(), value, false);
+      g_settingsService.GetAppSettings().Set(existingId.value(), value, false);
    else
-      g_app->m_settings.Set(Settings::GetRegistry().Register(std::make_unique<VPX::Properties::FloatPropertyDef>(sectionName, key, ""s, ""s, true, -FLT_MAX, FLT_MAX, 0.f, value)), value, false);
-   g_app->m_settings.Save();
+      g_settingsService.GetAppSettings().Set(Settings::GetRegistry().Register(std::make_unique<VPX::Properties::FloatPropertyDef>(sectionName, key, ""s, ""s, true, -FLT_MAX, FLT_MAX, 0.f, value)), value, false);
+   g_settingsService.GetAppSettings().Save();
 }
 
 string VPinballLib::LoadValueString(const string& sectionName, const string& key, const string& defaultValue)
@@ -368,23 +430,23 @@ string VPinballLib::LoadValueString(const string& sectionName, const string& key
    {
       const auto* existingProp = Settings::GetRegistry().GetProperty(existingId.value());
       if (existingProp->m_type == VPX::Properties::PropertyDef::Type::String)
-         return g_app->m_settings.GetString(existingId.value());
+         return g_settingsService.GetAppSettings().GetString(existingId.value());
 
       PLOGW << "LoadValueString: property " << sectionName << '.' << key << " exists but is not string type";
       return defaultValue;
    }
 
    const auto propId = Settings::GetRegistry().Register(std::make_unique<VPX::Properties::StringPropertyDef>(sectionName, key, ""s, ""s, true, defaultValue));
-   return g_app->m_settings.GetString(propId);
+   return g_settingsService.GetAppSettings().GetString(propId);
 }
 
 void VPinballLib::SaveValueString(const string& sectionName, const string& key, const string& value)
 {
    if (const auto existingId = Settings::GetRegistry().GetPropertyId(sectionName, key); existingId.has_value())
-      g_app->m_settings.Set(existingId.value(), value, false);
+      g_settingsService.GetAppSettings().Set(existingId.value(), value, false);
    else
-      g_app->m_settings.Set(Settings::GetRegistry().Register(std::make_unique<VPX::Properties::StringPropertyDef>(sectionName, key, ""s, ""s, true, value)), value, false);
-   g_app->m_settings.Save();
+      g_settingsService.GetAppSettings().Set(Settings::GetRegistry().Register(std::make_unique<VPX::Properties::StringPropertyDef>(sectionName, key, ""s, ""s, true, value)), value, false);
+   g_settingsService.GetAppSettings().Save();
 }
 
 bool VPinballLib::LoadValueBool(const string& sectionName, const string& key, bool defaultValue)
@@ -393,23 +455,23 @@ bool VPinballLib::LoadValueBool(const string& sectionName, const string& key, bo
    {
       const auto* existingProp = Settings::GetRegistry().GetProperty(existingId.value());
       if (existingProp->m_type == VPX::Properties::PropertyDef::Type::Bool)
-         return g_app->m_settings.GetBool(existingId.value());
+         return g_settingsService.GetAppSettings().GetBool(existingId.value());
 
       PLOGW << "LoadValueBool: property " << sectionName << '.' << key << " exists but is not bool type";
       return defaultValue;
    }
 
    const auto propId = Settings::GetRegistry().Register(std::make_unique<VPX::Properties::BoolPropertyDef>(sectionName, key, ""s, ""s, true, defaultValue));
-   return g_app->m_settings.GetBool(propId);
+   return g_settingsService.GetAppSettings().GetBool(propId);
 }
 
 void VPinballLib::SaveValueBool(const string& sectionName, const string& key, bool value)
 {
    if (const auto existingId = Settings::GetRegistry().GetPropertyId(sectionName, key); existingId.has_value())
-      g_app->m_settings.Set(existingId.value(), value, false);
+      g_settingsService.GetAppSettings().Set(existingId.value(), value, false);
    else
-      g_app->m_settings.Set(Settings::GetRegistry().Register(std::make_unique<VPX::Properties::BoolPropertyDef>(sectionName, key, ""s, ""s, true, value)), value, false);
-   g_app->m_settings.Save();
+      g_settingsService.GetAppSettings().Set(Settings::GetRegistry().Register(std::make_unique<VPX::Properties::BoolPropertyDef>(sectionName, key, ""s, ""s, true, value)), value, false);
+   g_settingsService.GetAppSettings().Save();
 }
 
 VPINBALL_STATUS VPinballLib::ResetIni()
@@ -421,9 +483,9 @@ VPINBALL_STATUS VPinballLib::ResetIni()
       return VPINBALL_STATUS_FAILURE;
    }
 
-   g_app->m_settings.SetIniPath(iniFilePath.string());
-   g_app->m_settings.Load(true);
-   g_app->m_settings.Save();
+   g_settingsService.GetAppSettings().SetIniPath(iniFilePath.string());
+   g_settingsService.GetAppSettings().Load(true);
+   g_settingsService.GetAppSettings().Save();
    return VPINBALL_STATUS_SUCCESS;
 }
 
@@ -455,7 +517,7 @@ VPINBALL_STATUS VPinballLib::LoadTable(const string& tablePath)
       m_pTable = nullptr;
    }
 
-   if (g_app->m_settings.GetGlobal_ResetLogOnPlay())
+   if (g_settingsService.GetAppSettings().GetGlobal_ResetLogOnPlay())
       Logger::Truncate();
 
    CComObject<PinTable>::CreateInstance(&m_pTable);
@@ -491,20 +553,29 @@ VPINBALL_STATUS VPinballLib::ExtractTableScript(const string& tablePath)
    return VPINBALL_STATUS_SUCCESS;
 }
 
-VPINBALL_STATUS VPinballLib::Play()
+VPINBALL_STATUS VPinballLib::Play(const string& tablePath)
 {
-   if (m_gameLoop)
+   if (m_gameLoop || m_playPending.exchange(true))
       return VPINBALL_STATUS_FAILURE;
 
-   if (!m_pTable)
-      return VPINBALL_STATUS_FAILURE;
+   std::thread([this, tablePath]() {
+      if ((!tablePath.empty() && LoadTable(tablePath) != VPINBALL_STATUS_SUCCESS) || !m_pTable) {
+         m_playPending = false;
+         SendEvent(VPINBALL_EVENT_PLAYER_FAILED, nullptr);
+         return;
+      }
+      SDL_RunOnMainThread([](void*) {
+         auto& lib = VPinballLib::Instance();
+         // The player outlives this lambda, being stepped from AppIterate and deleted there
+         static LoadProgress loadProgress;
+         lib.m_playerReadySent = false;
+         new Player(lib.m_pTable, Player::PlayMode::Play, loadProgress);
+         lib.OnPlayerCreated();
+         lib.m_playPending = false;
+      }, nullptr, false);
+   }).detach();
 
-   return SDL_RunOnMainThread([](void*) {
-      auto& lib = VPinballLib::Instance();
-      new Player(lib.m_pTable, Player::PlayMode::Play);
-      if (g_pplayer)
-         g_pplayer->GameLoop();
-   }, nullptr, true) ? VPINBALL_STATUS_SUCCESS : VPINBALL_STATUS_FAILURE;
+   return VPINBALL_STATUS_SUCCESS;
 }
 
 VPINBALL_STATUS VPinballLib::Stop()

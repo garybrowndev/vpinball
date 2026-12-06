@@ -1,0 +1,697 @@
+package org.vpinball.app.ui.screens.settings
+
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.text.selection.TextSelectionColors
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.SheetState
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
+import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.LinkAnnotation
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLinkStyles
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.withLink
+import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.DpOffset
+import androidx.compose.ui.unit.dp
+import dev.chrisbanes.haze.hazeSource
+import dev.chrisbanes.haze.rememberHazeState
+import java.io.File
+import kotlinx.coroutines.launch
+import org.koin.androidx.compose.koinViewModel
+import org.vpinball.app.AppAppearance
+import org.vpinball.app.BuildConfig
+import org.vpinball.app.BuildInfo
+import org.vpinball.app.Credit
+import org.vpinball.app.Link
+import org.vpinball.app.R
+import org.vpinball.app.VPinballManager
+import org.vpinball.app.jni.VPinballDisplayText
+import org.vpinball.app.jni.VPinballExternalDMD
+import org.vpinball.app.jni.VPinballGfxBackend
+import org.vpinball.app.jni.VPinballPath
+import org.vpinball.app.jni.VPinballStorageMode
+import org.vpinball.app.ui.screens.common.AlertButton
+import org.vpinball.app.ui.screens.common.CardDivider
+import org.vpinball.app.ui.screens.common.CircleIconButton
+import org.vpinball.app.ui.screens.common.RoundedCard
+import org.vpinball.app.ui.screens.common.frostedEdge
+import org.vpinball.app.ui.theme.VPinballTheme
+import org.vpinball.app.ui.theme.VpxRed
+import org.vpinball.app.util.cellClickable
+
+private val SettingsBarHeight = 76.dp
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun SettingsScreen(
+    webServerURL: String,
+    onViewFile: (file: File) -> Unit,
+    onDone: () -> Unit,
+    modifier: Modifier = Modifier,
+    viewModel: SettingsViewModel = koinViewModel(),
+) {
+    val context = LocalContext.current
+
+    var showResetDialog by remember { mutableStateOf(false) }
+    val sheetState: SheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+
+    val folderPickerLauncher =
+        rememberLauncherForActivityResult(contract = ActivityResultContracts.OpenDocumentTree()) { uri: Uri? ->
+            uri?.let { viewModel.handleCustomStorageUri(it) }
+        }
+
+    LaunchedEffect(Unit) { viewModel.loadSettings() }
+
+    val listState = rememberLazyListState()
+    val hazeState = rememberHazeState()
+    val scrolled by remember { derivedStateOf { listState.canScrollBackward } }
+    val frostAlpha by animateFloatAsState(if (scrolled) 1f else 0f, label = "settings_frost")
+    val bottomPadding = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 24.dp
+
+    Box(modifier = modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+        Box(modifier = Modifier.fillMaxSize().hazeSource(hazeState)) {
+            LazyColumn(
+                state = listState,
+                contentPadding = PaddingValues(top = SettingsBarHeight, bottom = bottomPadding),
+                modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
+            ) {
+                item {
+                    SectionHeader(title = "Appearance")
+
+                    RoundedCard {
+                        EnumMenuRow(
+                            label = "Mode",
+                            options = AppAppearance.entries.toList(),
+                            option = viewModel.appearance,
+                            onOptionChanged = { viewModel.handleAppearance(value = it) },
+                        )
+                    }
+                }
+
+                item {
+                    SectionHeader(title = "General")
+
+                    RoundedCard {
+                        if (!BuildConfig.IS_QUEST) {
+                            EnumMenuRow(
+                                label = "Graphics Backend",
+                                options = VPinballGfxBackend.entries.toList(),
+                                option = viewModel.gfxBackend,
+                                onOptionChanged = { viewModel.handleGfxBackend(value = it) },
+                            )
+                        }
+                    }
+                }
+
+                item {
+                    RoundedCard {
+                        Column {
+                            EnumMenuRow(
+                                label = "Storage",
+                                options = VPinballStorageMode.entries.toList(),
+                                option = viewModel.storageMode,
+                                onOptionChanged = { mode ->
+                                    when (mode) {
+                                        VPinballStorageMode.INTERNAL -> {
+                                            viewModel.handleStorageMode(mode)
+                                        }
+                                        VPinballStorageMode.CUSTOM -> {
+                                            if (viewModel.storageMode == VPinballStorageMode.CUSTOM) {
+                                                folderPickerLauncher.launch(null)
+                                            } else {
+                                                folderPickerLauncher.launch(null)
+                                            }
+                                        }
+                                    }
+                                },
+                            )
+
+                            if (viewModel.storageMode == VPinballStorageMode.CUSTOM) {
+                                CardDivider()
+
+                                Text(
+                                    text = viewModel.currentTablesPath,
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier =
+                                        Modifier.fillMaxWidth()
+                                            .cellClickable { folderPickerLauncher.launch(null) }
+                                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                                )
+                            }
+                        }
+                    }
+                }
+
+                item {
+                    SectionHeader(title = "External DMD")
+
+                    RoundedCard {
+                        EnumMenuRow(
+                            label = "DMD Type",
+                            options = VPinballExternalDMD.entries.toList(),
+                            option = viewModel.externalDMD,
+                            onOptionChanged = { viewModel.handleExternalDMD(value = it) },
+                        )
+
+                        if (viewModel.externalDMD != VPinballExternalDMD.NONE) {
+                            CardDivider()
+
+                            if (viewModel.externalDMD == VPinballExternalDMD.DMD_SERVER) {
+                                IPAddressPortInputRow(
+                                    label = "DMDServer Address",
+                                    value = viewModel.dmdServerAddr,
+                                    validateAsIpAddress = true,
+                                    onValueChange = { viewModel.handleDMDServerAddr(value = it) },
+                                )
+                                CardDivider()
+
+                                IPAddressPortInputRow(
+                                    label = "DMDServer Port",
+                                    value = viewModel.dmdServerPort.toString(),
+                                    validateAsIpAddress = false,
+                                    onValueChange = { viewModel.handleDMDServerPort(value = it.toInt()) },
+                                )
+                            } else if (viewModel.externalDMD == VPinballExternalDMD.ZEDMD_WIFI) {
+                                IPAddressPortInputRow(
+                                    label = "ZeDMD WiFi Address",
+                                    value = viewModel.zedmdWiFiAddr,
+                                    validateAsIpAddress = true,
+                                    onValueChange = { viewModel.handleZeDMDWiFiAddr(value = it) },
+                                )
+                            }
+                        }
+                    }
+
+                    Text(
+                        text =
+                            buildAnnotatedString {
+                                append("Send PinMAME and FlexDMD DMDs to ZeDMD and Pixelcade devices using ")
+                                withLink(LinkAnnotation.Url(Link.LIBDMDUTIL.url, TextLinkStyles(style = SpanStyle(color = Color.VpxRed)))) {
+                                    append("DMDServer")
+                                }
+                                append(" and ")
+                                withLink(LinkAnnotation.Url(Link.ZEDMDOS.url, TextLinkStyles(style = SpanStyle(color = Color.VpxRed)))) {
+                                    append("ZeDMDOS")
+                                }
+                                append(".")
+                            },
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 8.dp),
+                    )
+                }
+
+                item {
+                    SectionHeader(title = "Web Server")
+
+                    RoundedCard {
+                        SwitchRow(label = "Enabled", isChecked = viewModel.webServer, onCheckedChange = { viewModel.handleWebServer(value = it) })
+
+                        CardDivider()
+
+                        IPAddressPortInputRow(
+                            label = "Web Server Port",
+                            value = viewModel.webServerPort.toString(),
+                            onValueChange = { viewModel.handleWebServerPort(value = it.toInt()) },
+                            validateAsIpAddress = false,
+                        )
+                    }
+
+                    if (webServerURL.isNotEmpty()) {
+                        Text(
+                            text =
+                                buildAnnotatedString {
+                                    append("Web Server is running and can be accessed at: ")
+                                    withLink(LinkAnnotation.Url(webServerURL, TextLinkStyles(style = SpanStyle(color = Color.VpxRed)))) {
+                                        append(webServerURL)
+                                    }
+                                },
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 8.dp),
+                        )
+                    } else {
+                        Text(
+                            text = "Web Server is not running.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 8.dp),
+                        )
+                    }
+                }
+
+                if (!BuildConfig.IS_QUEST) {
+                    item {
+                        SectionHeader(title = "Miscellaneous")
+
+                        RoundedCard {
+                            SwitchRow(
+                                label = "Force VR Rendering Mode",
+                                isChecked = viewModel.renderingModeOverride,
+                                onCheckedChange = { viewModel.handleRenderingModeOverride(value = it) },
+                                description =
+                                    "Provide table scripts with `RenderingMode=2` " +
+                                        "so backbox and cabinet are rendered. Useful for tables that do not provide FSS support.",
+                            )
+                        }
+                    }
+                }
+
+                item {
+                    SectionHeader(title = "Advanced")
+
+                    RoundedCard {
+                        ActionRow(
+                            label = "Export vpinball.log...",
+                            labelColor = Color.VpxRed,
+                            onClick = { onViewFile(File(VPinballManager.getPath(VPinballPath.PREFERENCES), "vpinball.log")) },
+                            showDisclosure = false,
+                        )
+                    }
+                }
+
+                item {
+                    RoundedCard {
+                        ActionRow(
+                            label = "Export VPinballX.ini...",
+                            labelColor = Color.VpxRed,
+                            onClick = { onViewFile(File(VPinballManager.getPath(VPinballPath.PREFERENCES), "VPinballX.ini")) },
+                            showDisclosure = false,
+                        )
+                    }
+                }
+
+                item {
+                    SectionHeader(title = "Support")
+
+                    RoundedCard {
+                        ActionRow(label = "Learn More", onClick = { Link.DOCS.open(context) })
+
+                        CardDivider()
+
+                        ActionRow(
+                            label = "Contact Us",
+                            onClick = {
+                                val intent =
+                                    Intent(Intent.ACTION_SEND).apply {
+                                        type = "message/rfc822"
+                                        putExtra(Intent.EXTRA_EMAIL, arrayOf("jsm174@gmail.com"))
+                                        putExtra(Intent.EXTRA_SUBJECT, "Visual Pinball Feedback")
+                                    }
+
+                                context.startActivity(Intent.createChooser(intent, "Choose an Email Client"))
+                            },
+                        )
+
+                        CardDivider()
+
+                        ActionRow(label = "Discord (Virtual Pinball Chat)", onClick = { Link.DISCORD.open(context) })
+                    }
+                }
+
+                item {
+                    SectionHeader(title = "Credits")
+
+                    RoundedCard {
+                        Credit.entries.forEachIndexed { index, credit ->
+                            CreditRow(credit = credit, context = LocalContext.current)
+
+                            if (index < Credit.entries.size - 1) {
+                                CardDivider()
+                            }
+                        }
+                    }
+                }
+
+                item { RoundedCard { ActionRow(label = "License", onClick = { Link.LICENSES.open(context) }) } }
+
+                item {
+                    RoundedCard {
+                        ActionRow(label = "Reset", labelColor = Color.VpxRed, onClick = { showResetDialog = true }, showDisclosure = false)
+                    }
+                }
+
+                item {
+                    Column(modifier = Modifier.fillMaxWidth().padding(vertical = 20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.clickable { Link.VPINBALL.open(context) }.padding(horizontal = 8.dp, vertical = 4.dp),
+                        ) {
+                            Text(
+                                text = BuildInfo.PROVENANCE,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            Icon(
+                                painter = painterResource(id = R.drawable.img_sf_arrow_up_right_square),
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(start = 6.dp).size(14.dp),
+                            )
+                        }
+                        Text(
+                            text = BuildInfo.version,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center,
+                        )
+                    }
+                }
+            }
+        }
+
+        val frostHeight = SettingsBarHeight + 44.dp
+        Box(
+            modifier =
+                Modifier.fillMaxWidth()
+                    .height(frostHeight)
+                    .frostedEdge(hazeState, frostAlpha, solidFraction = (SettingsBarHeight + 4.dp) / frostHeight)
+        )
+
+        Row(
+            modifier = Modifier.fillMaxWidth().height(SettingsBarHeight).padding(horizontal = 16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text("Settings", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+            CircleIconButton(iconRes = R.drawable.img_sf_xmark, contentDescription = "Close", onClick = onDone)
+        }
+    }
+
+    if (showResetDialog) {
+        val coroutineScope = rememberCoroutineScope()
+
+        ModalBottomSheet(
+            onDismissRequest = { showResetDialog = false },
+            sheetState = sheetState,
+            containerColor = MaterialTheme.colorScheme.surface,
+        ) {
+            Column(modifier = Modifier.padding(16.dp)) {
+                RoundedCard {
+                    SheetButton(
+                        label = "Reset All Settings",
+                        color = Color.VpxRed,
+                        onClick = {
+                            viewModel.handleResetAllSettings()
+                            showResetDialog = false
+                            coroutineScope.launch { onDone() }
+                        },
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(8.dp))
+
+                RoundedCard {
+                    SheetButton(
+                        label = "Cancel",
+                        color = MaterialTheme.colorScheme.onSurface,
+                        fontWeight = FontWeight.SemiBold,
+                        onClick = { showResetDialog = false },
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SheetButton(label: String, color: Color, onClick: () -> Unit, fontWeight: FontWeight = FontWeight.Normal) {
+    Box(modifier = Modifier.fillMaxWidth().cellClickable(onClick = onClick).padding(vertical = 14.dp), contentAlignment = Alignment.Center) {
+        Text(text = label, color = color, style = MaterialTheme.typography.bodyLarge, fontWeight = fontWeight)
+    }
+}
+
+@Composable
+private fun SectionHeader(title: String) {
+    Text(
+        text = title.uppercase(),
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        style = MaterialTheme.typography.titleSmall,
+        modifier = Modifier.padding(horizontal = 16.dp).padding(top = 16.dp),
+    )
+}
+
+@Composable
+private fun SwitchRow(
+    label: String,
+    isChecked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+    description: String? = null,
+) {
+    Column(modifier = modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.weight(1f),
+            )
+
+            Switch(
+                checked = isChecked,
+                onCheckedChange = onCheckedChange,
+                colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = Color.VpxRed),
+            )
+        }
+
+        if (!description.isNullOrEmpty()) {
+            Text(
+                text = description,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 4.dp, bottom = 8.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun <T> EnumMenuRow(label: String, options: List<T>, option: T, onOptionChanged: (T) -> Unit) where T : VPinballDisplayText {
+    var expanded by remember { mutableStateOf(false) }
+
+    Row(
+        modifier = Modifier.fillMaxWidth().cellClickable { expanded = true }.padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(text = label, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f))
+
+        Box {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(text = option.text, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+
+                Icon(
+                    painter = painterResource(id = R.drawable.img_sf_chevron_up_chevron_down),
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(14.dp).padding(start = 4.dp),
+                )
+            }
+
+            DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }, offset = DpOffset(x = 0.dp, y = 0.dp)) {
+                options.forEach { option ->
+                    DropdownMenuItem(
+                        text = {
+                            Text(
+                                text = option.text,
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        },
+                        onClick = {
+                            onOptionChanged(option)
+                            expanded = false
+                        },
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun IPAddressPortInputRow(
+    label: String,
+    value: String,
+    onValueChange: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    validateAsIpAddress: Boolean = true,
+) {
+    var isDialogOpen by remember { mutableStateOf(false) }
+    var tempValue by remember { mutableStateOf(TextFieldValue(value)) }
+    val focusRequester = remember { FocusRequester() }
+
+    fun isValidIpAddress(value: String): Boolean {
+        val ipOrMdnsRegex =
+            Regex(
+                "^((25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])\\.(25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])\\." +
+                    "(25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])\\.(25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9]))\$|" +
+                    "^[a-zA-Z0-9.-]{1,253}\$"
+            )
+        return ipOrMdnsRegex.matches(value)
+    }
+
+    fun isValidPort(value: String): Boolean = value.toIntOrNull()?.let { it in 0..65535 } == true
+
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = modifier.fillMaxWidth().cellClickable { isDialogOpen = true }.padding(horizontal = 16.dp, vertical = 12.dp),
+    ) {
+        Text(text = label, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f))
+
+        Text(text = value, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+
+    if (isDialogOpen) {
+        AlertDialog(
+            title = { Text(text = label, style = MaterialTheme.typography.titleMedium) },
+            text = {
+                OutlinedTextField(
+                    value = tempValue,
+                    onValueChange = { tempValue = it },
+                    colors =
+                        OutlinedTextFieldDefaults.colors(
+                            cursorColor = Color.VpxRed,
+                            selectionColors = TextSelectionColors(handleColor = Color.Transparent, backgroundColor = Color.VpxRed.copy(alpha = 0.5f)),
+                            focusedBorderColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                        ),
+                    singleLine = true,
+                    modifier = Modifier.focusRequester(focusRequester),
+                )
+                LaunchedEffect(Unit) {
+                    tempValue = tempValue.copy(selection = TextRange(tempValue.text.length))
+                    focusRequester.requestFocus()
+                }
+            },
+            onDismissRequest = {},
+            confirmButton = {
+                AlertButton(text = "OK", enabled = if (validateAsIpAddress) isValidIpAddress(tempValue.text) else isValidPort(tempValue.text)) {
+                    onValueChange(tempValue.text)
+                    isDialogOpen = false
+                }
+            },
+            dismissButton = { AlertButton(text = "Cancel") { isDialogOpen = false } },
+        )
+    }
+}
+
+@Composable
+private fun ActionRow(
+    label: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    showDisclosure: Boolean = true,
+    labelColor: Color = MaterialTheme.colorScheme.onSurface,
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = modifier.fillMaxWidth().cellClickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 12.dp),
+    ) {
+        Text(text = label, style = MaterialTheme.typography.bodyLarge, color = labelColor, modifier = Modifier.weight(1f))
+
+        if (showDisclosure) {
+            Icon(
+                painter = painterResource(id = R.drawable.img_sf_chevron_right),
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(12.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun CreditRow(credit: Credit, context: Context) {
+    Column(
+        modifier =
+            Modifier.fillMaxWidth()
+                .then(if (credit.link != null) Modifier.cellClickable { credit.link.open(context) } else Modifier)
+                .padding(horizontal = 16.dp, vertical = 12.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                text = credit.displayName,
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.weight(1f),
+            )
+
+            if (credit.link != null) {
+                Icon(
+                    painter = painterResource(id = R.drawable.img_sf_chevron_right),
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(12.dp),
+                )
+            }
+        }
+
+        credit.authors?.let {
+            Text(
+                text = it,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 8.dp),
+            )
+        }
+    }
+}
+
+@Preview
+@Composable
+private fun SettingsScreenPreview() {
+    VPinballTheme { SettingsScreen("test.url", onDone = {}, onViewFile = { _ -> }, viewModel = SettingsViewModel()) }
+}

@@ -12,6 +12,8 @@ const float4 w_h_height;
 
 const float2 AO_scale_timeblur;
 
+const float4x4 matProjInv;
+
 const float4 bloom_dither_colorgrade;
 #define do_bloom (bloom_dither_colorgrade.x == 1.)
 #define do_dither (bloom_dither_colorgrade.y == 1.)
@@ -297,6 +299,16 @@ VS_OUTPUT_2D vs_main_no_trafo_subpixel(const in float4 vPosition : POSITION0, co
    return Out;
 }
 
+VS_OUTPUT_2D vs_main_no_trafo_scaled(const in float4 vPosition : POSITION0, const in float2 tc : TEXCOORD0)
+{
+   VS_OUTPUT_2D Out;
+   Out.pos = float4(vPosition.xy, 0.0, 1.0);
+   // DirectX has 0,0 at the top left corner of the first texel. Pixel perfect sampling needs coordinates to be offseted by half a texel.
+   // For scaled copies, the sampling grid is the output one, so the offset is half an output texel (inverse output size passed in w_h_height.zw), not half a source texel
+   Out.tex0 = tc + 0.5 * w_h_height.zw;
+   return Out;
+}
+
 //
 // PS functions
 //
@@ -356,6 +368,7 @@ float4 ps_main_fb_rhtonemap(const in VS_OUTPUT_2D IN) : COLOR
    float3 result = texStereoNoLod(tex_fb_filtered, IN.tex0).rgb;
    BRANCH if (do_bloom)
       result += texStereoNoLod(tex_bloom, IN.tex0).rgb; //!! offset?
+   result *= exposure; // also for background/DMD pixels, which are not tonemapped (like BGFX)
    const float depth0 = texStereoNoLod(tex_depth, IN.tex0).x;
    BRANCH if ((depth0 != 1.0) && (depth0 != 0.0)) //!! early out if depth too large (=BG) or too small (=DMD)
       result = ReinhardToneMap(result);
@@ -367,6 +380,7 @@ float4 ps_main_fb_fmtonemap(const in VS_OUTPUT_2D IN) : COLOR
    float3 result = texStereoNoLod(tex_fb_filtered, IN.tex0).rgb;
    BRANCH if (do_bloom)
       result += texStereoNoLod(tex_bloom, IN.tex0).rgb; //!! offset?
+   result *= exposure; // also for background/DMD pixels, which are not tonemapped (like BGFX)
    const float depth0 = texStereoNoLod(tex_depth, IN.tex0).x;
    BRANCH if ((depth0 != 1.0) && (depth0 != 0.0)) //!! early out if depth too large (=BG) or too small (=DMD)
       result = saturate(FBDither(FilmicToneMap(result), IN.tex0));
@@ -380,6 +394,7 @@ float4 ps_main_fb_nttonemap(const in VS_OUTPUT_2D IN) : COLOR
    float3 result = texStereoNoLod(tex_fb_filtered, IN.tex0).rgb;
    BRANCH if (do_bloom)
       result += texStereoNoLod(tex_bloom, IN.tex0).rgb; //!! offset?
+   result *= exposure; // also for background/DMD pixels, which are not tonemapped (like BGFX)
    const float depth0 = texStereoNoLod(tex_depth, IN.tex0).x;
    BRANCH if ((depth0 != 1.0) && (depth0 != 0.0)) //!! early out if depth too large (=BG) or too small (=DMD)
       result = PBRNeutralToneMapping(result);
@@ -391,6 +406,7 @@ float4 ps_main_fb_agxtonemap(const in VS_OUTPUT_2D IN) : COLOR
    float3 result = texStereoNoLod(tex_fb_filtered, IN.tex0).rgb;
    BRANCH if (do_bloom)
       result += texStereoNoLod(tex_bloom, IN.tex0).rgb; //!! offset?
+   result *= exposure; // also for background/DMD pixels, which are not tonemapped (like BGFX)
    const float depth0 = texStereoNoLod(tex_depth, IN.tex0).x;
    BRANCH if ((depth0 != 1.0) && (depth0 != 0.0)) //!! early out if depth too large (=BG) or too small (=DMD)
       result = saturate(FBDither(AgXToneMapping(result), IN.tex0));
@@ -409,6 +425,7 @@ float4 ps_main_fb_rhtonemap_AO(const in VS_OUTPUT_2D IN) : COLOR
    result *= texStereoNoLod(tex_ao, IN.tex0 - 0.5*w_h_height.xy).x; // shift half a texel to blurs over 2x2 window
    BRANCH if (do_bloom)
       result += texStereoNoLod(tex_bloom, IN.tex0).rgb; //!! offset?
+   result *= exposure; // also for background/DMD pixels, which are not tonemapped (like BGFX)
    const float depth0 = texStereoNoLod(tex_depth, IN.tex0).x;
    BRANCH if ((depth0 != 1.0) && (depth0 != 0.0)) //!! early out if depth too large (=BG) or too small (=DMD)
       result = ReinhardToneMap(result);
@@ -423,6 +440,7 @@ float4 ps_main_fb_fmtonemap_AO(const in VS_OUTPUT_2D IN) : COLOR
    result *= texStereoNoLod(tex_ao, IN.tex0 - 0.5*w_h_height.xy).x; // shift half a texel to blurs over 2x2 window
    BRANCH if (do_bloom)
       result += texStereoNoLod(tex_bloom, IN.tex0).rgb; //!! offset?
+   result *= exposure; // also for background/DMD pixels, which are not tonemapped (like BGFX)
    const float depth0 = texStereoNoLod(tex_depth, IN.tex0).x;
    BRANCH if ((depth0 != 1.0) && (depth0 != 0.0)) //!! early out if depth too large (=BG) or too small (=DMD)
       result = saturate(FBDither(FilmicToneMap(result), IN.tex0));
@@ -439,6 +457,7 @@ float4 ps_main_fb_nttonemap_AO(const in VS_OUTPUT_2D IN) : COLOR
    result *= texStereoNoLod(tex_ao, IN.tex0 - 0.5*w_h_height.xy).x; // shift half a texel to blurs over 2x2 window
    BRANCH if (do_bloom)
       result += texStereoNoLod(tex_bloom, IN.tex0).rgb; //!! offset?
+   result *= exposure; // also for background/DMD pixels, which are not tonemapped (like BGFX)
    const float depth0 = texStereoNoLod(tex_depth, IN.tex0).x;
    BRANCH if ((depth0 != 1.0) && (depth0 != 0.0)) //!! early out if depth too large (=BG) or too small (=DMD)
       result = PBRNeutralToneMapping(result);
@@ -453,6 +472,7 @@ float4 ps_main_fb_agxtonemap_AO(const in VS_OUTPUT_2D IN) : COLOR
    result *= texStereoNoLod(tex_ao, IN.tex0 - 0.5*w_h_height.xy).x; // shift half a texel to blurs over 2x2 window
    BRANCH if (do_bloom)
       result += texStereoNoLod(tex_bloom, IN.tex0).rgb; //!! offset?
+   result *= exposure; // also for background/DMD pixels, which are not tonemapped (like BGFX)
    const float depth0 = texStereoNoLod(tex_depth, IN.tex0).x;
    BRANCH if ((depth0 != 1.0) && (depth0 != 0.0)) //!! early out if depth too large (=BG) or too small (=DMD)
       result = saturate(FBDither(AgXToneMapping(result), IN.tex0));
@@ -468,6 +488,7 @@ float4 ps_main_fb_rhtonemap_no_filter(const in VS_OUTPUT_2D IN) : COLOR
    float3 result = texStereoNoLod(tex_fb_unfiltered, IN.tex0).rgb;
    BRANCH if (do_bloom)
       result += texStereoNoLod(tex_bloom, IN.tex0).rgb; //!! offset?
+   result *= exposure; // also for background/DMD pixels, which are not tonemapped (like BGFX)
    const float depth0 = texStereoNoLod(tex_depth, IN.tex0).x;
    BRANCH if ((depth0 != 1.0) && (depth0 != 0.0)) //!! early out if depth too large (=BG) or too small (=DMD)
       result = ReinhardToneMap(result);
@@ -479,6 +500,7 @@ float4 ps_main_fb_fmtonemap_no_filter(const in VS_OUTPUT_2D IN) : COLOR
    float3 result = texStereoNoLod(tex_fb_unfiltered, IN.tex0).rgb;
    BRANCH if (do_bloom)
       result += texStereoNoLod(tex_bloom, IN.tex0).rgb; //!! offset?
+   result *= exposure; // also for background/DMD pixels, which are not tonemapped (like BGFX)
    const float depth0 = texStereoNoLod(tex_depth, IN.tex0).x;
    BRANCH if ((depth0 != 1.0) && (depth0 != 0.0)) //!! early out if depth too large (=BG) or too small (=DMD)
       result = saturate(FBDither(FilmicToneMap(result), IN.tex0));
@@ -492,6 +514,7 @@ float4 ps_main_fb_nttonemap_no_filter(const in VS_OUTPUT_2D IN) : COLOR
    float3 result = texStereoNoLod(tex_fb_unfiltered, IN.tex0).rgb;
    BRANCH if (do_bloom)
       result += texStereoNoLod(tex_bloom, IN.tex0).rgb; //!! offset?
+   result *= exposure; // also for background/DMD pixels, which are not tonemapped (like BGFX)
    const float depth0 = texStereoNoLod(tex_depth, IN.tex0).x;
    BRANCH if ((depth0 != 1.0) && (depth0 != 0.0)) //!! early out if depth too large (=BG) or too small (=DMD)
       result = PBRNeutralToneMapping(result);
@@ -503,6 +526,7 @@ float4 ps_main_fb_agxtonemap_no_filter(const in VS_OUTPUT_2D IN) : COLOR
    float3 result = texStereoNoLod(tex_fb_unfiltered, IN.tex0).rgb;
    BRANCH if (do_bloom)
       result += texStereoNoLod(tex_bloom, IN.tex0).rgb; //!! offset?
+   result *= exposure; // also for background/DMD pixels, which are not tonemapped (like BGFX)
    const float depth0 = texStereoNoLod(tex_depth, IN.tex0).x;
    BRANCH if ((depth0 != 1.0) && (depth0 != 0.0)) //!! early out if depth too large (=BG) or too small (=DMD)
       result = saturate(FBDither(AgXToneMapping(result), IN.tex0));
@@ -520,6 +544,7 @@ float4 ps_main_fb_rhtonemap_AO_no_filter(const in VS_OUTPUT_2D IN) : COLOR
    result *= texStereoNoLod(tex_ao, IN.tex0 - 0.5*w_h_height.xy).x; // shift half a texel to blurs over 2x2 window
    BRANCH if (do_bloom)
       result += texStereoNoLod(tex_bloom, IN.tex0).rgb; //!! offset?
+   result *= exposure; // also for background/DMD pixels, which are not tonemapped (like BGFX)
    const float depth0 = texStereoNoLod(tex_depth, IN.tex0).x;
    BRANCH if ((depth0 != 1.0) && (depth0 != 0.0)) //!! early out if depth too large (=BG) or too small (=DMD)
       result = ReinhardToneMap(result);
@@ -533,6 +558,7 @@ float4 ps_main_fb_fmtonemap_AO_no_filter(const in VS_OUTPUT_2D IN) : COLOR
    result *= texStereoNoLod(tex_ao, IN.tex0 - 0.5*w_h_height.xy).x; // shift half a texel to blurs over 2x2 window
    BRANCH if (do_bloom)
       result += texStereoNoLod(tex_bloom, IN.tex0).rgb; //!! offset?
+   result *= exposure; // also for background/DMD pixels, which are not tonemapped (like BGFX)
    const float depth0 = texStereoNoLod(tex_depth, IN.tex0).x;
    BRANCH if ((depth0 != 1.0) && (depth0 != 0.0)) //!! early out if depth too large (=BG) or too small (=DMD)
       result = saturate(FBDither(FilmicToneMap(result), IN.tex0));
@@ -548,6 +574,7 @@ float4 ps_main_fb_nttonemap_AO_no_filter(const in VS_OUTPUT_2D IN) : COLOR
    result *= texStereoNoLod(tex_ao, IN.tex0 - 0.5*w_h_height.xy).x; // shift half a texel to blurs over 2x2 window
    BRANCH if (do_bloom)
       result += texStereoNoLod(tex_bloom, IN.tex0).rgb; //!! offset?
+   result *= exposure; // also for background/DMD pixels, which are not tonemapped (like BGFX)
    const float depth0 = texStereoNoLod(tex_depth, IN.tex0).x;
    BRANCH if ((depth0 != 1.0) && (depth0 != 0.0)) //!! early out if depth too large (=BG) or too small (=DMD)
       result = PBRNeutralToneMapping(result);
@@ -561,6 +588,7 @@ float4 ps_main_fb_agxtonemap_AO_no_filter(const in VS_OUTPUT_2D IN) : COLOR
    result *= texStereoNoLod(tex_ao, IN.tex0 - 0.5*w_h_height.xy).x; // shift half a texel to blurs over 2x2 window
    BRANCH if (do_bloom)
       result += texStereoNoLod(tex_bloom, IN.tex0).rgb; //!! offset?
+   result *= exposure; // also for background/DMD pixels, which are not tonemapped (like BGFX)
    const float depth0 = texStereoNoLod(tex_depth, IN.tex0).x;
    BRANCH if ((depth0 != 1.0) && (depth0 != 0.0)) //!! early out if depth too large (=BG) or too small (=DMD)
       result = saturate(FBDither(AgXToneMapping(result), IN.tex0));
@@ -879,29 +907,6 @@ float4 ps_main_fb_mirror(const in VS_OUTPUT_2D IN) : COLOR
 float4 ps_main_fb_copy(const in VS_OUTPUT_2D IN) : COLOR
 {
    return float4(tex2D(tex_fb_filtered, IN.tex0).rgb, 1.0);
-}
-
-
-// cos_hemisphere_sample & rotate_to_vector_upper are defined in FXAAStereoAO
-float4 ps_main_fb_irradiance(const in VS_OUTPUT_2D IN) : COLOR
-{
-   // Compute sample direction
-   const float phi   = PI + IN.tex0.x * (2.0 * PI);
-   const float theta =      IN.tex0.y        * PI;
-   const float3 N = float3(sin(theta) * cos(phi), sin(theta) * sin(phi), cos(theta));
-
-   // Monte Carlo integration of hemispherical radiance -> irradiance
-   const int NumSamples = 65536; // Limit to 32768 or 65536, will fail on macOS Metal otherwise
-   const float InvNumSamples = 1.0 / float(NumSamples);
-   const float g = 25962.0 / float(NumSamples); // 25962 = matching rank-1 generator constant for 65536 samples, 15936 for 32768 samples
-   float3 irradiance = float3(0., 0., 0.);
-   [unroll(1)] for (int i=0; i<NumSamples; ++i) {
-      const float2 u = float2(float(i) * InvNumSamples, frac(float(i) * g));
-      const float3 Li = rotate_to_vector_upper(cos_hemisphere_sample(u), N);
-      const float2 uv = ray_to_equirectangular_uv(Li);
-      irradiance += texNoLod(tex_fb_unfiltered, uv).rgb * InvNumSamples;
-   }
-   return float4(irradiance, 1.0);
 }
 
 
@@ -1224,20 +1229,9 @@ technique fb_copy
 {
     pass P0
     {
-        VertexShader = compile vs_3_0 vs_main_no_trafo();
+        VertexShader = compile vs_3_0 vs_main_no_trafo_scaled();
         PixelShader = compile ps_3_0 ps_main_fb_copy();
     }
-}
-
-//
-
-technique fb_irradiance
-{
-	pass P0
-	{
-		VertexShader = compile vs_3_0 vs_main_no_trafo();
-		PixelShader  = compile ps_3_0 ps_main_fb_irradiance();
-	}
 }
 
 //

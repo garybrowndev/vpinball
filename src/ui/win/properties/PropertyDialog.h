@@ -4,6 +4,8 @@
 
 #include "ui/win/resource.h"
 
+#include <wxx_wincore.h> // Needed first: wxx_controls.h alone lacks the CString definition
+#include <wxx_controls.h> // Add CComboBox
 #include <wxx_dialog.h>
 #include <wxx_docking.h>
 #include <wxx_stdcontrols.h>
@@ -17,6 +19,7 @@
 class EditBox;
 class ComboBox;
 class Texture;
+class WinEditor;
 
 class BasePropertyDialog: public CDialog
 {
@@ -27,6 +30,12 @@ public:
 
     IWinUIPart *SelAt(const int i) const { return (*m_pvsel)[i]; }
     int SelCount() const { return (int)m_pvsel->size(); }
+
+    // The table editor owning the edited selection, the table it edits, and the main editor window
+    // (nullptr when the selection is empty)
+    class PinTableWnd *GetTableEditor() const;
+    CComObject<PinTable> *GetTable() const;
+    class WinEditor *GetVpxEditor() const;
 
     virtual void UpdateProperties(const int dispid) = 0;
     virtual void UpdateVisuals(const int dispid=-1) = 0;
@@ -258,30 +267,31 @@ public:
 class PropertyDialog final : public CDialog
 {
 public:
-    PropertyDialog();
+   PropertyDialog();
 
-    void CreateTabs(const vector<IWinUIPart *> &pvsel);
-    void DeleteAllTabs();
-    void UpdateTabs(const vector<IWinUIPart *> &pvsel);
+   void CreateTabs(const vector<IWinUIPart *> &pvsel);
+   void DeleteAllTabs();
+   void UpdateTabs(const vector<IWinUIPart *> &pvsel);
+   void ReleaseSelection(const vector<IWinUIPart *> &pvsel); // Delete the tabs if they point to this selection (about to be destroyed)
 
-    static void UpdateTextureComboBox(const vector<Texture*>& contentList, const CComboBox &combo, const string &selectName);
-    static void UpdateComboBox(const vector<string>& contentList, const CComboBox &combo, const string &selectName);
-    static void UpdateMaterialComboBox(const vector<class Material *>& contentList, const CComboBox &combo, const string &selectName);
-    static void UpdateSurfaceComboBox(const PinTable *const ptable, const CComboBox &combo, const string &selectName);
-    static void UpdateSoundComboBox(const PinTable *const ptable, const CComboBox &combo, const string &selectName);
-    static void UpdateCollectionComboBox(const PinTable *const ptable, const CComboBox &combo, const char *selectName);
+   static void UpdateTextureComboBox(const vector<Texture *> &contentList, const CComboBox &combo, const string &selectName);
+   static void UpdateComboBox(const vector<string> &contentList, const CComboBox &combo, const string &selectName);
+   static void UpdateMaterialComboBox(const vector<class Material *> &contentList, const CComboBox &combo, const string &selectName);
+   static void UpdateSurfaceComboBox(const PinTable *const ptable, const CComboBox &combo, const string &selectName);
+   static void UpdateSoundComboBox(const PinTable *const ptable, const CComboBox &combo, const string &selectName);
+   static void UpdateCollectionComboBox(const PinTable *const ptable, const CComboBox &combo, const char *selectName);
 
-    static void StartUndo(IEditable *const part);
+   static void StartUndo(IEditable *const part);
 
-    static void EndUndo(IEditable *const part);
+   static void EndUndo(IEditable *const part);
 
-    static void UpdateStatusBarInfo(IEditable *const part);
+   static void UpdateStatusBarInfo(IEditable *const part);
 
-    static bool GetCheckboxState(const HWND checkBoxHwnd)
-    {
-       const size_t selected = ::SendMessage(checkBoxHwnd, BM_GETCHECK, 0, 0);
-       return selected != 0;
-    }
+   static bool GetCheckboxState(const HWND checkBoxHwnd)
+   {
+      const size_t selected = ::SendMessage(checkBoxHwnd, BM_GETCHECK, 0, 0);
+      return selected != 0;
+   }
 
     static void SetCheckboxState(const HWND checkBoxHwnd, const bool checked)
     {
@@ -319,9 +329,17 @@ public:
 
     static string GetComboBoxText(const CComboBox &combo)
     {
-       vector<char> buf(combo.GetLBTextLen(combo.GetCurSel()) + 1);
-       combo.GetLBText(combo.GetCurSel(), buf.data());
-       return buf.data();
+       const int sel = combo.GetCurSel();
+       if (sel == CB_ERR)
+          return {};
+       const int len = combo.GetLBTextLen(sel);
+       if (len == CB_ERR)
+          return {};
+
+       std::string text(len+1, '\0');
+       combo.GetLBText(sel, text.data());
+       text.resize(len);
+       return text;
     }
 
     static int GetComboBoxIndex(const CComboBox &combo, const vector<string>& contentList)
@@ -346,17 +364,18 @@ protected:
     void OnCancel() override;
 
 private:
-    PropertyTab  m_tab;
-    BasePropertyDialog *m_tabs[PROPERTY_TABS];
-    ItemTypeEnum m_previousType;
-    bool         m_isPlayfieldMesh;
-    bool         m_desktopBackdropView;
+   PropertyTab m_tab;
+   BasePropertyDialog *m_tabs[PROPERTY_TABS];
+   const vector<IWinUIPart *> *m_tabsSelection = nullptr; // Selection the tabs point to
+   ItemTypeEnum m_previousType;
+   bool m_isPlayfieldMesh;
+   bool m_desktopBackdropView;
 
-    int      m_curTabIndex;
-    CEdit    m_nameEdit;
-    CResizer m_resizer;
-    CStatic  m_multipleElementsStatic;
-    CStatic  m_elementTypeName;
+   int m_curTabIndex;
+   CEdit m_nameEdit;
+   CResizer m_resizer;
+   CStatic m_multipleElementsStatic;
+   CStatic m_elementTypeName;
 };
 #pragma endregion
 
@@ -364,39 +383,39 @@ private:
 
 #define CHECK_UPDATE_ITEM(classValue, uiValue, element)\
 {\
-    auto value = uiValue; \
-    if(classValue != value) \
-    { \
-        PropertyDialog::StartUndo(element); \
-        classValue = value; \
-        PropertyDialog::EndUndo(element); \
-    }\
+   const auto value = uiValue; \
+   if(classValue != value) \
+   { \
+      PropertyDialog::StartUndo(element); \
+      classValue = value; \
+      PropertyDialog::EndUndo(element); \
+   }\
 }
 #define CHECK_UPDATE_COMBO_TEXT_STRING(classValue, uiCombo, element)\
 {\
-    const string name = PropertyDialog::GetComboBoxText(uiCombo); \
-    if(name != classValue) \
-    { \
-        PropertyDialog::StartUndo(element); \
-        classValue = name; \
-        PropertyDialog::EndUndo(element); \
-    }\
+   const string name = PropertyDialog::GetComboBoxText(uiCombo); \
+   if(name != classValue) \
+   { \
+      PropertyDialog::StartUndo(element); \
+      classValue = name; \
+      PropertyDialog::EndUndo(element); \
+   }\
 }
 
 #define CHECK_UPDATE_VALUE_SETTER(classSetter, classGetter, uiGetter, uiGetterParameter, element) \
 {\
-    auto value = uiGetter(uiGetterParameter); \
-    if (classGetter() != value) \
-    { \
-        PropertyDialog::StartUndo(element); \
-        classSetter(value); \
-        PropertyDialog::EndUndo(element); \
-    }\
+   const auto value = uiGetter(uiGetterParameter); \
+   if(classGetter() != value) \
+   { \
+      PropertyDialog::StartUndo(element); \
+      classSetter(value); \
+      PropertyDialog::EndUndo(element); \
+   }\
 }
 
 #define CHECK_UPDATE_COMBO_VALUE_SETTER(classSetter, classGetter, uiComboValue, element) \
 {\
-   auto value = uiComboValue; \
+   const auto value = uiComboValue; \
    if(classGetter() != value) \
    { \
       PropertyDialog::StartUndo(element); \
@@ -412,13 +431,10 @@ private:
 class CContainProperties final : public CDockContainer
 {
 public:
-    CContainProperties();
-    ~CContainProperties() override {}
+   CContainProperties();
+   ~CContainProperties() override { }
 
-    PropertyDialog *GetPropertyDialog()
-    {
-        return &m_propertyDialog;
-    }
+   PropertyDialog *GetPropertyDialog() { return &m_propertyDialog; }
 
 private:
     PropertyDialog m_propertyDialog;
@@ -427,15 +443,12 @@ private:
 class CDockProperty final : public CDocker
 {
 public:
-    CDockProperty();
-    ~CDockProperty() override {}
+   CDockProperty();
+   ~CDockProperty() override { }
 
-    void OnClose() override;
+   void OnClose() override;
 
-    CContainProperties *GetContainProperties()
-    {
-        return &m_propContainer;
-    }
+   CContainProperties *GetContainProperties() { return &m_propContainer; }
 
 private:
     CContainProperties m_propContainer;

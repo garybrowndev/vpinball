@@ -54,7 +54,8 @@ void LayersListDialog::AddToolTip(const char* const text, HWND parentHwnd, HWND 
 
 BOOL LayersListDialog::OnInitDialog()
 {
-   const HWND toolTipHwnd = CreateWindowEx(0, TOOLTIPS_CLASS, nullptr, WS_POPUP | TTS_ALWAYSTIP | TTS_BALLOON, CW_USEDEFAULT, CW_USEDEFAULT, CW_USEDEFAULT, CW_USEDEFAULT, GetHwnd(), nullptr, g_app->GetInstanceHandle(), nullptr);
+   const HWND toolTipHwnd = CreateWindowEx(0, TOOLTIPS_CLASS, nullptr, WS_POPUP | TTS_ALWAYSTIP | TTS_BALLOON, CW_USEDEFAULT, CW_USEDEFAULT, CW_USEDEFAULT, CW_USEDEFAULT, GetHwnd(), nullptr,
+      GetApp()->GetInstanceHandle(), nullptr);
 
    AttachItem(IDC_ADD_LAYER_BUTTON, m_addLayerButton);
    AttachItem(IDC_DELETE_LAYER_BUTTON, m_deleteLayerButton);
@@ -120,7 +121,8 @@ INT_PTR LayersListDialog::DialogProc(UINT msg, WPARAM wparam, LPARAM lparam)
 
 BOOL LayersListDialog::PreTranslateMessage(MSG& msg)
 {
-   return IsDialogMessage(msg);
+   // Except for the Alt combinations, which are what opens the frame menu
+   return IsAltKeyMessage(msg.message) ? FALSE : IsDialogMessage(msg);
 }
 
 void LayersListDialog::OnOK()
@@ -149,9 +151,9 @@ BOOL LayersListDialog::OnCommand(WPARAM wParam, LPARAM lParam)
    case IDC_SELECT:
       if (m_activeTable && GetSelectedPartGroup())
       {
-         m_activeTable->m_tableEditor->ClearMultiSel();
-         m_activeTable->m_tableEditor->AddMultiSel(m_activeTable->m_tableEditor->GetUIPart(GetSelectedPartGroup()), true, false, false);
-         m_activeTable->m_tableEditor->RefreshProperties();
+         m_activeTableEditor->ClearMultiSel();
+         m_activeTableEditor->AddMultiSel(m_activeTableEditor->GetUIPart(GetSelectedPartGroup()), true, false, false);
+         m_activeTableEditor->RefreshProperties();
          m_activeTable->SetDirtyDraw();
       }
       return TRUE;
@@ -161,12 +163,12 @@ BOOL LayersListDialog::OnCommand(WPARAM wParam, LPARAM lParam)
       {
          if (IEditable* const partGroup = EditableRegistry::CreateAndInit(eItemPartGroup, m_activeTable, 0, 0); partGroup)
          {
-            m_activeTable->GetUniqueName(ItemTypeEnum::eItemPartGroup, partGroup->GetIScriptable()->m_wzName);
+            m_activeTable->GetUniqueName(ItemTypeEnum::eItemPartGroup, partGroup->GetIScriptable()->m_name);
             m_activeTable->AddPart(partGroup);
             partGroup->SetPartGroup(GetSelectedPartGroup());
-            m_activeTable->m_tableEditor->BeginUndo();
-            m_activeTable->m_tableEditor->MarkForCreate(partGroup);
-            m_activeTable->m_tableEditor->EndUndo();
+            m_activeTableEditor->BeginUndo();
+            m_activeTableEditor->MarkForCreate(partGroup);
+            m_activeTableEditor->EndUndo();
             Update();
          }
       }
@@ -175,8 +177,8 @@ BOOL LayersListDialog::OnCommand(WPARAM wParam, LPARAM lParam)
    case IDC_DELETE_LAYER_BUTTON:
       if (PartGroup* toDelete = GetSelectedPartGroup(); m_activeTable && toDelete)
       {
-         m_activeTable->m_tableEditor->SelectItem(toDelete);
-         m_activeTable->m_tableEditor->DeleteSelection();
+         m_activeTableEditor->SelectItem(toDelete);
+         m_activeTableEditor->DeleteSelection();
       }
       return TRUE;
 
@@ -200,7 +202,7 @@ BOOL LayersListDialog::OnCommand(WPARAM wParam, LPARAM lParam)
 
 void LayersListDialog::AssignToSelectedGroup()
 {
-   if (m_activeTable == nullptr || m_activeTable->m_tableEditor->MultiSelIsEmpty())
+   if (m_activeTable == nullptr || m_activeTableEditor->MultiSelIsEmpty())
       return;
 
    PartGroup* group = GetSelectedPartGroup();
@@ -210,20 +212,21 @@ void LayersListDialog::AssignToSelectedGroup()
       return;
    }
 
-   m_activeTable->m_tableEditor->AssignSelectionToPartGroup(group);
+   m_activeTableEditor->AssignSelectionToPartGroup(group);
 }
 
-void LayersListDialog::SetActiveTable(PinTable* ptable)
+void LayersListDialog::SetActiveTable(PinTableWnd* tableEditor)
 {
-   if (m_activeTable != ptable)
+   if (m_activeTableEditor != tableEditor)
    {
-      m_activeTable = ptable;
-      m_layerTreeView.SetActiveTable(ptable);
+      m_activeTableEditor = tableEditor;
+      m_activeTable = tableEditor ? tableEditor->m_table : nullptr;
+      m_layerTreeView.SetActiveTable(tableEditor);
       if (IsSyncedOnSelection())
       {
          if (m_activeTable)
          {
-            IWinUIPart* const sel = m_activeTable->m_tableEditor->GetSelectedItem();
+            IWinUIPart* const sel = m_activeTableEditor->GetSelectedItem();
             m_layerTreeView.Select(sel ? sel->GetEditable() : nullptr);
          }
          else
@@ -240,7 +243,7 @@ void LayersListDialog::Update()
    m_layerTreeView.Update();
    if (IsSyncedOnSelection())
    {
-      IWinUIPart* const sel = m_activeTable->m_tableEditor->GetSelectedItem();
+      IWinUIPart* const sel = m_activeTableEditor->GetSelectedItem();
       m_layerTreeView.Select(sel ? sel->GetEditable() : nullptr);
    }
    UpdateCommands();
@@ -286,9 +289,10 @@ void CDockLayers::OnClose()
 
 ///////////////////////////////////////////////////////////////////////////////////////////////////
 
-void LayerTreeView::SetActiveTable(PinTable* ptable)
+void LayerTreeView::SetActiveTable(PinTableWnd* tableEditor)
 {
-   m_activeTable = ptable;
+   m_activeTableEditor = tableEditor;
+   m_activeTable = tableEditor ? tableEditor->m_table : nullptr;
    Update();
 }
 
@@ -465,13 +469,14 @@ void LayerTreeView::Update()
    m_content = newContent;
    
    // Sort tree (somewhat overkill, but since we don't bother inserting items at the right place...)
-   SortChildren(m_hRootItem, false);
+   TVSORTCB sortCB = {};
+   sortCB.hParent = m_hRootItem;
+   sortCB.lpfnCompare = &LayerTreeView::CompareItems;
+   SortChildrenCB(&sortCB, TRUE);
    std::ranges::for_each(m_content, [&](TreeEntry& te)
       {
          if (te.pendingExpand)
             Expand(te.item, TVE_EXPAND);
-         if (te.editable->GetItemType() == eItemPartGroup)
-            SortChildren(te.item, false);
       });
 
    // Persist selection
@@ -495,6 +500,19 @@ HTREEITEM LayerTreeView::AddItem(HTREEITEM hParent, LPCTSTR text, IEditable* con
 
    const HTREEITEM item = InsertItem(tvis);
    return item;
+}
+
+int CALLBACK LayerTreeView::CompareItems(LPARAM lParam1, LPARAM lParam2, LPARAM /*lParamSort*/)
+{
+   const IEditable* const a = reinterpret_cast<const IEditable*>(lParam1);
+   const IEditable* const b = reinterpret_cast<const IEditable*>(lParam2);
+   const bool aIsGroup = (a != nullptr) && (a->GetItemType() == eItemPartGroup);
+   const bool bIsGroup = (b != nullptr) && (b->GetItemType() == eItemPartGroup);
+   if (aIsGroup != bIsGroup)
+      return aIsGroup ? -1 : 1;
+   if ((a == nullptr) || (b == nullptr))
+      return 0;
+   return StrLessNoCase(a->GetName(), b->GetName()) ? -1 : StrLessNoCase(b->GetName(), a->GetName()) ? 1 : 0;
 }
 
 void LayerTreeView::ResetView()
@@ -554,7 +572,16 @@ LRESULT LayerTreeView::WndProc(UINT msg, WPARAM wparam, LPARAM lparam)
          tvht.pt.y = Pos.y - 20; //
          const HTREEITEM hitTarget = HitTest(tvht);
          if (hitTarget) // if there is a hit
+         {
             SelectDropTarget(hitTarget);
+            if (hitTarget != m_hDropTarget)
+            {
+               m_hDropTarget = hitTarget;
+               m_dropTargetSince = SDL_GetTicks();
+            }
+            else if ((SDL_GetTicks() - m_dropTargetSince) >= DROP_DWELL_MS)
+               Expand(hitTarget, TVE_EXPAND);
+         }
          ImageList_DragShowNolock(TRUE);
       }
       break;
@@ -566,26 +593,49 @@ LRESULT LayerTreeView::WndProc(UINT msg, WPARAM wparam, LPARAM lparam)
          ImageList_EndDrag();
          HTREEITEM hSelectedDrop = GetDropHiLightItem();
          SelectDropTarget(nullptr);
+         m_hDropTarget = nullptr;
          auto dropTarget = std::ranges::find_if(m_content, [hSelectedDrop](const TreeEntry& te) { return te.item == hSelectedDrop; });
          if ((hSelectedDrop == m_hRootItem) || (dropTarget != m_content.end()))
          {
-            SelectItem(hSelectedDrop);
             PartGroup* group = (hSelectedDrop == m_hRootItem) ? nullptr 
                              : (dropTarget->editable->GetItemType() == eItemPartGroup) ? static_cast<PartGroup*>(dropTarget->editable)
                              : dropTarget->editable->GetPartGroup();
-            m_activeTable->m_tableEditor->BeginUndo();
+            vector<IEditable*> reparented;
             for (const auto& dragItem : m_DragItems)
             {
                auto existing = std::ranges::find_if(m_content, [dragItem](const TreeEntry& te) { return te.item == dragItem; });
                if (existing == m_content.end())
                   continue; // Item destroyed while dragging. Can this even happen ?
-               if (group == nullptr && existing->editable->GetItemType() != eItemPartGroup)
+               IEditable* const dragged = existing->editable;
+               if (dragged->GetPartGroup() == group)
                   continue;
-               existing->editable->SetPartGroup(group);
-               Select(existing->editable);
+               if (dragged->GetItemType() == eItemPartGroup)
+               {
+                  if ((group == dragged) || ((group != nullptr) && group->IsChild(static_cast<PartGroup*>(dragged))))
+                     continue; // A group can't be parented to itself or one of its children
+               }
+               else if (group == nullptr)
+                  continue;
+               reparented.push_back(dragged);
             }
-            m_activeTable->m_tableEditor->EndUndo();
-            Update();
+            // Reparenting a layer by drag & drop is rare and easily triggered by accident, so it requires dwelling on the drop target
+            const bool isLayerDrop = std::ranges::any_of(reparented, [](const IEditable* e) { return e->GetItemType() == eItemPartGroup; });
+            if (!reparented.empty() && (!isLayerDrop || ((SDL_GetTicks() - m_dropTargetSince) >= DROP_DWELL_MS)))
+            {
+               SelectItem(hSelectedDrop);
+               m_activeTableEditor->BeginUndo();
+               for (IEditable* const editable : reparented)
+               {
+                  m_activeTableEditor->MarkForUndo(editable);
+                  editable->SetPartGroup(group);
+                  Select(editable);
+               }
+               m_activeTableEditor->EndUndo();
+               Update();
+               const auto moved = std::ranges::find_if(m_content, [&reparented](const TreeEntry& te) { return te.editable == reparented.back(); });
+               if (moved != m_content.end())
+                  EnsureVisible(moved->item);
+            }
          }
          m_DragItems.clear();
          ReleaseCapture();
@@ -606,7 +656,7 @@ BOOL LayerTreeView::PreTranslateMessage(MSG& msg)
          return true;
       }
       else if (msg.message == WM_KEYDOWN && msg.wParam == VK_F2 && GetEditControl() == nullptr)
-      { // Override F2 accelerator to start label edition
+      { // Override F2 accelerator to start label edit
          EditLabel(CTreeView::GetSelection());
          return true;
       }
@@ -630,6 +680,8 @@ LRESULT LayerTreeView::OnNotifyReflect(WPARAM wparam, LPARAM lparam)
       ImageList_BeginDrag(hImg, 0, 0, 0);
       ImageList_DragEnter(GetHwnd(), lpnmtv->ptDrag.x, lpnmtv->ptDrag.y);
       m_DragItems.push_back(lpnmtv->itemNew.hItem);
+      m_hDropTarget = nullptr;
+      m_dropTargetSince = SDL_GetTicks();
       SetCapture();
       m_dragging = true;
       return TRUE;
@@ -646,7 +698,7 @@ LRESULT LayerTreeView::OnNotifyReflect(WPARAM wparam, LPARAM lparam)
       auto existing = std::ranges::find_if(m_content, [pinfo](const TreeEntry& te) { return te.item == pinfo->item.hItem; });
       if (existing != m_content.end())
       {
-         g_pvp->RenameEditable(existing->editable, pinfo->item.pszText);
+         m_activeTableEditor->m_vpxEditor->RenameEditable(existing->editable, pinfo->item.pszText);
          Update();
       }
       return TRUE;
@@ -711,7 +763,7 @@ LRESULT LayerTreeView::OnNMClick(LPNMHDR lpnmh)
       }
       if (m_activeTable != nullptr)
       {
-         m_activeTable->SetDirty(eSaveDirty);
+         m_activeTable->SetNonUndoableDirty(SaveDirtyState::Dirty); // Visibility changes are not recorded for undo
          m_activeTable->SetDirtyDraw();
       }
       Update();
@@ -739,7 +791,7 @@ LRESULT LayerTreeView::OnNMDBClick(LPNMHDR lpnmh)
       return FALSE;
    auto selected = selectedItem->editable;
 
-   m_activeTable->m_tableEditor->ClearMultiSel();
+   m_activeTableEditor->ClearMultiSel();
    if (selected->GetItemType() == eItemPartGroup)
       std::ranges::for_each(m_content,
          [&, selected](const TreeEntry& te)
@@ -748,11 +800,11 @@ LRESULT LayerTreeView::OnNMDBClick(LPNMHDR lpnmh)
             while (pg != nullptr && pg != selected)
                pg = pg->GetPartGroup();
             if (pg == selected)
-               m_activeTable->m_tableEditor->AddMultiSel(m_activeTable->m_tableEditor->GetUIPart(te.editable), true, false, false);
+               m_activeTableEditor->AddMultiSel(m_activeTableEditor->GetUIPart(te.editable), true, false, false);
          });
    else
-      m_activeTable->m_tableEditor->AddMultiSel(m_activeTable->m_tableEditor->GetUIPart(selected), true, false, false);
-   m_activeTable->m_tableEditor->RefreshProperties();
+      m_activeTableEditor->AddMultiSel(m_activeTableEditor->GetUIPart(selected), true, false, false);
+   m_activeTableEditor->RefreshProperties();
    m_activeTable->SetDirtyDraw();
    return TRUE;
 }

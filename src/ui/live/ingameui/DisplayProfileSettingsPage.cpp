@@ -3,6 +3,7 @@
 #include "core/stdafx.h"
 #include "DisplayProfileSettingsPage.h"
 
+#include "math/matrix.h"
 #include "renderer/RenderCommand.h"
 #include "renderer/Renderer.h"
 #include "utils/color.h"
@@ -20,7 +21,7 @@ DisplayProfileSettingsPage::DisplayProfileSettingsPage()
 void DisplayProfileSettingsPage::BuildPage()
 {
    AddItem(std::make_unique<InGameUIItem>(
-      VPX::Properties::EnumPropertyDef(""s, ""s, "Edited profile"s, "Select the DMD or alphanumeric segment display profile you cant ot adjust."s, false, 0, 0,
+      VPX::Properties::EnumPropertyDef(""s, ""s, "Edited profile"s, "Select the DMD or alphanumeric segment display profile you want to adjust."s, false, 0, 0,
          vector<string> { //
             "DMD: Legacy VPX"s, "DMD: Neon Plasma"s, "DMD: Red LED"s, "DMD: Green LED"s, "DMD: Yellow LED"s, "DMD: Generic Plasma"s, "DMD: Generic LED"s, //
             "Alpha: Neon Plasma"s, "Alpha: Blue VFD"s, "Alpha: Green VFD"s, "Alpha: Red LED"s, "Alpha: Green LED"s, "Alpha: Yellow LED"s, "Alpha: Generic Plasma"s, "Alpha: Generic LED"s }),
@@ -52,10 +53,12 @@ void DisplayProfileSettingsPage::BuildDMDPage()
 {
    const int profile = m_selectedProfile;
 
+#if defined(ENABLE_BGFX) // Other backends always use the legacy renderer (see Renderer::IsLegacyDMDRenderer)
    AddItem(std::make_unique<InGameUIItem>( //
       Settings::m_propDMD_ProfileLegacy[profile], //
       [this, profile]() { return m_player->m_renderer->m_dmdUseLegacyRenderer[profile]; }, //
       [this, profile](bool v) { m_player->m_renderer->m_dmdUseLegacyRenderer[profile] = v; }));
+#endif
 
    AddItem(std::make_unique<InGameUIItem>( //
       Settings::m_propDMD_ProfileDotBrightness[profile], 1.f, "%4.1f"s, //
@@ -74,8 +77,8 @@ void DisplayProfileSettingsPage::BuildDMDPage()
 
    AddItem(std::make_unique<InGameUIItem>( //
       Settings::m_propDMD_ProfileDiffuseGlow[profile], 1.f, "%4.1f"s, //
-      [this, profile]() { return m_player->m_renderer->m_dmdDotProperties[profile].z; }, //
-      [this, profile](float, float v) { m_player->m_renderer->m_dmdDotProperties[profile].z = v; }));
+      [this, profile]() { return m_player->m_renderer->m_dmdDotProperties[profile].w; }, //
+      [this, profile](float, float v) { m_player->m_renderer->m_dmdDotProperties[profile].w = v; }));
 
    // TODO it would be nice to implement a pincab friendly color picker
    m_srgbLit.r = static_cast<int>(sRGB(m_player->m_renderer->m_dmdDotColor[profile].x) * 255.f);
@@ -256,25 +259,17 @@ void DisplayProfileSettingsPage::BuildAlphaPage()
       { settings.SetAlpha_ProfileUnlit(profile, (settings.GetAlpha_ProfileUnlit(profile) & 0x00FFFF) | (v << 16), isTableOverride); }));
 }
 
-void DisplayProfileSettingsPage::Render(float elapsed)
+void DisplayProfileSettingsPage::Update(float elapsedS)
 {
-   InGameUIPage::Render(elapsed);
-
-   float posx, posy;
-   float width, height;
+   InGameUIPage::Update(elapsedS);
 
    if (m_selectedProfile < 7)
    {
-      width = GetWindowSize().x;
-      height = width / 4.f;
-      posx = GetWindowPos().x;
-      posy = GetWindowPos().y - ImGui::GetStyle().ItemSpacing.y - height;
-
       memset(m_dmdTexture->data(), 0, 128 * 32 * 4);
       m_particles.resize(128);
       for (auto& particle : m_particles)
       {
-         particle.life += elapsed;
+         particle.life += elapsedS;
          if (particle.life < particle.lifespan)
          {
             static_cast<float*>(m_dmdTexture->data())[particle.pos] = saturate(1.f - 3.f * fabs(particle.life / particle.lifespan - 0.66f));
@@ -287,17 +282,48 @@ void DisplayProfileSettingsPage::Render(float elapsed)
          }
       }
       BaseTexture::Update(m_dmdTexture, 128, 32, BaseTexture::Format::BW_FP32, m_dmdTexture->data());
+   }
+}
 
+void DisplayProfileSettingsPage::CollectPanes(vector<InGameUIPane>& panes)
+{
+   InGameUIPage::CollectPanes(panes);
+
+#if !defined(ENABLE_BGFX)
+   if (m_selectedProfile >= 7)
+      return; // Segment displays are only implemented by the BGFX shaders
+#endif
+
+   InGameUIPane pane;
+   pane.id = "displayPreview"s;
+   pane.measure = [this](float availW, float availH)
+   {
+      if (m_selectedProfile < 7)
+         return ImVec2(availW, availW / 4.f);
+      else
+         return ImVec2(availW / 4.f * 96.f / 128.f, availW / 4.f);
+   };
+   pane.render = [this](const ImVec4& rect) { RenderDisplayPreview(rect); };
+   panes.push_back(std::move(pane));
+}
+
+void DisplayProfileSettingsPage::RenderDisplayPreview(const ImVec4& rect)
+{
+   const float posx = rect.x;
+   const float posy = rect.y;
+   const float width = rect.z;
+   const float height = rect.w;
+
+   if (m_selectedProfile < 7)
+   {
       m_player->m_renderer->SetupDMDRender(m_selectedProfile, true, vec3(1.f, 1.f, 1.f), m_previewBrightness, m_dmdTexture, 1.0f, 0.f, Renderer::Reinhard, nullptr, vec4(0.f, 0.f, 0.f, 0.f),
          vec3(1.f, 1.f, 1.f), 0.f, nullptr, vec4(0.f, 0.f, 1.f, 1.f), vec3(0.f, 0.f, 0.f));
    }
    else
    {
-      height = GetWindowSize().x / 4.f;
-      width = height * 96.f / 128.f;
-      posx = GetWindowPos().x + (GetWindowSize().x - width) / 2.f;
-      posy = GetWindowPos().y - ImGui::GetStyle().ItemSpacing.y - height;
-
+      #if !defined(ENABLE_BGFX)
+      return; // Segment displays are only implemented by the BGFX shaders
+      #endif
       float frame[16];
       for (int i = 0; i < 16; i++)
          frame[i] = 1.f;
@@ -354,19 +380,24 @@ void DisplayProfileSettingsPage::Render(float elapsed)
    matWorldViewProj[0].SetIdentity();
    matWorldViewProj[1].SetIdentity();
    const vec4 cameraPos[2] = { { 0.f, 0.f, 0.f, 0.f }, { 0.f, 0.f, 0.f, 0.f } };
-   m_player->m_renderer->m_renderDevice->m_DMDShader->SetVector(ShaderUniform::cameraPosWorld, &cameraPos[0], m_player->m_renderer->m_renderDevice->GetCurrentRenderTarget()->m_nLayers);
-   m_player->m_renderer->m_renderDevice->m_DMDShader->SetMatrix(ShaderUniform::matRotViewProj, &matWorldViewProj[0], m_player->m_renderer->m_renderDevice->GetCurrentRenderTarget()->m_nLayers);
-   #else
+   // Uniform count must match the shader variant (stereo arrays are always declared as 2),
+   // not the layer count of the current render target (the UI surface is mono even in VR)
+   const unsigned int nEyes = m_player->m_renderer->m_renderDevice->m_nEyes;
+   m_player->m_renderer->m_renderDevice->m_DMDShader->SetVector(ShaderUniform::cameraPosWorld, &cameraPos[0], nEyes);
+   m_player->m_renderer->m_renderDevice->m_DMDShader->SetMatrix(ShaderUniform::matRotViewProj, &matWorldViewProj[0], nEyes);
+#else
    Matrix3D matWorldViewProj[2];
    matWorldViewProj[0] = Matrix3D::MatrixIdentity();
    matWorldViewProj[1] = Matrix3D::MatrixIdentity();
-   m_player->m_renderer->m_renderDevice->m_DMDShader->SetMatrix(ShaderUniform::matWorldViewProj, &matWorldViewProj[0], m_player->m_renderer->m_renderDevice->GetCurrentRenderTarget()->m_nLayers);
-   #endif
+   m_player->m_renderer->m_renderDevice->m_DMDShader->SetMatrix(ShaderUniform::matWorldViewProj, &matWorldViewProj[0], m_player->m_renderer->m_renderDevice->m_nEyes);
+#endif
    m_player->m_renderer->m_renderDevice->DrawTexturedQuad(m_player->m_renderer->m_renderDevice->m_DMDShader, vertices);
    m_player->m_renderer->m_renderDevice->GetCurrentPass()->m_commands.back()->SetTransparent(true);
-   m_player->m_renderer->m_renderDevice->GetCurrentPass()->m_commands.back()->SetDepth(-10000.f);
+   // ImGui draw commands are submitted as transparent render commands with depth
+   // starting at -kOverlayDepthShift and decreasing; drawing below all of them puts the preview
+   // on top of the UI (it is clipped to its rect, acting as an opaque overlay)
+   m_player->m_renderer->m_renderDevice->GetCurrentPass()->m_commands.back()->SetDepth(-2.f * kOverlayDepthShift);
    m_player->m_renderer->UpdateBasicShaderMatrix();
 }
-
 }
 

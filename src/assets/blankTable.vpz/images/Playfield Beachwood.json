@@ -1,0 +1,8 @@
+{
+  "$type": "image",
+  "import_path": "E:\\pinballArtwork\\PBTextures\\p1-beachwood.webp",
+  "width": 512,
+  "height": 1024,
+  "alpha_test": 1.0,
+  "opaque": true
+}

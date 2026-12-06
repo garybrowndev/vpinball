@@ -29,24 +29,40 @@ void StereoSettingsPage::Close(bool isBackwardAnimation)
       m_player->m_renderer->DisableStaticPrePass(false);
 }
 
-void StereoSettingsPage::Render(float elapsedS)
+void StereoSettingsPage::Update(float elapsedS)
 {
+   InGameUIPage::Update(elapsedS);
+
    if (IsAnaglyphStereoMode(m_editedStereoMode))
+      m_anaglyph.LoadSetupFromRegistry(g_settingsService.GetActiveSettings(), m_editedStereoMode - STEREO_ANAGLYPH_1);
+}
+
+void StereoSettingsPage::CollectPanes(vector<InGameUIPane>& panes)
+{
+   InGameUIPage::CollectPanes(panes);
+
+   if (!IsAnaglyphStereoMode(m_editedStereoMode))
+      return;
+
+   if (m_calibrationStep >= 0)
    {
-      m_anaglyph.LoadSetupFromRegistry(m_player->m_ptable->m_settings, m_editedStereoMode - STEREO_ANAGLYPH_1);
-      if (m_calibrationStep >= 0)
-      {
-         UpdateAnaglyphCalibrationModal();
-      }
-      else
-      {
-         InGameUIPage::Render(elapsedS);
-         RenderAnaglyphInformations();
-      }
+      InGameUIPane pane;
+      pane.placement = InGameUIPane::Placement::Modal;
+      pane.id = "calibration"s;
+      pane.render = [this](const ImVec4&) { UpdateAnaglyphCalibrationModal(); };
+      panes.push_back(std::move(pane));
    }
    else
    {
-      InGameUIPage::Render(elapsedS);
+      InGameUIPane pane;
+      pane.id = "anaglyphInfo"s;
+      pane.measure = [](float availW, float availH)
+      {
+         const ImGuiStyle& style = ImGui::GetStyle();
+         return ImVec2(availW, 9.f * (ImGui::GetTextLineHeight() + style.ItemSpacing.y) + style.ItemSpacing.y);
+      };
+      pane.render = [this](const ImVec4& rect) { RenderAnaglyphInformations(rect); };
+      panes.push_back(std::move(pane));
    }
 }
 
@@ -97,15 +113,16 @@ void StereoSettingsPage::AdjustItem(float direction, bool isInitialPress)
 {
    if (IsAnaglyphStereoMode(m_editedStereoMode) && m_calibrationStep >= 0)
    {
-      const uint32_t now = msec();
+      const uint64_t nowNs = SDL_GetTicksNS();
+      const uint64_t now = nowNs / 1000000;
       if (isInitialPress)
       {
          m_pressStartMs = now;
-         m_lastUpdateMs = now;
+         m_lastUpdateNs = nowNs;
       }
-      const float elapsed = static_cast<float>(now - m_lastUpdateMs) / 1000.f;
-      m_lastUpdateMs = now;
-      const uint32_t elapsedSincePress = now - m_pressStartMs;
+      const float elapsed = static_cast<float>(static_cast<double>(nowNs - m_lastUpdateNs) / 1000000000.);
+      m_lastUpdateNs = nowNs;
+      const uint64_t elapsedSincePress = now - m_pressStartMs;
       float speedFactor;
       if (elapsedSincePress < 250)
          speedFactor = 1.0f;
@@ -117,9 +134,9 @@ void StereoSettingsPage::AdjustItem(float direction, bool isInitialPress)
          speedFactor = 8.f;
       else
          speedFactor = 16.f;
-      float calibrationBrightness = m_player->m_ptable->m_settings.GetFloat(GetCalibratedProperty());
+      float calibrationBrightness = g_settingsService.GetActiveSettings().GetFloat(GetCalibratedProperty());
       calibrationBrightness = clamp(calibrationBrightness + direction * speedFactor * elapsed / 32.f, 0.f, 1.f);
-      m_player->m_ptable->m_settings.Set(GetCalibratedProperty(), calibrationBrightness, false);
+      g_settingsService.GetActiveSettings().Set(GetCalibratedProperty(), calibrationBrightness, false);
    }
    else
       InGameUIPage::AdjustItem(direction, isInitialPress);
@@ -133,7 +150,7 @@ void StereoSettingsPage::OnPointOfViewChanged()
       m_staticPrepassDisabled = true;
    }
    m_player->m_renderer->UpdateStereoShaderState();
-   m_player->m_renderer->InitLayout();
+   m_player->m_renderer->InvalidateLayout();
 }
 
 void StereoSettingsPage::NotifyDirectSave()
@@ -149,9 +166,9 @@ void StereoSettingsPage::NotifyDirectSave()
 void StereoSettingsPage::BuildPage()
 {
    const bool stereoRT = m_player->m_renderer->m_stereo3D != STEREO_OFF;
-   const bool stereoSel = m_player->m_ptable->m_settings.GetPlayer_Stereo3D() != STEREO_OFF;
-   m_editedStereoMode = (stereoRT != stereoSel) ? m_player->m_ptable->m_settings.GetPlayer_Stereo3D() : m_player->m_renderer->m_stereo3D;
-   m_anaglyph.LoadSetupFromRegistry(m_player->m_ptable->m_settings, m_editedStereoMode - STEREO_ANAGLYPH_1);
+   const bool stereoSel = g_settingsService.GetActiveSettings().GetPlayer_Stereo3D() != STEREO_OFF;
+   m_editedStereoMode = (stereoRT != stereoSel) ? g_settingsService.GetActiveSettings().GetPlayer_Stereo3D() : m_player->m_renderer->m_stereo3D;
+   m_anaglyph.LoadSetupFromRegistry(g_settingsService.GetActiveSettings(), m_editedStereoMode - STEREO_ANAGLYPH_1);
 
    // TODO this property is directly persisted. It does not follow the overall UI design: App/Table/Live state => Implement live state (will also enable table override)
    // This is a bit hacky as we can change the stereo mode at runtime if already doing stereo, but not switch it on/off
@@ -160,18 +177,18 @@ void StereoSettingsPage::BuildPage()
       [this]()
       {
          const bool stereoRT = m_player->m_renderer->m_stereo3D != STEREO_OFF;
-         const bool stereoSel = m_player->m_ptable->m_settings.GetPlayer_Stereo3D() != STEREO_OFF;
-         return (stereoRT != stereoSel) ? m_player->m_ptable->m_settings.GetPlayer_Stereo3D() : m_player->m_renderer->m_stereo3D;
+         const bool stereoSel = g_settingsService.GetActiveSettings().GetPlayer_Stereo3D() != STEREO_OFF;
+         return (stereoRT != stereoSel) ? g_settingsService.GetActiveSettings().GetPlayer_Stereo3D() : m_player->m_renderer->m_stereo3D;
       }, //
       [this](int, int v)
       {
          const bool stereoRT = m_player->m_renderer->m_stereo3D != STEREO_OFF;
          const bool stereoSel = v != STEREO_OFF;
          if (stereoRT != stereoSel)
-            m_player->m_liveUI->PushNotification("Toggling stereo rendering will be applied after restarting the game"s, 5000);
+            NotifySavedForNextStart();
          else
             m_player->m_renderer->m_stereo3D = (StereoMode)v;
-         m_player->m_ptable->m_settings.SetPlayer_Stereo3D((StereoMode)v, false);
+         g_settingsService.GetActiveSettings().SetPlayer_Stereo3D((StereoMode)v, false);
          OnPointOfViewChanged();
          RequestRebuild();
       })).m_excludeFromDefault = true;
@@ -185,7 +202,7 @@ void StereoSettingsPage::BuildPage()
       [this]() { return m_player->m_renderer->m_stereo3Denabled; }, //
       [this](bool v) {
          m_player->m_renderer->m_stereo3Denabled = v;
-         m_player->m_renderer->InitLayout();
+         m_player->m_renderer->InvalidateLayout();
          m_player->m_renderer->UpdateStereoShaderState();
          if (m_player->m_renderer->IsUsingStaticPrepass())
          {
@@ -197,10 +214,10 @@ void StereoSettingsPage::BuildPage()
    // TODO this property is directly persisted. It does not follow the overall UI design: App/Table/Live state => Implement live state (will also enable table override)
    AddItem(std::make_unique<InGameUIItem>( //
       Settings::m_propPlayer_Stereo3DEyeSeparation, 1.f, "%4.1f mm"s, //
-      [this]() { return m_player->m_ptable->m_settings.GetPlayer_Stereo3DEyeSeparation(); }, //
+      [this]() { return g_settingsService.GetActiveSettings().GetPlayer_Stereo3DEyeSeparation(); }, //
       [this](float, float v)
       {
-         m_player->m_ptable->m_settings.SetPlayer_Stereo3DEyeSeparation(v, false);
+         g_settingsService.GetActiveSettings().SetPlayer_Stereo3DEyeSeparation(v, false);
          OnPointOfViewChanged();
          NotifyDirectSave();
       }));
@@ -208,10 +225,10 @@ void StereoSettingsPage::BuildPage()
    // TODO this property is directly persisted. It does not follow the overall UI design: App/Table/Live state => Implement live state (will also enable table override)
    AddItem(std::make_unique<InGameUIItem>( //
       Settings::m_propPlayer_Stereo3DBrightness, 100.f, "%4.1f %%"s, //
-      [this]() { return m_player->m_ptable->m_settings.GetPlayer_Stereo3DBrightness(); }, //
+      [this]() { return g_settingsService.GetActiveSettings().GetPlayer_Stereo3DBrightness(); }, //
       [this](float, float v)
       {
-         m_player->m_ptable->m_settings.SetPlayer_Stereo3DBrightness(v, false);
+         g_settingsService.GetActiveSettings().SetPlayer_Stereo3DBrightness(v, false);
          m_player->m_renderer->UpdateStereoShaderState();
          NotifyDirectSave();
       }));
@@ -219,10 +236,10 @@ void StereoSettingsPage::BuildPage()
    // TODO this property is directly persisted. It does not follow the overall UI design: App/Table/Live state => Implement live state (will also enable table override)
    AddItem(std::make_unique<InGameUIItem>( //
       Settings::m_propPlayer_Stereo3DSaturation, 100.f, "%4.1f %%"s, //
-      [this]() { return m_player->m_ptable->m_settings.GetPlayer_Stereo3DSaturation(); }, //
+      [this]() { return g_settingsService.GetActiveSettings().GetPlayer_Stereo3DSaturation(); }, //
       [this](float, float v)
       {
-         m_player->m_ptable->m_settings.SetPlayer_Stereo3DSaturation(v, false);
+         g_settingsService.GetActiveSettings().SetPlayer_Stereo3DSaturation(v, false);
          m_player->m_renderer->UpdateStereoShaderState();
          NotifyDirectSave();
       }));
@@ -233,10 +250,10 @@ void StereoSettingsPage::BuildPage()
    // TODO this property is directly persisted. It does not follow the overall UI design: App/Table/Live state => Implement live state (will also enable table override)
    AddItem(std::make_unique<InGameUIItem>( //
       Settings::m_propPlayer_Stereo3DLeftContrast, 100.f, "%4.1f %%"s, //
-      [this]() { return m_player->m_ptable->m_settings.GetPlayer_Stereo3DLeftContrast(); }, //
+      [this]() { return g_settingsService.GetActiveSettings().GetPlayer_Stereo3DLeftContrast(); }, //
       [this](float, float v)
       {
-         m_player->m_ptable->m_settings.SetPlayer_Stereo3DLeftContrast(v, false);
+         g_settingsService.GetActiveSettings().SetPlayer_Stereo3DLeftContrast(v, false);
          m_player->m_renderer->UpdateStereoShaderState();
          NotifyDirectSave();
       }));
@@ -244,10 +261,10 @@ void StereoSettingsPage::BuildPage()
    // TODO this property is directly persisted. It does not follow the overall UI design: App/Table/Live state => Implement live state (will also enable table override)
    AddItem(std::make_unique<InGameUIItem>( //
       Settings::m_propPlayer_Stereo3DRightContrast, 100.f, "%4.1f %%"s, //
-      [this]() { return m_player->m_ptable->m_settings.GetPlayer_Stereo3DRightContrast(); }, //
+      [this]() { return g_settingsService.GetActiveSettings().GetPlayer_Stereo3DRightContrast(); }, //
       [this](float, float v)
       {
-         m_player->m_ptable->m_settings.SetPlayer_Stereo3DRightContrast(v, false);
+         g_settingsService.GetActiveSettings().SetPlayer_Stereo3DRightContrast(v, false);
          m_player->m_renderer->UpdateStereoShaderState();
          NotifyDirectSave();
       }));
@@ -257,10 +274,10 @@ void StereoSettingsPage::BuildPage()
    // TODO this property is directly persisted. It does not follow the overall UI design: App/Table/Live state => Implement live state (will also enable table override)
    AddItem(std::make_unique<InGameUIItem>( //
       Settings::m_propPlayer_AnaglyphFilter[glassesIndex], //
-      [this, glassesIndex]() { return m_player->m_ptable->m_settings.GetPlayer_AnaglyphFilter(glassesIndex); }, //
+      [this, glassesIndex]() { return g_settingsService.GetActiveSettings().GetPlayer_AnaglyphFilter(glassesIndex); }, //
       [this, glassesIndex](int, int v)
       {
-         m_player->m_ptable->m_settings.SetPlayer_AnaglyphFilter(glassesIndex, v, false);
+         g_settingsService.GetActiveSettings().SetPlayer_AnaglyphFilter(glassesIndex, v, false);
          m_player->m_renderer->UpdateStereoShaderState();
          NotifyDirectSave();
       }));
@@ -268,10 +285,10 @@ void StereoSettingsPage::BuildPage()
    // TODO this property is directly persisted. It does not follow the overall UI design: App/Table/Live state => Implement live state (will also enable table override)
    AddItem(std::make_unique<InGameUIItem>( //
       Settings::m_propPlayer_AnaglyphDynDesat[glassesIndex], 100.f, "%4.1f %%"s, //
-      [this, glassesIndex]() { return m_player->m_ptable->m_settings.GetPlayer_AnaglyphDynDesat(glassesIndex); }, //
+      [this, glassesIndex]() { return g_settingsService.GetActiveSettings().GetPlayer_AnaglyphDynDesat(glassesIndex); }, //
       [this, glassesIndex](float, float v)
       {
-         m_player->m_ptable->m_settings.SetPlayer_AnaglyphDynDesat(glassesIndex, v, false);
+         g_settingsService.GetActiveSettings().SetPlayer_AnaglyphDynDesat(glassesIndex, v, false);
          m_player->m_renderer->UpdateStereoShaderState();
          NotifyDirectSave();
       }));
@@ -279,10 +296,10 @@ void StereoSettingsPage::BuildPage()
    // TODO this property is directly persisted. It does not follow the overall UI design: App/Table/Live state => Implement live state (will also enable table override)
    AddItem(std::make_unique<InGameUIItem>( //
       Settings::m_propPlayer_AnaglyphDeghost[glassesIndex], 100.f, "%4.1f %%"s, //
-      [this, glassesIndex]() { return m_player->m_ptable->m_settings.GetPlayer_AnaglyphDeghost(glassesIndex); }, //
+      [this, glassesIndex]() { return g_settingsService.GetActiveSettings().GetPlayer_AnaglyphDeghost(glassesIndex); }, //
       [this, glassesIndex](float, float v)
       {
-         m_player->m_ptable->m_settings.SetPlayer_AnaglyphDeghost(glassesIndex, v, false);
+         g_settingsService.GetActiveSettings().SetPlayer_AnaglyphDeghost(glassesIndex, v, false);
          m_player->m_renderer->UpdateStereoShaderState();
          NotifyDirectSave();
       }));
@@ -290,10 +307,10 @@ void StereoSettingsPage::BuildPage()
    // TODO this property is directly persisted. It does not follow the overall UI design: App/Table/Live state => Implement live state (will also enable table override)
    AddItem(std::make_unique<InGameUIItem>( //
       Settings::m_propPlayer_Stereo3DDefocus, 100.f, "%4.1f %%"s, //
-      [this]() { return m_player->m_ptable->m_settings.GetPlayer_Stereo3DDefocus(); }, //
+      [this]() { return g_settingsService.GetActiveSettings().GetPlayer_Stereo3DDefocus(); }, //
       [this](float, float v)
       {
-         m_player->m_ptable->m_settings.SetPlayer_Stereo3DDefocus(v, false);
+         g_settingsService.GetActiveSettings().SetPlayer_Stereo3DDefocus(v, false);
          m_player->m_renderer->UpdateStereoShaderState();
          NotifyDirectSave();
       }));
@@ -301,10 +318,10 @@ void StereoSettingsPage::BuildPage()
    // TODO this property is directly persisted. It does not follow the overall UI design: App/Table/Live state => Implement live state (will also enable table override)
    AddItem(std::make_unique<InGameUIItem>(
       Settings::m_propPlayer_AnaglyphsRGB[glassesIndex], //
-      [this, glassesIndex]() { return m_player->m_ptable->m_settings.GetPlayer_AnaglyphsRGB(glassesIndex); }, //
+      [this, glassesIndex]() { return g_settingsService.GetActiveSettings().GetPlayer_AnaglyphsRGB(glassesIndex); }, //
       [this, glassesIndex](bool v)
       {
-         m_player->m_ptable->m_settings.SetPlayer_AnaglyphsRGB(glassesIndex, v, false);
+         g_settingsService.GetActiveSettings().SetPlayer_AnaglyphsRGB(glassesIndex, v, false);
          m_player->m_renderer->UpdateStereoShaderState();
          NotifyDirectSave();
          RequestRebuild();
@@ -324,7 +341,7 @@ void StereoSettingsPage::BuildPage()
    }
    AddItem(std::make_unique<InGameUIItem>(InGameUIItem::LabelType::Info,
       std::format(
-         "{}, Screen Gamma: {}", infoText, m_player->m_ptable->m_settings.GetPlayer_AnaglyphsRGB(glassesIndex) ? "Standard sRGB display"s : std::to_string(m_anaglyph.GetDisplayGamma()))));
+         "{}, Screen Gamma: {}", infoText, g_settingsService.GetActiveSettings().GetPlayer_AnaglyphsRGB(glassesIndex) ? "Standard sRGB display"s : std::to_string(m_anaglyph.GetDisplayGamma()))));
 }
 
 static void CenteredText(float y, float width, const char* text)
@@ -347,7 +364,7 @@ void StereoSettingsPage::UpdateAnaglyphCalibrationModal()
    const float s = min(win_size.x, win_size.y) / 5.f;
    const float t = 1.f * s;
 
-   const float calibrationBrightness = m_player->m_ptable->m_settings.GetFloat(GetCalibratedProperty());
+   const float calibrationBrightness = g_settingsService.GetActiveSettings().GetFloat(GetCalibratedProperty());
 
    /* Initial implementation based on MBD calibration
    draw_list->AddRectFilled(ImVec2(0.5f * win_size.x - t, 0.5f * win_size.y - t), ImVec2(0.5f * win_size.x + t, 0.5f * win_size.y + t),
@@ -493,7 +510,7 @@ static vec3 Saturate(const vec3& color) { return vec3 { saturate(color.x), satur
 
 static ImU32 GreyToRGBA32(const float grey, bool isLinear) { return isLinear ? GreyToRGBA32(sRGB(grey), false) : VPX::Colors::SRGBToRGBA32(vec3 { grey, grey, grey }, 1.f); }
 
-void StereoSettingsPage::RenderAnaglyphInformations() const
+void StereoSettingsPage::RenderAnaglyphInformations(const ImVec4& rect) const
 {
    if (!IsAnaglyphStereoMode(m_editedStereoMode))
       return;
@@ -509,10 +526,10 @@ void StereoSettingsPage::RenderAnaglyphInformations() const
    const vec3 blackAnaglyph = Saturate(m_anaglyph.ComputeColor(vec3(0.f, 0.f, 0.f), vec3(0.f, 0.f, 0.f), true)); // linearRGB
 
    const float barHeight = ImGui::GetTextLineHeight();
-   const float posx = GetWindowPos().x;
-   const float height = 9.f * (barHeight + style.ItemSpacing.y) + style.ItemSpacing.y;
-   const float posy = GetWindowPos().y - style.ItemSpacing.y - height;
-   const float width = GetWindowSize().x;
+   const float posx = rect.x;
+   const float posy = rect.y;
+   const float width = rect.z;
+   const float height = rect.w;
 
    ImDrawList* draw_list = ImGui::GetBackgroundDrawList();
    draw_list->AddRectFilled(ImVec2(posx, posy), ImVec2(posx + width, posy + height), IM_COL32(0, 0, 0, 64));

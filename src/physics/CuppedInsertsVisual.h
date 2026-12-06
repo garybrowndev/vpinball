@@ -72,7 +72,7 @@ private:
       bool hasGeometry = false;
    };
 
-   Primitive* CreatePart(const wstring& name, const string& material, const bool transparent);
+   Primitive* CreatePart(const string& name, const string& material, const bool transparent);
    void BuildMeshes(const vector<bool>& active, const bool live);
    void BuildRecess(const vector<bool>& active, const float depth, const bool live);
    // Recess overlay of a sloped cup (Dish, Bowl...): a polar grid over the outline, each point textured with the

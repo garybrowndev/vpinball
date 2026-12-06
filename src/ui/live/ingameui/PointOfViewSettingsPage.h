@@ -16,7 +16,8 @@ public:
 
    void Open(bool isBackwardAnimation) override;
    void Close(bool isBackwardAnimation) override;
-   void Render(float elapsed) override;
+   void Update(float elapsedS) override;
+   void CollectPanes(vector<InGameUIPane>& panes) override;
    void Save() override;
    void ResetToStoredValues() override;
    void ResetToDefaults() override;
@@ -27,6 +28,7 @@ private:
    void OnPointOfViewChanged();
    void UpdateDefaults();
    void BuildPage() override;
+   bool IsPovEditAction() const;
 
    ViewSetup& GetCurrentViewSetup() const;
 

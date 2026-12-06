@@ -5,7 +5,10 @@
 
 #include "core/VPApp.h"
 #include "core/VPXPluginAPIImpl.h"
+#include "math/matrix.h"
+#include "meshes/ballMesh.h"
 #include "parts/light.h"
+#include "physics/PhysicsEngine.h"
 #include "plugins/MsgPluginManager.h"
 #include "renderer/Renderer.h"
 #include "renderer/trace.h"
@@ -21,7 +24,7 @@ unsigned int Ball::GetNextBallID() { unsigned int id = Ball::m_nextBallID; Ball:
 
 Ball::Ball() : m_id(GetNextBallID())
 {
-   m_wzName = std::format(L"LiveBall{}", m_id); // Default name
+   m_name = std::format("LiveBall{}", m_id); // Default name
    m_hitBall.m_d.m_pos = Vertex3Ds(0.f, 0.f, DEFAULT_BALL_SIZE);
    m_hitBall.m_d.m_radius = DEFAULT_BALL_SIZE;
    m_hitBall.m_d.m_mass = 1.f;
@@ -70,7 +73,7 @@ Vertex2D Ball::GetCenter() const
 
 void Ball::SetDefaults(const bool fromMouseClick)
 {
-#define LinkProp(field, prop) field = fromMouseClick ? g_app->m_settings.GetDefaultPropsBall_##prop() : Settings::GetDefaultPropsBall_##prop##_Default()
+#define LinkProp(field, prop) field = fromMouseClick ? g_settingsService.GetAppSettings().GetDefaultPropsBall_##prop() : Settings::GetDefaultPropsBall_##prop##_Default()
    LinkProp(m_hitBall.m_d.m_mass, Mass);
    LinkProp(m_hitBall.m_d.m_radius, Radius);
    LinkProp(m_d.m_forceReflection, ForceReflection);
@@ -89,7 +92,7 @@ void Ball::SetDefaults(const bool fromMouseClick)
 
 void Ball::WriteRegDefaults()
 {
-#define LinkProp(field, prop) g_app->m_settings.SetDefaultPropsBall_##prop(field, false)
+#define LinkProp(field, prop) g_settingsService.GetAppSettings().SetDefaultPropsBall_##prop(field, false)
    LinkProp(m_hitBall.m_d.m_mass, Mass);
    LinkProp(m_hitBall.m_d.m_radius, Radius);
    LinkProp(m_d.m_forceReflection, ForceReflection);
@@ -122,7 +125,7 @@ void Ball::Save(IObjectWriter& writer, const bool saveForUndo)
    writer.WriteBool(FID(REEN), m_d.m_reflectionEnabled);
    writer.WriteBool(FID(TMON), m_timerEnabled);
    writer.WriteInt(FID(TMIN), m_timerInterval);
-   writer.WriteWideString(FID(NAME), m_wzName);
+   writer.WriteWideString(FID(NAME), MakeWString(m_name));
    SaveSharedEditableFields(writer);
    writer.EndObject();
 }
@@ -149,7 +152,8 @@ void Ball::Load(IObjectReader& reader)
          case FID(SPHR): m_d.m_pinballEnvSphericalMapping = reader.AsBool(); break;
          case FID(TMON): m_timerEnabled = reader.AsBool(); break;
          case FID(TMIN): m_timerInterval = reader.AsInt(); break;
-         case FID(NAME): m_wzName = reader.AsWideString(); break;
+         case FID(NAME): m_name = MakeString(reader.AsWideString()); break;
+         case FID(REEN): m_d.m_reflectionEnabled = reader.AsBool(); break;
          default: LoadSharedEditableField(tag, reader); break;
          }
          return true;
@@ -168,15 +172,23 @@ bool Ball::PhysicUpdate(class PhysicsEngine *physics, const bool isUI)
 
 void Ball::PhysicSetup(PhysicsEngine* physics, const bool isUI)
 {
-   if (!isUI && GetPartGroup() != nullptr && GetPartGroup()->GetReferenceSpace() != PartGroupData::SpaceReference::SR_PLAYFIELD)
+   if (!isUI && GetReferenceSpace() != PartGroupData::SpaceReference::Playfield)
       return;
 
-   physics->AddCollider(&m_hitBall, isUI);
+   if (isUI)
+   {
+      m_hitBall.SetPhysics(physics);
+      m_hitBall.CalcHitBBox();
+   }
+   else
+      physics->AddCollider(&m_hitBall, false); // Register the ball and its HitBall with the dynamic quadtree & movers
+   TrackHitObject(&m_hitBall, isUI); // HitBall is a member: tracked as contributed but not owned
 }
 
 void Ball::PhysicRelease(PhysicsEngine* physics, const bool isUI)
 {
    physics->RemoveCollider(&m_hitBall, isUI);
+   UntrackHitObjects(isUI);
 }
 
 #pragma endregion
@@ -195,10 +207,18 @@ void Ball::RenderSetup(Renderer *renderer)
       m_d.m_bulb_intensity_scale = m_ptable->m_defaultBulbIntensityScaleOnBall;
       m_d.m_decalMode = m_ptable->m_BallDecalMode;
       m_d.m_szImage = m_ptable->m_ballImage;
-      m_d.m_pinballEnvSphericalMapping = m_ptable->m_ballSphericalMapping;
       m_d.m_imageDecal = m_ptable->m_ballImageDecal;
    }
 
+   ResolveImages();
+}
+
+void Ball::ResolveImages()
+{
+   if (m_renderer == nullptr) // Not set up for rendering yet: RenderSetup resolves them
+      return;
+   if (m_d.m_useTableRenderSettings) // Before the overwrite image forces it, so that it is restored when the overwrite is turned off
+      m_d.m_pinballEnvSphericalMapping = m_ptable->m_ballSphericalMapping;
    if (m_d.m_useTableRenderSettings && m_renderer->m_overwriteBallImages && m_renderer->m_ballImage)
    {
       m_pinballEnv = m_renderer->m_ballImage.get();
@@ -223,6 +243,7 @@ void Ball::RenderSetup(Renderer *renderer)
 void Ball::RenderRelease()
 {
    assert(m_renderer != nullptr);
+   m_meshEdgeBuffer = nullptr;
    m_renderer = nullptr;
 }
 
@@ -263,9 +284,17 @@ void Ball::Render(const unsigned int renderMask)
 
    if (isUIPass)
    {
-      if (renderMask & Renderer::UI_FILL)
-         m_renderer->m_renderDevice->DrawMesh(m_renderer->m_renderDevice->m_basicShader, true, pos, 0.f, m_renderer->m_ballMeshBuffer, RenderDevice::TRIANGLELIST, 0, m_renderer->m_ballMeshBuffer->m_ib->m_count);
-      // FIXME render wireframe
+      const Matrix3D ballTrafo = Matrix3D::MatrixScale(m_hitBall.m_d.m_radius) * Matrix3D::MatrixTranslate(pos.x, pos.y, pos.z);
+      RenderMeshDesc ball;
+      ball.mesh = m_renderer->m_ballMeshBuffer;
+      ball.sortCenter = pos;
+      ball.transform = &ballTrafo;
+      ball.uiEdgeMesh = &m_meshEdgeBuffer;
+      ball.edgeMode = UIEdgeMode::TriWire;
+      ball.edgeTriIndices = basicBallLoIndices;
+      ball.edgeTriCount = basicBallLoNumFaces;
+      ball.edgeTriIndices16 = true;
+      m_renderer->RenderMesh(renderMask, ball, {});
       return;
    }
 
@@ -279,44 +308,52 @@ void Ball::Render(const unsigned int renderMask)
       1.0f / (m_ptable->m_bottom - m_ptable->m_top), 
       saturate(m_ptable->m_ballPlayfieldReflectionStrength * m_d.m_playfieldReflectionStrength), 0.f);
 
-   // collect the x nearest lights that can reflect on balls
-   vector<Light*>& reflectedLights = m_renderer->m_ballReflectedLights;
-   // Sort the candidate lights nearest-first. -ffp-contract=fast (CMakeLists) lets the compiler contract this
-   // distance math (FMA) differently between libc++'s several inlined comparison sites, so the comparator stops
-   // being a consistent strict weak ordering and libc++'s introsort reads out of bounds -> crash (#3528;
-   // macOS/clang only, libstdc++ tolerates it). Routing each key through volatile yields one stable,
-   // identically-rounded value at every site. The non-finite clamp keeps the order total as a safety net; it
-   // uses a bit test on purpose because the GNU build adds -ffast-math, which makes std::isfinite() unreliable.
-   const auto sqDistToBall = [this](const Light* const pLight) -> float {
-      const float raw = Vertex3Ds(pLight->m_d.m_vCenter.x - m_hitBall.m_d.m_pos.x, pLight->m_d.m_vCenter.y - m_hitBall.m_d.m_pos.y, pLight->m_d.m_meshRadius + pLight->m_surfaceHeight - m_hitBall.m_d.m_pos.z).LengthSquared(); //!! z pos
-      volatile float vd = raw; // barrier: one stable, identically-rounded value at every inlined compare site
-      const float d = vd;
-      uint32_t bits;
-      memcpy(&bits, &d, sizeof(bits));
-      return ((bits & 0x7F800000u) == 0x7F800000u) ? FLT_MAX : d; // exponent all-ones => Inf/NaN -> sorts last
-   };
-   std::ranges::sort(reflectedLights.begin(), reflectedLights.end(),
-      [&sqDistToBall](const Light* const pLight1, const Light* const pLight2) { return sqDistToBall(pLight1) < sqDistToBall(pLight2); });
+   // Lights reflected on the ball: the MAX_BALL_LIGHT_SOURCES with the largest estimated contribution (emission over squared distance,
+   // the shader falloff without its range window), so lights that are off never take a slot with low/no contribution. Each key is computed once and inserted
+   // into the slots: no sort comparator to keep consistency (see #3528).
+   const Light* selectedLights[MAX_BALL_LIGHT_SOURCES];
+   float selectedKeys[MAX_BALL_LIGHT_SOURCES];
+   unsigned int numSelectedLights = 0;
+   for (const Light* const light : m_renderer->m_ballReflectedLights)
+   {
+      const vec4 color = convertColor(light->m_d.m_color, 1.f);
+      const float d2 = Vertex3Ds(light->m_d.m_vCenter.x - m_hitBall.m_d.m_pos.x, light->m_d.m_vCenter.y - m_hitBall.m_d.m_pos.y, light->GetCurrentHeight() - m_hitBall.m_d.m_pos.z).LengthSquared();
+      const float key = map_bulblight_to_emission(light) * max(max(color.x, color.y), color.z) / (d2 + 1.f);
+      if (!(key > 0.f) || (numSelectedLights == MAX_BALL_LIGHT_SOURCES && key <= selectedKeys[MAX_BALL_LIGHT_SOURCES - 1]))
+         continue;
+      unsigned int slot = min(numSelectedLights, MAX_BALL_LIGHT_SOURCES - 1u);
+      numSelectedLights = min(numSelectedLights + 1u, static_cast<unsigned int>(MAX_BALL_LIGHT_SOURCES));
+      for (; slot > 0 && selectedKeys[slot - 1] < key; --slot)
+      {
+         selectedKeys[slot] = selectedKeys[slot - 1];
+         selectedLights[slot] = selectedLights[slot - 1];
+      }
+      selectedKeys[slot] = key;
+      selectedLights[slot] = light;
+   }
+   // Light positions, emissions and radii (lights are spheres, see DoBallLight in the ball shaders)
    #if defined(ENABLE_OPENGL) || defined(ENABLE_BGFX)
-   float lightPos[MAX_LIGHT_SOURCES + MAX_BALL_LIGHT_SOURCES][4] = { 0.0f, 0.0f, 0.0f, 0.0f };
-   float lightEmission[MAX_LIGHT_SOURCES + MAX_BALL_LIGHT_SOURCES][4] = { 0.0f, 0.0f, 0.0f, 0.0f };
-   float *pLightPos = (float *)lightPos, *pLightEm = (float *)lightEmission;
+   float lightPos[MAX_LIGHT_SOURCES + MAX_BALL_LIGHT_SOURCES][4] = {};
+   float lightEmission[MAX_LIGHT_SOURCES + MAX_BALL_LIGHT_SOURCES][4] = {}; // Radius in w
+   float *pLightPos = (float *)lightPos, *pLightEm = (float *)lightEmission, *pLightRadius = (float *)lightEmission + 3;
    constexpr int lightStride = 4, lightOfs = 0;
    #elif defined(ENABLE_DX9)
-   struct CLight
+   struct CLight // See CLight in Material.fxh
    {
       float vPos[3];
+      float fRadius;
       float vEmission[3];
+      float fPad;
    };
-   CLight l[MAX_LIGHT_SOURCES + MAX_BALL_LIGHT_SOURCES];
-   float *pLightPos = (float *)l, *pLightEm = (float *)l;
-   constexpr int lightStride = 6, lightOfs = 3;
+   CLight l[MAX_LIGHT_SOURCES + MAX_BALL_LIGHT_SOURCES] = {};
+   float *pLightPos = (float *)l, *pLightEm = (float *)l, *pLightRadius = (float *)l + 3;
+   constexpr int lightStride = 8, lightOfs = 4;
    #endif
    vec4 emission = convertColor(m_ptable->m_Light[0].emission, 1.f);
    emission.x *= m_ptable->m_lightEmissionScale * m_renderer->m_sceneLighting.GetGlobalEmissionScale();
    emission.y *= m_ptable->m_lightEmissionScale * m_renderer->m_sceneLighting.GetGlobalEmissionScale();
    emission.z *= m_ptable->m_lightEmissionScale * m_renderer->m_sceneLighting.GetGlobalEmissionScale();
-   for (unsigned int i2 = 0; i2 < MAX_LIGHT_SOURCES; ++i2)
+   for (unsigned int i2 = 0; i2 < MAX_LIGHT_SOURCES; ++i2) // The table lights are points (radius 0)
    {
       const int pPos = i2 * lightStride, pEm = pPos + lightOfs;
       memcpy(&pLightPos[pPos], &m_ptable->m_Light[i2].pos, sizeof(float) * 3);
@@ -325,25 +362,25 @@ void Ball::Render(const unsigned int renderMask)
    for (unsigned int light_i = 0; light_i < MAX_BALL_LIGHT_SOURCES; ++light_i)
    {
       const int pPos = (light_i + MAX_LIGHT_SOURCES) * lightStride, pEm = pPos + lightOfs;
-      if (light_i < reflectedLights.size())
+      if (light_i < numSelectedLights)
       {
-         pLightPos[pPos + 0] = reflectedLights[light_i]->m_d.m_vCenter.x;
-         pLightPos[pPos + 1] = reflectedLights[light_i]->m_d.m_vCenter.y;
-         pLightPos[pPos + 2] = reflectedLights[light_i]->GetCurrentHeight();
-         const float c = map_bulblight_to_emission(reflectedLights[light_i]) * m_d.m_bulb_intensity_scale;
-         const vec4 color = convertColor(reflectedLights[light_i]->m_d.m_color, 1.f);
+         const Light* const light = selectedLights[light_i];
+         pLightPos[pPos + 0] = light->m_d.m_vCenter.x;
+         pLightPos[pPos + 1] = light->m_d.m_vCenter.y;
+         pLightPos[pPos + 2] = light->GetCurrentHeight();
+         const float c = map_bulblight_to_emission(light) * m_d.m_bulb_intensity_scale;
+         const vec4 color = convertColor(light->m_d.m_color, 1.f);
          pLightEm[pEm + 0] = color.x * c;
          pLightEm[pEm + 1] = color.y * c;
          pLightEm[pEm + 2] = color.z * c;
+         // Bulbs: the glass of the bulb mesh (radius 0.44 at scale 1); other lights (inserts,...) define no size: a small one
+         pLightRadius[pPos] = light->m_d.m_BulbLight ? 0.45f * light->m_d.m_meshRadius : 10.f;
       }
-      else //!! rather just set the max number of ball lights!?
+      else // Unused slot
       {
          pLightPos[pPos + 0] = -100000.0f;
          pLightPos[pPos + 1] = -100000.0f;
          pLightPos[pPos + 2] = -100000.0f;
-         pLightEm[pEm + 0] = 0.0f;
-         pLightEm[pEm + 1] = 0.0f;
-         pLightEm[pEm + 2] = 0.0f;
       }
    }
    #if defined(ENABLE_OPENGL) || defined(ENABLE_BGFX)
@@ -353,14 +390,8 @@ void Ball::Render(const unsigned int renderMask)
    m_renderer->m_renderDevice->m_ballShader->SetFloat4v(ShaderUniform::ballPackedLights, (vec4 *)l, sizeof(CLight) * (MAX_LIGHT_SOURCES + MAX_BALL_LIGHT_SOURCES) / (4 * sizeof(float)));
    #endif
 
-   // now for a weird hack: make material more rough, depending on how near the nearest lightsource is, to 'emulate' the area of the bulbs (as VP only features point lights so far)
-   float Roughness = 0.8f;
-   if (!reflectedLights.empty())
-   {
-       const float dist = Vertex3Ds(reflectedLights[0]->m_d.m_vCenter.x - m_hitBall.m_d.m_pos.x, reflectedLights[0]->m_d.m_vCenter.y - m_hitBall.m_d.m_pos.y, reflectedLights[0]->m_d.m_meshRadius + reflectedLights[0]->m_surfaceHeight - m_hitBall.m_d.m_pos.z).Length(); //!! z pos
-       Roughness = min(max(dist*0.006f, 0.4f), Roughness);
-   }
-   const vec4 rwem(exp2f(10.0f * Roughness + 1.0f), 0.f, 1.f, 0.05f);
+   // Ball roughness (Blinn-Phong power 512), widened per light by its size in the shader (see DoBallLight)
+   const vec4 rwem(exp2f(10.0f * 0.8f + 1.0f), 0.f, 1.f, 0.05f);
    m_renderer->m_renderDevice->m_ballShader->SetVector(ShaderUniform::Roughness_WrapL_Edge_Thickness, &rwem);
 
    // ************************* draw the ball itself ****************************
@@ -386,8 +417,6 @@ void Ball::Render(const unsigned int renderMask)
          const float ry = (yMax - yMin) * (float)h;
          const float sx = fabsf(c * rx - s * ry);
          const float sy = fabsf(s * rx + c * ry);
-         // only shrink ball to avoid artifact of the ball being rendered over resting parts
-         /* if (sy > sx) antiStretch.y = sx / sy; else antiStretch.x = sy / sx; */
          // balance stretching/enlarging to avoid having too much size difference between ball at the top / ball at the bottom
          antiStretch.x = 0.5f * (1.0f + sy / sx);
          antiStretch.y = 0.5f * (1.0f + sx / sy);
@@ -396,26 +425,31 @@ void Ball::Render(const unsigned int renderMask)
 
    const vec4 diffuse = convertColor(m_d.m_color, 1.0f);
    m_renderer->m_renderDevice->m_ballShader->SetVector(ShaderUniform::cBase_Alpha, &diffuse);
-   if (diffuse.w < 1.0f)
+   // Alpha blending is always enabled: the raycast antialiases the silhouette through the alpha.
+   // TODO The antialiased rim pixels also write depth, so a part behind the ball that is drawn after it (transparent ramp,
+   // flasher) is rejected on that ~1 pixel ring. Avoiding it needs discarding below 50% coverage (halves the antialiasing)
+   // or a separate draw for the rim
+   m_renderer->m_renderDevice->SetRenderState(RenderState::ALPHABLENDENABLE, RenderState::RS_TRUE);
+   m_renderer->m_renderDevice->SetRenderState(RenderState::SRCBLEND, RenderState::SRC_ALPHA);
+   m_renderer->m_renderDevice->SetRenderState(RenderState::DESTBLEND, RenderState::INVSRC_ALPHA);
+   m_renderer->m_renderDevice->SetRenderState(RenderState::BLENDOP, RenderState::BLENDOP_ADD);
+
+#if defined(ENABLE_OPENGL) || defined(ENABLE_DX9)
+   // The fragment shader tests the clip plane at the analytic surface point: feed a null plane when clipping is disabled
+   // (clip_plane would otherwise hold a stale one). On DX9 the hardware clip plane would clip the impostor quad, so it is disabled for the draw.
+   const bool clipPlaneEnabled = m_renderer->m_renderDevice->GetRenderState().GetRenderState(RenderState::CLIPPLANEENABLE) == RenderState::RS_TRUE;
+   if (!clipPlaneEnabled)
    {
-      m_renderer->m_renderDevice->SetRenderState(RenderState::ALPHABLENDENABLE, RenderState::RS_TRUE);
-      m_renderer->m_renderDevice->SetRenderState(RenderState::SRCBLEND, RenderState::SRC_ALPHA);
-      m_renderer->m_renderDevice->SetRenderState(RenderState::DESTBLEND, RenderState::INVSRC_ALPHA);
-      m_renderer->m_renderDevice->SetRenderState(RenderState::BLENDOP, RenderState::BLENDOP_ADD);
+      const vec4 nullClipPlane(0.f, 0.f, 0.f, 0.f);
+      m_renderer->m_renderDevice->m_ballShader->SetVector(ShaderUniform::clip_plane, &nullClipPlane);
    }
-   else
-   {
-      m_renderer->m_renderDevice->SetRenderState(RenderState::ALPHABLENDENABLE, RenderState::RS_FALSE);
-   }
+#endif
 
    Matrix3D rot(m_hitBall.m_orientation.m_d[0][0], m_hitBall.m_orientation.m_d[1][0], m_hitBall.m_orientation.m_d[2][0], 0.0f,
                 m_hitBall.m_orientation.m_d[0][1], m_hitBall.m_orientation.m_d[1][1], m_hitBall.m_orientation.m_d[2][1], 0.0f,
                 m_hitBall.m_orientation.m_d[0][2], m_hitBall.m_orientation.m_d[1][2], m_hitBall.m_orientation.m_d[2][2], 0.0f,
                 0.f, 0.f, 0.f, 1.f);
    const Matrix3D scale = Matrix3D::MatrixScale(m_hitBall.m_d.m_radius * antiStretch.x, m_hitBall.m_d.m_radius * antiStretch.y, m_hitBall.m_d.m_radius * antiStretch.y);
-   //const Matrix3D trans = Matrix3D::MatrixTranslate(m_hitBall.m_d.m_pos.x, m_hitBall.m_d.m_pos.y, zheight);
-   //const Matrix3D m3D_full = rot * scale * trans;
-   //m_renderer->m_renderDevice->m_ballShader->SetMatrix(ShaderUniform::orientation, &m3D_full);
 
    m_renderer->m_renderDevice->SetRenderState(RenderState::ZWRITEENABLE, RenderState::RS_TRUE);
    bool sphericalMapping;
@@ -435,7 +469,42 @@ void Ball::Render(const unsigned int renderMask)
       m_renderer->m_renderDevice->m_ballShader->SetTextureNull(ShaderUniform::tex_ball_decal);
    m_renderer->m_renderDevice->m_ballShader->SetTechnique(sphericalMapping ? m_d.m_decalMode ? ShaderTechnique::RenderBall_SphericalMap_DecalMode : ShaderTechnique::RenderBall_SphericalMap
                                                      : m_d.m_decalMode ? ShaderTechnique::RenderBall_DecalMode : ShaderTechnique::RenderBall);
-   m_renderer->m_renderDevice->DrawMesh(m_renderer->m_renderDevice->m_ballShader, false, pos, 0.f, m_renderer->m_ballMeshBuffer, RenderDevice::TRIANGLELIST, 0, m_renderer->m_ballMeshBuffer->m_ib->m_count);
+
+   // The ball is rendered as an analytic raytraced impostor: a quad covering its exact projected bounds in clip space. The
+   // fragment shader raytraces the unit sphere in its own space (an ellipsoid once transformed, with anti stretch), giving the
+   // exact silhouette, surface point, normal and per pixel depth. The vertex shader maps the clip space corners to the camera
+   // rays (unprojected, so any projection works: off center, scaled, sheared, orthographic) in view space and in unit sphere
+   // space, which interpolate exactly. Both spaces share the ray parameter, giving the view space hit point.
+   const ModelViewProj &mvp = m_renderer->GetMVP();
+   const unsigned int nEyes = mvp.m_nEyes;
+   Matrix3D proj[2], projInv[2];
+   std::array<Matrix3D, 2> worldViewInverse, worldViewProj; // Combined with the ball transform once it is known (see below)
+   for (unsigned int eye = 0; eye < nEyes; eye++)
+   {
+      proj[eye] = mvp.GetFlippedProj(eye);
+      projInv[eye] = proj[eye];
+      projInv[eye].Invert();
+      worldViewInverse[eye] = mvp.GetModelViewInverse(eye);
+      worldViewProj[eye] = mvp.GetModelViewProj(eye);
+   }
+   if (nEyes == 1)
+   {
+      // Copied whole into the command below
+      worldViewInverse[1] = worldViewInverse[0];
+      worldViewProj[1] = worldViewProj[0];
+   }
+   m_renderer->m_renderDevice->m_ballShader->SetMatrix(ShaderUniform::matProj, proj, nEyes);
+   m_renderer->m_renderDevice->m_ballShader->SetMatrix(ShaderUniform::matProjInv, projInv, nEyes);
+   m_renderer->m_renderDevice->SetRenderState(RenderState::CULLMODE, RenderState::CULL_NONE);
+   Vertex3D_NoTex2 quadVertices[4] = {}; // Filled at render frame submission time below
+#if defined(ENABLE_DX9)
+   m_renderer->m_renderDevice->SetRenderState(RenderState::CLIPPLANEENABLE, RenderState::RS_FALSE); // Clip test is performed in the fragment shader
+#endif
+   m_renderer->m_renderDevice->DrawTexturedQuad(m_renderer->m_renderDevice->m_ballShader, quadVertices, false, 0.f);
+#if defined(ENABLE_DX9)
+   if (clipPlaneEnabled)
+      m_renderer->m_renderDevice->SetRenderState(RenderState::CLIPPLANEENABLE, RenderState::RS_TRUE);
+#endif
 
    // Update render command with the ball position at the render frame submission time
    // This creates a little asynchronism between ball position and the rest of the frame, but slightly reduce latency and increase 
@@ -444,9 +513,10 @@ void Ball::Render(const unsigned int renderMask)
    // may be modified while the update command is executed.
    // Note that this code must be kept in sync with the ball motion blur code
    ShaderState *ss = m_renderer->m_renderDevice->GetCurrentPass()->m_commands.back()->GetShaderState();
-   AddRef(); // The ball may be destroyed by the script, so we need to hold a ref on it and keep a reference on the renderdevice
+   Vertex3D_NoTex2 *const quadVerts = static_cast<Vertex3D_NoTex2 *>(m_renderer->m_renderDevice->GetCurrentPass()->m_commands.back()->GetQuadVertices());
+   AddRef(); // The ball may be destroyed by the script, so we need to hold a ref on it until the end of frame command below releases it
    m_renderer->m_renderDevice->AddBeginOfFrameCmd(
-      [this, rotScale = rot * scale, ss, rd = m_renderer->m_renderDevice, scheduleTimestamp = usec()]()
+      [this, rotScale = rot * scale, ss, quadVerts, worldViewInverse, worldViewProj, nEyes, rd = m_renderer->m_renderDevice, scheduleTimestamp = SDL_GetTicksNS() / 1000]()
       {
          // Adjust ball position to latest physics position
          vec3 posl = m_hitBall.m_d.m_pos;
@@ -456,13 +526,55 @@ void Ball::Render(const unsigned int renderMask)
          // - the time the display will need to actually show it (1ms is just a magic number here)
          if (g_pplayer->IsPlaying())
          {
-            const float delay = (float)(static_cast<double>(usec() - g_pplayer->m_timeUpdateTimeStamp) / 1000000.) + rd->GetPredictedDisplayDelay() + 0.001f;
+            const float delay = (float)(static_cast<double>(SDL_GetTicksNS() / 1000 - g_pplayer->m_timeUpdateTimeStamp) / 1000000.) + rd->GetPredictedDisplayDelay() + 0.001f;
             posl += delay * m_hitBall.m_d.m_vel;
          }
          if (m_hitBall.m_d.m_lockedInKicker)
             posl.z -= m_hitBall.m_d.m_radius;
          const Matrix3D m3D_fulll = rotScale * Matrix3D::MatrixTranslate(posl);
          ss->SetMatrix(ShaderUniform::orientation, &m3D_fulll.m[0][0]);
+
+         // View space to unit sphere space, for the impostor raycast (see the shaders)
+         const Matrix3D m3D_fullInv = Matrix3D::MatrixInverse(m3D_fulll);
+         Matrix3D viewToObj[2];
+         float xMin = FLT_MAX, xMax = -FLT_MAX, yMin = FLT_MAX, yMax = -FLT_MAX, zMin = FLT_MAX;
+         bool inFront = true;
+         for (unsigned int eye = 0; eye < nEyes; eye++)
+         {
+            viewToObj[eye] = worldViewInverse[eye] * m3D_fullInv;
+            // The impostor quad covers the projected bounds of the ball at its latest position, union of both eyes
+            inFront &= AccumulateUnitSphereClipBounds(m3D_fulll * worldViewProj[eye], xMin, xMax, yMin, yMax, zMin);
+         }
+         ss->SetMatrix(ShaderUniform::ballViewToObj, &viewToObj[0].m[0][0], nEyes);
+
+         float xL = xMin, xR = xMax, yB = yMin, yT = yMax, z = zMin;
+         if (!inFront)
+         {
+            // Ball is behind/partially behind the camera: fall back to a fullscreen quad at near depth, and let the
+            // fragment shader raycast sort out the visible part (the sphere is still tested analytically)
+            xL = yB = -1.f;
+            xR = yT = 1.f;
+            z = 0.f;
+         }
+         else
+         {
+            // Add about a pixel for the antialiased rim, and move the quad slightly in front of the nearest surface depth
+            constexpr float padXY = 0.002f;
+            xL -= padXY;
+            xR += padXY;
+            yB -= padXY;
+            yT += padXY;
+            z = max(0.f, z - 0.001f);
+         }
+         quadVerts[0] = { xL, yB, z, 0.f, 0.f, 0.f, 0.f, 0.f };
+         quadVerts[1] = { xR, yB, z, 0.f, 0.f, 0.f, 0.f, 0.f };
+         quadVerts[2] = { xL, yT, z, 0.f, 0.f, 0.f, 0.f, 0.f };
+         quadVerts[3] = { xR, yT, z, 0.f, 0.f, 0.f, 0.f, 0.f };
+      });
+   // Release from an end of frame command, as these also run when the frame is discarded (begin of frame commands are then dropped)
+   m_renderer->m_renderDevice->AddEndOfFrameCmd(
+      [this]()
+      {
          // Release on main thread as Ball methods are not multithreaded
          g_pplayer->m_pluginManager.GetMsgAPI().RunOnMainThread(g_pplayer->m_pluginAPI.GetVPXEndPointId(), 0.0, [](void *userData) { static_cast<Ball *>(userData)->Release(); }, this);
       });

@@ -4,10 +4,11 @@
 
 #pragma once
 
+#include "core/resourceid.h"
 #include "parts/pintable.h"
+#include "physics/collide.h"
 #include "physics/hitable.h"
 #include "renderer/Renderable.h"
-#include "ui/win/resource.h"
 #include "utils/eventproxy.h"
 
 class MeshBuffer;
@@ -46,7 +47,7 @@ class Kicker :
    public IPerPropertyBrowsing // Ability to fill in dropdown in property browser
 {
 public:
-#ifdef __STANDALONE__
+#ifdef VPX_MANUAL_SCRIPT_DISPATCH
    STDMETHOD(GetIDsOfNames)(REFIID /*riid*/, LPOLESTR* rgszNames, UINT cNames, LCID lcid,DISPID* rgDispId);
    STDMETHOD(Invoke)(DISPID dispIdMember, REFIID /*riid*/, LCID lcid, WORD wFlags, DISPPARAMS* pDispParams, VARIANT* pVarResult, EXCEPINFO* pExcepInfo, UINT* puArgErr);
    STDMETHOD(GetDocumentation)(MEMBERID index, BSTR *pBstrName, BSTR *pBstrDocString, DWORD *pdwHelpContext, BSTR *pBstrHelpFile);
@@ -102,6 +103,7 @@ private:
    std::shared_ptr<MeshBuffer> m_meshEdgeBuffer;
    unsigned int m_numVertices = 0;
    unsigned int m_numIndices = 0;
+   const WORD *m_triIndices = nullptr;
    std::unique_ptr<Texture> m_texture;
 
    float m_baseHeight = 0.f;

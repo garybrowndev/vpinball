@@ -4,6 +4,7 @@
 
 #include <filesystem>
 #include <algorithm>
+#include <random>
 
 namespace PUP {
 
@@ -23,10 +24,23 @@ namespace PUP {
 
    notes:
 
-     AlphaSort=0 is Randomize checked
+     AlphaSort=1 is Randomize checked
 */
 
 static const std::filesystem::path emptyPath;
+
+static bool IsPlaylistMedia(const std::filesystem::path& filename)
+{
+   static const ankerl::unordered_dense::set<string> extensions { "mp4", "mp3", "avi", "mkv", "mov", "asf", "vob", "ogg", "flv", "wav", "png", "gif", "jpg", "jpeg", "m4v",
+      "webm", "wmv", "mpg", "mpeg", "m4a", "aac", "flac", "bmp", "webp", "apng" };
+   const string name = PluginStrings::PathToUTF8(filename);
+   return !name.starts_with('.') && extensions.contains(extension_from_path(name));
+}
+
+static std::filesystem::path FileKey(const std::filesystem::path& filename)
+{
+   return lowerCase(PluginStrings::PathFromUTF8(normalize_path_separators(PluginStrings::PathToUTF8(filename))));
+}
 
 PUPPlaylist::PUPPlaylist(PUPManager* manager, const std::filesystem::path& szFolder, const string& szDescription, bool randomize, int restSeconds, float volume, int priority)
 {
@@ -38,20 +52,21 @@ PUPPlaylist::PUPPlaylist(PUPManager* manager, const std::filesystem::path& szFol
    m_priority = priority;
    m_lastIndex = 0;
 
-   if (StrCompareNoCase(szFolder.string(), "PUPOverlays"s))
+   const string szFolderName = PluginStrings::PathToUTF8(szFolder);
+   if (StrCompareNoCase(szFolderName, "PUPOverlays"s))
       m_function = PUPPlaylist::Function::Overlays;
-   else if (StrCompareNoCase(szFolder.string(), "PUPFrames"s))
+   else if (StrCompareNoCase(szFolderName, "PUPFrames"s))
       m_function = PUPPlaylist::Function::Frames;
-   else if (StrCompareNoCase(szFolder.string(), "PUPAlphas"s))
+   else if (StrCompareNoCase(szFolderName, "PUPAlphas"s))
       m_function = PUPPlaylist::Function::Alphas;
-   else if (StrCompareNoCase(szFolder.string(), "PuPShapes"s))
+   else if (StrCompareNoCase(szFolderName, "PuPShapes"s))
       m_function = PUPPlaylist::Function::Shapes;
    else
       m_function = PUPPlaylist::Function::Default;
 
    m_szBasePath = find_case_insensitive_directory_path(manager->GetPath() / szFolder);
    if (m_szBasePath.empty()) {
-      LOGE("Playlist folder not found: " + szFolder.string());
+      LOGE("Playlist folder not found: " + szFolderName);
       return;
    }
 
@@ -61,48 +76,31 @@ PUPPlaylist::PUPPlaylist(PUPManager* manager, const std::filesystem::path& szFol
          if (!szFilename.empty() && szFilename != ".") {
             // Only top level files take part in the playlist rotation, files in subfolders
             // can still be requested explicitly (e.g. LabelSet with playlist\subdir\file.png)
-            if (szFilename.parent_path().empty())
+            if (szFilename.parent_path().empty() && IsPlaylistMedia(szFilename))
                m_files.push_back(szFilename);
             m_fileMap[lowerCase(szFilename)] = szFilename;
          }
       }
    }
    std::ranges::sort(m_files.begin(), m_files.end());
-}
-
-PUPPlaylist::~PUPPlaylist()
-{
-   m_files.clear();
+   if (m_randomize)
+      std::shuffle(m_files.begin(), m_files.end(), std::mt19937(std::random_device {}()));
 }
 
 PUPPlaylist* PUPPlaylist::CreateFromCSV(PUPManager* manager, const string& line)
 {
+   if (trim_string(line).empty())
+      return nullptr;
    vector<string> parts = parse_csv_line(line);
-   if (parts.size() != 7) {
+   if (parts.size() < 7) {
       LOGE("Invalid playlist: " + line);
       return nullptr;
    }
 
-   std::filesystem::path szFolderPath = find_case_insensitive_directory_path(manager->GetPath() / parts[1]);
+   std::filesystem::path szFolderPath = find_case_insensitive_directory_path(manager->GetPath() / PluginStrings::PathFromUTF8(parts[1]));
    if (szFolderPath.empty()) {
       LOGE("Playlist folder not found: " + parts[1]);
       return nullptr;
-   }
-
-   bool hasFiles = false;
-   for (const auto& entry : std::filesystem::directory_iterator(szFolderPath)) {
-      if (entry.is_regular_file()) {
-         std::filesystem::path szFilename = entry.path().filename();
-         if (!szFilename.empty() && szFilename != ".") {
-            hasFiles = true;
-            break;
-         }
-      }
-   }
-
-   if (!hasFiles) {
-      // TODO add to a pup pack audit, we log as info as not a big deal.
-      LOGW("Playlist folder " + szFolderPath.string() + " is empty");
    }
 
    PUPPlaylist* pPlaylist = new PUPPlaylist(
@@ -110,34 +108,51 @@ PUPPlaylist* PUPPlaylist::CreateFromCSV(PUPManager* manager, const string& line)
       szFolderPath.filename(), // Subfolder
       parts[2], // Description
       (string_to_int(parts[3], 0) == 1), // Randomize
-      string_to_int(parts[4], 0), // Rest seconds
-      static_cast<float>(string_to_int(parts[5], 0)), // Volume
+      string_to_int(parts[4], 30), // Rest seconds
+      static_cast<float>(string_to_int(parts[5], 100)), // Volume
       string_to_int(parts[6], 0)); // Priority
+
+   if (!pPlaylist->HasFiles()) {
+      // TODO add to a pup pack audit, we log as info as not a big deal.
+      LOGW("Playlist folder " + PluginStrings::PathToUTF8(szFolderPath) + " is empty");
+   }
 
    return pPlaylist;
 }
 
 std::filesystem::path PUPPlaylist::GetPlayFile(const std::filesystem::path& szFilename)
 {
-   ankerl::unordered_dense::map<std::filesystem::path, std::filesystem::path>::const_iterator it = m_fileMap.find(lowerCase(szFilename));
+   ankerl::unordered_dense::map<std::filesystem::path, std::filesystem::path>::const_iterator it = m_fileMap.find(FileKey(szFilename));
    return it != m_fileMap.end() ? it->second : emptyPath;
 }
 
 const std::filesystem::path& PUPPlaylist::GetNextPlayFile()
 {
-   if (!m_randomize) {
-      const std::filesystem::path& file = m_files[m_lastIndex];
-      if (++m_lastIndex >= (int)m_files.size())
-         m_lastIndex = 0;
-      return file;
-   }
-   return m_files[rand() % m_files.size()];
+   const std::filesystem::path& file = m_files[m_lastIndex];
+   if (++m_lastIndex >= (int)m_files.size())
+      m_lastIndex = 0;
+   return file;
+}
+
+const std::filesystem::path& PUPPlaylist::GetPriorPlayFile()
+{
+   if (m_files.empty())
+      return emptyPath;
+   m_lastIndex -= 2;
+   if (m_lastIndex < 0)
+      m_lastIndex = (int)m_files.size() - 1;
+   return GetNextPlayFile();
+}
+
+const std::filesystem::path& PUPPlaylist::PeekNextPlayFile() const
+{
+   return m_files.empty() ? emptyPath : m_files[m_lastIndex];
 }
 
 std::filesystem::path PUPPlaylist::GetPlayFilePath(const std::filesystem::path& szFilename)
 {
    if (!szFilename.empty()) {
-      ankerl::unordered_dense::map<std::filesystem::path, std::filesystem::path>::const_iterator it = m_fileMap.find(lowerCase(szFilename));
+      ankerl::unordered_dense::map<std::filesystem::path, std::filesystem::path>::const_iterator it = m_fileMap.find(FileKey(szFilename));
       if (it != m_fileMap.end())
          return m_szBasePath / it->second;
       else
@@ -163,7 +178,7 @@ void PUPPlaylist::MarkPlayed()
 }
 
 string PUPPlaylist::ToString() const {
-   return "folder=" + m_szFolder.string() +
+   return "folder=" + PluginStrings::PathToUTF8(m_szFolder) +
       ", description=" + m_szDescription +
       ", randomize=" + (m_randomize ? "true" : "false") +
       ", restSeconds=" + std::to_string(m_restSeconds) +

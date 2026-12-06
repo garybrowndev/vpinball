@@ -18,12 +18,16 @@ tmp
 external
 third-party/*
 
-standalone/inc/wine/dlls/vbscript/parser.tab.h
-standalone/inc/wine/dlls/vbscript/parser.tab.c
-standalone/idl/parser/bin
-standalone/ios/VPinball/Frameworks
-standalone/android/app/src/main/assets
-standalone/android/app/src/main/jniLibs
+# BGFX embedded shader headers and the shaderc tool are generated at build time
+# (see src/shaders/bgfx/shaders.cmake and make/CMakeLists_shaders.txt)
+src/shaders/bgfx_*.h
+src/shaders/bgfx/*.exe
+src/shaders/bgfx/*.dll
+
+tools/idl/parser/bin
+apps/ios/VPinball/Frameworks
+apps/android/app/src/main/assets
+apps/android/app/src/main/jniLibs
 
 # debug/crash output
 refcount_trace.log

@@ -2,6 +2,7 @@
 
 #pragma once
 
+#include <deque>
 #include <string>
 #include <vector>
 #include <unordered_dense.h>
@@ -42,17 +43,18 @@
 //     - 'sub=xx' is used to select the xx-th element of the display (0-based)
 //   . '/state' path allows to access game states
 //     - 'group=xx' where xx is the device group defined by the plugin
-//     - 'io=xx' where xx is the device mapping id (user friendly number, defined by the plugin, unique inside the device group)
+//     - 'mapping=xx' where xx is the device mapping id (user friendly number, defined by the plugin, unique inside the device group)
 //     - 'name=xx' where xx is the user friendly name of the state
 //
 //   examples:
 //   - ctrl://default/display                  => Default DMD or display
 //   - ctrl://default/display?dmd_only         => Default DMD (rejecting LCD or CRT displays)
+//   - ctrl://default/display?dmd_only=0       => Default CRT/LCD display (rejecting dot-matrix displays)
 //   - ctrl://flexdmd/display                  => FlexDMD first DMD
 //   - ctrl://pinmame/display?x=0&y=0          => Relative luminance of the top left dot of PinMAME's first display [Unimplemented]
 //   - ctrl://pinmame/display?override=no      => Untouched version of PinMAME first display (no colorization or upscaling) [Unimplemented]
-//   - ctrl://pinmame/state?group=1&io=11      => Element #11 of PinMAME state group #1 (solenoid #11)
-//   - ctrl://pinmame/state?group=2&io=1       => Element #1 of PinMAME state group #2 (first GI string)
+//   - ctrl://pinmame/state?group=1&mapping=11 => Element #11 of PinMAME state group #1 (solenoid #11)
+//   - ctrl://pinmame/state?group=2&mapping=1  => Element #1 of PinMAME state group #2 (first GI string)
 //   - ctrl://pinmame/seg?id=1                 => Alphanumeric segment display #1
 //   - ctrl://pinmame/seg?id=1&sub=0           => Alphanumeric first element (block of segments forming a number/character) of segment display #1
 //
@@ -67,13 +69,17 @@ public:
    ~ResURIResolver();
 
    float GetFloatState(const std::string &link);
-   
+   bool TryGetFloatState(const std::string &link, float &value);
+   bool SetBoolState(const std::string &link, bool value);
+
    struct DisplayState
    {
       const DisplaySrcId *source = nullptr;
       DisplayFrame state;
    };
    DisplayState GetDisplayState(const std::string &link);
+   static inline const std::string DefaultDmdUri = "ctrl://default/display?dmd_only=1"; // The default display, if it is a DMD
+   static inline const std::string DefaultCrtUri = "ctrl://default/display?dmd_only=0"; // The default display, if it is a CRT/LCD
    std::string DumpDisplaySources() const;
    static const DisplaySrcId *GetDefaultDisplaySource(const std::vector<DisplaySrcId> &sources);
    
@@ -91,14 +97,21 @@ private:
    mutable std::unique_ptr<PinballPlugin::Controller::CtrlItemConsumer<StateSrcId>> m_stateSources;
    using floatCacheLambda = std::function<float(const std::string &)>;
    ankerl::unordered_dense::map<std::string, floatCacheLambda> m_floatCache;
+   using setBoolCacheLambda = std::function<void(bool)>;
+   ankerl::unordered_dense::map<std::string, setBoolCacheLambda> m_boolSetCache;
 
    mutable std::unique_ptr<PinballPlugin::Controller::CtrlItemConsumer<SegSrcId>> m_segSources;
    using segCacheLambda = std::function<SegDisplayState(const std::string &)>;
    ankerl::unordered_dense::map<std::string, segCacheLambda> m_segCache;
+   // Fabricated single element sources for 'sub' queries, stored here so cached lambdas can
+   // safely point to them (deque elements never move). Cleared together with m_segCache.
+   std::deque<SegSrcId> m_subSegSources;
 
    mutable std::unique_ptr<PinballPlugin::Controller::CtrlItemConsumer<DisplaySrcId>> m_displaySources;
    using displayCacheLambda = std::function<DisplayState(const std::string &)>;
    ankerl::unordered_dense::map<std::string, displayCacheLambda> m_displayCache;
+
+   const StateDef *FindStateDef(const std::string &link, const std::vector<StateSrcId> &sources) const;
 
    static std::string trim_string(const std::string &str);
    static bool try_parse_int(const std::string &str, int &value);

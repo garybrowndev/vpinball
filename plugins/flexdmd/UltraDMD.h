@@ -20,17 +20,32 @@ public:
 
    PSC_IMPLEMENT_REFCOUNT()
 
-   void LoadSetup() { /* Unimplemented */ }
-   void Init() { m_pFlexDMD->SetRun(true); }
+   void LoadSetup();
+   void Init();
+   // Init applies the UltraDMD registry setup (LoadSetup) only for a replacement of the UltraDMD COM object, not for one created
+   // by FlexDMD.NewUltraDMD, whose table already set its FlexDMD render mode and color
+   void SetLoadSetupOnInit(bool loadSetup) { m_loadSetupOnInit = loadSetup; }
    void Uninit() { m_pFlexDMD->SetRun(false); }
    static int GetMajorVersion() { return 1; }
    static int GetMinorVersion() { return 9999; }
    static int GetBuildNumber() { return 9999; }
    bool SetVisibleVirtualDMD(bool visible) { /* Unimplemented */ return false; }
    bool SetFlipY(bool flipY) { /* Unimplemented */ return false; }
-   bool IsRendering() const { return !m_pQueue->IsFinished(); }
-   void CancelRendering() { m_pQueue->RemoveAllScenes(); }
-   void CancelRenderingWithId(const string& sceneId) { m_pQueue->RemoveScene(sceneId); }
+   bool IsRendering() const
+   {
+      std::lock_guard renderLock(m_pFlexDMD->GetRenderMutex());
+      return !m_pQueue->IsFinished();
+   }
+   void CancelRendering()
+   {
+      std::lock_guard renderLock(m_pFlexDMD->GetRenderMutex());
+      m_pQueue->RemoveAllScenes();
+   }
+   void CancelRenderingWithId(const string& sceneId)
+   {
+      std::lock_guard renderLock(m_pFlexDMD->GetRenderMutex());
+      m_pQueue->RemoveScene(sceneId);
+   }
    void Clear();
    void SetProjectFolder(const string& basePath) { m_pFlexDMD->SetProjectFolder(basePath); }
    void SetVideoStretchMode(int mode) { m_stretchMode = mode; }
@@ -67,6 +82,7 @@ private:
    vector<FontDef*> m_singleLineFonts;
    //bool m_visible = true;
    int m_stretchMode = 0;
+   bool m_loadSetupOnInit = false;
    int m_nextId = 1;
    ankerl::unordered_dense::map<int, BaseDef*> m_preloads;
 };

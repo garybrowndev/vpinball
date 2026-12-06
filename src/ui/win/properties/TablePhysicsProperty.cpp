@@ -4,6 +4,8 @@
 #include "TablePhysicsProperty.h"
 
 #include "parts/pintable.h"
+#include "core/PhysicsProfileMigration.h"
+#include "ui/win/dialogs/PhysicsProfileWizardDialog.h"
 #include "ui/win/PinTableWnd.h"
 #include "ui/win/resource.h"
 
@@ -29,6 +31,7 @@ TablePhysicsProperty::TablePhysicsProperty(const vector<IWinUIPart *> *pvsel)
    m_maxSlopeEdit.SetDialog(this);
    m_gameplayDifficultyEdit.SetDialog(this);
    m_overwritePhysicsSetCombo.SetDialog(this);
+   m_physicProfileCombo.SetDialog(this);
    m_groundToLockbarHeightEdit.SetDialog(this);
 
    m_physicSetList.push_back("Disable"s);
@@ -40,6 +43,9 @@ TablePhysicsProperty::TablePhysicsProperty(const vector<IWinUIPart *> *pvsel)
    m_physicSetList.push_back("Set6"s);
    m_physicSetList.push_back("Set7"s);
    m_physicSetList.push_back("Set8"s);
+
+   m_physicProfileList.push_back("10.8"s);
+   m_physicProfileList.push_back("10.9"s);
 }
 
 void TablePhysicsProperty::UpdateVisuals(const int dispid /*=-1*/)
@@ -79,6 +85,8 @@ void TablePhysicsProperty::UpdateVisuals(const int dispid /*=-1*/)
       PropertyDialog::SetFloatTextbox(m_gameplayDifficultyEdit, table->m_difficulty * 100.f);
    if (dispid == IDC_OVERWRITE_PHYSICS_COMBO || dispid == -1)
       PropertyDialog::UpdateComboBox(m_physicSetList, m_overwritePhysicsSetCombo, m_physicSetList[table->m_overridePhysics]);
+   if (dispid == IDC_PHYSIC_PROFILE_COMBO || dispid == -1)
+      PropertyDialog::UpdateComboBox(m_physicProfileList, m_physicProfileCombo, m_physicProfileList[(int)table->m_physicProfile]);
    if (dispid == IDC_OVERRIDEPHYSICS_FLIPPERS || dispid == -1)
       PropertyDialog::SetCheckboxState(m_hOverwriteFlipperCheck, table->m_overridePhysicsFlipper);
 }
@@ -89,7 +97,7 @@ void TablePhysicsProperty::UpdateProperties(const int dispid)
    switch (dispid)
    {
    case IDC_GRAVITY_EDIT: CHECK_UPDATE_VALUE_SETTER(table->SetGravity, table->GetGravity, PropertyDialog::GetFloatTextbox, m_gravityConstantEdit, table); break;
-   case IDC_PLAYFIELD_FRICTION_EDIT: CHECK_UPDATE_ITEM(table->m_friction, PropertyDialog::GetFloatTextbox(m_playfieldFrictionEdit), table); break;
+   case IDC_PLAYFIELD_FRICTION_EDIT: CHECK_UPDATE_ITEM(table->m_friction, max(PropertyDialog::GetFloatTextbox(m_playfieldFrictionEdit), 0.f), table); break;
    case IDC_PLAYFIELD_ELASTICITY_EDIT: CHECK_UPDATE_ITEM(table->m_elasticity, PropertyDialog::GetFloatTextbox(m_playfieldElasticityEdit), table); break;
    case IDC_PLAYFIELD_FALLOFF_EDIT: CHECK_UPDATE_ITEM(table->m_elasticityFalloff, PropertyDialog::GetFloatTextbox(m_playfieldElasticityFalloffEdit), table); break;
    case IDC_PLAYFIELD_SCATTER_EDIT: CHECK_UPDATE_ITEM(table->m_scatter, PropertyDialog::GetFloatTextbox(m_playfieldScatterEdit), table); break;
@@ -105,6 +113,22 @@ void TablePhysicsProperty::UpdateProperties(const int dispid)
    case IDC_MAX_DIFFICULTY_EDIT: CHECK_UPDATE_ITEM(table->m_angletiltMax, PropertyDialog::GetFloatTextbox(m_maxSlopeEdit), table); break;
    case IDC_GAME_DIFFICULTY_EDIT: CHECK_UPDATE_ITEM(table->m_difficulty, PropertyDialog::GetFloatTextbox(m_gameplayDifficultyEdit) / 100.f, table); break;
    case IDC_OVERWRITE_PHYSICS_COMBO: CHECK_UPDATE_ITEM(table->m_overridePhysics, (PropertyDialog::GetComboBoxIndex(m_overwritePhysicsSetCombo, m_physicSetList)), table); break;
+   case IDC_PHYSIC_PROFILE_COMBO:
+   {
+      // 10.8 to 10.9 through the conversion wizard, 10.9 to 10.8 after a warning, each one undo step. UpdateVisuals below resyncs
+      // the combo (previous profile if cancelled)
+      const PhysicProfile profile = (PhysicProfile)PropertyDialog::GetComboBoxIndex(m_physicProfileCombo, m_physicProfileList);
+      if (profile == table->m_physicProfile)
+         break;
+      if (profile == PhysicProfile::V10_9)
+      {
+         PhysicsProfileWizardDialog wizard(table);
+         wizard.DoModal(GetHwnd());
+      }
+      else if (MessageBox(PhysicsProfileMigration::GetDowngradeWarning().c_str(), PhysicsProfileMigration::kDowngradeTitle, MB_OKCANCEL | MB_ICONWARNING | MB_DEFBUTTON2) == IDOK)
+         CHECK_UPDATE_ITEM(table->m_physicProfile, profile, table);
+      break;
+   }
    case IDC_OVERRIDEPHYSICS_FLIPPERS: CHECK_UPDATE_ITEM(table->m_overridePhysicsFlipper, PropertyDialog::GetCheckboxState(m_hOverwriteFlipperCheck), table); break;
    default: break;
    }
@@ -133,6 +157,7 @@ BOOL TablePhysicsProperty::OnInitDialog()
    m_maxSlopeEdit.AttachItem(IDC_MAX_DIFFICULTY_EDIT);
    m_gameplayDifficultyEdit.AttachItem(IDC_GAME_DIFFICULTY_EDIT);
    m_overwritePhysicsSetCombo.AttachItem(IDC_OVERWRITE_PHYSICS_COMBO);
+   m_physicProfileCombo.AttachItem(IDC_PHYSIC_PROFILE_COMBO);
    m_hOverwriteFlipperCheck = GetDlgItem(IDC_OVERRIDEPHYSICS_FLIPPERS);
 
    UpdateVisuals();
@@ -176,6 +201,7 @@ BOOL TablePhysicsProperty::OnInitDialog()
    m_resizer.AddChild(m_maxSlopeEdit, CResizer::topleft, RD_STRETCH_WIDTH);
    m_resizer.AddChild(m_gameplayDifficultyEdit, CResizer::topleft, RD_STRETCH_WIDTH);
    m_resizer.AddChild(m_overwritePhysicsSetCombo, CResizer::topleft, RD_STRETCH_WIDTH);
+   m_resizer.AddChild(m_physicProfileCombo, CResizer::topleft, RD_STRETCH_WIDTH);
    m_resizer.AddChild(m_hOverwriteFlipperCheck, CResizer::topleft, 0);
 
    return TRUE;
@@ -190,12 +216,12 @@ BOOL TablePhysicsProperty::OnCommand(WPARAM wParam, LPARAM lParam)
    {
    case IDC_IMPORT_PHYSICS_BUTTON:
    {
-      ((PinTable *)SelAt(0)->GetEditable())->m_tableEditor->ImportPhysics();
+      GetTableEditor()->ImportPhysics();
       return TRUE;
    }
    case IDC_EXPORT_PHYSICS_BUTTON:
    {
-      ((PinTable *)SelAt(0)->GetEditable())->m_tableEditor->ExportPhysics();
+      GetTableEditor()->ExportPhysics();
       return TRUE;
    }
    default: break;

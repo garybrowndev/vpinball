@@ -1,7 +1,14 @@
 #pragma once
 
+#include <cstdint>
+#include <SDL3/SDL_timer.h>
+
 class Player;
 class PinTable;
+
+// Upstream removed msec()/usec() from wintimer in favor of SDL ticks. Ball History keeps the names.
+inline uint32_t msec() { return static_cast<uint32_t>(SDL_GetTicks()); }
+inline uint64_t usec() { return SDL_GetTicksNS() / 1000; }
 
 // EnumAssignKeys was previously in pininput.h which upstream removed.
 // Ball History is the sole consumer, so the enum lives here now.
@@ -53,6 +60,8 @@ public:
    void ToggleControl() { }
    void ToggleRecall() { }
    void ResetTrainerRunStartTime() { }
+
+   bool m_SessionActive = false;
 
    EnumAssignKeys m_PreviousProcessKeysAction;
    bool m_PreviousProcessKeyIsPressed;
@@ -603,6 +612,10 @@ public:
    void ToggleControl();
    void ToggleRecall();
    void ResetTrainerRunStartTime();
+
+   // True between Init and UnInit of a table session. The player and the UI outlive table sessions
+   // (loading screen, frontend, editor), so callers must not drive Ball History outside of one.
+   bool m_SessionActive = false;
 
    EnumAssignKeys m_PreviousProcessKeysAction;
    bool m_PreviousProcessKeyIsPressed;

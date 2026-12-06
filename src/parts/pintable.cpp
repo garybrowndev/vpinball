@@ -3,10 +3,18 @@
 #include "core/stdafx.h"
 #include "pintable.h"
 
+#ifdef VPX_HAS_CRYPTOAPI
+#include <wincrypt.h> // legacy VP8/VP9 script decryption
+#endif
+
+#include "audio/AudioPlayer.h"
 #include "core/editablereg.h"
+#include "core/resourceid.h"
 #include "core/ScriptGlobalTable.h"
+#include "core/TableAudit.h"
 #include "core/VPApp.h"
 #include "core/vpversion.h"
+#include "math/matrix.h"
 #include "parts/ball.h"
 #include "parts/bumper.h"
 #include "parts/Collection.h"
@@ -29,17 +37,17 @@
 #include "parts/textbox.h"
 #include "parts/timer.h"
 #include "parts/trigger.h"
+#include "physics/PhysicsEngine.h"
 #include "renderer/Renderer.h"
 #include "ThreadPool.h"
 #include "tinyxml2/tinyxml2.h"
 #include "ui/VPXFileFeedback.h"
 #include "ui/live/LiveUI.h"
-#include "ui/win/codeview.h"
-#include "ui/win/PinTableWnd.h"
-#include "ui/win/resource.h"
+#include "ui/live/editor/ops/ReferenceImageOp.h"
 #include "utils/BiffReader.h"
 #include "utils/BiffWriter.h"
 #include "utils/hash.h"
+#include "utils/JSONSerializer.h"
 #include "utils/objloader.h"
 #include "utils/ushock_output.h"
 
@@ -74,8 +82,16 @@ static inline std::from_chars_result my_from_chars(const char* first, const char
 #define my_from_chars std::from_chars
 #endif
 
+// The rendered camera derives from the table's view setups lazily: notify the renderer's
+// views (if a game is running) that their layout is stale after a view setup / mode change
+static void InvalidatePlayerViewLayout()
+{
+   if (g_pplayer != nullptr && g_pplayer->m_renderer != nullptr)
+      g_pplayer->m_renderer->InvalidateLayout();
+}
+
 PinTable::PinTable()
-   : m_settings(&(g_app->m_settings))
+   : m_settings(&(g_settingsService.GetAppSettings()))
 {
    m_renderSolid = m_settings.GetEditor_RenderSolid();
 
@@ -88,9 +104,9 @@ PinTable::PinTable()
    CComObject<ScriptGlobalTable>::CreateInstance(&m_psgt);
    m_psgt->AddRef();
    m_psgt->Init(this);
-   m_scriptableNames.insert(L"debug"s); // Debug global object (for Debug.Print)
+   m_scriptableNames.insert("debug"s); // Debug global object (for Debug.Print)
    for (const wstring &methodName : m_psgt->GetMethodNames()) // Add all global methods as reserved keywords
-      m_scriptableNames.insert(lowerCase(methodName));
+      m_scriptableNames.insert(lowerCase(MakeString(methodName)));
 
    Settings::SetTableOverride_Difficulty_Default(m_difficulty);
    m_globalDifficulty = m_settings.GetTableOverride_Difficulty();
@@ -103,7 +119,7 @@ PinTable::PinTable()
    m_tblNudgePlumb = Vertex2D(0.f,0.f);
 
    m_dummyMaterial = std::make_unique<Material>();
-   m_dummyMaterial->m_cBase = g_app->m_settings.GetEditor_DefaultMaterialColor();
+   m_dummyMaterial->m_cBase = g_settingsService.GetAppSettings().GetEditor_DefaultMaterialColor();
 }
 
 PinTable::~PinTable()
@@ -125,10 +141,7 @@ PinTable::~PinTable()
          delete m_vimage[i];
 
       for (size_t i = 0; i < m_vfont.size(); i++)
-      {
-         m_vfont[i]->UnRegister();
          delete m_vfont[i];
-      }
    }
 
    for (size_t i = 0; i < m_vliveimage.size(); i++)
@@ -141,6 +154,8 @@ PinTable::~PinTable()
       delete m_vrenderprobe[i];
 
    for (auto pcol : m_vcollection)
+      pcol->Release();
+   for (auto pcol : m_vremovedCollection)
       pcol->Release();
 
    m_psgt->Release();
@@ -176,13 +191,12 @@ if (it == m_textureMap.end()) \
 #define CLEAN_SURFACE(pEditSurface) \
 {if (!pEditSurface.empty()) \
 { \
-const wstring es = MakeWString(pEditSurface); \
 bool found = false; \
 for (const auto item : m_vedit) \
 { \
     if (item->GetItemType() == eItemSurface || item->GetItemType() == eItemRamp) \
     { \
-        if (es == item->GetIScriptable()->m_wzName) \
+        if (StrCompareNoCase(item->GetIScriptable()->m_name, pEditSurface)) \
         { \
             found = true; \
             break; \
@@ -355,12 +369,12 @@ void PinTable::AddPart(IEditable *const part)
       m_tableEditor->OnPartAdded(part);
    if (auto scriptable = part->GetIScriptable(); scriptable)
    {
-      assert(!scriptable->m_wzName.empty());
-      const auto id = lowerCase(scriptable->m_wzName);
+      assert(!scriptable->m_name.empty());
+      const auto id = lowerCase(scriptable->m_name);
       assert(m_scriptableNames.find(id) == m_scriptableNames.end());
       m_scriptableNames.insert(id);
       if (m_tableEditor)
-         m_tableEditor->m_pcv->AddItem(scriptable, false);
+         m_tableEditor->OnScriptableAdded(scriptable, false);
    }
 }
 
@@ -374,31 +388,32 @@ void PinTable::RemovePart(IEditable *const part)
       m_tableEditor->OnPartRemoved(part);
    if (auto scriptable = part->GetIScriptable(); scriptable)
    {
-      assert(!part->GetIScriptable()->m_wzName.empty());
-      auto it = m_scriptableNames.find(lowerCase(scriptable->m_wzName));
+      assert(!scriptable->m_name.empty());
+      auto it = m_scriptableNames.find(lowerCase(scriptable->m_name));
       assert(it != m_scriptableNames.end());
       m_scriptableNames.erase(it);
       if (m_tableEditor)
-         m_tableEditor->m_pcv->RemoveItem(scriptable);
+         m_tableEditor->OnScriptableRemoved(scriptable);
    }
    part->m_ptable = nullptr;
    part->Release();
 }
 
-void PinTable::RenamePart(IEditable *const part, const wstring& newName)
+void PinTable::RenamePart(IEditable *const part, const string& newName)
 {
    auto scriptable = part->GetIScriptable();
    assert(scriptable);
-   assert(!scriptable->m_wzName.empty());
-   auto it = m_scriptableNames.find(lowerCase(scriptable->m_wzName));
+   assert(!scriptable->m_name.empty());
+   assert(HasRegisteredName(part));
+   auto it = m_scriptableNames.find(lowerCase(scriptable->m_name));
    assert(it != m_scriptableNames.end());
    m_scriptableNames.erase(it);
    const auto id = lowerCase(newName);
    assert(m_scriptableNames.find(id) == m_scriptableNames.end());
    m_scriptableNames.insert(id);
-   scriptable->m_wzName = newName;
    if (m_tableEditor)
-      m_tableEditor->m_pcv->ReplaceName(scriptable, newName);
+      m_tableEditor->OnScriptableRenamed(scriptable, newName); // Before the rename, as the code view finds the item by its current name
+   scriptable->m_name = newName;
 }
 
 void PinTable::MovePartToFront(IEditable* part)
@@ -415,73 +430,68 @@ void PinTable::MovePartToBack(IEditable* part)
    SetDirtyDraw();
 }
 
-void PinTable::ReorderParts(bool isDrawingOrder)
+void PinTable::ReorderParts(const vector<IEditable *> &orderedParts)
 {
-   const vector<IWinUIPart *> &selection = isDrawingOrder ? m_tableEditor->GetMultiSelParts() : m_tableEditor->m_allHitElements;
-   if (!selection.empty())
+   if (!orderedParts.empty())
    {
-      SetNonUndoableDirty(eSaveDirty);
-      for (size_t i = selection.size() - 1; i >= 0; i--)
-      {
-         IEditable *const pedit = selection[i]->GetEditable();
-         RemoveFromVectorSingle(m_vedit, pedit);
-      }
+      SetNonUndoableDirty(SaveDirtyState::Dirty);
+      for (int i = (int)orderedParts.size() - 1; i >= 0; i--)
+         RemoveFromVectorSingle(m_vedit, orderedParts[i]);
 
-      for (size_t i = selection.size() - 1; i >= 0; i--)
+      for (int i = (int)orderedParts.size() - 1; i >= 0; i--)
       {
-         IEditable *const pedit = selection[i]->GetEditable();
-         if (FindIndexOf(m_vedit, pedit) != -1)
-            continue; // Already re-added: the selection may contain multiple selects of a part (part and sub parts)
-         m_vedit.push_back(pedit);
+         if (FindIndexOf(m_vedit, orderedParts[i]) != -1)
+            continue; // Already re-added: the list may contain multiple selects of a part (part and sub parts)
+         m_vedit.push_back(orderedParts[i]);
       }
    }
 }
 
 void PinTable::AddCollection(CComObject<Collection> *collection)
 {
-   const auto id = lowerCase(collection->m_wzName);
+   const auto id = lowerCase(collection->m_name);
    assert(m_scriptableNames.find(id) == m_scriptableNames.end());
    collection->AddRef();
    m_vcollection.push_back(collection);
    m_scriptableNames.insert(id);
    if (m_tableEditor)
-      m_tableEditor->m_pcv->AddItem((IScriptable *)collection, false);
+      m_tableEditor->OnScriptableAdded((IScriptable *)collection, false);
 }
 
 void PinTable::RemoveCollection(CComObject<Collection> *collection)
 {
-#ifndef __STANDALONE__
-   auto it = m_scriptableNames.find(lowerCase(collection->m_wzName));
+   auto it = m_scriptableNames.find(lowerCase(collection->m_name));
    assert(it != m_scriptableNames.end());
    m_scriptableNames.erase(it);
    if (m_tableEditor)
-      m_tableEditor->m_pcv->RemoveItem((IScriptable *)collection);
+      m_tableEditor->OnScriptableRemoved((IScriptable *)collection);
    const int idx = FindIndexOf(m_vcollection, collection);
    assert(idx != -1);
    if (idx != -1)
       m_vcollection.erase(m_vcollection.begin() + idx);
-   collection->Release();
-#endif
+   SetCollectionContent(collection, {}); // Drop the members' cross references to the removed collection
+   // Deleted parts held by undo records may still refer to it (see Undelete): keep it alive until the table is released
+   m_vremovedCollection.push_back(collection);
 }
 
-void PinTable::RenameCollection(Collection *collection, const wstring &newName)
+void PinTable::RenameCollection(Collection *collection, const string &newName)
 {
-   assert(!collection->m_wzName.empty());
-   auto it = m_scriptableNames.find(lowerCase(collection->m_wzName));
+   assert(!collection->m_name.empty());
+   auto it = m_scriptableNames.find(lowerCase(collection->m_name));
    assert(it != m_scriptableNames.end());
    m_scriptableNames.erase(it);
    const auto id = lowerCase(newName);
    assert(m_scriptableNames.find(id) == m_scriptableNames.end());
    m_scriptableNames.insert(id);
-   collection->m_wzName = newName;
    if (m_tableEditor)
-      m_tableEditor->m_pcv->ReplaceName(collection, newName);
+      m_tableEditor->OnScriptableRenamed(collection, newName); // Before the rename, as the code view finds the item by its current name
+   collection->m_name = newName;
 }
 
-bool PinTable::IsNameUnique(const wstring &name) const
+bool PinTable::IsNameUnique(const string &name) const
 {return m_scriptableNames.find(lowerCase(name)) == m_scriptableNames.end(); }
 
-void PinTable::GetUniqueName(const ItemTypeEnum type, wstring &wzUniqueName) const
+void PinTable::GetUniqueName(const ItemTypeEnum type, string &uniqueName) const
 {
    UINT strID;
    switch (type)
@@ -491,29 +501,34 @@ void PinTable::GetUniqueName(const ItemTypeEnum type, wstring &wzUniqueName) con
    case eItemDragPoint: strID = IDS_CONTROLPOINT; break;
    default: strID = EditableRegistry::GetTypeNameStringID(type); break;
    }
-   const wstring root = LocalStringW(strID).m_buffer;
-   wzUniqueName = GetUniqueName(root);
+   uniqueName = GetUniqueName(MakeString(LocalStringW(strID).m_buffer));
 }
 
-wstring PinTable::GetUniqueName(const wstring &wzRoot) const
+string PinTable::GetUniqueName(const string &root) const
 {
+   // Root and 3 digit suffix must fit the name limit (MAXNAMEBUFFER - 1 UTF-16 units)
+   const string base = TruncateToUTF16Length(root, MAXNAMEBUFFER - 4);
    int suffix = 1;
-   wstring wzName;
+   string name;
    do
    {
-      wzName = (wzRoot.length() > MAXNAMEBUFFER - 3 ? wzRoot.substr(0, MAXNAMEBUFFER - 3) : wzRoot)
-         + ((suffix <  10) ? (L"00" + std::to_wstring(suffix))
-         :  (suffix < 100) ? (L"0"  + std::to_wstring(suffix))
-         :                            std::to_wstring(suffix));
+      name = base + std::format("{:03d}", suffix);
       suffix++;
-   } while (!IsNameUnique(wzName) && suffix < 1000);
-   return wzName;
+   } while (!IsNameUnique(name) && suffix < 1000);
+   return name;
 }
 
 void PinTable::SetDirtyDraw()
 {
    if (g_pplayer == nullptr && m_tableEditor != nullptr)
       m_tableEditor->Redraw();
+}
+
+bool PinTable::IsPlayerSessionObject(const IEditable *part) const
+{
+   if (g_pplayer == nullptr || g_pplayer->m_ptable != this)
+      return false;
+   return part == g_pplayer->m_implicitPlayfieldMesh || part == g_pplayer->m_implicitVRBackglass || (part->GetItemType() == eItemBall && static_cast<const Ball *>(part)->m_runtimeBall);
 }
 
 PinTable* PinTable::CopyForPlay() const
@@ -529,10 +544,12 @@ PinTable* PinTable::CopyForPlay() const
 
    dst->m_original_table_script = src->m_original_table_script;
    dst->m_external_script_name = src->m_external_script_name;
+   dst->m_external_script_bom = src->m_external_script_bom;
+   dst->m_external_script_cp1252 = src->m_external_script_cp1252;
    dst->m_script_text = src->m_script_text;
 
-   dst->m_settings.SetIniPath(src->m_settings.GetIniPath());
-   dst->m_settings.Load(src->m_settings);
+   dst->GetSettings().SetIniPath(src->GetSettings().GetIniPath());
+   dst->GetSettings().Load(src->GetSettings());
 
    dst->m_title = src->m_title;
    dst->m_filename = src->m_filename;
@@ -553,6 +570,7 @@ PinTable* PinTable::CopyForPlay() const
    dst->m_right = src->m_right;
    dst->m_bottom = src->m_bottom;
    dst->m_overridePhysics = src->m_overridePhysics;
+   dst->m_physicProfile = src->m_physicProfile;
    dst->m_overridePhysicsFlipper = src->m_overridePhysicsFlipper;
    dst->m_Gravity = src->m_Gravity;
    dst->m_friction = src->m_friction;
@@ -577,6 +595,8 @@ PinTable* PinTable::CopyForPlay() const
    dst->m_screenShot = src->m_screenShot;
    dst->m_glassBottomHeight = src->m_glassBottomHeight;
    dst->m_glassTopHeight = src->m_glassTopHeight;
+   dst->m_sceneLayout = src->m_sceneLayout;
+   dst->m_sceneLayout.SetTable(dst); // The layout keeps its setup but must point at the copy
    dst->m_playfieldMaterial = src->m_playfieldMaterial;
    dst->m_colorbackdrop = src->m_colorbackdrop;
    dst->m_difficulty = src->m_difficulty;
@@ -601,7 +621,7 @@ PinTable* PinTable::CopyForPlay() const
    dst->m_toneMapper = src->m_toneMapper;
    dst->m_exposure = src->m_exposure;
    dst->m_bloom_strength = src->m_bloom_strength;
-   dst->m_wzName = src->m_wzName;
+   dst->m_name = src->m_name;
 
    dst->m_Light[0].emission = src->m_Light[0].emission;
 
@@ -634,9 +654,22 @@ PinTable* PinTable::CopyForPlay() const
       dst->m_vfont.push_back(font);
 
    PLOGI << "Duplicating parts for live instance"; // For profiling
+   // All the parts are copied before attaching each copy to the copy of its group: a part may come before its group in m_vedit
+   // (groups are only moved first on load and save, a new group is appended, and nested groups are not ordered by depth)
+   vector<std::pair<IEditable *, IEditable *>> copies; // Startup part, live copy, in the startup order
+   copies.reserve(src->m_vedit.size());
    for (IEditable* const editable : src->m_vedit)
    {
+      // Player session objects are recreated by the live session (copying the implicit playfield mesh would hide the real playfield)
+      if (src->IsPlayerSessionObject(editable))
+         continue;
       IEditable* const edit_dst = editable->CopyForPlay();
+      copies.emplace_back(editable, edit_dst);
+      dst->m_startupToLive[editable] = edit_dst;
+      dst->m_liveToStartup[edit_dst] = editable;
+   }
+   for (const auto& [editable, edit_dst] : copies)
+   {
       if (editable->GetPartGroup())
       {
          PartGroup *dstParent = static_cast<PartGroup *>(dst->GetLiveFromStartup<IEditable>(editable->GetPartGroup()));
@@ -644,8 +677,6 @@ PinTable* PinTable::CopyForPlay() const
          edit_dst->SetPartGroup(dstParent);
       }
       live_table->AddPart(edit_dst);
-      dst->m_startupToLive[editable] = edit_dst;
-      dst->m_liveToStartup[edit_dst] = editable;
    }
 
    PLOGI << "Duplicating collections"; // For profiling
@@ -655,7 +686,7 @@ PinTable* PinTable::CopyForPlay() const
       CComObject<Collection> *pcol;
       CComObject<Collection>::CreateInstance(&pcol);
       pcol->AddRef();
-      pcol->m_wzName = srccol->m_wzName;
+      pcol->m_name = srccol->m_name;
       pcol->m_fireEvents = srccol->m_fireEvents;
       pcol->m_stopSingleEvents = srccol->m_stopSingleEvents;
       pcol->m_groupElements = srccol->m_groupElements;
@@ -670,13 +701,14 @@ PinTable* PinTable::CopyForPlay() const
          }
       }
       live_table->AddCollection(pcol);
+      dst->m_startupToLive[srccol] = pcol;
+      dst->m_liveToStartup[pcol] = srccol;
    }
 
    if (live_table->m_tableEditor)
    {
-      live_table->m_tableEditor->m_pcv->AddItem(live_table, false);
-      live_table->m_tableEditor->m_pcv->AddItem(live_table->m_psgt, true);
-      //live_table->m_tableEditor->m_pcv->AddItem(live_table->m_tableEditor->m_pcv->m_pdm, false);
+      live_table->m_tableEditor->OnScriptableAdded(live_table, false);
+      live_table->m_tableEditor->OnScriptableAdded(live_table->m_psgt, true);
    }
 
    live_table->m_vrenderprobe.reserve(m_vrenderprobe.size() + live_table->m_vrenderprobe.size());
@@ -723,71 +755,104 @@ void PinTable::SetupLookUpTables(bool isPlaying)
 HRESULT PinTable::Save(VPXFileFeedback &feedback)
 {
    HRESULT hr = S_OK;
-#ifndef __STANDALONE__
-   // Get file name if needed
-   std::filesystem::path vpxPath = m_filename;
-   vpxPath.replace_extension(".vpx");
+   // VPZ packs (zip archive or folder) are saved through the JSON serializer instead of the VPX writer
+   if (JSONSerializer::IsPack(m_filename))
+   {
+      hr = SaveToJSON(m_filename, feedback);
+      if (FAILED(hr))
+      {
+         ShowError(LocalString(IDS_SAVEERROR).m_szbuffer);
+         return hr;
+      }
+      SetDirtyScript(SaveDirtyState::Clean); // The Win32 code view does this too, other frontends edit the script directly
+      SetNonUndoableDirty(SaveDirtyState::Clean);
+      if (m_tableEditor)
+         m_tableEditor->SetCleanPoint(SaveDirtyState::Clean);
+      // Save user custom settings file (if any) along the table file, only once saved (a failed 'Save As' must not leave an orphan settings file)
+      m_settings.SetModified(true);
+      m_settings.SetIniPath(GetSettingsFileName());
+      m_settings.Save();
+      return hr;
+   }
 
-   RemoveInvalidReferences();
+   // Tables are saved in the VPX format, so a legacy .vpt table is saved to a .vpx file, and any other name gets the .vpx extension appended,
+   // keeping a dotted name like 'table 1.5' whole (keeping the case of an existing .vpx extension, as changing it would write another file
+   // on case sensitive file systems)
+   std::filesystem::path vpxPath = m_filename;
+   if (const string extension = lowerCase(PathToUTF8(vpxPath.extension())); extension == ".vpt")
+      vpxPath.replace_extension(".vpx");
+   else if (extension != ".vpx")
+      vpxPath += ".vpx";
 
    InMemStructuredStorage storage;
    hr = SaveToStorage(&storage, feedback);
    if (SUCCEEDED(hr))
    {
-      POLE::Storage fileStorage(vpxPath.string().c_str());
-      if (!fileStorage.open(true, true) || fileStorage.result() != POLE::Storage::Ok)
+      // Write to a temporary file first, so that a failed save (disk full,...) does not destroy the existing table file
+      std::filesystem::path tmpPath = vpxPath;
+      tmpPath += ".tmp";
+      bool written = false;
       {
+         POLE::Storage fileStorage(POLE::PathToFilename(tmpPath).c_str());
+         if (fileStorage.open(true, true, true) && fileStorage.result() == POLE::Storage::Ok)
+         {
+            written = storage.WriteToStorage(fileStorage);
+            fileStorage.close();
+            written &= !fileStorage.hasWriteError();
+         }
+      }
+      std::error_code ec;
+      if (written)
+      {
+         std::filesystem::rename(tmpPath, vpxPath, ec);
+         if (ec)
+         {
+            // Renaming fails if the file is held open, fall back to overwriting it
+            PLOGW << "Failed to replace table file by renaming (" << ec.message() << "), overwriting it instead";
+            std::filesystem::copy_file(tmpPath, vpxPath, std::filesystem::copy_options::overwrite_existing, ec);
+            written = !ec;
+         }
+      }
+      if (!written)
+      {
+         PLOGE << "Failed to save table to " << vpxPath << (ec ? " (" + ec.message() + ')' : ""s);
          ShowError(LocalString(IDS_SAVEERROR).m_szbuffer);
          hr = E_FAIL;
       }
-      else
-      {
-         if (!storage.WriteToStorage(fileStorage))
-         {
-            ShowError(LocalString(IDS_SAVEERROR).m_szbuffer);
-            hr = E_FAIL;
-         }
-         fileStorage.close();
-      }
+      std::filesystem::remove(tmpPath, ec); // No-op if renamed
    }
 
    if (SUCCEEDED(hr))
    {
       if (m_tableEditor)
-      {
-         m_tableEditor->SetCleanPoint(eSaveClean);
-         m_tableEditor->m_pcv->SetClean(eSaveClean);
-      }
-      SetNonUndoableDirty(eSaveClean);
-   }
-#endif
+         m_tableEditor->SetCleanPoint(SaveDirtyState::Clean);
+      SetDirtyScript(SaveDirtyState::Clean); // The Win32 code view does this too, other frontends edit the script directly
+      SetNonUndoableDirty(SaveDirtyState::Clean);
 
-   // Save user custom settings file (if any) along the table file
-   // Force saving as we may have upgraded the table version (from pre 10.8 to 10.8) or changed the file path
-   m_settings.SetModified(true);
-   m_settings.SetIniPath(GetSettingsFileName());
-   m_settings.Save();
+      // A legacy .vpt table, or a name without the .vpx extension, was saved as .vpx: from now on, the table is this file
+      if (vpxPath != m_filename)
+      {
+         m_filename = vpxPath;
+         m_title = TitleFromFilename(m_filename);
+      }
+
+      // Save user custom settings file (if any) along the table file, only once saved (a failed 'Save As' must not leave an orphan settings file)
+      // Force saving as we may have upgraded the table version (from pre 10.8 to 10.8) or changed the file path
+      m_settings.SetModified(true);
+      m_settings.SetIniPath(GetSettingsFileName());
+      m_settings.Save();
+   }
 
    return hr;
 }
 
 HRESULT PinTable::SaveToStorage(InMemStructuredStorage *pstgRoot, VPXFileFeedback &feedback)
 {
-#ifndef __STANDALONE__
    m_savingActive = true;
 
    // Hashing (to ensure file integrity)
-   HCRYPTPROV hcp = NULL; // context
-   HCRYPTHASH hch = NULL; // hash
-
-   int foo = CryptAcquireContext(&hcp, nullptr, nullptr, PROV_RSA_FULL, CRYPT_VERIFYCONTEXT | CRYPT_NEWKEYSET/* | CRYPT_SILENT*/);
-   foo = GetLastError();
-   foo = CryptCreateHash(hcp, CALG_MD2, NULL, 0, &hch);
-   foo = GetLastError();
-   foo = CryptHashData(hch, (BYTE *)TABLE_KEY, 14, 0);
-   foo = GetLastError();
-
-   //
+   TableHash hash;
+   hash.Update(TABLE_KEY, 14);
 
    const int ctotalitems = (int)(m_vedit.size() + m_vsound.size() + m_vimage.size() + m_vfont.size() + m_vcollection.size());
    int csaveditems = 0;
@@ -801,28 +866,30 @@ HRESULT PinTable::SaveToStorage(InMemStructuredStorage *pstgRoot, VPXFileFeedbac
 
    InMemStream *pstmItem = pstgRoot->CreateStream("GameStg/Version"s);
    int version = CURRENT_FILE_FORMAT_VERSION;
-   CryptHashData(hch, (BYTE *)&version, sizeof(version), 0);
+   hash.Update(&version, sizeof(version));
    pstmItem->Write(&version, sizeof(version));
 
-   SaveInfo(pstgRoot, hch);
+   SaveInfo(pstgRoot, &hash);
 
    pstmItem = pstgRoot->CreateStream("GameStg/CustomInfoTags"s);
-   SaveCustomInfo(pstgRoot, pstmItem, hch);
+   SaveCustomInfo(pstgRoot, pstmItem, &hash);
 
-   BiffWriter writer(pstmGame, hch);
+   BiffWriter writer(pstmGame, &hash);
    Save(writer, false);
    if (!writer.HasError())
    {
       // Move PartGroup ahead of objects they contain, so that they are saved first
       std::ranges::stable_partition(m_vedit.begin(), m_vedit.end(), [](IEditable *p) { return p->GetItemType() == ItemTypeEnum::eItemPartGroup; });
-      for (size_t i = 0; i < m_vedit.size(); i++)
+      int itemIndex = 0;
+      for (IEditable *const piedit : m_vedit)
       {
-         pstmItem = pstgRoot->CreateStream(std::format("GameStg/GameItem{}", i));
+         if (IsPlayerSessionObject(piedit)) // Saving from a live session: session objects are not part of the table
+            continue;
+         pstmItem = pstgRoot->CreateStream(std::format("GameStg/GameItem{}", itemIndex++));
 
-         IEditable *const piedit = m_vedit[i];
          const ItemTypeEnum type = piedit->GetItemType();
          pstmItem->Write(&type, sizeof(int));
-         BiffWriter writer(pstmItem, 0);
+         BiffWriter writer(pstmItem, nullptr);
          piedit->Save(writer, false);
 
          csaveditems++;
@@ -841,7 +908,7 @@ HRESULT PinTable::SaveToStorage(InMemStructuredStorage *pstgRoot, VPXFileFeedbac
       for (size_t i = 0; i < m_vimage.size(); i++)
       {
          pstmItem = pstgRoot->CreateStream(std::format("GameStg/Image{}", i));
-         BiffWriter imageWriter(pstmItem, 0);
+         BiffWriter imageWriter(pstmItem, nullptr);
          m_vimage[i]->Save(imageWriter, this);
 
          csaveditems++;
@@ -851,7 +918,7 @@ HRESULT PinTable::SaveToStorage(InMemStructuredStorage *pstgRoot, VPXFileFeedbac
       for (size_t i = 0; i < m_vfont.size(); i++)
       {
          pstmItem = pstgRoot->CreateStream(std::format("GameStg/Font{}", i));
-         BiffWriter writer(pstmItem, 0);
+         BiffWriter writer(pstmItem, nullptr);
          m_vfont[i]->Save(writer);
 
          csaveditems++;
@@ -862,7 +929,7 @@ HRESULT PinTable::SaveToStorage(InMemStructuredStorage *pstgRoot, VPXFileFeedbac
       for (auto pcol : m_vcollection)
       {
          pstmItem = pstgRoot->CreateStream(std::format("GameStg/Collection{}", i++));
-         BiffWriter writer(pstmItem, hch);
+         BiffWriter writer(pstmItem, &hash);
          pcol->Save(writer, false);
 
          csaveditems++;
@@ -876,36 +943,31 @@ HRESULT PinTable::SaveToStorage(InMemStructuredStorage *pstgRoot, VPXFileFeedbac
    }
 
    // Authentication block
-   BYTE hashval[256];
-   DWORD hashlen = 256;
-   foo = CryptGetHashParam(hch, HP_HASHSIZE, hashval, &hashlen, 0);
-   hashlen = 256;
-   foo = CryptGetHashParam(hch, HP_HASHVAL, hashval, &hashlen, 0);
+   uint8_t hashval[MD2::DIGEST_SIZE];
+   if (!hash.Finish(hashval))
+   {
+      // Finish() has already reported this. Refuse to write a table we cannot vouch for.
+      m_savingActive = false;
+      return E_FAIL;
+   }
 
    pstmItem = pstgRoot->CreateStream("GameStg/MAC"s);
-   pstmItem->Write(hashval, hashlen);
-
-   foo = CryptDestroyHash(hch);
-   foo = CryptReleaseContext(hcp, 0);
+   pstmItem->Write(hashval, sizeof(hashval));
    // End Authentication block
 
    m_savingActive = false;
 
    return hr;
-#else
-   return 0L;
-#endif
 }
 
-HRESULT PinTable::WriteInfoValue(InMemStructuredStorage *pstg, const string &name, const string &szValue, HCRYPTHASH hcrypthash)
+HRESULT PinTable::WriteInfoValue(InMemStructuredStorage *pstg, const string &name, const string &szValue, TableHash *const hash)
 {
-#ifndef __STANDALONE__
    if (szValue.empty())
       return S_OK;
 
    InMemStream *const pstm = pstg->CreateStream("TableInfo/" + name);
 
-   BiffWriter writer(pstm, hcrypthash);
+   BiffWriter writer(pstm, hash);
    const wstring wzT = MakeWString(szValue);
 
 #if (WCHAR_T_SIZE == 4) // Linux, macOS
@@ -916,72 +978,64 @@ HRESULT PinTable::WriteInfoValue(InMemStructuredStorage *pstg, const string &nam
 #endif
 
    return S_OK;
-#else
-   return 0L;
-#endif
 }
 
 
-HRESULT PinTable::SaveInfo(InMemStructuredStorage *pstg, HCRYPTHASH hcrypthash)
+HRESULT PinTable::SaveInfo(InMemStructuredStorage *pstg, TableHash *const hash)
 {
-#ifndef __STANDALONE__
-   WriteInfoValue(pstg, "TableName"s, m_tableName, hcrypthash);
-   WriteInfoValue(pstg, "AuthorName"s, m_author, hcrypthash);
-   WriteInfoValue(pstg, "TableVersion"s, m_version, hcrypthash);
-   WriteInfoValue(pstg, "ReleaseDate"s, m_releaseDate, hcrypthash);
-   WriteInfoValue(pstg, "AuthorEmail"s, m_authorEMail, hcrypthash);
-   WriteInfoValue(pstg, "AuthorWebSite"s, m_webSite, hcrypthash);
-   WriteInfoValue(pstg, "TableBlurb"s, m_blurb, hcrypthash);
-   WriteInfoValue(pstg, "TableDescription"s, m_description, hcrypthash);
-   WriteInfoValue(pstg, "TableRules"s, m_rules, hcrypthash);
+   WriteInfoValue(pstg, "TableName"s, m_tableName, hash);
+   WriteInfoValue(pstg, "AuthorName"s, m_author, hash);
+   WriteInfoValue(pstg, "TableVersion"s, m_version, hash);
+   WriteInfoValue(pstg, "ReleaseDate"s, m_releaseDate, hash);
+   WriteInfoValue(pstg, "AuthorEmail"s, m_authorEMail, hash);
+   WriteInfoValue(pstg, "AuthorWebSite"s, m_webSite, hash);
+   WriteInfoValue(pstg, "TableBlurb"s, m_blurb, hash);
+   WriteInfoValue(pstg, "TableDescription"s, m_description, hash);
+   WriteInfoValue(pstg, "TableRules"s, m_rules, hash);
    time_t hour_machine;
    time(&hour_machine);
    tm local_hour;
    localtime_s(&local_hour, &hour_machine);
    char buffer[256];
-   asctime_s(buffer, &local_hour);
+   asctime_s(buffer, std::size(buffer), &local_hour);
    buffer[strnlen_s(buffer,std::size(buffer))-1] = '\0'; // remove line break
-   WriteInfoValue(pstg, "TableSaveDate"s, buffer, NULL);
-   _itoa_s(++m_numTimesSaved, buffer, 10);
-   WriteInfoValue(pstg, "TableSaveRev"s, buffer, NULL);
+   WriteInfoValue(pstg, "TableSaveDate"s, buffer, nullptr);
+   WriteInfoValue(pstg, "TableSaveRev"s, std::to_string(++m_numTimesSaved), nullptr);
 
    Texture * const pin = GetImage(m_screenShot);
    if (pin)
    {
       InMemStream *const pstm = pstg->CreateStream("TableInfo/Screenshot"s);
-      BiffWriter writer(pstm, hcrypthash);
+      BiffWriter writer(pstm, hash);
       writer.WriteBytes(pin->GetFileRaw(), pin->GetFileSize());
    }
-#endif
 
    return S_OK;
 }
 
 
-HRESULT PinTable::SaveCustomInfo(InMemStructuredStorage *pstg, InMemStream *pstmTags, HCRYPTHASH hcrypthash)
+HRESULT PinTable::SaveCustomInfo(InMemStructuredStorage *pstg, InMemStream *pstmTags, TableHash *const hash)
 {
-#ifndef __STANDALONE__
-   BiffWriter writer(pstmTags, hcrypthash);
-   for (size_t i = 0; i < m_vCustomInfoTag.size(); i++)
-      writer.WriteString(FID(CUST), m_vCustomInfoTag[i]);
+   BiffWriter writer(pstmTags, hash);
+   for (const auto &info : m_customInfo)
+      writer.WriteString(FID(CUST), info.first);
    writer.EndObject();
 
-   for (size_t i = 0; i < m_vCustomInfoTag.size(); i++)
-      WriteInfoValue(pstg, m_vCustomInfoTag[i], m_vCustomInfoContent[i], hcrypthash);
-#endif
+   for (const auto &[tag, content] : m_customInfo)
+      WriteInfoValue(pstg, tag, content, hash);
 
    return S_OK;
 }
 
 
-void PinTable::ReadInfoValue(POLE::Storage &storage, const std::string &name, string &output, HCRYPTHASH hcrypthash)
+void PinTable::ReadInfoValue(POLE::Storage &storage, const std::string &name, string &output, TableHash *const hash)
 {
    if (!storage.exists(name))
       return;
 
    POLE::Stream versionStream(&storage, name);
    const unsigned int size = static_cast<unsigned int>(versionStream.size());
-   BiffReader br(&versionStream, 0, hcrypthash, NULL);
+   BiffReader br(&versionStream, 0, hash, 0);
 
 #if (WCHAR_T_SIZE == 4)
    const int len = size / 2;
@@ -1003,75 +1057,225 @@ void PinTable::ReadInfoValue(POLE::Storage &storage, const std::string &name, st
 }
 
 
-void PinTable::LoadInfo(POLE::Storage& storage, HCRYPTHASH hcrypthash, int version)
+void PinTable::LoadInfo(POLE::Storage& storage, TableHash *const hash, int version)
 {
-   ReadInfoValue(storage, "TableInfo/TableName"s, m_tableName, hcrypthash);
-   ReadInfoValue(storage, "TableInfo/AuthorName"s, m_author, hcrypthash);
-   ReadInfoValue(storage, "TableInfo/TableVersion"s, m_version, hcrypthash);
-   ReadInfoValue(storage, "TableInfo/ReleaseDate"s, m_releaseDate, hcrypthash);
-   ReadInfoValue(storage, "TableInfo/AuthorEmail"s, m_authorEMail, hcrypthash);
-   ReadInfoValue(storage, "TableInfo/AuthorWebSite"s, m_webSite, hcrypthash);
-   ReadInfoValue(storage, "TableInfo/TableBlurb"s, m_blurb, hcrypthash);
-   ReadInfoValue(storage, "TableInfo/TableDescription"s, m_description, hcrypthash);
-   ReadInfoValue(storage, "TableInfo/TableRules"s, m_rules, hcrypthash);
-   ReadInfoValue(storage, "TableInfo/TableSaveDate"s, m_dateSaved, NULL);
+   ReadInfoValue(storage, "TableInfo/TableName"s, m_tableName, hash);
+   ReadInfoValue(storage, "TableInfo/AuthorName"s, m_author, hash);
+   ReadInfoValue(storage, "TableInfo/TableVersion"s, m_version, hash);
+   ReadInfoValue(storage, "TableInfo/ReleaseDate"s, m_releaseDate, hash);
+   ReadInfoValue(storage, "TableInfo/AuthorEmail"s, m_authorEMail, hash);
+   ReadInfoValue(storage, "TableInfo/AuthorWebSite"s, m_webSite, hash);
+   ReadInfoValue(storage, "TableInfo/TableBlurb"s, m_blurb, hash);
+   ReadInfoValue(storage, "TableInfo/TableDescription"s, m_description, hash);
+   ReadInfoValue(storage, "TableInfo/TableRules"s, m_rules, hash);
+   ReadInfoValue(storage, "TableInfo/TableSaveDate"s, m_dateSaved, nullptr);
 
    string numTimesSaved;
-   ReadInfoValue(storage, "TableInfo/TableSaveRev"s, numTimesSaved, NULL);
+   ReadInfoValue(storage, "TableInfo/TableSaveRev"s, numTimesSaved, nullptr);
    m_numTimesSaved = 0;
    if (!numTimesSaved.empty())
       std::from_chars(numTimesSaved.c_str(), numTimesSaved.c_str() + numTimesSaved.length(), m_numTimesSaved);
-
-   // Write the version to the registry.  This will be read later by the front end.
-   // FIXME This is deprecated and we should update the info file along the table instead (frontend are not supposed to read internal settings file, table informations should be stored in a distributed db along table)
-   if (string optId = trim_string(m_tableName); !optId.empty() && !m_version.empty())
-   {
-      std::replace_if(optId.begin(), optId.end(), [](char c) { return !isalnum(c) || c == '.' || c == '-'; }, '_');
-      const auto propId
-         = Settings::GetRegistry().Register(std::make_unique<VPX::Properties::StringPropertyDef>("Version"s, optId, "Table Version"s, "Last played version"s, true, m_version));
-      g_app->m_settings.Set(propId, m_version, false);
-   }
 
    if (storage.exists("TableInfo/Screenshot"))
    {
       POLE::Stream screenshotStream(&storage, "TableInfo/Screenshot");
       m_pbTempScreenshot = new PinBinary();
       m_pbTempScreenshot->m_buffer.resize(screenshotStream.size());
-      BiffReader br(&screenshotStream, 0, hcrypthash, 0);
+      BiffReader br(&screenshotStream, 0, hash, 0);
       br.ReadBytes(m_pbTempScreenshot->m_buffer.data(), static_cast<uint32_t>(m_pbTempScreenshot->m_buffer.size()));
    }
 }
 
-void PinTable::LoadCustomInfo(POLE::Storage &storage, HCRYPTHASH hcrypthash, int version)
+std::filesystem::path PinTable::GetCompanionFileName(const string &extension, const string &profile) const
+{
+   // File not yet saved => No companion file available
+   if (!IsOnDisk())
+      return std::filesystem::path();
+
+   // Build the '<name><profile><extension>' variant of a companion file path
+   const auto withProfile = [&profile, &extension](const std::filesystem::path &path) -> std::filesystem::path
+   {
+      std::filesystem::path result = path;
+      std::filesystem::path fn = path.stem();
+      fn += profile;
+      fn += extension;
+      result.replace_filename(fn);
+      return result;
+   };
+
+   // File alongside table file, name matching table filename
+   std::filesystem::path tableFile = m_filename;
+   tableFile.replace_extension(extension);
+
+   // Profile table-name file takes priority over the default one when a profile is specified
+   if (!profile.empty())
+   {
+      const std::filesystem::path profileTableFile = find_case_insensitive_file_path(withProfile(tableFile));
+      if (!profileTableFile.empty())
+         return profileTableFile;
+   }
+
+   if (FileExists(tableFile))
+      return tableFile;
+
+   // File alongside table file, name matching folder name
+   const auto folder = m_filename.parent_path();
+   auto fn = folder.filename();
+   fn += extension;
+   std::filesystem::path folderFile = folder / fn;
+
+   // Profile folder-name file takes priority over the default one when a profile is specified
+   if (!profile.empty())
+   {
+      const std::filesystem::path profileFolderFile = find_case_insensitive_file_path(withProfile(folderFile));
+      if (!profileFolderFile.empty())
+         return profileFolderFile;
+   }
+
+   folderFile = find_case_insensitive_file_path(folderFile);
+   if (!folderFile.empty())
+      return folderFile;
+
+   // No existing file: defaults to file alongside table file, name matching table filename.
+   // When a profile is specified, default to the profile file so we never clobber the default one.
+   return profile.empty() ? tableFile : withProfile(tableFile);
+}
+
+// Reads, updates then writes back the '.info' companion file of the given table (see docs/FileLayout.md
+// for its file layout). Only the 'VPX' section is modified, all the other fields belong to frontends
+static void UpdateTableInfoFile(const PinTable *const table, const std::function<void(nlohmann::ordered_json &)> &update)
+{
+   const std::filesystem::path infoPath = table->GetCompanionFileName(".info"s);
+   if (!FileExists(infoPath))
+      return;
+
+   // The file belongs to frontends: it is only updated, never created, and left untouched if it can not be read or parsed
+   nlohmann::ordered_json doc = nlohmann::ordered_json::object();
+   std::error_code ec;
+   if (!std::filesystem::exists(infoPath, ec))
+   {
+      // The file was removed since GetInfoFileName located it: leave it be
+      if (ec)
+      {
+         PLOGE << "Failed to access table info file " << infoPath << " (" << ec.message() << "), leaving it unmodified";
+      }
+      return;
+   }
+   if (std::filesystem::file_size(infoPath, ec) > 0)
+   {
+      try
+      {
+         std::ifstream file(infoPath, std::ios::binary);
+         std::stringstream buffer;
+         if (!file || !(buffer << file.rdbuf()))
+         {
+            PLOGE << "Failed to read table info file " << infoPath << ", leaving it unmodified";
+            return;
+         }
+         doc = nlohmann::ordered_json::parse(buffer.str(), nullptr, false);
+      }
+      catch (...)
+      {
+         doc = nlohmann::ordered_json(nlohmann::ordered_json::value_t::discarded);
+      }
+      if (!doc.is_object())
+      {
+         PLOGE << "Invalid table info file " << infoPath << ", leaving it unmodified";
+         return;
+      }
+   }
+   else if (ec)
+   {
+      PLOGE << "Failed to access table info file " << infoPath << " (" << ec.message() << "), leaving it unmodified";
+      return;
+   }
+
+   nlohmann::ordered_json &vpx = doc["VPX"];
+   if (!vpx.is_object())
+      vpx = nlohmann::ordered_json::object();
+
+   // Write to a temporary file then replace, so that a failed write does not destroy the frontend data
+   std::filesystem::path tmpPath = infoPath;
+   tmpPath += ".tmp";
+   bool written = false;
+   try
+   {
+      update(vpx);
+      const string content = doc.dump(1, '\t');
+      std::ofstream file(tmpPath, std::ios::binary | std::ios::trunc);
+      file << content;
+      file.close();
+      written = !file.fail();
+   }
+   catch (...)
+   {
+   }
+   if (written)
+   {
+      std::filesystem::rename(tmpPath, infoPath, ec);
+      if (ec)
+      {
+         // Renaming fails if the file is held open, fall back to overwriting it
+         std::filesystem::copy_file(tmpPath, infoPath, std::filesystem::copy_options::overwrite_existing, ec);
+         written = !ec;
+      }
+   }
+   if (!written)
+   {
+      PLOGE << "Failed to write table info file " << infoPath;
+   }
+   std::filesystem::remove(tmpPath, ec); // No-op if renamed
+}
+
+void PinTable::UpdateInfoFileOnGameStart()
+{
+   UpdateTableInfoFile(this,
+      [this](nlohmann::ordered_json &vpx)
+      {
+         if (!m_version.empty())
+            vpx["Version"] = m_version;
+         vpx["RunCount"] = (vpx["RunCount"].is_number() ? vpx["RunCount"].get<int64_t>() : 0) + 1;
+         std::tm tm;
+         const std::time_t now = std::time(nullptr);
+         gmtime_s(&tm, &now);
+         char lastRun[32];
+         std::strftime(lastRun, sizeof(lastRun), "%Y-%m-%dT%H:%M:%SZ", &tm);
+         vpx["LastRun"] = lastRun;
+      });
+}
+
+void PinTable::UpdateInfoFileOnGameEnd(const uint32_t playTimeSec)
+{
+   if (playTimeSec == 0)
+      return;
+   UpdateTableInfoFile(this,
+      [playTimeSec](nlohmann::ordered_json &vpx)
+      {
+         vpx["RunTime"] = (vpx["RunTime"].is_number() ? vpx["RunTime"].get<int64_t>() : 0) + playTimeSec;
+      });
+}
+
+void PinTable::LoadCustomInfo(POLE::Storage &storage, TableHash *const hash, int version)
 {
    if (!storage.exists("GameStg/CustomInfoTags"))
       return;
 
-   m_vCustomInfoTag.clear();
-   m_vCustomInfoContent.clear();
+   m_customInfo.clear();
    POLE::Stream customTagsStream(&storage, "GameStg/CustomInfoTags");
-   BiffReader reader(&customTagsStream, version, hcrypthash, 0);
+   BiffReader reader(&customTagsStream, version, hash, 0);
    reader.AsObject(
       [this](int tag, IObjectReader& reader)
       {
          if (tag == FID(CUST))
-         {
-            string tmp = reader.AsString();
-            m_vCustomInfoTag.push_back(std::move(tmp));
-         }
+            m_customInfo.emplace_back(reader.AsString(), ""s);
          return true;
       });
-   for (const string& tag : m_vCustomInfoTag)
-   {
-      string customInfo;
-      ReadInfoValue(storage, "TableInfo/" + tag, customInfo, hcrypthash);
-      m_vCustomInfoContent.push_back(std::move(customInfo));
-   }
+   for (auto &[tag, content] : m_customInfo)
+      ReadInfoValue(storage, "TableInfo/" + tag, content, hash);
 }
 
 void PinTable::Save(IObjectWriter& writer, const bool saveForUndo)
 {
-#ifndef __STANDALONE__
    writer.WriteFloat(FID(LEFT), m_left);
    writer.WriteFloat(FID(TOPX), m_top);
    writer.WriteFloat(FID(RGHT), m_right);
@@ -1103,6 +1307,7 @@ void PinTable::Save(IObjectWriter& writer, const bool saveForUndo)
    }
 
    writer.WriteInt(FID(ORRP), m_overridePhysics);
+   writer.WriteInt(FID(PHPR), (int)m_physicProfile);
    writer.WriteBool(FID(ORPF), m_overridePhysicsFlipper);
    writer.WriteFloat(FID(GAVT), m_Gravity);
    writer.WriteFloat(FID(FRCT), m_friction);
@@ -1112,8 +1317,6 @@ void PinTable::Save(IObjectWriter& writer, const bool saveForUndo)
    writer.WriteFloat(FID(SCAT), m_defaultScatter);
    writer.WriteFloat(FID(NDGT), m_nudgeTime);
    writer.WriteInt(FID(PHML), m_PhysicsMaxLoops);
-
-   //writer.WriteFloat(FID(IMTCOL), m_transcolor);
 
    writer.WriteBool(FID(REEL), m_renderEMReels);
    writer.WriteBool(FID(DECL), m_renderDecals);
@@ -1226,25 +1429,33 @@ void PinTable::Save(IObjectWriter& writer, const bool saveForUndo)
    // Don't save special values when copying for undo. For instance, don't reset the code.
    if (!saveForUndo)
    {
-      writer.WriteInt(FID(SEDT), (int)m_vedit.size());
+      writer.WriteInt(FID(SEDT), (int)std::ranges::count_if(m_vedit, [this](const IEditable *p) { return !IsPlayerSessionObject(p); }));
       writer.WriteInt(FID(SSND), (int)m_vsound.size());
       writer.WriteInt(FID(SIMG), (int)m_vimage.size());
       writer.WriteInt(FID(SFNT), (int)m_vfont.size());
       writer.WriteInt(FID(SCOL), (int)m_vcollection.size());
 
-      writer.WriteWideString(FID(NAME), m_wzName);
+      writer.WriteWideString(FID(NAME), MakeWString(m_name));
 
       writer.WriteRaw(FID(CCUS), m_rgcolorcustom, sizeof(COLORREF) * 16);
 
       string script = m_script_text;
       if (!m_external_script_name.empty())
       {
-         std::ofstream file(m_external_script_name, std::ios::binary);
-         if (file)
+         // Saved in the encoding it was loaded with (Windows-1252 only while all characters fit)
+         string bytes;
+         if (m_external_script_cp1252 && !utf8_to_cp1252(script, bytes))
          {
-            file.write(script.data(), script.size());
-            file.close();
+            PLOGW << "Script file " << PathToUTF8(m_external_script_name) << " is now saved as UTF-8, as Windows-1252 can not represent all its characters";
+            m_external_script_cp1252 = false;
          }
+         if (!m_external_script_cp1252)
+            bytes = (m_external_script_bom ? "\xEF\xBB\xBF"s : string()) + script;
+         std::ofstream file(m_external_script_name, std::ios::binary);
+         file.write(bytes.data(), static_cast<std::streamsize>(bytes.size()));
+         file.close();
+         if (file.fail())
+            ShowError("The script file \"" + PathToUTF8(m_external_script_name) + "\" could not be written.");
          script = m_original_table_script;
       }
       writer.WriteScript(FID(CODE), script);
@@ -1252,7 +1463,6 @@ void PinTable::Save(IObjectWriter& writer, const bool saveForUndo)
 
    writer.WriteInt(FID(TLCK), m_tablelocked);
    writer.EndObject();
-#endif
 }
 
 HRESULT PinTable::LoadGameFromFilename(const std::filesystem::path &filename, VPXFileFeedback &feedback)
@@ -1263,7 +1473,7 @@ HRESULT PinTable::LoadGameFromFilename(const std::filesystem::path &filename, VP
       return S_FALSE;
    }
 
-   PLOGI << "LoadGameFromFilename " + filename.string(); // For profiling
+   PLOGI << "LoadGameFromFilename " + PathToUTF8(filename); // For profiling
 
    m_filename = filename;
 
@@ -1275,697 +1485,7 @@ HRESULT PinTable::LoadGameFromFilename(const std::filesystem::path &filename, VP
          m_settings.Load(false);
    }
 
-   const string loadedFile = m_filename.string();
-   POLE::Storage rootStorage(loadedFile.c_str());
-   rootStorage.open();
-   if (rootStorage.result() != POLE::Storage::Ok)
-   {
-      const string msg = std::format("Error #{} loading \"{}\"", rootStorage.result(), m_filename.string());
-      ShowError(msg);
-      return STG_E_FILENOTFOUND;
-   }
-
-   //
-
-   HRESULT hr = S_OK;
-
-   HCRYPTPROV hcp = NULL; // crypt context
-   HCRYPTHASH hch = NULL; // hash for file integrity check
-   HCRYPTHASH hchkey = NULL; // hash for decryption key derivation
-
-   #ifndef __STANDALONE__
-   // Hashing (to ensure file integrity), can be disabled for slightly faster loading (and then also matches standalone which cannot feature this)
-   const bool hashValidation = !g_app->m_settings.GetEditor_DisableHash();
-   int foo = CryptAcquireContext(&hcp, nullptr, nullptr, PROV_RSA_FULL, CRYPT_VERIFYCONTEXT | CRYPT_NEWKEYSET /* | CRYPT_SILENT*/);
-   foo = GetLastError();
-   if (hashValidation)
-   {
-      foo = CryptCreateHash(hcp, CALG_MD2, NULL, 0, &hch);
-      foo = GetLastError();
-      foo = CryptHashData(hch, (BYTE *)TABLE_KEY, 14, 0);
-      foo = GetLastError();
-   }
-   // Decryption, for unlocking old VP8/VP9 tables that featured password protection (and that had script encryption set);
-   // Create a key hash (we have to use a second hash as deriving a key from the
-   // integrity hash actually modifies it, and thus it calculates the wrong hash)
-   foo = CryptCreateHash(hcp, CALG_MD5, NULL, 0, &hchkey);
-   foo = GetLastError();
-   // Hash the password
-   foo = CryptHashData(hchkey, (BYTE *)TABLE_KEY, 14, 0);
-   foo = GetLastError();
-   // Create a block cipher session key based on the hash of the password.
-   // We need to figure out the file version before we can create the key
-   #endif
-
-   //load our stuff first
-
-   int loadfileversion = CURRENT_FILE_FORMAT_VERSION;
-   if (rootStorage.exists("GameStg/GameData"))
-   {
-      HCRYPTKEY hkey = NULL;
-      if (rootStorage.exists("GameStg/Version"))
-      {
-         POLE::Stream versionStream(&rootStorage, "GameStg/Version");
-         versionStream.read(reinterpret_cast<unsigned char *>(&loadfileversion), sizeof(int));
-         #ifndef __STANDALONE__
-            if (hch)
-               CryptHashData(hch, (BYTE *)&loadfileversion, sizeof(int), 0);
-         #endif
-         if (loadfileversion < 100) // Tech Beta 3 and below
-         {
-            rootStorage.close();
-            ShowError("Tables from Tech Beta 3 and below are not supported in this version.");
-            return E_FAIL;
-         }
-         if (loadfileversion > CURRENT_FILE_FORMAT_VERSION)
-         {
-            const string errorMsg = std::format("This table was saved with file version {}.{:02d} and is newer than the supported file version {}.{:02d}!\nYou might get problems loading/playing it, so please update to the latest VPX at https://github.com/vpinball/vpinball/releases!", loadfileversion / 100, loadfileversion % 100, CURRENT_FILE_FORMAT_VERSION / 100, CURRENT_FILE_FORMAT_VERSION % 100);
-            ShowError(errorMsg);
-         }
-
-         #ifndef __STANDALONE__
-            // Create a block cipher session key based on the hash of the password.
-            if (hchkey)
-               CryptDeriveKey(hcp, CALG_RC2, hchkey, (loadfileversion == 600) ? CRYPT_EXPORTABLE : (CRYPT_EXPORTABLE | 0x00280000), &hkey);
-         #endif
-      }
-
-      LoadInfo(rootStorage, hch, loadfileversion);
-      LoadCustomInfo(rootStorage, hch, loadfileversion);
-
-      POLE::Stream gameStream(&rootStorage, "GameStg/GameData");
-      BiffReader tableReader(&gameStream, loadfileversion, hch, (loadfileversion < NO_ENCRYPTION_FORMAT_VERSION) ? hkey : NULL);
-      Load(tableReader);
-      if (!tableReader.HasError())
-      {
-         const int csubobj = m_loadTemp[0];
-         const int csounds = m_loadTemp[1];
-         const int ctextures = m_loadTemp[2];
-         const int cfonts = m_loadTemp[3];
-         const int ccollection = m_loadTemp[4];
-
-         PLOGI << "PinTable Data loaded"; // For profiling
-
-         std::atomic_int nLoadedItems = 0;
-
-         // Load collection before resolving part names to handle name conflicts
-         for (int i = 0; i < ccollection; i++)
-         {
-            const string streamName = std::format("GameStg/Collection{}", i);
-            if (!rootStorage.exists(streamName))
-               continue;
-            CComObject<Collection> *pcol;
-            CComObject<Collection>::CreateInstance(&pcol);
-            pcol->AddRef();
-            POLE::Stream gameStream(&rootStorage, streamName);
-            BiffReader reader(&gameStream, loadfileversion, hch, (loadfileversion < NO_ENCRYPTION_FORMAT_VERSION) ? hkey : 0);
-            pcol->Load(reader);
-            AddCollection(pcol);
-            pcol->Release();
-         }
-
-         // Load all parts concurrently, ordered by container stream position to optimize load time
-         struct LoadTask
-         {
-            string name;
-            std::function<void()> task;
-         };
-         vector<LoadTask> loadQueue;
-
-         vector<IEditable *> parts;
-         parts.resize(csubobj);
-         for (int i = 0; i < csubobj; i++)
-         {
-            const string streamName = std::format("GameStg/GameItem{}", i);
-            if (!rootStorage.exists(streamName))
-               continue;
-
-            loadQueue.emplace_back(streamName,
-               [this, i, loadfileversion, &rootStorage, streamName, &nLoadedItems, &hch, &hkey, &parts]
-               {
-                  POLE::Stream stream(&rootStorage, streamName);
-
-                  ItemTypeEnum type = ItemTypeEnum::eItemInvalid;
-                  stream.read(reinterpret_cast<unsigned char *>(&type), sizeof(int));
-
-                  IEditable *const piedit = EditableRegistry::Create(type);
-                  if (piedit == nullptr)
-                     return;
-
-                  piedit->m_onLoadExpectedPartGroup.clear();
-                  BiffReader reader(&stream, loadfileversion, (loadfileversion < 1000) ? hch : NULL, (loadfileversion < 1000) ? hkey : NULL); // 1000 (VP10 beta) removed the encryption //!! NO_ENCRYPTION_FORMAT_VERSION?
-                  piedit->Load(reader);
-                  if (reader.HasError())
-                     return;
-
-                  parts[i] = piedit;
-                  nLoadedItems++;
-               });
-         }
-
-         assert(m_vsound.empty());
-         m_vsound.resize(csounds);
-         for (int i = 0; i < csounds; i++)
-         {
-            const string streamName = std::format("GameStg/Sound{}", i);
-            if (!rootStorage.exists(streamName))
-               continue;
-
-            loadQueue.emplace_back(streamName,
-               [this, i, loadfileversion, &rootStorage, streamName, &nLoadedItems]
-               {
-                  POLE::Stream stream(&rootStorage, streamName);
-                  VPX::Sound *pps = VPX::Sound::CreateFromStream(stream, loadfileversion);
-                  m_vsound[i] = pps;
-                  nLoadedItems++;
-               });
-         }
-
-         assert(m_vimage.empty());
-         m_vimage.resize(ctextures);
-         for (int i = 0; i < ctextures; i++)
-         {
-            const string streamName = std::format("GameStg/Image{}", i);
-            if (!rootStorage.exists(streamName))
-               continue;
-
-            loadQueue.emplace_back(streamName,
-               [this, i, loadfileversion, &rootStorage, streamName, &nLoadedItems]
-               {
-                  POLE::Stream stream(&rootStorage, streamName);
-                  BiffReader reader(&stream, loadfileversion, 0, 0);
-                  m_vimage[i] = Texture::CreateFromObjectReader(reader, this);
-                  nLoadedItems++;
-               });
-         }
-
-         assert(m_vfont.empty());
-         m_vfont.resize(cfonts);
-         for (int i = 0; i < cfonts; i++)
-         {
-            const string streamName = std::format("GameStg/Font{}", i);
-            if (!rootStorage.exists(streamName))
-               continue;
-
-            loadQueue.emplace_back(streamName,
-               [this, i, loadfileversion, &rootStorage, streamName, &nLoadedItems]
-               {
-                  POLE::Stream stream(&rootStorage, streamName);
-                  BiffReader reader(&stream, loadfileversion, 0, 0);
-                  m_vfont[i] = new PinFont();
-                  m_vfont[i]->Load(reader);
-                  nLoadedItems++;
-               });
-         }
-
-         // Sort tasks by storage offset to limit read back and get better reading performance
-         std::ranges::sort(loadQueue, [&rootStorage](const LoadTask &a, const LoadTask &b) { return rootStorage.streamOffset(a.name) < rootStorage.streamOffset(b.name); });
- 
-         // Dispatch all load tasks & wait, updating the progress bar on UI thread
-         ThreadPool pool(IsNetworkPath(m_filename) ? 1 : g_app->GetLogicalNumberOfProcessors());
-         feedback.SetLength(static_cast<unsigned int>(loadQueue.size()));
-         for (const LoadTask &task : loadQueue)
-            pool.enqueue(task.task);
-         while (pool.has_work_in_flight())
-         {
-            SDL_Delay(10);
-            feedback.SetProgress(nLoadedItems);
-         };
-
-         // Handle failed loading & duplicates
-         if (!parts.empty())
-         {
-            // Process unnamed parts after named parts
-            std::ranges::stable_partition(parts.begin(), parts.end(), [](IEditable *p) { return p && !p->GetIScriptable()->m_wzName.empty(); });
-            for (size_t i = 0; i < parts.size(); )
-            {
-               IEditable * const part = parts[i];
-               if (part == nullptr)
-               {
-                  PLOGE << "Failed to load one of the table parts";
-                  parts.erase(parts.begin() + i);
-               }
-               else
-               {
-                  // Decals used to not have a name, so we may have to provide an autogenerated one (still, some old files do have a name for decals somehow)
-                  if (part->GetIScriptable()->m_wzName.empty() && part->GetItemType() == eItemDecal)
-                     part->GetIScriptable()->m_wzName = GetUniqueName(L"Decal"s);
-                  if (!IsNameUnique(part->GetIScriptable()->m_wzName))
-                  {
-                     const wstring oldName = part->GetIScriptable()->m_wzName;
-                     part->GetIScriptable()->m_wzName = GetUniqueName(part->GetIScriptable()->m_wzName);
-                     PLOGW << "Duplicate part name found: " << MakeString(oldName) << " renamed it to " << MakeString(part->GetIScriptable()->m_wzName);
-                  }
-                  AddPart(part);
-                  part->Release();
-                  i++;
-               }
-            }
-
-            // We used to have a hack taken from VPVR to display backglass in VR: an external window would be captured, then rendered on a primitive with an
-            // image named backglassimage. We now have support for external renderer on flasher, so we replace these primitives by flashers.
-            // As this may cause script error if the original table would expect a primitive object and tweak properties not supported by flasher object,
-            // we keep the original object. This is not perfect as the table script will not tweak this one, but at least, it makes updating table easy.
-            parts = GetParts();
-            for (IEditable* part : parts)
-            {
-               if (part->GetItemType() == eItemPrimitive && StrCompareNoCase(((Primitive *)part)->m_d.m_szImage, "backglassimage"s))
-               {
-                  bool hasBackglassFlasher = false;
-                  for (const auto existing : parts)
-                  {
-                     if (existing->GetItemType() == ItemTypeEnum::eItemFlasher)
-                     {
-                        if (const Flasher *const exBackglass = (const Flasher *)existing;
-                           exBackglass->m_d.m_renderMode == FlasherData::EXT_RENDER && exBackglass->m_d.m_renderStyle == VPXWindowId::VPXWINDOW_Backglass)
-                        {
-                           hasBackglassFlasher = true;
-                           break;
-                        }
-                     }
-                  }
-                  if (hasBackglassFlasher)
-                     continue;
-                  Primitive *const primitive = (Primitive *)part;
-                  if (primitive->m_d.m_use3DMesh)
-                     continue;
-
-                  // We need to reduce the primitive to a flasher rectangle. The algorithm is:
-                  // - to find the flasher plane using mesh's faces normals, favoring faces looking toward the player (a backfacing backglass is unlikely)
-                  // - to find the plane position by considering the vertices nearest to the player (to discard back of the primitive if using a box instead of a rect)
-                  // - to evaluate an axis align square in this plane and define a flasher accordingly (a rotated backglass is unlikely)
-                  const Matrix3D &transform = primitive->RecalculateMatrices();
-                  vector<vec3> vertices(primitive->m_mesh.m_vertices.size());
-                  for (size_t i2 = 0; i2 < primitive->m_mesh.m_vertices.size(); i2++)
-                     vertices[i2] = transform * primitive->m_mesh.m_vertices[i2];
-                  vec3 planeNormal(0.f, 0.f, 0.f);
-                  float planeNormalWeight = 0.f;
-                  for (size_t i2 = 0; i2 < primitive->m_mesh.m_indices.size(); i2 += 3)
-                  {
-                     vec3 &a = vertices[primitive->m_mesh.m_indices[i2]];
-                     vec3 &b = vertices[primitive->m_mesh.m_indices[i2 + 1]];
-                     vec3 &c = vertices[primitive->m_mesh.m_indices[i2 + 2]];
-                     vec3 ab(b.x - a.x, b.y - a.y, b.z - a.z);
-                     vec3 ac(c.x - a.x, c.y - a.y, c.z - a.z);
-                     vec3 n = CrossProduct(ac, ab);
-                     n.Normalize();
-                     const float weight = -n.z; //= n.Dot(vec3(0.f, 0.f, -1.f));
-                     if (weight > 0.f)
-                     {
-                        planeNormal += weight * n;
-                        planeNormalWeight += weight;
-                     }
-                  }
-
-                  planeNormal.x = 0.f; // to simplify, we align the backglass X axis with the table (after all, backglasses should be facing the player)
-                  if (const float normalLength = planeNormal.Length(); normalLength > 1e-5f)
-                  {
-                     planeNormal /= normalLength;
-
-                     float planeDist = FLT_MAX;
-                     for (const unsigned int idx : primitive->m_mesh.m_indices)
-                        planeDist = min(planeDist, planeNormal.Dot(vertices[idx]));
-
-                     float minx = FLT_MAX; // min/max along the x axis
-                     float miny = FLT_MAX; // min/max along planeYAxis
-                     float maxx = -FLT_MAX;
-                     float maxy = -FLT_MAX;
-                     const vec3 planeYAxis(0.f, planeNormal.z, -planeNormal.y); //= CrossProduct(planeNormal, vec3(1.f, 0.f, 0.f));
-                     for (const unsigned int idx : primitive->m_mesh.m_indices)
-                        if (const float proj = planeNormal.Dot(vertices[idx]); proj < planeDist + 1.f)
-                        {
-                           const float px = vertices[idx].x; // since we aligned the x axis, planeXAxis is (1, 0, 0)
-                           const float py = vertices[idx].Dot(planeYAxis);
-                           minx = min(minx, px);
-                           maxx = max(maxx, px);
-                           miny = min(miny, py);
-                           maxy = max(maxy, py);
-                        }
-                     const float backglassWidth = maxx - minx;
-                     const float backglassHeight = maxy - miny;
-                     if (backglassWidth > 0.f && backglassHeight > 0.f)
-                     {
-                        Flasher *const backglass = (Flasher *)EditableRegistry::CreateAndInit(ItemTypeEnum::eItemFlasher, this, 0.f, 0.f);
-                        if (backglass)
-                        {
-                           backglass->m_wzName = GetUniqueName(primitive->GetWName());
-                           backglass->m_onLoadExpectedPartGroup = primitive->m_onLoadExpectedPartGroup;
-                           backglass->Scale(backglassWidth / 100.f, backglassHeight / 100.f, Vertex2D { },
-                              true); // We should gather the base flasher size from the object instead of guessing its default value
-                           vec3 center = planeDist * planeNormal;
-                           center += (miny + 0.5f * backglassHeight) * planeYAxis;
-                           center.x += (minx + 0.5f * backglassWidth); // since planeXAxis is (1, 0, 0)
-                           backglass->Translate(Vertex2D(center.x, center.y));
-                           backglass->m_d.m_height = center.z;
-                           backglass->m_d.m_rotX = -180.f - RADTOANG(atan2(planeNormal.y, planeNormal.z)); // since planeXAxis is (1, 0, 0)
-                           backglass->m_d.m_renderMode = FlasherData::EXT_RENDER;
-                           backglass->m_d.m_renderStyle = VPXWindowId::VPXWINDOW_Backglass;
-                           backglass->m_d.m_depthBias = primitive->m_d.m_depthBias;
-                           backglass->m_d.m_isVisible = primitive->m_d.m_visible;
-                           primitive->m_d.m_visible = false;
-                           PLOGW << "Primitive '" << primitive->GetName() << "' used as a deprecated VR backglass was hidden and an external renderer flasher named '"
-                                 << backglass->GetName() << "' was added. This may cause script issues.";
-                           AddPart(backglass);
-                           backglass->Release();
-                        }
-                     }
-                  }
-               }
-            }
-         }
-         if (!m_vsound.empty())
-            for (size_t i = 0; i < m_vsound.size(); ++i)
-            {
-               if (const VPX::Sound *sound = m_vsound[i]; sound == nullptr)
-               {
-                  PLOGE << "Failed to load one of the table sounds";
-                  m_vsound.erase(m_vsound.begin() + i);
-                  --i;
-               }
-               else if (i < m_vsound.size() - 1)
-               {
-                  for (size_t i2 = i + 1; i2 < m_vsound.size(); ++i2)
-                     if (StrCompareNoCase(sound->GetName(), m_vsound[i2]->GetName()))
-                     {
-                        PLOGW << "Duplicate sound name found: " << sound->GetName() << ", dropping it!";
-                        delete m_vsound[i2];
-                        m_vsound.erase(m_vsound.begin() + i2);
-                        --i2;
-                     }
-               }
-            }
-         if (!m_vimage.empty())
-            for (size_t i = 0; i < m_vimage.size(); ++i)
-            {
-               if (const Texture *image = m_vimage[i]; image == nullptr)
-               {
-                  PLOGE << "Failed to load one of the table images";
-                  m_vimage.erase(m_vimage.begin() + i);
-                  --i;
-               }
-               else if (i < m_vimage.size() - 1)
-               {
-                  for (size_t i2 = i + 1; i2 < m_vimage.size(); ++i2)
-                     if (StrCompareNoCase(image->m_name, m_vimage[i2]->m_name))
-                     {
-                        PLOGW << "Duplicate image name found: " << image->GetName() << ", dropping it!";
-                        delete m_vimage[i2];
-                        m_vimage.erase(m_vimage.begin() + i2);
-                        --i2;
-                     }
-               }
-            }
-         if (!m_vfont.empty())
-            for (size_t i = 0; i < m_vfont.size(); ++i)
-            {
-               if (PinFont *font = m_vfont[i]; font == nullptr)
-               {
-                  PLOGE << "Failed to load one of the table fonts";
-                  m_vfont.erase(m_vfont.begin() + i);
-                  --i;
-               }
-               else
-               {
-                  font->Register();
-               }
-            }
-
-         PLOGI << "Images, Sounds, Fonts and Parts loaded"; // For profiling
-
-         // Resolve layer names once all part & collection names are known as they must be unique but this constraint was added in 10.8.1 when adding hierarchical PartGroup
-         parts = GetParts();
-         vector<string> functions;
-         vector<string> identifiers;
-         ParseScript(m_script_text, functions, identifiers, [](const string&, int) {});
-         const wstring lowerCaseScript = MakeWString(lowerCase(m_script_text));
-         for (auto part : parts)
-         {
-            if (const wstring& requestedLayerName = part->m_onLoadExpectedPartGroup; !requestedLayerName.empty())
-            {
-               wstring layerName = requestedLayerName;
-               auto partGroupF = std::ranges::find_if(m_vedit,
-                  [&layerName](const IEditable *editable) { return (editable->GetItemType() == ItemTypeEnum::eItemPartGroup) && (editable->GetIScriptable()->m_wzName == layerName); });
-               // If part group was not already added, we need to check if the name is conflicting with other editables, collections or script declarations
-               int renameIndex = 1;
-               bool layerPostpend = false;
-               while (partGroupF == m_vedit.end())
-               {
-                  const string tmp = lowerCase(MakeString(layerName));
-                  const bool nameIsUnique =
-                        IsNameUnique(layerName)
-                     && std::ranges::find(functions, tmp) == functions.end()
-                     && std::ranges::find(identifiers, tmp) == identifiers.end();
-                  if (nameIsUnique)
-                     break;
-
-                  // Postpend "layer" to keep alphabetic order of layer
-                  if (!layerPostpend && !layerName.ends_with(L"_Layer"))
-                  {
-                     layerPostpend = true;
-                     layerName += L"_Layer";
-                  }
-                  else
-                  {
-                     size_t lastNonDigit = layerName.length();
-                     while (lastNonDigit > 0 && iswdigit(layerName[lastNonDigit - 1]))
-                        lastNonDigit--;
-                     if (lastNonDigit < layerName.length())
-                     {
-                        // If it ends by a number, then inc the number
-                        std::wstring numberStr = layerName.substr(lastNonDigit);
-                        const int number = std::stoi(numberStr);
-                        layerName.resize(lastNonDigit); // base
-                        renameIndex = max(renameIndex, number + 1);
-                     }
-                     else
-                     {
-                        // If not, add it
-                        layerName += L'_';
-                     }
-                     layerName += std::format(L"{:3d}", renameIndex);
-                     renameIndex += 1;
-                  }
-
-                  partGroupF = std::ranges::find_if(m_vedit,
-                     [&layerName](const IEditable *editable) { return (editable->GetItemType() == ItemTypeEnum::eItemPartGroup) && (editable->GetIScriptable()->m_wzName == layerName); });
-               }
-               // Set or create implicit PartGroups (that is to say, PartGroups corresponding to legacy layers)
-               if (partGroupF != m_vedit.end())
-               {
-                  part->SetPartGroup(static_cast<PartGroup *>(*partGroupF));
-               }
-               else if (PartGroup *const newGroup = static_cast<PartGroup *>(EditableRegistry::CreateAndInit(eItemPartGroup, this, 0, 0)); newGroup)
-               {
-                  if (requestedLayerName != layerName)
-                  {
-                     PLOGI << "Layer name '" << MakeString(requestedLayerName) << "' was replaced by '" << MakeString(layerName)
-                           << "' as this name is already used by another table element";
-                  }
-                  newGroup->m_wzName = layerName;
-                  AddPart(newGroup);
-                  newGroup->Release();
-                  part->SetPartGroup(newGroup);
-               }
-            }
-         }
-
-         // Since 10.8.1, layers have been replaced by groups with properties, keep partgroups at the beginning of the editable list.
-         std::ranges::stable_partition(m_vedit.begin(), m_vedit.end(), [](IEditable *p) { return p->GetItemType() == ItemTypeEnum::eItemPartGroup; });
-
-         // Resolve collection parts
-         for (auto pcol : m_vcollection)
-            pcol->InitPostLoad(this);
-      }
-
-      // Authentication block
-      if (hch && loadfileversion > 40)
-      {
-         if (rootStorage.exists("GameStg/MAC"))
-         {
-            BYTE hashvalOld[256];
-            POLE::Stream stream(&rootStorage, "GameStg/MAC");
-            stream.read(hashvalOld, HASHLENGTH);
-
-            BYTE hashval[256];
-            DWORD hashlen = 256;
-            #ifndef __STANDALONE__
-               int foo2 = CryptGetHashParam(hch, HP_HASHSIZE, hashval, &hashlen, 0);
-               hashlen = 256;
-               foo2 = CryptGetHashParam(hch, HP_HASHVAL, hashval, &hashlen, 0);
-               foo2 = CryptDestroyHash(hch);
-               foo2 = CryptDestroyHash(hchkey);
-               foo2 = CryptDestroyKey(hkey);
-               foo2 = CryptReleaseContext(hcp, 0);
-            #endif
-
-            #ifndef __STANDALONE__
-               for (int i = 0; i < HASHLENGTH; i++)
-                  if (hashval[i] != hashvalOld[i])
-                  {
-                     hr = APPX_E_BLOCK_HASH_INVALID;
-                     break;
-                  }
-            #endif
-         }
-         else
-            hr = APPX_E_CORRUPT_CONTENT; // Error
-      }
-
-      if (loadfileversion < 1030) // the m_fGlossyImageLerp part was included first with 10.3, so set all previously saved materials to the old default
-         for (size_t i = 0; i < m_materials.size(); ++i)
-            m_materials[i]->m_fGlossyImageLerp = 1.f;
-
-      if (loadfileversion < 1040) // the m_fThickness part was included first with 10.4, so set all previously saved materials to the old default
-         for (size_t i = 0; i < m_materials.size(); ++i)
-            m_materials[i]->m_fThickness = 0.05f;
-
-      if (loadfileversion < 1072) // playfield meshes were always forced as collidable until 10.7.1
-         for (auto pEdit : m_vedit)
-            if (pEdit->GetItemType() == ItemTypeEnum::eItemPrimitive && (((Primitive *)pEdit)->IsPlayfield()))
-            {
-               Primitive* const prim = (Primitive *)pEdit;
-               prim->put_IsToy(FTOVB(false));
-               prim->put_Collidable(FTOVB(true));
-            }
-
-      // reflections were hardcoded without render probe before 10.8.0
-      RenderProbe *pf_reflection_probe = GetRenderProbe(RenderProbe::PLAYFIELD_REFLECTION_RENDERPROBE_NAME);
-      if (pf_reflection_probe == nullptr)
-      {
-         pf_reflection_probe = new RenderProbe();
-         pf_reflection_probe->SetName(RenderProbe::PLAYFIELD_REFLECTION_RENDERPROBE_NAME);
-         pf_reflection_probe->SetReflectionMode(RenderProbe::ReflectionMode::REFL_DYNAMIC);
-         m_vrenderprobe.push_back(pf_reflection_probe);
-      }
-      constexpr vec4 plane{0.f, 0.f, 1.f, 0.f};
-      pf_reflection_probe->SetType(RenderProbe::PLANE_REFLECTION);
-      pf_reflection_probe->SetReflectionPlane(plane);
-      pf_reflection_probe->SetReflectionNoLightmaps(true);
-
-      if (loadfileversion < 1080)
-      {
-         // Glass was horizontal before 10.8
-         m_glassBottomHeight = m_glassTopHeight;
-
-         for (size_t i = 0; i < m_vedit.size(); ++i)
-         {
-            if (m_vedit[i]->GetItemType() == ItemTypeEnum::eItemPrimitive && (((Primitive *)m_vedit[i])->m_d.m_disableLightingBelow != 1.0f))
-            {
-               Primitive *const prim = (Primitive *)m_vedit[i];
-               // Before 10.8 alpha channel of texture was discarded if material transparency was 1, in turn leading to disabling lighting from below.
-               Material* mat = GetMaterial(prim->m_d.m_szMaterial);
-               if (mat && (!mat->m_bOpacityActive || mat->m_fOpacity == 1.0f))
-                  prim->m_d.m_disableLightingBelow = 1.0f;
-            }
-            if (m_vedit[i]->GetItemType() == ItemTypeEnum::eItemPrimitive && (((Primitive *)m_vedit[i])->IsPlayfield()))
-            {
-               Primitive* const prim = (Primitive *)m_vedit[i];
-               // playfield meshes were always processed as static until 10.8.0 (more precisely, directly rendered before everything else even in camera mode, then skipped when rendering all parts)
-               prim->m_d.m_staticRendering = true;
-               // since playfield were always rendered before bulb light buffer until 10.8, they would never have transmitted light
-               prim->m_d.m_disableLightingBelow = 1.0f;
-               // playfield meshes were always forced as visible until 10.8.0
-               prim->put_Visible(FTOVB(true));
-               // playfield meshes were always drawn before other transparent parts until 10.8.0
-               prim->m_d.m_depthBias = 100000.0f;
-               // playfield meshes did not handle backfaces until 10.8.0
-               prim->m_d.m_backfacesEnabled = false;
-            }
-            if (m_vedit[i]->GetItemType() == ItemTypeEnum::eItemLight)
-            {
-               Light* const light = (Light *)m_vedit[i];
-               // Before 10.8, lights would never be reflected
-               light->m_d.m_reflectionEnabled = false;
-               // Before 10.8, lights did not have a z coordinate for the light emission point: classic lights where renderer at surface+0.1, bulb light at surface+halo height+0.1
-               // This needs to be preserved to avoid changing the light falloff curve, so we set up with the same definition (the 0.1 offset on z axis being applied when rendering to avoid z fighting)
-               light->m_d.m_height = light->m_d.m_BulbLight ? light->m_d.m_bulbHaloHeight : 0.0f;
-               if (!light->m_d.m_BulbLight)
-               {
-                  // Before 10.8, classic light could not have a bulb mesh so force it off
-                  light->m_d.m_showBulbMesh = false;
-                  // Before 10.8, classic light could not have ball reflection so force it off
-                  light->m_d.m_showReflectionOnBall = false;
-               }
-               // Before 10.8, bulb mesh visibility was combined with lightmap visibility (i.e. a hidden light could be reflecting but not have a bulb mesh). Note that light visible property was only accessible through script
-               if (!light->m_d.m_visible)
-                  light->m_d.m_showBulbMesh = false;
-            }
-         }
-      }
-
-      if (loadfileversion < 1081)
-      {
-         // Rename layers that have been automatically converted to group if there aren't any name conflict (checking for collection objects, as well as script variable names)
-         const string script = lowerCase(m_script_text);
-         std::ranges::for_each(m_vedit,
-            [&](IEditable *editable)
-            {
-               if (editable->GetItemType() != eItemPartGroup)
-                  return;
-               const wstring& name = editable->GetWName();
-               if (!name.starts_with(L"Layer_"))
-                  return;
-               const wstring shortName = name.substr(6);
-               const wstring shortNameLCase = lowerCase(shortName);
-               const string shortNameLCaseS = MakeString(shortNameLCase);
-               auto v = std::ranges::find_if(m_vedit, [&shortNameLCase](const IEditable *const e) { return lowerCase(e->GetWName()) == shortNameLCase; });
-               if (v != m_vedit.end())
-                  return; // Conflict with another part name
-               if ((shortName.find_first_not_of(L"0123456789") != std::string::npos) && script.find(shortNameLCaseS) != std::string::npos) //!!
-                  return; // (Potential) conflict with a script variable
-               for (auto pcol : m_vcollection)
-               {
-                  if (lowerCase(pcol->m_wzName) == shortNameLCase)
-                     return; // Conflict with a collection name
-               }
-               RenamePart(editable, shortName);
-            });
-      }
-
-      // Since 10.8.1, Flashers are allowed on a 2D backdrop, with advanced rendering capabilities.
-      /* This code would replace a DMD textbox by a flasher. It is deactivated since it would break scripting (but does anyone script this ?)
-      for (size_t i = 0; i < m_vedit.size(); ++i)
-      {
-         if (m_vedit[i]->GetItemType() == ItemTypeEnum::eItemTextbox)
-         {
-            Textbox *const textbox = (Textbox *)m_vedit[i];
-            if (textbox->m_d.m_isDMD || StrFindNoCase(textbox->m_d.m_text, "DMD"s) != string::npos)
-            {
-               RemovePart(textbox);
-               Flasher* const dmd = (Flasher *)EditableRegistry::CreateAndInit(ItemTypeEnum::eItemFlasher, this, 0, 0);
-               RemovePart(dmd);
-               dmd->m_wzName = textbox->m_wzName;
-               dmd->UpdatePoint(0, textbox->m_d.m_v1.x, textbox->m_d.m_v1.y);
-               dmd->UpdatePoint(1, textbox->m_d.m_v1.x, textbox->m_d.m_v2.y);
-               dmd->UpdatePoint(2, textbox->m_d.m_v2.x, textbox->m_d.m_v2.y);
-               dmd->UpdatePoint(3, textbox->m_d.m_v2.x, textbox->m_d.m_v1.y);
-               dmd->m_desktopBackdrop = true;
-               dmd->m_d.m_isVisible = textbox->m_d.m_visible;
-               dmd->m_d.m_renderMode = FlasherData::DMD;
-               dmd->m_d.m_renderStyle = 0; // Legacy rendering style
-               dmd->m_d.m_imagealignment = ImageModeWrap;
-               dmd->m_d.m_color = textbox->m_d.m_fontcolor;
-               dmd->m_d.m_addBlend = FlasherData::AB_NONE;
-               dmd->m_d.m_modulate_vs_add = 1.f; // Actually alpha
-               dmd->m_d.m_alpha = static_cast<int>(100.f * textbox->m_d.m_intensity_scale); // Actually brightness
-               dmd->m_d.m_intensity_scale = 1.f; // Actually brightness scale
-               dmd->m_vCollection.insert(dmd->m_vCollection.begin(), textbox->m_vCollection.begin(), textbox->m_vCollection.end());
-               for (Collection *const pcollection : textbox->m_vCollection)
-               {
-                  pcollection->RemovePart(textbox);
-                  pcollection->AddPart(dmd);
-               }
-               m_vedit[i] = dmd;
-               AddPart(dmd);
-               PLOGI << "Textbox used as DMD replaced by a flasher (name=" << dmd->m_wzName << ')';
-               break;
-            }
-         }
-      }*/
-
-      // Do not consider properties converted to settings as changes to avoid creating an ini for each opened old table (they will be imported again as they are part of the VPX file)
-      m_settings.SetModified(false);
-   }
+   const HRESULT hr = JSONSerializer::IsPack(filename) ? LoadGameFromJSONPack(feedback) : LoadGameFromVPXStorage(feedback);
 
    if (m_pbTempScreenshot) // For some reason, no image picked up the screenshot.  Not good; but we'll dump it to make sure it gets cleaned up
    {
@@ -1973,20 +1493,20 @@ HRESULT PinTable::LoadGameFromFilename(const std::filesystem::path &filename, VP
       m_pbTempScreenshot = nullptr;
    }
 
-   rootStorage.close();
-
-   SetDirty(eSaveClean);
+   SetDirty(SaveDirtyState::Clean);
 
    m_title = TitleFromFilename(filename);
-#ifndef __STANDALONE__
-   const DWORD attr = GetFileAttributes(filename.string().c_str());
-   if ((attr != INVALID_FILE_ATTRIBUTES) && (attr & FILE_ATTRIBUTE_READONLY))
+   // A read only table cannot be saved over, so say so in the title. On Windows this
+   // mirrors FILE_ATTRIBUTE_READONLY, which is what the standard library reports there;
+   // elsewhere it is the owner write bit. Ignore any error: an unreadable status just
+   // means we leave the title alone
+   std::error_code ec;
+   const std::filesystem::perms perms = std::filesystem::status(filename, ec).permissions();
+   if (!ec && (perms & std::filesystem::perms::owner_write) == std::filesystem::perms::none)
       m_title += " [READ ONLY]"sv;
-#endif
 
-   PLOGI << "InitTablePostLoad"; // For profiling
-
-   m_scriptableNames.insert(lowerCase(m_wzName));
+   // Not registered if a part already uses it (it would then be removed with that part's name on rename)
+   m_nameRegistered = !m_name.empty() && m_scriptableNames.insert(lowerCase(m_name)).second;
 
    for (unsigned int i = 1; i < NUM_BG_SETS; ++i)
       if (mViewSetups[i].mFOV == FLT_MAX) // old table, copy FS and/or FSS settings over from old DT setting
@@ -2039,16 +1559,2179 @@ HRESULT PinTable::LoadGameFromFilename(const std::filesystem::path &filename, VP
 
    if (m_tableEditor)
    {
-      m_tableEditor->m_pcv->SetScript(m_script_text);
-      m_tableEditor->m_pcv->AddItem(this, false);
-      m_tableEditor->m_pcv->AddItem(m_psgt, true);
-      //m_tableEditor->m_pcv->AddItem(m_pcv->m_pdm, false);
+      m_tableEditor->SetScript(m_script_text);
+      m_tableEditor->OnScriptableAdded(this, false);
+      m_tableEditor->OnScriptableAdded(m_psgt, true);
    }
 
    // Loading (including an overriding .vbs) is not a user edit, but filling the code viewer raised the script dirty flag
-   SetDirtyScript(eSaveClean);
+   SetDirtyScript(SaveDirtyState::Clean);
+
+   PLOGI << "Table loaded"; // For profiling
 
    return hr;
+}
+
+HRESULT PinTable::LoadGameFromVPXStorage(VPXFileFeedback &feedback)
+{
+   const std::filesystem::path &filename = m_filename;
+
+   const string loadedFile = POLE::PathToFilename(m_filename);
+   POLE::Storage rootStorage(loadedFile.c_str());
+   rootStorage.open();
+   if (rootStorage.result() != POLE::Storage::Ok)
+   {
+      const string msg = std::format("Error #{} loading \"{}\"", rootStorage.result(), PathToUTF8(m_filename));
+      ShowError(msg);
+      return STG_E_FILENOTFOUND;
+   }
+
+   //
+
+   HRESULT hr = S_OK;
+
+   // Hashing (to ensure file integrity), can be disabled for slightly faster loading. Not constructed at all when disabled
+   const std::unique_ptr<TableHash> tableHash = g_settingsService.GetAppSettings().GetEditor_DisableHash() ? nullptr : std::make_unique<TableHash>();
+   TableHash *const hch = tableHash.get();
+   TableHash::Update(hch, TABLE_KEY, 14);
+
+   #ifdef VPX_HAS_CRYPTOAPI
+   // Decryption, for unlocking old VP8/VP9 tables that featured password protection (and that had script encryption set);
+   // Create a key hash (we have to use a second hash as deriving a key from the
+   // integrity hash actually modifies it, and thus it calculates the wrong hash)
+   HCRYPTPROV hcp = NULL;    // crypt context, only still needed for the legacy decryption
+   HCRYPTHASH hchkey = NULL; // hash for decryption key derivation
+   int foo = CryptAcquireContext(&hcp, nullptr, nullptr, PROV_RSA_FULL, CRYPT_VERIFYCONTEXT | CRYPT_NEWKEYSET /* | CRYPT_SILENT*/);
+   foo = GetLastError();
+   foo = CryptCreateHash(hcp, CALG_MD5, NULL, 0, &hchkey);
+   foo = GetLastError();
+   // Hash the password
+   foo = CryptHashData(hchkey, (BYTE *)TABLE_KEY, 14, 0);
+   foo = GetLastError();
+   // Create a block cipher session key based on the hash of the password.
+   // We need to figure out the file version before we can create the key
+   #endif
+
+   //load our stuff first
+
+   int loadfileversion = CURRENT_FILE_FORMAT_VERSION;
+   if (rootStorage.exists("GameStg/GameData"))
+   {
+      HCRYPTKEY hkey = 0; // legacy VP8/VP9 script decryption key, 0 without CryptoAPI
+      if (rootStorage.exists("GameStg/Version"))
+      {
+         POLE::Stream versionStream(&rootStorage, "GameStg/Version");
+         versionStream.read(reinterpret_cast<unsigned char *>(&loadfileversion), sizeof(int));
+         TableHash::Update(hch, &loadfileversion, sizeof(int));
+         if (loadfileversion < 100) // Tech Beta 3 and below
+         {
+            rootStorage.close();
+            ShowError("Tables from Tech Beta 3 and below are not supported in this version.");
+            return E_FAIL;
+         }
+         if (loadfileversion > CURRENT_FILE_FORMAT_VERSION)
+         {
+            const string errorMsg = std::format("This table was saved with file version {}.{:02d} and is newer than the supported file version {}.{:02d}!\nYou might get problems loading/playing it, so please update to the latest VPX at https://github.com/vpinball/vpinball/releases!", loadfileversion / 100, loadfileversion % 100, CURRENT_FILE_FORMAT_VERSION / 100, CURRENT_FILE_FORMAT_VERSION % 100);
+            ShowError(errorMsg);
+         }
+
+         #ifdef VPX_HAS_CRYPTOAPI
+            // Create a block cipher session key based on the hash of the password.
+            if (hchkey)
+               CryptDeriveKey(hcp, CALG_RC2, hchkey, (loadfileversion == 600) ? CRYPT_EXPORTABLE : (CRYPT_EXPORTABLE | 0x00280000), &hkey);
+         #endif
+      }
+      LoadInfo(rootStorage, hch, loadfileversion);
+      LoadCustomInfo(rootStorage, hch, loadfileversion);
+
+      POLE::Stream gameStream(&rootStorage, "GameStg/GameData");
+      BiffReader tableReader(&gameStream, loadfileversion, hch, (loadfileversion < NO_ENCRYPTION_FORMAT_VERSION) ? hkey : 0);
+      Load(tableReader);
+      if (!tableReader.HasError())
+      {
+         const int csubobj = m_loadTemp[0];
+         const int csounds = m_loadTemp[1];
+         const int ctextures = m_loadTemp[2];
+         const int cfonts = m_loadTemp[3];
+         const int ccollection = m_loadTemp[4];
+
+         PLOGI << "PinTable Data loaded"; // For profiling
+
+         std::atomic_int nLoadedItems = 0;
+
+         // Legacy: Up to file version 1000 the game items and the collections are part of the table
+         // hash, in the order they were written: every game item, then every collection.
+         // Neither can be digested where it is read any more - collections are now read
+         // ahead of the items to resolve name conflicts, and the items are read
+         // concurrently in storage order - so record their bytes here and replay them into
+         // the hash in the original order once everything is in (see below)
+         const bool itemsFeedTheHash = (hch != nullptr) && (loadfileversion < 1000);
+         vector<std::unique_ptr<TableHash>> itemHashRec(itemsFeedTheHash ? csubobj : 0);
+         vector<std::unique_ptr<TableHash>> colHashRec(itemsFeedTheHash ? ccollection : 0);
+
+         // Load collection before resolving part names to handle name conflicts
+         for (int i = 0; i < ccollection; i++)
+         {
+            const string streamName = std::format("GameStg/Collection{}", i);
+            if (!rootStorage.exists(streamName))
+               continue;
+            CComObject<Collection> *pcol;
+            CComObject<Collection>::CreateInstance(&pcol);
+            pcol->AddRef();
+            POLE::Stream gameStream(&rootStorage, streamName);
+
+            // Recorded, not for threading reasons like the items below, but because
+            // collections are read ahead of them yet belong behind them in the digest
+            TableHash *colHash = hch;
+            if (itemsFeedTheHash)
+            {
+               colHashRec[i] = std::make_unique<TableHash>(TableHash::RecordOnly {});
+               colHash = colHashRec[i].get();
+            }
+
+            BiffReader reader(&gameStream, loadfileversion, colHash, (loadfileversion < NO_ENCRYPTION_FORMAT_VERSION) ? hkey : 0);
+            pcol->Load(reader);
+            if (pcol->m_name.empty() || !IsNameUnique(pcol->m_name))
+            {
+               const string oldName = pcol->m_name;
+               pcol->m_name = GetUniqueName(oldName.empty() ? "Collection"s : oldName);
+               PLOGW << "Duplicate collection name found: " << oldName << " renamed it to " << pcol->m_name;
+            }
+            AddCollection(pcol);
+            pcol->Release();
+         }
+
+         // Load all parts concurrently, ordered by container stream position to optimize load time
+         struct LoadTask
+         {
+            string name;
+            std::function<void()> task;
+         };
+         vector<LoadTask> loadQueue;
+
+         vector<IEditable *> parts;
+         parts.resize(csubobj);
+         for (int i = 0; i < csubobj; i++)
+         {
+            const string streamName = std::format("GameStg/GameItem{}", i);
+            if (!rootStorage.exists(streamName))
+               continue;
+
+            loadQueue.emplace_back(streamName,
+               [this, i, loadfileversion, &rootStorage, streamName, &nLoadedItems, &hkey, &parts, itemsFeedTheHash, &itemHashRec]
+               {
+                  POLE::Stream stream(&rootStorage, streamName);
+
+                  ItemTypeEnum type = ItemTypeEnum::eItemInvalid;
+                  stream.read(reinterpret_cast<unsigned char *>(&type), sizeof(int));
+
+                  IEditable *const piedit = EditableRegistry::Create(type);
+                  if (piedit == nullptr)
+                     return;
+
+                  piedit->m_onLoadExpectedPartGroup.clear();
+
+                  // Recorded rather than digested: this runs on a worker thread and out
+                  // of index order. A stream that fails to open, or whose type is not
+                  // known, leaves its slot null and so contributes nothing, as before
+                  TableHash *itemHash = nullptr;
+                  if (itemsFeedTheHash)
+                  {
+                     itemHashRec[i] = std::make_unique<TableHash>(TableHash::RecordOnly {});
+                     itemHash = itemHashRec[i].get();
+                  }
+
+                  BiffReader reader(&stream, loadfileversion, itemHash, (loadfileversion < 1000) ? hkey : 0); // 1000 (VP10 beta) removed the encryption //!! NO_ENCRYPTION_FORMAT_VERSION?
+                  piedit->Load(reader);
+                  if (reader.HasError())
+                     return;
+
+                  parts[i] = piedit;
+                  ++nLoadedItems;
+               });
+         }
+
+         assert(m_vsound.empty());
+         m_vsound.resize(csounds);
+         for (int i = 0; i < csounds; i++)
+         {
+            const string streamName = std::format("GameStg/Sound{}", i);
+            if (!rootStorage.exists(streamName))
+               continue;
+
+            loadQueue.emplace_back(streamName,
+               [this, i, loadfileversion, &rootStorage, streamName, &nLoadedItems]
+               {
+                  POLE::Stream stream(&rootStorage, streamName);
+                  VPX::Sound *pps = VPX::Sound::CreateFromStream(stream, loadfileversion);
+                  m_vsound[i] = pps;
+                  ++nLoadedItems;
+               });
+         }
+
+         assert(m_vimage.empty());
+         m_vimage.resize(ctextures);
+         for (int i = 0; i < ctextures; i++)
+         {
+            const string streamName = std::format("GameStg/Image{}", i);
+            if (!rootStorage.exists(streamName))
+               continue;
+
+            loadQueue.emplace_back(streamName,
+               [this, i, loadfileversion, &rootStorage, streamName, &nLoadedItems]
+               {
+                  POLE::Stream stream(&rootStorage, streamName);
+                  BiffReader reader(&stream, loadfileversion, nullptr, 0);
+                  m_vimage[i] = Texture::CreateFromObjectReader(reader, this);
+                  ++nLoadedItems;
+               });
+         }
+
+         assert(m_vfont.empty());
+         m_vfont.resize(cfonts);
+         for (int i = 0; i < cfonts; i++)
+         {
+            const string streamName = std::format("GameStg/Font{}", i);
+            if (!rootStorage.exists(streamName))
+               continue;
+
+            loadQueue.emplace_back(streamName,
+               [this, i, loadfileversion, &rootStorage, streamName, &nLoadedItems]
+               {
+                  POLE::Stream stream(&rootStorage, streamName);
+                  BiffReader reader(&stream, loadfileversion, nullptr, 0);
+                  m_vfont[i] = new PinFont();
+                  m_vfont[i]->Load(reader);
+                  ++nLoadedItems;
+               });
+         }
+
+         // Sort tasks by storage offset to limit read back and get better reading performance
+         std::ranges::sort(loadQueue, [&rootStorage](const LoadTask &a, const LoadTask &b) { return rootStorage.streamOffset(a.name) < rootStorage.streamOffset(b.name); });
+ 
+         progschj::ThreadPool pool(IsNetworkPath(m_filename) ? 1 : g_app->GetLogicalNumberOfProcessors());
+
+         // Dispatch all load tasks & wait, updating the progress bar on UI thread
+         feedback.SetLength(static_cast<unsigned int>(loadQueue.size()));
+         for (const LoadTask &task : loadQueue)
+            pool.enqueue_block(task.task);
+         while (pool.has_work_in_flight())
+         {
+            SDL_Delay(10);
+            feedback.SetProgress(nLoadedItems);
+         };
+
+         // Legacy: Everything is loaded, so replay the recordings into the hash in the order the file
+         // was written: game items by index, then collections; as MD2 checksumming is order dependent
+         if (itemsFeedTheHash)
+         {
+            for (const auto &rec : itemHashRec)
+               if (rec)
+                  rec->ReplayInto(*hch);
+            for (const auto &rec : colHashRec)
+               if (rec)
+                  rec->ReplayInto(*hch);
+         }
+
+         FinalizeLoadedParts(parts);
+      }
+
+      // Authentication block
+      if (hch && loadfileversion > 40)
+      {
+         if (rootStorage.exists("GameStg/MAC"))
+         {
+            uint8_t hashvalOld[HASHLENGTH];
+            POLE::Stream stream(&rootStorage, "GameStg/MAC");
+            stream.read(hashvalOld, HASHLENGTH);
+
+            uint8_t hashval[MD2::DIGEST_SIZE];
+            static_assert(HASHLENGTH == static_cast<int>(MD2::DIGEST_SIZE));
+            // Finish() reports an implementation mismatch itself. Either way we cannot
+            // vouch for the file, so refuse it rather than load it and hope
+            const bool ok = hch->Finish(hashval);
+            if (!ok || memcmp(hashval, hashvalOld, HASHLENGTH) != 0)
+            {
+               // Log both digests: a mismatch is either a damaged file or a reader that
+               // no longer feeds the hash what it was built from, and the two are only
+               // told apart by comparing against the file itself
+               const auto hex = [](const uint8_t (&d)[MD2::DIGEST_SIZE])
+               {
+                  string s;
+                  for (const uint8_t b : d) s += std::format("{:02x}", b);
+                  return s;
+               };
+               PLOGE << "Table hash mismatch over " << hch->BytesHashed() << " bytes: got " << hex(hashval)
+                     << ", file says " << hex(hashvalOld) << " (file version " << loadfileversion << ')';
+               hr = APPX_E_BLOCK_HASH_INVALID;
+            }
+         }
+         else
+            hr = APPX_E_CORRUPT_CONTENT; // Error
+      }
+
+      #ifdef VPX_HAS_CRYPTOAPI
+         // Legacy decryption resources, done with once every stream has been read
+         if (hkey)
+            CryptDestroyKey(hkey);
+         if (hchkey)
+            CryptDestroyHash(hchkey);
+         if (hcp)
+            CryptReleaseContext(hcp, 0);
+      #endif
+
+      ApplyLoadedVersionFixups(loadfileversion);
+   }
+
+   rootStorage.close();
+
+   return hr;
+}
+
+void PinTable::FinalizeLoadedParts(vector<IEditable *> &parts)
+{
+   // Handle failed loading & duplicates
+   if (!parts.empty())
+   {
+      // Process unnamed parts after named parts
+      std::ranges::stable_partition(parts.begin(), parts.end(), [](IEditable *p) { return p && !p->GetIScriptable()->m_name.empty(); });
+      for (size_t i = 0; i < parts.size(); )
+      {
+         IEditable * const part = parts[i];
+         if (part == nullptr)
+         {
+            PLOGE << "Failed to load one of the table parts";
+            parts.erase(parts.begin() + i);
+         }
+         else
+         {
+            // Decals used to not have a name, so we may have to provide an autogenerated one (still, some old files do have a name for decals somehow)
+            string &name = part->GetIScriptable()->m_name;
+            if (name.empty())
+               GetUniqueName(part->GetItemType(), name);
+            if (!IsNameUnique(name))
+            {
+               const string oldName = name;
+               name = GetUniqueName(oldName);
+               PLOGW << "Duplicate part name found: " << oldName << " renamed it to " << name;
+            }
+            AddPart(part);
+            part->InitPostLoad(); // m_ptable is set now
+            part->Release();
+            i++;
+         }
+      }
+
+      // We used to have a hack taken from VPVR to display backglass in VR: an external window would be captured, then rendered on a primitive with an
+      // image named backglassimage. We now have support for external renderer on flasher, so we replace these primitives by flashers.
+      // As this may cause script error if the original table would expect a primitive object and tweak properties not supported by flasher object,
+      // we keep the original object. This is not perfect as the table script will not tweak this one, but at least, it makes updating table easy.
+      parts = GetParts();
+      for (IEditable* part : parts)
+      {
+         if (part->GetItemType() == eItemPrimitive && StrCompareNoCase(((Primitive *)part)->m_d.m_szImage, "backglassimage"s))
+         {
+            bool hasBackglassFlasher = false;
+            for (const auto existing : parts)
+            {
+               if (existing->GetItemType() == ItemTypeEnum::eItemFlasher)
+               {
+                  if (const Flasher *const exBackglass = (const Flasher *)existing;
+                     exBackglass->m_d.m_renderMode == FlasherData::EXT_RENDER && exBackglass->m_d.m_renderStyle == VPXWindowId::VPXWINDOW_Backglass)
+                  {
+                     hasBackglassFlasher = true;
+                     break;
+                  }
+               }
+            }
+            if (hasBackglassFlasher)
+               continue;
+            Primitive *const primitive = (Primitive *)part;
+            if (primitive->m_d.m_use3DMesh)
+               continue;
+
+            // We need to reduce the primitive to a flasher rectangle. The algorithm is:
+            // - to find the flasher plane using mesh's faces normals, favoring faces looking toward the player (a backfacing backglass is unlikely)
+            // - to find the plane position by considering the vertices nearest to the player (to discard back of the primitive if using a box instead of a rect)
+            // - to evaluate an axis align square in this plane and define a flasher accordingly (a rotated backglass is unlikely)
+            const Matrix3D &transform = primitive->RecalculateMatrices();
+            vector<vec3> vertices(primitive->m_mesh.m_vertices.size());
+            for (size_t i2 = 0; i2 < primitive->m_mesh.m_vertices.size(); i2++)
+               vertices[i2] = transform * primitive->m_mesh.m_vertices[i2];
+            vec3 planeNormal(0.f, 0.f, 0.f);
+            float planeNormalWeight = 0.f;
+            for (size_t i2 = 0; i2 < primitive->m_mesh.m_indices.size(); i2 += 3)
+            {
+               vec3 &a = vertices[primitive->m_mesh.m_indices[i2]];
+               vec3 &b = vertices[primitive->m_mesh.m_indices[i2 + 1]];
+               vec3 &c = vertices[primitive->m_mesh.m_indices[i2 + 2]];
+               vec3 ab(b.x - a.x, b.y - a.y, b.z - a.z);
+               vec3 ac(c.x - a.x, c.y - a.y, c.z - a.z);
+               vec3 n = CrossProduct(ac, ab);
+               n.Normalize();
+               const float weight = -n.z; //= n.Dot(vec3(0.f, 0.f, -1.f));
+               if (weight > 0.f)
+               {
+                  planeNormal += weight * n;
+                  planeNormalWeight += weight;
+               }
+            }
+
+            planeNormal.x = 0.f; // to simplify, we align the backglass X axis with the table (after all, backglasses should be facing the player)
+            if (const float normalLength = planeNormal.Length(); normalLength > 1e-5f)
+            {
+               planeNormal /= normalLength;
+
+               float planeDist = FLT_MAX;
+               for (const unsigned int idx : primitive->m_mesh.m_indices)
+                  planeDist = min(planeDist, planeNormal.Dot(vertices[idx]));
+
+               float minx = FLT_MAX; // min/max along the x axis
+               float miny = FLT_MAX; // min/max along planeYAxis
+               float maxx = -FLT_MAX;
+               float maxy = -FLT_MAX;
+               const vec3 planeYAxis(0.f, planeNormal.z, -planeNormal.y); //= CrossProduct(planeNormal, vec3(1.f, 0.f, 0.f));
+               for (const unsigned int idx : primitive->m_mesh.m_indices)
+                  if (const float proj = planeNormal.Dot(vertices[idx]); proj < planeDist + 1.f)
+                  {
+                     const float px = vertices[idx].x; // since we aligned the x axis, planeXAxis is (1, 0, 0)
+                     const float py = vertices[idx].Dot(planeYAxis);
+                     minx = min(minx, px);
+                     maxx = max(maxx, px);
+                     miny = min(miny, py);
+                     maxy = max(maxy, py);
+                  }
+               const float backglassWidth = maxx - minx;
+               const float backglassHeight = maxy - miny;
+               if (backglassWidth > 0.f && backglassHeight > 0.f)
+               {
+                  Flasher *const backglass = (Flasher *)EditableRegistry::CreateAndInit(ItemTypeEnum::eItemFlasher, this, 0.f, 0.f);
+                  if (backglass)
+                  {
+                     backglass->m_name = GetUniqueName(primitive->GetName());
+                     backglass->m_onLoadExpectedPartGroup = primitive->m_onLoadExpectedPartGroup;
+                     backglass->Scale(backglassWidth / 100.f, backglassHeight / 100.f, Vertex2D { },
+                        true); // We should gather the base flasher size from the object instead of guessing its default value
+                     vec3 center = planeDist * planeNormal;
+                     center += (miny + 0.5f * backglassHeight) * planeYAxis;
+                     center.x += (minx + 0.5f * backglassWidth); // since planeXAxis is (1, 0, 0)
+                     backglass->Translate(Vertex2D(center.x, center.y));
+                     backglass->m_d.m_height = center.z;
+                     backglass->m_d.m_rotX = -180.f - RADTOANG(atan2(planeNormal.y, planeNormal.z)); // since planeXAxis is (1, 0, 0)
+                     backglass->m_d.m_renderMode = FlasherData::EXT_RENDER;
+                     backglass->m_d.m_renderStyle = VPXWindowId::VPXWINDOW_Backglass;
+                     backglass->m_d.m_depthBias = primitive->m_d.m_depthBias;
+                     backglass->m_d.m_isVisible = primitive->m_d.m_visible;
+                     primitive->m_d.m_visible = false;
+                     PLOGW << "Primitive '" << primitive->GetName() << "' used as a deprecated VR backglass was hidden and an external renderer flasher named '"
+                           << backglass->GetName() << "' was added. This may cause script issues.";
+                     AddPart(backglass);
+                     backglass->Release();
+                  }
+               }
+            }
+         }
+      }
+   }
+   // Drop failed loads before searching for duplicates (the name is stored in the stream, so identify them by stream)
+   for (size_t i = 0; i < m_vsound.size(); i++)
+      if (m_vsound[i] == nullptr)
+      {
+         PLOGE << "Failed to load table sound at index" << i;
+      }
+   std::erase(m_vsound, nullptr);
+   for (size_t i = 0; i < m_vimage.size(); i++)
+      if (m_vimage[i] == nullptr)
+      {
+         PLOGE << "Failed to load table image at index" << i;
+      }
+   std::erase(m_vimage, nullptr);
+   if (!m_vsound.empty())
+      for (size_t i = 0; i < m_vsound.size(); ++i)
+      {
+         const VPX::Sound *sound = m_vsound[i];
+         if (i < m_vsound.size() - 1)
+         {
+            for (size_t i2 = i + 1; i2 < m_vsound.size(); ++i2)
+               if (StrCompareNoCase(sound->GetName(), m_vsound[i2]->GetName()))
+               {
+                  PLOGW << "Duplicate sound name found: " << sound->GetName() << ", dropping it!";
+                  delete m_vsound[i2];
+                  m_vsound.erase(m_vsound.begin() + i2);
+                  --i2;
+               }
+         }
+      }
+   if (!m_vimage.empty())
+      for (size_t i = 0; i < m_vimage.size(); ++i)
+      {
+         const Texture *image = m_vimage[i];
+         if (i < m_vimage.size() - 1)
+         {
+            for (size_t i2 = i + 1; i2 < m_vimage.size(); ++i2)
+               if (StrCompareNoCase(image->m_name, m_vimage[i2]->m_name))
+               {
+                  PLOGW << "Duplicate image name found: " << image->GetName() << ", dropping it!";
+                  delete m_vimage[i2];
+                  m_vimage.erase(m_vimage.begin() + i2);
+                  --i2;
+               }
+         }
+      }
+   if (!m_vfont.empty())
+      for (size_t i = 0; i < m_vfont.size(); ++i)
+      {
+         if (PinFont *font = m_vfont[i]; font == nullptr)
+         {
+            PLOGE << "Failed to load one of the table fonts";
+            m_vfont.erase(m_vfont.begin() + i);
+            --i;
+         }
+         else if (m_tableEditor)
+            m_tableEditor->OnFontAdded(font);
+      }
+
+   PLOGI << "Images, Sounds, Fonts and Parts loaded"; // For profiling
+
+   // Resolve layer names once all part & collection names are known as they must be unique but this constraint was added in 10.9.0 when adding hierarchical PartGroup
+   parts = GetParts();
+   vector<string> functions;
+   vector<string> identifiers;
+   ParseScript(m_script_text, functions, identifiers, [](const string&, int) {});
+   for (auto part : parts)
+   {
+      if (const string& requestedLayerName = part->m_onLoadExpectedPartGroup; !requestedLayerName.empty())
+      {
+         string layerName = requestedLayerName;
+         auto partGroupF = std::ranges::find_if(m_vedit,
+            [&layerName](const IEditable *editable) { return (editable->GetItemType() == ItemTypeEnum::eItemPartGroup) && StrCompareNoCase(editable->GetIScriptable()->m_name, layerName); });
+         // If part group was not already added, we need to check if the name is conflicting with other editables, collections or script declarations
+         int renameIndex = 1;
+         bool layerPostpend = false;
+         while (partGroupF == m_vedit.end())
+         {
+            const string tmp = lowerCase(layerName);
+            const bool nameIsUnique =
+                  IsNameUnique(layerName)
+               && std::ranges::find(functions, tmp) == functions.end()
+               && std::ranges::find(identifiers, tmp) == identifiers.end();
+            if (nameIsUnique)
+               break;
+
+            // Postpend "layer" to keep alphabetic order of layer
+            if (!layerPostpend && !layerName.ends_with("_Layer"sv))
+            {
+               layerPostpend = true;
+               layerName += "_Layer"sv;
+            }
+            else
+            {
+               size_t lastNonDigit = layerName.length();
+               while (lastNonDigit > 0 && layerName[lastNonDigit - 1] >= '0' && layerName[lastNonDigit - 1] <= '9')
+                  lastNonDigit--;
+               if (lastNonDigit < layerName.length() && layerName.length() - lastNonDigit <= 9)
+               {
+                  // If it ends by a number, then inc the number (bounded digit count to keep stoi in range)
+                  const string numberStr = layerName.substr(lastNonDigit);
+                  const int number = std::stoi(numberStr);
+                  layerName.resize(lastNonDigit); // base
+                  renameIndex = max(renameIndex, number + 1);
+               }
+               else
+               {
+                  // If not, add it
+                  layerName += '_';
+               }
+               layerName += std::format("{:03d}", renameIndex);
+               renameIndex += 1;
+            }
+
+            partGroupF = std::ranges::find_if(m_vedit,
+               [&layerName](const IEditable *editable) { return (editable->GetItemType() == ItemTypeEnum::eItemPartGroup) && StrCompareNoCase(editable->GetIScriptable()->m_name, layerName); });
+         }
+         // Set or create implicit PartGroups (that is to say, PartGroups corresponding to legacy layers)
+         if (partGroupF != m_vedit.end())
+         {
+            part->SetPartGroup(static_cast<PartGroup *>(*partGroupF));
+         }
+         else if (PartGroup *const newGroup = static_cast<PartGroup *>(EditableRegistry::CreateAndInit(eItemPartGroup, this, 0, 0)); newGroup)
+         {
+            if (requestedLayerName != layerName)
+            {
+               PLOGI << "Layer name '" << requestedLayerName << "' was replaced by '" << layerName
+                     << "' as this name is already used by another table element";
+            }
+            newGroup->m_name = layerName;
+            AddPart(newGroup);
+            newGroup->Release();
+            part->SetPartGroup(newGroup);
+         }
+      }
+   }
+
+   // Since 10.9.0, layers have been replaced by groups with properties, keep partgroups at the beginning of the editable list.
+   std::ranges::stable_partition(m_vedit.begin(), m_vedit.end(), [](IEditable *p) { return p->GetItemType() == ItemTypeEnum::eItemPartGroup; });
+
+   // Resolve collection parts
+   for (auto pcol : m_vcollection)
+      pcol->InitPostLoad(this);
+
+   SanitizePhysicsData();
+}
+
+void PinTable::ApplyLoadedVersionFixups(const int loadfileversion)
+{
+   if (loadfileversion < 1030) // the m_fGlossyImageLerp part was included first with 10.3, so set all previously saved materials to the old default
+      for (size_t i = 0; i < m_materials.size(); ++i)
+         m_materials[i]->m_fGlossyImageLerp = 1.f;
+
+   if (loadfileversion < 1040) // the m_fThickness part was included first with 10.4, so set all previously saved materials to the old default
+      for (size_t i = 0; i < m_materials.size(); ++i)
+         m_materials[i]->m_fThickness = 0.05f;
+
+   if (loadfileversion < 1072) // playfield meshes were always forced as collidable until 10.7.1
+      for (auto pEdit : m_vedit)
+         if (pEdit->GetItemType() == ItemTypeEnum::eItemPrimitive && (((Primitive *)pEdit)->IsPlayfield()))
+         {
+            Primitive* const prim = (Primitive *)pEdit;
+            prim->put_IsToy(FTOVB(false));
+            prim->put_Collidable(FTOVB(true));
+         }
+
+   // reflections were hardcoded without render probe before 10.8.0
+   RenderProbe *pf_reflection_probe = GetRenderProbe(RenderProbe::PLAYFIELD_REFLECTION_RENDERPROBE_NAME);
+   if (pf_reflection_probe == nullptr)
+   {
+      pf_reflection_probe = new RenderProbe();
+      pf_reflection_probe->SetName(RenderProbe::PLAYFIELD_REFLECTION_RENDERPROBE_NAME);
+      pf_reflection_probe->SetReflectionMode(RenderProbe::ReflectionMode::REFL_DYNAMIC);
+      m_vrenderprobe.push_back(pf_reflection_probe);
+   }
+   constexpr vec4 plane{0.f, 0.f, 1.f, 0.f};
+   pf_reflection_probe->SetType(RenderProbe::PLANE_REFLECTION);
+   pf_reflection_probe->SetReflectionPlane(plane);
+   pf_reflection_probe->SetReflectionNoLightmaps(true);
+
+   if (loadfileversion < 1080)
+   {
+      // Glass was horizontal before 10.8
+      m_glassBottomHeight = m_glassTopHeight;
+
+      // Detect lights with scripted ball shadows implementation attached (i.e. VPW dynamic ball shadow template: 'DynamicSources' collection), see the ball shadows snippet below
+      const bool legacyBallShadows = m_settings.GetPlayer_LegacyTableBallShadows();
+      ankerl::unordered_dense::set<const IEditable *> scriptedShadowSources;
+      if (legacyBallShadows)
+         for (const Collection *const collection : m_vcollection)
+            if (StrCompareNoCase(collection->m_name, "DynamicSources"))
+               scriptedShadowSources.insert(collection->GetParts().begin(), collection->GetParts().end());
+
+      for (size_t i = 0; i < m_vedit.size(); ++i)
+      {
+         if (m_vedit[i]->GetItemType() == ItemTypeEnum::eItemPrimitive && (((Primitive *)m_vedit[i])->m_d.m_disableLightingBelow != 1.0f))
+         {
+            Primitive *const prim = (Primitive *)m_vedit[i];
+            // Before 10.8 alpha channel of texture was discarded if material transparency was 1, in turn leading to disabling lighting from below.
+            Material* mat = GetMaterial(prim->m_d.m_szMaterial);
+            if (mat && (!mat->m_bOpacityActive || mat->m_fOpacity == 1.0f))
+               prim->m_d.m_disableLightingBelow = 1.0f;
+         }
+         if (m_vedit[i]->GetItemType() == ItemTypeEnum::eItemPrimitive && (((Primitive *)m_vedit[i])->IsPlayfield()))
+         {
+            Primitive* const prim = (Primitive *)m_vedit[i];
+            // playfield meshes were always processed as static until 10.8.0 (more precisely, directly rendered before everything else even in camera mode, then skipped when rendering all parts)
+            prim->m_d.m_staticRendering = true;
+            // since playfield were always rendered before bulb light buffer until 10.8, they would never have transmitted light
+            prim->m_d.m_disableLightingBelow = 1.0f;
+            // playfield meshes were always forced as visible until 10.8.0
+            prim->put_Visible(FTOVB(true));
+            // playfield meshes were always drawn before other transparent parts until 10.8.0
+            prim->m_d.m_depthBias = 100000.0f;
+            // playfield meshes did not handle backfaces until 10.8.0
+            prim->m_d.m_backfacesEnabled = false;
+         }
+         if (m_vedit[i]->GetItemType() == ItemTypeEnum::eItemLight)
+         {
+            Light* const light = (Light *)m_vedit[i];
+            // Before 10.8, lights would never be reflected
+            light->m_d.m_reflectionEnabled = false;
+            // Before 10.8, lights did not have a z coordinate for the light emission point: classic lights where renderer at surface+0.1, bulb light at surface+halo height+0.1
+            // This needs to be preserved to avoid changing the light falloff curve, so we set up with the same definition (the 0.1 offset on z axis being applied when rendering to avoid z fighting)
+            light->m_d.m_height = light->m_d.m_BulbLight ? light->m_d.m_bulbHaloHeight : 0.0f;
+            if (!light->m_d.m_BulbLight)
+            {
+               // Before 10.8, classic light could not have a bulb mesh so force it off
+               light->m_d.m_showBulbMesh = false;
+               // Before 10.8, classic light could not have ball reflection so force it off
+               light->m_d.m_showReflectionOnBall = false;
+            }
+            // Before 10.8, bulb mesh visibility was combined with lightmap visibility (i.e. a hidden light could be reflecting but not have a bulb mesh). Note that light visible property was only accessible through script
+            if (!light->m_d.m_visible)
+               light->m_d.m_showBulbMesh = false;
+            // Optional (LegacyTableBallShadows): ray traced ball shadows from bulb lights as in 10.7.X, before 10.8 made them a per-light option.
+            // Not from large lights (falloff 500+, about half the table: e.g. GI hacks), backdrop lights (backdrop space, not table space like the balls)
+            // or lights with scripted ball shadows
+            if (legacyBallShadows && light->m_d.m_BulbLight && light->m_d.m_falloff < 500.f && !light->m_desktopBackdrop && !scriptedShadowSources.contains(light))
+               light->m_d.m_shadows = ShadowMode::RAYTRACED_BALL_SHADOWS;
+         }
+      }
+   }
+
+   if (loadfileversion < 1081)
+   {
+      // Rename layers that have been automatically converted to group if there aren't any name conflict (checking for collection objects, as well as script variable names)
+      const string script = lowerCase(m_script_text);
+      std::ranges::for_each(m_vedit,
+         [&](IEditable *editable)
+         {
+            if (editable->GetItemType() != eItemPartGroup)
+               return;
+            const string& name = editable->GetName();
+            if (!name.starts_with("Layer_"sv))
+               return;
+            const string shortName = name.substr(6);
+            if (shortName.empty() || !IsNameUnique(shortName) || StrCompareNoCase(shortName, m_name))
+               return; // Conflict with a part, collection, global or the table name (not registered yet)
+            if ((shortName.find_first_not_of("0123456789") != string::npos) && script.find(lowerCase(shortName)) != string::npos) //!!
+               return; // (Potential) conflict with a script variable
+            RenamePart(editable, shortName);
+         });
+   }
+
+   // Since 10.9.0, Flashers are allowed on a 2D backdrop, with advanced rendering capabilities.
+   /* This code would replace a DMD textbox by a flasher. It is deactivated since it would break scripting (but does anyone script this ?)
+   for (size_t i = 0; i < m_vedit.size(); ++i)
+   {
+      if (m_vedit[i]->GetItemType() == ItemTypeEnum::eItemTextbox)
+      {
+         Textbox *const textbox = (Textbox *)m_vedit[i];
+         if (textbox->m_d.m_isDMD || StrFindNoCase(textbox->m_d.m_text, "DMD"s) != string::npos)
+         {
+            RemovePart(textbox);
+            Flasher* const dmd = (Flasher *)EditableRegistry::CreateAndInit(ItemTypeEnum::eItemFlasher, this, 0, 0);
+            RemovePart(dmd);
+            dmd->m_name = textbox->m_name;
+            dmd->UpdatePoint(0, textbox->m_d.m_v1.x, textbox->m_d.m_v1.y);
+            dmd->UpdatePoint(1, textbox->m_d.m_v1.x, textbox->m_d.m_v2.y);
+            dmd->UpdatePoint(2, textbox->m_d.m_v2.x, textbox->m_d.m_v2.y);
+            dmd->UpdatePoint(3, textbox->m_d.m_v2.x, textbox->m_d.m_v1.y);
+            dmd->m_desktopBackdrop = true;
+            dmd->m_d.m_isVisible = textbox->m_d.m_visible;
+            dmd->m_d.m_renderMode = FlasherData::DMD;
+            dmd->m_d.m_renderStyle = 0; // Legacy rendering style
+            dmd->m_d.m_imagealignment = ImageModeWrap;
+            dmd->m_d.m_color = textbox->m_d.m_fontcolor;
+            dmd->m_d.m_addBlend = FlasherData::AB_NONE;
+            dmd->m_d.m_modulate_vs_add = 1.f; // Actually alpha
+            dmd->m_d.m_alpha = static_cast<int>(100.f * textbox->m_d.m_intensity_scale); // Actually brightness
+            dmd->m_d.m_intensity_scale = 1.f; // Actually brightness scale
+            dmd->m_vCollection.insert(dmd->m_vCollection.begin(), textbox->m_vCollection.begin(), textbox->m_vCollection.end());
+            for (Collection *const pcollection : textbox->m_vCollection)
+            {
+               pcollection->RemovePart(textbox);
+               pcollection->AddPart(dmd);
+            }
+            m_vedit[i] = dmd;
+            AddPart(dmd);
+            PLOGI << "Textbox used as DMD replaced by a flasher (name=" << dmd->m_name << ')';
+            break;
+         }
+      }
+   }*/
+
+   // Do not consider properties converted to settings as changes to avoid creating an ini for each opened old table (they will be imported again as they are part of the VPX file)
+   m_settings.SetModified(false);
+}
+
+static vector<std::filesystem::path> ListPackFolder(const JSONSerializer::Deserializer &pack, const std::filesystem::path &folder)
+{
+   vector<std::filesystem::path> entries;
+   for (const std::filesystem::path &entry : pack.ListFiles())
+   {
+      const std::filesystem::path rel = entry.lexically_relative(folder);
+      if (!rel.empty() && *rel.begin() != "..")
+         entries.push_back(entry);
+   }
+   std::ranges::sort(entries);
+   return entries;
+}
+
+// Lists the JSON files of a pack folder, sorted for deterministic processing order
+static vector<std::filesystem::path> ListPackJSONFolder(const JSONSerializer::Deserializer &pack, const std::filesystem::path &folder)
+{
+   vector<std::filesystem::path> entries = ListPackFolder(pack, folder);
+   entries.erase(std::remove_if(entries.begin(), entries.end(), [](const std::filesystem::path &entry) { return entry.extension() != ".json"; }), entries.end());
+   return entries;
+}
+
+// Pack-relative path as stored inside JSON documents: UTF-8 with '/' separators (portable across platforms)
+static string PackPathToJSON(const std::filesystem::path &path)
+{
+   string s = PathToUTF8(path);
+   std::ranges::replace(s, '\\', '/');
+   return s;
+}
+
+// Compares two pack documents for content equality: numbers are compared by value across the
+// integer/unsigned/float storage types (serializing the same value may produce different types)
+static bool PackDocContentsEqual(const nlohmann::json &a, const nlohmann::json &b)
+{
+   if (a.is_object() && b.is_object())
+   {
+      if (a.size() != b.size())
+         return false;
+      for (const auto &[key, value] : a.items())
+      {
+         const auto it = b.find(key);
+         if (it == b.end() || !PackDocContentsEqual(value, it.value()))
+            return false;
+      }
+      return true;
+   }
+   if (a.is_array() && b.is_array())
+   {
+      if (a.size() != b.size())
+         return false;
+      for (size_t i = 0; i < a.size(); i++)
+         if (!PackDocContentsEqual(a[i], b[i]))
+            return false;
+      return true;
+   }
+   if (a.is_number() && b.is_number())
+      return a.get<double>() == b.get<double>();
+   return a == b;
+}
+
+// Finds the binary file a sidecar document refers to, as the sibling file sharing the sidecar's file stem
+static std::filesystem::path PackSidecarDataFile(const std::filesystem::path &sidecarPath, const vector<std::filesystem::path> &folderEntries)
+{
+   for (const std::filesystem::path &entry : folderEntries)
+      if (entry.extension() != ".json" && entry.parent_path() == sidecarPath.parent_path() && entry.stem() == sidecarPath.stem())
+         return entry;
+   return {};
+}
+
+// Tracks the file names already written to a pack, to resolve collisions including on case insensitive filesystems
+struct PackFilePool
+{
+   std::filesystem::path Unique(const std::filesystem::path &folder, const string &baseName, const string &ext)
+   {
+      return folder / (UniqueStem(folder, baseName, { ext }) + ext);
+   }
+   // Reserves a file stem free for all the given extensions (a data file and its sidecar must share their stem)
+   string UniqueStem(const std::filesystem::path &folder, const string &baseName, std::initializer_list<string> exts)
+   {
+      const auto isUsed = [this, &folder, &exts](const string &stem)
+      {
+         return std::ranges::any_of(exts, [this, &folder, &stem](const string &ext)
+            { return std::ranges::find(used, lowerCase(PathToUTF8(folder / (stem + ext)))) != used.end(); });
+      };
+      string stem = baseName;
+      for (int index = 2; isUsed(stem); ++index)
+         stem = baseName + '_' + std::to_string(index);
+      for (const string &ext : exts)
+         used.push_back(lowerCase(PathToUTF8(folder / (stem + ext))));
+      return stem;
+   }
+   vector<string> used; // Lower case, as packs may be saved to case insensitive file systems
+};
+
+// An item's name is its pack file stem: the document only stores it when they differ (sanitized or made unique)
+static void SetPackDocName(nlohmann::ordered_json &doc, const string &name, const std::filesystem::path &file)
+{
+   if (PathToUTF8(file.stem()) != name)
+      doc["name"] = name;
+}
+
+// Builds the JSON document of a table asset (material, render probe), which saves itself as an element of a table array
+static nlohmann::ordered_json BuildPackTableAssetDoc(JSONSerializer::Serializer *const pack, const char *const arrayField, const char *const typeName, const std::function<void(JSONObjectWriter &)> &save)
+{
+   JSONObjectWriter writer(eItemTable, pack);
+   save(writer);
+   if (writer.HasError())
+      return nullptr;
+   const nlohmann::ordered_json &fields = writer.Json();
+   nlohmann::ordered_json doc;
+   doc["$type"] = typeName;
+   if (fields.contains(arrayField) && fields[arrayField].is_array() && !fields[arrayField].empty())
+      doc.update(fields[arrayField][0]);
+   else if (fields.is_object())
+      doc.update(fields); // The root object declared itself as the document
+   doc.erase("name"); // The name is the file name
+   return doc;
+}
+
+// Builds the JSON document of a pack entity: "$type" first, then the serialized fields, the name being the file name
+static nlohmann::ordered_json BuildPackDoc(JSONSerializer::Serializer *const pack, int nodeKind, const char *const typeName, const std::function<void(JSONObjectWriter &)> &save)
+{
+   JSONObjectWriter writer(nodeKind, pack);
+   save(writer);
+   if (writer.HasError())
+      return nullptr;
+   nlohmann::ordered_json doc;
+   doc["$type"] = typeName;
+   if (const nlohmann::ordered_json &fields = writer.Json(); fields.is_object())
+      doc.update(fields);
+   doc.erase("name"); // The name is the file name
+   return doc;
+}
+
+// Writes the GLB mesh file of a primitive part to the pack, referenced from its JSON document
+static void WritePackMesh(JSONSerializer::Serializer &pack, PackFilePool &pool, IEditable *const part, nlohmann::ordered_json &doc)
+{
+   Primitive *const prim = static_cast<Primitive *>(part);
+   if (!prim->m_d.m_use3DMesh)
+      return;
+   const std::filesystem::path meshFile = pool.Unique("meshes", JSONSerializer::SanitizeFileName(part->GetName()), ".glb"s);
+   vector<uint8_t> meshData;
+   if (prim->m_mesh.SaveGLB(meshData))
+   {
+      pack.AddBinaryFile(meshFile, std::move(meshData));
+      doc["mesh"] = PackPathToJSON(meshFile);
+   }
+   else
+      PLOGE << "Failed to save the mesh of \"" << part->GetName() << '"';
+}
+
+// Writes an image to the pack: the original file bytes alongside a JSON sidecar holding the import metadata
+static void WritePackImage(JSONSerializer::Serializer &pack, PackFilePool &pool, const Texture *const tex)
+{
+   string ext = lowerCase(PathToUTF8(tex->GetFilePath().extension()));
+   if (ext.empty() || ext == ".json"s)
+      ext = ".png"s;
+   const string stem = pool.UniqueStem("images", JSONSerializer::SanitizeFileName(tex->m_name), { ext, ".json"s });
+   const std::filesystem::path dataFile = std::filesystem::path("images") / (stem + ext);
+   pack.AddBinaryFile(dataFile, vector<uint8_t>(tex->GetFileRaw(), tex->GetFileRaw() + tex->GetFileSize()));
+   nlohmann::ordered_json sidecar;
+   sidecar["$type"] = "image";
+   SetPackDocName(sidecar, tex->m_name, dataFile);
+   sidecar["import_path"] = PathToUTF8(tex->GetFilePath());
+   sidecar["width"] = tex->m_width.load();
+   sidecar["height"] = tex->m_height.load();
+   sidecar["alpha_test"] = tex->m_alphaTestValue * 255.f; // 0..255 scale, negative when disabled
+   sidecar["opaque"] = tex->IsOpaque();
+   pack.AddTextFile(std::filesystem::path("images") / (stem + ".json"s), sidecar.dump(2));
+}
+
+// Writes a sound to the pack: the original file bytes alongside a JSON sidecar holding the import properties
+static void WritePackSound(JSONSerializer::Serializer &pack, PackFilePool &pool, const VPX::Sound *const pps)
+{
+   string ext = lowerCase(PathToUTF8(pps->GetImportPath().extension()));
+   if (ext.empty() || ext == ".json"s)
+      ext = ".wav"s;
+   const string stem = pool.UniqueStem("sounds", JSONSerializer::SanitizeFileName(pps->GetName()), { ext, ".json"s });
+   const std::filesystem::path dataFile = std::filesystem::path("sounds") / (stem + ext);
+   pack.AddBinaryFile(dataFile, vector<uint8_t>(pps->GetFileRaw(), pps->GetFileRaw() + pps->GetFileSize()));
+   nlohmann::ordered_json sidecar;
+   sidecar["$type"] = "sound";
+   SetPackDocName(sidecar, pps->GetName(), dataFile);
+   sidecar["import_path"] = PathToUTF8(pps->GetImportPath());
+   sidecar["output_target"] = pps->GetOutputTarget() == VPX::SNDOUT_BACKGLASS ? "backglass" : "playfield";
+   sidecar["volume_offset"] = pps->GetVolume();
+   sidecar["left_right_offset"] = pps->GetPan();
+   sidecar["rear_front_offset"] = pps->GetFrontRearFade(); // -100 is full rear, +100 is full front
+   pack.AddTextFile(std::filesystem::path("sounds") / (stem + ".json"s), sidecar.dump(2));
+}
+
+// Writes a font to the pack: the raw file bytes alongside a JSON sidecar holding the import properties
+static void WritePackFont(JSONSerializer::Serializer &pack, PackFilePool &pool, const PinFont *const font)
+{
+   string ext = lowerCase(PathToUTF8(font->m_path.extension()));
+   if (ext.empty() || ext == ".json"s)
+      ext = ".ttf"s;
+   const string stem = pool.UniqueStem("fonts", JSONSerializer::SanitizeFileName(font->m_name), { ext, ".json"s });
+   const std::filesystem::path dataFile = std::filesystem::path("fonts") / (stem + ext);
+   pack.AddBinaryFile(dataFile, font->m_buffer);
+   nlohmann::ordered_json sidecar;
+   sidecar["$type"] = "font";
+   SetPackDocName(sidecar, font->m_name, dataFile);
+   sidecar["import_path"] = PathToUTF8(font->m_path);
+   pack.AddTextFile(std::filesystem::path("fonts") / (stem + ".json"s), sidecar.dump(2));
+}
+
+// Writes the manifest identifying the pack format and its version
+static void WritePackManifest(JSONSerializer::Serializer &pack, const string &name, const string &author, const string &version, const string &description)
+{
+   nlohmann::ordered_json manifest;
+   manifest["$type"] = "manifest";
+   manifest["file_format"] = "vpinball-pack";
+   manifest["file_version"] = JSONSerializer::kFormatVersion;
+   manifest["name"] = name;
+   manifest["author"] = author;
+   manifest["version"] = version;
+   manifest["description"] = description;
+   time_t hourMachine;
+   time(&hourMachine);
+   tm local_hour;
+   localtime_s(&local_hour, &hourMachine);
+   char buffer[256];
+   asctime_s(buffer, std::size(buffer), &local_hour);
+   string saveDate(buffer);
+   while (!saveDate.empty() && (saveDate.back() == '\n' || saveDate.back() == '\r'))
+      saveDate.pop_back();
+   manifest["save_date"] = saveDate;
+   pack.AddTextFile("manifest.json"s, manifest.dump(2));
+}
+
+// Loads the TableInfo and custom tags of a VPZ pack from its table.json document
+static void LoadJSONTableInfo(PinTable *const table, const nlohmann::ordered_json &doc)
+{
+   table->m_tableName = doc.value("table_name", ""s);
+   table->m_author = doc.value("author", ""s);
+   table->m_version = doc.value("table_version", ""s);
+   table->m_releaseDate = doc.value("release_date", ""s);
+   table->m_authorEMail = doc.value("author_email", ""s);
+   table->m_webSite = doc.value("web_site", ""s);
+   table->m_blurb = doc.value("blurb", ""s);
+   table->m_description = doc.value("description", ""s);
+   table->m_rules = doc.value("rules", ""s);
+   table->m_numTimesSaved = doc.value("save_rev", 0u);
+   table->m_customInfo.clear();
+   if (const nlohmann::json tags = doc.value("custom_tags", nlohmann::json::object()); tags.is_object())
+      for (const auto &[tag, tagContent] : tags.items())
+         if (tagContent.is_string())
+            table->m_customInfo.emplace_back(tag, tagContent.get<string>());
+}
+
+HRESULT PinTable::LoadGameFromJSONPack(VPXFileFeedback &feedback)
+{
+   const auto pack = JSONSerializer::CreateReader(m_filename);
+   if (pack == nullptr)
+      return E_FAIL;
+   return LoadGameFromJSONPack(*pack, feedback);
+}
+
+// Loads a pack through the given deserializer (a decorated one may be used, e.g. to remap asset names on import)
+HRESULT PinTable::LoadGameFromJSONPack(JSONSerializer::Deserializer &packRef, VPXFileFeedback &feedback)
+{
+   JSONSerializer::Deserializer *const pack = &packRef;
+
+   // The manifest identifies the pack format and its version
+   string content;
+   if (!pack->ReadTextFile("manifest.json"s, content))
+   {
+      ShowError(std::format("\"{}\" is not a valid VPZ table (missing manifest.json)", PathToUTF8(m_filename)));
+      return STG_E_FILENOTFOUND;
+   }
+   try
+   {
+      const nlohmann::json manifest = nlohmann::json::parse(content);
+      const string format = manifest.value("file_format", ""s);
+      const int formatVersion = manifest.value("file_version", 0);
+      if (format != "vpinball-pack"s)
+      {
+         ShowError(std::format("Unsupported file format \"{}\" in \"{}\"", format, PathToUTF8(m_filename)));
+         return E_FAIL;
+      }
+      if (formatVersion > JSONSerializer::kFormatVersion)
+      {
+         ShowError(std::format("This table uses a newer VPZ file format (version {}). Please update Visual Pinball.", formatVersion));
+         return E_FAIL;
+      }
+   }
+   catch (const nlohmann::json::exception &e)
+   {
+      ShowError(std::format("Invalid manifest.json in \"{}\": {}", PathToUTF8(m_filename), e.what()));
+      return E_FAIL;
+   }
+
+   // Table definition (a partial pack may omit it, in which case its content is loaded into a default table)
+   nlohmann::ordered_json tableDoc;
+   nlohmann::json materialList;
+   nlohmann::json probeList;
+   if (pack->ReadTextFile("table.json"s, content))
+   {
+      try
+      {
+         tableDoc = nlohmann::ordered_json::parse(content);
+      }
+      catch (const nlohmann::json::exception &e)
+      {
+         ShowError(std::format("Invalid table.json in \"{}\": {}", PathToUTF8(m_filename), e.what()));
+         return E_FAIL;
+      }
+      LoadJSONTableInfo(this, tableDoc);
+      // Materials are saved as asset files of the pack (in materials/): table.json only keeps the ordered name list
+      materialList = tableDoc.value("materials", nlohmann::json::array());
+      tableDoc.erase("materials");
+      // Render probes are saved as asset files of the pack (in renderprobes/): table.json only keeps the ordered name list
+      probeList = tableDoc.value("renderprobes", nlohmann::json::array());
+      tableDoc.erase("renderprobes");
+      JSONObjectReader tableReader(tableDoc, eItemTable, pack, CURRENT_FILE_FORMAT_VERSION);
+      Load(tableReader);
+      if (tableReader.HasError())
+      {
+         PLOGE << "Errors while loading the table definition of \"" << PathToUTF8(m_filename) << '"';
+      }
+   }
+   else
+   {
+      PLOGW << "\"" << PathToUTF8(m_filename) << "\" is a partial VPZ pack without a table definition";
+      SetLoadDefaults();
+      memset(m_loadTemp, 0, sizeof(m_loadTemp));
+   }
+
+   // Ordered name lists, persisted in table.json to preserve item order, completed by any
+   // additional file of the pack folder (to support externally authored packs). Entries are
+   // resolved to their file which is the sanitized name (file resolution is a loader concern)
+   const auto namedList = [&pack](const nlohmann::json &list, const std::filesystem::path &folder)
+   {
+      vector<std::pair<std::filesystem::path, string>> items; // (pack file, unique name)
+      vector<std::filesystem::path> claimed;
+      if (list.is_array())
+         for (const nlohmann::json &item : list)
+         {
+            if (!item.is_string())
+               continue;
+            const string name = item.get<string>();
+            const std::filesystem::path file = folder / (JSONSerializer::SanitizeFileName(name) + ".json"s);
+            if (!pack->Exists(file))
+            {
+               PLOGW << "No file found for " << folder << " entry \"" << name << '"';
+            }
+            else if (std::ranges::find(claimed, file) == claimed.end())
+            {
+               items.emplace_back(file, name);
+               claimed.push_back(file);
+            }
+         }
+      for (const std::filesystem::path &entry : ListPackJSONFolder(*pack, folder))
+         if (std::ranges::find(claimed, entry) == claimed.end())
+            items.emplace_back(entry, PathToUTF8(entry.stem()));
+      return items;
+   };
+
+   const auto collectionItems = namedList(tableDoc.is_object() ? tableDoc.value("collections", nlohmann::json::array()) : nlohmann::json::array(), "collections");
+   const auto partItems = namedList(tableDoc.is_object() ? tableDoc.value("parts", nlohmann::json::array()) : nlohmann::json::array(), "parts");
+   const vector<std::filesystem::path> soundEntries = ListPackFolder(*pack, "sounds");
+   const vector<std::filesystem::path> imageEntries = ListPackFolder(*pack, "images");
+   const vector<std::filesystem::path> fontEntries = ListPackFolder(*pack, "fonts");
+
+   feedback.SetLength(static_cast<unsigned int>(collectionItems.size() + partItems.size() + soundEntries.size() + imageEntries.size() + fontEntries.size()));
+   std::atomic_int nLoadedItems = 0;
+
+   // Materials, saved as asset files of the pack (in materials/)
+   for (const auto &[file, name] : namedList(materialList, "materials"))
+   {
+      try
+      {
+         string matContent;
+         if (!pack->ReadTextFile(file, matContent))
+            throw std::runtime_error("File not found in pack");
+         nlohmann::ordered_json matDoc = nlohmann::ordered_json::parse(matContent);
+         matDoc["name"] = matDoc.value("name", name); // The name is the file name
+         Material *const mat = new Material();
+         JSONObjectReader reader(matDoc, JSONSerializer::kMaterialNode, pack, CURRENT_FILE_FORMAT_VERSION);
+         mat->Load(reader);
+         if (reader.HasError())
+         {
+            PLOGE << "Errors while loading material \"" << PathToUTF8(file) << '"';
+            delete mat;
+         }
+         else
+            m_materials.push_back(mat);
+      }
+      catch (const std::exception &e)
+      {
+         PLOGE << "Failed to load material \"" << PathToUTF8(file) << "\": " << e.what();
+      }
+   }
+
+   // Render probes, saved as asset files of the pack (in renderprobes/)
+   for (const auto &[file, name] : namedList(probeList, "renderprobes"))
+   {
+      try
+      {
+         string probeContent;
+         if (!pack->ReadTextFile(file, probeContent))
+            throw std::runtime_error("File not found in pack");
+         nlohmann::ordered_json probeDoc = nlohmann::ordered_json::parse(probeContent);
+         probeDoc["name"] = probeDoc.value("name", name); // The name is the file name
+         RenderProbe *const probe = new RenderProbe();
+         JSONObjectReader reader(probeDoc, JSONSerializer::kRenderProbeNode, pack, CURRENT_FILE_FORMAT_VERSION);
+         probe->Load(reader);
+         if (reader.HasError())
+         {
+            PLOGE << "Errors while loading render probe \"" << PathToUTF8(file) << '"';
+            delete probe;
+         }
+         else
+            m_vrenderprobe.push_back(probe);
+      }
+      catch (const std::exception &e)
+      {
+         PLOGE << "Failed to load render probe \"" << PathToUTF8(file) << "\": " << e.what();
+      }
+   }
+
+   // Load collections before the parts as parts need them to resolve their membership
+   for (const auto &[collectionFile, collectionName] : collectionItems)
+   {
+      try
+      {
+         if (!pack->ReadTextFile(collectionFile, content))
+            throw std::runtime_error("File not found in pack");
+         nlohmann::ordered_json doc = nlohmann::ordered_json::parse(content);
+         doc["name"] = doc.value("name", collectionName); // The name is the file name
+         CComObject<Collection> *pcol;
+         CComObject<Collection>::CreateInstance(&pcol);
+         pcol->AddRef();
+         JSONObjectReader reader(doc, eItemCollection, pack, CURRENT_FILE_FORMAT_VERSION);
+         pcol->Load(reader);
+         if (reader.HasError())
+	 {
+            PLOGE << "Errors while loading collection \"" << PathToUTF8(collectionFile) << '"';
+	 }
+         if (pcol->m_name.empty() || !IsNameUnique(pcol->m_name))
+         {
+            const string oldName = pcol->m_name;
+            pcol->m_name = GetUniqueName(oldName.empty() ? "Collection"s : oldName);
+            PLOGW << "Duplicate collection name found: " << oldName << " renamed it to " << pcol->m_name;
+         }
+         AddCollection(pcol);
+         pcol->Release();
+      }
+      catch (const std::exception &e)
+      {
+         PLOGE << "Failed to load collection \"" << PathToUTF8(collectionFile) << "\": " << e.what();
+      }
+      feedback.SetProgress(++nLoadedItems);
+   }
+
+   // Load all parts concurrently
+   vector<IEditable *> parts(partItems.size());
+   {
+      progschj::ThreadPool pool(IsNetworkPath(m_filename) ? 1 : g_app->GetLogicalNumberOfProcessors());
+      for (size_t i = 0; i < partItems.size(); ++i)
+      {
+         pool.enqueue_block(
+            [this, i, &partItems, &parts, &nLoadedItems, pack]
+            {
+               ++nLoadedItems;
+               const std::filesystem::path &partFile = partItems[i].first;
+               try
+               {
+                  string partContent;
+                  if (!pack->ReadTextFile(partFile, partContent))
+                     return;
+                  nlohmann::ordered_json doc = nlohmann::ordered_json::parse(partContent);
+                  doc["name"] = doc.value("name", partItems[i].second); // The name is the file name
+                  const int type = JSONSerializer::GetPartTypeFromName(doc.value("$type", ""s));
+                  IEditable *const piedit = EditableRegistry::Create(static_cast<ItemTypeEnum>(type));
+                  if (piedit == nullptr)
+                  {
+                     PLOGE << "Unsupported part type \"" << doc.value("$type", ""s) << "\" in \"" << PathToUTF8(partFile) << '"';
+                     return;
+                  }
+                  piedit->m_onLoadExpectedPartGroup.clear();
+                  JSONObjectReader reader(doc, type, pack, CURRENT_FILE_FORMAT_VERSION);
+                  piedit->Load(reader);
+                  if (reader.HasError())
+                  {
+                     PLOGE << "Errors while loading part \"" << PathToUTF8(partFile) << '"';
+                     delete piedit;
+                     return;
+                  }
+                  // Primitive meshes are stored as external GLTF binary files
+                  if (piedit->GetItemType() == eItemPrimitive)
+                  {
+                     Primitive *const prim = static_cast<Primitive *>(piedit);
+                     if (prim->m_d.m_use3DMesh && prim->m_mesh.m_vertices.empty())
+                     {
+                        const string partName = doc.value("name", ""s);
+                        std::filesystem::path meshFile = PathFromUTF8(doc.value("mesh", ""s));
+                        if (meshFile.empty() && !partName.empty())
+                           meshFile = std::filesystem::path("meshes") / (JSONSerializer::SanitizeFileName(partName) + ".glb"s);
+                        vector<uint8_t> meshData;
+                        if (meshFile.empty() || !pack->ReadBinaryFile(meshFile, meshData) || !prim->m_mesh.LoadGLB(meshData.data(), meshData.size()))
+			{
+                           PLOGE << "Failed to load the mesh of \"" << partName << "\" from \"" << PathToUTF8(meshFile) << '"';
+			}
+                     }
+                  }
+                  parts[i] = piedit;
+               }
+               catch (const std::exception &e)
+               {
+                  PLOGE << "Failed to load part \"" << PathToUTF8(partFile) << "\": " << e.what();
+               }
+            });
+      }
+      // Wait, updating the progress bar on the UI thread
+      while (pool.has_work_in_flight())
+      {
+         SDL_Delay(10);
+         feedback.SetProgress(nLoadedItems);
+      }
+   }
+
+   // Images: original binary files plus their JSON sidecar holding the import metadata
+   {
+      vector<std::filesystem::path> consumedFiles;
+      const auto loadImage = [this, &pack, &consumedFiles](const nlohmann::json &sidecar, const std::filesystem::path &dataFile, const string &defaultName)
+      {
+         vector<uint8_t> data;
+         if (!pack->ReadBinaryFile(dataFile, data))
+         {
+            PLOGE << "Missing image data file \"" << PathToUTF8(dataFile) << '"';
+            return;
+         }
+         consumedFiles.push_back(dataFile);
+         const string name = sidecar.value("name", defaultName);
+         nlohmann::ordered_json texDoc;
+         texDoc["name"] = name;
+         texDoc["path"] = sidecar.value("import_path", PackPathToJSON(dataFile));
+         if (sidecar.contains("width"sv) && sidecar.contains("height"sv))
+         {
+            texDoc["width"] = sidecar["width"];
+            texDoc["height"] = sidecar["height"];
+         }
+         else
+         {
+            // Missing size: decode the image data to get it
+            const auto imageBuffer = BaseTexture::CreateFromData(data.data(), data.size());
+            if (imageBuffer == nullptr)
+            {
+               PLOGE << "Failed to load image \"" << name << "\": invalid image data";
+               return;
+            }
+            texDoc["width"] = imageBuffer->m_realWidth;
+            texDoc["height"] = imageBuffer->m_realHeight;
+         }
+         for (const char *key : { "alpha_test", "opaque", "link" })
+            if (sidecar.contains(key))
+               texDoc[key] = sidecar[key];
+         // Image data block, using the PinBinary serialization field ordering (size before data)
+         nlohmann::ordered_json binDoc;
+         binDoc["name"] = name;
+         binDoc["path"] = sidecar.value("import_path", PackPathToJSON(dataFile));
+         binDoc["size"] = static_cast<int>(data.size());
+         binDoc["data"] = PackPathToJSON(dataFile);
+         texDoc["image"] = binDoc;
+         JSONObjectReader reader(texDoc, JSONSerializer::kTextureNode, pack, CURRENT_FILE_FORMAT_VERSION);
+         Texture *const tex = Texture::CreateFromObjectReader(reader, this);
+         if (reader.HasError())
+	 {
+            PLOGE << "Errors while loading image \"" << name << '"';
+	 }
+         if (tex != nullptr)
+            m_vimage.push_back(tex);
+      };
+      for (const std::filesystem::path &entry : imageEntries)
+      {
+         if (entry.extension() != ".json")
+            continue;
+         try
+         {
+            string sidecarContent;
+            const nlohmann::json sidecar = pack->ReadTextFile(entry, sidecarContent) ? nlohmann::json::parse(sidecarContent) : nlohmann::json::object();
+            const std::filesystem::path dataFile = PackSidecarDataFile(entry, imageEntries);
+            if (dataFile.empty())
+            {
+               PLOGE << "Missing data file for image sidecar \"" << PathToUTF8(entry) << '"';
+            }
+            else
+               loadImage(sidecar, dataFile, PathToUTF8(entry.stem()));
+         }
+         catch (const std::exception &e)
+         {
+            PLOGE << "Failed to load image \"" << PathToUTF8(entry) << "\": " << e.what();
+         }
+         feedback.SetProgress(++nLoadedItems);
+      }
+      // Plain binary files without a sidecar are loaded with default properties
+      for (const std::filesystem::path &entry : imageEntries)
+      {
+         if (entry.extension() == ".json" || std::ranges::find(consumedFiles, entry) != consumedFiles.end())
+            continue;
+         loadImage(nlohmann::json::object(), entry, PathToUTF8(entry.stem()));
+         feedback.SetProgress(++nLoadedItems);
+      }
+   }
+
+   // Sounds: original binary files plus their JSON sidecar holding the import properties
+   {
+      vector<std::filesystem::path> consumedFiles;
+      const auto loadSound = [this, &pack, &consumedFiles](const nlohmann::json &sidecar, const std::filesystem::path &dataFile, const string &defaultName)
+      {
+         vector<uint8_t> data;
+         if (!pack->ReadBinaryFile(dataFile, data))
+         {
+            PLOGE << "Missing sound data file \"" << PathToUTF8(dataFile) << '"';
+            return;
+         }
+         consumedFiles.push_back(dataFile);
+         const string name = sidecar.value("name", defaultName);
+         VPX::Sound *const pps = new VPX::Sound(name, PathFromUTF8(sidecar.value("import_path", PackPathToJSON(dataFile))), data);
+         const string outputTarget = sidecar.value("output_target", "playfield"s);
+         pps->SetOutputTarget(outputTarget == "backglass"s ? VPX::SNDOUT_BACKGLASS : VPX::SNDOUT_TABLE);
+         pps->SetVolume(sidecar.value("volume_offset", 0));
+         pps->SetPan(sidecar.value("left_right_offset", 0));
+         pps->SetFrontRearFade(sidecar.value("rear_front_offset", 0));
+         m_vsound.push_back(pps);
+      };
+      for (const std::filesystem::path &entry : soundEntries)
+      {
+         if (entry.extension() != ".json")
+            continue;
+         try
+         {
+            string sidecarContent;
+            const nlohmann::json sidecar = pack->ReadTextFile(entry, sidecarContent) ? nlohmann::json::parse(sidecarContent) : nlohmann::json::object();
+            const std::filesystem::path dataFile = PackSidecarDataFile(entry, soundEntries);
+            if (dataFile.empty())
+            {
+               PLOGE << "Missing data file for sound sidecar \"" << PathToUTF8(entry) << '"';
+            }
+            else
+               loadSound(sidecar, dataFile, PathToUTF8(entry.stem()));
+         }
+         catch (const std::exception &e)
+         {
+            PLOGE << "Failed to load sound \"" << PathToUTF8(entry) << "\": " << e.what();
+         }
+         feedback.SetProgress(++nLoadedItems);
+      }
+      // Plain binary files without a sidecar are loaded with default properties
+      for (const std::filesystem::path &entry : soundEntries)
+      {
+         if (entry.extension() == ".json" || std::ranges::find(consumedFiles, entry) != consumedFiles.end())
+            continue;
+         loadSound(nlohmann::json::object(), entry, PathToUTF8(entry.stem()));
+         feedback.SetProgress(++nLoadedItems);
+      }
+   }
+
+   // Fonts: raw binary files plus their optional JSON sidecar
+   {
+      vector<std::filesystem::path> consumedFiles;
+      const auto loadFont = [this, &pack, &consumedFiles](const nlohmann::json &sidecar, const std::filesystem::path &dataFile, const string &defaultName)
+      {
+         vector<uint8_t> data;
+         if (!pack->ReadBinaryFile(dataFile, data))
+         {
+            PLOGE << "Missing font data file \"" << PathToUTF8(dataFile) << '"';
+            return;
+         }
+         consumedFiles.push_back(dataFile);
+         PinFont *const font = new PinFont();
+         font->m_name = sidecar.value("name", defaultName);
+         font->m_path = PathFromUTF8(sidecar.value("import_path", PackPathToJSON(dataFile)));
+         font->m_buffer = std::move(data);
+         m_vfont.push_back(font);
+      };
+      for (const std::filesystem::path &entry : fontEntries)
+      {
+         if (entry.extension() != ".json")
+            continue;
+         try
+         {
+            string sidecarContent;
+            const nlohmann::json sidecar = pack->ReadTextFile(entry, sidecarContent) ? nlohmann::json::parse(sidecarContent) : nlohmann::json::object();
+            const std::filesystem::path dataFile = PackSidecarDataFile(entry, fontEntries);
+            if (dataFile.empty())
+            {
+               PLOGE << "Missing data file for font sidecar \"" << PathToUTF8(entry) << '"';
+            }
+            else
+               loadFont(sidecar, dataFile, PathToUTF8(entry.stem()));
+         }
+         catch (const std::exception &e)
+         {
+            PLOGE << "Failed to load font \"" << PathToUTF8(entry) << "\": " << e.what();
+         }
+         feedback.SetProgress(++nLoadedItems);
+      }
+      // Plain binary files without a sidecar are loaded with default properties
+      for (const std::filesystem::path &entry : fontEntries)
+      {
+         if (entry.extension() == ".json" || std::ranges::find(consumedFiles, entry) != consumedFiles.end())
+            continue;
+         loadFont(nlohmann::json::object(), entry, PathToUTF8(entry.stem()));
+         feedback.SetProgress(++nLoadedItems);
+      }
+   }
+
+   FinalizeLoadedParts(parts);
+   ApplyLoadedVersionFixups(CURRENT_FILE_FORMAT_VERSION);
+   return S_OK;
+}
+
+HRESULT PinTable::SaveToJSON(const std::filesystem::path &path, VPXFileFeedback &feedback)
+{
+   m_savingActive = true;
+
+   const auto pack = JSONSerializer::CreateWriter(path, true);
+   int csaveditems = 0;
+   feedback.SetLength(static_cast<unsigned int>(m_vedit.size() + m_vsound.size() + m_vimage.size() + m_vfont.size() + m_vcollection.size()));
+
+   PackFilePool pool;
+
+   // Parts, saved in z-order, with PartGroups first (see the VPX saving path for why)
+   vector<string> partNames;
+   partNames.reserve(m_vedit.size());
+   std::ranges::stable_partition(m_vedit.begin(), m_vedit.end(), [](IEditable *piedit) { return piedit->GetItemType() == eItemPartGroup; });
+   for (IEditable *const piedit : m_vedit)
+   {
+      const ItemTypeEnum type = piedit->GetItemType();
+      if (type == eItemDragPoint || IsPlayerSessionObject(piedit)) // Dragpoints are saved inside their owning part, session objects are not part of the table
+         continue;
+      nlohmann::ordered_json doc = BuildPackDoc(pack.get(), (int)type, JSONSerializer::GetPartTypeName(type), [piedit](JSONObjectWriter &w) { piedit->Save(w, false); });
+      if (doc.is_null())
+      {
+         m_savingActive = false;
+         return E_FAIL;
+      }
+      // Primitive meshes are stored as external GLTF binary files
+      if (type == eItemPrimitive)
+         WritePackMesh(*pack, pool, piedit, doc);
+      const std::filesystem::path file = pool.Unique("parts", JSONSerializer::SanitizeFileName(piedit->GetName().empty() ? "part"s : piedit->GetName()), ".json"s);
+      SetPackDocName(doc, piedit->GetName(), file);
+      partNames.push_back(PathToUTF8(file.stem())); // The ordered lists of table.json refer to the pack files
+      pack->AddTextFile(file, doc.dump(2));
+      feedback.SetProgress(++csaveditems);
+   }
+
+   // Collections
+   vector<string> collectionNames;
+   collectionNames.reserve(m_vcollection.size());
+   for (Collection *const pcol : m_vcollection)
+   {
+      nlohmann::ordered_json doc = BuildPackDoc(pack.get(), eItemCollection, "collection", [pcol](JSONObjectWriter &w) { pcol->Save(w, false); });
+      if (doc.is_null())
+      {
+         m_savingActive = false;
+         return E_FAIL;
+      }
+      const std::filesystem::path file = pool.Unique("collections", JSONSerializer::SanitizeFileName(pcol->m_name), ".json"s);
+      SetPackDocName(doc, pcol->m_name, file);
+      collectionNames.push_back(PathToUTF8(file.stem()));
+      pack->AddTextFile(file, doc.dump(2));
+      feedback.SetProgress(++csaveditems);
+   }
+
+   // Table definition with all its persisted properties, the table infos and the custom tags
+   {
+      JSONObjectWriter writer(eItemTable, pack.get());
+      Save(writer, false);
+      if (writer.HasError())
+      {
+         m_savingActive = false;
+         return E_FAIL;
+      }
+      nlohmann::ordered_json doc;
+      doc["$type"] = "table";
+      doc.update(writer.Json());
+      // Table information, stored in a dedicated TableInfo storage in the VPX file format
+      doc["table_name"] = m_tableName;
+      doc["author"] = m_author;
+      doc["table_version"] = m_version;
+      doc["release_date"] = m_releaseDate;
+      doc["author_email"] = m_authorEMail;
+      doc["web_site"] = m_webSite;
+      doc["blurb"] = m_blurb;
+      doc["description"] = m_description;
+      doc["rules"] = m_rules;
+      time_t hourMachine;
+      time(&hourMachine);
+      tm local_hour;
+      localtime_s(&local_hour, &hourMachine);
+      char buffer[256];
+      asctime_s(buffer, std::size(buffer), &local_hour);
+      string dateSaved(buffer);
+      while (!dateSaved.empty() && (dateSaved.back() == '\n' || dateSaved.back() == '\r'))
+         dateSaved.pop_back();
+      doc["date_saved"] = dateSaved;
+      doc["save_rev"] = ++m_numTimesSaved;
+      // Materials are saved as asset files of the pack (in materials/), table.json keeps the ordered name list
+      if (doc.contains("materials"))
+      {
+         nlohmann::ordered_json materialNames = nlohmann::ordered_json::array();
+         for (nlohmann::ordered_json &matDoc : doc["materials"])
+         {
+            const string matName = matDoc.value("name", ""s);
+            matDoc.erase("name"); // The name is the file name
+            nlohmann::ordered_json fileDoc;
+            fileDoc["$type"] = "material";
+            fileDoc.update(matDoc);
+            const std::filesystem::path file = pool.Unique("materials", JSONSerializer::SanitizeFileName(matName), ".json"s);
+            SetPackDocName(fileDoc, matName, file);
+            pack->AddTextFile(file, fileDoc.dump(2));
+            materialNames.push_back(PathToUTF8(file.stem()));
+         }
+         doc["materials"] = materialNames;
+      }
+      // Render probes are saved as asset files of the pack (in renderprobes/), table.json keeps the ordered name list
+      if (doc.contains("renderprobes"))
+      {
+         nlohmann::ordered_json probeNames = nlohmann::ordered_json::array();
+         for (nlohmann::ordered_json &probeDoc : doc["renderprobes"])
+         {
+            const string probeName = probeDoc.value("name", ""s);
+            probeDoc.erase("name"); // The name is the file name
+            nlohmann::ordered_json fileDoc;
+            fileDoc["$type"] = "renderprobe";
+            fileDoc.update(probeDoc);
+            const std::filesystem::path file = pool.Unique("renderprobes", JSONSerializer::SanitizeFileName(probeName), ".json"s);
+            SetPackDocName(fileDoc, probeName, file);
+            pack->AddTextFile(file, fileDoc.dump(2));
+            probeNames.push_back(PathToUTF8(file.stem()));
+         }
+         doc["renderprobes"] = probeNames;
+      }
+      doc["parts"] = partNames;
+      doc["collections"] = collectionNames;
+      nlohmann::ordered_json tags = nlohmann::ordered_json::object();
+      for (const auto &[tag, tagContent] : m_customInfo)
+         tags[tag] = tagContent;
+      doc["custom_tags"] = tags;
+      pack->AddTextFile("table.json"s, doc.dump(2));
+   }
+
+   // Images, with the original file bytes and a JSON sidecar holding the import metadata
+   for (const Texture *const tex : m_vimage)
+   {
+      WritePackImage(*pack, pool, tex);
+      feedback.SetProgress(++csaveditems);
+   }
+
+   // Sounds, with the original file bytes and a JSON sidecar holding the import properties
+   for (const VPX::Sound *const pps : m_vsound)
+   {
+      WritePackSound(*pack, pool, pps);
+      feedback.SetProgress(++csaveditems);
+   }
+
+   // Fonts, with the raw file bytes and a JSON sidecar holding the import properties
+   for (const PinFont *const font : m_vfont)
+   {
+      WritePackFont(*pack, pool, font);
+      feedback.SetProgress(++csaveditems);
+   }
+
+   WritePackManifest(*pack, m_tableName, m_author, m_version, m_blurb);
+
+   m_savingActive = false;
+   return pack->Finalize() ? S_OK : E_FAIL;
+}
+
+// Saves a partial pack holding only the given parts, completed by their part group ancestors, the members of
+// the selected part groups, and the assets they reference by name (materials, render probes, collections, images, sounds, fonts)
+HRESULT PinTable::SavePartsToJSONPack(const std::filesystem::path &path, const vector<IEditable *> &selection, VPXFileFeedback &feedback)
+{
+   m_savingActive = true;
+
+   const auto pack = JSONSerializer::CreateWriter(path, false); // Merges into an existing folder pack, keeping its other items
+   PackFilePool pool;
+
+   // The exported set is the selection completed by the members of the selected part groups and the group ancestors of the selected parts
+   ankerl::unordered_dense::set<IEditable *> exported(selection.begin(), selection.end());
+   for (IEditable *const part : m_vedit)
+      for (PartGroup *group = part->GetPartGroup(); group != nullptr && !exported.contains(part); group = group->GetPartGroup())
+         if (exported.contains(group))
+            exported.insert(part);
+   for (IEditable *const part : selection)
+      for (PartGroup *group = part->GetPartGroup(); group != nullptr; group = group->GetPartGroup())
+         exported.insert(group);
+
+   feedback.SetLength(static_cast<unsigned int>(exported.size() + m_vsound.size() + m_vimage.size() + m_vfont.size() + m_vcollection.size()));
+   int csaveditems = 0;
+
+   // Parts, in z-order, with PartGroups first (see the VPX saving path for why)
+   vector<IEditable *> parts;
+   std::ranges::copy_if(m_vedit, std::back_inserter(parts), [&exported](IEditable *const part) { return exported.contains(part); });
+   std::ranges::stable_partition(parts, [](IEditable *const part) { return part->GetItemType() == eItemPartGroup; });
+   vector<nlohmann::ordered_json> partDocs;
+   ankerl::unordered_dense::set<string> partNames;
+   for (IEditable *const part : parts)
+   {
+      const ItemTypeEnum type = part->GetItemType();
+      if (type == eItemDragPoint) // Dragpoints are saved inside their owning part
+         continue;
+      nlohmann::ordered_json doc = BuildPackDoc(pack.get(), (int)type, JSONSerializer::GetPartTypeName(type), [part](JSONObjectWriter &w) { part->Save(w, false); });
+      if (doc.is_null())
+      {
+         m_savingActive = false;
+         return E_FAIL;
+      }
+      // Primitive meshes are stored as external GLTF binary files
+      if (type == eItemPrimitive)
+         WritePackMesh(*pack, pool, part, doc);
+      const std::filesystem::path file = pool.Unique("parts", JSONSerializer::SanitizeFileName(part->GetName().empty() ? "part"s : part->GetName()), ".json"s);
+      SetPackDocName(doc, part->GetName(), file);
+      partNames.insert(part->GetName());
+      pack->AddTextFile(file, doc.dump(2));
+      partDocs.push_back(std::move(doc));
+      feedback.SetProgress(++csaveditems);
+   }
+
+   // Collections of the table keep only their exported members, and are dropped when none is exported
+   for (Collection *const pcol : m_vcollection)
+   {
+      nlohmann::ordered_json doc = BuildPackDoc(pack.get(), eItemCollection, "collection", [pcol](JSONObjectWriter &w) { pcol->Save(w, false); });
+      if (doc.is_null())
+      {
+         m_savingActive = false;
+         return E_FAIL;
+      }
+      nlohmann::ordered_json members = nlohmann::ordered_json::array();
+      for (const nlohmann::ordered_json &name : doc["parts"])
+         if (partNames.contains(name.get<string>()))
+            members.push_back(name);
+      if (members.empty())
+         continue;
+      doc["parts"] = members;
+      const std::filesystem::path file = pool.Unique("collections", JSONSerializer::SanitizeFileName(pcol->m_name), ".json"s);
+      SetPackDocName(doc, pcol->m_name, file);
+      pack->AddTextFile(file, doc.dump(2));
+      feedback.SetProgress(++csaveditems);
+   }
+
+   // Asset references are resolved by name: every asset whose name appears in an exported part is included in the pack
+   ankerl::unordered_dense::set<string> referenced;
+   const std::function<void(const nlohmann::ordered_json &)> collectStrings = [&referenced, &collectStrings](const nlohmann::ordered_json &node)
+   {
+      for (const auto &item : node)
+         if (item.is_string())
+            referenced.insert(item.get<string>());
+         else if (item.is_object() || item.is_array())
+            collectStrings(item);
+   };
+   for (const nlohmann::ordered_json &doc : partDocs)
+      collectStrings(doc);
+   for (Material *const mat : m_materials)
+      if (referenced.contains(mat->m_name))
+      {
+         nlohmann::ordered_json doc = BuildPackTableAssetDoc(pack.get(), "materials", "material", [mat](JSONObjectWriter &w) { mat->Save(w, false); });
+         if (doc.is_null())
+         {
+            m_savingActive = false;
+            return E_FAIL;
+         }
+         const std::filesystem::path file = pool.Unique("materials", JSONSerializer::SanitizeFileName(mat->m_name), ".json"s);
+         SetPackDocName(doc, mat->m_name, file);
+         pack->AddTextFile(file, doc.dump(2));
+         feedback.SetProgress(++csaveditems);
+      }
+   for (RenderProbe *const probe : m_vrenderprobe)
+      if (referenced.contains(probe->GetName()))
+      {
+         nlohmann::ordered_json doc = BuildPackTableAssetDoc(pack.get(), "renderprobes", "renderprobe", [probe](JSONObjectWriter &w) { probe->Save(w, false); });
+         if (doc.is_null())
+         {
+            m_savingActive = false;
+            return E_FAIL;
+         }
+         const std::filesystem::path file = pool.Unique("renderprobes", JSONSerializer::SanitizeFileName(probe->GetName()), ".json"s);
+         SetPackDocName(doc, probe->GetName(), file);
+         pack->AddTextFile(file, doc.dump(2));
+      }
+   for (const Texture *const tex : m_vimage)
+      if (referenced.contains(tex->m_name))
+      {
+         WritePackImage(*pack, pool, tex);
+         feedback.SetProgress(++csaveditems);
+      }
+   for (const VPX::Sound *const pps : m_vsound)
+      if (referenced.contains(pps->GetName()))
+      {
+         WritePackSound(*pack, pool, pps);
+         feedback.SetProgress(++csaveditems);
+      }
+   for (const PinFont *const font : m_vfont)
+      if (referenced.contains(font->m_name))
+      {
+         WritePackFont(*pack, pool, font);
+         feedback.SetProgress(++csaveditems);
+      }
+
+   WritePackManifest(*pack, PathToUTF8(path.stem()), ""s, ""s, ""s);
+
+   m_savingActive = false;
+   return pack->Finalize() ? S_OK : E_FAIL;
+}
+
+// Imports the parts of another table (typically a partial VPZ pack) into this table:
+// assets are merged by name, part and collection names are made unique, authored part groups are kept
+vector<IEditable *> PinTable::ImportParts(PinTable *const source, PartGroup *const targetGroup)
+{
+   // Move all the parts of the source table, keeping their authored part groups
+   const vector<IEditable *> imported = source->m_vedit;
+   for (IEditable *const part : imported)
+   {
+      part->AddRef();
+      source->RemovePart(part);
+      // If the original name is not yet used, use that one, otherwise add/increase the suffix until we find a name that's not used yet
+      if (!IsNameUnique(part->GetName()))
+      {
+         const string input = part->GetName();
+         size_t lastNonDigit = input.length();
+         while (lastNonDigit > 0 && input[lastNonDigit - 1] >= '0' && input[lastNonDigit - 1] <= '9')
+            --lastNonDigit;
+         part->SetName(GetUniqueName(input.substr(0, lastNonDigit)));
+      }
+      if (part->GetPartGroup() == nullptr)
+         part->SetPartGroup(targetGroup);
+      AddPart(part);
+      part->Release();
+   }
+
+   // Merge the collections: same named collections get their members merged into the existing one
+   const vector<CComObject<Collection> *> collections = source->m_vcollection;
+   for (CComObject<Collection> *const pcol : collections)
+   {
+      Collection *existing = nullptr;
+      for (Collection *const col : m_vcollection)
+         if (StrCompareNoCase(col->m_name, pcol->m_name))
+            existing = col;
+      if (existing == nullptr)
+      {
+         if (!IsNameUnique(pcol->m_name))
+            pcol->m_name = GetUniqueName(pcol->m_name);
+         pcol->AddRef();
+         AddCollection(pcol);
+         std::erase(source->m_vcollection, pcol);
+         pcol->Release(); // Release the source table ownership, kept by this table
+      }
+      else
+      {
+         for (IEditable *const member : pcol->GetParts())
+            if (std::ranges::find(existing->GetParts(), member) == existing->GetParts().end())
+            {
+               member->m_vCollection.push_back(existing);
+               member->m_viCollection.push_back(static_cast<int>(existing->GetParts().size()));
+               existing->AddPart(member);
+            }
+         // Detach the skipped collection from its members as it is released with the source table
+         for (IEditable *const member : pcol->GetParts())
+         {
+            const auto it = std::ranges::find(member->m_vCollection, static_cast<Collection *>(pcol));
+            if (it != member->m_vCollection.end())
+            {
+               member->m_viCollection.erase(member->m_viCollection.begin() + (it - member->m_vCollection.begin()));
+               member->m_vCollection.erase(it);
+            }
+         }
+      }
+   }
+
+   // Merge the assets shared by name: this table's asset wins on name conflicts
+   const auto mergeAssets = [](auto &src, auto &dst, const auto &exists)
+   {
+      for (auto it = src.begin(); it != src.end();)
+      {
+         if (exists(*it))
+            ++it;
+         else
+         {
+            dst.push_back(*it);
+            it = src.erase(it);
+         }
+      }
+   };
+   mergeAssets(source->m_vimage, m_vimage, [this](const Texture *const tex) { return GetImage(tex->m_name) != nullptr; });
+   mergeAssets(source->m_vsound, m_vsound, [this](const VPX::Sound *const sound) { return GetSound(sound->GetName()) != nullptr; });
+   mergeAssets(source->m_vfont, m_vfont,
+      [this](const PinFont *const font) { return std::ranges::find_if(m_vfont, [font](const PinFont *const f) { return StrCompareNoCase(f->m_name, font->m_name); }) != m_vfont.end(); });
+   mergeAssets(source->m_materials, m_materials, [this](const Material *const mat)
+      { return std::ranges::find_if(m_materials, [mat](const Material *const m) { return StrCompareNoCase(m->m_name, mat->m_name); }) != m_materials.end(); });
+   mergeAssets(source->m_vrenderprobe, m_vrenderprobe, [this](const RenderProbe *const probe) { return GetRenderProbe(probe->GetName()) != nullptr; });
+
+   // A running session looks assets up through hash maps built at its start: add the merged ones
+   if (g_pplayer && g_pplayer->m_ptable == this)
+      SetupLookUpTables(true);
+
+   return imported;
+}
+
+namespace
+{
+
+// JSON fields of part documents holding a reference to each type of asset (asset references are name based)
+const std::map<std::filesystem::path, ankerl::unordered_dense::set<string>> &AssetRefFieldNames()
+{
+   static const std::map<std::filesystem::path, ankerl::unordered_dense::set<string>> fields = {
+      { "images"s, { "image"s, "side_image"s, "image_b"s, "normal_map"s, "env_image"s, "ball_image"s, "backdrop_image_0"s, "backdrop_image_1"s, "backdrop_image_2"s } },
+      { "sounds"s, { "sound"s } },
+      { "fonts"s, { "font"s } },
+      { "materials"s,
+         { "material"s, "base_material"s, "side_material"s, "top_material"s, "ring_material"s, "rubber_material"s, "skirt_material"s, "sling_shot_material"s, "physics_material"s,
+            "playfield_material"s } },
+   };
+   return fields;
+}
+
+// Pack deserializer decorator renaming assets: their files are renamed to unique names and the
+// references to them in the part documents are rewritten to the new names
+class RenamingDeserializer final : public JSONSerializer::Deserializer
+{
+public:
+   RenamingDeserializer(std::unique_ptr<JSONSerializer::Deserializer> inner, const std::map<std::filesystem::path, std::map<string, string>> &renames)
+      : m_inner(std::move(inner))
+   {
+      for (const auto &[folder, names] : renames)
+         for (const auto &[oldName, newName] : names)
+            m_renames[folder][lowerCase(oldName)] = newName;
+      for (const std::filesystem::path &file : m_inner->ListFiles())
+      {
+         const auto folder = m_renames.find(file.parent_path());
+         if (folder != m_renames.end())
+         {
+            const auto name = folder->second.find(lowerCase(PathToUTF8(file.stem())));
+            if (name != folder->second.end())
+            {
+               m_files.emplace(file.parent_path() / PathFromUTF8(name->second + PathToUTF8(file.extension())), file);
+               continue;
+            }
+         }
+         m_files.emplace(file, file);
+      }
+      for (const auto &[renamed, original] : m_files)
+         if (renamed != original)
+            m_oldToNew[original] = renamed;
+   }
+
+   bool Exists(const std::filesystem::path &path) const override { return m_files.contains(path); }
+
+   std::vector<std::filesystem::path> ListFiles() const override
+   {
+      std::vector<std::filesystem::path> files;
+      files.reserve(m_files.size());
+      for (const auto &[renamed, original] : m_files)
+         files.push_back(renamed);
+      return files;
+   }
+
+   bool ReadBinaryFile(const std::filesystem::path &path, std::vector<uint8_t> &data) const override
+   {
+      const auto it = m_files.find(path);
+      if (it == m_files.end() || !m_inner->ReadBinaryFile(it->second, data))
+         return false;
+      // Documents referencing the renamed assets must have their references updated to the new names:
+      // - asset reference fields in every document (part documents, but also table settings and render probes)
+      // - the "name" field of renamed asset documents (saved when the name differs from the file stem)
+      // - the asset name lists of the table document (file stems ordered by asset type)
+      if (StrCompareNoCase(PathToUTF8(it->first.extension()), ".json"))
+      {
+         try
+         {
+            nlohmann::ordered_json doc = nlohmann::ordered_json::parse(data.begin(), data.end());
+            bool rewritten = false;
+            RewriteAssetRefs(doc);
+            rewritten = true;
+            if (it->first != it->second && it->first.parent_path() != "parts" && doc.contains("name"))
+            {
+               doc["name"] = PathToUTF8(it->first.stem());
+               rewritten = true;
+            }
+            if (doc.is_object())
+               for (nlohmann::ordered_json::iterator field = doc.begin(); field != doc.end(); ++field)
+                  if (field.value().is_array())
+                     for (nlohmann::ordered_json &entry : field.value())
+                        if (entry.is_string())
+                           if (const auto renamed = m_oldToNew.find(PathFromUTF8(field.key()) / (entry.get<string>() + ".json")); renamed != m_oldToNew.end())
+                           {
+                              entry = PathToUTF8(renamed->second.stem());
+                              rewritten = true;
+                           }
+            if (rewritten)
+            {
+               const string content = doc.dump(2);
+               data.assign(content.begin(), content.end());
+            }
+         }
+         catch (const nlohmann::json::exception &)
+         {
+         }
+      }
+      return true;
+   }
+
+private:
+   void RewriteAssetRefs(nlohmann::ordered_json &node) const
+   {
+      if (node.is_array())
+      {
+         for (nlohmann::ordered_json &item : node)
+            RewriteAssetRefs(item);
+         return;
+      }
+      if (!node.is_object())
+         return;
+      for (auto it = node.begin(); it != node.end(); ++it)
+         if (it.value().is_string())
+         {
+            for (const auto &[folder, fieldNames] : AssetRefFieldNames())
+               if (fieldNames.contains(it.key()))
+               {
+                  const auto folderIt = m_renames.find(folder);
+                  if (folderIt != m_renames.end())
+                     if (const auto nameIt = folderIt->second.find(lowerCase(it.value().get<string>())); nameIt != folderIt->second.end())
+                        it.value() = nameIt->second;
+                  break;
+               }
+         }
+         else
+            RewriteAssetRefs(it.value());
+   }
+
+   std::unique_ptr<JSONSerializer::Deserializer> m_inner;
+   std::map<std::filesystem::path, std::map<string, string>> m_renames; // asset folder -> lowercased old name -> new name
+   std::map<std::filesystem::path, std::filesystem::path> m_files; // renamed pack file -> original pack file
+   std::map<std::filesystem::path, std::filesystem::path> m_oldToNew; // original pack file -> renamed pack file
+};
+
+}
+
+std::unique_ptr<JSONSerializer::Deserializer> PinTable::CreateImportDeserializer(const std::filesystem::path &filename, const PartImportMergeStrategy strategy)
+{
+   auto pack = JSONSerializer::CreateReader(filename);
+   if (pack == nullptr || strategy == PartImportMergeStrategy::ExistingWins)
+      return pack;
+
+   // Detect the incoming assets that conflict on import: a same named asset exists with a different content
+   const vector<std::filesystem::path> files = pack->ListFiles();
+   const auto readJSON = [&pack](const std::filesystem::path &file)
+   {
+      string content;
+      try
+      {
+         return pack->ReadTextFile(file, content) ? nlohmann::json::parse(content) : nlohmann::json();
+      }
+      catch (const nlohmann::json::exception &)
+      {
+         return nlohmann::json();
+      }
+   };
+   const auto sameData = [&pack, &files](const std::filesystem::path &sidecarFile, const uint8_t *const data, const size_t size)
+   {
+      const std::filesystem::path dataFile = PackSidecarDataFile(sidecarFile, files);
+      vector<uint8_t> packData;
+      return !dataFile.empty() && pack->ReadBinaryFile(dataFile, packData) && packData.size() == size && memcmp(packData.data(), data, size) == 0;
+   };
+   const auto sidecars = [&files](const std::filesystem::path &folder)
+   {
+      vector<std::filesystem::path> entries;
+      for (const std::filesystem::path &file : files)
+         if (file.parent_path() == folder && StrCompareNoCase(PathToUTF8(file.extension()), ".json"))
+            entries.push_back(file);
+      return entries;
+   };
+   const auto fileStems = [&files](const std::filesystem::path &folder)
+   {
+      ankerl::unordered_dense::set<string> names;
+      for (const std::filesystem::path &file : files)
+         if (file.parent_path() == folder)
+            names.insert(lowerCase(PathToUTF8(file.stem())));
+      return names;
+   };
+
+   std::map<std::filesystem::path, std::map<string, string>> renames;
+   ankerl::unordered_dense::set<string> used; // New names already assigned, across all the asset types
+   const auto uniqueName = [this, &used](const string &name, const ankerl::unordered_dense::set<string> &packNames, const std::function<bool(const string &)> &exists)
+   {
+      for (int index = 2;; ++index)
+      {
+         const string candidate = name + "_"s + std::to_string(index);
+         if (!exists(candidate) && !packNames.contains(lowerCase(candidate)) && !used.contains(lowerCase(candidate)) && IsNameUnique(candidate))
+            return candidate;
+      }
+   };
+   const auto addRename = [&renames, &used](const std::filesystem::path &folder, const string &name, const string &newName)
+   {
+      renames[folder][name] = newName;
+      used.insert(lowerCase(newName));
+   };
+
+   // Images: same name but different content (or different import properties)
+   {
+      const ankerl::unordered_dense::set<string> packNames = fileStems("images"s);
+      for (const std::filesystem::path &sidecarFile : sidecars("images"s))
+      {
+         const string name = PathToUTF8(sidecarFile.stem());
+         const Texture *const tex = GetImage(name);
+         if (tex == nullptr)
+            continue;
+         const nlohmann::json sidecar = readJSON(sidecarFile);
+         // Compares the data itself (older packs' 'md5' is ignored: it may be stale after an edit of the image file)
+         bool equal = sidecar.is_object() && sameData(sidecarFile, tex->GetFileRaw(), tex->GetFileSize());
+         if (equal)
+            if (const nlohmann::json v = sidecar.value("alpha_test", nlohmann::json()); !v.is_number() || fabsf(v.get<float>() - tex->m_alphaTestValue * 255.f) > 0.5f)
+               equal = false;
+         if (equal)
+            if (const nlohmann::json v = sidecar.value("opaque", nlohmann::json()); !v.is_boolean() || v.get<bool>() != tex->IsOpaque())
+               equal = false;
+         if (!equal)
+            addRename("images"s, name, uniqueName(name, packNames, [this](const string &n) { return GetImage(n) != nullptr; }));
+      }
+   }
+
+   // Sounds: same name but different data or playback properties
+   {
+      const ankerl::unordered_dense::set<string> packNames = fileStems("sounds"s);
+      for (const std::filesystem::path &sidecarFile : sidecars("sounds"s))
+      {
+         const string name = PathToUTF8(sidecarFile.stem());
+         const VPX::Sound *const sound = GetSound(name);
+         if (sound == nullptr)
+            continue;
+         const nlohmann::json sidecar = readJSON(sidecarFile);
+         if (!sidecar.is_object() || !sameData(sidecarFile, sound->GetFileRaw(), sound->GetFileSize())
+            || sidecar.value("output_target", ""s) != (sound->GetOutputTarget() == VPX::SNDOUT_BACKGLASS ? "backglass"s : "playfield"s)
+            || sidecar.value("volume_offset", INT_MIN) != sound->GetVolume() || sidecar.value("left_right_offset", INT_MIN) != sound->GetPan()
+            || sidecar.value("rear_front_offset", INT_MIN) != sound->GetFrontRearFade())
+            addRename("sounds"s, name, uniqueName(name, packNames, [this](const string &n) { return GetSound(n) != nullptr; }));
+      }
+   }
+
+   // Fonts: same name but different file content
+   {
+      const ankerl::unordered_dense::set<string> packNames = fileStems("fonts"s);
+      for (const std::filesystem::path &sidecarFile : sidecars("fonts"s))
+      {
+         const string name = PathToUTF8(sidecarFile.stem());
+         const auto it = std::ranges::find_if(m_vfont, [&name](const PinFont *const font) { return StrCompareNoCase(font->m_name, name); });
+         if (it == m_vfont.end())
+            continue;
+         const nlohmann::json sidecar = readJSON(sidecarFile);
+         if (!sidecar.is_object() || !sameData(sidecarFile, (*it)->m_buffer.data(), (*it)->m_buffer.size()))
+            addRename("fonts"s, name,
+               uniqueName(name, packNames,
+                  [this](const string &n) { return std::ranges::find_if(m_vfont, [&n](const PinFont *const font) { return StrCompareNoCase(font->m_name, n); }) != m_vfont.end(); }));
+      }
+   }
+
+   // Materials: same name but different definition
+   for (const std::filesystem::path &docFile : sidecars("materials"s))
+   {
+      const string name = PathToUTF8(docFile.stem());
+      const auto it = std::ranges::find_if(m_materials, [&name](const Material *const mat) { return StrCompareNoCase(mat->m_name, name); });
+      if (it == m_materials.end())
+         continue;
+      Material *const mat = *it;
+      nlohmann::json packDoc = readJSON(docFile);
+      const nlohmann::json tableDoc = BuildPackDoc(nullptr, JSONSerializer::kMaterialNode, "material", [mat](JSONObjectWriter &w) { mat->Save(w, false); });
+      packDoc.erase("name"); // The name is the file name, not part of the compared content
+      if (!packDoc.is_object() || !PackDocContentsEqual(packDoc, tableDoc))
+         addRename("materials"s, name,
+            uniqueName(name, fileStems("materials"s),
+               [this](const string &n) { return std::ranges::find_if(m_materials, [&n](const Material *const m) { return StrCompareNoCase(m->m_name, n); }) != m_materials.end(); }));
+   }
+
+   // Render probes: same name but different definition
+   for (const std::filesystem::path &docFile : sidecars("renderprobes"s))
+   {
+      const string name = PathToUTF8(docFile.stem());
+      RenderProbe *const probe = GetRenderProbe(name);
+      if (probe == nullptr)
+         continue;
+      nlohmann::json packDoc = readJSON(docFile);
+      const nlohmann::json tableDoc = BuildPackDoc(nullptr, JSONSerializer::kRenderProbeNode, "renderprobe", [probe](JSONObjectWriter &w) { probe->Save(w, false); });
+      packDoc.erase("name"); // The name is the file name, not part of the compared content
+      if (!packDoc.is_object() || !PackDocContentsEqual(packDoc, tableDoc))
+         addRename("renderprobes"s, name, uniqueName(name, fileStems("renderprobes"s), [this](const string &n) { return GetRenderProbe(n) != nullptr; }));
+   }
+
+   return renames.empty() ? std::move(pack) : std::make_unique<RenamingDeserializer>(std::move(pack), renames);
 }
 
 void PinTable::LoadScriptOverride(const std::filesystem::path& scriptPath)
@@ -2058,7 +3741,7 @@ void PinTable::LoadScriptOverride(const std::filesystem::path& scriptPath)
       PLOGE << "Failed to open script file";
       return;
    }
-   PLOGI << "Loading script: " << scriptPath.string();
+   PLOGI << "Loading script: " << PathToUTF8(scriptPath);
 
    std::streamsize size = file.tellg();
    file.seekg(0, std::ios::beg);
@@ -2068,9 +3751,12 @@ void PinTable::LoadScriptOverride(const std::filesystem::path& scriptPath)
       return;
    }
 
-   m_script_text = string_from_utf8_or_iso8859_1(buffer.data(), buffer.size());
+   const size_t bom = (buffer.size() >= 3 && memcmp(buffer.data(), "\xEF\xBB\xBF", 3) == 0) ? 3 : 0; // UTF-8 BOM
+   m_script_text = string_from_utf8_or_cp1252(buffer.data() + bom, buffer.size() - bom);
+   m_external_script_bom = bom != 0;
+   m_external_script_cp1252 = m_script_text.size() != buffer.size() - bom; // Only converted (and so longer) if it was not UTF-8
    if (m_tableEditor)
-      m_tableEditor->m_pcv->SetScript(m_script_text);
+      m_tableEditor->SetScript(m_script_text);
 
    m_external_script_name = scriptPath;
 }
@@ -2123,6 +3809,7 @@ void PinTable::SetLoadDefaults()
 
    m_BallDecalMode = false;
 
+   m_physicProfile = PhysicProfile::V10_8; // pre-10.9 tables run the physics they were tuned for
    m_overridePhysicsFlipper = false;
 }
 
@@ -2195,6 +3882,12 @@ void PinTable::Load(IObjectReader& reader)
          }
          //case FID(VERS): szVersion = reader.AsString(); break;
          case FID(ORRP): m_overridePhysics = reader.AsInt(); break;
+         case FID(PHPR):
+         {
+            const int profile = reader.AsInt();
+            m_physicProfile = (profile >= (int)PhysicProfile::V10_8 && profile <= (int)PhysicProfile::V10_9) ? (PhysicProfile)profile : PhysicProfile::V10_8;
+            break;
+         }
          case FID(ORPF): m_overridePhysicsFlipper = reader.AsBool(); break;
          case FID(GAVT): m_Gravity = reader.AsFloat(); break;
          case FID(FRCT): m_friction = reader.AsFloat(); break;
@@ -2230,7 +3923,7 @@ void PinTable::Load(IObjectReader& reader)
          case FID(SIMG): m_loadTemp[2] = reader.AsInt(); break;
          case FID(SFNT): m_loadTemp[3] = reader.AsInt(); break;
          case FID(SCOL): m_loadTemp[4] = reader.AsInt(); break;
-         case FID(NAME): m_wzName = reader.AsWideString(); break;
+         case FID(NAME): m_name = MakeString(reader.AsWideString()); break;
          case FID(BIMG): m_BG_image[0] = reader.AsString(); break;
          case FID(BIMF): m_BG_image[1] = reader.AsString(); break;
          case FID(BIMS): m_BG_image[2] = reader.AsString(); break;
@@ -2264,7 +3957,7 @@ void PinTable::Load(IObjectReader& reader)
          case FID(USSR): m_enableSSR = reader.AsInt() != 0; break; // Before 10.8, 1 would force SSR
          case FID(BPRS): m_ballPlayfieldReflectionStrength = reader.AsFloat(); break;
          case FID(DBIS): m_defaultBulbIntensityScaleOnBall = reader.AsFloat(); break;
-         case FID(TMAP): m_toneMapper = static_cast<ToneMapper>(reader.AsInt()); break;
+         case FID(TMAP): m_toneMapper = GetValidToneMapper(reader.AsInt()); break;
          case FID(EXPO): m_exposure = reader.AsFloat(); break;
          case FID(BLST): m_bloom_strength = reader.AsFloat(); break;
          case FID(BCLR): m_colorbackdrop = reader.AsInt(); break;
@@ -2286,7 +3979,7 @@ void PinTable::Load(IObjectReader& reader)
          }
          case FID(CODE):
             m_original_table_script = reader.AsScript(m_script_protected); // save original script, in case an external vbs is loaded
-            m_script_text = string_from_utf8_or_iso8859_1(m_original_table_script.c_str(), m_original_table_script.length());
+            m_script_text = string_from_utf8_or_cp1252(m_original_table_script.c_str(), m_original_table_script.length());
             break;
          case FID(CCUS): reader.AsRaw(m_rgcolorcustom, sizeof(COLORREF) * 16); break;
          case FID(TDFT): m_difficulty = reader.AsFloat(); break;
@@ -2319,7 +4012,7 @@ void PinTable::Load(IObjectReader& reader)
                   pmat->m_type = mats[i].bIsMetal ? Material::MaterialType::METAL : Material::MaterialType::BASIC;
                   pmat->m_bOpacityActive = !!(mats[i].bOpacityActive_fEdgeAlpha & 1);
                   pmat->m_fEdgeAlpha = dequantizeUnsigned<7>(mats[i].bOpacityActive_fEdgeAlpha >> 1);
-                  pmat->m_name = mats[i].szName;
+                  pmat->m_name = string_from_utf8_or_cp1252(mats[i].szName, strnlen(mats[i].szName, std::size(mats[i].szName)));
                   m_materials.push_back(pmat);
                }
             }
@@ -2338,12 +4031,13 @@ void PinTable::Load(IObjectReader& reader)
                const bool applyByIndex = m_materials.size() == m_numMaterials;
                for (int i = 0; i < m_numMaterials; i++)
                {
+                  const string name = string_from_utf8_or_cp1252(mats[i].szName, strnlen(mats[i].szName, std::size(mats[i].szName)));
                   Material *pmat = nullptr;
                   if (applyByIndex)
                      pmat = m_materials[i];
                   else
                      for (Material *mat : m_materials)
-                        if (mat->m_name == mats[i].szName)
+                        if (mat->m_name == name)
                         {
                            pmat = mat;
                            break;
@@ -2352,7 +4046,7 @@ void PinTable::Load(IObjectReader& reader)
                   {
                      assert(!"SaveMaterial not found");
                      pmat = new Material();
-                     pmat->m_name = mats[i].szName;
+                     pmat->m_name = name;
                      m_materials.push_back(pmat);
                   }
                   pmat->m_fElasticity = mats[i].fElasticity;
@@ -2413,7 +4107,7 @@ void PinTable::Load(IObjectReader& reader)
          case FID(MAXS): reader.AsFloat(); break; // Fake stereo max eye separation
          case FID(ZPD): reader.AsFloat(); break; // Fake stereo convergence distance
          case FID(STO): reader.AsFloat(); break; // Fake stereo 3D offset
-         case FID(MPGC): reader.AsFloat(); break; // Plunger Normalize
+         case FID(MPGC): reader.AsInt(); break; // Plunger Normalize
          case FID(MPDF): reader.AsFloat(); break; // Plunger Filter
          case FID(TBLH): reader.AsFloat(); break; // Table Height
          }
@@ -2436,18 +4130,14 @@ void PinTable::Load(IObjectReader& reader)
 
 bool PinTable::ExportSound(VPX::Sound *const pps, const std::filesystem::path &filename)
 {
-   if (StrCompareNoCase(pps->GetImportPath().extension().string(), filename.extension().string()))
+   if (StrCompareNoCase(PathToUTF8(pps->GetImportPath().extension()), PathToUTF8(filename.extension())))
    {
       if (pps->SaveToFile(filename))
          return true;
-#ifndef __STANDALONE__
       ShowError("Can not Open/Create Sound file!");
    }
    else
       ShowError("File extension does not match, will not convert sound to other format!");
-#else
-   }
-#endif
 
    return false;
 }
@@ -2472,16 +4162,26 @@ void PinTable::RemoveSound(VPX::Sound *const pps)
 {
    RemoveFromVectorSingle(m_vsound, pps);
 
+   // A running player (live editor) may be playing the sound, decoding its data
+   if (g_pplayer && g_pplayer->m_audioPlayer)
+      g_pplayer->m_audioPlayer->ReleaseSound(pps);
+
    delete pps;
 }
 
-void PinTable::AddFont(PinFont *const ppf) { m_vfont.push_back(ppf); }
+void PinTable::AddFont(PinFont *const ppf)
+{
+   m_vfont.push_back(ppf);
+   if (m_tableEditor)
+      m_tableEditor->OnFontAdded(ppf);
+}
 
 void PinTable::RemoveFont(PinFont * const ppf)
 {
    RemoveFromVectorSingle(m_vfont, ppf);
 
-   ppf->UnRegister();
+   if (m_tableEditor)
+      m_tableEditor->OnFontRemoved(ppf);
    delete ppf;
 }
 
@@ -2528,7 +4228,7 @@ void PinTable::ComputeNearFarPlane(const vector<Vertex3Ds> &bounds, const Matrix
    zFar *= 1.1f;
    // Clip to sensible value to fix tables with parts far far away breaking depth buffer precision
    zNear = max(zNear, scale * CMTOVPU(5.f)); // Avoid wasting depth buffer precision for parts too near to be useful
-   zFar = clamp(zFar, zNear + 1.f, scale * CMTOVPU(100000.f)); // 1 km (yes some VR room do really need this...)
+   zFar = clamp(zFar, zNear + 1.f, max(zNear + 1.f, scale * CMTOVPU(100000.f))); // 1 km (yes some VR room do really need this...), but always beyond zNear
    // Could not reproduce, so I disabled it for the sake of avoiding to pass inc to the method which is not really meaningful here (we would have to compute it from the matWorldView)
    //!! magic threshold, otherwise kicker holes are missing for inclination ~0
    //if (fabsf(inc) < 0.0075f)
@@ -2571,13 +4271,29 @@ void PinTable::FireOptionEvent(OptionEventType eventType)
    CComVariant rgvar[1] = { CComVariant(event) };
    DISPPARAMS dispparams = { rgvar, nullptr, 1, 0 };
    FireDispID(DISPID_GameEvents_OptionEvent, &dispparams);
+
+   // In addition to the table-scoped '<TableName>_OptionEvent' event fired above,
+   // also invoke a global script function owned by shared core scripts (e.g. to
+   // synchronize VPM dip switch options with PinMAME). This allows the shared
+   // scripts to be notified even when the table defines its own OptionEvent.
+   if (g_pplayer && g_pplayer->m_scriptInterpreter)
+   {
+      CComPtr<IDispatch> disp;
+      g_pplayer->m_scriptInterpreter->GetScriptDispatch(&disp);
+
+      static wchar_t FnName[] = L"vpmOptionEvent";
+      LPOLESTR fnNames = FnName;
+
+      DISPID dispid;
+      if (disp && SUCCEEDED(disp->GetIDsOfNames(IID_NULL, &fnNames, 1, 0, &dispid)))
+         disp->Invoke(dispid, IID_NULL, 0, DISPATCH_METHOD, &dispparams, nullptr, nullptr, nullptr);
+   }
 }
 
 IEditable *PinTable::GetElementByName(const char * const name) const
 {
-   const wstring wname = MakeWString(name);
    for (const auto pedit : m_vedit)
-      if (wname == pedit->GetIScriptable()->m_wzName)
+      if (StrCompareNoCase(pedit->GetIScriptable()->m_name, name))
          return pedit;
    return nullptr;
 }
@@ -2595,7 +4311,7 @@ void PinTable::ToggleCollectionMembership(const int colIndex, const vector<IEdit
       {
          if (part == collectionPart)
          {
-            m_vcollection[colIndex]->RemovePart(part);
+            RemovePartFromCollection(m_vcollection[colIndex], part);
             removeOnly = true;
             break;
          }
@@ -2607,10 +4323,61 @@ void PinTable::ToggleCollectionMembership(const int colIndex, const vector<IEdit
 
    // selected elements are not part of the selected collection and can be added
    for (IEditable *const part : selection)
+      AddPartToCollection(m_vcollection[colIndex], part);
+}
+
+void PinTable::AddPartToCollection(Collection *collection, IEditable *part)
+{
+   // Multi-select may contain a part together with its sub parts (drag points, light centers): add each part only once
+   if (FindIndexOf(collection->GetParts(), part) != -1)
+      return;
+   part->m_vCollection.push_back(collection);
+   part->m_viCollection.push_back(static_cast<int>(collection->GetParts().size()));
+   collection->AddPart(part);
+}
+
+void PinTable::RemovePartFromCollection(Collection *collection, IEditable *part)
+{
+   const int partIndex = FindIndexOf(collection->GetParts(), part);
+   if (partIndex == -1)
+      return;
+   collection->RemovePart(part);
+   const int colIndex = FindIndexOf(part->m_vCollection, collection);
+   if (colIndex != -1)
    {
-      // Multi-select may contain a part together with its sub parts (drag points, light centers): add each part only once
-      if (FindIndexOf(m_vcollection[colIndex]->GetParts(), part) == -1)
-         m_vcollection[colIndex]->AddPart(part);
+      part->m_vCollection.erase(part->m_vCollection.begin() + colIndex);
+      part->m_viCollection.erase(part->m_viCollection.begin() + colIndex);
+   }
+   // Fix the member index of the parts that were after the removed one
+   for (int i = partIndex; i < static_cast<int>(collection->GetParts().size()); i++)
+   {
+      IEditable *const member = collection->GetParts()[i];
+      const int memberColIndex = FindIndexOf(member->m_vCollection, collection);
+      if (memberColIndex != -1)
+         member->m_viCollection[memberColIndex] = i;
+   }
+}
+
+void PinTable::SetCollectionContent(Collection *collection, const vector<IEditable *> &parts)
+{
+   // Two sided rebuild of the collection content (same sequence as the Win32 collection dialog's OnOK)
+   for (IEditable *const part : collection->GetParts())
+   {
+      const int index = FindIndexOf(part->m_vCollection, collection);
+      if (index != -1)
+      {
+         part->m_vCollection.erase(part->m_vCollection.begin() + index);
+         part->m_viCollection.erase(part->m_viCollection.begin() + index);
+      }
+   }
+   collection->ClearParts();
+   for (IEditable *const part : parts)
+   {
+      if (FindIndexOf(collection->GetParts(), part) != -1)
+         continue;
+      collection->AddPart(part);
+      part->m_vCollection.push_back(collection);
+      part->m_viCollection.push_back(static_cast<int>(collection->GetParts().size()) - 1);
    }
 }
 
@@ -2633,13 +4400,13 @@ bool PinTable::GetCollectionIndex(const IEditable * const element, int &collecti
    return false;
 }
 
-const wstring& PinTable::GetCollectionNameByElement(const IEditable * const element) const
+const string& PinTable::GetCollectionNameByElement(const IEditable * const element) const
 {
    for (auto pcol : m_vcollection)
       for (const IEditable *const part : pcol->GetParts())
          if (element == part)
-            return pcol->m_wzName;
-   static wstring emptyString;
+            return pcol->m_name;
+   static const string emptyString;
    return emptyString;
 }
 
@@ -2694,7 +4461,7 @@ Vertex2D PinTable::EvaluateGlassHeight() const
    IEditable *upperEditableY = nullptr;
    for (const auto edit : m_vedit)
    {
-      if (edit->GetPartGroup() != nullptr && edit->GetPartGroup()->GetReferenceSpace() != PartGroupData::SpaceReference::SR_PLAYFIELD)
+      if (edit->GetPartGroup() != nullptr && edit->GetPartGroup()->GetReferenceSpace() != PartGroupData::SpaceReference::Playfield)
          continue;
       Vertex2D prevResult = result;
       switch (edit->GetItemType())
@@ -2780,7 +4547,7 @@ Vertex2D PinTable::EvaluateGlassHeight() const
 
 void PinTable::ExportMesh(ObjLoader& loader)
 {
-   const string name = MakeString(m_wzName);
+   const string& name = m_name;
 
    Vertex3D_NoTex2 rgv[7];
    rgv[0].x = m_left;     rgv[0].y = m_top;      rgv[0].z = 0.f;
@@ -2844,7 +4611,7 @@ void PinTable::ImportBackdropPOV(const std::filesystem::path &filename, const bo
 
    const bool wasModified = m_settings.IsModified();
 
-   const string ext = lowerCase(filename.extension().string());
+   const string ext = lowerCase(PathToUTF8(filename.extension()));
 
    static const string vsPrefix[3] = { "ViewDT"s, "ViewCab"s, "ViewFSS"s };
    static const char *vsFields[15] = { "Mode", "ScaleX", "ScaleY", "ScaleZ", "PlayerX", "PlayerY", "PlayerZ", "LookAt", "Rotation", "FOV", "Layback", "HOfs", "VOfs", "WindowTop", "WindowBot" };
@@ -3052,7 +4819,10 @@ void PinTable::ImportBackdropPOV(const std::filesystem::path &filename, const bo
 
    // update properties UI
    if (!toUserSettings)
-      SetNonUndoableDirty(eSaveDirty);
+   {
+      SetNonUndoableDirty(SaveDirtyState::Dirty);
+      InvalidatePlayerViewLayout();
+   }
    if (m_tableEditor)
       m_tableEditor->RefreshProperties();
 }
@@ -3069,11 +4839,11 @@ void PinTable::ExportBackdropPOV(const std::filesystem::path &filename) const
       settings.SetIniPath(filename);
       settings.Save();
       if (g_pplayer)
-         g_pplayer->m_liveUI->PushNotification("POV exported to " + filename.string(), 5000);
+         g_pplayer->m_liveUI->PushNotification("POV exported to " + PathToUTF8(filename), 5000);
    }
    else if (g_pplayer)
    {
-      g_pplayer->m_liveUI->PushNotification("POV was not exported to " + filename.string() + " (nothing to save)", 5000);
+      g_pplayer->m_liveUI->PushNotification("POV was not exported to " + PathToUTF8(filename) + " (nothing to save)", 5000);
    }
 
    PLOGI << "View setup exported to '" << filename << '\'';
@@ -3081,47 +4851,40 @@ void PinTable::ExportBackdropPOV(const std::filesystem::path &filename) const
 
 void PinTable::SetDirtyScript(SaveDirtyState sds)
 {
+   const SaveDirtyState prevDirtyState = GetDirtyState();
    m_sdsDirtyScript = sds;
-   CheckDirty();
+   CheckDirty(prevDirtyState);
 }
 
 void PinTable::SetDirty(SaveDirtyState sds)
 {
+   const SaveDirtyState prevDirtyState = GetDirtyState();
    m_sdsDirtyProp = sds;
-   CheckDirty();
+   CheckDirty(prevDirtyState);
 }
 
 void PinTable::SetNonUndoableDirty(SaveDirtyState sds)
 {
+   const SaveDirtyState prevDirtyState = GetDirtyState();
    m_sdsNonUndoableDirty = sds;
-   CheckDirty();
+   CheckDirty(prevDirtyState);
 }
 
-void PinTable::CheckDirty()
+SaveDirtyState PinTable::GetDirtyState() const { return (SaveDirtyState)max(max((int)m_sdsDirtyProp, (int)m_sdsDirtyScript), (int)m_sdsNonUndoableDirty); }
+
+void PinTable::CheckDirty(const SaveDirtyState prevDirtyState)
 {
-   const SaveDirtyState sdsNewDirtyState = (SaveDirtyState)max(max((int)m_sdsDirtyProp, (int)m_sdsDirtyScript), (int)m_sdsNonUndoableDirty);
-
-   if (m_tableEditor && sdsNewDirtyState != m_sdsCurrentDirtyState)
-   {
-      if (sdsNewDirtyState > eSaveClean)
-         m_tableEditor->SetCaption(m_title + '*');
-      else
-         m_tableEditor->SetCaption(m_title);
-   }
-
-   m_sdsCurrentDirtyState = sdsNewDirtyState;
-}
-
-bool PinTable::FDirty() const
-{
-   return (m_sdsCurrentDirtyState > eSaveClean);
+   const SaveDirtyState dirtyState = GetDirtyState();
+   if (m_tableEditor && dirtyState != prevDirtyState)
+      m_tableEditor->OnDirtyStateChanged(dirtyState);
 }
 
 void PinTable::Uncreate(IEditable *pie)
 {
-   IWinUIPart *const uiPart = m_tableEditor ? m_tableEditor->GetUIPart(pie) : nullptr;
-   if (uiPart && uiPart->m_selectstate != IWinUIPart::SelectState::NotSelected)
-      m_tableEditor->AddMultiSel(uiPart, true, true, false); // Remove the item from the multi-select list
+   // Collections may have been edited since the creation (not undoable): drop the part from them
+   const vector<Collection *> collections = pie->m_vCollection;
+   for (Collection *const pcollection : collections)
+      RemovePartFromCollection(pcollection, pie);
 
    RemovePart(pie);
 
@@ -3131,11 +4894,13 @@ void PinTable::Uncreate(IEditable *pie)
 void PinTable::Undelete(IEditable *pie)
 {
    AddPart(pie);
-   for (size_t i = 0; i < pie->m_vCollection.size(); i++)
-   {
-      Collection *const pcollection = pie->m_vCollection[i];
-      pcollection->AddPart(pie);
-   }
+   // Restore the collection memberships kept on delete, skipping the collections removed meanwhile (not undoable)
+   const vector<Collection *> collections = std::move(pie->m_vCollection);
+   pie->m_vCollection.clear();
+   pie->m_viCollection.clear();
+   for (Collection *const pcollection : collections)
+      if (std::ranges::any_of(m_vcollection, [pcollection](const Collection *col) { return col == pcollection; }))
+         AddPartToCollection(pcollection, pie);
    SetDirtyDraw();
 }
 
@@ -3157,13 +4922,13 @@ STDMETHODIMP PinTable::get_FileName(BSTR *pVal)
 
 STDMETHODIMP PinTable::get_Name(BSTR *pVal)
 {
-   *pVal = SysAllocStringLen(m_wzName.c_str(), static_cast<UINT>(m_wzName.length()));
+   *pVal = MakeWideBSTR(m_name);
    return S_OK;
 }
 
 STDMETHODIMP PinTable::put_Name(BSTR newVal)
 {
-   SetName(newVal);
+   SetName(MakeString(newVal));
    return S_OK;
 }
 
@@ -3185,7 +4950,27 @@ STDMETHODIMP PinTable::PlaySound(BSTR soundName, int loopcount, float volume, fl
    VPX::Sound *const sound = GetSound(name);
    if (sound)
    {
-      g_pplayer->m_audioPlayer->PlaySound(sound, volume, randompitch, pitch, pan, front_rear_fade, loopcount, VBTOb(usesame), VBTOb(restart));
+      g_pplayer->m_audioPlayer->PlaySound(sound, volume, randompitch, pitch, pan, front_rear_fade, loopcount, VBTOb(usesame), VBTOb(restart), m_TableSoundVolume);
+   }
+   else if (!name.empty() && !m_loggedSoundErrors.contains(name))
+   {
+      m_loggedSoundErrors.insert(name);
+      PLOGW << "Request to play \"" << name << "\", but sound was not found.";
+   }
+   return S_OK;
+}
+
+STDMETHODIMP PinTable::PlaySoundAt(BSTR soundName, float x, float y, float z, int loopcount, float volume, float randompitch, int pitch, VARIANT_BOOL usesame, VARIANT_BOOL restart)
+{
+   if (g_pplayer == nullptr)
+      return S_OK;
+   const string name = MakeString(soundName);
+   if (StrCompareNoCase("knock"s, name) || StrCompareNoCase("knocker"s, name)) // FIXME remove or port to plugin
+      ushock_output_knock();
+   VPX::Sound *const sound = GetSound(name);
+   if (sound)
+   {
+      g_pplayer->m_audioPlayer->PlaySoundAt(sound, x, y, z, volume, randompitch, pitch, loopcount, VBTOb(usesame), VBTOb(restart), m_TableSoundVolume);
    }
    else if (!name.empty() && !m_loggedSoundErrors.contains(name))
    {
@@ -3298,26 +5083,87 @@ Texture *PinTable::ImportImage(const std::filesystem::path &filename, const stri
       image->m_name = imagename;
 
    if (existing)
+      return ReImportImage(existing, image);
+
+   m_vimage.push_back(image);
+   // GetImage looks images up in the texture map once it is set up (play, live editor): keep it in sync so that the parts can use the image right
+   // away. An image added under a name already used keeps the existing entry.
+   if ((m_liveBaseTable || !m_textureMap.empty()) && m_textureMap.find(image->m_name) == m_textureMap.end())
+      m_textureMap[image->m_name] = image;
+   if (m_liveBaseTable)
+      m_vliveimage.push_back(image);
+   return image;
+}
+
+Texture *PinTable::ImportImage(Texture *const image)
+{
+   // A file identical to an image the table already holds is not imported again: the existing image is used instead
+   if (Texture *const dup = FindImageByContent(image))
    {
-      RemoveFromVectorSingle(m_vimage, existing);
-      if (m_liveBaseTable)
-         RemoveFromVectorSingle(m_vliveimage, existing);
-      image->m_alphaTestValue = existing->m_alphaTestValue;
-      delete existing;
+      delete image;
+      return dup;
    }
 
    m_vimage.push_back(image);
-   if (m_liveBaseTable)
-   {
+   // GetImage looks images up in the texture map once it is set up (play, live editor): keep it in sync so that the parts can use the image right
+   // away. An image added under a name already used keeps the existing entry.
+   if ((m_liveBaseTable || !m_textureMap.empty()) && m_textureMap.find(image->m_name) == m_textureMap.end())
       m_textureMap[image->m_name] = image;
+   if (m_liveBaseTable)
       m_vliveimage.push_back(image);
-   }
    return image;
+}
+
+Texture *PinTable::ReImportImage(Texture *const oldImage, Texture *const image)
+{
+   if (image->HasSameContent(*oldImage))
+   {
+      // The content is unchanged: keep the existing image
+      delete image;
+      return oldImage;
+   }
+
+   image->m_alphaTestValue = oldImage->m_alphaTestValue;
+   RemoveFromVectorSingle(m_vimage, oldImage);
+   if (m_liveBaseTable)
+      RemoveFromVectorSingle(m_vliveimage, oldImage);
+   // As in RemoveImage: a running player would keep the old image's texture data, with a dangling pointer to it
+   if (g_pplayer && g_pplayer->m_renderer)
+      g_pplayer->m_renderer->m_renderDevice->m_texMan.UnloadTexture(oldImage);
+   delete oldImage;
+
+   m_vimage.push_back(image);
+   // GetImage looks images up in the texture map once it is set up (play, live editor): a reimported image takes over the lookup entry
+   if (m_liveBaseTable || !m_textureMap.empty())
+      m_textureMap[image->m_name] = image;
+   if (m_liveBaseTable)
+      m_vliveimage.push_back(image);
+   return image;
+}
+
+Texture *PinTable::FindImageByContent(const Texture *const image) const
+{
+   const auto it = std::ranges::find_if(m_vimage, [image](const Texture *other) { return other != image && other->HasSameContent(*image); });
+   return it != m_vimage.end() ? *it : nullptr;
 }
 
 void PinTable::RemoveImage(Texture * const ppi)
 {
    RemoveFromVectorSingle(m_vimage, ppi);
+
+   // The lookup table must not keep pointing at the deleted image: drop its entry, or hand it to another image of the same name
+   if (const auto it = m_textureMap.find(ppi->m_name); it != m_textureMap.end() && it->second == ppi)
+   {
+      const auto other = std::ranges::find_if(m_vimage, [ppi](const Texture *image) { return StrCompareNoCase(image->m_name, ppi->m_name); });
+      if (other != m_vimage.end())
+         it->second = *other;
+      else
+         m_textureMap.erase(it);
+   }
+
+   // A running player (live editor) would keep the image's texture data, with a dangling pointer to it
+   if (g_pplayer && g_pplayer->m_renderer)
+      g_pplayer->m_renderer->m_renderDevice->m_texMan.UnloadTexture(ppi);
 
    delete ppi;
 }
@@ -3487,165 +5333,46 @@ void PinTable::ParseScript(const string& script, vector<string>& functions, vect
    }
 }
 
+void PinTable::SanitizePhysicsData()
+{
+   // Friction coefficients can not be negative: earlier versions did not check them, and the physics then produced anti-friction.
+   // There is no upper limit, as coefficients above 1 are valid (e.g. rubber)
+   m_loadFixes.clear();
+   const auto fixFriction = [this](float &friction, const string &owner)
+   {
+      if (friction >= 0.f) // NaN is fixed too
+         return;
+      m_loadFixes.push_back(std::format("{} had an invalid friction ({}), it was set to 0 (save the table to keep the fix)", owner, friction));
+      PLOGW << m_loadFixes.back();
+      friction = 0.f;
+   };
+   fixFriction(m_friction, "Playfield"s);
+   for (IEditable *const part : m_vedit)
+   {
+      float *friction = nullptr;
+      switch (part->GetItemType())
+      {
+      case eItemFlipper: friction = &static_cast<Flipper *>(part)->m_d.m_friction; break;
+      case eItemGate: friction = &static_cast<Gate *>(part)->m_d.m_friction; break;
+      case eItemHitTarget: friction = &static_cast<HitTarget *>(part)->m_d.m_friction; break;
+      case eItemPrimitive: friction = &static_cast<Primitive *>(part)->m_d.m_friction; break;
+      case eItemRamp: friction = &static_cast<Ramp *>(part)->m_d.m_friction; break;
+      case eItemRubber: friction = &static_cast<Rubber *>(part)->m_d.m_friction; break;
+      case eItemSurface: friction = &static_cast<Surface *>(part)->m_d.m_friction; break;
+      default: break; // Other parts do not use their friction
+      }
+      if (friction)
+         fixFriction(*friction, "Part '" + part->GetName() + '\'');
+   }
+   for (Material *const material : m_materials)
+      fixFriction(material->m_fFriction, "Material '" + material->m_name + '\'');
+}
+
 string PinTable::AuditTable(bool log) const
 {
-   // Perform a simple table audit (disable lighting vs static, script reference of static parts, png vs webp, hdr vs exr,...)
-   std::stringstream ss;
-
-   vector<string> functions;
-   vector<string> identifiers;
-   ParseScript(m_script_text, functions, identifiers,
-      [&ss](const string &functionName, int line) { ss << ". Error: Duplicate declaration of '" << functionName << "' in script at line " << line << "\r\n"; });
-
-   if (FindIndexOf(identifiers, "execute"s) != -1)
-      ss << ". Warning: Scripts seems to use the 'Execute' command. This command triggers computer security checks and will likely cause stutters during play.\r\n";
-
-   if (m_glassBottomHeight > m_glassTopHeight)
-      ss << ". Warning: Glass height seems invalid: bottom is higher than top\r\n";
-
-   if (m_glassBottomHeight < INCHESTOVPU(2) || m_glassTopHeight < INCHESTOVPU(2))
-      ss << ". Warning: Glass height seems invalid: glass is below 2\"\r\n";
-
-   if (m_ballSphericalMapping)
-      ss << ". Warning: Ball uses legacy 'spherical mapping', it will be rendered like a 2D object and therefore will look bad in VR, stereo or headtracking\r\n";
-
-   // Search for inconsistencies in the table parts
-   bool hasPulseTimer = false, hasPinMameTimer = false;
-   for (const auto part : m_vedit)
-   {
-      auto type = part->GetItemType();
-      Primitive *const prim = type == eItemPrimitive ? (Primitive *)part : nullptr;
-      Light *const light = type == eItemLight ? (Light *)part : nullptr;
-      Surface *const surf = type == eItemSurface ? (Surface *)part : nullptr;
-      Textbox *const textbox = type == eItemTextbox ? (Textbox *)part : nullptr;
-
-      // Referencing a static object from script (ok if it is for reading properties, not for writing)
-      if (type == eItemPrimitive && prim->m_d.m_staticRendering && FindIndexOf(identifiers, prim->GetName()) != -1)
-         ss << ". Warning: Primitive '" << prim->GetName() << "' seems to be referenced from the script while it is marked as static (most properties of a static object may not be modified at runtime).\r\n";
-
-      if (type == eItemTextbox && (textbox->m_d.m_isDMD || StrFindNoCase(textbox->m_d.m_text, "DMD"s) != string::npos))
-         ss << ". Warning: legacy Textbox '" << textbox->GetName() << "' is used for DMD rendering. It should be replaced by a flasher to get better rendering.\r\n";
-
-      if (type == eItemTimer) {
-         const string name = lowerCase(((Timer *)part)->GetName());
-         hasPulseTimer |= name == "pulsetimer";
-         hasPinMameTimer |= name == "pinmametimer";
-      }
-
-      // Warning on very fast timers (lower than 5ms)
-      switch (type)
-      {
-      case eItemBall:
-      // eItemDecal
-      case eItemPartGroup:
-      // eItemPrimitive
-      case eItemTextbox:
-      case eItemDispReel:
-      case eItemSurface:
-      case eItemTimer:
-      case eItemLight:
-      case eItemRamp:
-      case eItemPlunger:
-      case eItemSpinner:
-      case eItemTrigger:
-      case eItemKicker:
-      case eItemRubber:
-      case eItemFlasher:
-      case eItemLightSeq:
-      case eItemHitTarget:
-      case eItemBumper:
-      case eItemFlipper:
-      case eItemGate:
-         if (part->m_timerEnabled && part->m_timerInterval != -1 && part->m_timerInterval != -2 && part->m_timerInterval < 17)
-            ss << ". Warning: Part '" << part->GetName() << "' uses a timer with a very short period of " << part->m_timerInterval << "ms, below a 60FPS framerate. This will likely cause stutters and the table will not support 'frame pacing'.\r\n";
-         break;
-      // eItemTable
-      // eItemLightCenter
-      // eItemDragPoint
-      // eItemCollection
-      default: break;
-      }
-
-      if (type == eItemPrimitive && prim->m_d.m_visible
-         && prim->m_d.m_disableLightingBelow != 1.f && !prim->m_d.m_staticRendering
-         && (!GetMaterial(prim->m_d.m_szMaterial)->m_bOpacityActive || GetMaterial(prim->m_d.m_szMaterial)->m_fOpacity == 1.f)
-         && (GetImage(prim->m_d.m_szImage) == nullptr || GetImage(prim->m_d.m_szImage)->IsOpaque()))
-         ss << ". Warning: Primitive '" << prim->GetName() << "' uses translucency (lighting from below) while it is fully opaque. Translucency will be discarded.\r\n";
-
-      if (type == eItemLight && light->m_d.m_intensity < 0.f)
-         ss << ". Error: Light '" << light->GetName() << "' has a negative intensity.\r\n";
-      if (type == eItemLight && light->m_d.m_intensity_scale < 0.f)
-         ss << ". Error: Light '" << light->GetName() << "' has a negative intensity scale.\r\n";
-
-      // Disabled as this is now enforced in the rendering
-      // Enabling translucency (light from below) won't work with static parts: otherwise the rendering will be different in VR/Headtracked vs desktop modes. It also needs a non opaque alpha.
-      //if (type == eItemPrimitive && prim->m_d.m_disableLightingBelow != 1.f && prim->m_d.m_staticRendering)
-      //   ss << ". Warning: Primitive '" << prim->GetName() << "' has translucency enabled but is also marked as static. Translucency will not be applied on desktop, and it will look different between VR/headtracked and desktop.\r\n";
-      //if (type == eItemSurface && surf->m_d.m_disableLightingBelow != 1.f && surf->StaticRendering())
-      //   ss << ". Warning: Wall '" << surf->GetName() << "' has translucency enabled but will be statically rendered (not droppable with opaque materials). Translucency will not be applied on desktop, and it will look different between VR/headtracked and desktop.\r\n";
-   }
-
-   if ((FindIndexOf(identifiers, "loadvpm"s) != -1) || (FindIndexOf(identifiers, "loadvpmalt"s) != -1))
-   {
-      if (!hasPinMameTimer)
-         ss << ". Warning: VPM controller is used but table is missing a Timer object named 'PinMAMETimer'.\r\n";
-      if (FindIndexOf(identifiers, "vpminit"s) == -1)
-         ss << ". Warning: VPM controller is used but vpmInit is not called. pause/resume/exit will likely exhibit bugs and physic outputs won't be supported.\r\n";
-   }
-
-   if (!hasPulseTimer && (FindIndexOf(identifiers, "vpmTimer"s) != -1))
-      ss << ". Warning: script uses 'vpmTimer' but table is missing a Timer object named 'PulseTimer'. vpmTimer will not work as expected.\r\n";
-
-   auto audioPlayer = std::make_unique<VPX::AudioPlayer>(m_settings.GetPlayer_SoundDeviceBG(), m_settings.GetPlayer_SoundDevice(), static_cast<VPX::SoundConfigTypes>(m_settings.GetPlayer_Sound3D()));
-   for (const auto sound : m_vsound)
-   {
-      auto specs = audioPlayer->GetSoundInformations(sound);
-      if (specs.nChannels > 1 && sound->GetOutputTarget() == VPX::SNDOUT_TABLE)
-         ss << ". Error: sound '" << sound->GetName() << "' is used for playfield physical sound but has multiple channels (not mono).\r\n ";
-   }
-   audioPlayer = nullptr;
-
-   if (ss.str().empty())
-      ss << "No issue identified.\r\n";
-
-   // Also output a log of the table file content to allow easier size optimization
-   size_t totalSize = 0, totalGpuSize = 0;
-   for (const auto sound : m_vsound)
-   {
-      //ss << "  . Sound: '" << sound->m_name << "', size: " << SizeToReadable(sound->m_cdata) << "\r\n";
-      totalSize += sound->GetFileSize();
-   }
-   ss << ". Total sound size: " << SizeToReadable(totalSize) << "\r\n";
-
-   totalSize = 0;
-   for (const auto image : m_vimage)
-   {
-      size_t imageSize = image->GetFileSize();
-      size_t gpuSize = image->GetEstimatedGPUSize();
-      //ss << "  . Image: '" << image->m_name << "', size: " << SizeToReadable(imageSize) << ", GPU mem size: " << SizeToReadable(gpuSize) << "\r\n";
-      totalSize += imageSize;
-      totalGpuSize += gpuSize;
-   }
-   ss << ". Total image size: " << SizeToReadable(totalSize) << " in VPX file, at least " << SizeToReadable(totalGpuSize) << " in GPU memory when played\r\n";
-
-   // Backdrop images referenced per view mode but not present in the table would render black.
-   // An empty name or the "<None>" sentinel means no backdrop is set.
-   static const char* const bgSetNames[NUM_BG_SETS] = { "Desktop", "Cabinet", "Full Single Screen" };
-   for (unsigned int i = 0; i < NUM_BG_SETS; ++i)
-      if (const string& bg = m_BG_image[i]; !bg.empty() && !StrCompareNoCase(bg, g_szNoneSelection) && GetImage(bg) == nullptr)
-         ss << ". Warning: " << bgSetNames[i] << " backdrop image '" << bg << "' is not present in the table (renders black)\r\n";
-
-   int nPrimTris = 0, primMemSize = 0;
-   for (const auto part : m_vedit)
-      if (part->GetItemType() == eItemPrimitive && ((Primitive *)part)->m_d.m_use3DMesh /* && ((Primitive *)part)->m_d.m_visible */ )
-      {
-         primMemSize += (((Primitive *)part)->m_mesh.NumIndices() > 65536 ? 4 : 2) * (int) ((Primitive *)part)->m_mesh.NumIndices();
-         primMemSize += (int) ((Primitive *)part)->m_mesh.NumVertices() * sizeof(Vertex3D_NoTex2);
-         nPrimTris += (int) ((Primitive *)part)->m_mesh.NumIndices() / 3;
-      }
-   ss << ". Total number of faces used in primitives: " << nPrimTris << ", needing " << SizeToReadable(primMemSize) << " in GPU memory when played\r\n";
-
-   const string msg = "Table audit:\r\n" + ss.str();
+   // The audit checks live in TableAudit (items carry subjects and optional fixes for the
+   // live editor's Audit & Fix dialog); this is the legacy textual report of its findings.
+   const string msg = "Table audit:\r\n"s + TableAudit::Run(const_cast<PinTable &>(*this)).Format();
    if (log)
    {
       string msg2 = msg;
@@ -3723,7 +5450,7 @@ STDMETHODIMP PinTable::GetPredefinedStrings(DISPID dispID, CALPOLESTR *pcaString
          if (wzDst == nullptr)
             ShowError("DISPID_Image alloc failed");
          else
-            MultiByteToWideCharNull(CP_ACP, 0, m_vimage[ivar]->m_name.c_str(), -1, wzDst, cwch);
+            MultiByteToWideCharNull(CP_UTF8, 0, m_vimage[ivar]->m_name.c_str(), -1, wzDst, cwch);
 
          //MsoWzCopy(szSrc,szDst);
          rgstr[ivar + 1] = wzDst;
@@ -3754,7 +5481,7 @@ STDMETHODIMP PinTable::GetPredefinedStrings(DISPID dispID, CALPOLESTR *pcaString
          if (wzDst == nullptr)
             ShowError("IDC_MATERIAL_COMBO alloc failed");
          else
-            MultiByteToWideCharNull(CP_ACP, 0, m_materials[ivar]->m_name.c_str(), -1, wzDst, cwch);
+            MultiByteToWideCharNull(CP_UTF8, 0, m_materials[ivar]->m_name.c_str(), -1, wzDst, cwch);
 
          //MsoWzCopy(szSrc,szDst);
          rgstr[ivar + 1] = wzDst;
@@ -3781,7 +5508,7 @@ STDMETHODIMP PinTable::GetPredefinedStrings(DISPID dispID, CALPOLESTR *pcaString
          if (rgstr[ivar + 1] == nullptr)
             ShowError("DISPID_Sound alloc failed");
          else
-            MultiByteToWideCharNull(CP_ACP, 0, m_vsound[ivar]->GetName().c_str(), -1, rgstr[ivar + 1], cwch);
+            MultiByteToWideCharNull(CP_UTF8, 0, m_vsound[ivar]->GetName().c_str(), -1, rgstr[ivar + 1], cwch);
 
          //MsoWzCopy(szSrc,szDst);
          rgdw[ivar + 1] = (uint32_t)ivar;
@@ -3804,13 +5531,14 @@ STDMETHODIMP PinTable::GetPredefinedStrings(DISPID dispID, CALPOLESTR *pcaString
       size_t ivar = 0;
       for (auto pcol : m_vcollection)
       {
-         const size_t len = pcol->m_wzName.length();
+         const wstring wzName = MakeWString(pcol->m_name);
+         const size_t len = wzName.length();
          rgstr[ivar + 1] = (WCHAR *)CoTaskMemAlloc((len + 1) * sizeof(WCHAR));
          if (rgstr[ivar + 1] == nullptr)
             ShowError("DISPID_Collection alloc failed (1)");
          else
          {
-            memcpy(rgstr[ivar + 1], pcol->m_wzName.c_str(), len * sizeof(WCHAR));
+            memcpy(rgstr[ivar + 1], wzName.c_str(), len * sizeof(WCHAR));
             rgstr[ivar + 1][len] = L'\0';
          }
          rgdw[ivar + 1] = (uint32_t)ivar;
@@ -3859,7 +5587,7 @@ STDMETHODIMP PinTable::GetPredefinedStrings(DISPID dispID, CALPOLESTR *pcaString
             // but no checks are being performed at the moment:
             (flashers && m_vedit[ivar]->GetItemType() == eItemFlasher))
          {
-            const wstring& sname = m_vedit[ivar]->GetIScriptable()->m_wzName;
+            const wstring sname = MakeWString(m_vedit[ivar]->GetIScriptable()->m_name);
 
             const size_t len = sname.length();
             //wzDst = ::SysAllocString(bstr);
@@ -3977,9 +5705,10 @@ STDMETHODIMP PinTable::GetPredefinedValue(DISPID dispID, DWORD dwCookie, VARIANT
       }
       else
       {
-         const size_t len = m_vcollection[dwCookie]->m_wzName.length();
+         const wstring wzName = MakeWString(m_vcollection[dwCookie]->m_name);
+         const size_t len = wzName.length();
          wzDst = new WCHAR[len+1];
-         memcpy(wzDst, m_vcollection[dwCookie]->m_wzName.c_str(), len * sizeof(WCHAR));
+         memcpy(wzDst, wzName.c_str(), len * sizeof(WCHAR));
          wzDst[len] = L'\0';
       }
    }
@@ -4002,7 +5731,7 @@ STDMETHODIMP PinTable::GetPredefinedValue(DISPID dispID, DWORD dwCookie, VARIANT
       }
       else
       {
-         const wstring& sname = m_vedit[dwCookie]->GetIScriptable()->m_wzName;
+         const wstring sname = MakeWString(m_vedit[dwCookie]->GetIScriptable()->m_name);
          const size_t len = sname.length();
          wzDst = new WCHAR[len+1];
          memcpy(wzDst, sname.c_str(), len * sizeof(WCHAR));
@@ -4024,11 +5753,10 @@ float PinTable::GetSurfaceHeight(const string& name, float x, float y) const
    if (name.empty())
       return 0.f;
 
-   const wstring wname = MakeWString(name);
    for (const auto item : m_vedit)
    {
       const ItemTypeEnum type = item->GetItemType();
-      if ((type == eItemSurface || type == eItemRamp) && (wname == item->GetIScriptable()->m_wzName))
+      if ((type == eItemSurface || type == eItemRamp) && StrCompareNoCase(item->GetIScriptable()->m_name, name))
          return type == eItemSurface ? static_cast<const Surface *>(item)->m_d.m_heighttop : static_cast<const Ramp *>(item)->GetSurfaceHeight(x, y);
    }
 
@@ -4036,7 +5764,41 @@ float PinTable::GetSurfaceHeight(const string& name, float x, float y) const
    return 0.f;
 }
 
-Material* PinTable::GetSurfaceMaterial(const wstring& name) const
+void PinTable::UpdateSurfaceReferences(const IEditable *surface, const string &oldName, const std::function<void(IEditable *)> &beforeChange)
+{
+   if (surface->GetItemType() != eItemSurface && surface->GetItemType() != eItemRamp)
+      return;
+   const string& newName = surface->GetIScriptable()->m_name;
+   if (newName == oldName)
+      return;
+   const auto surfaceRef = [](IEditable *const pedit) -> string *
+   {
+      switch (pedit->GetItemType())
+      {
+      case eItemBumper: return &static_cast<Bumper *>(pedit)->m_d.m_szSurface;
+      case eItemDecal: return &static_cast<Decal *>(pedit)->m_d.m_szSurface;
+      case eItemFlipper: return &static_cast<Flipper *>(pedit)->m_d.m_szSurface;
+      case eItemGate: return &static_cast<Gate *>(pedit)->m_d.m_szSurface;
+      case eItemKicker: return &static_cast<Kicker *>(pedit)->m_d.m_szSurface;
+      case eItemLight: return &static_cast<Light *>(pedit)->m_d.m_szSurface;
+      case eItemPlunger: return &static_cast<Plunger *>(pedit)->m_d.m_szSurface;
+      case eItemSpinner: return &static_cast<Spinner *>(pedit)->m_d.m_szSurface;
+      case eItemTrigger: return &static_cast<Trigger *>(pedit)->m_d.m_szSurface;
+      default: return nullptr;
+      }
+   };
+   for (IEditable *const pedit : m_vedit)
+   {
+      if (string *const ref = surfaceRef(pedit); ref && StrCompareNoCase(*ref, oldName))
+      {
+         if (beforeChange)
+            beforeChange(pedit);
+         *ref = newName;
+      }
+   }
+}
+
+Material* PinTable::GetSurfaceMaterial(const string& name) const
 {
    if (name.empty())
       return GetMaterial(m_playfieldMaterial);
@@ -4044,15 +5806,15 @@ Material* PinTable::GetSurfaceMaterial(const wstring& name) const
    for (const auto item : m_vedit)
    {
       const ItemTypeEnum type = item->GetItemType();
-      if ((type == eItemSurface || type == eItemRamp) && (name == item->GetIScriptable()->m_wzName))
+      if ((type == eItemSurface || type == eItemRamp) && StrCompareNoCase(item->GetIScriptable()->m_name, name))
          return GetMaterial(type == eItemSurface ? static_cast<const Surface *>(item)->m_d.m_szTopMaterial : static_cast<const Ramp *>(item)->m_d.m_szMaterial);
    }
 
-   PLOGE << "Failed to find part '" << MakeString(name) << "' to set other part material";
+   PLOGE << "Failed to find part '" << name << "' to set other part material";
    return GetMaterial(m_playfieldMaterial);
 }
 
-Texture* PinTable::GetSurfaceImage(const wstring& name) const
+Texture* PinTable::GetSurfaceImage(const string& name) const
 {
    if (name.empty())
       return GetImage(m_image);
@@ -4060,11 +5822,11 @@ Texture* PinTable::GetSurfaceImage(const wstring& name) const
    for (const auto item : m_vedit)
    {
       const ItemTypeEnum type = item->GetItemType();
-      if ((type == eItemSurface || type == eItemRamp) && (name == item->GetIScriptable()->m_wzName))
+      if ((type == eItemSurface || type == eItemRamp) && StrCompareNoCase(item->GetIScriptable()->m_name, name))
          return GetImage(type == eItemSurface ? static_cast<const Surface *>(item)->m_d.m_szImage : static_cast<const Ramp *>(item)->m_d.m_szImage);
    }
 
-   PLOGE << "Failed to find part '" << MakeString(name) << "' to set other part image";
+   PLOGE << "Failed to find part '" << name << "' to set other part image";
    return GetImage(m_image);
 }
 
@@ -4103,7 +5865,8 @@ STDMETHODIMP PinTable::put_Width(float newVal)
 {
    SetTableWidth(newVal);
 
-   m_tableEditor->SetMyScrollInfo();
+   if (m_tableEditor) // Scripts may set this without the Win32 editor, where there is no view to rescale
+      m_tableEditor->OnTableBoundsChanged();
    return S_OK;
 }
 
@@ -4137,7 +5900,8 @@ STDMETHODIMP PinTable::put_Height(float newVal)
 {
    SetHeight(newVal);
 
-   m_tableEditor->SetMyScrollInfo();
+   if (m_tableEditor) // Scripts may set this without the Win32 editor, where there is no view to rescale
+      m_tableEditor->OnTableBoundsChanged();
    return S_OK;
 }
 
@@ -4504,6 +6268,7 @@ void PinTable::UpdateCurrentBGSet()
       case 2: m_viewMode = BG_DESKTOP; break; // Desktop mode with FSS disabled (forced desktop)
       }
    }
+   InvalidatePlayerViewLayout();
 }
 
 STDMETHODIMP PinTable::get_ShowFSS(VARIANT_BOOL *pVal)
@@ -4613,7 +6378,7 @@ STDMETHODIMP PinTable::get_Friction(float *pVal)
 
 void PinTable::SetFriction(const float value)
 {
-   m_friction = saturate(value);
+   m_friction = max(value, 0.f); // Friction can not be negative, but may exceed 1
 }
 
 STDMETHODIMP PinTable::put_Friction(float newVal)
@@ -5163,12 +6928,40 @@ STDMETHODIMP PinTable::get_VersionRevision(int *pVal)
    return S_OK;
 }
 
+namespace
+{
+// A recognized 2-entry toggle (on/off, hide/show, true/false, in either order) is
+// stored as a logical bool: true is on, false is off, independent of the array order.
+// Storage, the registered default and the UI checkbox use that logical value directly;
+// these helpers are the single place that maps it to and from the value the script
+// declared and branches on (one of minValue/maxValue).
+//
+// 'reversed' (array on-entry first, e.g. Array("On","Off"); registered displayScale < 0)
+// means the on state is minValue; otherwise ("Off","On") the on state is maxValue.
+
+float ToggleLogicalToScript(bool reversed, float minValue, float maxValue, bool on)
+{
+   return on ? (reversed ? minValue : maxValue) : (reversed ? maxValue : minValue);
+}
+
+// Any value other than the on endpoint is treated as off.
+bool ToggleScriptToLogical(bool reversed, float minValue, float maxValue, float val)
+{
+   return val == (reversed ? minValue : maxValue);
+}
+}
+
 std::optional<VPX::Properties::PropertyRegistry::PropId> PinTable::RegisterOption(
    BSTR optionName, float minValue, float maxValue, float step, float defaultValue, int unit, /*[optional][in]*/ VARIANT values)
 {
    const string name = MakeString(optionName);
 
-   if (V_VT(&values) != VT_ERROR && V_VT(&values) != VT_EMPTY && V_VT(&values) != (VT_ARRAY | VT_VARIANT))
+   // Scripts may pass the values array through a reference (e.g. an array stored
+   // in a variable or in an array element), so dereference it before use
+   CComVariant valuesVar;
+   VariantCopyInd(&valuesVar, &values);
+
+   if (V_VT(&valuesVar) != VT_ERROR && V_VT(&valuesVar) != VT_EMPTY && V_VT(&valuesVar) != (VT_ARRAY | VT_VARIANT))
    {
       PLOGE << "Table.Option(\"" << name << "\"): the values argument must be omitted or an Array";
       return std::nullopt;
@@ -5182,7 +6975,7 @@ std::optional<VPX::Properties::PropertyRegistry::PropId> PinTable::RegisterOptio
 
    // Prevent invalid characters in the option id
    string optId = trim_string(name);
-   std::replace_if(optId.begin(), optId.end(), [](char c) { return !isalnum(c) || c == '.' || c == '-'; }, '_');
+   std::replace_if(optId.begin(), optId.end(), [](char c) { return !IsASCIIAlnum(c); }, '_');
 
    for (const auto& option : m_tableOptions)
    {
@@ -5195,15 +6988,15 @@ std::optional<VPX::Properties::PropertyRegistry::PropId> PinTable::RegisterOptio
    }
 
    vector<string> literals;
-   if (V_VT(&values) == (VT_ARRAY | VT_VARIANT))
+   if (V_VT(&valuesVar) == (VT_ARRAY | VT_VARIANT))
    {
-      if (V_VT(&values) != (VT_ARRAY | VT_VARIANT) || step != 1.f || (minValue - (float)(int)minValue) != 0.f || (maxValue - (float)(int)maxValue) != 0.f)
+      if (step != 1.f || (minValue - (float)(int)minValue) != 0.f || (maxValue - (float)(int)maxValue) != 0.f)
       {
          PLOGE << "Table.Option(\"" << name << "\"): with a values Array, step must be 1 and minValue/maxValue must be integers (minValue=" << minValue << ", maxValue=" << maxValue << ", step=" << step << ")";
          return std::nullopt;
       }
       const int nValues = 1 + (int)maxValue - (int)minValue;
-      SAFEARRAY *psa = V_ARRAY(&values);
+      SAFEARRAY *psa = V_ARRAY(&valuesVar);
       LONG lbound, ubound;
       if (SafeArrayGetLBound(psa, 1, &lbound) != S_OK || SafeArrayGetUBound(psa, 1, &ubound) != S_OK || ubound != lbound + nValues - 1)
       {
@@ -5214,11 +7007,16 @@ std::optional<VPX::Properties::PropertyRegistry::PropId> PinTable::RegisterOptio
       SafeArrayAccessData(psa, (void **)&p);
       literals.reserve(nValues);
       for (int i = 0; i < nValues; i++)
-         literals.push_back(MakeString(V_BSTR(&p[i])));
+      {
+         CComVariant literal; // Entries may be any type (e.g. numbers), not only strings
+         literals.push_back(SUCCEEDED(VariantChangeType(&literal, &p[i], 0, VT_BSTR)) ? MakeString(V_BSTR(&literal)) : string());
+      }
       SafeArrayUnaccessData(psa);
    }
 
-   const bool isPercent = (unit == 1);
+   // unit: 0 = none, 1 = percent (stored value displayed x 100), 2 = degrees (unscaled value, degree sign suffix)
+   const float displayScale = (unit == 1) ? 100.f : 1.f;
+   const string unitSuffix = (unit == 1) ? " %%"s : (unit == 2) ? "\xC2\xB0"s : ""s; // \xC2\xB0 is UTF-8 for U+00B0 degree sign
    if (!literals.empty())
    {
       // Detect & implement On/Off, True/False, Hide/Show as a toggle
@@ -5228,13 +7026,15 @@ std::optional<VPX::Properties::PropertyRegistry::PropId> PinTable::RegisterOptio
          string second = lowerCase(trim_string(literals[1]));
          if ((first == "off" && second == "on") || (first == "hide" && second == "show") || (first == "false" && second == "true"))
          {
-            const auto propId = Settings::GetRegistry().Register(std::make_unique<VPX::Properties::BoolPropertyDef>("TableOption"s, optId, name, ""s, true, defaultValue != minValue));
+            const bool boolDefault = ToggleScriptToLogical(false, minValue, maxValue, defaultValue);
+            const auto propId = Settings::GetRegistry().Register(std::make_unique<VPX::Properties::BoolPropertyDef>("TableOption"s, optId, name, ""s, true, boolDefault));
             m_tableOptions.emplace_back(propId, 1.f, ""s, m_settings.GetBool(propId) ? 1.f : 0.f);
             return propId;
          }
          else if ((first == "on" && second == "off") || (first == "show" && second == "hide") || (first == "true" && second == "false"))
          {
-            const auto propId = Settings::GetRegistry().Register(std::make_unique<VPX::Properties::BoolPropertyDef>("TableOption"s, optId, name, ""s, true, defaultValue != minValue));
+            const bool boolDefault = ToggleScriptToLogical(true, minValue, maxValue, defaultValue);
+            const auto propId = Settings::GetRegistry().Register(std::make_unique<VPX::Properties::BoolPropertyDef>("TableOption"s, optId, name, ""s, true, boolDefault));
             m_tableOptions.emplace_back(propId, -1.f, ""s, m_settings.GetBool(propId) ? 1.f : 0.f);
             return propId;
          }
@@ -5249,14 +7049,14 @@ std::optional<VPX::Properties::PropertyRegistry::PropId> PinTable::RegisterOptio
       auto prop
          = std::make_unique<VPX::Properties::IntPropertyDef>("TableOption"s, optId, name, ""s, true, static_cast<int>(minValue), static_cast<int>(maxValue), static_cast<int>(defaultValue));
       const auto propId = Settings::GetRegistry().Register(std::move(prop));
-      m_tableOptions.emplace_back(propId, isPercent ? 100.f : 1.f, isPercent ? "%3d %%"s : "%d"s, static_cast<float>(m_settings.GetInt(propId)));
+      m_tableOptions.emplace_back(propId, displayScale, (unit == 1 ? "%3d"s : "%d"s) + unitSuffix, static_cast<float>(m_settings.GetInt(propId)));
       return propId;
    }
    else
    {
       auto prop = std::make_unique<VPX::Properties::FloatPropertyDef>("TableOption"s, optId, name, ""s, true, minValue, maxValue, step, defaultValue);
       const auto propId = Settings::GetRegistry().Register(std::move(prop));
-      m_tableOptions.emplace_back(propId, isPercent ? 100.f : 1.f, isPercent ? "%4.1f %%"s : "%4.1f"s, m_settings.GetFloat(propId));
+      m_tableOptions.emplace_back(propId, displayScale, "%4.1f"s + unitSuffix, m_settings.GetFloat(propId));
       return propId;
    }
 
@@ -5292,7 +7092,10 @@ STDMETHODIMP PinTable::get_Option(BSTR optionName, float minValue, float maxValu
       if ((option.id.type == prop.value().type) && (option.id.index == prop.value().index))
       {
          if (Settings::GetRegistry().GetProperty(option.id)->m_type == VPX::Properties::PropertyDef::Type::Bool)
-            *param = minValue + option.value;
+         {
+            const bool reversed = option.displayScale < 0.f;
+            *param = ToggleLogicalToScript(reversed, minValue, maxValue, option.value != 0.f);
+         }
          else
             *param = option.value;
          return S_OK;
@@ -5308,7 +7111,16 @@ STDMETHODIMP PinTable::put_Option(BSTR optionName, float minValue, float maxValu
    if (!prop.has_value())
       return E_FAIL;
    if (Settings::GetRegistry().GetProperty(prop.value())->m_type == VPX::Properties::PropertyDef::Type::Bool)
-      m_settings.Set(prop.value(), val != minValue, true);
+   {
+      bool reversed = false;
+      for (const auto& option : m_tableOptions)
+         if ((option.id.type == prop.value().type) && (option.id.index == prop.value().index))
+         {
+            reversed = option.displayScale < 0.f;
+            break;
+         }
+      m_settings.Set(prop.value(), ToggleScriptToLogical(reversed, minValue, maxValue, val), true);
+   }
    else
       m_settings.Set(prop.value(), val, true);
    return S_OK;
@@ -5348,118 +7160,169 @@ void PinTable::ShowWhereImagesUsed(vector<WhereUsedInfo> &vWhereUsed)
       ShowWhereImageUsed(vWhereUsed, m_vimage[i]);
 }
 
-// also change decal special cases below when changing this snippet
-#define INSERT_WHERE_USED(x) \
-{ \
-   whereUsed.searchObjectName = searchObjectName; \
-   whereUsed.whereUsedObjectname = pEdit->GetName(); \
-   whereUsed.whereUsedPropertyName = (x); \
-   vWhereUsed.push_back(whereUsed); \
-}
-
 void PinTable::ShowWhereImageUsed(vector<WhereUsedInfo> &vWhereUsed, Texture *const ppi)
 {
+   const string &searchObjectName = ppi->m_name; //searchObjectName will be an image or material that we want to find table objects that are using it.
+
    for (const auto pEdit : m_vedit)
    {
       if (pEdit == nullptr)
          continue;
 
       WhereUsedInfo whereUsed;
-      const string& searchObjectName = ppi->m_name; //searchObjectName will be an image or material that we want to find table objects that are using it.
+
+      auto insertUser = [&](const string &field, const string &propertyName)
+      {
+         if (StrCompareNoCase(field, searchObjectName))
+         {
+            whereUsed.searchObjectName = searchObjectName;
+            whereUsed.whereUsedObjectname = pEdit->GetName();
+            whereUsed.whereUsedPropertyName = propertyName;
+            vWhereUsed.push_back(whereUsed);
+         }
+      };
 
       switch (pEdit->GetItemType())
       {
       case eItemDispReel:
       {
          const DispReel *const pReel = (const DispReel *)pEdit;
-         if (StrCompareNoCase(pReel->m_d.m_szImage, searchObjectName))
-            INSERT_WHERE_USED("Image"s);
+         insertUser(pReel->m_d.m_szImage, "Image"s);
          break;
       }
       case eItemPrimitive:
       {
          const Primitive *const pPrim = (const Primitive *)pEdit;
-         const bool image = StrCompareNoCase(pPrim->m_d.m_szImage, searchObjectName);
-         if (image || StrCompareNoCase(pPrim->m_d.m_szNormalMap, searchObjectName))
-            INSERT_WHERE_USED(image ? "Image"s : "Normal Map"s);
+         insertUser(pPrim->m_d.m_szImage, "Image"s);
+         insertUser(pPrim->m_d.m_szNormalMap, "Normal Map"s);
          break;
       }
       case eItemRamp:
       {
          const Ramp *const pRamp = (const Ramp *)pEdit;
-         if (StrCompareNoCase(pRamp->m_d.m_szImage, searchObjectName))
-            INSERT_WHERE_USED("Image"s);
+         insertUser(pRamp->m_d.m_szImage, "Image"s);
          break;
       }
       case eItemSurface:
       {
          const Surface *const pSurf = (const Surface *)pEdit;
-         const bool image = StrCompareNoCase(pSurf->m_d.m_szImage, searchObjectName);
-         if (image || StrCompareNoCase(pSurf->m_d.m_szSideImage, searchObjectName))
-            INSERT_WHERE_USED(image ? "Image"s : "Side Image"s);
+         insertUser(pSurf->m_d.m_szImage, "Top Image"s);
+         insertUser(pSurf->m_d.m_szSideImage, "Side Image"s);
          break;
       }
       case eItemDecal:
       {
          const Decal *const pDecal = (const Decal *)pEdit;
-         if (StrCompareNoCase(pDecal->m_d.m_szImage, searchObjectName))
-            INSERT_WHERE_USED("Image"s);
+         insertUser(pDecal->m_d.m_szImage, "Image"s);
          break;
       }
       case eItemFlasher:
       {
          const Flasher *const pFlash = (const Flasher *)pEdit;
-         const bool imageA = StrCompareNoCase(pFlash->m_d.m_szImageA, searchObjectName);
-         if (imageA || StrCompareNoCase(pFlash->m_d.m_szImageB, searchObjectName))
-            INSERT_WHERE_USED(imageA ? "ImageA"s : "ImageB"s);
+         insertUser(pFlash->m_d.m_szImageA, "Image A"s);
+         insertUser(pFlash->m_d.m_szImageB, "Image B"s);
          break;
       }
       case eItemFlipper:
       {
          const Flipper *const pFlip = (const Flipper *)pEdit;
-         if (StrCompareNoCase(pFlip->m_d.m_szImage, searchObjectName))
-            INSERT_WHERE_USED("Image"s);
+         insertUser(pFlip->m_d.m_szImage, "Image"s);
          break;
       }
       case eItemHitTarget:
       {
          const HitTarget *const pHit = (const HitTarget *)pEdit;
-         if (StrCompareNoCase(pHit->m_d.m_szImage, searchObjectName))
-            INSERT_WHERE_USED("Image"s);
+         insertUser(pHit->m_d.m_szImage, "Image"s);
          break;
       }
       case eItemLight:
       {
          const Light *const pLight = (const Light *)pEdit;
-         if (StrCompareNoCase(pLight->m_d.m_szImage, searchObjectName))
-            INSERT_WHERE_USED("Image"s);
+         insertUser(pLight->m_d.m_szImage, "Image"s);
          break;
       }
       case eItemPlunger:
       {
          const Plunger *const pPlung = (const Plunger *)pEdit;
-         if (StrCompareNoCase(pPlung->m_d.m_szImage, searchObjectName))
-            INSERT_WHERE_USED("Image"s);
+         insertUser(pPlung->m_d.m_szImage, "Image"s);
          break;
       }
       case eItemRubber:
       {
          const Rubber *const pRub = (const Rubber *)pEdit;
-         if (StrCompareNoCase(pRub->m_d.m_szImage, searchObjectName))
-            INSERT_WHERE_USED("Image"s);
+         insertUser(pRub->m_d.m_szImage, "Image"s);
          break;
       }
       case eItemSpinner:
       {
          const Spinner *const pSpin = (const Spinner *)pEdit;
-         if (StrCompareNoCase(pSpin->m_d.m_szImage, searchObjectName))
-            INSERT_WHERE_USED("Image"s);
+         insertUser(pSpin->m_d.m_szImage, "Image"s);
          break;
       }
       default:
       {
          break;
       }
+      }
+   }
+
+   // The table itself also references images
+   {
+      WhereUsedInfo whereUsed;
+      const string& tableName = m_name;
+
+      auto insertUser = [&](const string &propertyName)
+      {
+         whereUsed.searchObjectName = searchObjectName;
+         whereUsed.whereUsedObjectname = tableName;
+         whereUsed.whereUsedPropertyName = propertyName;
+         vWhereUsed.push_back(whereUsed);
+      };
+
+      if (StrCompareNoCase(m_image, searchObjectName))
+         insertUser("Playfield Image"s);
+      if (StrCompareNoCase(m_ballImage, searchObjectName))
+         insertUser("Ball Image"s);
+      if (StrCompareNoCase(m_ballImageDecal, searchObjectName))
+         insertUser("Ball Decal"s);
+      if (StrCompareNoCase(m_envImage, searchObjectName))
+         insertUser("Environment Image"s);
+   }
+}
+
+void PinTable::CollectPlayImages(ankerl::unordered_dense::set<const Texture *> &shown) const
+{
+   const auto add = [this, &shown](const string &name)
+   {
+      if (const Texture *const image = GetImage(name); image != nullptr)
+         shown.insert(image);
+   };
+   // Not the environment image: the renderer decodes it itself (for its sampler and the radiance precomputation)
+   for (const string *name : { &m_image, &m_ballImage, &m_ballImageDecal, &m_imageColorGrade })
+      add(*name);
+   for (const string &name : m_BG_image)
+      add(name);
+   for (const IEditable *const part : m_vedit)
+   {
+      if (part == nullptr || (part->GetPartGroup() != nullptr && part->GetPartGroup()->GetPlayerModeVisibilityMask() == 0)
+         || VPX::EditorUI::ReferenceImageOp::IsReferenceImage(part)) // At table load, m_d holds the authored visibility
+         continue;
+      switch (part->GetItemType())
+      {
+      case eItemBall: add(static_cast<const Ball *>(part)->m_d.m_szImage); add(static_cast<const Ball *>(part)->m_d.m_imageDecal); break;
+      case eItemDecal: add(static_cast<const Decal *>(part)->m_d.m_szImage); break;
+      case eItemDispReel: add(static_cast<const DispReel *>(part)->m_d.m_szImage); break;
+      case eItemFlasher: add(static_cast<const Flasher *>(part)->m_d.m_szImageA); add(static_cast<const Flasher *>(part)->m_d.m_szImageB); break;
+      case eItemFlipper: add(static_cast<const Flipper *>(part)->m_d.m_szImage); break;
+      case eItemHitTarget: add(static_cast<const HitTarget *>(part)->m_d.m_szImage); break;
+      case eItemLight: add(static_cast<const Light *>(part)->m_d.m_szImage); break;
+      case eItemPlunger: add(static_cast<const Plunger *>(part)->m_d.m_szImage); break;
+      case eItemPrimitive: add(static_cast<const Primitive *>(part)->m_d.m_szImage); add(static_cast<const Primitive *>(part)->m_d.m_szNormalMap); break;
+      case eItemRamp: add(static_cast<const Ramp *>(part)->m_d.m_szImage); break;
+      case eItemRubber: add(static_cast<const Rubber *>(part)->m_d.m_szImage); break;
+      case eItemSpinner: add(static_cast<const Spinner *>(part)->m_d.m_szImage); break;
+      case eItemSurface: add(static_cast<const Surface *>(part)->m_d.m_szImage); add(static_cast<const Surface *>(part)->m_d.m_szSideImage); break;
+      default: break;
       }
    }
 }
@@ -5472,110 +7335,110 @@ void PinTable::ShowWhereMaterialsUsed(vector<WhereUsedInfo> &vWhereUsed)
 
 void PinTable::ShowWhereMaterialUsed(vector<WhereUsedInfo> &vWhereUsed, Material *const ppi)
 {
+   const string &searchObjectName = ppi->m_name; //searchObjectName will be an image or material that we want to find table objects that are using it.
+
    for (const auto pEdit : m_vedit)
    {
       if (pEdit == nullptr)
          continue;
 
       WhereUsedInfo whereUsed;
-      const string& searchObjectName = ppi->m_name; //searchObjectName will be an image or material that we want to find table objects that are using it.
+
+      auto insertUser = [&](const string& field, const string &propertyName)
+      {
+         if (StrCompareNoCase(field, searchObjectName))
+         {
+            whereUsed.searchObjectName = searchObjectName;
+            whereUsed.whereUsedObjectname = pEdit->GetName();
+            whereUsed.whereUsedPropertyName = propertyName;
+            vWhereUsed.push_back(whereUsed);
+         }
+      };
 
       switch (pEdit->GetItemType())
       {
       case eItemBumper:
       {
          const Bumper *const pBumper = (const Bumper *)pEdit;
-         const bool capmat   = StrCompareNoCase(pBumper->m_d.m_szCapMaterial, searchObjectName);
-         const bool basemat  = StrCompareNoCase(pBumper->m_d.m_szBaseMaterial, searchObjectName);
-         const bool skirtmat = StrCompareNoCase(pBumper->m_d.m_szSkirtMaterial, searchObjectName);
-         if (capmat || basemat || skirtmat || StrCompareNoCase(pBumper->m_d.m_szRingMaterial, searchObjectName))
-            INSERT_WHERE_USED(capmat ? "Cap Material"s : (basemat ? "Base Material"s : (skirtmat ? "Skirt Material"s : "Ring Material"s)));
+         insertUser(pBumper->m_d.m_szCapMaterial, "Cap Material"s);
+         insertUser(pBumper->m_d.m_szBaseMaterial, "Base Material"s);
+         insertUser(pBumper->m_d.m_szSkirtMaterial, "Skirt Material"s);
+         insertUser(pBumper->m_d.m_szRingMaterial, "Ring Material"s);
          break;
       }
       case eItemPrimitive:
       {
          const Primitive *const pPrim = (const Primitive *)pEdit;
-         const bool mat = StrCompareNoCase(pPrim->m_d.m_szMaterial, searchObjectName);
-         if (mat || StrCompareNoCase(pPrim->m_d.m_szPhysicsMaterial, searchObjectName))
-            INSERT_WHERE_USED(mat ? "Material"s : "Physics Material"s);
+         insertUser(pPrim->m_d.m_szMaterial, "Material"s);
+         insertUser(pPrim->m_d.m_szPhysicsMaterial, "Physics Material"s);
          break;
       }
       case eItemRamp:
       {
          const Ramp *const pRamp = (const Ramp *)pEdit;
-         const bool mat = StrCompareNoCase(pRamp->m_d.m_szMaterial, searchObjectName);
-         if (mat || StrCompareNoCase(pRamp->m_d.m_szPhysicsMaterial, searchObjectName))
-            INSERT_WHERE_USED(mat ? "Material"s : "Physics Material"s);
+         insertUser(pRamp->m_d.m_szMaterial, "Material"s);
+         insertUser(pRamp->m_d.m_szPhysicsMaterial, "Physics Material"s);
          break;
       }
       case eItemSurface: //'Wall' table objects are surfaces
       {
          const Surface *const pSurf = (const Surface *)pEdit;
-         const bool topmat   = StrCompareNoCase(pSurf->m_d.m_szTopMaterial, searchObjectName);
-         const bool sidemat  = StrCompareNoCase(pSurf->m_d.m_szSideMaterial, searchObjectName);
-         const bool slingmat = StrCompareNoCase(pSurf->m_d.m_szSlingShotMaterial, searchObjectName);
-         if (topmat || sidemat || slingmat || StrCompareNoCase(pSurf->m_d.m_szPhysicsMaterial, searchObjectName))
-            INSERT_WHERE_USED(topmat ? "Top Material"s : (sidemat ? "Side Material"s : (slingmat ? "Slingshot Material"s : "Physics Material"s)));
+         insertUser(pSurf->m_d.m_szTopMaterial, "Top Material"s);
+         insertUser(pSurf->m_d.m_szSideMaterial, "Side Material"s);
+         insertUser(pSurf->m_d.m_szSlingShotMaterial, "Slingshot Material"s);
+         insertUser(pSurf->m_d.m_szPhysicsMaterial, "Physics Material"s);
          break;
       }
       case eItemDecal:
       {
          const Decal *const pDecal = (const Decal *)pEdit;
-         if (StrCompareNoCase(pDecal->m_d.m_szMaterial, searchObjectName))
-            INSERT_WHERE_USED("Material"s);
+         insertUser(pDecal->m_d.m_szMaterial, "Material"s);
          break;
       }
       case eItemFlipper:
       {
          const Flipper *const pFlip = (const Flipper *)pEdit;
-         const bool mat = StrCompareNoCase(pFlip->m_d.m_szMaterial, searchObjectName);
-         if (mat || StrCompareNoCase(pFlip->m_d.m_szRubberMaterial, searchObjectName))
-            INSERT_WHERE_USED(mat ? "Material"s : "Rubber Material"s);
+         insertUser(pFlip->m_d.m_szMaterial, "Bat Material"s);
+         insertUser(pFlip->m_d.m_szRubberMaterial, "Rubber Material"s);
          break;
       }
       case eItemHitTarget:
       {
          const HitTarget *const pHit = (const HitTarget *)pEdit;
-         const bool mat = StrCompareNoCase(pHit->m_d.m_szMaterial, searchObjectName);
-         if (mat || StrCompareNoCase(pHit->m_d.m_szPhysicsMaterial, searchObjectName))
-            INSERT_WHERE_USED(mat ? "Material"s : "Physics Material"s);
+         insertUser(pHit->m_d.m_szMaterial, "Material"s);
+         insertUser(pHit->m_d.m_szPhysicsMaterial, "Physics Material"s);
          break;
       }
       case eItemPlunger:
       {
          const Plunger *const pPlung = (const Plunger *)pEdit;
-         if (StrCompareNoCase(pPlung->m_d.m_szMaterial, searchObjectName))
-            INSERT_WHERE_USED("Material"s);
+         insertUser(pPlung->m_d.m_szMaterial, "Material"s);
          break;
       }
       case eItemRubber:
       {
          const Rubber *const pRub = (const Rubber *)pEdit;
-         const bool mat = StrCompareNoCase(pRub->m_d.m_szMaterial, searchObjectName);
-         if (mat || StrCompareNoCase(pRub->m_d.m_szPhysicsMaterial, searchObjectName))
-            INSERT_WHERE_USED(mat ? "Material"s : "Physics Material"s);
+         insertUser(pRub->m_d.m_szMaterial, "Material"s);
+         insertUser(pRub->m_d.m_szPhysicsMaterial, "Physics Material"s);
          break;
       }
       case eItemSpinner:
       {
          const Spinner *const pSpin = (const Spinner *)pEdit;
-         const bool mat = StrCompareNoCase(pSpin->m_d.m_szMaterial, searchObjectName);
-         if (mat || StrCompareNoCase(pSpin->m_d.m_szPhysicsMaterial, searchObjectName))
-            INSERT_WHERE_USED(mat ? "Material"s : "Physics Material"s);
+         insertUser(pSpin->m_d.m_szMaterial, "Material"s);
+         insertUser(pSpin->m_d.m_szPhysicsMaterial, "Physics Material"s);
          break;
       }
       case eItemKicker:
       {
          const Kicker *const pKicker = (const Kicker *)pEdit;
-         if (StrCompareNoCase(pKicker->m_d.m_szMaterial, searchObjectName))
-            INSERT_WHERE_USED("Material"s);
+         insertUser(pKicker->m_d.m_szMaterial, "Material"s);
          break;
       }
       case eItemTrigger:
       {
          const Trigger *const pTrigger = (const Trigger *)pEdit;
-         if (StrCompareNoCase(pTrigger->m_d.m_szMaterial, searchObjectName))
-            INSERT_WHERE_USED("Material"s);
+         insertUser(pTrigger->m_d.m_szMaterial, "Material"s);
          break;
       }
       default:
@@ -5583,6 +7446,23 @@ void PinTable::ShowWhereMaterialUsed(vector<WhereUsedInfo> &vWhereUsed, Material
          break;
       }
       }
+   }
+
+   // The table itself also references a material for the playfield
+   {
+      WhereUsedInfo whereUsed;
+      const string& tableName = m_name;
+
+      auto insertUser = [&](const string &propertyName)
+      {
+         whereUsed.searchObjectName = searchObjectName;
+         whereUsed.whereUsedObjectname = tableName;
+         whereUsed.whereUsedPropertyName = propertyName;
+         vWhereUsed.push_back(whereUsed);
+      };
+
+      if (StrCompareNoCase(m_playfieldMaterial, searchObjectName))
+         insertUser("Playfield Material"s);
    }
 }
 
@@ -5608,16 +7488,12 @@ STDMETHODIMP PinTable::get_YieldTime(LONG *pVal)
 {
    PLOGW << "YieldTime is deprecated";
    *pVal = 0;
-   if (!g_pplayer)
-      return E_FAIL;
    return S_OK;
 }
 
 STDMETHODIMP PinTable::put_YieldTime(LONG newVal)
 {
    PLOGW << "YieldTime is deprecated";
-   if (!g_pplayer)
-      return E_FAIL;
    return S_OK;
 }
 
@@ -5807,6 +7683,7 @@ STDMETHODIMP PinTable::put_FieldOfView(float newVal)
 {
    PLOGW << "FieldOfView is deprecated";
    mViewSetups[m_viewMode].mFOV = newVal;
+   InvalidatePlayerViewLayout();
    return S_OK;
 }
 
@@ -5821,6 +7698,7 @@ STDMETHODIMP PinTable::put_Inclination(float newVal)
 {
    PLOGW << "Inclination is deprecated";
    mViewSetups[m_viewMode].mLookAt = newVal;
+   InvalidatePlayerViewLayout();
    return S_OK;
 }
 
@@ -5835,6 +7713,7 @@ STDMETHODIMP PinTable::put_Layback(float newVal)
 {
    PLOGW << "Layback is deprecated";
    mViewSetups[m_viewMode].mLayback = newVal;
+   InvalidatePlayerViewLayout();
    return S_OK;
 }
 
@@ -5849,6 +7728,7 @@ STDMETHODIMP PinTable::put_Rotation(float newVal)
 {
    PLOGW << "Rotation is deprecated";
    mViewSetups[m_viewMode].mViewportRotation = newVal;
+   InvalidatePlayerViewLayout();
    return S_OK;
 }
 
@@ -5863,6 +7743,7 @@ STDMETHODIMP PinTable::put_Scalex(float newVal)
 {
    PLOGW << "Scalex is deprecated";
    mViewSetups[m_viewMode].mSceneScaleX = newVal;
+   InvalidatePlayerViewLayout();
    return S_OK;
 }
 
@@ -5877,6 +7758,7 @@ STDMETHODIMP PinTable::put_Scaley(float newVal)
 {
    PLOGW << "Scaley is deprecated";
    mViewSetups[m_viewMode].mSceneScaleY = newVal;
+   InvalidatePlayerViewLayout();
    return S_OK;
 }
 
@@ -5891,6 +7773,7 @@ STDMETHODIMP PinTable::put_Scalez(float newVal)
 {
    PLOGW << "Scalez is deprecated";
    mViewSetups[m_viewMode].mSceneScaleZ = newVal;
+   InvalidatePlayerViewLayout();
    return S_OK;
 }
 
@@ -5905,6 +7788,7 @@ STDMETHODIMP PinTable::put_Xlatex(float newVal)
 {
    PLOGW << "Xlatex is deprecated";
    mViewSetups[m_viewMode].mViewX = newVal;
+   InvalidatePlayerViewLayout();
    return S_OK;
 }
 
@@ -5919,6 +7803,7 @@ STDMETHODIMP PinTable::put_Xlatey(float newVal)
 {
    PLOGW << "Xlatey is deprecated";
    mViewSetups[m_viewMode].mViewY = newVal;
+   InvalidatePlayerViewLayout();
    return S_OK;
 }
 
@@ -5933,5 +7818,6 @@ STDMETHODIMP PinTable::put_Xlatez(float newVal)
 {
    PLOGW << "Xlatez is deprecated";
    mViewSetups[m_viewMode].mViewZ = newVal;
+   InvalidatePlayerViewLayout();
    return S_OK;
 }

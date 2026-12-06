@@ -361,7 +361,7 @@ void CuppedInserts::Build(PinTable* const table, PhysicsEngine* const physics, c
          continue;
       Light* const light = static_cast<Light*>(pe);
       nLights++;
-      const string name = MakeString(light->m_wzName);
+      const string name = light->GetName();
       const auto skip = [&name](const string& why) { PLOGI << "Cupped inserts: skipped light '" << name << "': " << why; };
 
       if (!light->m_d.m_szSurface.empty())

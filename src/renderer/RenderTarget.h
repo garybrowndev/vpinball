@@ -19,7 +19,7 @@ public:
    RenderTarget(RenderDevice* const rd, const SurfaceType type, bgfx::FrameBufferHandle fbh, bgfx::TextureHandle colorTex, bgfx::TextureFormat::Enum colFormat,
       bgfx::TextureHandle depthTex, bgfx::TextureFormat::Enum depthFormat, const string& name, const int width, const int height, const colorFormat format);
    #endif
-   RenderTarget(RenderDevice* const rd, const SurfaceType type, const string& name, const int width, const int height, const colorFormat format, bool with_depth, int nMSAASamples, const char* failureMessage, RenderTarget* sharedDepth = nullptr);
+   RenderTarget(RenderDevice* const rd, const SurfaceType type, const string& name, const int width, const int height, const colorFormat format, bool with_depth, int nMSAASamples, const char* failureMessage, RenderTarget* sharedDepth = nullptr, const bool withMipmaps = false);
    ~RenderTarget();
 
    void Activate(const int layer = -1);
@@ -41,6 +41,7 @@ public:
    int GetWidth() const { return m_width; }
    int GetHeight() const { return m_height; }
    bool IsMSAA() const { return m_nMSAASamples > 1; }
+   int GetMSAASamples() const { return m_nMSAASamples; }
    bool HasDepth() const { return m_has_depth; }
    colorFormat GetColorFormat() const { return m_format; }
    RenderDevice* GetRenderDevice() const { return m_rd; }
@@ -48,7 +49,6 @@ public:
 #if defined(ENABLE_BGFX)
    bgfx::FrameBufferHandle GetCoreFrameBuffer() const { return m_framebuffer; }
    bgfx::TextureFormat::Enum GetCoreColorFormat() const { return m_colorFormat; }
-   void ResolveMSAADepth();
    static void OnFrameFlushed() { current_render_target = nullptr; current_render_layer = 0; }
 #elif defined(ENABLE_OPENGL)
    GLuint GetCoreFrameBuffer() const { return m_framebuffer; }
@@ -82,13 +82,8 @@ private:
    bgfx::TextureFormat::Enum m_colorFormat = bgfx::TextureFormat::Count;
    bgfx::TextureHandle m_depth_tex = BGFX_INVALID_HANDLE;
    bgfx::TextureFormat::Enum m_depthFormat = bgfx::TextureFormat::Count;
-   bgfx::TextureHandle m_msaaResolveDepthTex = BGFX_INVALID_HANDLE;
-   std::shared_ptr<Sampler> m_msaa_depth_sampler;
-   bgfx::TextureHandle m_msaaDepthResolveColorTex = BGFX_INVALID_HANDLE;
-   bgfx::FrameBufferHandle m_msaaDepthResolveFramebuffer = BGFX_INVALID_HANDLE;
    bgfx::FrameBufferHandle m_framebuffer_layers[6] { BGFX_INVALID_HANDLE, BGFX_INVALID_HANDLE, BGFX_INVALID_HANDLE, BGFX_INVALID_HANDLE, BGFX_INVALID_HANDLE, BGFX_INVALID_HANDLE };
    bgfx::FrameBufferHandle m_framebuffer = BGFX_INVALID_HANDLE;
-   bool m_needResolve = false;
 #elif defined(ENABLE_OPENGL)
    GLuint m_framebuffer = 0;
    GLenum m_texTarget = 0;
