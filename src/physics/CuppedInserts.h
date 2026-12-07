@@ -81,7 +81,7 @@ public:
 
    // Find the inserts on the table and add two colliders per insert to the physics engine, using the given
    // playfield collider as the physics material (elasticity, friction, scatter).
-   void Build(PinTable* const table, PhysicsEngine* const physics, const HitObject& playfieldMaterial);
+   void Build(PinTable* const table, PhysicsEngine* const physics, const HitObject& playfieldMaterial, vector<HitObject*>& colliders); // appends the rim/floor colliders to `colliders`
 
    // Create the render parts that show the cups (see CuppedInsertsVisual). Must be called before the parts' RenderSetup.
    void SetupVisuals(PinTable* const table);

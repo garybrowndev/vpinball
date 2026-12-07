@@ -1170,9 +1170,6 @@ Player::~Player()
    // FIXME remove or at least move legacy ushock to a plugin
    ushock_output_shutdown();
 
-   // Remove the parts drawing the cupped inserts before the final flush below
-   m_physics->GetCuppedInserts().ReleaseVisuals();
-
 #ifdef ENABLE_DX9
    m_renderer->m_renderDevice->m_basicShader->UnbindSamplers();
    m_renderer->m_renderDevice->m_DMDShader->UnbindSamplers();

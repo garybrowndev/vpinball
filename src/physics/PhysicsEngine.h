@@ -117,7 +117,7 @@ public:
 
 private:
    void AddCabinetBoundingHitShapes(PinTable *const table);
-   void SetupCuppedInserts(PinTable *const table, const vector<HitObject *> &hitObjects);
+   void SetupCuppedInserts(PinTable *const table, vector<HitObject *> &hitObjects);
    void PhysicsSimulateCycle(float dtime); // Perform continuous collision detection for the given amount of delta time
 
    void ReleaseVHO(const vector<HitObject *> &vho, bool isUI);

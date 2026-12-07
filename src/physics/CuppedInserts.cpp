@@ -328,7 +328,7 @@ void CuppedInserts::DrawMarkers(const std::function<Vertex2D(const Vertex3Ds&)>&
    }
 }
 
-void CuppedInserts::Build(PinTable* const table, PhysicsEngine* const physics, const HitObject& playfieldMaterial)
+void CuppedInserts::Build(PinTable* const table, PhysicsEngine* const physics, const HitObject& playfieldMaterial, vector<HitObject*>& colliders)
 {
    m_cups.clear();
 
@@ -470,7 +470,9 @@ void CuppedInserts::Build(PinTable* const table, PhysicsEngine* const physics, c
          hit->m_elasticityFalloff = playfieldMaterial.m_elasticityFalloff;
          hit->m_friction = playfieldMaterial.m_friction;
          hit->m_scatter = playfieldMaterial.m_scatter;
-         physics->AddCollider(hit, false);
+         hit->SetPhysics(physics);
+         hit->CalcHitBBox();
+         colliders.push_back(hit); // owned by the physics engine, which adds them to its static quadtree
       }
 }
 
