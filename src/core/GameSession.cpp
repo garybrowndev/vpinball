@@ -15,6 +15,7 @@
 #include "parts/pintable.h"
 #include "parts/primitive.h"
 #include "parts/Sound.h"
+#include "physics/CuppedInserts.h"
 #include "physics/cabinet/NudgeHandler.h"
 #include "physics/PhysicsEngine.h"
 #include "plugins/ControllerPlugin.h"
@@ -625,6 +626,18 @@ void GameSession::ShutdownTableSession(Player& host)
       host.m_BallHistory.m_SessionActive = false;
       host.m_BallHistory.UnInit(host);
       // A table switch already owns the render frame, the player teardown does not
+      const bool lockFrame = !host.m_frameMutexHeld;
+      if (lockFrame)
+         host.LockRenderThread();
+      host.m_renderer->m_renderDevice->SubmitRenderFrame();
+      if (lockFrame)
+         host.UnlockRenderThread();
+   }
+
+   // Cupped inserts: remove the parts drawing them while physics and the renderer are still alive, then flush the pending GPU resources
+   if (m_physics)
+   {
+      m_physics->GetCuppedInserts().ReleaseVisuals();
       const bool lockFrame = !host.m_frameMutexHeld;
       if (lockFrame)
          host.LockRenderThread();

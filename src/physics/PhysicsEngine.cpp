@@ -327,7 +327,7 @@ void PhysicsEngine::AddCabinetBoundingHitShapes(PinTable *const table)
    m_hitTopGlass.m_elasticity = 0.2f;
 }
 
-void PhysicsEngine::SetupCuppedInserts(PinTable *const table, const vector<HitObject *> &hitObjects)
+void PhysicsEngine::SetupCuppedInserts(PinTable *const table, vector<HitObject *> &hitObjects)
 {
    // Tag the flat playfield surface so it can be bypassed over cupped inserts: the implicit plane, or the triangles,
    // edges and vertices of an explicit playfield_mesh lying at height 0 (walls of holes cut in the mesh are kept)
@@ -349,7 +349,11 @@ void PhysicsEngine::SetupCuppedInserts(PinTable *const table, const vector<HitOb
    if (!g_pplayer->m_implicitPlayfieldMesh)
       PLOGI << "Cupped inserts: table has its own playfield mesh, " << nMeshSurface << " surface colliders tagged";
 
-   m_cuppedInserts->Build(table, this, *material);
+   vector<HitObject *> cupColliders;
+   m_cuppedInserts->Build(table, this, *material, cupColliders);
+   // Not balls: like the cabinet shapes they have no contributing part to release them, so the engine owns them
+   m_cabinetHitObjects.insert(m_cabinetHitObjects.end(), cupColliders.begin(), cupColliders.end());
+   hitObjects.insert(hitObjects.end(), cupColliders.begin(), cupColliders.end());
    m_cuppedInserts->SetDepth(MMTOVPU(table->GetSettings().GetPlayer_CuppedInsertsDepth()));
    m_cuppedInserts->SetEnabled(table->GetSettings().GetPlayer_CuppedInserts());
    m_cuppedInserts->SetShapeFilter(static_cast<CuppedInserts::ShapeFilter>(table->GetSettings().GetPlayer_CuppedInsertsShapes()));
