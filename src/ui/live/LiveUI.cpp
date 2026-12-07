@@ -12,6 +12,8 @@
 #include "fonts/JetBrainsMono.h"
 #include "math/matrix.h"
 #include "math/ModelViewProj.h"
+#include "physics/CuppedInserts.h"
+#include "physics/PhysicsEngine.h"
 #include "plugins/VPXPlugin.h"
 #include "renderer/Renderer.h"
 #include "renderer/RenderCommand.h"
@@ -1153,6 +1155,38 @@ void LiveUI::BuildOverlayUI()
 
    // Display performance overlays (first, so the plumb overlay can stack around the FPS window)
    m_perfUI.Update();
+
+   // Cupped inserts follow the camera (painted-insert recess), and may be outlined (F12 > Playfield Wear > Show Cupped Inserts)
+   if (m_player->m_physics)
+      m_player->m_physics->GetCuppedInserts().OnFrame(m_player->m_renderer->GetMVP().GetModelViewInverse(0).GetOrthoNormalPos());
+   if (!m_editorUI.IsOpened() && m_player->m_physics && m_player->m_physics->GetCuppedInserts().m_showMarkers)
+   {
+      // Playfield point -> normalized device coordinates -> render target pixels -> UI coordinates, undoing the UI
+      // rotation applied when the UI is rendered (see matView below)
+      const Matrix3D mvp = m_player->m_renderer->GetMVP().GetModelViewProj(0);
+      const ImGuiIO &io = ImGui::GetIO();
+      const bool rotated = (m_rotate == 1 || m_rotate == 3);
+      const float uiW = io.DisplaySize.x, uiH = io.DisplaySize.y;
+      const float rtW = rotated ? uiH : uiW, rtH = rotated ? uiW : uiH;
+      const int rotate = m_rotate;
+      const auto project = [&mvp, uiW, uiH, rtW, rtH, rotate](const Vertex3Ds& v)
+      {
+         const float xp = mvp._11 * v.x + mvp._21 * v.y + mvp._31 * v.z + mvp._41;
+         const float yp = mvp._12 * v.x + mvp._22 * v.y + mvp._32 * v.z + mvp._42;
+         const float wp = mvp._14 * v.x + mvp._24 * v.y + mvp._34 * v.z + mvp._44;
+         if (wp <= 1e-10f) // behind the camera
+            return Vertex2D(FLT_MAX, FLT_MAX);
+         const float px = (1.f + xp / wp) * 0.5f * rtW, py = (1.f - yp / wp) * 0.5f * rtH;
+         switch (rotate)
+         {
+         case 1: return Vertex2D(py, uiH - px);
+         case 2: return Vertex2D(uiW - px, uiH - py);
+         case 3: return Vertex2D(uiW - py, px);
+         default: return Vertex2D(px, py);
+         }
+      };
+      m_player->m_physics->GetCuppedInserts().DrawMarkers(project, ImGui::GetBackgroundDrawList());
+   }
 
    // Display plumb state overlay
    m_plumbOverlay.Update();

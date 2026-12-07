@@ -25,6 +25,7 @@
 #include "parts/light.h"
 #include "parts/primitive.h"
 #include "parts/Sound.h"
+#include "physics/CuppedInserts.h"
 #include "physics/cabinet/NudgeHandler.h"
 #include "physics/hittimer.h"
 #include "physics/PhysicsEngine.h"
@@ -1168,6 +1169,9 @@ Player::~Player()
 
    // FIXME remove or at least move legacy ushock to a plugin
    ushock_output_shutdown();
+
+   // Remove the parts drawing the cupped inserts before the final flush below
+   m_physics->GetCuppedInserts().ReleaseVisuals();
 
 #ifdef ENABLE_DX9
    m_renderer->m_renderDevice->m_basicShader->UnbindSamplers();

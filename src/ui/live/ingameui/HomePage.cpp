@@ -105,6 +105,8 @@ void HomePage::BuildPage()
 
    AddItem(std::make_unique<InGameUIItem>("Nudge & Tilt Settings"s, ""s, "settings/nudge"s));
 
+   AddItem(std::make_unique<InGameUIItem>("Playfield Wear"s, ""s, "settings/playfield_wear"s));
+
    AddItem(std::make_unique<InGameUIItem>("Cabinet Settings"s, ""s, "settings/cabinet"s));
 
    AddItem(std::make_unique<InGameUIItem>("Alpha/DMD Profile Settings"s, ""s, "settings/display_profiles"s));
