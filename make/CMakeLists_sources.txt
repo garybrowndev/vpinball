@@ -228,6 +228,10 @@ set(VPX_SOURCES
    src/physics/collide.h
    src/physics/collideex.cpp
    src/physics/collideex.h
+   src/physics/CuppedInserts.cpp
+   src/physics/CuppedInserts.h
+   src/physics/CuppedInsertsVisual.cpp
+   src/physics/CuppedInsertsVisual.h
    src/physics/hitable.h
    src/physics/hitball.cpp
    src/physics/hitball.h
@@ -523,6 +527,8 @@ set(VPX_SOURCES
    src/ui/live/ingameui/NudgeSensorSettingsPage.cpp
    src/ui/live/ingameui/NudgeSettingsPage.h
    src/ui/live/ingameui/NudgeSettingsPage.cpp
+   src/ui/live/ingameui/PlayfieldWearSettingsPage.h
+   src/ui/live/ingameui/PlayfieldWearSettingsPage.cpp
    src/ui/live/ingameui/PlungerSensorSettingsPage.h
    src/ui/live/ingameui/PlungerSensorSettingsPage.cpp
    src/ui/live/ingameui/PlungerSettingsPage.h

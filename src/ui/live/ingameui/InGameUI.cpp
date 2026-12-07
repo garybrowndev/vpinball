@@ -24,6 +24,7 @@
 #include "LoggingSettingsPage.h"
 #include "MiscSettingsPage.h"
 #include "NudgeSettingsPage.h"
+#include "PlayfieldWearSettingsPage.h"
 #include "PluginSettingsPage.h"
 #include "PlungerSettingsPage.h"
 #include "PointOfViewSettingsPage.h"
@@ -62,6 +63,7 @@ InGameUI::InGameUI(LiveUI &liveUI)
    AddPage("settings/logging"s, []() { return std::make_unique<LoggingSettingsPage>(); });
    AddPage("settings/misc"s, []() { return std::make_unique<MiscSettingsPage>(); });
    AddPage("settings/nudge"s, []() { return std::make_unique<NudgeSettingsPage>(); });
+   AddPage("settings/playfield_wear"s, []() { return std::make_unique<PlayfieldWearSettingsPage>(); });
    AddPage("settings/plunger"s, []() { return std::make_unique<PlungerSettingsPage>(); });
    AddPage("settings/pov"s, []() { return std::make_unique<PointOfViewSettingsPage>(); });
    AddPage("settings/stereo"s, []() { return std::make_unique<StereoSettingsPage>(); });

@@ -6,6 +6,7 @@
 
 #include "PhysicsEngine.h"
 
+#include "CuppedInserts.h"
 #include "hitflipper.h"
 #include "hitplunger.h"
 
@@ -19,6 +20,7 @@
 #include "utils/ushock_output.h"
 
 #include "parts/ball.h"
+#include "parts/primitive.h"
 
 PhysicsEngine::PhysicsEngine(PinTable *const table)
    : m_plumbHandler(table->GetSettings())
@@ -28,6 +30,7 @@ PhysicsEngine::PhysicsEngine(PinTable *const table)
    , m_hitTopGlass(table)
    , m_hitoctree(this)
    , m_hitoctree_dynamic(this)
+   , m_cuppedInserts(std::make_unique<CuppedInserts>())
 {
    m_physicsMaxLoops = table->m_PhysicsMaxLoops == 0xFFFFFFFFu ? 0 : table->m_PhysicsMaxLoops * (10000 / PHYSICS_STEPTIME) /*2*/;
    m_contacts.reserve(8);
@@ -42,6 +45,7 @@ PhysicsEngine::PhysicsEngine(PinTable *const table)
 
    AddCabinetBoundingHitShapes(table);
    hitObjects.insert(hitObjects.end(), m_cabinetHitObjects.begin(), m_cabinetHitObjects.end());
+   SetupCuppedInserts(table, hitObjects);
    for (HitObject *const pho : hitObjects)
       RegisterHitObject(pho);
 
@@ -321,6 +325,42 @@ void PhysicsEngine::AddCabinetBoundingHitShapes(PinTable *const table)
    m_hitTopGlass = HitPlane(table, glassN, glassN.Dot(Vertex3Ds(0, table->m_top, table->m_glassTopHeight)));
    m_hitTopGlass.SetPhysics(this); // copy assignment above does not preserve it
    m_hitTopGlass.m_elasticity = 0.2f;
+}
+
+void PhysicsEngine::SetupCuppedInserts(PinTable *const table, const vector<HitObject *> &hitObjects)
+{
+   // Tag the flat playfield surface so it can be bypassed over cupped inserts: the implicit plane, or the triangles,
+   // edges and vertices of an explicit playfield_mesh lying at height 0 (walls of holes cut in the mesh are kept)
+   m_hitPlayfield.m_isPlayfieldSurface = true;
+   const HitObject *material = &m_hitPlayfield;
+   int nMeshSurface = 0;
+   for (HitObject *const pho : hitObjects)
+   {
+      if (pho->m_editable == nullptr || pho->m_editable->GetItemType() != eItemPrimitive || !static_cast<const Primitive *>(pho->m_editable)->IsPlayfield())
+         continue;
+      if (pho->m_hitBBox.zlow >= -0.5f && pho->m_hitBBox.zhigh <= 0.5f)
+      {
+         pho->m_isPlayfieldSurface = true;
+         if (nMeshSurface == 0)
+            material = pho;
+         nMeshSurface++;
+      }
+   }
+   if (!g_pplayer->m_implicitPlayfieldMesh)
+      PLOGI << "Cupped inserts: table has its own playfield mesh, " << nMeshSurface << " surface colliders tagged";
+
+   m_cuppedInserts->Build(table, this, *material);
+   m_cuppedInserts->SetDepth(MMTOVPU(table->GetSettings().GetPlayer_CuppedInsertsDepth()));
+   m_cuppedInserts->SetEnabled(table->GetSettings().GetPlayer_CuppedInserts());
+   m_cuppedInserts->SetShapeFilter(static_cast<CuppedInserts::ShapeFilter>(table->GetSettings().GetPlayer_CuppedInsertsShapes()));
+   m_cuppedInserts->SetLook(static_cast<CuppedInserts::Look>(table->GetSettings().GetPlayer_CuppedInsertsLook()));
+   m_cuppedInserts->SetVisualScale(table->GetSettings().GetPlayer_CuppedInsertsVisualScale());
+   m_cuppedInserts->SetSize(table->GetSettings().GetFloat(CuppedInserts::SizePropId) / 100.f);
+   m_cuppedInserts->SetProfile(static_cast<CuppedInserts::Profile>(table->GetSettings().GetInt(CuppedInserts::ProfilePropId)));
+   m_cuppedInserts->m_showMarkers = table->GetSettings().GetPlayer_CuppedInsertsMarkers();
+   m_cuppedInserts->m_log = table->GetSettings().GetPlayer_CuppedInsertsLog();
+   PLOGI << "Cupped inserts: " << m_cuppedInserts->GetActiveCount() << " of " << m_cuppedInserts->GetCups().size() << " inserts pass the shape setting, profile " << (int)m_cuppedInserts->GetProfile();
+   m_cuppedInserts->SetupVisuals(table);
 }
 
 bool PhysicsEngine::RecordContact(const CollisionEvent& newColl)
@@ -604,6 +644,8 @@ void PhysicsEngine::UpdatePhysics(uint64_t targetTimeUs)
 
       //primary physics loop
       PhysicsSimulateCycle(physics_diff_time); // main simulator call
+
+      m_cuppedInserts->StepOneMillisecond(g_pplayer->m_vball);
 
       // Store new position of balls for ball trails
       for (HitBall *const ball : m_vballs)

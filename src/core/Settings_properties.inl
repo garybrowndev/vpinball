@@ -244,6 +244,16 @@ PropFloat(Player, RumblePlunger, "Plunger Rumble"s, "Strength of the rumble play
 PropFloat(Player, RumbleFlipperButton, "Flipper Button Rumble"s, "Strength of the pulse played when a flipper fires on its button, whether or not it hits a ball (0 disables it). Ball hits on the flipper are the Flipper Contact Rumble."s, 0.f, 3.f, 0.5f);
 PropFloat(Player, RumbleNudge, "Nudge Rumble"s, "Strength of the rumble played when the cabinet is nudged, scaled by the cabinet acceleration (0 disables it)"s, 0.f, 3.f, 1.f);
 PropFloat(Player, RumbleBallBall, "Ball Collision Rumble"s, "Strength of the rumble played when two balls collide, scaled by the impact speed (0 disables it)"s, 0.f, 3.f, 1.f);
+PropBool(Player, CuppedInserts, "Cupped Inserts"s, "Simulate worn playfield inserts that sit slightly below the surrounding wood: the ball dips onto them and knocks against the rim on the way out"s, false);
+PropFloatStepped(Player, CuppedInsertsDepth, "Cupped Insert Depth"s, "How far worn inserts sit below the playfield, in millimeters"s, 0.f, 3.f, 0.05f, 0.5f); // max must match CuppedInserts::MaxDepthMM
+PropEnum(Player, CuppedInsertsShapes, "Cupped Insert Shapes"s, "Which inserts get cupped, by outline shape. Round inserts are the ones that wear into a cup on a real machine"s, int, 0,
+   "Circles"s, "Circles + Ovals"s, "All"s); // order must match CuppedInserts::ShapeFilter
+PropEnum(Player, CuppedInsertsLook, "Cupped Insert Look"s,
+   "How cupped inserts are drawn.\nShading: a worn dark ring at the insert edge, on every table.\n3D Dip: the insert is drawn lowered with a rim wall around it, on tables whose inserts are seen through a hole in the playfield (others get shading only)."s,
+   int, 3, "Off"s, "Shading"s, "3D Dip"s, "3D Dip + Shading"s); // order must match CuppedInserts::Look
+PropFloatStepped(Player, CuppedInsertsVisualScale, "Cupped Insert Visual Depth"s, "How deep the cups are drawn, as a multiple of the physics depth (1 = the real depth)"s, 1.f, 5.f, 0.25f, 1.f);
+PropBool(Player, CuppedInsertsMarkers, "Show Cupped Inserts"s, "Outline every insert that is currently cupped"s, false);
+PropBool(Player, CuppedInsertsLog,"Log Cupped Insert Hits"s, "Write every ball hit on a cupped insert rim to the log, with the ball speed before and after"s, false);
 PropInt(Player, MinPhysLoopTime, "MinPhysLoopTime"s, ""s, 0, 1000, 0); // Legacy lag reduction hack (e.g. if script execution or physics takes very long, comes at the price of "slower" gameplay). Not supported by BGFX variant (due to its multithreaded loop)
 PropIntUnbounded(Player, PhysicsMaxLoops, "Physics Max Loops"s,
    "Default maximum number of physics iterations per frame, above which the physics engine skips time to stay playable. Only used for tables that do not define their own value.\n"
