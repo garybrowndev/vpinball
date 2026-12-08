@@ -308,6 +308,17 @@ and origin sync should be ✓ across the board. Summarize for Gary what came dow
 upstream (the themes from the 42-or-however-many commits) so he knows what changed in the
 build he just tested.
 
+## Phase 8 - verify the cabinet as if deploy-vpx had run
+
+Close the round by checking the cabinet. This step is read-only: it copies nothing.
+
+```powershell
+pwsh .claude/skills/deploy-vpx/scripts/deploy-plan.ps1 -RunId <green integration run for the tip you shipped> -Verify
+```
+
+It must print `VERIFIED`. `NOT VERIFIED` (exit 2) means the round is not done; show Gary the
+lines that failed. It does not check plugins, shaders, scripts or ini files.
+
 ## CI gating (wait for checks, handle failures)
 
 Every push in this round kicks off a GitHub Actions build on `garybrowndev/vpinball`.
