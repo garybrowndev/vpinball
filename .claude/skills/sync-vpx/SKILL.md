@@ -75,10 +75,10 @@ patches to one). Enumerate the live set every time:
 git log upstream/master..master --oneline --no-merges
 ```
 
-As of 2026-08-24 that is exactly one:
-
-- Restore B2SBackglassServer discovery under modern -Play path (the B2S compat stub —
-  without it the cabinet's PinUp-Popper/B2S setup won't boot tables)
+Since 2026-12-08 that set is **empty**: the B2S compat stub was dropped after upstream's stub-free
+exe showed backglasses through PinUp-Popper on B2S server 2.1.6 (see CLAUDE.md "Master is pure
+upstream"). With no patches, Phase 1 is `git merge --ff-only upstream/master` and a **plain**
+`git push origin master` — no rebase, no force. The rebase steps below apply only if a patch returns.
 
 If `git rebase` reports `skipped previously applied commit <sha>`, that patch has landed
 upstream — confirm by diffing its body against upstream's version, then drop it from the
@@ -183,13 +183,18 @@ deps** (upstream's won't — the merged tree has different dep SHAs).
    robocopy "$env:TEMP\vpx-deps\build-libs"   third-party\build-libs   /E
    robocopy "$env:TEMP\vpx-deps\include"      third-party\include      /E
    robocopy "$env:TEMP\vpx-deps\runtime-libs" third-party\runtime-libs /E
+   robocopy "$env:TEMP\vpx-deps\tools"        third-party\tools        /E   # shaderc: configure fails without it
+   robocopy "$env:TEMP\vpx-deps\gamedefs"     third-party\gamedefs     /E   # PinMAME data; shipped only if present at configure
+   robocopy "$env:TEMP\vpx-deps\memmaps"      third-party\memmaps      /E
    git checkout -- third-party/   # revert tracked files; gitignored binaries keep the fresh versions
    ```
 2. **Build via CMake** (NOT `create_vs_solution.bat` — that path is deprecated/broken;
-   see CLAUDE.md). Cap parallelism at `/m:9` on Gary's 12-core laptop to avoid C1076:
+   see CLAUDE.md). Use every core on SERVER (CLAUDE.md build step 3); pin VS Community if
+   the machine has more than one VS 2022 install:
    ```powershell
-   cmake -G "Visual Studio 17 2022" -A x64 -B build -DRENDERER=BGFX -DPLATFORM=windows -DARCH=x64  # single tracked root CMakeLists; no template copy. Reconfigures itself after first run
-   cmake --build build --config Release -- /m:9 /p:CL_MPCount=9
+   cmake -G "Visual Studio 17 2022" -A x64 -B build -DRENDERER=BGFX -DPLATFORM=windows -DARCH=x64 "-DCMAKE_GENERATOR_INSTANCE=C:/Program Files/Microsoft Visual Studio/2022/Community"  # single tracked root CMakeLists. Reconfigures itself after first run
+   $n = (Get-CimInstance Win32_Processor | Measure-Object NumberOfLogicalProcessors -Sum).Sum
+   cmake --build build --config Release -- /m:$n /p:CL_MPCount=$n
    ```
    Output: `build/Release/VPinballX_BGFX64.exe`.
 3. **If a plugin post-build fails on a missing DLL** (e.g. `libserialport64-0.dll`), the
@@ -232,10 +237,17 @@ the merged integration must run on the cabinet and Gary must confirm it.
 - Hand the deploy/launch/iterate loop to the **`debug-vpx`** skill (it owns the cabinet
   plumbing — preflight-kill, PAExec launch, cdb attach). At minimum: deploy
   `build/Release/VPinballX_BGFX64.exe` → cabinet `Z:\visual pinball\VPinballX_BGFX64_BH.exe`
-  (close VPX on the cabinet first or the copy fails "file in use").
-- Tell Gary exactly what to smoke-test: load a VPM-backed table (Black Pyramid), confirm
-  it boots (B2S patch survived the rebase), then exercise Ball History — press V for the
-  menu, R for recall — to confirm the re-integration is wired.
+  (close VPX on the cabinet first or the copy fails "file in use"). Copy the `.pdb` beside it
+  as `VPinballX_BGFX64_BH.pdb`.
+- **When the round bumped deps, refresh the cabinet's runtime DLLs and plugins too**
+  (`build/Release/*.dll` and `build/Release/plugins/`). An exe-only copy leaves the new exe
+  running on the previous round's SDL/ffmpeg/FreeImage. First back up everything you replace into
+  `Z:\Visual Pinball\_backup_<yyyymmdd>\`, then copy the DLLs and **merge-copy** the plugins
+  (`robocopy ... /E`, never `/MIR`: it would delete `pinup-events`). Verify by hash.
+- Tell Gary exactly what to smoke-test, all launched from PinUp-Popper: a B2S table
+  (Captain Fantastic or Seawitch) shows its backglass; a VPM-backed table (Black Pyramid)
+  boots its ROM and DMD; Ball History works — V for the menu, R for recall; quitting returns
+  cleanly to Popper.
 
 ⛔ **Do not proceed to Phase 5 until Gary plays it and says it's good.** This is the
 whole point of building at integration before merging down.

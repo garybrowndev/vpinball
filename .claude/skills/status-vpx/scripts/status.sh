@@ -98,10 +98,11 @@ devl_tip=$(tip development)
 get_stack_bullets() {
   case "$1" in
     "master/upstream")
-      # One bullet per fork-local patch on master. The Kalman idle-start tilt fix was
-      # dropped 2026-08-23 — it landed upstream as 63f31bdd9. Emit fewer/more lines
-      # freely; the side-note assembly joins whatever is non-empty.
-      echo "B2S compat stub for PinUp-Popper backglass discovery"
+      # One bullet per fork-local patch on master. None since 2026-12-08: the Kalman
+      # tilt fix landed upstream (63f31bdd9, 2026-08-23) and the B2S compat stub was
+      # dropped once B2S server 2.1.6 no longer needed it. The side note only prints
+      # when master is ahead of upstream; add a line here if a patch returns.
+      echo ""
       ;;
     "integration/master")
       echo "Ball History feature stack — physics replay + trainer mode"

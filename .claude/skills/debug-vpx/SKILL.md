@@ -72,9 +72,10 @@ cmake -G "Visual Studio 17 2022" -A x64 -B build -DRENDERER=BGFX -DPLATFORM=wind
 
 **Build Release, not Debug.** Release emits a full PDB (`GenerateDebugInformation = DebugFull`, ~93 MB next to the exe), and cdb resolves our frames to `file:line` with it — verified 2026-10-12 (`Player::MultithreadedGameLoop+0x80 [player.cpp @ 1928]`). The **Debug config does not link** against the CI deps: neither the fork's nor upstream's CI publishes a Debug deps artifact (only `-Release` zips), and `bimg64.lib` is `MT_StaticRelease`, which gives 42 × `LNK2038` against the Debug exe's `MTd_StaticDebug`. The one cost of Release is `/O2`: some locals show as optimized away in `dv`.
 
-Build, capping parallelism at `/m:9` (75% of Gary's 12 cores — full parallel pegs the laptop and trips C1076 heap-limit errors):
+Build on every core (SERVER, CLAUDE.md build step 3):
 ```powershell
-cmake --build build --config Release --target vpinball -- /m:9 /p:CL_MPCount=9 | Select-Object -Last 5
+$n = (Get-CimInstance Win32_Processor | Measure-Object NumberOfLogicalProcessors -Sum).Sum
+cmake --build build --config Release --target vpinball -- /m:$n /p:CL_MPCount=$n | Select-Object -Last 5
 ```
 A change to any header reachable from `core/stdafx.h` (e.g. `Settings_properties.inl`, `player.h`, `PhysicsEngine.h`, `collide.h`) rebuilds the precompiled header, i.e. everything: ~50 min. Keep new headers out of that chain (forward-declare in `PhysicsEngine.h`, include in the `.cpp`) so iterating on them recompiles a handful of files.
 
@@ -188,7 +189,7 @@ Read these on demand:
 2. **PAExec `-i 1` is required** for the GUI to render on the cabinet's display (without `-i 1`: session-0 invisible-window land).
 3. **PAExec `-d`** = don't wait. Combine `-d -i 1` for fire-and-forget GUI launches.
 4. **Always preflight-kill before redeploy.** File locks on the exe/pdb will silently fail your Copy-Item.
-5. **Build cap `-m:9`.** Full parallel pegs the laptop and trips C1076.
+5. **Build parallelism.** SERVER builds on every core. The old laptop needed 75%: full parallel pegged it and tripped C1076.
 6. **Debug PE header `SizeOfStackReserve = 0` will hang VPinMAME tables.** Always verify `dumpbin /headers` shows `100000` after build (see `known-bugs.md` for the full story).
 7. **Pull public CLR/Win32 symbols.** A `+0x239160` offset means you're NOT in the named function — you're somewhere else and that's just the nearest export. Public symbols fix this.
 8. **`-g` skips `-c` execution — including inline `-c`.** `-g` ignores the initial breakpoint, which is the only place `-c` runs. With `-g` present your `sxe` filters are **never armed** and you silently get a plain attach instead of first-chance capture — the tool call succeeds, the log looks normal, and the evidence you wanted is simply absent. Drop `-g` (keep `-G`) and let the trailing `g` inside `-c` resume execution. This applies to `-c "$<file"` **and** to inline `-c "sxe ...; g"`. `launch-bp-cdb.cmd` shipped with this flaw until 2026-09-20; the tell is no `0:000> sxe` echo in the log.

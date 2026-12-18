@@ -107,7 +107,7 @@ echo ""
 
 # ---- 3-5. reminders ----
 echo "## Phases 3–5 — build, verify, merge down"
-echo "- Phase 3: refresh fork deps for the new commit (gh on \`garybrowndev\`) → CMake build (\`/m:9\`)."
+echo "- Phase 3: refresh fork deps for the new commit (gh on \`garybrowndev\`) → CMake build on every core (CLAUDE.md build step 3)."
 echo "- Phase 4: deploy to cabinet via debug-vpx → Gary play-tests (B2S boot + Ball History V/R). ⛔ gate."
 echo "- Phase 5: merge integration → development → push. ⛔ checkpoint before push."
 echo ""
