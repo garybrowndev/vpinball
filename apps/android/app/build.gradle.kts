@@ -107,6 +107,7 @@ android {
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             signingConfig = signingConfigs.getByName("release")
+            ndk { debugSymbolLevel = "SYMBOL_TABLE" }
         }
     }
 

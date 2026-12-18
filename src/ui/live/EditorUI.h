@@ -20,6 +20,7 @@
 #include "editor/RendererInspectionModal.h"
 #include "editor/ScriptPanel.h"
 #include "editor/ViewportPane.h"
+#include "editor/VPZFolderWatcher.h"
 #include "editor/ops/CircleWallOp.h"
 #include "editor/ops/CurveEditOp.h"
 #include "editor/ops/LayerSpaceChangeOp.h"
@@ -77,6 +78,7 @@ class EditorUI final
    friend class ScriptPane;
    friend class BlueprintPane;
    friend class ViewportPane;
+   friend class VPZFolderWatcher;
    friend class ViewportSidebar;
    friend class SetOriginOp;
    friend class CurveEditOp;
@@ -101,6 +103,10 @@ public:
 
    // Start playing a shallow copy of the edited table (edition is suspended, restored when the play session ends)
    void PlayTest();
+   // Same as PlayTest, using the cabinet view setup
+   void PlayTestCabinet();
+   // Same as PlayTest, with the editor opened on the running copy (tweak mode)
+   void TweakTest();
    // Same as PlayTest but in a VR session: the player is restarted as VR can not be toggled on a running
    // render device (edition is suspended and restored through the session restart)
    void PlayTestVR();
@@ -130,6 +136,8 @@ public:
    }
 
 private:
+   void PlayTest(bool tweakMode, bool cabinetMode = false);
+
    // UI Context
    LiveUI &m_liveUI;
    Player *m_player;
@@ -149,6 +157,7 @@ private:
    RendererInspectionModal m_inspectionModal;
    PartLibraryPanel m_partLibrary;
    ScriptPanel m_scriptPanel;
+   VPZFolderWatcher m_packWatcher;
 
    Selection m_selection;
 
@@ -172,6 +181,7 @@ private:
    void TogglePartSelection(const std::shared_ptr<EditorUIPart> &part);
    void SelectPartsInGroup(const PartGroup *group);
    void DeselectPartsInGroup(const PartGroup *group); // Remove the group's content (recursive) from the multi selection
+   void SetPartsVisibilityInGroup(const PartGroup *group, bool visible); // Set the UI visibility of the group's content (recursive)
    // Move all selected parts/groups to the given group (nullptr = root, part groups only), re-expressing
    // their transforms when the target's reference space differs (see LayerSpaceChangeOp::RequestMove).
    // Returns false when the move waits for the user's confirmation of lossy space conversions.
@@ -223,7 +233,7 @@ private:
    // switches the mode between the drag point curve and the center point before exiting.
    std::shared_ptr<EditorUIPart> m_pointEditPart; // Part whose DragPointCurve is being edited (nullptr when not in point edit mode)
    bool m_pointEditCenter = false; // Edit the part's center point instead of its drag point curve
-   bool m_centerSelected = false; // Whether the part's center point is selected in center edit mode
+   bool m_centerSelected = false;  // Whether the part's center point is selected in center edit mode
    vector<DragPoint *> m_pointSel; // Selected drag points of the edited part's curve
    // Drag point transform gesture: SetSelectionTransform replays the absolute target transform on
    // the points' gesture-start positions (applying its delta to the current positions would stack
@@ -236,9 +246,9 @@ private:
    Selection m_savedSelection; // Selection state saved on mode entry, restored on exit
    vector<std::shared_ptr<EditorUIPart>> m_savedMultiSel;
    bool m_pointDragPending = false; // Left button is down on a selected point (drag not started yet)
-   bool m_pointDragActive = false; // Left button drag is moving the selected points
+   bool m_pointDragActive = false;  // Left button drag is moving the selected points
    float m_pointDragZ = 0.f; // Z coordinate of the plane in which points are dragged, in the edited part's reference space
-   Vertex2D m_pointDragPos; // Last drag position in the edited part's coordinates
+   Vertex2D m_pointDragPos;  // Last drag position in the edited part's coordinates
    bool CanEnterPointEdit() const;
    void EnterPointEditMode();
    void ExitPointEditMode(bool restoreSelection);
@@ -258,6 +268,7 @@ private:
    ankerl::unordered_dense::map<const IEditable *, std::shared_ptr<EditorUIPart>> m_editableMap;
    void UpdateEditableList();
    void RestorePartsVisibility() const; // Revert the editor visibility overrides of the table parts (reapplied on next render)
+   void SyncPartsVisibility() const;    // Take the table parts' visibility values as the authored ones (after an undo/redo step)
 
    // Undo support
    void PushUndo(IEditable *part, unsigned int editId, const string &label = {});
@@ -401,18 +412,16 @@ private:
       };
       ~AsyncFileOp();
       Type type = Type::Load;
-      std::filesystem::path filename; // File being loaded or saved
+      std::filesystem::path filename; // File being loaded or saved (a separator ends a folder pack, see PinTable::WriteTableFile)
       string displayPath; // Path displayed in the progress modal
       AtomicVPXFileFeedback feedback;
       HRESULT result = E_FAIL; // Written by the worker thread before flagging the operation as completed
+      std::filesystem::path savedPath; // Save ops: file written (set by the worker thread, like result)
       std::atomic<bool> completed { false };
       std::thread worker;
       PinTable *table = nullptr; // Loaded table (load ops only): reference adopted by the player on success, released on failure
       PinTable *saveTable = nullptr; // Table written by a save op (the startup table when saving from an inspection session)
-      // 'Save As' restore data: filename and title to restore when the save fails
-      bool restoreOnFailure = false;
-      std::filesystem::path previousFilename;
-      string previousTitle;
+      bool saveAs = false; // 'Save As': its folder becomes the recent load folder once saved
    };
    // Inspection session: live copies edited from the 'Live' tabs, copied back to the startup table by 'Save'
    // (the startup table is the one written to disk; live values are otherwise discarded when the session ends)

@@ -8,6 +8,7 @@
 #include "doctest.h"
 
 using VPX::Frontend::BuildNavView;
+using VPX::Frontend::CanDropMissingNavTarget;
 using VPX::Frontend::CollectNavFilterValues;
 using VPX::Frontend::MatchesNavFilter;
 using VPX::Frontend::NavFilter;
@@ -214,6 +215,21 @@ TEST_CASE("FrontendNavView sorting")
    }
 }
 
+TEST_CASE("FrontendNavView missing navigation targets")
+{
+   SUBCASE("a target hidden by the active filter is not dropped")
+   {
+      CHECK(!CanDropMissingNavTarget(true, true));
+      CHECK(!CanDropMissingNavTarget(false, true));
+   }
+
+   SUBCASE("the completed path pass drops only targets absent from the catalog")
+   {
+      CHECK(CanDropMissingNavTarget(true, false));
+      CHECK(!CanDropMissingNavTarget(false, false));
+   }
+}
+
 TEST_CASE("FrontendNavView filter values")
 {
    const vector<TableCatalog::Entry> entries = MakeCatalog();
@@ -257,6 +273,35 @@ TEST_CASE("FrontendNavView filter values")
       CHECK(CollectNavFilterValues({}, NavFilter::Tag).empty());
       CHECK(CollectNavFilterValues(entries, NavFilter::None).empty());
       CHECK(CollectNavFilterValues(entries, NavFilter::Favorite).empty());
+   }
+}
+
+TEST_CASE("FrontendNavView ignoring leading articles")
+{
+   vector<TableCatalog::Entry> entries;
+   entries.push_back(MakeEntry("tables/getaway.vpx", "the getaway"));
+   entries.push_back(MakeEntry("tables/fishtales.vpx", "fish tales"));
+   entries.push_back(MakeEntry("tables/theatre.vpx", "theatre of magic"));
+   entries.push_back(MakeEntry("tables/the.vpx", "the"));
+   entries.push_back(MakeEntry("tables/avengers.vpx", "an evening with elvira"));
+   entries.push_back(MakeEntry("tables/atm.vpx", "a real american hero"));
+
+   SUBCASE("off keeps the raw title order")
+   {
+      const vector<int> view = BuildNavView(entries, NavFilter::None, "", NavSort::Title, true);
+      CHECK(view == vector<int> { 5, 4, 1, 3, 0, 2 });
+      CHECK(NavGroupKey(entries[0], NavSort::Title) == "t");
+   }
+
+   SUBCASE("on files the table under its next word")
+   {
+      const vector<int> view = BuildNavView(entries, NavFilter::None, "", NavSort::Title, true, true);
+      CHECK(view == vector<int> { 4, 1, 0, 5, 3, 2 });
+      CHECK(NavGroupKey(entries[0], NavSort::Title, true) == "g");
+      CHECK(NavGroupKey(entries[2], NavSort::Title, true) == "t");
+      CHECK(NavGroupKey(entries[3], NavSort::Title, true) == "t");
+      CHECK(NavGroupKey(entries[4], NavSort::Title, true) == "e");
+      CHECK(NavGroupKey(entries[5], NavSort::Title, true) == "r");
    }
 }
 

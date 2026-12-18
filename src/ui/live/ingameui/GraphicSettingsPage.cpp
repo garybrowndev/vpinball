@@ -23,6 +23,8 @@ void GraphicSettingsPage::Open(bool isBackwardAnimation)
    const Settings& settings = GetSettings();
    m_pendingAAFactor = settings.GetPlayer_AAFactor();
    m_pendingMSAASamples = settings.GetPlayer_MSAASamples();
+   m_pendingAutoFitMode = settings.GetPlayer_CabinetAutofitMode();
+   m_pendingAutoFitPos = settings.GetPlayer_CabinetAutofitPos();
 }
 
 void GraphicSettingsPage::Close(bool isBackwardAnimation)
@@ -64,8 +66,8 @@ void GraphicSettingsPage::BuildPage()
       AddItem(std::make_unique<InGameUIItem>(InGameUIItem::LabelType::Header, "View mode"s));
 
       // The setting is not a ViewSetupID: 0 = Desktop (FSS if the table supports it), 1 = Cabinet, 2 = Desktop without FSS (see PinTable::UpdateCurrentBGSet)
-      const auto toBGSet = [this](ViewSetupID mode) { return mode == BG_FULLSCREEN ? 1 : (mode == BG_DESKTOP && m_player->m_ptable->IsFSSEnabled()) ? 2 : 0; };
-      const auto fromBGSet = [this](int v) { return v == 1 ? BG_FULLSCREEN : (v == 0 && m_player->m_ptable->IsFSSEnabled()) ? BG_FSS : BG_DESKTOP; };
+      const auto toBGSet = [this](ViewSetupID mode) { return mode == ViewSetupID::Cabinet ? 1 : (mode == ViewSetupID::Desktop && m_player->m_ptable->IsFSSEnabled()) ? 2 : 0; };
+      const auto fromBGSet = [this](int v) { return v == 1 ? ViewSetupID::Cabinet : (v == 0 && m_player->m_ptable->IsFSSEnabled()) ? ViewSetupID::FullSingleScreen : ViewSetupID::Desktop; };
       AddItem(std::make_unique<InGameUIItem>( //
          VPX::Properties::EnumPropertyDef(*Settings::GetPlayer_BGSet_Property(), toBGSet(m_player->m_ptable->GetViewMode())), //
          [this, toBGSet]() { return toBGSet(m_player->m_ptable->GetViewMode()); }, // Live
@@ -73,8 +75,7 @@ void GraphicSettingsPage::BuildPage()
          [this, fromBGSet](int, int v)
          {
             m_player->m_ptable->SetViewSetupOverride(fromBGSet(v));
-            m_player->SetCabinetAutoFitMode(g_settingsService.GetActiveSettings().GetPlayer_CabinetAutofitMode());
-            m_player->SetCabinetAutoFitPos(g_settingsService.GetActiveSettings().GetPlayer_CabinetAutofitPos());
+            m_player->PerformAutoFit(m_pendingAutoFitMode, m_pendingAutoFitPos);
             OnStaticRenderDirty();
             RequestRebuild();
          },
@@ -82,29 +83,31 @@ void GraphicSettingsPage::BuildPage()
          [this](int v, Settings& settings, bool asTableOverride)
          {
             settings.SetPlayer_BGSet(v, asTableOverride);
-            m_player->m_ptable->SetViewSetupOverride(ViewSetupID::BG_INVALID);
+            m_player->m_ptable->SetViewSetupOverride(ViewSetupID::Count);
          }));
 
-      if (m_player->m_ptable->GetViewMode() == ViewSetupID::BG_FULLSCREEN)
+      if (m_player->m_ptable->GetViewMode() == ViewSetupID::Cabinet)
       {
          AddItem(std::make_unique<InGameUIItem>(
             Settings::m_propPlayer_CabinetAutofitMode, //
-            [this]() { return m_player->GetCabinetAutoFitMode(); }, // Live
+            [this]() { return m_pendingAutoFitMode; }, // Live
             [this](int, int v)
             {
-               m_player->SetCabinetAutoFitMode(v);
-               if (v != 0)
+               m_pendingAutoFitMode = v;
+               if (m_player->PerformAutoFit(m_pendingAutoFitMode, m_pendingAutoFitPos))
                   OnStaticRenderDirty();
+               RequestRebuild();
             }));
-         if (m_player->GetCabinetAutoFitMode() == 1)
+         if (m_pendingAutoFitMode == 1)
          {
             AddItem(std::make_unique<InGameUIItem>(
                Settings::m_propPlayer_CabinetAutofitPos, 100.f, "%4.1f %%"s, //
-               [this]() { return m_player->GetCabinetAutoFitPos(); },
+               [this]() { return m_pendingAutoFitPos; },
                [this](float, float v)
                {
-                  m_player->SetCabinetAutoFitPos(v);
-                  OnStaticRenderDirty();
+                  m_pendingAutoFitPos = v;
+                  if (m_player->PerformAutoFit(m_pendingAutoFitMode, m_pendingAutoFitPos))
+                     OnStaticRenderDirty();
                }));
          }
       }

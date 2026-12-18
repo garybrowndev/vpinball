@@ -213,7 +213,7 @@ void LightUIPart::UpdatePropertyPane(PropertyPane& props)
          [this](Light* light, int v)
          {
             SetVisibility(light, v != 0);
-            light->m_d.m_BulbLight = v == 2;
+            light->SetBulb(v == 2, light->m_d.m_meshRadius);
          },
          "Hidden lights the scene without being drawn; Classic draws the flat light shape; Halo renders a 3D bulb");
       if (const Light* light = props.GetEditedPart<Light>(m_part); GetVisibility(light))
@@ -270,7 +270,7 @@ void LightUIPart::UpdatePropertyPane(PropertyPane& props)
       props.InputFloat<Light>(
          m_part, "Radius"s, //
          [](const Light* light) { return light->m_d.m_meshRadius; }, //
-         [](Light* light, float v) { light->m_d.m_meshRadius = v; }, PropertyPane::Unit::VPLength, 1);
+         [](Light* light, float v) { light->SetBulb(light->m_d.m_BulbLight, v); }, PropertyPane::Unit::VPLength, 1);
       props.EndSection();
    }
 
@@ -284,6 +284,11 @@ void LightUIPart::UpdatePropertyPane(PropertyPane& props)
          m_part, "Raytraced Ball Shadows"s, //
          [](const Light* light) { return light->m_d.m_shadows == ShadowMode::RAYTRACED_BALL_SHADOWS; }, //
          [](Light* light, bool v) { light->m_d.m_shadows = v ? ShadowMode::RAYTRACED_BALL_SHADOWS : ShadowMode::NONE; }, "Cast a real-time shadow of the ball from this light");
+      props.InputFloat<Light>(
+         m_part, "Light Radius"s, //
+         [](const Light* light) { return light->m_d.m_lightRadius; }, //
+         [](Light* light, float v) { light->m_d.m_lightRadius = max(v, 0.f); }, PropertyPane::Unit::VPLength, 1,
+         "Radius of the light emitting surface, defining the size of the light spot on the balls and the softness of raytraced ball shadows");
       props.EndSection();
    }
 

@@ -10,6 +10,7 @@
 #include "resources/AssetManager.h"
 #include "plugins/ColorSpace.h"
 
+#include <bit>
 #include <format>
 
 #include <SDL3/SDL_timer.h>
@@ -143,6 +144,17 @@ DisplayFrame FlexDMD::GetRenderFrame(void* callContext)
    return { me->m_frameId, ctx->renderFrame };
 }
 
+DisplayFrame FlexDMD::GetIdentifyFrame(void* callContext)
+{
+   FlexDMD* me = static_cast<CallContext*>(callContext)->me;
+   {
+      std::lock_guard requestLock(me->m_requestMutex);
+      me->m_renderRequested = true;
+   }
+   me->m_requestCond.notify_one();
+   return { me->m_frameId, me->m_idFrame.data() };
+}
+
 SegDisplayFrame FlexDMD::GetSegState(void* callContext)
 {
    static const int sizes[17][14] = {
@@ -203,18 +215,11 @@ void FlexDMD::AdvertiseDisplay()
       {
          // Allocate the advertised frame backing store, so that requests always return a valid frame
          std::lock_guard renderLock(m_renderMutex);
-         if (GetRenderMode() == RenderMode_DMD_RGB)
-         {
-            if (m_rgbFrame == nullptr)
-               m_rgbFrame = new uint8_t[m_width * m_height * 3]();
-            m_callContexts.emplace_back(this, 0, m_rgbFrame);
-         }
-         else
-         {
-            if (m_lumFP32Frame == nullptr)
-               m_lumFP32Frame = new float[m_width * m_height]();
-            m_callContexts.emplace_back(this, 0, m_lumFP32Frame);
-         }
+         if (m_rgbFrame == nullptr)
+            m_rgbFrame = new uint8_t[m_width * m_height * 3]();
+         if (m_idFrame.empty())
+            m_idFrame.resize(m_width * m_height);
+         m_callContexts.emplace_back(this, 0, m_rgbFrame);
       }
       m_dmdProvider.SetItem({ //
          .id = { .endpointId = m_endpointId, .resId = GetId() << 8 },
@@ -222,8 +227,10 @@ void FlexDMD::AdvertiseDisplay()
          .width = static_cast<unsigned int>(m_width),
          .height = static_cast<unsigned int>(m_height),
          .callContext = &m_callContexts[0],
-         .frameFormat = GetRenderMode() == RenderMode_DMD_RGB ? CTLPI_DISPLAY_FORMAT_SRGB888 : CTLPI_DISPLAY_FORMAT_LUM32F,
-         .GetRenderFrame = GetRenderFrame });
+         .frameFormat = CTLPI_DISPLAY_FORMAT_SRGB888,
+         .GetRenderFrame = GetRenderFrame,
+         .identifyFormat = GetRenderMode() == RenderMode_DMD_GRAY_2 ? CTLPI_DISPLAY_ID_FORMAT_BITPLANE2 : CTLPI_DISPLAY_ID_FORMAT_BITPLANE4,
+         .GetIdentifyFrame = GetIdentifyFrame });
       StartRenderThread();
       return;
    }
@@ -398,7 +405,8 @@ void FlexDMD::RenderLoop()
             if (m_renderMode == RenderMode_DMD_RGB)
                UpdateRGBFrame();
             else if ((m_renderMode == RenderMode_DMD_GRAY_2) || (m_renderMode == RenderMode_DMD_GRAY_4))
-               UpdateLumFP32Frame();
+               UpdateColoredGrayFrame();
+            UpdateIdentifyFrame();
          }
       }
       requestLock.lock();
@@ -415,7 +423,7 @@ void FlexDMD::Render()
    if (elapsedMs > 2)
    {
       m_frameId++;
-      m_lum8FrameDirty = m_lumFP32FrameDirty = m_lumFrameDirty = m_rgbFrameDirty = m_rgbaFrameDirty = true;
+      m_lum8FrameDirty = m_lumFP32FrameDirty = m_lumFrameDirty = m_rgbFrameDirty = m_rgbaFrameDirty = m_idFrameDirty = true;
       m_lastRenderTick = tick;
       m_pStage->Update((float)((double)elapsedMs / 1000.0));
       if (m_pSurface == nullptr)
@@ -460,13 +468,13 @@ float* FlexDMD::UpdateLumFP32Frame()
    m_lumFP32FrameDirty = false;
    SDL_Surface* surf = m_pSurface->GetSurface();
    SDL_LockSurface(surf);
-   const uint8_t* __restrict pixels = static_cast<const uint8_t*>(surf->pixels);
    float* __restrict dst = m_lumFP32Frame;
-   const int hw = m_height * m_width;
-   for (int o = 0; o < hw; ++o,pixels += 3)
+   for (int y = 0; y < m_height; ++y)
    {
-      // CTLPI_DISPLAY_FORMAT_LUM32F is a linear luminance (via VPX's BW_FP32, which the display shaders use as-is), and the Rec.709 weights only yield a luminance on linear values
-      *dst++ = VPXColorSpace::SRGBToLuminance(pixels[0], pixels[1], pixels[2]);
+      const uint8_t* __restrict src = static_cast<const uint8_t*>(surf->pixels) + y * surf->pitch;
+      for (int x = 0; x < m_width; ++x, src += 3)
+         // CTLPI_DISPLAY_FORMAT_LUM32F is a linear luminance (via VPX's BW_FP32, which the display shaders use as-is), and the Rec.709 weights only yield a luminance on linear values
+         *dst++ = VPXColorSpace::SRGBToLuminance(src[0], src[1], src[2]);
    }
    SDL_UnlockSurface(surf);
    return m_lumFP32Frame;
@@ -495,6 +503,73 @@ void FlexDMD::UpdateLumFrame()
          *dst++ = lum16[(*src++) >> 4];
 }
 
+void FlexDMD::UpdateColoredGrayFrame()
+{
+   if ((m_rgbFrame != nullptr) && !m_rgbFrameDirty)
+      return;
+   if (m_rgbFrame == nullptr)
+      m_rgbFrame = new uint8_t[m_width * m_height * 3];
+   if (m_pSurface == nullptr)
+      return;
+   m_rgbFrameDirty = false;
+   const int shift = m_renderMode == RenderMode_DMD_GRAY_2 ? 6 : 4;
+   const int maxLevel = 255 >> shift;
+   uint8_t palette[16][3];
+   for (int i = 0; i <= maxLevel; i++)
+   {
+      palette[i][0] = static_cast<uint8_t>((m_dmdColor & 0xFF) * i / maxLevel);
+      palette[i][1] = static_cast<uint8_t>(((m_dmdColor >> 8) & 0xFF) * i / maxLevel);
+      palette[i][2] = static_cast<uint8_t>(((m_dmdColor >> 16) & 0xFF) * i / maxLevel);
+   }
+   SDL_Surface* surf = m_pSurface->GetSurface();
+   SDL_LockSurface(surf);
+   uint8_t* __restrict dst = m_rgbFrame;
+   for (int y = 0; y < m_height; ++y)
+   {
+      const uint8_t* __restrict src = static_cast<const uint8_t*>(surf->pixels) + y * surf->pitch;
+      for (int x = 0; x < m_width; ++x, src += 3, dst += 3)
+      {
+         const int v = min(static_cast<int>(0.2126f * (float)src[0] + 0.7152f * (float)src[1] + 0.0722f * (float)src[2]), 255);
+         const uint8_t* const c = palette[v >> shift];
+         dst[0] = c[0];
+         dst[1] = c[1];
+         dst[2] = c[2];
+      }
+   }
+   SDL_UnlockSurface(surf);
+}
+
+void FlexDMD::UpdateIdentifyFrame()
+{
+   if (m_idFrame.empty() || !m_idFrameDirty || m_pSurface == nullptr)
+      return;
+   m_idFrameDirty = false;
+   SDL_Surface* surf = m_pSurface->GetSurface();
+   SDL_LockSurface(surf);
+   uint8_t* __restrict dst = m_idFrame.data();
+   for (int y = 0; y < m_height; ++y)
+   {
+      const uint8_t* __restrict src = static_cast<const uint8_t*>(surf->pixels) + y * surf->pitch;
+      for (int x = 0; x < m_width; ++x, src += 3)
+      {
+         if (m_renderMode == RenderMode_DMD_RGB)
+         {
+            const double r = src[0] / 255.0;
+            const double g = src[1] / 255.0;
+            const double b = src[2] / 255.0;
+            const double l = (max(max(r, g), b) + min(min(r, g), b)) / 2.0;
+            *dst++ = static_cast<uint8_t>(std::nearbyint(l * 15.0));
+         }
+         else
+         {
+            const int v = min(static_cast<int>(0.2126f * (float)src[0] + 0.7152f * (float)src[1] + 0.0722f * (float)src[2]), 255);
+            *dst++ = static_cast<uint8_t>(v >> (m_renderMode == RenderMode_DMD_GRAY_2 ? 6 : 4));
+         }
+      }
+   }
+   SDL_UnlockSurface(surf);
+}
+
 uint8_t* FlexDMD::UpdateRGBFrame()
 {
    if ((m_rgbFrame != nullptr) && !m_rgbFrameDirty)
@@ -506,7 +581,13 @@ uint8_t* FlexDMD::UpdateRGBFrame()
    m_rgbFrameDirty = false;
    SDL_Surface* surf = m_pSurface->GetSurface();
    SDL_LockSurface(surf);
-   memcpy(m_rgbFrame, static_cast<uint8_t*>(surf->pixels), m_width * m_height * 3);
+   // Surface rows are padded by SDL (pitch), and the frame ones are not
+   const size_t rowSize = static_cast<size_t>(m_width) * 3;
+   if (static_cast<size_t>(surf->pitch) == rowSize)
+      memcpy(m_rgbFrame, surf->pixels, rowSize * m_height);
+   else
+      for (int y = 0; y < m_height; ++y)
+         memcpy(m_rgbFrame + y * rowSize, static_cast<const uint8_t*>(surf->pixels) + y * surf->pitch, rowSize);
    SDL_UnlockSurface(surf);
    return m_rgbFrame;
 }
@@ -522,16 +603,21 @@ void FlexDMD::UpdateRGBAFrame()
    m_rgbaFrameDirty = false;
    SDL_Surface* surf = m_pSurface->GetSurface();
    SDL_LockSurface(surf);
-   const uint8_t* __restrict pixels = static_cast<const uint8_t*>(surf->pixels);
+   // A pixel read as a little endian 32 bit word, with its 4th byte masked out, is RGB(r, g, b). The last pixel of a row is
+   // assembled from its 3 bytes instead, as this read would overrun the end of the last row
+   static_assert(std::endian::native == std::endian::little);
    uint32_t* __restrict dst = m_rgbaFrame.data();
-   const int hw = m_height * m_width;
-   for (int o = 0; o < hw; ++o,pixels+=3)
+   for (int y = 0; m_width > 0 && y < m_height; ++y)
+   {
+      const uint8_t* __restrict src = static_cast<const uint8_t*>(surf->pixels) + y * surf->pitch;
+      for (int x = 1; x < m_width; ++x, src += 3)
       {
-         const uint8_t r = pixels[0];
-         const uint8_t g = pixels[1];
-         const uint8_t b = pixels[2];
-         *dst++ = RGB(r, g, b);
+         uint32_t rgbx;
+         memcpy(&rgbx, src, sizeof(rgbx));
+         *dst++ = rgbx & 0x00FFFFFFu;
       }
+      *dst++ = RGB(src[0], src[1], src[2]);
+   }
    SDL_UnlockSurface(surf);
 }
 

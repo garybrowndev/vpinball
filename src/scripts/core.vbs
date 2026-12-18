@@ -2009,12 +2009,17 @@ Class cvpmDips
 	End Function
 
 	Private Function ComposeWord(aType)
-		Dim word, ii, v : word = 0
+		Dim word, ii, v
+		If aType = 0 Then word = ReadDipsWord() Else word = 0
 		For ii = 1 To mItemCount
 			If mItemsType(ii) = aType Then
 				v = ReadOptionValue(ii)
 				If mItemsKind(ii) = 0 Then
-					If v <> 0 Then word = word Or mItemsMask(ii)
+					If v <> 0 Then
+						word = word Or mItemsMask(ii)
+					Else
+						word = word And Not mItemsMask(ii)
+					End If
 				Else
 					v = CLng(v)
 					If v < 0 Then v = 0
@@ -3289,7 +3294,7 @@ End Sub
 Sub NVOffset(version) ' version 2 for dB2S compatibility
 	' Relies on the classic VPinMAME registry configuration and nvram folder
 	If IsPluginPinMAME Then
-		Call PushNotification("Script Error: NVOffset is not supported with the PinMAME plugin.\nSimilar functionality can be achieved by putting the rom in pinmame/roms next to the table file.", 5000)
+		Call PushNotification("Script Error: NVOffset is not supported with the PinMAME plugin." & vbNewLine & "Similar functionality can be achieved by putting the rom in pinmame/roms next to the table file.", 5000)
 		Exit Sub
 	End If
 	Dim check,nvcheck,v,vv,nvpath,rom

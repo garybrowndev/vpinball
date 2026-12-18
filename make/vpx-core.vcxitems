@@ -210,7 +210,7 @@
     <ClCompile>
       <Optimization>Disabled</Optimization>
       <AdditionalIncludeDirectories>$(WindowsSDK_IncludePath);$(SolutionDir)../gen/;$(SolutionDir)../../src;$(SolutionDir)../../plugins;$(SolutionDir)../../plugins;$(SolutionDir)../../third-party/include;$(SolutionDir)../../third-party/include/compat/msvc;$(SolutionDir)../../third-party/include/glad/include;$(SolutionDir)../../third-party/include/win32xx/include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
-      <PreprocessorDefinitions>BX_CONFIG_DEBUG=1;ENABLE_BGFX;WIN32;_DEBUG;DEBUG_REFCOUNT_TRIGGER;_WINDOWS;MYDEBUG;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <PreprocessorDefinitions>__SSE3__=1;__SSSE3__=1;__SSE4_1__=1;__SSE4_2__=1;__POPCNT__=1;BX_CONFIG_DEBUG=1;ENABLE_BGFX;WIN32;_DEBUG;DEBUG_REFCOUNT_TRIGGER;_WINDOWS;MYDEBUG;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <BasicRuntimeChecks>EnableFastChecks</BasicRuntimeChecks>
       <RuntimeLibrary>MultiThreadedDebug</RuntimeLibrary>
       <PrecompiledHeader>Use</PrecompiledHeader>
@@ -226,7 +226,7 @@
       <FloatingPointModel>Fast</FloatingPointModel>
       <FloatingPointExceptions>false</FloatingPointExceptions>
       <EnableEnhancedInstructionSet>StreamingSIMDExtensions2</EnableEnhancedInstructionSet>
-      <AdditionalOptions>/Zc:__cplusplus /Zc:preprocessor /we4172 %(AdditionalOptions)</AdditionalOptions>
+      <AdditionalOptions>/Zc:__cplusplus /Zc:preprocessor /we4172 /d2archSSE42 %(AdditionalOptions)</AdditionalOptions>
       <LanguageStandard>stdcpp20</LanguageStandard>
       <MultiProcessorCompilation>true</MultiProcessorCompilation>
     </ClCompile>
@@ -370,7 +370,7 @@
     <ClCompile>
       <Optimization>Disabled</Optimization>
       <AdditionalIncludeDirectories>$(WindowsSDK_IncludePath);$(SolutionDir)../gen/;$(SolutionDir)../../src;$(SolutionDir)../../plugins;$(SolutionDir)../../plugins;$(SolutionDir)../../third-party/include;$(SolutionDir)../../third-party/include/compat/msvc;$(SolutionDir)../../third-party/include/glad/include;$(SolutionDir)../../third-party/include/win32xx/include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
-      <PreprocessorDefinitions>BX_CONFIG_DEBUG=1;ENABLE_BGFX;WIN32;_DEBUG;DEBUG_REFCOUNT_TRIGGER;_WINDOWS;MYDEBUG;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <PreprocessorDefinitions>__SSE3__=1;__SSSE3__=1;__SSE4_1__=1;__SSE4_2__=1;__POPCNT__=1;BX_CONFIG_DEBUG=1;ENABLE_BGFX;WIN32;_DEBUG;DEBUG_REFCOUNT_TRIGGER;_WINDOWS;MYDEBUG;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <BasicRuntimeChecks>EnableFastChecks</BasicRuntimeChecks>
       <RuntimeLibrary>MultiThreadedDebug</RuntimeLibrary>
       <PrecompiledHeader>Use</PrecompiledHeader>
@@ -382,7 +382,7 @@
       <SuppressStartupBanner>true</SuppressStartupBanner>
       <DebugInformationFormat>ProgramDatabase</DebugInformationFormat>
       <CompileAs>Default</CompileAs>
-      <AdditionalOptions>/Zc:__cplusplus /Zc:preprocessor /we4172 %(AdditionalOptions)</AdditionalOptions>
+      <AdditionalOptions>/Zc:__cplusplus /Zc:preprocessor /we4172 /arch:SSE4.2 %(AdditionalOptions)</AdditionalOptions>
       <LanguageStandard>stdcpp20</LanguageStandard>
       <MultiProcessorCompilation>true</MultiProcessorCompilation>
     </ClCompile>
@@ -547,7 +547,7 @@
       <IntrinsicFunctions>true</IntrinsicFunctions>
       <FavorSizeOrSpeed>Speed</FavorSizeOrSpeed>
       <AdditionalIncludeDirectories>$(WindowsSDK_IncludePath);$(SolutionDir)../gen/;$(SolutionDir)../../src;$(SolutionDir)../../plugins;$(SolutionDir)../../plugins;$(SolutionDir)../../third-party/include;$(SolutionDir)../../third-party/include/compat/msvc;$(SolutionDir)../../third-party/include/glad/include;$(SolutionDir)../../third-party/include/win32xx/include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
-      <PreprocessorDefinitions>BX_CONFIG_DEBUG=0;ENABLE_BGFX;WIN32;NDEBUG;_WINDOWS;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <PreprocessorDefinitions>__SSE3__=1;__SSSE3__=1;__SSE4_1__=1;__SSE4_2__=1;__POPCNT__=1;BX_CONFIG_DEBUG=0;ENABLE_BGFX;WIN32;NDEBUG;_WINDOWS;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <StringPooling>true</StringPooling>
       <ExceptionHandling>Sync</ExceptionHandling>
       <RuntimeLibrary>MultiThreaded</RuntimeLibrary>
@@ -568,7 +568,7 @@
       <EnableFiberSafeOptimizations>true</EnableFiberSafeOptimizations>
       <ControlFlowGuard>false</ControlFlowGuard>
       <LanguageStandard>stdcpp20</LanguageStandard>
-      <AdditionalOptions>/Zc:__cplusplus /Zc:preprocessor /we4172 %(AdditionalOptions)</AdditionalOptions>
+      <AdditionalOptions>/Zc:__cplusplus /Zc:preprocessor /we4172 /d2archSSE42 %(AdditionalOptions)</AdditionalOptions>
       <MultiProcessorCompilation>true</MultiProcessorCompilation>
     </ClCompile>
     <ResourceCompile>
@@ -731,7 +731,7 @@
       <IntrinsicFunctions>true</IntrinsicFunctions>
       <FavorSizeOrSpeed>Speed</FavorSizeOrSpeed>
       <AdditionalIncludeDirectories>$(WindowsSDK_IncludePath);$(SolutionDir)../gen/;$(SolutionDir)../../src;$(SolutionDir)../../plugins;$(SolutionDir)../../plugins;$(SolutionDir)../../third-party/include;$(SolutionDir)../../third-party/include/compat/msvc;$(SolutionDir)../../third-party/include/glad/include;$(SolutionDir)../../third-party/include/win32xx/include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
-      <PreprocessorDefinitions>BX_CONFIG_DEBUG=0;ENABLE_BGFX;WIN32;NDEBUG;_WINDOWS;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <PreprocessorDefinitions>__SSE3__=1;__SSSE3__=1;__SSE4_1__=1;__SSE4_2__=1;__POPCNT__=1;BX_CONFIG_DEBUG=0;ENABLE_BGFX;WIN32;NDEBUG;_WINDOWS;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <StringPooling>true</StringPooling>
       <ExceptionHandling>Sync</ExceptionHandling>
       <RuntimeLibrary>MultiThreaded</RuntimeLibrary>
@@ -752,7 +752,7 @@
       <EnableFiberSafeOptimizations>true</EnableFiberSafeOptimizations>
       <ControlFlowGuard>false</ControlFlowGuard>
       <LanguageStandard>stdcpp20</LanguageStandard>
-      <AdditionalOptions>/Zc:__cplusplus /Zc:preprocessor /we4172 %(AdditionalOptions)</AdditionalOptions>
+      <AdditionalOptions>/Zc:__cplusplus /Zc:preprocessor /we4172 /arch:SSE4.2 %(AdditionalOptions)</AdditionalOptions>
       <MultiProcessorCompilation>true</MultiProcessorCompilation>
     </ClCompile>
     <ResourceCompile>
@@ -1019,6 +1019,7 @@
     <ClCompile Include="$(SolutionDir)/../../src/ui/live/editor/parts/TextBoxUIPart.cpp" />
     <ClCompile Include="$(SolutionDir)/../../src/ui/live/editor/parts/TimerUIPart.cpp" />
     <ClCompile Include="$(SolutionDir)/../../src/ui/live/editor/parts/TriggerUIPart.cpp" />
+    <ClCompile Include="$(SolutionDir)/../../src/ui/live/editor/VPZFolderWatcher.cpp" />
     <ClCompile Include="$(SolutionDir)/../../src/ui/live/editor/ViewportPane.cpp" />
     <ClCompile Include="$(SolutionDir)/../../src/ui/live/editor/ViewportSidebar.cpp" />
     <ClCompile Include="$(SolutionDir)/../../src/ui/live/frontend/FrontendDesktopRenderer.cpp" />
@@ -1221,12 +1222,28 @@
     </ClCompile>
     <ClCompile Include="$(SolutionDir)/../../third-party/include/bc6h/basisu_bc6h.cpp">
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">true</ExcludedFromBuild>
+      <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Debug_GL|Win32'">true</ExcludedFromBuild>
+      <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">true</ExcludedFromBuild>
+      <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Release_GL|Win32'">true</ExcludedFromBuild>
+      <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">true</ExcludedFromBuild>
+      <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Debug_GL|x64'">true</ExcludedFromBuild>
+      <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Release|x64'">true</ExcludedFromBuild>
+      <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Release_GL|x64'">true</ExcludedFromBuild>
     </ClCompile>
     <ClCompile Include="$(SolutionDir)/../../third-party/include/textedit/TextEditor.cpp">
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
     </ClCompile>
     <ClCompile Include="$(SolutionDir)/../../third-party/include/bc7f/basisu_bc7f.cpp">
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">true</ExcludedFromBuild>
+      <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Debug_GL|Win32'">true</ExcludedFromBuild>
+      <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">true</ExcludedFromBuild>
+      <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Release_GL|Win32'">true</ExcludedFromBuild>
+      <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">true</ExcludedFromBuild>
+      <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Debug_GL|x64'">true</ExcludedFromBuild>
+      <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Release|x64'">true</ExcludedFromBuild>
+      <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Release_GL|x64'">true</ExcludedFromBuild>
     </ClCompile>
     <ClCompile Include="$(SolutionDir)/../../third-party/include/gpuprofiler.cpp" />
     <ClCompile Include="$(SolutionDir)/../../third-party/include/miniz/miniz.c">
@@ -2045,6 +2062,7 @@
     <ClInclude Include="$(SolutionDir)/../../src/ui/live/editor/parts/TextBoxUIPart.h" />
     <ClInclude Include="$(SolutionDir)/../../src/ui/live/editor/parts/TimerUIPart.h" />
     <ClInclude Include="$(SolutionDir)/../../src/ui/live/editor/parts/TriggerUIPart.h" />
+    <ClInclude Include="$(SolutionDir)/../../src/ui/live/editor/VPZFolderWatcher.h" />
     <ClInclude Include="$(SolutionDir)/../../src/ui/live/editor/ViewportPane.h" />
     <ClInclude Include="$(SolutionDir)/../../src/ui/live/editor/ViewportSidebar.h" />
     <ClInclude Include="$(SolutionDir)/../../src/ui/live/frontend/FrontendDesktopRenderer.h" />
@@ -2283,6 +2301,7 @@
     <ClInclude Include="$(SolutionDir)/../../third-party/include/imgui/imgui_impl_sdl3.h" />
     <ClInclude Include="$(SolutionDir)/../../third-party/include/imgui/imgui_internal.h" />
     <ClInclude Include="$(SolutionDir)/../../third-party/include/imgui/imgui_stdlib.h" />
+    <ClInclude Include="$(SolutionDir)/../../third-party/include/imgui_markdown/imgui_markdown.h" />
     <ClInclude Include="$(SolutionDir)/../../third-party/include/textedit/languages/TextEditorVbs.h" />
     <ClInclude Include="$(SolutionDir)/../../third-party/include/textedit/TextEditor.h" />
     <ClInclude Include="$(SolutionDir)/../../third-party/include/textedit/TextEditorLanguages.h" />
@@ -2309,17 +2328,21 @@
     <ClInclude Include="$(SolutionDir)/../../third-party/include/scintilla.h" />
     <ClInclude Include="$(SolutionDir)/../../third-party/include/Sci_Position.h" />
     <ClInclude Include="$(SolutionDir)/../../third-party/include/serial.h" />
-    <ClInclude Include="$(SolutionDir)/../../third-party/include/stb_image.h" />
+    <ClInclude Include="$(SolutionDir)/../../third-party/include/mINI/ini.h" />
+    <ClInclude Include="$(SolutionDir)/../../third-party/include/miniz/miniz.h" />
+    <ClInclude Include="$(SolutionDir)/../../third-party/include/qoi/qoi.h" />
     <ClInclude Include="$(SolutionDir)/../../third-party/include/ThreadPool.h" />
     <ClInclude Include="$(SolutionDir)/../../third-party/include/pole/pole.h" />
     <ClInclude Include="$(SolutionDir)/../../third-party/include/simple-uri-parser/uri_parser.h" />
     <ClInclude Include="$(SolutionDir)/../../third-party/include/tinyxml2/tinyxml2.h" />
+    <ClInclude Include="$(SolutionDir)/../../third-party/include/unordered_dense.h" />
     <ClInclude Include="$(SolutionDir)/../../third-party/include/win32xx/include/default_resource.h" />
     <ClInclude Include="$(SolutionDir)/../../third-party/include/win32xx/include/wxx_appcore.h" />
     <ClInclude Include="$(SolutionDir)/../../third-party/include/win32xx/include/wxx_appcore0.h" />
     <ClInclude Include="$(SolutionDir)/../../third-party/include/win32xx/include/wxx_archive.h" />
     <ClInclude Include="$(SolutionDir)/../../third-party/include/win32xx/include/wxx_commondlg.h" />
     <ClInclude Include="$(SolutionDir)/../../third-party/include/win32xx/include/wxx_controls.h" />
+    <ClInclude Include="$(SolutionDir)/../../third-party/include/win32xx/include/wxx_criticalsection.h" />
     <ClInclude Include="$(SolutionDir)/../../third-party/include/win32xx/include/wxx_cstring.h" />
     <ClInclude Include="$(SolutionDir)/../../third-party/include/win32xx/include/wxx_ddx.h" />
     <ClInclude Include="$(SolutionDir)/../../third-party/include/win32xx/include/wxx_dialog.h" />
@@ -2331,11 +2354,15 @@
     <ClInclude Include="$(SolutionDir)/../../third-party/include/win32xx/include/wxx_folderdialog.h" />
     <ClInclude Include="$(SolutionDir)/../../third-party/include/win32xx/include/wxx_frame.h" />
     <ClInclude Include="$(SolutionDir)/../../third-party/include/win32xx/include/wxx_gdi.h" />
+    <ClInclude Include="$(SolutionDir)/../../third-party/include/win32xx/include/wxx_hglobal.h" />
     <ClInclude Include="$(SolutionDir)/../../third-party/include/win32xx/include/wxx_imagelist.h" />
     <ClInclude Include="$(SolutionDir)/../../third-party/include/win32xx/include/wxx_listview.h" />
     <ClInclude Include="$(SolutionDir)/../../third-party/include/win32xx/include/wxx_mdi.h" />
     <ClInclude Include="$(SolutionDir)/../../third-party/include/win32xx/include/wxx_menu.h" />
     <ClInclude Include="$(SolutionDir)/../../third-party/include/win32xx/include/wxx_menubar.h" />
+    <ClInclude Include="$(SolutionDir)/../../third-party/include/win32xx/include/wxx_menumetrics.h" />
+    <ClInclude Include="$(SolutionDir)/../../third-party/include/win32xx/include/wxx_messagepump.h" />
+    <ClInclude Include="$(SolutionDir)/../../third-party/include/win32xx/include/wxx_messagepump0.h" />
     <ClInclude Include="$(SolutionDir)/../../third-party/include/win32xx/include/wxx_metafile.h" />
     <ClInclude Include="$(SolutionDir)/../../third-party/include/win32xx/include/wxx_mutex.h" />
     <ClInclude Include="$(SolutionDir)/../../third-party/include/win32xx/include/wxx_preview.h" />
@@ -2348,6 +2375,7 @@
     <ClInclude Include="$(SolutionDir)/../../third-party/include/win32xx/include/wxx_ribbon.h" />
     <ClInclude Include="$(SolutionDir)/../../third-party/include/win32xx/include/wxx_richedit.h" />
     <ClInclude Include="$(SolutionDir)/../../third-party/include/win32xx/include/wxx_scrollview.h" />
+    <ClInclude Include="$(SolutionDir)/../../third-party/include/win32xx/include/wxx_setup.h" />
     <ClInclude Include="$(SolutionDir)/../../third-party/include/win32xx/include/wxx_shared_ptr.h" />
     <ClInclude Include="$(SolutionDir)/../../third-party/include/win32xx/include/wxx_socket.h" />
     <ClInclude Include="$(SolutionDir)/../../third-party/include/win32xx/include/wxx_statusbar.h" />
@@ -2356,6 +2384,7 @@
     <ClInclude Include="$(SolutionDir)/../../third-party/include/win32xx/include/wxx_taskdialog.h" />
     <ClInclude Include="$(SolutionDir)/../../third-party/include/win32xx/include/wxx_textconv.h" />
     <ClInclude Include="$(SolutionDir)/../../third-party/include/win32xx/include/wxx_themes.h" />
+    <ClInclude Include="$(SolutionDir)/../../third-party/include/win32xx/include/wxx_thread.h" />
     <ClInclude Include="$(SolutionDir)/../../third-party/include/win32xx/include/wxx_time.h" />
     <ClInclude Include="$(SolutionDir)/../../third-party/include/win32xx/include/wxx_toolbar.h" />
     <ClInclude Include="$(SolutionDir)/../../third-party/include/win32xx/include/wxx_treeview.h" />

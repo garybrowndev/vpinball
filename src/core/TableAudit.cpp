@@ -258,7 +258,7 @@ FIBITMAP *DecodeImageFile(const uint8_t *data, const size_t size)
    if (mem == nullptr)
       return nullptr;
    const FREE_IMAGE_FORMAT fif = FreeImage_GetFileTypeFromMemory(mem);
-   FIBITMAP *const bitmap = fif != FIF_UNKNOWN && FreeImage_FIFSupportsReading(fif) ? FreeImage_LoadFromMemory(fif, mem, fif == FIF_PNG ? PNG_IGNOREGAMMA : 0) : nullptr;
+   FIBITMAP *const bitmap = fif != FIF_UNKNOWN && FreeImage_FIFSupportsReading(fif) ? FreeImage_LoadFromMemory(fif, mem, (fif == FIF_PNG ? PNG_IGNOREGAMMA : 0) | (fif == FIF_JPEG ? JPEG_ACCURATE : 0)) : nullptr;
    FreeImage_CloseMemory(mem);
    return bitmap;
 }
@@ -299,8 +299,8 @@ int LossyWebPQuality(const uint8_t *data, const size_t size)
 // Re-encodes an image's file data to WebP (LDR) or EXR (HDR). Returns the new data, or nothing with the reason in 'failure'. The
 // result must be smaller than the current data and, unless lossy as listed below, decode to exactly the same pixels:
 // - WebP: lossless (a 16 bit per channel source reduced to 8 bit first, as VPX renders it), or lossy for a lossy source (JPEG,
-//   JPEG 2000, JPEG XR) at LossyWebPQuality. FreeImage leaves libwebp's 'exact' mode off, so a lossless encode may change the
-//   color of fully transparent pixels (seen through filtering at alpha edges): the comparison rejects it.
+//   JPEG 2000, JPEG XR) at LossyWebPQuality. The bundled FreeImage encodes lossless WebP in libwebp's 'exact' mode, keeping
+//   the color of fully transparent pixels (seen through filtering at alpha edges); the comparison rejects any encoder that doesn't.
 // - EXR (PIZ compression): half floats from a 32 bit float source (lower precision accepted) unless a value would be clamped to the
 //   half float range, else 32 bit floats, exactly.
 vector<uint8_t> EncodeImage(const Texture &image, const FREE_IMAGE_FORMAT format, string &failure)
@@ -1073,6 +1073,27 @@ TableAudit TableAudit::Run(PinTable &table, const std::function<VPX::SoundSpec(c
       for (TableAuditItem &fix : ImageFixes(table, *image))
          items.push_back(std::move(fix));
 
+   // GPU texture compression (BC7/BC6H/ASTC/ETC2, see TextureCompressor) uses 4x4 pixel blocks: Direct3D 11/12 and WebGPU can not create
+   // compressed textures whose size is not a multiple of 4, such images are then uploaded uncompressed (HDR ones less compressed), using
+   // 4 to 8 times more GPU memory. Images smaller than 64x64 are never compressed. (Downscaling to the maximum texture size keeps
+   // sizes that are multiples of 4, see BaseTexture::CreateFromFreeImage; the player log reports any texture affected at runtime)
+   for (Texture *const image : table.m_vimage)
+   {
+      const unsigned int w = image->m_width, h = image->m_height;
+      if (w >= 64 && h >= 64 && ((w | h) & 3) != 0)
+      {
+         const auto round4 = [](unsigned int v) { return (v + 2) / 4 * 4; };
+         const string size = std::to_string(w) + 'x' + std::to_string(h);
+         TableAuditItem &item = addItem(TableAuditItem::Severity::Warning,
+            "Image '" + image->m_name + "' (" + size + ") can not be GPU compressed with Direct3D 11/12 and WebGPU, as its size is not a multiple of 4",
+            "Image '" + image->m_name + "' (" + size + ") can not be GPU compressed with Direct3D 11/12 and WebGPU, as its size is not a multiple of 4.\n"
+               "Texture compression works on 4x4 pixel blocks, and these renderers require the texture size to be a multiple of them: the image is then "
+               "uploaded uncompressed (HDR images less compressed), using 4 to 8 times more GPU memory. Resize the image, e.g. to "
+               + std::to_string(round4(w)) + 'x' + std::to_string(round4(h)) + '.');
+         item.image = image;
+      }
+   }
+
    const bool issueFound = std::ranges::any_of(items, [](const TableAuditItem &item) { return item.severity != TableAuditItem::Severity::Info; });
    if (!issueFound)
       items.push_back({ .severity = TableAuditItem::Severity::Info, .summary = "No issue identified.", .details = "No issue identified.", .bulletInReport = false });
@@ -1099,16 +1120,19 @@ TableAudit TableAudit::Run(PinTable &table, const std::function<VPX::SoundSpec(c
 
    // Backdrop images referenced per view mode but not present in the table would render black.
    // An empty name or the "<None>" sentinel means no backdrop is set.
-   static const char *const bgSetNames[NUM_BG_SETS] = { "Desktop", "Cabinet", "Full Single Screen" };
-   for (unsigned int i = 0; i < NUM_BG_SETS; ++i)
-      if (const string &bg = table.m_BG_image[i]; !bg.empty() && !StrCompareNoCase(bg, g_szNoneSelection) && table.GetImage(bg) == nullptr)
+   static const char *const bgSetNames[static_cast<int>(ViewSetupID::Count)] = { "Desktop", "Cabinet", "Full Single Screen" };
+   for (int i = 0; i < static_cast<int>(ViewSetupID::Count); ++i)
+   {
+      const ViewSetupID bgSet = static_cast<ViewSetupID>(i);
+      if (const string &bg = table.GetBackdropImage(bgSet); !bg.empty() && !StrCompareNoCase(bg, g_szNoneSelection) && table.GetImage(bg) == nullptr)
       {
          TableAuditItem &item = addItem(TableAuditItem::Severity::Warning, string(bgSetNames[i]) + " backdrop image '" + bg + "' is not present in the table (renders black)");
          item.part = &table;
-         item.fix = TableFieldsFix([i](PinTable &table) { table.m_BG_image[i].clear(); },
-            [&table, i]() -> std::vector<std::function<void()>> { return { [&table, i, value = table.m_BG_image[i]]() { table.m_BG_image[i] = value; } }; });
+         item.fix = TableFieldsFix([bgSet](PinTable &table) { table.GetBackdropImage(bgSet).clear(); },
+            [&table, bgSet]() -> std::vector<std::function<void()>> { return { [&table, bgSet, value = table.GetBackdropImage(bgSet)]() { table.GetBackdropImage(bgSet) = value; } }; });
          item.fixLabel = "Clear missing backdrop reference";
       }
+   }
 
    int nPrimTris = 0, primMemSize = 0;
    for (const auto part : table.GetParts())

@@ -39,7 +39,9 @@ struct FrontendMedia::VideoSession
    std::shared_ptr<BaseTexture> recycled; // Render thread to worker: a frame buffer free for reuse
    std::shared_ptr<const BaseTexture> pending; // Worker to render thread: latest materialized frame
    uint64_t seq = 0; // Publication counter of pending
-   uint64_t lastUsed = 0; // Render thread only: m_tick of the last request on this file
+   std::atomic<uint64_t> lastUsedNs {
+      0
+   }; // Wall clock timestamp (SDL_GetTicksNS) of the last request on this file, written by the render thread, also read by the worker thread which must be able to suspend itself when the frontend stops rendering (in-place table transitions suspend the frontend session, freezing BeginFrame and its tick-based staleness)
    std::atomic<unsigned int> decodeW { 0 }; // Largest decode bound requested by referencing items
    std::atomic<unsigned int> decodeH { 0 }; // (0 = default media cell bound)
 
@@ -150,6 +152,12 @@ void FrontendMedia::DecodeVideo(VideoSession *const session)
          std::unique_lock lock(session->mutex);
          if (session->quit)
             break;
+         // Self-suspend when unused: when the frontend session is suspended without being ended (in-place table
+         // transitions), BeginFrame no longer runs and nothing else would ever pause decoding, so the videos would
+         // keep on decoding their loop forever, starving the game logic thread of CPU on low core count setups
+         const uint64_t lastUsedNs = session->lastUsedNs.load();
+         if (SDL_GetTicksNS() - lastUsedNs >= 500000000ull)
+            session->suspend = true;
          if (session->suspend)
          {
             session->cv.wait(lock, [session] { return session->quit || !session->suspend; });
@@ -243,6 +251,7 @@ std::shared_ptr<FrontendMedia::VideoSession> FrontendMedia::GetVideoSession(cons
       return it->second;
    std::shared_ptr<VideoSession> session = std::make_shared<VideoSession>();
    session->file = file;
+   session->lastUsedNs = SDL_GetTicksNS(); // Not stale at creation, as the worker starts before the first TouchVideo
    try
    {
       session->thread = std::thread(&FrontendMedia::DecodeVideo, session.get());
@@ -288,12 +297,18 @@ std::shared_ptr<Sampler> FrontendMedia::Get(const std::filesystem::path &path, c
    return Load(path, path, false, targetW, targetH);
 }
 
+std::shared_ptr<Sampler> FrontendMedia::GetBlurred(const std::filesystem::path &path)
+{
+   if (path.empty())
+      return nullptr;
+   return Load(path.wstring() + L".blur", path, true, 256, 256);
+}
+
 std::shared_ptr<Sampler> FrontendMedia::GetBlurred(const TableCatalog::Entry &entry, const string &type)
 {
    if (!entry.HasMedia(type))
       return nullptr;
-   const std::filesystem::path &file = entry.GetMedia(type);
-   return Load(file.wstring() + L".blur", file, true, 256, 256);
+   return GetBlurred(entry.GetMedia(type));
 }
 
 bool FrontendMedia::IsVideoBacked(const std::filesystem::path &path) const
@@ -385,7 +400,7 @@ void FrontendMedia::TouchVideo(Item &item, const std::filesystem::path &file)
 {
    if (item.video == nullptr || item.video->quit)
       item.video = GetVideoSession(file);
-   item.video->lastUsed = m_tick;
+   item.video->lastUsedNs = SDL_GetTicksNS();
    // Raise the session decode bound to this item's need (render thread only writes, the worker reads)
    item.video->decodeW = std::max(item.video->decodeW.load(), item.decodeW);
    item.video->decodeH = std::max(item.video->decodeH.load(), item.decodeH);
@@ -429,13 +444,20 @@ void FrontendMedia::BeginFrame()
    for (auto it = m_videos.begin(); it != m_videos.end();)
    {
       VideoSession *const session = it->second.get();
-      if (session->lastUsed + 600 <= m_tick)
+      // Staleness is wall clock based (30 and 600 ticks at 60fps were 0.5s and 10s): the frame counter no longer
+      // advances when the frontend session is suspended without being ended (in-place table transitions)
+      const uint64_t stalenessNs = SDL_GetTicksNS() - session->lastUsedNs.load();
+#ifdef __EMSCRIPTEN__
+      if (stalenessNs >= 500000000ull)
+#else
+      if (stalenessNs >= 10000000000ull)
+#endif
       {
          StopVideoSession(it->second);
          it = m_videos.erase(it);
          continue;
       }
-      const bool suspend = session->lastUsed + 30 <= m_tick;
+      const bool suspend = stalenessNs >= 500000000ull;
       {
          std::lock_guard lock(session->mutex);
          if (session->suspend != suspend)
