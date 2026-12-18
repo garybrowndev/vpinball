@@ -85,7 +85,7 @@ void MSGPIAPI VPXPluginAPIImpl::GetActiveViewSetup(VPXViewSetupDef* view)
    } // Only allowed in game
    s_instance->m_pluginManager.AssertAPIThread();
    const ViewSetup& viewSetup = g_pplayer->m_ptable->GetViewSetup();
-   view->viewMode = viewSetup.mMode;
+   view->viewMode = static_cast<int>(viewSetup.mMode);
    view->sceneScaleX = viewSetup.mSceneScaleX;
    view->sceneScaleY = viewSetup.mSceneScaleY;
    view->sceneScaleZ = viewSetup.mSceneScaleZ;
@@ -376,8 +376,14 @@ void MSGPIAPI VPXPluginAPIImpl::PluginLog(const char* source, const char* func, 
    auto* const logger = plog::get<PLOG_DEFAULT_INSTANCE_ID>();
    if (logger == nullptr || !logger->checkSeverity(severity))
       return;
-   const std::string cleanFunc = plog::util::processFuncName(func);
-   const std::string where = (source != nullptr && *source != '\0') ? (std::string(source) + ':' + cleanFunc) : cleanFunc;
+   std::string where;
+   if (source != nullptr && source[0] != '\0')
+   {
+      where = source;
+      where += ':';
+   }
+   where += plog::util::processFuncName(func);
+
    *logger += plog::Record(severity, where.c_str(), static_cast<size_t>(line), "", nullptr, PLOG_DEFAULT_INSTANCE_ID).ref() << message;
 }
 

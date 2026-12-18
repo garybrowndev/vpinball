@@ -29,6 +29,8 @@ Primitive::~Primitive()
 Primitive *Primitive::CopyForPlay() const
 {
    STANDARD_EDITABLE_COPY_FOR_PLAY_IMPL(Primitive)
+   // TODO Every play session holds this second CPU RAM copy of the mesh (vertices, indices, animation frames) next to the startup one,
+   // kept for saving from tweak mode. Play never edits a mesh: share it (copy on write for the editor), matters for large/animated meshes on mobile
    dst->m_mesh = m_mesh;
    return dst;
 }
@@ -1041,7 +1043,10 @@ void Primitive::Render(const unsigned int renderMask)
    // Check if this primitive is used as a lightmap and should be convoluted with the light shadows
    const bool lightmap = m_lightmap != nullptr && m_lightmap->m_d.m_shadows == ShadowMode::RAYTRACED_BALL_SHADOWS;
    if (lightmap)
+   {
       m_renderer->m_renderDevice->m_basicShader->SetVector(ShaderUniform::lightCenter_doShadow, m_lightmap->m_d.m_vCenter.x, m_lightmap->m_d.m_vCenter.y, m_lightmap->GetCurrentHeight(), 1.0f);
+      m_renderer->m_renderDevice->m_basicShader->SetFloat(ShaderUniform::lightRadius, m_lightmap->GetLightRadius());
+   }
 
    if (m_d.m_addBlend)
    {

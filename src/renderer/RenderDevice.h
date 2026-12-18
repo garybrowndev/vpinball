@@ -128,6 +128,7 @@ public:
    }
    RenderTarget* GetCurrentRenderTarget() const { assert(m_currentPass != nullptr); return m_currentPass->m_rt; }
    void SetRenderTarget(const string& passName, RenderTarget* rt, const bool useRTContent = true, const bool forceNewPass = false);
+   bool ResumePass(RenderPass* pass); // Continue submitting to a pass after rendering to other targets, if its render target was not rendered meanwhile
    void AddRenderTargetDependency(RenderTarget* rt, const bool needDepth = false);
    void AddRenderTargetDependencyOnNextRenderCommand(RenderTarget* rt);
    void Clear(const DWORD flags, const DWORD colorARGB);
@@ -260,7 +261,7 @@ public:
 
    // Color output settings, read once when the device is created (BGFX only). All swapchains are created with them, including the ones created
    // later for ancillary windows, which must match the main one: changing them needs a new render device (see Player::CanSwitchTableInPlace)
-   int m_hdrOutputMode = 0; // Player.HDROutputColorSpace: 0 = HDR10 only, 1 = scRGB first then HDR10, 2 = HDR10 first then scRGB
+   int m_hdrOutputMode = 0; // Player.HDROutputColorSpace: 0 = HDR10 first then scRGB, 1 = scRGB first then HDR10
    bool m_colorManagedSDR = false; // Player.ColorManagedSDR: request sRGB explicitly for SDR swapchains instead of the platform default
    bool m_hdrAncillaryWindows = false; // Player.HDRAncillaryWindows: ancillary windows on a display in HDR mode use the main window HDR colorspace
    // Evaluated at init (BGFX only): whether HDR output is allowed (playfield display in HDR mode, no VR, anaglyph stereo or video capture),

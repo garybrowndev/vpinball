@@ -163,7 +163,7 @@ void InGameUI::Open(const string& page)
 {
    assert(!IsOpened());
    Navigate(page);
-   m_useFlipperNav = m_player->m_vrDevice || m_player->m_ptable->GetViewMode() == ViewSetupID::BG_FULLSCREEN;
+   m_useFlipperNav = m_player->m_vrDevice || m_player->m_ptable->GetViewMode() == ViewSetupID::Cabinet;
    m_renderer->OnUIOpened();
 }
 
@@ -175,7 +175,7 @@ void InGameUI::Close()
    // Closing the loading page does not end a UI session: the startup owns the play state, and no option was edited
    if (m_player->m_isLoading)
       return;
-   if (!m_player->IsPlaying(false))
+   if (!m_player->IsPlaying())
       m_player->SetPlayState(true);
    m_player->m_ptable->FireOptionEvent(PinTable::OptionEventType::EndOfEdit);
 }
@@ -211,7 +211,7 @@ void InGameUI::Update()
    if (const InGameUIPage *const activePage = GetActivePage(); activePage && activePage->IsActive())
    {
       // Only pause player if balls are moving to keep attract mode if possible
-      if (m_player->IsPlaying(false))
+      if (m_player->IsPlaying())
       {
          if (activePage->IsPlayerPauseAllowed())
          {
@@ -338,8 +338,16 @@ void InGameUI::OnUINavigateBack()
    if (ImGui::IsAnyItemActive())
       return;
 
-   if (!m_renderer->OnUINavigateBack(GetActivePage()))
-      NavigateBack();
+   // Back is a plain navigation request: it must not engage flipper navigation by
+   // itself. Renderers with multi-level focus navigation only consume it when
+   // flipper navigation is already active; otherwise the history is navigated directly
+   if (m_renderer->OnUINavigateBack(GetActivePage()))
+   {
+      if (m_player->ShouldHideDesktopCursor())
+         SDL_HideCursor();
+      return;
+   }
+   NavigateBack();
 }
 
 void InGameUI::HandlePageInput()

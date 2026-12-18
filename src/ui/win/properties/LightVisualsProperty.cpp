@@ -17,6 +17,7 @@ LightVisualsProperty::LightVisualsProperty(const vector<IWinUIPart *> *pvsel) : 
     m_fadeSpeedDownEdit.SetDialog(this);
     m_depthBiasEdit.SetDialog(this);
     m_haloHeightEdit.SetDialog(this);
+    m_lightRadiusEdit.SetDialog(this);
     m_scaleMeshEdit.SetDialog(this);
     m_modulateEdit.SetDialog(this);
     m_transmitEdit.SetDialog(this);
@@ -137,6 +138,8 @@ void LightVisualsProperty::UpdateVisuals(const int dispid/*=-1*/)
             PropertyDialog::SetCheckboxState(m_hRelectOnBalls, light->m_d.m_showReflectionOnBall);
         if (dispid == IDC_SHADOWS || dispid == -1)
             PropertyDialog::SetCheckboxState(m_hRaytracedBallShadows, light->m_d.m_shadows == ShadowMode::RAYTRACED_BALL_SHADOWS);
+        if (dispid == IDC_LIGHT_RADIUS || dispid == IDC_SCALE_BULB_MESH || dispid == IDC_LIGHT_TYPE_COMBO || dispid == -1) // Follows the bulb settings (Light::SetBulb)
+           PropertyDialog::SetFloatTextbox(m_lightRadiusEdit, light->m_d.m_lightRadius);
 
         if (dispid == IDC_POS_X || dispid == -1)
             PropertyDialog::SetFloatTextbox(m_posXEdit, light->m_d.m_vCenter.x);
@@ -210,13 +213,13 @@ void LightVisualsProperty::UpdateProperties(const int dispid)
                 else if (m_typeCombo.GetCurSel() == 1)
                 {
                    light->m_d.m_visible = true;
-                   light->m_d.m_BulbLight = false;
+                   light->SetBulb(false, light->m_d.m_meshRadius);
                    UpdateLightType(1);
                 }
                 else
                 {
                    light->m_d.m_visible = true;
-                   light->m_d.m_BulbLight = true;
+                   light->SetBulb(true, light->m_d.m_meshRadius);
                    UpdateLightType(2);
                 }
                 PropertyDialog::EndUndo(light);
@@ -246,7 +249,12 @@ void LightVisualsProperty::UpdateProperties(const int dispid)
                 CHECK_UPDATE_ITEM(light->m_d.m_staticBulbMesh, PropertyDialog::GetCheckboxState(m_hStaticMeshCheck), light);
                 break;
             case IDC_SCALE_BULB_MESH:
-                CHECK_UPDATE_ITEM(light->m_d.m_meshRadius, PropertyDialog::GetFloatTextbox(m_scaleMeshEdit), light);
+                if (const float meshRadius = PropertyDialog::GetFloatTextbox(m_scaleMeshEdit); meshRadius != light->m_d.m_meshRadius)
+                {
+                   PropertyDialog::StartUndo(light);
+                   light->SetBulb(light->m_d.m_BulbLight, meshRadius);
+                   PropertyDialog::EndUndo(light);
+                }
                 break;
 
             case IDC_REFLECT_ON_BALLS:
@@ -255,6 +263,7 @@ void LightVisualsProperty::UpdateProperties(const int dispid)
             case IDC_SHADOWS:
                 CHECK_UPDATE_ITEM(light->m_d.m_shadows, PropertyDialog::GetCheckboxState(m_hRaytracedBallShadows) ? ShadowMode::RAYTRACED_BALL_SHADOWS : ShadowMode::NONE, light);
                 break;
+            case IDC_LIGHT_RADIUS: CHECK_UPDATE_ITEM(light->m_d.m_lightRadius, max(PropertyDialog::GetFloatTextbox(m_lightRadiusEdit), 0.f), light); break;
 
             case IDC_POS_X:
                 CHECK_UPDATE_ITEM(light->m_d.m_vCenter.x, PropertyDialog::GetFloatTextbox(m_posXEdit), light);
@@ -419,6 +428,9 @@ BOOL LightVisualsProperty::OnInitDialog()
     m_resizer.AddChild(m_hRelectOnBalls, CResizer::topleft, RD_STRETCH_WIDTH);
     m_hRaytracedBallShadows = GetDlgItem(IDC_SHADOWS);
     m_resizer.AddChild(m_hRaytracedBallShadows, CResizer::topleft, RD_STRETCH_WIDTH);
+    m_resizer.AddChild(GetDlgItem(IDC_STATIC30), CResizer::topleft, 0);
+    m_lightRadiusEdit.AttachItem(IDC_LIGHT_RADIUS);
+    m_resizer.AddChild(m_lightRadiusEdit, CResizer::topleft, RD_STRETCH_WIDTH);
 
     m_resizer.AddChild(GetDlgItem(IDC_STATIC22), CResizer::topleft, RD_STRETCH_WIDTH); // Bulb group box
     m_hShowMeshCheck = GetDlgItem(IDC_SHOW_BULB_MESH);

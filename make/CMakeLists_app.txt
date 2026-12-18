@@ -82,13 +82,14 @@ if(PLATFORM STREQUAL "windows")
       set(VPX_MSVC_STANDALONE_SOURCES ${VPX_WINDOWS_SOURCES})
       list(FILTER VPX_MSVC_STANDALONE_SOURCES EXCLUDE REGEX "^src/ui/win/")
       list(REMOVE_ITEM VPX_MSVC_STANDALONE_SOURCES src/core/vpinball.idl)
-      # Console subsystem, as the other standalone builds
-      add_executable(vpinball
+      # GUI subsystem, keeping the mainCRTStartup entry point used by the standalone initialization
+      add_executable(vpinball WIN32
          ${VPX_MSVC_STANDALONE_SOURCES}
          src/core/generated/vpinball_standalone_i.c
          src/core/generated/vpinball_standalone_i.h
          src/core/generated/vpinball_standalone_i_proxy.cpp
          src/ui/win/res/utf8.manifest # UTF-8 process code page, merged into the application manifest
+         src/core/vpversion.rc
       )
    else()
       add_executable(vpinball WIN32
@@ -211,7 +212,7 @@ if(PLATFORM STREQUAL "windows")
       /Zc:__cplusplus
       /std:c++20
       /Zi
-      $<$<NOT:$<STREQUAL:${ARCH},x64>>:/arch:SSE2>
+      $<$<AND:$<NOT:$<STREQUAL:${ARCH},x64>>,$<NOT:$<STREQUAL:${RENDERER},BGFX>>>:/arch:SSE2>
    )
 
    set(CMAKE_VERBOSE_MAKEFILE ON)
@@ -290,6 +291,7 @@ if(PLATFORM STREQUAL "windows")
    endif()
 
    target_link_options(vpinball PUBLIC
+      $<$<BOOL:${BUILD_STANDALONE}>:/ENTRY:mainCRTStartup>
       $<$<CONFIG:Release>:/INCREMENTAL:NO>
       $<$<CONFIG:Release>:/OPT:REF>
       $<$<CONFIG:Release>:/OPT:ICF>
@@ -407,9 +409,10 @@ elseif(PLATFORM STREQUAL "windows-mingw")
    enable_language(RC)
    file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/utf8_manifest.rc" "1 24 \"${CMAKE_SOURCE_DIR}/src/ui/win/res/utf8.manifest\"\n")
 
-   add_executable(vpinball
+   add_executable(vpinball WIN32
       ${VPX_STANDALONE_SOURCES}
       "${CMAKE_CURRENT_BINARY_DIR}/utf8_manifest.rc"
+      src/core/vpversion.rc
 
       src/utils/StackTrace.cpp
       src/utils/StackTrace.h
@@ -450,7 +453,6 @@ elseif(PLATFORM STREQUAL "windows-mingw")
    )
 
    target_compile_options(vpinball PUBLIC
-      -mssse3
       $<$<CONFIG:Release>:-g1>
       $<$<CXX_COMPILER_ID:GNU>:
          -ffast-math
@@ -567,8 +569,6 @@ elseif(PLATFORM STREQUAL "macos")
       __LIBWINEVBS__
       __WINESRC__
       WINE_UNICODE_NATIVE
-
-      "__forceinline=__attribute__((always_inline)) inline"
    )
 
    if(RENDERER STREQUAL "BGFX")
@@ -702,8 +702,6 @@ elseif(PLATFORM STREQUAL "linux")
       __LIBWINEVBS__
       __WINESRC__
       WINE_UNICODE_NATIVE
-
-      "__forceinline=__attribute__((always_inline)) inline"
    )
 
    if(RENDERER STREQUAL "BGFX")
@@ -739,7 +737,7 @@ elseif(PLATFORM STREQUAL "linux")
          -ffast-math
          -ffp-contract=off>
       $<$<COMPILE_LANG_AND_ID:CXX,GNU>:-Wno-changes-meaning>
-      $<$<STREQUAL:${ARCH},x64>:-mssse3>
+      $<$<AND:$<STREQUAL:${ARCH},x64>,$<STREQUAL:${RENDERER},GL>>:-mssse3>
    )
 
    # Disable Tree PTA to avoid GCC slowdown due to extreme inlining
@@ -879,8 +877,6 @@ elseif(PLATFORM STREQUAL "ios" OR PLATFORM STREQUAL "ios-simulator" OR PLATFORM 
       __LIBWINEVBS__
       __WINESRC__
       WINE_UNICODE_NATIVE
-
-      "__forceinline=__attribute__((always_inline)) inline"
 
       ENABLE_BGFX
       $<$<BOOL:${ENABLE_XR}>:ENABLE_XR>
@@ -1047,8 +1043,6 @@ elseif(PLATFORM STREQUAL "wasm")
       __WINESRC__
       WINE_UNICODE_NATIVE
 
-      "__forceinline=__attribute__((always_inline)) inline"
-
       ENABLE_BGFX
       $<IF:$<CONFIG:Debug>,BX_CONFIG_DEBUG=1,BX_CONFIG_DEBUG=0>
    )
@@ -1145,7 +1139,7 @@ elseif(PLATFORM STREQUAL "wasm")
    set_property(TARGET vpinball APPEND PROPERTY LINK_DEPENDS "${CMAKE_SOURCE_DIR}/apps/web/shell.html")
 
    add_custom_command(TARGET vpinball POST_BUILD
-      COMMAND "${CMAKE_COMMAND}" -E copy "${CMAKE_SOURCE_DIR}/apps/web/favicon.png" "${CMAKE_SOURCE_DIR}/apps/web/vpinball-logo.png" "${CMAKE_SOURCE_DIR}/apps/web/sw.js" "${CMAKE_SOURCE_DIR}/src/assets/web/monaco-editor.js" "$<TARGET_FILE_DIR:vpinball>"
+      COMMAND "${CMAKE_COMMAND}" -E copy "${CMAKE_SOURCE_DIR}/apps/web/favicon.png" "${CMAKE_SOURCE_DIR}/src/assets/vpinball-logo1.webp" "${CMAKE_SOURCE_DIR}/src/assets/vpinball-logo2.webp" "${CMAKE_SOURCE_DIR}/src/assets/vpinball-logo3.webp" "${CMAKE_SOURCE_DIR}/src/assets/vpinball-logo4.webp" "${CMAKE_SOURCE_DIR}/apps/web/sw.js" "${CMAKE_SOURCE_DIR}/src/assets/web/monaco-editor.js" "$<TARGET_FILE_DIR:vpinball>"
       COMMAND "${CMAKE_COMMAND}" -E copy_directory "${CMAKE_SOURCE_DIR}/src/assets/web/monaco" "$<TARGET_FILE_DIR:vpinball>/monaco"
    )
 

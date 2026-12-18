@@ -451,6 +451,8 @@ set(VPX_SOURCES
    src/ui/live/editor/parts/TimerUIPart.cpp
    src/ui/live/editor/parts/TriggerUIPart.h
    src/ui/live/editor/parts/TriggerUIPart.cpp
+   src/ui/live/editor/VPZFolderWatcher.h
+   src/ui/live/editor/VPZFolderWatcher.cpp
    src/ui/live/editor/ViewportPane.h
    src/ui/live/editor/ViewportPane.cpp
    src/ui/live/editor/ViewportSidebar.h
@@ -593,10 +595,6 @@ set(VPX_SOURCES
    src/utils/Logger.cpp
    src/utils/Logger.h
 
-   third-party/include/bc6h/basisu_bc6h.cpp
-   third-party/include/bc6h/basisu_bc6h.h
-   third-party/include/bc7f/basisu_bc7f.cpp
-   third-party/include/bc7f/basisu_bc7f.h
    third-party/include/forsyth.h
    third-party/include/gpuprofiler.cpp
    third-party/include/gpuprofiler.h
@@ -625,7 +623,6 @@ set(VPX_SOURCES
    third-party/include/progmesh.cpp
    third-party/include/progmesh.h
    third-party/include/progmesh_vecmatquat_minimal.h
-   third-party/include/stb_image.h
    third-party/include/ThreadPool.h
    third-party/include/tinyxml2/tinyxml2.cpp
    third-party/include/tinyxml2/tinyxml2.h
@@ -640,6 +637,23 @@ set(VPX_SOURCES
    third-party/include/pole/pole.h
    third-party/include/pole/pole.cpp
 )
+
+# BGFX only: the BC6H/BC7 encoders are only used by src/renderer/TextureCompressor.cpp (ENABLE_BGFX)
+set(VPX_BGFX_SOURCES
+   third-party/include/bc6h/basisu_bc6h.cpp
+   third-party/include/bc6h/basisu_bc6h.h
+   third-party/include/bc7f/basisu_bc7f.cpp
+   third-party/include/bc7f/basisu_bc7f.h
+)
+
+if(RENDERER STREQUAL "BGFX")
+   list(APPEND VPX_SOURCES ${VPX_BGFX_SOURCES})
+endif()
+
+# GCC crashes (internal compiler error, loop if-conversion pass) on VPZFolderWatcher::UpdatePart with LTO: compile it without
+if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
+   set_property(SOURCE src/ui/live/editor/VPZFolderWatcher.cpp APPEND PROPERTY COMPILE_OPTIONS -fno-lto)
+endif()
 
 set(VPX_WINDOWS_SOURCES
    ${VPX_SOURCES}

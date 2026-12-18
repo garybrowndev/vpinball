@@ -140,7 +140,10 @@ public:
    void StopSound(Sound* sound);
    // Destroys the players of 'sound' (stopping them). They decode its file data in place: call before replacing it or deleting the sound
    void ReleaseSound(const Sound* sound);
+   void ReleaseAllSounds();
    bool IsSoundPlaying(const Sound* sound) const;
+   size_t GetSoundPlayerCount(const Sound* sound, SoundOutTypes target) const;
+   size_t GetPlayingSoundPlayerCount(const Sound* sound, SoundOutTypes target) const;
    SoundSpec GetSoundInformations(const Sound* const sound) const;
 
    string GetBackglassDeviceName() const { const char * name = SDL_GetAudioDeviceName(m_backglassAudioDevice); return name ? string(name) : "Error"s; }

@@ -9,6 +9,7 @@
 #include "EditorAreaView.h"
 
 class Collection;
+enum class ViewSetupID : int;
 class IEditable;
 class Material;
 class PinTable;
@@ -24,6 +25,7 @@ namespace VPX::EditorUI
 {
 
 class EditorUI;
+class EditorUIPart;
 class PropertyPane;
 
 // Panel displaying the properties of the current selection (table, camera view
@@ -49,15 +51,22 @@ public:
 
 private:
    void TableProperties(PropertyPane &props);
+   bool TableInfoProperties(PropertyPane &props);
+   void RenderTableInfoTab(PropertyPane &props);
+   bool RenderCustomInfoEditor(PropertyPane &props, PinTable *table);
    void ImageProperties(PropertyPane &props, Texture *image);
    void RenderProbeProperties(PropertyPane &props, RenderProbe *probe);
-   void CameraProperties(PropertyPane &props, int bgSet);
+   void CameraProperties(PropertyPane &props, ViewSetupID bgSet);
    void MaterialProperties(PropertyPane &props, Material *material);
    void SoundProperties(PropertyPane &props, VPX::Sound *sound);
    void CollectionProperties(PropertyPane &props, Collection *collection);
 
-   // Rebuilds renderables & physics of the parts modified through the pane: the edited one, plus all
-   // co-edited parts of a multi-edit selection (also resyncing their editor visibility overrides)
+   // Surround the pane of a multi-edit selection, exposing the co-edited parts' authored visibility (see EditorUIPart::BeginDirectEdit).
+   // End closes the parts opened by Begin, even if the pane changed the selection in between (header part picker)
+   void BeginCoEditedParts(const PropertyPane &props);
+   void EndCoEditedParts(const PropertyPane &props);
+   vector<std::shared_ptr<EditorUIPart>> m_coEditedParts; // Parts opened by BeginCoEditedParts
+   // Rebuilds renderables & physics of the parts modified through the pane: the edited one, plus all co-edited parts of a multi-edit selection
    void RefreshEditedParts(PropertyPane &props);
 
    // Icon tabs of the pane's vertical rail: the item's own pane, a collection membership tab for
@@ -72,10 +81,11 @@ private:
       Image,
       RenderProbe,
       Sound,
-      Font
+      Font,
+      Info
    };
-   // A rail tab: kind selects the icon and the rendered pane. Resource tabs (kind >= Material) are
-   // identified by the resource's name (a reimported or deleted object just falls back to the Item
+   // A rail tab: kind selects the icon and the rendered pane. Resource tabs (Material through Font)
+   // are identified by the resource's name (a reimported or deleted object just falls back to the Item
    // tab) and carry the label of the referencing field for the tooltip
    struct UsedResource
    {
@@ -121,6 +131,7 @@ private:
    bool m_selectLiveTab = true;
    ImGuiID m_prevActiveId = 0; // Item active on the previous frame (a different item taking the interaction ends the undo chain)
    size_t m_editChainRecord = 0; // Undo count just after the current interaction's record was kept (it is still the latest record while equal)
+   int m_customInfoSelected = -1;
 
    // Results of the asynchronous SDL file dialogs used by the resource actions. Since the dialogs are
    // asynchronous, the item selection at the time the action was requested is captured along the way.

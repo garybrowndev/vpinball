@@ -7,6 +7,7 @@
 #include <map>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <thread>
 #include <utility>
 
@@ -106,7 +107,7 @@ public:
       bool hideWindows = false;
       int playfieldWidth = 0;
       int playfieldHeight = 0;
-      int uiRotationQuarterTurns = 0;
+      int uiRotationQuarterTurns = 0; // Orientation of the capture progress UI, inherited from the requesting application UI
    };
 
    Player(PinTable *const table, const PlayMode playMode, LoadProgress &loadProgress, const VROverride vrOverride = VROverride::Auto, const CaptureRuntimeOptions *captureOptions = nullptr);
@@ -116,10 +117,8 @@ public:
 
    string GetPerfInfo();
 
-   void SetPlayState(const bool isPlaying, const uint32_t delayBeforePauseMs = 0); // Allow to play/pause during UI interaction or to perform timed simulation steps (still needs the player window to be focused).
-   bool IsPlaying(const bool applyWndFocus = true) const { return (m_playMode == PlayMode::CaptureAttract) || (m_wantsToPlay && ((applyWndFocus && !s_ignoreWndFocus) ? m_playfieldWnd->IsFocused() : true) && !IsEditorMode()); }
-   static inline bool s_ignoreWndFocus = false; // Automated runs (vpx-test): keep playing (no pause, no pause overlay) when the playfield window is not focused
-   void OnFocusChanged(); // On focus lost, pause player and show mouse cursor
+   void SetPlayState(const bool isPlaying, const uint32_t delayBeforePauseMs = 0); // Allow to play/pause during UI interaction or to perform timed simulation steps.
+   bool IsPlaying() const { return (m_playMode == PlayMode::CaptureAttract) || (m_wantsToPlay && !IsEditorMode()); }
    void ShowTouchControlsHint(); // First launches with a touch screen: present the touch controls
    bool ShouldHideDesktopCursor() const; // In VR, only hide the shared OS cursor when the desktop display presents a game surface (cabinet / cabinet+ancillary scene render)
 
@@ -151,7 +150,7 @@ public:
       Replace, // Discard the current table session and switch to the new table
       Stack    // Suspend the current table session and switch to the new table (restored when the new session ends, same base table / live copy pair only)
    };
-   void SetTable(PinTable *table, TableTransition transition);
+   void SetTable(PinTable *table, TableTransition transition, const std::optional<PlayMode> &playModeOverride = std::nullopt);
    bool HasPendingTableTransition() const { return m_pendingTable; }
    bool HasStackedTableSession() const { return !m_tableStack.empty(); }
 
@@ -323,6 +322,7 @@ private:
 public:
    Ball *CreateBall(const float x, const float y, const float z, const float vx, const float vy, const float vz, const float radius, const float mass);
    void DestroyBall(Ball *pBall);
+   void RemoveBallFromSession(Ball *pBall);
 
    PhysicsEngine *&m_physics = m_gameSession.m_physics;
 
@@ -376,10 +376,7 @@ public:
 
    bool IsVR() const { return m_vrDevice != nullptr; }
 
-   int GetCabinetAutoFitMode() const { return m_cabinetAutoFitMode; }
-   void SetCabinetAutoFitMode(int mode);
-   float GetCabinetAutoFitPos() const { return m_cabinetAutoFitPos; }
-   void SetCabinetAutoFitPos(float pos);
+   bool PerformAutoFit(int mode, float pos);
 
 private:
    void PrepareFrame();
@@ -391,8 +388,6 @@ private:
    // Live (unsaved) renderer priorities, seeded from settings when renderers are collected
    std::map<string, int, std::less<>> m_ancillaryWndRendererPriorities[VPXWindowId::VPXWINDOW_Topper + 1];
 
-   int m_cabinetAutoFitMode = 0;
-   float m_cabinetAutoFitPos = 0.05f;
 #pragma endregion
 
 

@@ -200,8 +200,8 @@ ExportPOVCommand::ExportPOVCommand(const std::filesystem::path& tableFilename)
 void ExportPOVCommand::Execute()
 {
    CComObject<PinTable>* table = LoadTable();
-   for (int i = 0; i < 3; i++)
-      table->mViewSetups[i].SaveToTableOverrideSettings(table->GetSettings(), (ViewSetupID)i);
+   for (int i = 0; i < static_cast<int>(ViewSetupID::Count); i++)
+      table->GetViewSetup(static_cast<ViewSetupID>(i)).SaveToTableOverrideSettings(table->GetSettings(), static_cast<ViewSetupID>(i));
    table->GetSettings().Save();
    table->Release();
 }
@@ -212,58 +212,12 @@ PlayTableCommand::PlayTableCommand(const std::filesystem::path& tableFilename)
 {
 }
 
-#ifndef __STANDALONE__
-// B2SBackglassServer legacy discovery compat. B2S's Processes.vb enumerates top-level
-// windows via IsWindowVisible+GetParent==0 and matches titles starting with
-// "Visual Pinball - <tablename>" to extract the table name. The modern -Play path
-// creates no Win32 editor window, so we provide a hidden 1x1 off-screen transparent
-// stub window with the expected title for the duration of the play session.
-// In the spirit of
-// rejected upstream PR vpinball/vpinball#2529.
-static HWND CreateB2SCompatWindow(const std::string& tableBaseName)
-{
-   static bool classRegistered = false;
-   constexpr LPCTSTR kClassName = _T("VPinballB2SDiscovery");
-   if (!classRegistered)
-   {
-      WNDCLASSEX wc{};
-      wc.cbSize = sizeof(wc);
-      wc.lpfnWndProc = DefWindowProc;
-      wc.hInstance = GetModuleHandle(nullptr);
-      wc.lpszClassName = kClassName;
-      if (!RegisterClassEx(&wc))
-         return nullptr;
-      classRegistered = true;
-   }
-   const std::string title = "Visual Pinball - " + tableBaseName;
-   HWND hwnd = CreateWindowEx(
-      WS_EX_TOOLWINDOW | WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_NOACTIVATE,
-      kClassName, title.c_str(),
-      WS_POPUP | WS_VISIBLE,
-      -32000, -32000, 1, 1,
-      nullptr, nullptr, GetModuleHandle(nullptr), nullptr);
-   if (hwnd)
-      SetLayeredWindowAttributes(hwnd, 0, 0, LWA_ALPHA);
-   return hwnd;
-}
-#endif
-
 void PlayTableCommand::Execute()
 {
-   CComObject<PinTable>* table = LoadTable();
-
-#ifndef __STANDALONE__
-   // B2S uses the .directb2s filename to match the table, and those files are
-   // conventionally named after the .vpx file itself, so use the filename stem.
-   HWND b2sStubWnd = CreateB2SCompatWindow(m_tableFilename.stem().string());
-#endif
-
-   RunPlayerSessions(table, Player::PlayMode::Play, [this](Player* player) { player->m_disablePauseMenu = m_disablePauseMenu; });
-
-#ifndef __STANDALONE__
-   if (b2sStubWnd)
-      DestroyWindow(b2sStubWnd);
-#endif
+   PinTable* table = LoadTable();
+   PinTable* liveTable = table->CopyForPlay();
+   table->Release(); // The live copy keeps the startup table alive
+   RunPlayerSessions(liveTable, Player::PlayMode::Play, [this](Player* player) { player->m_disablePauseMenu = m_disablePauseMenu; });
 }
 
 
@@ -556,13 +510,13 @@ void CaptureAttractCommand::Execute()
       tableSettings.SetPlayer_SoundVolume(0, true);
       tableSettings.SetPlayer_HapticVolume(0, true);
 
-      ViewSetupID viewOverride = BG_INVALID;
+      ViewSetupID viewOverride = ViewSetupID::Count;
       if (spec.playfieldViewMode == "desktop"s)
-         viewOverride = BG_DESKTOP;
+         viewOverride = ViewSetupID::Desktop;
       else if (spec.playfieldViewMode == "cabinet"s)
-         viewOverride = BG_FULLSCREEN;
+         viewOverride = ViewSetupID::Cabinet;
       else if (spec.playfieldViewMode == "fullSingleScreen"s || spec.playfieldViewMode == "fss"s)
-         viewOverride = BG_FSS;
+         viewOverride = ViewSetupID::FullSingleScreen;
       else if (!spec.playfieldViewMode.empty() && spec.playfieldViewMode != "default"s)
       {
          PLOGW << "Unknown capture playfield view mode '" << spec.playfieldViewMode << "', using the table default";
@@ -693,7 +647,7 @@ void ConvertTableCommand::Execute()
    const HRESULT hr = table->LoadGameFromFilename(m_tableFilename, feedback);
    if (FAILED(hr) && (hr != APPX_E_BLOCK_HASH_INVALID) && (hr != APPX_E_CORRUPT_CONTENT))
    {
-      ShowMessage(MsgSeverity::Error, "Failed to load table '"s + PathToUTF8(m_tableFilename) + "'", "Table Conversion Error"s);
+      ShowMessage(MsgSeverity::Error, "Failed to load table '"s + PathToUTF8(m_tableFilename) + '\'', "Table Conversion Error"s);
       table->Release();
       m_exitCode = 1;
       return;
@@ -703,14 +657,11 @@ void ConvertTableCommand::Execute()
 
    // The save format derives from the target path: a folder or a ".vpz" path saves a VPZ
    // pack (an existing folder selects folder pack mode), a ".vpx" path the VPX format
-   table->m_filename = m_targetFilename;
-   table->m_title = TitleFromFilename(m_targetFilename);
-   table->RemoveInvalidReferences();
-   const HRESULT saveResult = table->Save(feedback);
+   const HRESULT saveResult = table->SaveAs(m_targetFilename, feedback);
    table->Release();
    if (FAILED(saveResult))
    {
-      ShowMessage(MsgSeverity::Error, "Failed to save table to '"s + PathToUTF8(m_targetFilename) + "'", "Table Conversion Error"s);
+      ShowMessage(MsgSeverity::Error, "Failed to save table to '"s + PathToUTF8(m_targetFilename) + '\'', "Table Conversion Error"s);
       m_exitCode = 1;
       return;
    }

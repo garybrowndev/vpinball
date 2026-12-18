@@ -46,12 +46,12 @@ namespace
       return variants;
    }
 
-   // Picks the variant best fitting a target aspect ratio: the smallest variant ratio >= target,
-   // else the largest variant; unsuffixed files only when no ratio variant exists
+   // Picks the variant best fitting a target aspect ratio: the nearest ratio, preferring the wider
+   // one on ties; unsuffixed files only when no ratio variant exists
    std::filesystem::path SelectBestVariant(const vector<std::pair<std::filesystem::path, float>> &variants, const float targetAR, float *aspect)
    {
       std::filesystem::path best, fallback;
-      float bestAR = 0.f, fallbackAR = -1.f;
+      float bestAR = 0.f, bestDistance = 0.f;
       for (const auto &[path, ar] : variants)
       {
          if (ar < 0.f)
@@ -60,13 +60,13 @@ namespace
                fallback = path;
             continue;
          }
-         if (ar >= targetAR && (best.empty() || ar < bestAR))
+         const float distance = fabsf(ar - targetAR);
+         if (best.empty() || distance < bestDistance || (distance == bestDistance && ar > bestAR))
          {
             best = path;
             bestAR = ar;
+            bestDistance = distance;
          }
-         if (ar > fallbackAR || fallback.extension().empty()) // Track the largest ratio as a fallback
-            fallbackAR = ar, fallback = path;
       }
       const std::filesystem::path selected = best.empty() ? fallback : best;
       if (aspect != nullptr)
@@ -378,6 +378,16 @@ vector<FrontendTheme::Entry> FrontendTheme::Discover(const vector<std::filesyste
    return themes;
 }
 
+const FrontendTheme::Entry *FrontendTheme::Select(const vector<Entry> &themes, const string &name)
+{
+   const auto byName = [&themes](const string &wanted) { return std::ranges::find_if(themes, [&wanted](const Entry &e) { return e.name == wanted; }); };
+   if (const auto it = byName(name); !name.empty() && it != themes.end())
+      return &*it;
+   if (const auto it = byName("base"s); it != themes.end())
+      return &*it;
+   return themes.empty() ? nullptr : &themes.front();
+}
+
 std::filesystem::path FrontendTheme::SelectLayoutFile(const std::filesystem::path &folder, const float targetAR, float &aspect)
 {
    const auto eligible = [](const std::filesystem::path &path) { return path.extension() == ".yaml"s; };
@@ -414,7 +424,9 @@ bool FrontendTheme::ParseLayout(const string &yaml, Layout &layout)
    {
       if (!hasType)
          return;
-      const bool valid = hasRect && (current.type != Element::Type::Media || hasSource) && (current.type != Element::Type::Text || hasMarkdown)
+      const bool audioMedia = current.type == Element::Type::Media && hasSource
+         && (current.media.themeFile ? TableCatalog::IsAudioFile(PathFromUTF8(current.media.source)) : lowerCase(current.media.source).starts_with("audio"sv));
+      const bool valid = (hasRect || audioMedia) && (current.type != Element::Type::Media || hasSource) && (current.type != Element::Type::Text || hasMarkdown)
          && (current.type != Element::Type::Wheel || current.wheel.band.size() >= 2);
       if (!valid)
       {
@@ -565,6 +577,11 @@ bool FrontendTheme::ParseLayout(const string &yaml, Layout &layout)
       }
       else if (key == "type"s)
          fail("the type of an element must be its first field");
+      else if (key == "attract"s)
+      {
+         if (!ParseBool(value, current.showInAttract))
+            fail("attract must be true or false");
+      }
       else if (current.type == Element::Type::Media && key == "source"s)
       {
          const string src = Unquoted(value);
@@ -591,6 +608,20 @@ bool FrontendTheme::ParseLayout(const string &yaml, Layout &layout)
             current.media.autoRotate = true;
          else if (!TryParseFloat(value, current.media.rotation))
             fail("rotation must be an angle in degrees or 'auto'");
+      }
+      else if (current.type == Element::Type::Media && key == "fit"s)
+      {
+         if (value == "contain"s)
+            current.media.fit = MediaElement::Fit::Contain;
+         else if (value == "cover"s)
+            current.media.fit = MediaElement::Fit::Cover;
+         else
+            fail("fit must be 'contain' or 'cover'");
+      }
+      else if (current.type == Element::Type::Media && key == "blur"s)
+      {
+         if (!ParseBool(value, current.media.blur))
+            fail("blur must be true or false");
       }
       else if (current.type == Element::Type::Media && (key == "start-trigger"s || key == "stop-trigger"s))
       {
@@ -655,6 +686,41 @@ bool FrontendTheme::ParseLayout(const string &yaml, Layout &layout)
             fail(key + " must be a '{ file: font.ttf, scale: 1.0, color: [r, g, b, a] }' style mapping");
          else
             *style = parsedStyle;
+      }
+      else if (current.type == Element::Type::Wheel && key == "orientation"s)
+      {
+         if (value == "vertical"s)
+            current.wheel.vertical = true;
+         else if (value == "horizontal"s)
+            current.wheel.vertical = false;
+         else
+            fail("orientation must be 'horizontal' or 'vertical'");
+      }
+      else if (current.type == Element::Type::Wheel && key == "cells"s)
+      {
+         float cells;
+         if (TryParseFloat(value, cells) && cells >= 1.f && cells <= 31.f)
+            current.wheel.cells = static_cast<int>(cells);
+         else
+            fail("cells must be a number between 1 and 31");
+      }
+      else if (current.type == Element::Type::Wheel && key == "unselected-alpha"s)
+      {
+         float alpha;
+         if (TryParseFloat(value, alpha) && alpha >= 0.f && alpha <= 1.f)
+            current.wheel.unselectedAlpha = alpha;
+         else
+            fail("unselected-alpha must be a number between 0 and 1");
+      }
+      else if (current.type == Element::Type::Wheel && key == "rotation"s)
+      {
+         if (!TryParseFloat(value, current.wheel.rotation))
+            fail("rotation must be an angle in degrees per cell");
+      }
+      else if (current.type == Element::Type::Wheel && key == "pivot"s)
+      {
+         if (!TryParseFloat(value, current.wheel.pivot))
+            fail("pivot must be a horizontal position relative to the element rectangle");
       }
       else if (current.type == Element::Type::Wheel && key == "band"s)
       {

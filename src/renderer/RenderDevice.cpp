@@ -572,7 +572,8 @@ static bool IsHDR10OutputSupported()
 }
 
 // Whether the backend can present a RGBA16F swapchain in the scRGB (linear Rec.709, 1.0 is 80 nits) colorspace. DX11/DX12: same condition
-// as HDR10 (a display in HDR mode at init). Metal: macOS displays with EDR headroom, where 1.0 is the SDR white. Vulkan: the surface must
+// as HDR10 (a display in HDR mode at init). Metal: macOS displays with EDR headroom, where 1.0 is the SDR white (BGFX checks the main
+// screen, not the one of the window, so a window on another screen may get the wrong capability). Vulkan: the surface must
 // list VK_COLOR_SPACE_EXTENDED_SRGB_LINEAR_EXT (with any format, see the Vulkan note in RenderThread). OpenGL: never.
 static bool IsScRGBOutputSupported()
 {
@@ -585,12 +586,9 @@ static bgfx::TextureFormat::Enum SelectHDRBackBufferFormat(const int hdrOutputMo
 {
    const bgfx::TextureFormat::Enum hdr10 = IsHDR10OutputSupported() ? bgfx::TextureFormat::RGB10A2 : bgfx::TextureFormat::Count;
    const bgfx::TextureFormat::Enum scRGB = IsScRGBOutputSupported() ? bgfx::TextureFormat::RGBA16F : bgfx::TextureFormat::Count;
-   switch (hdrOutputMode)
-   {
-   case 1: return scRGB != bgfx::TextureFormat::Count ? scRGB : hdr10; // scRGB first, HDR10 as fallback (experimental)
-   case 2: return hdr10 != bgfx::TextureFormat::Count ? hdr10 : scRGB; // HDR10 first, scRGB as fallback (experimental)
-   default: return hdr10; // HDR10 only (default)
-   }
+   if (hdrOutputMode == 1) // scRGB first, HDR10 as fallback
+      return scRGB != bgfx::TextureFormat::Count ? scRGB : hdr10;
+   return hdr10 != bgfx::TextureFormat::Count ? hdr10 : scRGB; // HDR10 first, scRGB as fallback (default)
 }
 
 // Colorspace to request for a swapchain: HDR10 (PQ BT.2020) or scRGB if format is the requested HDR format (hdrFormat, see SelectHDRBackBufferFormat),
@@ -863,7 +861,7 @@ void RenderDevice::RenderThread(RenderDevice* rd, bgfx::Init init)
 
    // HDR output needs the display to be in HDR mode, as SelectHDRBackBufferFormat only checks backend capabilities: a 10 bit SDR display
    // would otherwise be driven with PQ, without SDR white point nor headroom for the tonemapper to target.
-   // 'WCG' here means HDR output only (HDR10, or scRGB with the experimental Player.HDROutputColorSpace modes). Wide color gamut on SDR
+   // 'WCG' here means HDR output only (HDR10 or scRGB, see Player.HDROutputColorSpace). Wide color gamut on SDR
    // displays (e.g. Windows Auto Color Management, which needs scRGB) is not supported: DX11/DX12 only offer scRGB, like HDR10, when a
    // display is in HDR mode at init (supporting it needs a BGFX change). The caps are only evaluated at init: changing the HDR mode needs a restart.
    // With Player.ColorManagedSDR (experimental), SDR output requests sRGB instead of the platform default: no change under DX11/DX12/Vulkan/
@@ -1454,6 +1452,17 @@ void RenderDevice::BGFXDesktopRenderLoop(const bgfx::Init& init)
 #endif
 
       // Ensure we have an empty swapchain slot before submitting next frame to GPU
+      // On Vulkan, bgfx waits until the present made MaxPrerenderedFrames - 1 frames before the last one has been displayed
+      // (vkWaitForPresentKHR), so MaxPrerenderedFrames = 1 waits for the last present itself and leaves no frame queued.
+      // Mesa's Wayland WSI (AMD RADV, Intel ANV, NVK) only completes that wait on the compositor's wp_presentation 'presented'
+      // event, which Hyprland sends from the output's page flip completion, i.e. once the frame is on screen. CPU, GPU and
+      // compositor then share a single refresh without overlap, and one missed refresh halves the framerate (120 Hz -> 60 fps).
+      // On Mesa + Wayland use MaxPrerenderedFrames = 2. NVIDIA's proprietary driver holds full rate with 1.
+      // https://gitlab.freedesktop.org/mesa/mesa/-/blob/mesa-26.1.8/src/vulkan/wsi/wsi_common_wayland.c#L2717
+      // https://gitlab.freedesktop.org/mesa/mesa/-/blob/mesa-26.1.8/src/vulkan/wsi/wsi_common_wayland.c#L2753
+      // https://gitlab.freedesktop.org/mesa/mesa/-/blob/mesa-26.1.8/src/vulkan/wsi/wsi_common_wayland.c#L2999
+      // https://github.com/hyprwm/Hyprland/blob/v0.55.2/src/helpers/Monitor.cpp#L137
+      // https://github.com/hyprwm/Hyprland/blob/v0.55.2/src/protocols/PresentationTime.cpp#L113
       if (syncMode == VideoSyncMode::VSM_FRAME_PACING && waitableSwapchain)
       {
          BEGIN_SPAN(tagSpan, "WaitSC")
@@ -2680,7 +2689,7 @@ void RenderDevice::AddWindow(VPX::Window* wnd)
    // By default, ancillary windows are SDR. SelectBackBufferFormat may still reuse the RGB10A2 format of a HDR10 backbuffer on the same
    // display, which is then a 10 bit sRGB swapchain, matching the direct sRGB composition of ancillary windows (see Renderer::RenderAncillaryWindow).
    // With the experimental Player.HDRAncillaryWindows, a window on a display in HDR mode uses the main window HDR colorspace instead, and
-   // Renderer::RenderAncillaryWindow converts its sRGB composition to it. The requested colorspace and the one reported to the window
+   // Renderer::RenderAncillaryWindow converts its linear composition to it. The requested colorspace and the one reported to the window
    // (SetBackBuffer) must always match. Note: the HDR caps are those of the main window surface: under Vulkan, a window on another display
    // may not support its colorspace, which BGFX silently replaces by sRGB (see the Vulkan note in RenderThread).
    bgfx::TextureFormat::Enum hdrFormat = bgfx::TextureFormat::Count;
@@ -3761,6 +3770,14 @@ void RenderDevice::SetRenderTarget(const string& name, RenderTarget* rt, const b
       }
       rt->m_lastRenderPass = m_currentPass;
    }
+}
+
+bool RenderDevice::ResumePass(RenderPass* const pass)
+{
+   if (pass == nullptr || pass->m_rt->m_lastRenderPass != pass)
+      return false;
+   m_currentPass = pass;
+   return true;
 }
 
 void RenderDevice::AddRenderTargetDependency(RenderTarget* rt, const bool needDepth)

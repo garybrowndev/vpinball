@@ -145,7 +145,7 @@ fi
 # build bgfx
 #
 
-BGFX_EXPECTED_SHA="${BGFX_CMAKE_VERSION}-${BGFX_PATCH_SHA}-001"
+BGFX_EXPECTED_SHA="${BGFX_CMAKE_VERSION}-${BGFX_PATCH_SHA}"
 BGFX_FOUND_SHA="$([ -f bgfx/cache.txt ] && cat bgfx/cache.txt || echo "")"
 
 if [ "${BGFX_EXPECTED_SHA}" != "${BGFX_FOUND_SHA}" ]; then
@@ -197,7 +197,8 @@ fi
 # build openxr
 #
 
-OPENXR_EXPECTED_SHA="${OPENXR_SHA}"
+# BGFX only (XR): SSE4.2, like the BGFX builds (bgfx gets it from bgfx.cmake)
+OPENXR_EXPECTED_SHA="${OPENXR_SHA}-001"
 OPENXR_FOUND_SHA="$([ -f openxr/cache.txt ] && cat openxr/cache.txt || echo "")"
 
 if [ "${OPENXR_EXPECTED_SHA}" != "${OPENXR_FOUND_SHA}" ]; then
@@ -211,7 +212,7 @@ if [ "${OPENXR_EXPECTED_SHA}" != "${OPENXR_FOUND_SHA}" ]; then
    tar xzf OpenXR-SDK-Source-${OPENXR_SHA}.tar.gz
    mv OpenXR-SDK-Source-${OPENXR_SHA} openxr
    cd openxr
-   cmake \
+   CFLAGS="-msse4.2" CXXFLAGS="-msse4.2" cmake \
       -DBUILD_WITH_SYSTEM_JSONCPP=OFF \
       -DBUILD_TESTS=OFF \
       -DBUILD_API_LAYERS=OFF \
@@ -313,6 +314,7 @@ if [ "${LIBDMDUTIL_EXPECTED_SHA}" != "${LIBDMDUTIL_FOUND_SHA}" ]; then
       -DPLATFORM=macos \
       -DARCH=x64 \
       -DBUILD_STATIC=OFF \
+      -DCMAKE_OSX_DEPLOYMENT_TARGET=14.0 \
       -DCMAKE_BUILD_TYPE=${BUILD_TYPE} \
       -DENABLE_SERUM=OFF \
       -DENABLE_VNI=OFF \
@@ -350,6 +352,7 @@ if [ "${LIBSERUM_EXPECTED_SHA}" != "${LIBSERUM_FOUND_SHA}" ]; then
       -DARCH=x64 \
       -DBUILD_SHARED=ON \
       -DBUILD_STATIC=OFF \
+      -DCMAKE_OSX_DEPLOYMENT_TARGET=14.0 \
       -DCMAKE_BUILD_TYPE=${BUILD_TYPE} \
       -B build
    cmake --build build -- -j${NUM_PROCS}
@@ -383,6 +386,7 @@ if [ "${LIBPUPDMD_EXPECTED_SHA}" != "${LIBPUPDMD_FOUND_SHA}" ]; then
       -DARCH=x64 \
       -DBUILD_SHARED=ON \
       -DBUILD_STATIC=OFF \
+      -DCMAKE_OSX_DEPLOYMENT_TARGET=14.0 \
       -DCMAKE_BUILD_TYPE=${BUILD_TYPE} \
       -B build
    cmake --build build -- -j${NUM_PROCS}
@@ -417,6 +421,7 @@ if [ "${LIBVNI_EXPECTED_SHA}" != "${LIBVNI_FOUND_SHA}" ]; then
       -DARCH=x64 \
       -DBUILD_SHARED=ON \
       -DBUILD_STATIC=OFF \
+      -DCMAKE_OSX_DEPLOYMENT_TARGET=14.0 \
       -DCMAKE_BUILD_TYPE=${BUILD_TYPE} \
       -B build
    cmake --build build -- -j${NUM_PROCS}
@@ -449,6 +454,7 @@ if [ "${LIBALTSOUND_EXPECTED_SHA}" != "${LIBALTSOUND_FOUND_SHA}" ]; then
       -DPLATFORM=macos \
       -DARCH=x64 \
       -DBUILD_STATIC=OFF \
+      -DCMAKE_OSX_DEPLOYMENT_TARGET=14.0 \
       -DCMAKE_BUILD_TYPE=${BUILD_TYPE} \
       -B build
    cmake --build build -- -j${NUM_PROCS}
@@ -482,6 +488,7 @@ if [ "${LIBDOF_EXPECTED_SHA}" != "${LIBDOF_FOUND_SHA}" ]; then
       -DPLATFORM=macos \
       -DARCH=x64 \
       -DBUILD_STATIC=OFF \
+      -DCMAKE_OSX_DEPLOYMENT_TARGET=14.0 \
       -DCMAKE_BUILD_TYPE=${BUILD_TYPE} \
       -B build
    cmake --build build -- -j${NUM_PROCS}
@@ -513,6 +520,7 @@ if [ "${LIBWINEVBS_EXPECTED_SHA}" != "${LIBWINEVBS_FOUND_SHA}" ]; then
    cmake \
       -DPLATFORM=macos \
       -DARCH=x64 \
+      -DCMAKE_OSX_DEPLOYMENT_TARGET=14.0 \
       -DCMAKE_BUILD_TYPE=${BUILD_TYPE} \
       -B build
    cmake --build build -- -j${NUM_PROCS}
@@ -548,7 +556,9 @@ if [ "${X264_EXPECTED_SHA}" != "${X264_FOUND_SHA}" ]; then
       --enable-static \
       --enable-pic \
       --disable-cli \
-      --disable-opencl
+      --disable-opencl \
+      --extra-cflags="-mmacosx-version-min=14.0" \
+      --extra-ldflags="-mmacosx-version-min=14.0"
    make -j${NUM_PROCS}
    make install
    cd ..
@@ -602,7 +612,8 @@ if [ "${FFMPEG_EXPECTED_SHA}" != "${FFMPEG_FOUND_SHA}" ]; then
       --libdir=@rpath \
       --arch=x86_64 \
       --cc='clang -arch x86_64' \
-      --extra-ldflags='-Wl,-no_fixup_chains'
+      --extra-cflags="-mmacosx-version-min=14.0" \
+      --extra-ldflags="-mmacosx-version-min=14.0 -Wl,-no_fixup_chains"
    make -j${NUM_PROCS}
    cd ..
 
