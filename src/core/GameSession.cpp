@@ -186,18 +186,17 @@ void GameSession::ConfigureTableSession(Player &host, const bool isInitial)
 
    if (!host.IsEditorMode())
    {
-      for (int i = 0; i < 3; i++)
-         host.m_ptable->mViewSetups[i].ApplyTableOverrideSettings(host.m_ptable->GetSettings(), (ViewSetupID)i);
+      for (int i = 0; i < static_cast<int>(ViewSetupID::Count); i++)
+         host.m_ptable->GetViewSetup(static_cast<ViewSetupID>(i)).ApplyTableOverrideSettings(host.m_ptable->GetSettings(), static_cast<ViewSetupID>(i));
    }
 
    // 'playfield' windowed mode is defined in the settings (not in the table file)
-   if (ViewSetup &viewSetup = host.m_ptable->GetViewSetup(); viewSetup.mMode == VLM_WINDOW)
+   if (ViewSetup &viewSetup = host.m_ptable->GetViewSetup(); viewSetup.mMode == ViewLayoutMode::Window)
       viewSetup.SetWindowModeFromSettings(host.m_ptable);
 
    // Cabinet autofit, so that the loading screen already uses its view (window mode, which also decides the rotation).
    // Applied again after the script start (see below)
-   host.SetCabinetAutoFitMode(host.m_ptable->GetSettings().GetPlayer_CabinetAutofitMode());
-   host.SetCabinetAutoFitPos(host.m_ptable->GetSettings().GetPlayer_CabinetAutofitPos());
+   host.PerformAutoFit(host.m_ptable->GetSettings().GetPlayer_CabinetAutofitMode(), host.m_ptable->GetSettings().GetPlayer_CabinetAutofitPos());
 
    host.m_backglassVolume = dequantizeUnsignedPercent(host.m_ptable->GetSettings().GetPlayer_MusicVolume());
    host.m_playfieldVolume = dequantizeUnsignedPercent(host.m_ptable->GetSettings().GetPlayer_SoundVolume());
@@ -209,6 +208,7 @@ void GameSession::ConfigureTableSession(Player &host, const bool isInitial)
    // Apply the (eventually per table overridden) keyboard nudge settings to the input live state
    host.m_pininput.m_nudgeHandler->SetKeyboardNudgeMode(static_cast<VPX::Physics::NudgeHandler::KeyboardNudgeMode>(host.m_ptable->GetSettings().GetPlayer_KeyboardNudgeMode()));
    host.m_pininput.m_nudgeHandler->SetKeyboardNudgeStrength(host.m_ptable->GetSettings().GetPlayer_KeyboardNudgeStrength());
+   host.m_liveUI->SetPlumbOverlayEnabled(host.m_ptable->GetSettings().GetPlayer_PlumbOverlay());
 
    Ball::ResetBallIDCounter();
 }
@@ -356,13 +356,13 @@ void GameSession::InitializePhysics(Player &host, const bool isInitial)
       }
 
       // if left flipper is hold during load, then swap DT/FS view (for quick testing)
-      if (host.m_ptable->GetViewMode() != BG_FSS && !host.m_tblMirrorEnabled && leftFlipPressed)
+      if (host.m_ptable->GetViewMode() != ViewSetupID::FullSingleScreen && !host.m_tblMirrorEnabled && leftFlipPressed)
       {
          PLOGI << "Left flipper button detected as pressed during load, swapping playfield/backglass view";
          switch (host.m_ptable->GetViewMode())
          {
-         case BG_DESKTOP: host.m_ptable->SetViewSetupOverride(BG_FSS); break;
-         case BG_FSS: host.m_ptable->SetViewSetupOverride(BG_DESKTOP); break;
+         case ViewSetupID::Desktop: host.m_ptable->SetViewSetupOverride(ViewSetupID::FullSingleScreen); break;
+         case ViewSetupID::FullSingleScreen: host.m_ptable->SetViewSetupOverride(ViewSetupID::Desktop); break;
          default: break;
          }
       }
@@ -377,15 +377,8 @@ void GameSession::InitializePhysics(Player &host, const bool isInitial)
    if (host.m_tblMirrorEnabled)
    {
       host.m_audioPlayer->SetMirrored(true);
-      int viewportWidth = host.m_playfieldWnd->GetWidth();
-      int viewportHeight = host.m_playfieldWnd->GetHeight();
-      if (const RenderTarget *const captureTarget = host.m_renderer->GetCapturePlayfieldTarget(); captureTarget != nullptr)
-      {
-         viewportWidth = captureTarget->GetWidth();
-         viewportHeight = captureTarget->GetHeight();
-      }
-      int rotation = (int)(host.m_ptable->GetViewSetup().GetRotation(host.m_renderer->m_stereo3D, viewportWidth, viewportHeight)) / 90;
-      host.m_renderer->SetFlip(rotation == 0 || rotation == 2 ? ModelViewProj::FLIPX : ModelViewProj::FLIPY);
+      const int orientation = host.m_renderer->GetPrimaryView()->GetOutputOrientation();
+      host.m_renderer->SetFlip(orientation == 0 || orientation == 2 ? ModelViewProj::FLIPX : ModelViewProj::FLIPY);
    }
    else
    {
@@ -536,7 +529,7 @@ void GameSession::StartScript(Player &host)
    host.m_ptable->FireOptionEvent(PinTable::OptionEventType::Initialized);
 
    if (m_detectScriptHang)
-      m_scriptInterpreter->StartHangWatch([this, &host]() { return host.IsPlaying(false); });
+      m_scriptInterpreter->StartHangWatch([this, &host]() { return host.IsPlaying(); });
 }
 
 void GameSession::CompleteSession(Player &host)
@@ -545,8 +538,7 @@ void GameSession::CompleteSession(Player &host)
    host.SetPlayState(false);
 
    // Cabinet autofit again, as the script may change what is visible and taken into account (e.g. a VR cabinet model)
-   host.SetCabinetAutoFitMode(host.m_ptable->GetSettings().GetPlayer_CabinetAutofitMode());
-   host.SetCabinetAutoFitPos(host.m_ptable->GetSettings().GetPlayer_CabinetAutofitPos());
+   host.PerformAutoFit(host.m_ptable->GetSettings().GetPlayer_CabinetAutofitMode(), host.m_ptable->GetSettings().GetPlayer_CabinetAutofitPos());
    host.m_renderer->InvalidateLayout();
 
    // Initialize stereo rendering
@@ -572,6 +564,13 @@ void GameSession::CompleteSession(Player &host)
 
 void GameSession::ShutdownTableSession(Player& host)
 {
+   // Dump the session's worst frames (when enabled) before the profiler is reset by the next session's
+   // InitFPS: without this, sessions ending through an in-place table transition would lose the capture,
+   // as the player teardown is the only other dump site and the player may survive many table transitions
+   host.m_logicProfiler.LogWorstFrame();
+   if (&host.m_logicProfiler != host.m_renderProfiler)
+      host.m_renderProfiler->LogWorstFrame();
+
    // Update the play statistics of the frontend info file along the table (see docs/FileLayout.md)
    if (m_trackTableSessionStats)
    {
@@ -612,8 +611,7 @@ void GameSession::ShutdownTableSession(Player& host)
       host.SaveUsedTextures();
 
    // Stop all sounds started during the session (on the default device, mirrored audio is stopped with the master)
-   for (VPX::Sound *sound : host.m_ptable->m_vsound)
-      host.m_audioPlayer->StopSound(sound);
+   host.m_audioPlayer->ReleaseAllSounds();
    host.m_audioPlayer->PauseMusic();
    host.m_pauseMusicRefCount = 0;
    if (host.m_audioLaneMixer)

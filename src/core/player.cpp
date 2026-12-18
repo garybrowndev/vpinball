@@ -13,6 +13,7 @@
 #include <array>
 #include <filesystem>
 
+#include "core/TournamentFile.h"
 #include "audio/AudioPlayer.h"
 #include "audio/AudioStreamPlayer.h"
 #include "core/AttractCapture.h"
@@ -22,6 +23,7 @@
 #include "media/H264F4VEncoder.h"
 #include "parts/ball.h"
 #include "parts/flasher.h"
+#include "parts/kicker.h"
 #include "parts/light.h"
 #include "parts/primitive.h"
 #include "parts/Sound.h"
@@ -45,6 +47,9 @@
 #include "unordered_dense.h"
 #include "utils/denormals.h"
 #include "utils/ushock_output.h"
+#if defined(CRASH_HANDLER) || defined(VPX_STANDALONE_CRASH_HANDLER)
+#include "utils/CrashHandler.h"
+#endif
 
 #ifdef _MSC_VER
 // Used to log which program steals the focus from VPX
@@ -143,11 +148,11 @@ Player::Player(PinTable *const table, const PlayMode playMode, LoadProgress &loa
    // the very start of the Player. Released in the destructor.
    SDL_SetHint(SDL_HINT_WINDOW_ALLOW_TOPMOST, "0");
    SDL_SetHint(SDL_HINT_TRACKPAD_IS_TOUCH_ONLY, "1");
-   #ifdef _WIN32
-      // Window message key events carry the message time (~15.6 ms system tick steps): raw input reads them on a dedicated thread
-      // with precise timestamps. The SDL_WINDOWS_RAW_KEYBOARD environment variable overrides the setting
-      SDL_SetHint(SDL_HINT_WINDOWS_RAW_KEYBOARD, g_settingsService.GetAppSettings().GetInput_RawKeyboard() ? "1" : "0");
-   #endif
+   // Window message key events carry the message time (~15.6 ms system tick steps): raw input reads them on a dedicated thread
+   // with precise timestamps. But this comes with a few issues that make it unsuitable for VPX:
+   // - it breaks the SDL handling of missing Shift key release events, leading to sticky flippers when both Shift are pressed at the same time (see SDL_windowsevent.c, the fix regarding shift KEYUP based on GetKeyState which is not in sync with raw input state)
+   // - it interfers with keyboard hooks
+   // SDL_SetHint(SDL_HINT_WINDOWS_RAW_KEYBOARD, "1");
    if (!SDL_InitSubSystem(SDL_INIT_VIDEO))
    {
       PLOGE << "SDL_InitSubSystem(SDL_INIT_VIDEO) failed: " << SDL_GetError();
@@ -235,6 +240,12 @@ Player::Player(PinTable *const table, const PlayMode playMode, LoadProgress &loa
          PLOGI << "Plugin " << plugin->m_id << " was found but is disabled (" << plugin->m_library << ')';
       }
    }
+
+   // Plugins can replace the process-wide exception filter while initializing (libserum does).
+   // Restore VPX's handler after loading them, so their filters do not suppress crash reporting.
+#if defined(CRASH_HANDLER) || defined(VPX_STANDALONE_CRASH_HANDLER)
+   rde::CrashHandler::Init();
+#endif
 
    m_logicProfiler.NewFrame(0);
    m_renderProfiler = new FrameProfiler();
@@ -365,7 +376,7 @@ Player::Player(PinTable *const table, const PlayMode playMode, LoadProgress &loa
    {
       m_renderer = std::make_unique<Renderer>(m_ptable, m_playfieldWnd, m_videoSyncMode, stereo3D);
       if (m_playMode == PlayMode::CaptureAttract)
-         m_renderer->EnableCapturePlayfieldOutput(m_captureOptions.playfieldWidth, m_captureOptions.playfieldHeight);
+         m_renderer->EnableCapturePlayfieldOutput(m_captureOptions.playfieldWidth, m_captureOptions.playfieldHeight, m_captureOptions.uiRotationQuarterTurns);
    }
    catch (HRESULT hr)
    {
@@ -438,6 +449,9 @@ Player::Player(PinTable *const table, const PlayMode playMode, LoadProgress &loa
 
    m_loadProgress->SetProgress("Starting..."s, 100);
    m_loadProgress = &m_defaultLoadProgress; // The caller's reporter only lives during construction, later session reloads (table switches) log
+
+   if (m_playMode == PlayMode::Frontend)
+      m_liveUI->m_frontendUI.OnFrontendSessionEntered();
 
    // Perform a quick render to avoid displaying a blank screen while starting
    m_renderer->DisableStaticPrePass(true);
@@ -716,7 +730,7 @@ bool Player::TryRecordInPlaceRestart(PinTable *const table, const PlayMode playM
    return true;
 }
 
-void Player::SetTable(PinTable *const table, const TableTransition transition)
+void Player::SetTable(PinTable *const table, const TableTransition transition, const std::optional<PlayMode> &playModeOverride)
 {
    if (table == nullptr)
       return;
@@ -751,10 +765,11 @@ void Player::SetTable(PinTable *const table, const TableTransition transition)
          m_pendingTableStack = false;
       }
       m_pendingTablePop = false; // A pending stacked session pop is superseded as well (the stack is released with the player)
-      if (TryRecordInPlaceRestart(table, m_playMode, VROverride::Auto))
+      const PlayMode targetPlayMode = playModeOverride.value_or(m_playMode);
+      if (TryRecordInPlaceRestart(table, targetPlayMode, VROverride::Auto))
          return;
       m_pendingSwitch.table = table;
-      m_pendingSwitch.playMode = m_playMode;
+      m_pendingSwitch.playMode = targetPlayMode;
       // Set the closing state directly, bypassing SetCloseState's stacked session handling which would
       // pop back to the previous table instead of ending the session
       m_closing = CS_STOP_PLAY;
@@ -768,6 +783,9 @@ void Player::SetTable(PinTable *const table, const TableTransition transition)
    }
    m_pendingTable = table;
    m_pendingTableStack = (transition == TableTransition::Stack);
+   m_pendingTablePlayModeOverride = playModeOverride.has_value();
+   if (playModeOverride.has_value())
+      m_pendingTablePlayMode = *playModeOverride;
 }
 
 void Player::RequestSessionRestart(PinTable *const table, const PlayMode playMode, const VROverride vr, const bool suspend, const std::shared_ptr<CaptureSpec> &captureSpec)
@@ -1046,6 +1064,7 @@ void Player::ApplyTableTransition(PinTable *const newTable, const bool stackTabl
 
    m_ptable = newTable; // The adopted reference becomes the player's one
    g_settingsService.SetTableOverride(&m_ptable->GetSettings());
+   m_pluginAPI.PluginUI().ReloadSettings();
    m_playMode = restore ? restore->playMode : playModeOverride ? *playModeOverride : (newTable->m_liveBaseTable ? PlayMode::Play : PlayMode::FullEdit);
 
    // Track the frontend table of the session chain: it is kept alive while playing so that ending a play
@@ -1097,6 +1116,9 @@ void Player::ApplyTableTransition(PinTable *const newTable, const bool stackTabl
    m_physics->StartPhysics();
    SetPlayState(true);
 
+   if (m_playMode == PlayMode::Frontend)
+      m_liveUI->m_frontendUI.OnFrontendSessionEntered();
+
    // A frontend table launch keeps its loading screen up through the switch: drop it now that the new session runs
    m_liveUI->m_frontendUI.EndTableLoading();
 
@@ -1117,6 +1139,8 @@ Player::~Player()
    m_captureProgressScreen.reset();
    m_closing = CS_CLOSED;
    PLOGI << "Closing player...";
+
+   VPX::TournamentFile::WaitForGeneration(); // It notifies the UI
 
    // Release the UI first so that its teardown still sees a live script interpreter (option events,...)
    delete m_liveUI;
@@ -1261,57 +1285,12 @@ bool Player::ShowStats() const
 
 bool Player::ShouldHideDesktopCursor() const { return !IsVR() || (m_renderer && m_renderer->NeedsDesktopSceneRender()); }
 
-void Player::OnFocusChanged()
-{
-   // A lost focus event happens during player destruction when the main window is destroyed
-   if (m_closing == CS_CLOSED)
-      return;
-
-   SetPlayState(m_wantsToPlay, m_pauseTimeTarget == 0 ? 0 : max(1u, m_pauseTimeTarget - min(m_pauseTimeTarget, m_time_msec)));
-
-   if (m_playfieldWnd->IsFocused())
-   {
-      PLOGI << "Playfield window gained focus";
-   }
-   else
-   {
-      m_BallHistory.ResetTrainerRunStartTime();
-#ifdef _MSC_VER
-      HWND foregroundWnd = GetForegroundWindow();
-      if (foregroundWnd)
-      {
-         string focusedWnd = "undefined"s;
-         DWORD foregroundProcessId;
-         const DWORD foregroundThreadId = GetWindowThreadProcessId(foregroundWnd, &foregroundProcessId);
-         char tmp[MAXSTRING];
-         if (foregroundProcessId)
-         {
-            HANDLE foregroundProcess = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION /* PROCESS_QUERY_INFORMATION | PROCESS_VM_READ */, FALSE, foregroundProcessId);
-            if (foregroundProcess)
-            {
-               if (GetProcessImageFileName(foregroundProcess, tmp, std::size(tmp)))
-                  focusedWnd = tmp;
-            }
-         }
-         GetWindowText(foregroundWnd, tmp, std::size(tmp));
-         PLOGI << "Playfield window lost focus to window with title: '" << tmp << "' created by application: " << focusedWnd;
-      }
-      else
-      {
-         PLOGI << "Playfield window lost focus.";
-      }
-#else
-      PLOGI << "Playfield window lost focus.";
-#endif
-   }
-}
-
 void Player::SetPlayState(const bool isPlaying, const uint32_t delayBeforePauseMs)
 {
    m_wantsToPlay = isPlaying;
    m_pauseTimeTarget = (!isPlaying || delayBeforePauseMs == 0.f) ? 0 : (m_time_msec + delayBeforePauseMs);
 
-   const bool willPlay = IsPlaying(m_playfieldWnd->IsVisible());
+   const bool willPlay = IsPlaying();
    if (m_playing != willPlay)
    {
       m_playing = willPlay;
@@ -1397,35 +1376,39 @@ void Player::DestroyBall(Ball *pBall)
    assert(pBall);
    if (!pBall) return;
 
-   RemoveFromVectorSingle(m_vball, pBall);
+   RemoveBallFromSession(pBall);
    m_vballDelete.push_back(pBall);
    pBall->PhysicRelease(m_physics, false);
+}
 
+void Player::RemoveBallFromSession(Ball *pBall)
+{
+   assert(pBall);
+   if (!pBall)
+      return;
+
+   RemoveFromVectorSingle(m_vball, pBall);
    if (m_pactiveball == pBall)
       m_pactiveball = m_vball.empty() ? nullptr : m_vball.front();
    if (m_pactiveballDebug == pBall)
       m_pactiveballDebug = m_vball.empty() ? nullptr : m_vball.front();
-   m_liveUI->m_ballControl.ClearDraggedBall(pBall);
+   if (m_liveUI)
+      m_liveUI->m_ballControl.ClearDraggedBall(pBall);
+   // A later Kick or LastCapturedBall would use the ball out of the session, then freed (deferred delete, or with the editor undo record)
+   for (IEditable *const part : m_ptable->GetParts())
+      if (part->GetItemType() == eItemKicker)
+         static_cast<Kicker *>(part)->ForgetBall(&pBall->m_hitBall);
 }
 
-void Player::SetCabinetAutoFitMode(int mode)
+bool Player::PerformAutoFit(const int mode, const float pos)
 {
-   m_cabinetAutoFitMode = mode;
-   if (m_cabinetAutoFitMode != 0 && m_ptable->GetViewMode() == ViewSetupID::BG_FULLSCREEN)
-   {
-      Vertex3Ds playerPos(m_ptable->GetSettings().GetPlayer_ScreenPlayerX(), m_ptable->GetSettings().GetPlayer_ScreenPlayerY(), m_ptable->GetSettings().GetPlayer_ScreenPlayerZ());
-      m_ptable->GetViewSetup().SetWindowAutofit(m_ptable, playerPos, m_renderer->GetDisplayAspectRatio(), m_cabinetAutoFitPos, m_cabinetAutoFitMode == 2, [](string) { });
-   }
-}
-
-void Player::SetCabinetAutoFitPos(float pos)
-{
-   m_cabinetAutoFitPos = pos;
-   if (m_cabinetAutoFitMode == 1 && m_ptable->GetViewMode() == ViewSetupID::BG_FULLSCREEN)
-   {
-      Vertex3Ds playerPos(m_ptable->GetSettings().GetPlayer_ScreenPlayerX(), m_ptable->GetSettings().GetPlayer_ScreenPlayerY(), m_ptable->GetSettings().GetPlayer_ScreenPlayerZ());
-      m_ptable->GetViewSetup().SetWindowAutofit(m_ptable, playerPos, m_renderer->GetDisplayAspectRatio(), m_cabinetAutoFitPos, m_cabinetAutoFitMode == 2, [](string) { });
-   }
+   if (mode == 0 || m_ptable->GetViewMode() != ViewSetupID::Cabinet)
+      return false;
+   const Settings &settings = m_ptable->GetSettings();
+   const Vertex3Ds playerPos(settings.GetPlayer_ScreenPlayerX(), settings.GetPlayer_ScreenPlayerY(), settings.GetPlayer_ScreenPlayerZ());
+   m_ptable->GetViewSetup().SetWindowAutofit(m_ptable, playerPos, m_renderer->GetDisplayAspectRatio(), pos, mode == 2, [](string) { });
+   m_renderer->InvalidateLayout();
+   return true;
 }
 
 void Player::FireTimers(const int mode) { m_timers.FireTimers(mode, m_time_msec); }
@@ -1601,12 +1584,6 @@ void Player::ProcessOSMessages(const bool isInitialized)
       case SDL_EVENT_DROP_FILE:
          if (m_playMode == PlayMode::Frontend && e.drop.data)
             VPX::Frontend::FrontendUI::OpenTableFile(PathFromUTF8(e.drop.data));
-         break;
-
-      case SDL_EVENT_WINDOW_FOCUS_GAINED:
-      case SDL_EVENT_WINDOW_FOCUS_LOST:
-         isPFWnd = (SDL_GetWindowFromID(e.window.windowID) == m_playfieldWnd->GetCore()) || IsVR();
-         OnFocusChanged();
          break;
 
       case SDL_EVENT_WINDOW_CLOSE_REQUESTED:
@@ -2183,7 +2160,8 @@ void Player::FinishFrame()
       m_timers.TimerRelease(pBall);
       if (m_scriptInterpreter)
          m_scriptInterpreter->RemoveItem(pBall);
-      m_ptable->RemovePart(pBall);
+      if (FindIndexOf(m_ptable->GetParts(), static_cast<IEditable *>(pBall)) != -1)
+         m_ptable->RemovePart(pBall);
    }
    m_vballDelete.clear();
 

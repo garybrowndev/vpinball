@@ -5,6 +5,7 @@
 
 #include "core/VPApp.h"
 #include "parts/Collection.h"
+#include "parts/flasher.h"
 #include "physics/collideex.h"
 #include "physics/PhysicsEngine.h"
 #include "renderer/RenderCommand.h"
@@ -288,20 +289,24 @@ void Textbox::Render(const unsigned int renderMask)
          return;
 
       m_renderer->UpdateDesktopBackdropShaderMatrix(true, false, true);
-      if (!m_hasUploadedFrame || (m_texture == nullptr) || (dmd.state.frameId != m_uploadedFrameId) || (*dmd.source != m_uploadedSrc))
+      const bool legacyUnlitDots = m_renderer->IsLegacyDMDRenderer(0); // See Flasher::AddLegacyUnlitDots
+      if (!m_hasUploadedFrame || (m_texture == nullptr) || (dmd.state.frameId != m_uploadedFrameId) || (*dmd.source != m_uploadedSrc) || (legacyUnlitDots != m_uploadedLegacyUnlitDots))
       {
          BaseTexture::Update(m_texture, dmd.source->width, dmd.source->height,
                  dmd.source->frameFormat == CTLPI_DISPLAY_FORMAT_LUM32F  ? BaseTexture::BW_FP32
                : dmd.source->frameFormat == CTLPI_DISPLAY_FORMAT_SRGB565 ? BaseTexture::SRGB565
                                                                          : BaseTexture::SRGB,
             dmd.state.frame);
+         if (legacyUnlitDots)
+            Flasher::AddLegacyUnlitDots(dmd, m_texture.get());
          m_uploadedSrc = *dmd.source;
          m_uploadedFrameId = dmd.state.frameId;
+         m_uploadedLegacyUnlitDots = legacyUnlitDots;
          m_hasUploadedFrame = true;
       }
       // DMD support for textbox is for backward compatibility only, so only use compatibility style #0
       const vec3 color = m_texture->m_format == BaseTexture::BW_FP32 ? convertColor(m_d.m_fontcolor) : vec3(1.f, 1.f, 1.f);
-      m_renderer->SetupDMDRender(0, true, color, m_d.m_intensity_scale, m_texture, 1.f, 0.f, Renderer::Reinhard, nullptr,
+      m_renderer->SetupDMDRender(0, true, color, m_d.m_intensity_scale, m_texture, 1.f, 0.f, m_renderer->GetBackdropDisplayOutput(), nullptr,
          vec4(0.f, 0.f, 0.f, 0.f), vec3(1.f, 1.f, 1.f), 0.f,
          nullptr, vec4(), vec3(0.f, 0.f, 0.f));
       m_renderer->m_renderDevice->DrawTexturedQuad(m_renderer->m_renderDevice->m_DMDShader, vertices);

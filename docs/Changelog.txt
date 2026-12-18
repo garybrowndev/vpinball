@@ -1,13 +1,33 @@
 VP 10.9.0 Changelog
 ------------------------
 
+CHANGED SINCE 10.9.0 BETA1/2 (may need attention when updating!):
+
+- DMD and segment display brightness is now physically calibrated like the rest of the scene (1.0 = SDR white, about 200 nits), from display datasheets: plasma DMD 50 fL (170 cd/m2), LED DMD 100 fL, plasma digits 100 fL at 1/16 and 210 fL at 1/7 multiplexing.
+  The brightness is the luminance of a lit dot or segment whatever its color (profile tint times part color), so colored displays (like an orange neon one) are no longer darker than white ones.
+  As a result, there are new defaults: DMD 'Dot Brightness' 0.85 for the plasma profiles (Legacy, Neon Plasma, Generic Plasma) and 2 for the LED ones (was 25), segment 'Brightness' 2.5 (was 5; compromise between alphanumeric and numeric displays, and estimate for VFD and LED).
+  The DMD 'Unlit Dot Tint' default is now 0x303030 (was 0x404040), matching the ~30:1 lit/unlit contrast of plasma DMDs.
+  Note that colorized (RGB) DMD frames are authored for SDR, so they are not compensated: their white is at the brightness level (the SDR white at 1).
+  Values set in betas are kept and may now look far too bright: reset them (empty value in VPinballX.ini or the table .ini), or scale them down (DMD values by ~1/25, segment values by ~1/2).
+- Displays on the desktop backdrop, in an embedded window or in their own window (backglass, score view, topper) no longer use a Reinhard tonemapping curve,
+  which compressed DMD shades and segment levels towards white and shifted colored displays towards yellow. All mappings now keep the hue:
+  CRT, LCD and video displays are shown as authored, only clipping what exceeds white (or the HDR display peak).
+  DMD (also colorized frames) and segment displays are shown at their level if the output can show it, otherwise all levels are scaled alike (keeping the shades apart).
+  A new 'Color Fade' profile setting sets a rate to fade towards white if the output (SDR or HDR) is not able to match the maximum brightness: 0 keeps the exact color.
+  DMD dots are raised to emit the light of the uniform dots their brightness is calibrated for (the rendered dots are darkened at their border by 'Dot Sharpness').
+  The glow seen through rough glass ('Diffuse Glow') now carries exactly the light of the dots or segments, 1 meaning that the glass only spreads it
+  (before, it depended on the dot size and the segment shapes: segment glows emitted up to 1.5x the segment light). The DMD default is now 1 (was 0.1, about the same).
+  NOTE: to get a physically plausible/correct reproduction of DMDs or Segments, use a HDR display (with large headroom), leave all profile values at their default, and enable the "HDR Ancillary Windows" setting.
+
+------------------------
+
 Main highlighted features, detailed below:
-- VPX is now also available as part of a standalone player, and for a large variety of platforms: Linux, macOS (incl. HiDPI), iOS, Android (13+), Raspberry Pi, Meta Quest, Windows, Web browser (via WebAssembly/WebGPU), ...
+- VPX is now also available as part of a standalone player, and for a large variety of platforms: Linux, macOS (incl. HiDPI), iOS, Android (14+), Raspberry Pi, Meta Quest, Windows, Web browser (via WebAssembly/WebGPU), ...
   The standalone player package includes all components needed to play tables. As it also exists for Windows, it can help remove some sporadic slowdown/stutters (due to VBScript scanning done by the OS, which is non-existant in the standalone build due to libwinevbs usage).
 - Major internal technical update: The BGFX variant is now the default flavor, the DX9 and OpenGL versions are deprecated and should not be used anymore, as these do not feature all of the new improvements.
 - Deep work on gameplay stability and latency has been performed, leading to much improved overall game stability, less latency, better framerates, and nudging.
   Note that the 'Frame Pacing' vsync setting is now the recommended setting if using the BGFX variant due to this!
-- The LiveEditor is now (mostly) as powerful as the 'old' Windows UI Editor, but its fully realtime!
+- The LiveEditor is now as powerful (maybe even more) as the 'old' Windows UI Editor, and its fully realtime!
 - A new plugin system allows to hook up all kinds of 3rdparty extensions, apps and tools into VPX
 
 Note that these changes need explicit configuration updates when upgrading to 10.9.0, at least for input, display and nudging.
@@ -22,7 +42,13 @@ FEATURES:
   . the table list can be filtered (favorites, tag, manufacturer, decade) and sorted (title, year, manufacturer, last played, play count)
   . jukebox (attract) mode: after an idle delay, the wheel cycles through random tables with media
   . medias can be stills, animated images (APNG) or videos (incl. Matroska/WebM videos with an alpha layer)
-  . themable layout: themes made of aspect ratio variant images (color keyed layout map plus optional under/overlay) are selected per display and managed from the settings; a 'base' theme is bundled
+  . themable layout: themes are YAML documents describing the layout as a draw sequence of different media (stills, animations or videos, from the theme or from a
+    table media type), markdown text with table placeholders ({title}, {manufacturer}, {year}, {playcount}, ...), the table wheel along a band, and a scrolling table list;
+    they are selected per display and managed from the settings, a 'base' theme is bundled, and a layout matching the presentation is generated when no theme applies
+  . theme media elements can also be sounds (e.g. navigation sound effects), text elements can show table or theme images inline (e.g. a '(Logo)' media as the table title), and only the elements marked 'attract: true' are drawn in jukebox mode
+  . media types are open-ended: every '(Type)' file name prefix found in a 'medias' folder defines a media slot; the score view uses a single '(ScoreView)' type
+  . table media capture for the frontend: videos (H.264 .f4v) or stills (.webp) of the playfield, backglass, score view and topper, written to the table's 'medias' folder,
+    for the selected table (table menu, media manager) or for all the missing medias of the catalog at once (settings)
 
 - add a startup wizard via the in-game UI, proposed on start until finished or dismissed ('Don't ask again'): display mode, physical displays, output layout, cabinet dimensions and table folders
   (an existing setup is offered as the starting point, outputs set up for a disconnected display are moved to a free one), it can be run again from the settings
@@ -50,11 +76,10 @@ FEATURES:
 
 - table settings override will only save actual overrides, so only those settings that are different from application settings and default values
 - note that in general, the separation of table settings vs global settings (and overrides) has been dramatically revamped, also in the InGameUI
-  (e.g. screen-space reflections)
 
 - command line editor options have been reworked:
   . add -v command line option to just output the version and quit
-  . add -CaptureAttract command line option to automatically capture an attract video
+  . add -CaptureAttract command line option to automatically capture attract media: an image sequence (frames, framerate, table), or the stills/videos described by a JSON capture specification
   . add -Convert command line option to convert a table between the .vpx and .vpz pack file formats
   . the -Edit command is now available on all platforms, starting the Win32 editor on Windows editor builds and the live editor elsewhere, and its table filename is now optional (a file that fails to load is ignored)
   . add -WinEdit command line option to explicitly start the Win32 editor (Windows editor builds only)
@@ -82,6 +107,8 @@ FEATURES:
   glossy materials now also feature the missing edge term for the environment lighting; for both the environment and the point lights it
   follows the masking/shadowing of a rough surface (GGX/Smith): rough materials (e.g. rubbers) only get a faint rim, smooth ones a strong one;
   and the balls now reflect lights according to their bulb size and distance, picks the brightest nearby lights (lights that are off are ignored), and no longer doubles the inserts already reflected from the playfield
+- add a per light 'Light Radius' (radius of the light emitting surface), which sets both the size of the light spot reflected on the balls and the softness of
+  the raytraced ball shadows; these used a fixed radius before, so they slightly change on existing tables (see 'Upgrading Table 10.9.0.md')
 
 - balls can now be created and edited directly from the editor like all other parts, and not only from the script
 - the movement of the ball is now slightly extrapolated/predicted to (ideally) reduce the display/visual latency to 0
@@ -122,6 +149,8 @@ FEATURES:
     better nudging, more stable gameplay emulation, as well as a performance boost
   . it supports rendering to multiple outputs (windows)
   . also supports MSAA for anti-aliasing
+  . on x86/x64 (Windows, Linux, macOS), BGFX requires an SSE4.2 capable CPU (Intel Core i 1st gen./Nehalem, AMD Bulldozer/Jaguar or newer).
+    (DX9 and OpenGL variants stay on SSE2, as before)
 
 - input system was rewritten with the following changes:
   . selecting between different input APIs is not needed anymore, as SDL is now used on all platforms (on Windows it supports simultaneously all XInput & DirectInput devices),
@@ -139,7 +168,6 @@ FEATURES:
   . on the Windows platform, the presence of xinput.dll is not needed anymore, allowing to run VPX on Windows installs without the XBox Gaming Subsystem
   . on the Windows platform, the accessibility shortcuts are now fully disabled when playing
   . on the Windows platform, the Windows keys can now be used as a normal key input
-  . on the Windows platform, the keyboard is now read through raw input (lower latency); can be disabled again if problems arise ('Raw Keyboard Input' setting) e.g. if key remapping tools like AutoHotkey misbehave
   . a few hardware devices and generic layouts are automatically detected, when this happens, the user is supposed to apply the corresponding default mapping.
     Explicit support for some very old hardware has been removed (Microsoft's Sidewinder, UltraCade's UltraPin,...)
     Explicit support for newer hardware has been added (Pinscape, Arcade2TV-XR)
@@ -151,7 +179,7 @@ FEATURES:
   and shown with their names for a few seconds on the first table start.
   this overlay can be toggled to appear permanently from the in-game menu and the input settings
 
-- add Wide Color Gamut output (a.k.a. HDR display) support (BGFX using DirectX output only):
+- add Wide Color Gamut output (a.k.a. HDR display) support (BGFX only: DirectX 11/12 and Vulkan on Windows, Vulkan on Linux/Wayland, Metal on macOS):
   This comes with an additional video preference option to ignore all tonemappers in order to fully exploit the high dynamic range (its recommended to disable tonemapping, which is the default)
   and an additional global exposure scale multiplier to adapt to the display capabilities
   (note that one should use Windows 11, along with the MS HDR calibration tool for best results with optimal range)
@@ -160,16 +188,17 @@ FEATURES:
   configuration changes, Wayland compositor settings, window moved to another display)
   (Note that switching HDR on/off in the OS requires a player restart)
 - On macOS, the current EDR headroom is used, which follows the display brightness (instead of the maximum potential one),
-  and HDR10 output places the SDR white at 100 nits (Apple's reference white for PQ content)
-- Additional experimental/WIP HDR options (off by default, applied when the player is restarted unless noted):
-  . 'HDR Output Format' can prefer scRGB (16 bit floating point, linear) output with HDR10 as fallback; or HDR10 with scRGB as fallback; instead of HDR10 only (=default)
-    (scRGB is the native format of the Windows desktop compositor and of macOS EDR, and some drivers may offer it without HDR10)
-    (it comes at slightly lower performance, but with higher fidelity and better look of the liveUI)
+  and HDR output places the SDR white at 100 nits (Apple's reference white for PQ content)
+- 'HDR Output Format' (applied on player-restart only):
+  . HDR10 output can fall back to scRGB (16 bit floating point, linear) if HDR10 is not offered (=default); or scRGB output can be preferred, with HDR10 as fallback
+    (scRGB is the native format of the Windows desktop compositor and of macOS EDR,
+     it may come at slightly lower performance, but with higher fidelity and better look of the liveUI)
+- 'HDR Highlight Mapping' can use a curve based on ITU-R BT.2390 (per color component, or hue preserving); or a custom spline (=default).
+  all try to be as linear as feasible, and leave the clipping to the display (as the reported HDR display nit peak may be wrong)
+- Additional experimental/WIP HDR options (off by default, applied on player-restart only):
   . 'Color Managed SDR Output' (macOS only) tags SDR output explicitly as sRGB, so that macOS adapts its colors to wide gamut displays
-  . 'HDR Highlight Mapping' (changeable live) can use a curve based on ITU-R BT.2390; or a custom spline (=default).
-    both try to be as linear as possible, and leave the clipping to the display, as the reported HDR display nit peak may be wrong
   . 'HDR Ancillary Windows' optionally outputs the backglass, score view and topper windows in the same playfield HDR format
-    when they are on a display in HDR mode, with their content placed at the display SDR white level
+    when they are on a display in HDR mode, with their content placed at the display SDR white level (DMD and segment displays using the HDR headroom above it)
 
 - add 'Where Used' dialog in the Image/Material Manager:
   One of the challenges when creating or modding tables is hunting down all the table objects that reference a particular image/material
@@ -237,7 +266,7 @@ FEATURES:
   . AltSound: provides alternate sounds for PinMAME emulated tables
   . BAM: headtracking driven by BAM-Tracker for the cabinet 'window' view mode (Windows only)
   . B2S: a newer B2S renderer which supports light fading, better mech animation, but is still far from feature complete, expect more changes!
-  . DMDUtil: supports rendering to physical DMDs (ZeDMD,...)
+  . DMDUtil: supports rendering to physical DMDs (ZeDMD,...), and dumping the DMD frames to a folder for debugging (original, luminance, or as sent to the devices)
   . DOF: a preliminary port of the Direct Output Framework which allows to drive all kinds of physical feedback hardware (lights, shaker, fan,...)
   . FlexDMD: a port of FlexDMD & UltraDMD, which are tools to render and animate DMDs for original/homebrew tables
   . Inspector: opens a local web server that shows dynamic played machine game states
@@ -300,6 +329,9 @@ FEATURES:
 - copy/paste now works between VPX instances, and between the Windows editor and the LiveEditor (through the system clipboard)
 
 - for cabinet users, a new option in the graphics settings allows to enable an automatic window camera fitting at table startup, based on table or screen fitting
+  (changing it in the settings also applies the fit once right away)
+
+- the viewport rotation is now restricted to quarter turns (0/90/180/270) in all view modes, other angles are snapped to the nearest quarter turn
 
 - performance overlay has been improved with better insights and its display state is now persistent
 
@@ -319,6 +351,10 @@ FEATURES:
 
 - debug builds have now been "replaced" by release builds with debug info, so that stack traces show more usable info by default, and there is less to generate/compile in the github actions
 
+- tournament mode (needs locked tables) has been refined to be more robust
+  note that the tournament file is now generated via 'Generate Tournament File' on the home page of the in-game menu (only listed when tournament mode is possible),
+  or via the 'Create Tournament File' input action (default: Left Alt + 1, can be remapped in the input settings) (it replaces the pause menu and Lockbar + Start of 10.8)
+
 FIXES:
 
 - fix SMAA looking worse compared to 10.7.X, and slightly improve its quality in general
@@ -327,6 +363,9 @@ FIXES:
 - fix the DX9 texture filter/wrap settings being applied to the wrong sampler
 - DX9/OpenGL: fix GL normal maps lit from the wrong side, refraction on untextured parts, the sRGB decoding of DX9 color DMDs (as in 10.7),
   DX9 ball reflection edge wrapping, GL stereo right eye normals, GL stereo SMAA support
+
+- screen space refractions (e.g. clear ramps) now show all the parts behind them (as intended), previously this was dependent on the implicit order in the table,
+  while transparent parts in front of them (e.g. flasher glows) are drawn over them; desktop backdrop displays (DMD/display flashers, textboxes) are always drawn on top of the scene
 
 - fix wrong primitive animation when using the endless-loop function (removing the need for nFozzy's workaround via script)
 
@@ -344,6 +383,8 @@ FIXES:
 - fix the playfield side walls under a sloped glass (the ball could escape at the back below the glass)
 
 - fix a duplicate collision at ramp entrances, and plungers with a very low 'Mech Strength' missing the release
+
+- fix a heavy ball sinking through the playfield at a moving plunger tip
 
 - fix a game freeze due to a flipper precision issue
 
@@ -529,7 +570,15 @@ FIXES:
 
 - LiveUI: fix delayed mipmap generation (happens when starting with static rendering, then opening LiveUI) (used for trilinear and anisotropic texture filtering)
 
+- texture compression: GPUs without BC7 that support both S3TC (BC1/BC3) and ASTC now get ASTC 4x4, which looks much better than BC1/BC3
+- textures downscaled to the maximum texture size keep sizes that are multiples of 4 (e.g. 3000x2000 becomes 2048x1364 instead of 2048x1365), so Direct3D 11/12 and WebGPU can compress them
+
 - allow FreeImage to decode PNG with corrupted gamma chunks
+
+- FreeImage now uses libjpeg-turbo (SIMD accelerated): 1.2-1.4x faster loading, and more accurate decoding
+  note that greyscale JPEG textures are now treated as sRGB, like all other image formats (treated as linear RGB before)
+- textures larger than the maximum texture size are downscaled 2-3x faster, and RGBA textures with premultiplied alpha, so the colors of
+  transparent pixels no longer bleed into the edges of the visible ones (fully transparent areas keep their colors)
 
 - BAM headtracking has been re-added as a plugin (Windows only): it is driven by BAM-Tracker and applies to the cabinet 'window' view mode
 

@@ -77,6 +77,7 @@ EditorUI::EditorUI(LiveUI &liveUI)
    , m_inspectionModal(*this)
    , m_partLibrary(*this)
    , m_scriptPanel(*this)
+   , m_packWatcher(*this)
    , m_undo(m_player->m_ptable)
 {
    m_table = m_player->m_ptable;
@@ -86,6 +87,23 @@ EditorUI::EditorUI(LiveUI &liveUI)
 
    // Store the current selection in each undo record, so that undoing also restores it
    m_undo.SetEditorStateCapture([this]() { return std::any(CaptureUndoSelection()); });
+   // Undo snapshots hold the authored visibility, not the editor display override in m_d (SyncPartsVisibility takes the restored values as authored after undo/redo)
+   const auto findUIPart = [this](const IEditable *part) -> EditorUIPart *
+   {
+      const auto it = m_editableMap.find(part);
+      return it != m_editableMap.end() ? it->second.get() : nullptr;
+   };
+   m_undo.SetSnapshotBracket(
+      [findUIPart](IEditable *part)
+      {
+         if (EditorUIPart *const uiPart = findUIPart(part))
+            uiPart->BeginDirectEdit();
+      },
+      [findUIPart](IEditable *part)
+      {
+         if (EditorUIPart *const uiPart = findUIPart(part))
+            uiPart->EndDirectEdit(false);
+      });
 
    ClearSelection();
    ImGuizmo::AllowAxisFlip(false);
@@ -137,7 +155,14 @@ void EditorUI::ToggleSnapping()
 EditorUI::~EditorUI()
 {
    // The table outlives the editor (Player deletes the UI first)
-   m_fileOp.reset(); // Wait for a file operation in progress, its result being discarded with the session
+   // Wait for a file operation in progress. A successful save still completes (OnSaved), other results are discarded
+   if (m_fileOp != nullptr && m_fileOp->type == AsyncFileOp::Type::Save)
+   {
+      m_fileOp->worker.join();
+      if (SUCCEEDED(m_fileOp->result))
+         (m_fileOp->saveTable != nullptr ? m_fileOp->saveTable : m_table)->OnSaved(m_fileOp->savedPath);
+   }
+   m_fileOp.reset();
    RestorePartsVisibility();
    SaveAreaLayoutSettings(); // Persist the layout and the view setups for the next session
 }
@@ -202,7 +227,7 @@ void EditorUI::Close()
    m_renderer->DisableStaticPrePass(false);
    m_renderer->SetShadeMode(Renderer::ShadeMode::Default);
    m_renderer->GetPrimaryView()->SetRenderScene(true); // The primary view renders the scene again once the editor areas are gone
-   if (!m_player->IsPlaying(false))
+   if (!m_player->IsPlaying())
       m_player->SetPlayState(true); // Resume the play session suspended while editing
 }
 
@@ -242,14 +267,25 @@ void EditorUI::OnScriptError(const ScriptInterpreter::ErrorType type, const int 
    m_scriptPanel.OnScriptError(type, line, column, description, stackDump);
 }
 
-void EditorUI::PlayTest()
+void EditorUI::PlayTest() { PlayTest(false); }
+
+void EditorUI::PlayTestCabinet() { PlayTest(false, true); }
+
+void EditorUI::TweakTest() { PlayTest(true); }
+
+void EditorUI::PlayTest(const bool tweakMode, const bool cabinetMode)
 {
    if (IsInspectMode())
       return;
    // The editor visibility overrides must not leak into the duplicated table used for the play session
    RestorePartsVisibility();
    PinTable *const liveTable = m_table->CopyForPlay();
-   m_player->SetTable(liveTable, Player::TableTransition::Stack);
+   if (cabinetMode)
+      liveTable->SetViewSetupOverride(ViewSetupID::Cabinet);
+   if (tweakMode)
+      m_player->SetTable(liveTable, Player::TableTransition::Stack, Player::PlayMode::LiveEdit);
+   else
+      m_player->SetTable(liveTable, Player::TableTransition::Stack);
    // The pane views must not draw over the play session (RenderPane re-arms them when the editor comes back)
    for (const auto &[id, view] : m_areaViews)
       if (auto *const vp = dynamic_cast<ViewportPane *>(view.get()); vp != nullptr && vp->GetView() != nullptr) // A pane never rendered has no view
@@ -324,7 +360,7 @@ void EditorUI::SaveTable()
       m_liveEditedMaterials.clear();
       m_liveEditedParts.clear();
       if (skipped > 0)
-         m_liveUI.PushNotification(std::to_string(skipped) + " edited part(s) of types other than primitive or light were NOT copied to the startup table"s, 8000);
+         m_liveUI.PushNotification(std::to_string(skipped) + " edited part(s) of types other than primitive or light were NOT copied to the startup table", 8000);
    }
    else if (m_table->m_filename.empty())
    {
@@ -352,22 +388,36 @@ void EditorUI::SaveTableAs()
    const SDL_DialogFileFilter filters[] = { isPack ? packFilter : tableFilter, isPack ? tableFilter : packFilter };
    if (defaultLocation.empty())
       defaultLocation = PathFromString(m_table->GetSettings().GetRecentDir_LoadDir()) / "new_table.vpx";
-   else if (lowerCase(PathToUTF8(defaultLocation.extension())) != ".vpz"s)
+   else if (lowerCase(PathToUTF8(defaultLocation.extension())) != ".vpz"sv)
    {
       std::error_code ec;
       if (!std::filesystem::is_directory(defaultLocation, ec))
          defaultLocation.replace_extension(".vpx");
    }
    const string location = PathToUTF8(defaultLocation); // SDL expects UTF-8
+   struct SaveAsDialogData
+   {
+      std::shared_ptr<string> result;
+      SDL_DialogFileFilter filters[2];
+   };
+   // TODO Filters copied after the construction, as the plain 'new SaveAsDialogData { path, { filters[0], filters[1] } }' from before fails with C2106 on MSVC 14.52
+   auto *const dialogData = new SaveAsDialogData { m_pendingSaveAsPath, {} };
+   std::ranges::copy(filters, dialogData->filters);
    ShowSaveFileDialog(
       [](void *userdata, const char *const *filelist, int filter)
       {
-         auto *res = static_cast<std::shared_ptr<string> *>(userdata);
+         auto *res = static_cast<SaveAsDialogData *>(userdata);
          if (filelist != nullptr && filelist[0] != nullptr)
-            **res = filelist[0];
+         {
+            std::filesystem::path path = PathFromUTF8(filelist[0]);
+            const string extension = lowerCase(PathToUTF8(path.extension()));
+            if (filter >= 0 && filter < 2 && extension != ".vpx"s && extension != ".vpz"s)
+               path += "."s + res->filters[filter].pattern;
+            *res->result = PathToUTF8(path);
+         }
          delete res;
       },
-      new std::shared_ptr<string>(m_pendingSaveAsPath), //
+      dialogData, //
       m_player->m_playfieldWnd->GetCore(), filters, static_cast<int>(std::size(filters)), location.empty() ? nullptr : location.c_str());
 }
 
@@ -557,13 +607,12 @@ void EditorUI::StartFileOp(std::unique_ptr<AsyncFileOp> op)
          RestorePartsVisibility(); // Save the authored visibility, not the editor display state
       AsyncFileOp *const fileOp = op.get();
       PinTable *const table = op->saveTable != nullptr ? op->saveTable : m_table;
-      // Invalid reference cleanup mutates the table (part fields and the material/texture lookup maps): it must run
-      // here, on the UI thread, as the save worker thread runs while the render thread keeps reading the table
-      table->RemoveInvalidReferences();
+      // Only the file write runs on the worker: PrepareSave (here) and OnSaved (FinishFileOp) change the table
+      table->PrepareSave();
       op->worker = std::thread(
          [fileOp, table]()
          {
-            fileOp->result = table->Save(fileOp->feedback);
+            fileOp->result = table->WriteTableFile(fileOp->filename, fileOp->feedback, fileOp->savedPath);
             fileOp->completed = true;
          });
       break;
@@ -632,28 +681,22 @@ void EditorUI::FinishFileOp()
       break;
 
    case AsyncFileOp::Type::Save:
-      // Saves must always report their result: a failed save was previously silent (and looked like a successful one)
-      // FIXME A failed write is reported twice: PinTable::WriteTableFile already shows IDS_SAVEERROR through ShowError
-      if (FAILED(result))
-         m_liveUI.PushNotification("SAVE FAILED: '" + op->displayPath + "'", 15000);
-      else
-         m_liveUI.PushNotification("Saved '" + op->displayPath + "'", 5000);
+      // Failures are already reported by PinTable::WriteTableFile
       if (SUCCEEDED(result))
       {
+         m_liveUI.PushNotification("Saved '" + PathToUTF8(op->savedPath) + '\'', 5000);
+         (op->saveTable != nullptr ? op->saveTable : m_table)->OnSaved(op->savedPath);
          m_undo.SetCleanPoint(SaveDirtyState::Clean);
          // Start a new undo record on next edit (instead of merging it with the previous one), so that the table gets marked dirty again
          m_lastUndoPart = nullptr;
          m_lastUndoId = 0;
-         if (op->restoreOnFailure)
+         if (op->saveAs)
             g_settingsService.GetAppSettings().SetRecentDir_LoadDir(PathToString(m_table->m_filename.parent_path()), false);
 #ifdef __EMSCRIPTEN__
-         MAIN_THREAD_EM_ASM({ if (Module.onFileSaved) Module.onFileSaved(UTF8ToString($0)); }, op->displayPath.c_str());
+         // The file actually written (.vpx for a .vpt or extensionless name). TODO editor exports stay in browser memory, and pack
+         // folders outside an imported folder download file by file (see shell.html)
+         MAIN_THREAD_EM_ASM({ if (Module.onFileSaved) Module.onFileSaved(UTF8ToString($0)); }, PathToUTF8(op->savedPath).c_str());
 #endif
-      }
-      else if (op->restoreOnFailure)
-      {
-         m_table->m_filename = op->previousFilename;
-         m_table->m_title = op->previousTitle;
       }
       break;
    }
@@ -753,6 +796,9 @@ void EditorUI::RenderUI()
    const ImGuiIO &io = ImGui::GetIO();
    ImGuizmo::BeginFrame();
 
+   // Hot-apply external edits of the folder pack being edited (suspended while a save is in progress)
+   m_packWatcher.Update();
+
    // The selection may not mix parts of the desktop backdrop with parts of the 3D scene: it keeps
    // the domain of its first part (selection entry points already filter, this is the last resort)
    if (!m_multiSel.empty())
@@ -789,22 +835,19 @@ void EditorUI::RenderUI()
    // Apply the file picked by the asynchronous 'Save As' file dialog (deferred to the main thread, in edit mode)
    if (!IsInspectMode() && m_pendingSaveAsPath && !m_pendingSaveAsPath->empty() && m_fileOp == nullptr)
    {
-      // The table is saved through its filename: set it for the save, and restore it if the save fails (which reports the error)
+      // The table only takes the picked file as its file once saved (see PinTable::SaveAs)
       auto op = std::make_unique<AsyncFileOp>();
       op->type = AsyncFileOp::Type::Save;
-      op->restoreOnFailure = true;
-      op->previousFilename = m_table->m_filename;
-      op->previousTitle = m_table->m_title;
-      m_table->m_filename = PathFromUTF8(*m_pendingSaveAsPath);
-      m_table->m_title = TitleFromFilename(m_table->m_filename);
-      op->filename = m_table->m_filename;
-      op->displayPath = PathToUTF8(m_table->m_filename);
+      op->saveAs = true;
+      op->filename = PathFromUTF8(*m_pendingSaveAsPath);
+      op->displayPath = PathToUTF8(op->filename);
       m_pendingSaveAsPath = nullptr;
-      // A folder selection is a VPZ folder pack: the directory must exist for the table to be saved as a folder (not a .vpx file)
+      // A picked folder is a folder pack, created by the save if missing: a trailing separator marks it (a missing 'name.vpx'
+      // folder would otherwise be saved as a .vpx file)
       if (m_pendingSaveAsFolder)
       {
          m_pendingSaveAsFolder = false;
-         std::filesystem::create_directories(m_table->m_filename);
+         op->filename /= "";
       }
       StartFileOp(std::move(op));
    }
@@ -981,12 +1024,13 @@ void EditorUI::RenderUI()
    // editor-level shortcuts must not fire (and the op's undo record stays the last one)
    const ViewportPane *const modalVp = GetTargetViewport();
    const bool transformModal = modalVp != nullptr && modalVp->m_op.op != 0;
-   // Ctrl+S must work while a widget (e.g. a slider) has keyboard focus; only a text input being edited takes precedence
-   if (m_fileOp == nullptr && !transformModal && !io.WantTextInput && ImGui::IsKeyPressed(ImGuiKey_S, false) && io.KeyCtrl && !io.KeyAlt && !io.KeyShift)
+   const bool scriptEditing = m_scriptPanel.HasKeyboardFocus();
+   // Ctrl+S must work while a widget (e.g. a slider) has keyboard focus; only a text input being edited takes precedence.
+   // The script editor raises WantTextInput for IME but does not use Ctrl+S, so the save shortcut still applies there
+   if (m_fileOp == nullptr && !transformModal && (!io.WantTextInput || scriptEditing) && ImGui::IsKeyPressed(ImGuiKey_S, false) && io.KeyCtrl && !io.KeyAlt && !io.KeyShift)
       SaveTable();
    // Ctrl+Space maximizes / restores the area under the mouse (Blender). Neither this nor Ctrl+F apply while the script code
-   // editor has the focus (it does not raise WantTextInput): there, they open autocomplete and find/replace
-   const bool scriptEditing = m_scriptPanel.HasKeyboardFocus();
+   // editor has the focus: there, they open autocomplete and find/replace
    if (m_fileOp == nullptr && !transformModal && !io.WantTextInput && !scriptEditing && ImGui::IsKeyPressed(ImGuiKey_Space, false) && io.KeyCtrl && !io.KeyAlt && !io.KeyShift)
       ToggleMaximizeArea();
    // Ctrl+F focuses the search field of the outliner under the mouse (or the first hosted one)
@@ -1013,6 +1057,12 @@ void EditorUI::RenderUI()
       if (CurveEditOp::HandleShortcuts(*this))
       {
          // Point edit mode tool (e.g. Ctrl+B bevel)
+      }
+      else if (ImGui::IsKeyPressed(ImGuiKey_F7) && !io.KeyCtrl && !io.KeyAlt && !io.KeyShift)
+      {
+         // Play a shallow copy of the edited table with the editor opened on it (tweak mode)
+         if (!IsInspectMode() && !m_table->IsLocked())
+            TweakTest();
       }
       else if (ImGui::IsKeyPressed(ImGuiKey_F5) && !io.KeyCtrl && !io.KeyAlt && !io.KeyShift)
       {
@@ -1092,7 +1142,7 @@ void EditorUI::RenderUI()
       }
       else if (ImGui::IsKeyPressed(ImGuiKey_H))
       {
-         if (m_table->m_liveBaseTable == nullptr && !io.KeyCtrl) // No UI visibility in inspection mode
+         if (m_table->m_liveBaseTable == nullptr && !m_table->IsLocked() && !io.KeyCtrl) // No UI visibility in inspection mode, nor on a locked table (marks it dirty)
          {
             bool changed = false;
             if (io.KeyAlt)
@@ -1393,6 +1443,25 @@ void EditorUI::DeselectPartsInGroup(const PartGroup *group)
    OutlinerPanel::m_anchor.reset();
 }
 
+void EditorUI::SetPartsVisibilityInGroup(const PartGroup *group, const bool visible)
+{
+   // Showing also shows the group and its sub-groups, otherwise a hidden one would keep its content hidden. Hiding only hides the
+   // objects, so that showing them again restores the groups as they were
+   bool changed = false;
+   for (const auto &uiPart : m_editables)
+   {
+      IEditable *const editable = uiPart->GetEditable();
+      const bool isGroup = editable->GetItemType() == eItemPartGroup;
+      if ((visible || !isGroup) && (editable == group || editable->IsChild(group)) && editable->IsUIVisible(false) != visible)
+      {
+         editable->SetUIVisible(visible);
+         changed = true;
+      }
+   }
+   if (changed)
+      m_table->SetNonUndoableDirty(SaveDirtyState::Dirty);
+}
+
 bool EditorUI::CanMovePartToGroup(const IEditable *editable, const PartGroup *group)
 {
    // A part can not be moved to itself, and a group can not be moved to itself or one of its descendants
@@ -1539,6 +1608,7 @@ void EditorUI::UndoSteps(const size_t count)
       RestorePartsVisibility(); // Parts removed/reinserted by the record must carry the authored visibility, not the editor display state
       if (std::any step = m_undo.Undo(); step.has_value())
          state = std::move(step);
+      SyncPartsVisibility(); // Before the next step's RestorePartsVisibility
    }
    RestoreUndoState(state);
    Report((done == 1 ? "Undo: " + label : "Undo: " + std::to_string(done) + " steps (" + label + ")") + (stoppedEarly ? ", stopped before a step that can not be redone" : ""));
@@ -1559,6 +1629,7 @@ void EditorUI::RedoSteps(const size_t count)
       RestorePartsVisibility(); // Parts removed/reinserted by the record must carry the authored visibility, not the editor display state
       if (std::any step = m_undo.Redo(); step.has_value())
          state = std::move(step);
+      SyncPartsVisibility(); // Before the next step's RestorePartsVisibility
    }
    RestoreUndoState(state);
    Report(done == 1 ? "Redo: " + label : "Redo: " + std::to_string(done) + " steps (" + label + ")");
@@ -2684,16 +2755,15 @@ void EditorUI::DeleteParts(const vector<IEditable *> &parts)
 {
    if (m_table->IsLocked() || IsInspectMode())
       return;
-   // Balls are runtime objects and parts without a part group are live objects: they can not be deleted
-   // (and stay selected). Root part groups are group-less by definition but they can be deleted.
+   // Parts without a part group are live objects: they can not be deleted (and stay selected).
+   // Root part groups are group-less by definition but they can be deleted.
    vector<IEditable *> partsToDelete;
    int locked = 0;
    for (IEditable *const edit : parts)
    {
       if (edit->IsUILocked())
          ++locked;
-      else if (edit->GetItemType() != eItemBall && (edit->GetPartGroup() != nullptr || edit->GetItemType() == eItemPartGroup)
-         && std::ranges::find(partsToDelete, edit) == partsToDelete.end())
+      else if ((edit->GetPartGroup() != nullptr || edit->GetItemType() == eItemPartGroup) && std::ranges::find(partsToDelete, edit) == partsToDelete.end())
          partsToDelete.push_back(edit);
    }
    NotifyLockedParts(locked);
@@ -2702,12 +2772,11 @@ void EditorUI::DeleteParts(const vector<IEditable *> &parts)
    //   they can no longer be listed, selected nor deleted (keep at least one root group?)
    // - the group content expansion below ignores the UI lock: the locked parts of an unlocked group are deleted silently
    //   (refuse a group with a locked descendant?)
-   // - balls are skipped by the expansion and keep pointing to the deleted group, only kept alive by the undo record
    // Delete group content, nested groups included (partsToDelete grows while iterating)
    for (size_t i = 0; i < partsToDelete.size(); i++)
       if (partsToDelete[i]->GetItemType() == eItemPartGroup)
          for (IEditable *const edit : m_table->GetParts())
-            if (edit->GetPartGroup() == partsToDelete[i] && edit->GetItemType() != eItemBall && std::ranges::find(partsToDelete, edit) == partsToDelete.end())
+            if (edit->GetPartGroup() == partsToDelete[i] && std::ranges::find(partsToDelete, edit) == partsToDelete.end())
                partsToDelete.push_back(edit);
    if (partsToDelete.empty())
       return;
@@ -2725,6 +2794,8 @@ void EditorUI::DeleteParts(const vector<IEditable *> &parts)
       }
       // Release the player side resources (restored by PinUndo::Undo), the render ones at the end of the frame as the render thread may still use them.
       // The release runs on the render thread: an undelete that happens before it must not touch the render state (see PinUndo::Undo)
+      if (edit->GetItemType() == eItemBall)
+         m_player->RemoveBallFromSession(static_cast<Ball *>(edit));
       if (edit->GetIHitable())
          m_player->m_physics->Remove(edit);
       if (edit->m_phittimer)
@@ -2764,6 +2835,15 @@ void EditorUI::RestorePartsVisibility() const
    for (const auto &uiPart : m_editables)
       if (liveParts.contains(uiPart->GetEditable()))
          uiPart->RestorePartVisibility();
+}
+
+void EditorUI::SyncPartsVisibility() const
+{
+   // An undo/redo record reloads the parts' m_d with their authored values: take them as the editor's (see RestorePartsVisibility)
+   const ankerl::unordered_dense::set<const IEditable *> liveParts(m_table->GetParts().begin(), m_table->GetParts().end());
+   for (const auto &uiPart : m_editables)
+      if (liveParts.contains(uiPart->GetEditable()))
+         uiPart->SyncPartVisibility();
 }
 
 void EditorUI::UpdateEditableList()
@@ -3297,7 +3377,7 @@ void EditorUI::Report(const string &message)
 void EditorUI::NotifyLockedPart(const IEditable *part)
 {
    if (part != nullptr)
-      m_liveUI.PushNotification("'"s + part->GetName() + "' is locked"s, 3000);
+      m_liveUI.PushNotification("'"s + part->GetName() + "' is locked", 3000);
 }
 
 void EditorUI::NotifyLockedParts(const int lockedCount)
@@ -3306,9 +3386,9 @@ void EditorUI::NotifyLockedParts(const int lockedCount)
       return;
    const int total = (int)m_multiSel.size();
    if (lockedCount >= total)
-      m_liveUI.PushNotification(total == 1 ? "Nothing done: '"s + m_multiSel[0]->GetEditable()->GetName() + "' is locked"s : "Nothing done: all the selected parts are locked"s, 3000);
+      m_liveUI.PushNotification(total == 1 ? "Nothing done: '"s + m_multiSel[0]->GetEditable()->GetName() + "' is locked" : "Nothing done: all the selected parts are locked"s, 3000);
    else
-      m_liveUI.PushNotification("Skipped "s + std::to_string(lockedCount) + " locked part(s)"s, 3000);
+      m_liveUI.PushNotification("Skipped " + std::to_string(lockedCount) + " locked part(s)", 3000);
 }
 
 bool EditorUI::ConsumedAreaEscape()
@@ -3913,7 +3993,23 @@ void EditorUI::RenderSplitters()
    // Divider strips between the areas (Blender: drag to resize, right click for the area options). They are
    // small windows created after the panes, kept above them, and give way to any open popup
    const float dpi = m_liveUI.GetDPI();
-   const bool interactive = CanUseAreaTools() && m_areaModal == AreaModalKind::None && !m_areaDrag.active;
+   const ImVec2 mouse = ImGui::GetMousePos();
+   const ImGuiContext &g = *ImGui::GetCurrentContext();
+   bool overFloatingWindow = false;
+   for (int i = g.Windows.Size - 1; i >= 0; --i)
+   {
+      const ImGuiWindow *const window = g.Windows[i];
+      if (!window->WasActive || window->Hidden || window->RootWindow != window || (window->Flags & ImGuiWindowFlags_NoMouseInputs) != 0)
+         continue;
+      if (!window->OuterRectClipped.Contains(mouse))
+         continue;
+      const char *const windowName = window->Name;
+      if (strncmp(windowName, "##Split", 7) == 0 || strncmp(windowName, "##Corner", 8) == 0)
+         continue;
+      overFloatingWindow = strncmp(windowName, "##Pane", 6) != 0;
+      break;
+   }
+   const bool interactive = CanUseAreaTools() && m_areaModal == AreaModalKind::None && !m_areaDrag.active && !overFloatingWindow;
    const bool raiseNow = ShouldRaiseAreaWindows();
    // A seam line is drawn only between areas that are not the 3D view: the panes have no border of their own, while the
    // render fills the viewport area
@@ -3937,7 +4033,7 @@ void EditorUI::RenderSplitters()
       if (raiseNow)
          ImGui::BringWindowToDisplayFront(ImGui::GetCurrentWindow());
       ImGui::InvisibleButton("##grab", ImVec2(s.grab.Width(), s.grab.Height()));
-      const bool hovered = ImGui::IsItemHovered() || m_splitDragNode == s.nodeId;
+      const bool hovered = (interactive && ImGui::IsItemHovered()) || m_splitDragNode == s.nodeId;
       if (hovered)
          ImGui::SetMouseCursor(s.axis == SplitAxis::Vertical ? ImGuiMouseCursor_ResizeEW : ImGuiMouseCursor_ResizeNS);
       ImDrawList *const dl = ImGui::GetWindowDrawList();
@@ -3948,12 +4044,12 @@ void EditorUI::RenderSplitters()
          dl->AddLine(a, b, EditorTheme::Border, 1.f);
       if (hovered)
          dl->AddLine(a, b, EditorTheme::Accent, 2.f);
-      if (ImGui::IsItemActivated())
+      if (interactive && ImGui::IsItemActivated())
       {
          m_splitDragNode = s.nodeId;
          m_splitDragPos = s.pos;
       }
-      if (ImGui::IsItemClicked(ImGuiMouseButton_Right))
+      if (interactive && ImGui::IsItemClicked(ImGuiMouseButton_Right))
       {
          m_edgeMenuRequest = true;
          m_edgeMenuPos = ImGui::GetMousePos();

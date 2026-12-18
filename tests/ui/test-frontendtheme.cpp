@@ -24,8 +24,10 @@ TEST_CASE("FrontendTheme::SelectVariant")
    touch(theme / "overlay-16x9.webp"s);
    touch(theme / "overlay-21x9.mkv"s);
    touch(theme / "wheel-empty.webp"s);
+   touch(theme / "tie-1x1.webp"s);
+   touch(theme / "tie-3x1.webp"s);
 
-   // Smallest variant ratio >= target is preferred, else the largest ratio;
+   // The nearest variant ratio is preferred, preferring the wider one on ties;
    // unsuffixed files only apply when no ratio variant exists
    CHECK(FrontendTheme::SelectVariant(theme, "underlay"s, 16.f / 9.f).filename() == "underlay.webp"s);
    CHECK(FrontendTheme::SelectVariant(theme, "overlay"s, 16.f / 9.f).filename() == "overlay-16x9.webp"s);
@@ -33,7 +35,9 @@ TEST_CASE("FrontendTheme::SelectVariant")
    CHECK(FrontendTheme::SelectVariant(theme, "missing"s, 1.f).empty());
    // Videos are ignored by default but participate in the aspect ratio selection when allowed
    CHECK(FrontendTheme::SelectVariant(theme, "underlay"s, 16.f / 9.f, true).filename() == "underlay-16x9.mp4"s);
-   CHECK(FrontendTheme::SelectVariant(theme, "overlay"s, 2.f, true).filename() == "overlay-21x9.mkv"s);
+   CHECK(FrontendTheme::SelectVariant(theme, "overlay"s, 2.f, true).filename() == "overlay-16x9.webp"s);
+   CHECK(FrontendTheme::SelectVariant(theme, "overlay"s, 2.1f, true).filename() == "overlay-21x9.mkv"s);
+   CHECK(FrontendTheme::SelectVariant(theme, "tie"s, 2.f).filename() == "tie-3x1.webp"s); // Tie: prefer the wider variant
 }
 
 TEST_CASE("FrontendTheme::SelectLayoutFile")
@@ -55,9 +59,10 @@ TEST_CASE("FrontendTheme::SelectLayoutFile")
    CHECK(aspect == doctest::Approx(21.f / 9.f));
    CHECK(FrontendTheme::SelectLayoutFile(theme, 0.5f, aspect).filename() == "layout-9x16.yaml"s);
    CHECK(aspect == doctest::Approx(9.f / 16.f));
-   // Between the two variants: the smallest ratio at least as wide as the display
-   CHECK(FrontendTheme::SelectLayoutFile(theme, 1.f, aspect).filename() == "layout-21x9.yaml"s);
-   // The unsuffixed file only applies when no ratio variant fits better... it never does here
+   // Between the two variants: the nearest ratio, even when narrower than the display
+   CHECK(FrontendTheme::SelectLayoutFile(theme, 1.f, aspect).filename() == "layout-9x16.yaml"s);
+   CHECK(FrontendTheme::SelectLayoutFile(theme, 1.5f, aspect).filename() == "layout-21x9.yaml"s);
+   // The unsuffixed file only applies when no ratio variant exists... it never does here
    CHECK(FrontendTheme::SelectLayoutFile(theme, 4.f, aspect).filename() == "layout-21x9.yaml"s);
 }
 
@@ -75,10 +80,53 @@ TEST_CASE("FrontendTheme::Discover")
    touch(root / "Beta"s / "underlay.webp"s); // No layout: not a theme
    touch(root / "not-a-folder.txt"s);
 
+
    const auto themes = FrontendTheme::Discover({ root });
    REQUIRE(themes.size() == 1);
    CHECK(themes[0].name == "Alpha"s);
    CHECK(themes[0].folder == root / "Alpha"s);
+}
+
+TEST_CASE("FrontendTheme::Select")
+{
+   using VPX::Frontend::FrontendTheme;
+   const vector<FrontendTheme::Entry> themes { { "arcade"s, "a"s }, { "base"s, "b"s }, { "vertical-carousel"s, "c"s } };
+   CHECK(FrontendTheme::Select(themes, "vertical-carousel"s)->name == "vertical-carousel"s);
+   CHECK(FrontendTheme::Select(themes, ""s)->name == "base"s);
+   CHECK(FrontendTheme::Select(themes, "missing"s)->name == "base"s);
+   const vector<FrontendTheme::Entry> noBase { { "arcade"s, "a"s }, { "vertical-carousel"s, "c"s } };
+   CHECK(FrontendTheme::Select(noBase, ""s)->name == "arcade"s);
+   CHECK(FrontendTheme::Select({}, ""s) == nullptr);
+}
+
+TEST_CASE("FrontendTheme::ParseLayout bundled vertical carousel theme")
+{
+   using VPX::Frontend::FrontendTheme;
+   for (const string &file : { "layout-9x16.yaml"s, "layout-16x9.yaml"s })
+   {
+      const std::filesystem::path path = g_app->m_fileLocator.GetAppPath(FileLocator::AppSubFolder::Assets, "frontend/vertical-carousel/"s + file);
+      REQUIRE(FileExists(path));
+      std::ifstream stream(path);
+      std::stringstream buffer;
+      buffer << stream.rdbuf();
+      FrontendTheme::Layout layout;
+      CHECK(FrontendTheme::ParseLayout(buffer.str(), layout));
+      bool hasVerticalWheel = false, hasPlayfield = false, hasDescription = false, allMediaShownInAttract = true, allTextHiddenInAttract = true;
+      for (const auto &element : layout.elements)
+      {
+         hasVerticalWheel |= element.type == FrontendTheme::Element::Type::Wheel && element.wheel.vertical && !element.showInAttract;
+         hasPlayfield
+            |= element.type == FrontendTheme::Element::Type::Media && !element.media.themeFile && element.media.source == TableCatalog::MediaType::Playfield && element.showInAttract;
+         hasDescription |= element.type == FrontendTheme::Element::Type::Text && element.text.markdown.find("{description}"s) != string::npos && !element.showInAttract;
+         allMediaShownInAttract &= element.type != FrontendTheme::Element::Type::Media || element.showInAttract;
+         allTextHiddenInAttract &= element.type != FrontendTheme::Element::Type::Text || !element.showInAttract;
+      }
+      CHECK(hasVerticalWheel);
+      CHECK(hasPlayfield);
+      CHECK(hasDescription);
+      CHECK(allMediaShownInAttract);
+      CHECK(allTextHiddenInAttract);
+   }
 }
 
 TEST_CASE("FrontendTheme::ParseLayout elements")
@@ -89,10 +137,13 @@ TEST_CASE("FrontendTheme::ParseLayout elements")
                                               "elements:\n"
                                               "  - type: media # trailing comment\n"
                                               "    rect: [0, 0, 1, 1]\n"
+                                              "    attract: true\n"
                                               "    source: theme-file:underlay-21x9.webp\n"
                                               "  - type: media\n"
                                               "    rect: [0.01, 0.17, 0.98, 0.61]\n"
                                               "    source: table-type:Playfield\n"
+                                              "    fit: cover\n"
+                                              "    blur: true\n"
                                               "    rotation: auto\n"
                                               "    start-trigger: [nav-left, nav-right]\n"
                                               "    stop-trigger: none\n"
@@ -124,13 +175,17 @@ TEST_CASE("FrontendTheme::ParseLayout elements")
    CHECK(layout.elements[0].media.themeFile);
    CHECK(layout.elements[0].media.source == "underlay-21x9.webp"s);
    CHECK(layout.elements[0].media.rect.w == doctest::Approx(1.f));
+   CHECK(layout.elements[0].showInAttract);
    CHECK(layout.elements[0].media.startTriggers == FrontendTheme::TriggerShow);
    CHECK(layout.elements[0].media.stopTriggers == FrontendTheme::TriggerNone);
 
+   CHECK(!layout.elements[1].showInAttract); // Attract-mode visibility is opt-in
    const auto &pf = layout.elements[1].media;
    CHECK(!pf.themeFile);
    CHECK(pf.source == TableCatalog::MediaType::Playfield);
    CHECK(pf.autoRotate);
+   CHECK(pf.fit == FrontendTheme::MediaElement::Fit::Cover);
+   CHECK(pf.blur);
    CHECK(pf.rect.x == doctest::Approx(0.01f));
    CHECK((pf.startTriggers & FrontendTheme::TriggerNavLeft) != 0);
    CHECK((pf.startTriggers & FrontendTheme::TriggerNavRight) != 0);
@@ -197,6 +252,29 @@ TEST_CASE("FrontendTheme::ParseLayout custom media type")
    CHECK(layout.elements[0].media.source == "CustomDisplay"s);
 }
 
+TEST_CASE("FrontendTheme::ParseLayout audio media")
+{
+   using VPX::Frontend::FrontendTheme;
+   FrontendTheme::Layout layout;
+   CHECK(FrontendTheme::ParseLayout("elements:\n"
+                                    "  - type: media\n"
+                                    "    source: theme-file:nav-left.ogg\n"
+                                    "    start-trigger: nav-left\n"
+                                    "  - type: media\n"
+                                    "    source: table-type:AudioEffect\n"
+                                    "    start-trigger: nav-right\n",
+      layout));
+   REQUIRE(layout.elements.size() == 2);
+   CHECK(layout.elements[0].media.themeFile);
+   CHECK(layout.elements[0].media.source == "nav-left.ogg"s);
+   CHECK(layout.elements[0].media.rect.w == doctest::Approx(0.f));
+   CHECK((layout.elements[0].media.startTriggers & FrontendTheme::TriggerNavLeft) != 0);
+   CHECK(!layout.elements[1].media.themeFile);
+   CHECK(layout.elements[1].media.source == "AudioEffect"s);
+   CHECK(layout.elements[1].media.rect.w == doctest::Approx(0.f));
+   CHECK((layout.elements[1].media.startTriggers & FrontendTheme::TriggerNavRight) != 0);
+}
+
 TEST_CASE("FrontendTheme::ParseLayout invalid elements are dropped")
 {
    using VPX::Frontend::FrontendTheme;
@@ -207,6 +285,8 @@ TEST_CASE("FrontendTheme::ParseLayout invalid elements are dropped")
                                               "  - type: media\n"
                                               "    rect: [0, 0, 1, 1]\n"
                                               "    source: table-type:\n" // Empty media type: dropped
+                                              "  - type: media\n"
+                                              "    source: table-type:Backglass\n" // No rectangle on a visual media: dropped
                                               "  - type: wheel\n"
                                               "    rect: [0, 0.8, 1, 0.15]\n"
                                               "    band: [[0, 0.1, 0.9]]\n" // A single control point: dropped
@@ -245,6 +325,35 @@ TEST_CASE("FrontendTheme::ParseLayout inline band")
    REQUIRE(layout.elements.size() == 1);
    REQUIRE(layout.elements[0].wheel.band.size() == 3);
    CHECK(layout.elements[0].wheel.band[2][1] == doctest::Approx(0.1f));
+}
+
+TEST_CASE("FrontendTheme::ParseLayout vertical wheel")
+{
+   using VPX::Frontend::FrontendTheme;
+   FrontendTheme::Layout layout;
+   CHECK(FrontendTheme::ParseLayout("elements:\n"
+                                    "  - type: wheel\n"
+                                    "    rect: [0, 0, 0.3, 1]\n"
+                                    "    orientation: vertical\n"
+                                    "    cells: 9\n"
+                                    "    unselected-alpha: 0.5\n"
+                                    "    rotation: 7.5\n"
+                                    "    pivot: -1.5\n"
+                                    "    band: [[0, 0.2, 0.8], [0.5, 0, 1], [1, 0.2, 0.8]]\n"
+                                    "  - type: wheel\n"
+                                    "    rect: [0, 0.8, 1, 0.15]\n"
+                                    "    band: [[0, 0.1, 0.9], [1, 0.1, 0.9]]\n",
+      layout));
+   REQUIRE(layout.elements.size() == 2);
+   CHECK(layout.elements[0].wheel.vertical);
+   CHECK(layout.elements[0].wheel.cells == 9);
+   CHECK(layout.elements[0].wheel.unselectedAlpha == doctest::Approx(0.5f));
+   CHECK(layout.elements[0].wheel.rotation == doctest::Approx(7.5f));
+   CHECK(layout.elements[0].wheel.pivot == doctest::Approx(-1.5f));
+   CHECK_FALSE(layout.elements[1].wheel.vertical);
+   CHECK(layout.elements[1].wheel.rotation == doctest::Approx(0.f));
+   CHECK(layout.elements[1].wheel.cells == 7);
+   CHECK(layout.elements[1].wheel.unselectedAlpha == doctest::Approx(1.f));
 }
 
 TEST_CASE("FrontendTheme::ExpandTextTemplate")
@@ -311,17 +420,81 @@ TEST_CASE("FrontendTheme::ParseLayout bundled theme")
    buffer << stream.rdbuf();
    FrontendTheme::Layout layout;
    CHECK(FrontendTheme::ParseLayout(buffer.str(), layout));
-   CHECK(layout.elements.size() >= 3);
-   bool hasWheel = false, hasPlayfield = false, hasStyledInfo = false;
+   REQUIRE(layout.elements.size() >= 3);
+   REQUIRE(layout.elements[0].type == FrontendTheme::Element::Type::Media);
+   CHECK(layout.elements[0].media.source == TableCatalog::MediaType::Backglass);
+   CHECK(layout.elements[0].media.fit == FrontendTheme::MediaElement::Fit::Cover);
+   CHECK(layout.elements[0].media.blur);
+   bool hasWheel = false, hasPlayfield = false, hasStyledInfo = false, hasBlurredBackdrop = false, hasLogoTitle = false, hasTitleFallback = false, hasFilenameAfterWheel = false;
+   bool seenWheel = false;
+   int attractMedia = 0, attractText = 0, attractWheels = 0;
    for (const auto &element : layout.elements)
    {
-      hasWheel |= element.type == FrontendTheme::Element::Type::Wheel;
-      hasPlayfield |= element.type == FrontendTheme::Element::Type::Media && !element.media.themeFile && element.media.source == TableCatalog::MediaType::Playfield;
+      attractMedia += element.type == FrontendTheme::Element::Type::Media && element.showInAttract ? 1 : 0;
+      attractText += element.type == FrontendTheme::Element::Type::Text && element.showInAttract ? 1 : 0;
+      attractWheels += element.type == FrontendTheme::Element::Type::Wheel && element.showInAttract ? 1 : 0;
+      hasWheel |= element.type == FrontendTheme::Element::Type::Wheel && !element.showInAttract;
+      seenWheel |= element.type == FrontendTheme::Element::Type::Wheel;
+      hasPlayfield |= element.type == FrontendTheme::Element::Type::Media && !element.media.themeFile && element.media.source == TableCatalog::MediaType::Playfield && element.showInAttract;
+      hasBlurredBackdrop |= element.type == FrontendTheme::Element::Type::Media && !element.media.themeFile && element.media.source == TableCatalog::MediaType::Backglass
+         && element.media.fit == FrontendTheme::MediaElement::Fit::Cover && element.media.blur;
       if (element.type == FrontendTheme::Element::Type::Text)
-         hasStyledInfo
-            |= element.text.markdown.find("{#year}"s) != string::npos && element.text.color.has_value() && element.text.headings[0].scale.has_value() && !element.text.background.has_value();
+      {
+         hasStyledInfo |= element.text.markdown.find("{#year}"s) != string::npos && element.text.color.has_value() && element.text.headings[0].scale.has_value()
+            && !element.text.background.has_value() && !element.showInAttract;
+         hasTitleFallback |= element.text.markdown.find("{#no-media:Logo}# {title}\n{/no-media:Logo}"s) != string::npos;
+         hasLogoTitle |= element.text.markdown.find("{#media:Logo}![Logo](table-type:Logo)\n{/media:Logo}"s) != string::npos;
+         hasFilenameAfterWheel |= seenWheel && element.text.markdown == "{table-filename}"s && element.text.rect.y == doctest::Approx(0.94f) && !element.showInAttract;
+      }
    }
    CHECK(hasWheel);
    CHECK(hasPlayfield);
    CHECK(hasStyledInfo);
+   CHECK(hasBlurredBackdrop);
+   CHECK(hasLogoTitle);
+   CHECK(hasTitleFallback);
+   CHECK(hasFilenameAfterWheel);
+   CHECK(attractMedia == 4); // Backdrop and three table medias
+   CHECK(attractText == 0); // Informations and filename stay interactive-only
+   CHECK(attractWheels == 0);
+}
+
+TEST_CASE("FrontendTheme::ParseLayout bundled cabinet theme")
+{
+   using VPX::Frontend::FrontendTheme;
+   // The portrait cabinet layout is covered by its fullscreen playfield media: it must not pay
+   // for (nor depend on) the blurred backglass backdrop of the ultrawide layout
+   const std::filesystem::path path = g_app->m_fileLocator.GetAppPath(FileLocator::AppSubFolder::Assets, "frontend/base/layout-9x16.yaml");
+   REQUIRE(FileExists(path));
+   std::ifstream stream(path);
+   std::stringstream buffer;
+   buffer << stream.rdbuf();
+   FrontendTheme::Layout layout;
+   CHECK(FrontendTheme::ParseLayout(buffer.str(), layout));
+   REQUIRE(!layout.elements.empty());
+   REQUIRE(layout.elements[0].type == FrontendTheme::Element::Type::Media);
+   CHECK(layout.elements[0].media.source == TableCatalog::MediaType::Playfield);
+   CHECK(layout.elements[0].media.fit == FrontendTheme::MediaElement::Fit::Cover);
+   bool hasBlurredBackdrop = false, hasLogoTitle = false, hasTitleFallback = false, hasFilename = false;
+   int attractMedia = 0, attractText = 0, attractWheels = 0;
+   for (const auto &element : layout.elements)
+   {
+      attractMedia += element.type == FrontendTheme::Element::Type::Media && element.showInAttract ? 1 : 0;
+      attractText += element.type == FrontendTheme::Element::Type::Text && element.showInAttract ? 1 : 0;
+      attractWheels += element.type == FrontendTheme::Element::Type::Wheel && element.showInAttract ? 1 : 0;
+      hasBlurredBackdrop |= element.type == FrontendTheme::Element::Type::Media && element.media.blur;
+      if (element.type == FrontendTheme::Element::Type::Text)
+      {
+         hasTitleFallback |= element.text.markdown.find("{#no-media:Logo}# {title}\n{/no-media:Logo}"s) != string::npos;
+         hasLogoTitle |= element.text.markdown.find("{#media:Logo}![Logo](table-type:Logo)\n{/media:Logo}"s) != string::npos && element.text.rect.h == doctest::Approx(0.66f);
+         hasFilename |= element.text.markdown == "{table-filename}"s && !element.showInAttract;
+      }
+   }
+   CHECK(!hasBlurredBackdrop);
+   CHECK(hasLogoTitle);
+   CHECK(hasTitleFallback);
+   CHECK(hasFilename);
+   CHECK(attractMedia == 1); // Only the playfield remains; the overlay stays interactive-only
+   CHECK(attractText == 0); // Title and filename stay interactive-only
+   CHECK(attractWheels == 0);
 }

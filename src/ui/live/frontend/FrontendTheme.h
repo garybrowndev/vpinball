@@ -26,6 +26,9 @@ public:
       std::filesystem::path folder;
    };
    static vector<Entry> Discover(const vector<std::filesystem::path> &roots);
+   // The theme to use for a Frontend.Theme value: the named one, else the 'base' theme, else the
+   // first one found (nullptr when there is none)
+   static const Entry *Select(const vector<Entry> &themes, const string &name);
 
    // Normalized rectangle of the design canvas (top-left origin, fractions of the canvas size)
    struct Rect
@@ -45,17 +48,24 @@ public:
       TriggerNavCatRight = 16
    };
 
-   // A media element: a still image, animated image or video drawn in its rectangle, keeping the
-   // media aspect (letterboxed, centered). The source is either a file of the theme folder
+   // A media element: a still image, animated image or video drawn in its rectangle, or a sound
+   // played without visual representation. The source is either a file of the theme folder
    // ('theme-file:filename') or a media of the selected table ('table-type:typename', any table
-   // media type name like 'Playfield' or 'Backglass'). Hidden until one of its start triggers
-   // fires, hidden again on its stop triggers; animated medias restart playing from the
-   // beginning when a start trigger fires and freeze while hidden.
+   // media type name like 'Playfield' or 'Backglass'). Hidden until one of its start triggers fires,
+   // hidden again on its stop triggers; animated medias restart playing from the beginning when a
+   // start trigger fires and freeze while hidden, sounds restarting and pausing likewise.
    struct MediaElement
    {
+      enum class Fit
+      {
+         Contain, // Keeps the media aspect, letterboxed and centered in its rectangle
+         Cover // Keeps the media aspect, filling its rectangle and cropping the overflow
+      };
       Rect rect;
       bool themeFile = false; // false: media of the selected table
       string source; // Theme file name, or the table media type name as written in the layout
+      Fit fit = Fit::Contain;
+      bool blur = false; // GPU blurred variant of the media (for backgrounds)
       float rotation = 0.f; // Clockwise rotation in degrees; autoRotate applies the portrait/landscape rule instead
       bool autoRotate = false;
       uint8_t startTriggers = TriggerShow;
@@ -97,11 +107,21 @@ public:
    // The table wheel: unframed media cells sliding along a band. The band is a sequence of
    // (x, y1, y2) control points relative to the element's rectangle (bottom-left origin, y up):
    // for a cell at horizontal position x, y1/y2 are the lower/upper bounds its height is scaled
-   // to fit, linearly interpolated between the control points
+   // to fit, linearly interpolated between the control points. A vertical wheel slides its cells
+   // top to bottom instead: the control points are (y, x1, x2) with a top-left origin, x1/x2
+   // being the left/right bounds the cell width is scaled to fit. With a rotation, a vertical
+   // wheel lays its cells out like the spokes of a wheel: each cell is turned by 'rotation'
+   // degrees per step away from the selection around a hub located at the horizontal position
+   // 'pivot' (relative to the rectangle) and at the height of the band center
    struct WheelElement
    {
       Rect rect;
       vector<std::array<float, 3>> band;
+      bool vertical = false;
+      int cells = 7;
+      float unselectedAlpha = 1.f;
+      float rotation = 0.f;
+      float pivot = 0.f;
    };
 
    // The table list: a vertical scrolling list of the filtered table titles, the selection
@@ -123,6 +143,7 @@ public:
          List
       };
       Type type;
+      bool showInAttract = false; // Opt-in visibility of the element while jukebox attract mode is active
       MediaElement media;
       TextElement text;
       WheelElement wheel;
@@ -152,7 +173,7 @@ public:
    static std::filesystem::path SelectLayoutFile(const std::filesystem::path &folder, float targetAR, float &aspect);
 
    // Selects the variant of a 'stem' media (e.g. "underlay", "overlay") best fitting a target
-   // aspect ratio: the smallest variant ratio >= target, else the largest variant; unsuffixed
+   // aspect ratio: the nearest variant ratio, preferring the wider one on ties; unsuffixed
    // files are only used when no aspect ratio variant exists. When 'animated' is set, video and
    // animated image files are eligible alongside still images. Returns an empty path when absent.
    static std::filesystem::path SelectVariant(const std::filesystem::path &folder, const string &stem, float targetAR, bool animated = false);
@@ -161,9 +182,9 @@ public:
    // inside a window: window pixel = canvas coordinate * scale + offset
    static void ComputeFit(float canvasW, float canvasH, int wndW, int wndH, float &scale, float &offsetX, float &offsetY);
 
-   // Evaluates a wheel band at a horizontal position: interpolates the lower/upper bounds between
-   // the control points (clamped to the end points outside their range). x, y1 and y2 are relative
-   // to the wheel element rectangle, bottom-left origin
+   // Evaluates a wheel band at a position along its sliding axis: interpolates the two bounds
+   // between the control points (clamped to the end points outside their range), relative to the
+   // wheel element rectangle
    static std::pair<float, float> EvalWheelBand(const WheelElement &wheel, float x);
 };
 

@@ -1141,9 +1141,9 @@ void ViewportPane::RenderPane(const AreaRect& rect, const int leafId)
          ViewSetupID mode;
          const char* label;
       } viewModes[] = {
-         { BG_DESKTOP, "Desktop" },
-         { BG_FSS, "FSS" },
-         { BG_FULLSCREEN, "Cabinet" },
+         { ViewSetupID::Desktop, "Desktop" },
+         { ViewSetupID::FullSingleScreen, "FSS" },
+         { ViewSetupID::Cabinet, "Cabinet" },
       };
       for (const auto& mode : viewModes)
       {
@@ -1324,7 +1324,7 @@ void ViewportPane::RenderPane(const AreaRect& rect, const int leafId)
    // RenderUI, the other panes restore their stored camera state
    m_view->SetEditorState(camMode != ViewMode::PreviewCam, // A render preview displays the game view, not an editor view
       camMode == ViewMode::DesktopBackdrop);
-   const ViewSetupID modeOverride = camMode == ViewMode::PreviewCam ? m_viewMode : BG_INVALID;
+   const ViewSetupID modeOverride = camMode == ViewMode::PreviewCam ? m_viewMode : ViewSetupID::Count;
    m_view->SetViewModeOverride(modeOverride);
    m_view->SetShadeMode(m_shadeMode);
 }
@@ -1584,6 +1584,8 @@ void ViewportPane::RenderStatusOverlay()
       ImGui::TextUnformatted(gizmoLabel);
       ImGui::SetCursorPos(ImVec2(lineStart, ImGui::GetCursorPosY() + ImGui::GetStyle().FramePadding.y));
    }
+   if (m_editor.m_table->IsLocked())
+      ImGui::TextColored(ImVec4(1.f, 0.4f, 0.4f, 1.f), ICON_LC_LOCK " Table locked: editing is disabled");
    switch (m_viewType)
    {
    case ViewMode::PreviewCam: ImGui::TextUnformatted("Preview Camera"); break;

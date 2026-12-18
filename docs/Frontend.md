@@ -35,12 +35,39 @@ and so on. When a media type has both a still image and an animated media, the a
 selected. Decoding starts when the media becomes visible and is
 paused when it scrolls out of view; sessions that stay unused are closed.
 
+Ancillary outputs configured as embedded in the playfield are not composited while browsing the
+frontend, since the frontend owns the playfield window. They can still be configured from the display
+settings, where a test card previews their area, and become active when playing a table. Separate
+ancillary windows keep showing their media while browsing.
+
 Media types whose names begin with `Audio` are sound medias and accept an audio file (`.mp3`,
 `.ogg`, `.opus`, `.wav`, `.flac`), played on the backglass sound device at the backglass volume
 scaled by `Frontend.TableAudioVolume`. With `Frontend.TableAudio` enabled, the selected table's
 `(Audio)` media loops once the selection has been still for a moment; it stops when the selection changes, while a menu
 is open and when a table is launched. With `Frontend.LaunchAudio` enabled, the `(AudioLaunch)` media
 plays once when a table is launched.
+
+## Media capture
+
+The frontend can capture the medias of a table by running it in attract mode:
+
+- 'Capture media' in the table menu or in the media manager captures the selected table
+- 'Capture all missing medias' in the 'Media capture' section of the frontend settings captures, for every
+  table of the catalog, the enabled displays that do not have a media of their type yet (any format). The
+  entry shows the number of captures and an estimated duration (startup wait and capture length, table
+  loading and encoding come on top)
+
+Each enabled display (playfield, backglass, score view, topper) gives a video (H.264, `.f4v`) or a still
+image (`.webp`), depending on `Frontend.CaptureMode`, written to the table's `medias` folder (created if
+needed) as `(Playfield) table.f4v`, `(Backglass) table.f4v`, `(ScoreView) table.f4v` and `(Topper) table.f4v`
+(`.webp` for stills), replacing an existing file of the same name. A display on which the table renders nothing (e.g. no
+backglass) is skipped.
+
+The table is loaded and runs its attract mode without sound, VR or stereo, with its outputs rendered in
+hidden windows (desktop) or offscreen (mobile and single screen platforms), while a progress screen is
+shown. Recording starts after `Frontend.CaptureStartupWait` seconds of simulated attract mode, and videos
+end after `Frontend.CaptureVideoLength` seconds, or earlier when a loop of the attract mode is detected.
+The 'Exit Game' action cancels the capture (and the rest of a batch). The frontend then shows the new medias.
 
 ## Settings
 
@@ -49,7 +76,7 @@ plays once when a table is launched.
 | Frontend.TableFolders | Semicolon separated list of root folders recursively scanned for tables |
 | Frontend.SetupDone | Set when the startup wizard is finished or dismissed with 'Don't ask again': it is not auto opened anymore |
 | Frontend.DisplaySignature | Reserved, currently unused |
-| Frontend.Theme | Name of the theme used to lay out the frontend (empty = first theme found) |
+| Frontend.Theme | Name of the theme used to lay out the frontend (empty = the `base` theme) |
 | Frontend.ThemeFolders | Semicolon separated list of root folders scanned for theme subfolders |
 | Frontend.CacheDiscardStale | Delete per-table cache folders whose table no longer exists in the scanned folders (default enabled) |
 | Frontend.TextureCacheLimit | Number of most recently played tables whose texture cache is kept: None, 1, 2, 5, 10, 25, 50 or Unlimited (default) |
@@ -63,6 +90,16 @@ plays once when a table is launched.
 | Frontend.NavFilterValue | Value of the table filter: the tag, the manufacturer, or the decade start year (e.g. `1990`) depending on the filter type |
 | Frontend.NavSort | Sort key of the displayed tables: 0 = title (default), 1 = year, 2 = manufacturer, 3 = last played, 4 = play count |
 | Frontend.NavSortAscending | Sort tables in ascending order of the sort key (default enabled) |
+| Frontend.CaptureMode | Type of captured medias: 0 = video (default), 1 = still image |
+| Frontend.CaptureStartupWait | Seconds of attract mode simulated before the capture starts, 0 to 300 (default 30) |
+| Frontend.CaptureVideoLength | Maximum video length in seconds, 1 to 300 (default 30); attract loop detection may make it shorter |
+| Frontend.CaptureVideoFPS | Frames per second of captured videos, 1 to 120 (default 30) |
+| Frontend.CaptureVideoCRF | x264 constant rate factor, 0 to 51 (default 20): lower is higher quality and larger files |
+| Frontend.CaptureVideoPreset | x264 preset, from 0 = ultrafast to 8 = veryslow (default 5 = medium): slower presets compress better |
+| Frontend.CapturePlayfieldViewMode | Playfield view mode of the captures: 0 = table default, 1 = desktop, 2 = cabinet, 3 = full single screen |
+| Frontend.CapturePlayfieldEnabled | Capture the playfield (default enabled) |
+| Frontend.CaptureBackglassEnabled, Frontend.CaptureScoreViewEnabled, Frontend.CaptureTopperEnabled | Capture the backglass, the score view, the topper (default disabled) |
+| Frontend.Capture[Display]Width, Frontend.Capture[Display]Height | Capture size in pixels of each display (Playfield, Backglass, ScoreView, Topper), 0 = the current output size (default) |
 
 ## Navigation
 
@@ -139,8 +176,10 @@ screen empty. Tables are visited through a shuffled order, so no table repeats b
 been shown. The order is kept in memory across jukebox entry/exit during one frontend session and is
 rebuilt when the catalog size changes; when re-entering after manual navigation, rotation continues
 after the currently selected table. The final jukebox selection is written back to `Frontend.LastTable`
-when the mode exits. The wheel cells are not rendered while the mode is active: no table wheel art,
-wheel-empty placeholder or title text is drawn, and wheel art is neither decoded nor prefetched.
+when the mode exits. While the mode is active, the theme layout is filtered through its explicit
+`attract` annotations: only elements authored with `attract: true` are drawn. The bundled themes show
+the table medias but hide their table informations, filename, wheel and wheel-guide overlay, so no wheel
+art is decoded or prefetched; a theme may keep its wheel visible by authoring `attract: true` on it.
 
 The first meaningful input while jukebox mode is active only exits the mode and does not perform its
 normal action. If `Frontend.JukeboxHideOverlays` is enabled, the theme overlay media and the bottom
@@ -172,21 +211,31 @@ file (with per aspect ratio variants like `layout-21x9.yaml` for a 21:9 display 
 `layout-9x16.yaml` for a portrait one) plus the media and font files it references.
 
 The layout is a simple YAML document listing the elements to draw, in order (later elements
-draw on top). Elements are positioned on a normalized design canvas: coordinates are fractions
-of the canvas with a top left origin, and the canvas aspect ratio is the one encoded in the
-layout file name suffix (the exact display aspect for the unsuffixed `layout.yaml` fallback).
+draw on top). There is no implicit backdrop: a blurred background is authored as a media element
+like the other graphics, usually as the first element. Elements are positioned on a normalized
+design canvas: coordinates are fractions of the canvas with a top left origin, and the canvas
+aspect ratio is the one encoded in the layout file name suffix (the exact display aspect for
+the unsuffixed `layout.yaml` fallback).
 The canvas is fit on the display height and center cropped on width. The document looks like:
 
 ```yaml
 elements:
   - type: media
+    rect: [0.0, 0.0, 1.0, 1.0]
+    attract: true
+    source: table-type:Backglass
+    fit: cover
+    blur: true
+  - type: media
     rect: [0.382, 0.0, 0.236, 1.0]
+    attract: true
     source: table-type:Playfield
     rotation: auto
     start-trigger: show
     stop-trigger: none
   - type: text
     rect: [0.628, 0.081, 0.235, 0.631]
+    attract: false
     font: { file: myfont.ttf, size: 0.022 }
     color: [0.667, 0.667, 0.745, 0.902]
     background: [0.0, 0.0, 0.0, 0.45]
@@ -195,24 +244,38 @@ elements:
     markdown: "# {title}\n{manufacturer}{#year}{#manufacturer} {/manufacturer}({year}){/year}"
   - type: wheel
     rect: [0.0, 0.642, 1.0, 0.283]
+    attract: false
     band:
       - [0.0, 0.1, 0.9]
       - [0.5, 0.0, 1.0]
       - [1.0, 0.1, 0.9]
   - type: list
     rect: [0.3, 0.2, 0.4, 0.5]
+    attract: false
     font: 0.03
 ```
 
+All element types accept the optional boolean `attract` field. When jukebox attract mode is
+active, only elements authored with `attract: true` are drawn; elements omitting the field or setting
+it to `false` are hidden. Attract visibility is therefore explicit in the theme rather than implied by
+the element type: in particular, a wheel is hidden unless it opts in with `attract: true`. Themes without
+attract annotations draw no layout elements in jukebox mode.
+
 The element types are:
 
-- `media`: a still image, animated image or video drawn in its rectangle, keeping the media
-  aspect (letterboxed, centered). Its fields are:
-  - `rect` (required): `[x, y, width, height]` in canvas fractions
+- `media`: a still image, animated image, video or sound. Visual medias are drawn in the element
+  rectangle; audio medias have no visual representation and may omit it. Its fields are:
+  - `rect` (required for visual medias): `[x, y, width, height]` in canvas fractions
   - `source` (required): `theme-file:filename` for a file of the theme folder, or
     `table-type:typename` for a media of the selected table. Any media type discovered by the
     table catalog may be referenced (`Playfield`, `Backglass`, `ScoreView`, `GameHelp`, `Wheel`,
-    or a custom type). The playfield media falls back to the backglass when the table has none
+    `Logo`, or a custom type); table audio files are cataloged under types whose names begin with
+    `Audio`. The playfield media falls back to the backglass when the table has none
+  - `fit` (optional): `contain` (default) keeps the whole media visible, letterboxed and centered;
+    `cover` fills the rectangle instead, cropping the overflow
+  - `blur` (optional): `true` draws a GPU-blurred variant of the media, for backdrop effects
+    (default `false`). A blurred `Backglass` media falls back to the playfield when the table has
+    no backglass, matching the frontend backdrop behavior
   - `rotation` (optional): a clockwise rotation in degrees, or `auto` to turn landscape
     playfield media 90 degrees when shown in a portrait rectangle
   - `start-trigger` / `stop-trigger` (optional): the events driving the visibility and playback
@@ -220,9 +283,18 @@ The element types are:
     being displayed), `none`, `nav-left`, `nav-right` (wheel navigation steps) and
     `nav-cat-left`, `nav-cat-right` (category jumps). Hidden until a start trigger fires,
     hidden again on a stop trigger; animated medias restart playing from their beginning when
-    a start trigger fires and freeze while hidden. The default is `show` / `none`
+    a start trigger fires and freeze while hidden. Audio medias likewise restart from their
+    beginning on each start trigger, pause while hidden, and play once rather than looping.
+    The default is `show` / `none`. A navigation sound effect is for example:
+
+    ```yaml
+    - type: media
+      source: theme-file:nav.ogg
+      start-trigger: [nav-left, nav-right]
+    ```
+
 - `text`: markdown text drawn in its rectangle, with `{placeholder}` substitution of table
-  informations: `{title}`, `{manufacturer}`, `{year}`, `{authors}`, `{playcount}`, `{runtime}`,
+  informations: `{title}`, `{manufacturer}`, `{year}`, `{description}`, `{authors}`, `{playcount}`, `{runtime}`,
   `{last-played}`, `{rating}` and `{table-filename}`. Strings holding blanks or `#` are double
   quoted, `\n` encoding line breaks. Its fields are:
   - `rect` (required) and `markdown` (required)
@@ -245,15 +317,37 @@ The element types are:
   contents only when `year` has a value. Blocks may be nested, and putting the trailing `\n` inside
   a block removes the whole line when the value is missing. For this purpose, `year`, `playcount`
   and `rating` have no value when they are zero, and `runtime` has none when no play time was
-  recorded. Unknown normal placeholders are left unchanged, unknown conditional keys are treated
+  recorded. Media availability may also drive conditional blocks: `{#media:Logo}...{/media:Logo}`
+  is emitted when the selected table has a `Logo` media, `{#no-media:Logo}...{/no-media:Logo}` when
+  it does not. Unknown normal placeholders are left unchanged, unknown conditional keys are treated
   as having no value, and malformed conditional blocks are left unchanged. No automatic punctuation
   or whitespace cleanup is performed
+
+  Markdown images may reference theme or table media with `![label](theme-file:filename)` and
+  `![label](table-type:typename)`. They are scaled to the available text width, preserving their
+  aspect ratio: their height is part of the markdown flow and pushes the following lines down. For
+  example, `{#media:Logo}![Logo](table-type:Logo)\n{/media:Logo}` inserts the table logo only when
+  it exists
 - `wheel`: the table wheel, unframed media cells sliding along a band. The `band` is a sequence
   of `[x, y1, y2]` control points relative to the element rectangle with a bottom left origin
   (y up): for a cell at horizontal position x, y1/y2 are the lower/upper edges its height is
   scaled to fit, linearly interpolated between the control points (which also define the cell
-  elevation, curved bands raising the centered cell). Seven cells span the band; the band is
+  elevation, curved bands raising the centered cell). Seven cells span the band by default; the band is
   written either inline (`band: [[0, 0.1, 0.9], ...]`) or as a block of `- [x, y1, y2]` lines.
+  Its optional fields are:
+  - `orientation`: `horizontal` (default) or `vertical`. A vertical wheel slides its cells from
+    top to bottom, and its control points are `[y, x1, x2]` with a top left origin: for a cell
+    at vertical position y, x1/x2 are the left/right edges its width is scaled to fit (which
+    also define its horizontal position). The cell height is bounded by the cell spacing,
+    scaled up where the band is wider than its narrowest control point
+  - `rotation` and `pivot` (vertical wheels): lay the cells out like the spokes of a wheel.
+    Each cell is turned by `rotation` degrees per step away from the selection, around a hub
+    located at the horizontal position `pivot` (relative to the element rectangle, negative
+    values placing it left of the rectangle) and at the height of the band center. The
+    selected cell stays level at the band center, the others follow the circle around the hub
+  - `cells`: the number of cells spanning the band, from 1 to 31 (default 7)
+  - `unselected-alpha`: opacity of the cells away from the selection, from 0 to 1 (default 1)
+
   When a table has no wheel media, the `wheel-empty-AR.<img|video>` placeholder (if any) is
   drawn instead with the table name overlaid
 - `list`: a vertical scrolling list of the table titles, the selection highlighted and kept
@@ -272,17 +366,21 @@ RGBA floats, so `[1, 1, 1, 0.5]` is translucent white. Text currently always ali
 of its padded rectangle; backgrounds are plain rectangles without rounding or borders.
 
 Media files accept the still image formats plus animated medias (videos like `.mp4`, animated
-images like `.apng`), which play on a loop like the table medias. When several aspect ratio
-variants exist, the frontend picks the closest one that is at least as wide as the display (the
-closest bigger match); if none fits, the widest available variant is used.
+images like `.apng`), which play on a loop like the table medias. Audio files (`.mp3`, `.ogg`,
+`.opus`, `.wav` and `.flac`) are played through the backglass output at the configured table audio
+volume; playback starts when an active element resolves to a sound and restarts on each start
+trigger, without looping. The dedicated `(Audio)` and `(AudioLaunch)` table medias also keep their
+independent frontend playback behavior. When several aspect ratio variants exist, the frontend
+picks the nearest one, preferring the wider variant on ties.
 
 Themes are discovered as subfolders of:
 
-- the application's `assets/frontend` folder, which ships the bundled `base` theme;
+- the application's `assets/frontend` folder, which ships the bundled `base` and
+  `vertical-carousel` themes;
 - each root folder listed in `Frontend.ThemeFolders`.
 
-The active theme is selected by its folder name in `Frontend.Theme`; an empty value picks the first
-theme found. Both can be managed from the frontend's *Settings > Frontend Settings* page, which lists
+The active theme is selected by its folder name in `Frontend.Theme`; an empty or unknown
+value picks the `base` theme, or the first theme found when there is no `base` theme. Both can be managed from the frontend's *Settings > Frontend Settings* page, which lists
 the discovered themes and lets the user edit the list of theme folders. When no usable theme is found,
 a default layout matching the presentation (desktop, cabinet or FSS) is generated, so the frontend
 always renders through the theme code path.

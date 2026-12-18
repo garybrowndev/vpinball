@@ -279,7 +279,11 @@ void PinUndo::MarkForUndo(IEditable *const pie, const bool saveForUndo)
    if (m_nUndoLayer <= 0)
       BeginUndo();
 
+   if (m_snapshotBegin)
+      m_snapshotBegin(pie);
    m_undoRecords.back()->MarkForUndo(pie, saveForUndo);
+   if (m_snapshotEnd)
+      m_snapshotEnd(pie);
 }
 
 void PinUndo::MarkForCreate(IEditable *const pie)
@@ -410,6 +414,8 @@ std::any PinUndo::ApplyRecord(UndoRecord &record, const bool buildInverse, std::
       }
       if (g_pplayer && (g_pplayer->m_ptable == m_table))
       {
+         if (editable->GetItemType() == eItemBall && FindIndexOf(g_pplayer->m_vball, static_cast<Ball *>(editable)) == -1)
+            g_pplayer->m_vball.push_back(static_cast<Ball *>(editable));
          // Deleted through the LiveUI: restore the player side resources it released (same setup as part creation). The render release is
          // deferred to the end of the frame and runs on the render thread: when it is still pending, the render setup is deferred to the
          // next frame preparation, which runs after the frame (and its deferred commands) has been fully processed
@@ -438,7 +444,11 @@ std::any PinUndo::ApplyRecord(UndoRecord &record, const bool buildInverse, std::
          auto inverseStm = std::make_unique<InMemStream>();
          inverseStm->Write(&pie, sizeof(IEditable *));
          BiffWriter inverseWriter(inverseStm.get(), nullptr);
+         if (m_snapshotBegin) // Authored state, as in MarkForUndo
+            m_snapshotBegin(pie);
          pie->Save(inverseWriter, true);
+         if (m_snapshotEnd)
+            m_snapshotEnd(pie);
          inverse->m_vieMark.push_back(pie);
          inverse->m_vstm.push_back(std::move(inverseStm));
       }
@@ -497,7 +507,7 @@ std::any PinUndo::ApplyRecord(UndoRecord &record, const bool buildInverse, std::
       {
          // The part was created through the LiveUI and owns player side resources: release them before removing it
          if (pie->GetItemType() == eItemBall)
-            RemoveFromVectorSingle(g_pplayer->m_vball, static_cast<Ball *>(pie));
+            g_pplayer->RemoveBallFromSession(static_cast<Ball *>(pie));
          if (pie->GetIHitable())
             g_pplayer->m_physics->Remove(pie);
          if (pie->m_phittimer)
