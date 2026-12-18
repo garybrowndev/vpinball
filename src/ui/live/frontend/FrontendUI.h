@@ -17,12 +17,15 @@
 #include "FrontendTheme.h"
 
 #include <deque>
+#include <optional>
 
 class LiveUI;
 
 namespace ImGui
 {
 struct MarkdownFormatInfo;
+struct MarkdownImageData;
+struct MarkdownLinkCallbackData;
 }
 
 namespace VPX::InGameUI
@@ -87,6 +90,7 @@ public:
    // (ForceOn) or leave (ForceOff) XR. In XR, LiveUI is submitted to the HMD as a head locked quad
    // composition layer, so the whole frontend (wheel, media, overlays) shows inside the headset
    void RestartFrontendSession(Player::VROverride vr);
+   void OnFrontendSessionEntered();
    bool IsVRAvailable() const { return VPX::XR::HMDMonitor::Get().GetAvailability() == VPX::XR::HMDMonitor::Availability::Available || (m_player != nullptr && m_player->IsVR()); }
    // Jukebox wake input filtering, called by InputManager before action dispatch
    bool ConsumeJukeboxButtonInput(uint16_t deviceId, uint16_t buttonId, bool isPressed);
@@ -112,7 +116,7 @@ private:
    void JumpLetter(int dir);
 
    void SetSelectedIndex(int index, bool userInitiated);
-   void RememberTablePath(const std::filesystem::path &tablePath, bool updateResumePath);
+   void RememberTablePath(const std::filesystem::path &tablePath);
    void PersistNavigationPosition();
 
    void DrawVRToggle();
@@ -134,6 +138,7 @@ private:
    int m_navFilter = -1; // Cached settings the view was built from (-1 forces the initial build)
    int m_navSort = -1;
    bool m_navSortAscending = true;
+   bool m_navSortIgnoreThe = false;
    string m_navFilterValue;
 
    // Jukebox mode state machine and wake-only input capture
@@ -184,6 +189,8 @@ private:
    // listing it as a start trigger become visible and restart their playback, the ones listing
    // it as a stop trigger turn invisible (their decode sessions suspend, being no longer requested)
    void FireNavTriggers(const uint8_t trigger);
+   void RestartThemeAudio(size_t index, const std::filesystem::path &path);
+   void UpdateThemeAudio();
    // A theme font resolved from its file name, loaded once (the size is applied dynamically at
    // draw time); nullptr for the default ImGui font or a font file that failed to load
    ImFont *GetThemeFont(const string &fontFile);
@@ -192,6 +199,8 @@ private:
    ImFont *ResolveTextFont(const string &fontFile, ImFont *fallback);
    // Markdown formatting applying the style overrides of the text element being rendered
    static void MarkdownFormatCallback(const ImGui::MarkdownFormatInfo &info, bool start);
+   // Markdown images of theme text elements, resolving table-type/theme-file image links
+   static ImGui::MarkdownImageData MarkdownImageCallback(ImGui::MarkdownLinkCallbackData data);
    // Expands the table information placeholders and conditional blocks of a text element's markdown
    string SubstituteText(const string &markdown, const TableCatalog::Entry *selected) const;
    vector<FrontendTheme::Entry> m_themes;
@@ -200,6 +209,16 @@ private:
    std::filesystem::path m_themeFolder; // Theme files are resolved inside this folder
    float m_themeAspect = 1.f; // Design canvas aspect ratio of the loaded layout
    vector<bool> m_elementVisible; // Trigger driven visibility of the media elements
+   struct ThemeAudioState
+   {
+      std::unique_ptr<VPX::SoundPlayer> player;
+      std::filesystem::path path;
+      bool paused = false;
+      int volume = -1;
+      float mainVolume = -1.f;
+   };
+   vector<ThemeAudioState> m_elementAudio;
+   bool m_themeAudioSuspended = false;
    std::unordered_map<string, ImFont *> m_themeFonts;
    std::unordered_map<size_t, float> m_listScroll; // Scroll offset in rows of the table list elements
    std::shared_ptr<Sampler> m_themeWheelEmpty; // Placeholder drawn in wheel cells without media
@@ -220,11 +239,9 @@ private:
    // rotated by rotation degrees around the box center; autoRotate turns landscape playfield
    // media 90 degrees clockwise when the box is portrait (portrait media is left untouched)
    void DrawImage(const std::shared_ptr<Sampler> &image, const ImVec2 &boxPos, const ImVec2 &boxSize, float alpha = 1.f, float rotation = 0.f, bool autoRotate = false) const;
-   // Cover fit: scales the image to fill the box, cropping the overflow (used for backgrounds).
+   // Cover fit: scales the image to fill the box, cropping the overflow.
    // autoRotate applies the playfield rotation rule (landscape media in a portrait box is turned 90 degrees clockwise)
-   void DrawImageCover(const std::shared_ptr<Sampler> &image, const ImVec2 &boxPos, const ImVec2 &boxSize, float alpha = 1.f, bool autoRotate = false) const;
-   // The blurred cover fitted background: the backglass, falling back to the playfield image
-   void DrawBackground(const TableCatalog::Entry *selected) const;
+   void DrawImageCover(const std::shared_ptr<Sampler> &image, const ImVec2 &boxPos, const ImVec2 &boxSize, float alpha = 1.f, float rotation = 0.f, bool autoRotate = false) const;
    // Media preview panes crossfade from the currently shown image to the entry's one (kept shown
    // while the target image is still being decoded)
    struct PreviewPane
@@ -233,7 +250,8 @@ private:
       std::shared_ptr<Sampler> current, previous; // Crossfading images
       uint32_t fadeStart = 0;
    };
-   void DrawPreviewImage(PreviewPane &pane, const std::filesystem::path &mediaPath, const ImVec2 &pos, const ImVec2 &size, float rotation = 0.f, bool autoRotate = false);
+   void DrawPreviewImage(PreviewPane &pane, const std::filesystem::path &mediaPath, const string &blurredType, const TableCatalog::Entry *selected, const ImVec2 &pos, const ImVec2 &size,
+      float rotation = 0.f, bool autoRotate = false, bool cover = false);
 
    // Cabinet presentation: contributes the selected table's media to the backglass/score view/topper
    // windows through the plugin auxiliary renderer discovery broadcast
@@ -280,12 +298,15 @@ private:
       std::atomic<bool> abandoned { false };
    };
    void PollCatalogScan();
+   void ClearResumeTablePath();
+   void LoadPersistedCatalog(bool restoreResumeSelection);
    void AdoptCatalog(TableCatalog &&catalog, bool restoreResumeSelection);
    void ApplyCatalogScanUpdate(const CatalogScanUpdate &update);
    void UpdateCatalogWatcher(const vector<std::filesystem::path> &roots);
    void PollCatalogWatcher();
 
    TableCatalog m_catalog;
+   std::optional<std::filesystem::path> m_resumeTablePath;
    std::shared_ptr<PendingCatalogScan> m_catalogScan;
    bool m_scanned = false;
    bool m_catalogCacheLoadAttempted = false;
@@ -341,6 +362,7 @@ private:
    bool m_leftMagnaWasPressed = false;
    bool m_rightMagnaWasPressed = false;
    int m_wheelNavDir = 0; // Held wheel navigation direction, 0 when none
+   bool m_wheelNavResync = false;
    uint32_t m_wheelNavSince = 0; // Hold start of the current navigation direction
    bool m_wheelDragging = false; // A pointer drag is moving the wheel this frame (set by the drag surfaces)
    float m_wheelVel = 0.f; // Inertial scroll speed after a flick (entries/s), decays to a cell snap

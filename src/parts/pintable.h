@@ -6,6 +6,7 @@
 
 
 #include "core/SceneLayout.h"
+#include <optional>
 #include "core/ScriptInterpreter.h"
 #include "physics/physconst.h"
 #include "math/bbox.h"
@@ -449,9 +450,14 @@ public:
    STDMETHOD(GetPredefinedValue)(DISPID dispID, DWORD dwCookie, VARIANT *pVarOut, IEditable *piedit);
 #pragma endregion
 
-   // Save does not clean up invalid part references (RemoveInvalidReferences): it must not mutate the table, as the
-   // live editor saves on a worker thread while the render thread keeps reading it. Callers clean up beforehand.
-   HRESULT Save(VPXFileFeedback &feedback);
+   HRESULT Save(VPXFileFeedback &feedback) { return SaveAs(m_filename, feedback); }
+   // PrepareSave, WriteTableFile, then OnSaved on success: the table only takes target as its file once saved
+   HRESULT SaveAs(const std::filesystem::path &target, VPXFileFeedback &feedback);
+   // Save steps, so that the write may run on a worker thread: PrepareSave and OnSaved change the table, WriteTableFile only reads it.
+   // WriteTableFile returns the file written (.vpx for a .vpt or extensionless target); a target ending with a separator is a folder pack
+   void PrepareSave();
+   HRESULT WriteTableFile(const std::filesystem::path &target, VPXFileFeedback &feedback, std::filesystem::path &savedPath);
+   void OnSaved(const std::filesystem::path &savedPath);
    HRESULT SaveToStorage(InMemStructuredStorage *pstg, VPXFileFeedback &feedback);
    // Saves the table as a VPZ pack: a folder when path is a directory (or has no extension),
    // a zip archive otherwise (".vpz" extension expected)
@@ -602,7 +608,17 @@ public:
    bool IsLocked() const { return (m_tablelocked & 1) != 0; }
    void ToggleLock() { m_tablelocked++; }
 
-   bool TournamentModePossible() const { return IsLocked() && GetDirtyState() == SaveDirtyState::Clean && m_external_script_name.empty(); }
+   bool TournamentModePossible() const;
+   // Tournament: checksum of the table file (or folder pack) when loaded or saved locked (see VPX::TournamentFile)
+   std::optional<unsigned int> m_loadedFileChecksum;
+   // Tournament: script files the game of a locked table loaded (lower case file name, file, checksum when loaded)
+   struct LoadedScript
+   {
+      string name;
+      std::filesystem::path path;
+      unsigned int checksum;
+   };
+   vector<LoadedScript> m_loadedScripts;
 
    // Override automatic ini path (used for commandline override)
    void SetSettingsFileName(const std::filesystem::path &path)
@@ -680,15 +696,20 @@ public:
    void EnableFSS(const bool enable);
    ViewSetupID GetViewSetupOverride() const { return m_viewModeOverride; }
    void SetViewSetupOverride(const ViewSetupID v) { m_viewModeOverride = v; UpdateCurrentBGSet(); }
-   ViewSetup& GetViewSetup() { return mViewSetups[GetViewMode()]; }
-   const ViewSetup& GetViewSetup() const { return mViewSetups[GetViewMode()]; }
-   ViewSetup mViewSetups[NUM_BG_SETS];
-   string m_BG_image[NUM_BG_SETS];
+   ViewSetup &GetViewSetup(const ViewSetupID id) { return mViewSetups[static_cast<int>(id)]; }
+   const ViewSetup &GetViewSetup(const ViewSetupID id) const { return mViewSetups[static_cast<int>(id)]; }
+   ViewSetup &GetViewSetup() { return GetViewSetup(GetViewMode()); }
+   const ViewSetup &GetViewSetup() const { return GetViewSetup(GetViewMode()); }
+   string &GetBackdropImage(const ViewSetupID id) { return m_BG_image[static_cast<int>(id)]; }
+   const string &GetBackdropImage(const ViewSetupID id) const { return m_BG_image[static_cast<int>(id)]; }
+   ViewSetup mViewSetups[static_cast<int>(ViewSetupID::Count)];
+   string m_BG_image[static_cast<int>(ViewSetupID::Count)];
+
 private:
    void UpdateCurrentBGSet();
    bool m_isFSSViewModeEnabled = false; // Flag telling if this table supports Full Single Screen POV (defaults is to use it in desktop mode if available)
    ViewSetupID m_viewMode; // Cache of the active view setup ID (depends on table but also on application settings and user overriding it)
-   ViewSetupID m_viewModeOverride = BG_INVALID; // Allow to easily override the POV for testing (not persisted)
+   ViewSetupID m_viewModeOverride = ViewSetupID::Count; // Allow to easily override the POV for testing (not persisted)
 
 public:
 
@@ -729,6 +750,7 @@ public:
 
    float m_difficulty = 0.2f; // table difficulty Level
    float m_globalDifficulty;  // global difficulty, i.e. table difficulty optionally overriden by settings
+   void UpdateGlobalDifficulty();
 
    string m_image;
    string m_playfieldMaterial;
@@ -821,7 +843,7 @@ public:
    bool m_enableSSR;
    float m_bloom_strength;
 
-   volatile std::atomic<bool> m_savingActive = false;
+   std::atomic<bool> m_savingActive = false;
 
    bool m_renderSolid = true;
    bool m_renderDecals = true;

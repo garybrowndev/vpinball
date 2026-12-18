@@ -15,7 +15,10 @@ void PlumbOverlay::Update()
    if (!m_player->m_physics->m_plumbHandler.IsPlumbSimulated())
       return;
 
+   // The nudge settings page always shows the plumb, as its settings are tuned there
    const bool isInNudgeSettings = m_player->m_liveUI->m_inGameUI.IsOpened("settings/nudge"s);
+   if (!m_enabled && !isInNudgeSettings)
+      return;
 
    if (m_lastTiltIndex != m_player->m_physics->m_plumbHandler.GetPlumbTiltIndex())
    {

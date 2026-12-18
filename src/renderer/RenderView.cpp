@@ -360,7 +360,7 @@ float RenderView::GetDisplayAspectRatio() const
 }
 
 // Lazily recomputes the tables camera / rotation / scale when its inputs (view setup, view mode,
-// stereo mode, output aspect, fly camera offsets) have been invalidated since the last evaluation
+// stereo mode and output aspect) have been invalidated since the last evaluation
 void RenderView::EnsureLayout()
 {
    // The VR headset view's camera is driven by the head pose (its MVP is never laid out): only its
@@ -368,22 +368,43 @@ void RenderView::EnsureLayout()
    // Views with an externally driven camera (editor panes push it through SetViewProj) own their MVP.
    // In both cases the dirty flag is kept, so the layout is computed when the view leaves the state.
    Renderer* const r = m_renderer;
-   if (m_customViewProj || (r->m_stereo3D == STEREO_VR && !IsMirror()))
+   if (m_kind == Kind::CaptureProgress)
+   {
+      // The capture progress surface is UI-only: its orientation comes from the application
+      // presentation setup, never from the captured table's view setup.
+      m_layoutDirty = false;
+      m_outputOrientation = m_fixedOutputOrientation;
       return;
+   }
+   if (m_customViewProj || (r->m_stereo3D == STEREO_VR && !IsMirror()))
+   {
+      // Externally driven cameras do not apply any automatic output rotation.
+      m_outputOrientation = 0;
+      return;
+   }
    if (!m_layoutDirty)
       return;
    m_layoutDirty = false;
    TRACE_FUNCTION();
    // The layout follows the view's own mode when one is forced (editor preview panes), else the table's mode
-   const ViewSetupID mode = m_viewModeOverride != BG_INVALID ? m_viewModeOverride : r->m_table->GetViewMode();
-   const ViewSetup& viewSetup = r->m_table->mViewSetups[mode];
+   const ViewSetupID mode = m_viewModeOverride != ViewSetupID::Count ? m_viewModeOverride : r->m_table->GetViewMode();
+   const ViewSetup& viewSetup = r->m_table->GetViewSetup(mode);
 #if defined(ENABLE_OPENGL) || defined(ENABLE_BGFX)
    const bool stereo = r->m_stereo3Denabled && (r->m_stereo3D != STEREO_OFF) && (r->m_stereo3D != STEREO_VR);
 #elif defined(ENABLE_DX9)
    constexpr bool stereo = false;
 #endif
    // A view outputting to a sub-rect of its target (editor panes) is framed on its own aspect, not the display's
-   viewSetup.ComputeMVP(r->m_table, GetDisplayAspectRatio(), stereo, m_mvp, vec3(r->m_cam.x, r->m_cam.y, r->m_cam.z), r->m_inc);
+   const float aspect = GetDisplayAspectRatio();
+   const bool applyDisplayRotation = mode == ViewSetupID::Cabinet;
+   const float outputRotation = viewSetup.GetRotation(aspect, applyDisplayRotation);
+   int outputWidth, outputHeight;
+   GetOutputAreaSize(outputWidth, outputHeight);
+   assert(fabsf(outputRotation - viewSetup.GetRotation(outputWidth, outputHeight, applyDisplayRotation)) < 0.001f);
+   m_outputOrientation = static_cast<int>(roundf(outputRotation / 90.f)) % 4;
+   if (m_outputOrientation < 0)
+      m_outputOrientation += 4;
+   viewSetup.ComputeMVP(r->m_table, aspect, stereo, applyDisplayRotation, m_mvp);
    for (unsigned int eye = 0; eye < m_mvp.m_nEyes; eye++)
       m_isStaticPrepassDirty |= !(m_mvp.GetView(eye) == m_initialMVP.GetView(eye)) || !(m_mvp.GetProj(eye) == m_initialMVP.GetProj(eye));
    m_initialMVP = m_mvp;
@@ -627,6 +648,16 @@ void RenderView::UpdateDesktopBackdropShaderMatrix(bool basic, bool light, bool 
       matWorldViewProj[0]._41 = -1.0f;
       matWorldViewProj[0]._22 = -2.0f / (float)rd->GetCurrentRenderTarget()->GetHeight();
       matWorldViewProj[0]._42 = 1.f;
+      // Flatten to depth 0 (near plane: clip z -1 in OpenGL clip space, 0 otherwise), as in 10.7. The postprocessing skips depth 0 pixels (no tonemapping, AO, SSR, AA), see fs_pp_tonemap.sc
+#if defined(ENABLE_BGFX)
+      const bool homogeneousDepth = bgfx::getCaps()->homogeneousDepth;
+#elif defined(ENABLE_OPENGL)
+      constexpr bool homogeneousDepth = true;
+#else
+      constexpr bool homogeneousDepth = false;
+#endif
+      matWorldViewProj[0]._33 = 0.f;
+      matWorldViewProj[0]._43 = homogeneousDepth ? -1.f : 0.f;
    }
    const int eyes = rd->GetCurrentRenderTarget()->m_nLayers;
    if (eyes > 1)
@@ -795,9 +826,7 @@ void RenderView::ApplyClipPlane()
 
 void RenderView::SetScreenOffset(const float x, const float y)
 {
-   int outW, outH;
-   GetOutputAreaSize(outW, outH);
-   const float rotation = m_renderer->m_stereo3D == STEREO_VR ? 0.f : ANGTORAD(m_renderer->m_table->GetViewSetup().GetRotation(m_renderer->m_stereo3D, outW, outH));
+   const float rotation = ANGTORAD(GetOutputRotationDegrees());
    const float c = cosf(-rotation), s = sinf(-rotation);
    m_screenOffset.x = x * c - y * s;
    m_screenOffset.y = x * s + y * c;
@@ -1068,7 +1097,7 @@ void RenderView::RenderDynamics()
    r->m_render_mask = IsUsingStaticPrepass() ? Renderer::DYNAMIC_ONLY : Renderer::DEFAULT;
    if (!isBackdropEdit)
       DrawBulbLightBuffer();
-   for (auto renderable : g_pplayer->m_ptable->GetParts())
+   for (auto renderable : r->GetPartsInRenderOrder())
    {
       if (isBackdropEdit && !renderable->m_desktopBackdrop)
          continue;
@@ -1123,8 +1152,8 @@ void RenderView::DrawBackground()
    }
 
    const PinTable* const ptable = g_pplayer->m_ptable;
-   const ViewSetupID bgSet = m_editorBackdropEdit ? BG_DESKTOP : (m_viewModeOverride != BG_INVALID ? m_viewModeOverride : ptable->GetViewMode());
-   Texture* const pin = ptable->GetDecalsEnabled() ? ptable->GetImage(ptable->m_BG_image[bgSet]) : nullptr;
+   const ViewSetupID bgSet = m_editorBackdropEdit ? ViewSetupID::Desktop : (m_viewModeOverride != ViewSetupID::Count ? m_viewModeOverride : ptable->GetViewMode());
+   Texture* const pin = ptable->GetDecalsEnabled() ? ptable->GetImage(ptable->GetBackdropImage(bgSet)) : nullptr;
    rd->ResetRenderState();
    rd->SetRenderState(RenderState::CULLMODE, RenderState::CULL_CCW);
    if (pin)
@@ -1299,9 +1328,7 @@ RenderTarget* RenderView::ApplyAdditiveScreenSpaceReflection(RenderTarget* rende
    rd->m_FBShader->SetTexture(ShaderUniform::tex_ao_dither, r->m_aoDitherSampler);
    // FIXME check if size should not be taken from renderdevice to account for stereo (double width/height) or supersampling
    rd->m_FBShader->SetVector(ShaderUniform::w_h_height, (float)(1.0 / renderedRT->GetWidth()), (float)(1.0 / renderedRT->GetHeight()), 1.0f /*radical_inverse(m_overall_frames%2048)*/, 1.0f);
-   int outW, outH;
-   GetOutputAreaSize(outW, outH);
-   const float rotation = r->m_table->GetViewSetup().GetRotation(r->m_stereo3D, outW, outH);
+   const float rotation = GetOutputRotationDegrees();
    rd->m_FBShader->SetVector(ShaderUniform::SSR_bumpHeight_fresnelRefl_scale_FS, 0.3f, 0.3f, r->m_table->m_SSRScale, rotation);
    rd->m_FBShader->SetTechnique(ShaderTechnique::SSReflection);
    rd->DrawFullscreenTexturedQuad(rd->m_FBShader);
@@ -1396,10 +1423,10 @@ void RenderView::SetupTonemapping(RenderTarget* renderedRT, RenderTarget* tonema
       // Highlight mapping of the WCG technique (see fs_pp_tonemap.sc), live selectable for comparison
       if (r->m_HDRHighlightMapping == 1 || r->m_HDRHighlightMapping == 2)
       {
-         float eetf_params[4];
+         float eetf_params[5];
          PrecompBT2390Tonemap(maxDisplayLuminance, eetf_params);
          rd->m_FBShader->SetVector(ShaderUniform::spline1, eetf_params[0], eetf_params[1], eetf_params[2], eetf_params[3]);
-         rd->m_FBShader->SetVector(ShaderUniform::spline2, 0.f, 0.f, static_cast<float>(r->m_HDRHighlightMapping), maxDisplayLuminance);
+         rd->m_FBShader->SetVector(ShaderUniform::spline2, eetf_params[4], 0.f, static_cast<float>(r->m_HDRHighlightMapping), maxDisplayLuminance);
       }
       else
       {
@@ -2166,24 +2193,25 @@ void RenderView::Render()
 
    // Update backdrop visibility and visibility mask
    // For the time being, the Render3DScene only support rendering one 3D view for main scene: dedicated 3D rendering for backglass, topper, apron are not yet implemented
+   const ViewSetupID viewMode = m_viewModeOverride != ViewSetupID::Count ? m_viewModeOverride : r->m_table->GetViewMode();
    if (IsMirror())
    {
-      m_noBackdrop = !m_editorBackdropEdit && ((m_viewModeOverride != BG_INVALID ? m_viewModeOverride : r->m_table->GetViewMode()) == BG_FULLSCREEN || m_editorView);
-      m_visibilityMask = (m_viewModeOverride != BG_INVALID ? m_viewModeOverride : r->m_table->GetViewMode()) == BG_FULLSCREEN ? PartGroupData::PlayerModeVisibilityMask::PMVM_CABINET
-         : (m_viewModeOverride != BG_INVALID ? m_viewModeOverride : r->m_table->GetViewMode()) == BG_FSS                      ? PartGroupData::PlayerModeVisibilityMask::PMVM_FSS
-                                                                                                                              : PartGroupData::PlayerModeVisibilityMask::PMVM_DESKTOP;
+      m_noBackdrop = !m_editorBackdropEdit && (viewMode == ViewSetupID::Cabinet || m_editorView);
+      m_visibilityMask = viewMode == ViewSetupID::Cabinet ? PartGroupData::PlayerModeVisibilityMask::PMVM_CABINET
+         : viewMode == ViewSetupID::FullSingleScreen      ? PartGroupData::PlayerModeVisibilityMask::PMVM_FSS
+                                                          : PartGroupData::PlayerModeVisibilityMask::PMVM_DESKTOP;
    }
    else
    {
       m_noBackdrop = !m_editorBackdropEdit // Force backdrop rendering if its being edited
-         && ((g_pplayer->m_vrDevice != nullptr) || ((m_viewModeOverride != BG_INVALID ? m_viewModeOverride : r->m_table->GetViewMode()) == BG_FULLSCREEN) || m_editorView);
+         && ((g_pplayer->m_vrDevice != nullptr) || (viewMode == ViewSetupID::Cabinet) || m_editorView);
       if (g_pplayer->m_vrDevice)
          m_visibilityMask = r->m_vrApplyColorKey ? PartGroupData::PlayerModeVisibilityMask::PMVM_MIXED_REALITY : PartGroupData::PlayerModeVisibilityMask::PMVM_VIRTUAL_REALITY;
-      else if ((m_viewModeOverride != BG_INVALID ? m_viewModeOverride : r->m_table->GetViewMode()) == BG_FULLSCREEN)
+      else if (viewMode == ViewSetupID::Cabinet)
          m_visibilityMask = PartGroupData::PlayerModeVisibilityMask::PMVM_CABINET;
-      else if ((m_viewModeOverride != BG_INVALID ? m_viewModeOverride : r->m_table->GetViewMode()) == BG_FSS)
+      else if (viewMode == ViewSetupID::FullSingleScreen)
          m_visibilityMask = PartGroupData::PlayerModeVisibilityMask::PMVM_FSS;
-      else if ((m_viewModeOverride != BG_INVALID ? m_viewModeOverride : r->m_table->GetViewMode()) == BG_DESKTOP)
+      else if (viewMode == ViewSetupID::Desktop)
          m_visibilityMask = PartGroupData::PlayerModeVisibilityMask::PMVM_DESKTOP;
    }
 
@@ -2273,16 +2301,14 @@ void RenderView::Render()
    // Starts from the output of the render passes
    RenderTarget* renderedRT = GetBackBufferTexture();
 
-   // Add screen space reflections
-   renderedRT = ApplyAdditiveScreenSpaceReflection(renderedRT);
-
-   // Clear embedded ancillary windows before updating bloom & AO
-   // TODO With SSR, renderedRT is the reflection buffer (no depth), so the depth under the embedded regions is not cleared and dynamic AO
-   //      (evaluated from GetBackBufferTexture() depth) darkens them with the hidden table. Also clear GetBackBufferTexture() then, with an
-   //      explicit dependency on the SSR pass (AddRenderTargetDependency(renderedRT)), as the pass sorter does not order a write after a read
+   // Clear embedded ancillary windows in the back buffer (black, depth 0) before the postprocessing, which skips depth 0 pixels.
+   // This must precede SSR, which reads that depth: the pass sorter would not order the write after the read
    r->ClearEmbeddedAncillaryWindow(VPXWindowId::VPXWINDOW_Backglass, g_pplayer->m_backglassOutput, renderedRT);
    r->ClearEmbeddedAncillaryWindow(VPXWindowId::VPXWINDOW_ScoreView, g_pplayer->m_scoreViewOutput, renderedRT);
    r->ClearEmbeddedAncillaryWindow(VPXWindowId::VPXWINDOW_Topper, g_pplayer->m_topperOutput, renderedRT);
+
+   // Add screen space reflections
+   renderedRT = ApplyAdditiveScreenSpaceReflection(renderedRT);
 
    // Compute AO contribution (to be applied later, with tonemapping)
    if (r->GetAOMode() == 2) // Only process for dynamic AO
@@ -2293,8 +2319,8 @@ void RenderView::Render()
 
    // Render ancillary windows. Embedded ones are composited into the linear render buffer so that
    // the postprocess chain below converts them along with the rest of the frame: that is what knows
-   // whether the backbuffer is sRGB or HDR10/BT.2100, and what applies the scene exposure and the
-   // table's tonemapper. Only the color grade has to be kept off them, which ApplyTonemapping does
+   // whether the backbuffer is sRGB or HDR10/BT.2100, and what applies the scene exposure. The tonemapper
+   // skips them (depth 0), and ApplyTonemapping keeps the color grade off them
    r->m_embeddedRegions.clear();
    r->RenderAncillaryWindow(VPXWindowId::VPXWINDOW_Backglass, g_pplayer->m_backglassOutput, renderedRT, g_pplayer->m_ancillaryWndRenderers[VPXWindowId::VPXWINDOW_Backglass]);
    r->RenderAncillaryWindow(VPXWindowId::VPXWINDOW_ScoreView, g_pplayer->m_scoreViewOutput, renderedRT, g_pplayer->m_ancillaryWndRenderers[VPXWindowId::VPXWINDOW_ScoreView]);

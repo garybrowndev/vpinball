@@ -299,6 +299,7 @@ static const ankerl::unordered_dense::map<int, FieldMap>& GetFieldMaps()
          { FID(IMMO), "image_mode" },
          { FID(LIDB), "depth_bias" },
          { FID(LINK), "state_src_link" },
+         { FID(LTRA), "light_radius" },
          { FID(RADI), "radius" },
          { FID(SHAP), "shape" },
          { FID(SHBM), "show_bulb_mesh" },
@@ -942,20 +943,86 @@ int JSONSerializer::GetPartTypeFromName(const string& name)
 namespace
 {
 
+std::filesystem::path NormalizePackFolderPath(const std::filesystem::path& path)
+{
+   std::filesystem::path normalized = path.lexically_normal();
+   while (normalized.filename().empty())
+   {
+      const std::filesystem::path parent = normalized.parent_path();
+      if (parent == normalized)
+         break;
+      normalized = parent;
+   }
+   return normalized;
+}
+
+// Finds an unused sibling path (e.g. "table.vpz.tmp", "table.vpz.tmp1"), or an empty path. Bounded: on an inaccessible parent folder (e.g. an offline share), every existence check fails
+std::filesystem::path FindUnusedSiblingPath(const std::filesystem::path& basePath, const string& suffix)
+{
+   for (int index = 0; index < 100; index++)
+   {
+      std::filesystem::path filename = basePath.filename();
+      filename += index == 0 ? suffix : suffix + std::to_string(index);
+      const std::filesystem::path candidate = basePath.parent_path() / filename;
+      std::error_code ec;
+      if (!std::filesystem::exists(candidate, ec) && !ec)
+         return candidate;
+   }
+   return {};
+}
+
+// Whether a folder holds a pack (its manifest identifies the pack format)
+bool IsPackFolder(const std::filesystem::path& path)
+{
+   std::ifstream manifest(path / "manifest.json", std::ios::binary);
+   std::stringstream content;
+   if (!manifest || !(content << manifest.rdbuf()))
+      return false;
+   const nlohmann::json doc = nlohmann::json::parse(content.str(), nullptr, false);
+   return doc.is_object() && doc.value("file_format", ""s) == "vpinball-pack"s;
+}
+
 class FilesystemSerializer final : public JSONSerializer::Serializer
 {
 public:
+   // A full save is written to a temporary sibling folder which replaces the target only once complete,
+   // so a failed save keeps the existing pack and no stale file is left behind
    FilesystemSerializer(const std::filesystem::path& basePath, const bool replacePack)
       : m_basePath(basePath)
-      , m_replacePack(replacePack)
+      , m_writePath(basePath)
    {
       // Stale files are only removed from an existing pack, never from an unrelated folder the pack is saved into
-      std::ifstream manifest(basePath / "manifest.json", std::ios::binary);
-      std::stringstream content;
-      if (manifest && (content << manifest.rdbuf()))
+      m_isExistingPack = IsPackFolder(basePath);
+      if (!replacePack)
+         return;
+
+      // Only an existing pack or an empty (or missing) folder is replaced. The pack is merged into any other folder (e.g. one
+      // picked for 'Save As', or a drive root): it does not own its content
+      std::error_code ec;
+      const bool isRoot = basePath.filename().empty() || basePath.parent_path() == basePath;
+      const bool isEmptyOrMissing = !std::filesystem::exists(basePath, ec) || std::filesystem::is_empty(basePath, ec);
+      if (isRoot || ec || !(m_isExistingPack || isEmptyOrMissing))
       {
-         const nlohmann::json doc = nlohmann::json::parse(content.str(), nullptr, false);
-         m_isExistingPack = doc.is_object() && doc.value("file_format", ""s) == "vpinball-pack"s;
+         PLOGW << "Saving into folder " << PathToUTF8(basePath) << " which does not hold a pack: its other content is kept";
+         return;
+      }
+      const std::filesystem::path tmpPath = FindUnusedSiblingPath(basePath, ".tmp"s);
+      if (tmpPath.empty())
+      {
+         PLOGW << "No temporary folder available to save pack " << PathToUTF8(basePath) << ", the pack is updated in place";
+         return;
+      }
+      m_replacePack = true;
+      m_writePath = tmpPath;
+   }
+
+   // Not finalized (failed or aborted full save): discards the partial folder, unless it holds the only complete copy
+   ~FilesystemSerializer() override
+   {
+      if (m_replacePack && !m_keepWritePath)
+      {
+         std::error_code ec;
+         std::filesystem::remove_all(m_writePath, ec);
       }
    }
 
@@ -977,19 +1044,23 @@ public:
          Fail(path);
    }
 
-   // Removes the files of the pack folders this save did not write (deleted or renamed items), which the loader would
-   // load back. When merging, only removes those sharing their stem with a written file (an image now saved with
-   // another extension would otherwise be paired with the new sidecar).
+   // A full save replaces the target folder once the temporary one is complete. When merging, removes the files of
+   // the pack folders sharing their stem with a written file (an image now saved with another extension would
+   // otherwise be paired with the new sidecar).
    bool Finalize() override
    {
-      if (m_hasError || !m_isExistingPack)
-         return !m_hasError;
+      if (m_hasError)
+         return false;
+      if (m_replacePack)
+         return ReplacePack();
+      if (!m_isExistingPack)
+         return true;
       for (const char* const folder : { "parts", "collections", "materials", "renderprobes", "images", "sounds", "fonts", "meshes" })
       {
          std::error_code ec;
          vector<std::filesystem::path> staleFiles;
          for (auto it = std::filesystem::recursive_directory_iterator(m_basePath / folder, ec); !ec && it != std::filesystem::recursive_directory_iterator(); it.increment(ec))
-            if (it->is_regular_file(ec) && !IsWritten(it->path()) && (m_replacePack || SharesStemWithWritten(it->path())))
+            if (it->is_regular_file(ec) && !IsWritten(it->path()) && SharesStemWithWritten(it->path()))
                staleFiles.push_back(it->path());
          for (const std::filesystem::path& file : staleFiles)
             if (!std::filesystem::remove(file, ec))
@@ -1003,9 +1074,81 @@ public:
    bool HasError() const override { return m_hasError; }
 
 private:
+   // Swaps the complete new pack in. The previous pack is moved aside first, so that a failure can restore it. Its hidden top
+   // level entries (e.g. '.git', '.gitignore') are not pack content: they are moved into the new pack
+   bool ReplacePack()
+   {
+      std::error_code ec;
+      std::filesystem::path backupPath;
+      if (std::filesystem::exists(m_basePath, ec))
+      {
+         backupPath = FindUnusedSiblingPath(m_basePath, ".bak"s);
+         if (backupPath.empty())
+            ec = std::make_error_code(std::errc::file_exists);
+         else
+            RenameRetrying(m_basePath, backupPath, ec);
+         if (ec)
+         {
+            PLOGE << "Failed to move the previous pack folder " << PathToUTF8(m_basePath) << " aside (" << ec.message() << "), it is kept unchanged";
+            m_hasError = true;
+            return false;
+         }
+      }
+      RenameRetrying(m_writePath, m_basePath, ec);
+      if (ec)
+      {
+         PLOGE << "Failed to move the saved pack " << PathToUTF8(m_writePath) << " to " << PathToUTF8(m_basePath) << " (" << ec.message() << ')';
+         m_hasError = true;
+         if (!backupPath.empty())
+         {
+            std::error_code restoreEc;
+            RenameRetrying(backupPath, m_basePath, restoreEc);
+            if (restoreEc)
+            {
+               // Neither copy is in place: both are kept for the user to recover
+               PLOGE << "Failed to restore the previous pack from " << PathToUTF8(backupPath) << ", the saved pack is kept in " << PathToUTF8(m_writePath);
+               m_keepWritePath = true;
+            }
+         }
+         return false;
+      }
+      if (backupPath.empty())
+         return true;
+      // Collected first: renaming entries while iterating the folder may skip some
+      vector<std::filesystem::path> hidden;
+      for (auto it = std::filesystem::directory_iterator(backupPath, ec); !ec && it != std::filesystem::directory_iterator(); it.increment(ec))
+         if (PathToUTF8(it->path().filename()).starts_with('.'))
+            hidden.push_back(it->path());
+      bool keepBackup = static_cast<bool>(ec);
+      for (const std::filesystem::path& entry : hidden)
+      {
+         std::error_code entryEc;
+         if (std::filesystem::exists(m_basePath / entry.filename(), entryEc) || entryEc)
+            continue;
+         RenameRetrying(entry, m_basePath / entry.filename(), entryEc);
+         if (entryEc)
+         {
+            PLOGW << "Failed to keep " << PathToUTF8(entry) << " in the saved pack (" << entryEc.message() << ')';
+            keepBackup = true;
+         }
+      }
+      if (keepBackup)
+      {
+         // Its hidden entries (e.g. a '.git' repository) are not all in the saved pack: the previous pack is kept, not deleted with them
+         PLOGW << "The previous pack is kept in " << PathToUTF8(backupPath);
+         return true;
+      }
+      std::filesystem::remove_all(backupPath, ec);
+      if (ec)
+      {
+         PLOGW << "Failed to remove the previous pack folder " << PathToUTF8(backupPath) << " (" << ec.message() << ')';
+      }
+      return true;
+   }
+
    std::ofstream Create(const std::filesystem::path& path)
    {
-      const std::filesystem::path fullPath = m_basePath / path;
+      const std::filesystem::path fullPath = m_writePath / path;
       std::error_code ec;
       std::filesystem::create_directories(fullPath.parent_path(), ec);
       m_written.push_back(fullPath.lexically_normal());
@@ -1014,7 +1157,7 @@ private:
 
    void Fail(const std::filesystem::path& path)
    {
-      PLOGE << "Failed to write pack file: " << PathToUTF8(m_basePath / path);
+      PLOGE << "Failed to write pack file: " << PathToUTF8(m_writePath / path);
       m_hasError = true;
    }
 
@@ -1043,9 +1186,11 @@ private:
    }
 
    const std::filesystem::path m_basePath;
-   const bool m_replacePack;
+   bool m_replacePack = false; // Written to a temporary folder which then replaces the pack (see the constructor)
+   std::filesystem::path m_writePath;
    vector<std::filesystem::path> m_written;
    bool m_isExistingPack = false;
+   bool m_keepWritePath = false; // The temporary folder holds the only complete copy (see ReplacePack)
    bool m_hasError = false;
 };
 
@@ -1066,7 +1211,8 @@ public:
       if (m_zipArchive.m_pState)
          mz_zip_writer_end(&m_zipArchive);
       std::error_code ec;
-      std::filesystem::remove(m_tmpPath, ec);
+      if (!m_keepTmp)
+         std::filesystem::remove(m_tmpPath, ec);
    }
 
    bool Finalize() override
@@ -1077,21 +1223,10 @@ public:
             m_hasError = true;
          if (!mz_zip_writer_end(&m_zipArchive))
             m_hasError = true;
-         if (!m_hasError)
+         if (!m_hasError && !ReplaceFileWith(m_zipPath, m_tmpPath))
          {
-            std::error_code ec;
-            std::filesystem::rename(m_tmpPath, m_zipPath, ec);
-            if (ec)
-            {
-               // Renaming fails if the file is held open, fall back to overwriting it
-               PLOGW << "Failed to replace pack file by renaming (" << ec.message() << "), overwriting it instead";
-               std::filesystem::copy_file(m_tmpPath, m_zipPath, std::filesystem::copy_options::overwrite_existing, ec);
-               if (ec)
-               {
-                  PLOGE << "Failed to save pack to " << PathToUTF8(m_zipPath) << " (" << ec.message() << ')';
-                  m_hasError = true;
-               }
-            }
+            m_hasError = true;
+            m_keepTmp = true; // See ReplaceFileWith
          }
       }
       return !m_hasError;
@@ -1126,6 +1261,7 @@ private:
    const std::filesystem::path m_zipPath;
    const std::filesystem::path m_tmpPath;
    mz_zip_archive m_zipArchive;
+   bool m_keepTmp = false;
    bool m_hasError = false;
 };
 
@@ -1236,7 +1372,7 @@ std::unique_ptr<JSONSerializer::Serializer> JSONSerializer::CreateWriter(const s
 {
    std::error_code ec;
    if (std::filesystem::is_directory(path, ec) || (!std::filesystem::exists(path, ec) && !path.has_extension()))
-      return std::make_unique<FilesystemSerializer>(path, replacePack);
+      return std::make_unique<FilesystemSerializer>(NormalizePackFolderPath(path), replacePack);
    return std::make_unique<ZipSerializer>(path);
 }
 
@@ -1251,7 +1387,7 @@ std::unique_ptr<JSONSerializer::Deserializer> JSONSerializer::CreateReader(const
 bool JSONSerializer::IsPack(const std::filesystem::path& path)
 {
    std::error_code ec;
-   if (std::filesystem::is_directory(path, ec))
+   if (std::filesystem::is_directory(path, ec) || (!path.empty() && !path.has_filename())) // A path ending with a separator names a folder
       return true;
    return lowerCase(PathToUTF8(path.extension())) == ".vpz"s;
 }

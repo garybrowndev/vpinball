@@ -595,7 +595,7 @@ bool Flasher::CanAbsorbBlend() const
    case FlasherData::EXT_RENDER: return false;
    case FlasherData::DMD:
       #if defined(ENABLE_BGFX)
-         return !m_ptable->GetSettings().GetDMD_ProfileLegacy(clamp(m_d.m_renderStyle, 0, 6));
+         return clamp(m_d.m_renderStyle, 0, 6) != 0 || !m_ptable->GetSettings().GetDMD_Profile1Legacy(); // Only the Legacy profile can use the legacy renderer
       #else
          return false; // The legacy renderer is the only one available outside of BGFX, see Renderer::IsLegacyDMDRenderer
       #endif
@@ -976,11 +976,34 @@ void Flasher::UpdateAnimation(const float diff_time_msec)
 {
 }
 
+// Tables showing the DMD on a textbox or an unlinked DMD flasher were made for VPinMAME, whose script interface (Controller.RawDmdPixels, see
+// core.vbs) lifts the unlit dots of 4 shade DMDs to its dmd_perc0 setting (20% by default, see core_dmd_send_vpm in PinMAME). libpinmame
+// frames have them at 0, so with the legacy renderer, which has no unlit dots of its own, they are lifted like that (the dot renderer draws
+// its own, which a lift would add to). 4 shade DMDs have 2 bitplane identify frames (16 shade ones were never lifted), and sources overriding
+// something else (e.g. AlphaDMD) are not PinMAME DMDs (same test as HasLegacyUnlitLift in the PinMAME plugin, which does this for scripts).
+// The test applies to the origin of the shown source, so that a monochrome override of the PinMAME DMD (e.g. UpscaleDMD) is lifted too, while
+// a colorized one (e.g. Serum) is not. The frame is a linear luminance: it is raised from the lift at 0 to unchanged at the 1/3 shade,
+// brighter shades are kept
+void Flasher::AddLegacyUnlitDots(const PinballPlugin::ResURIResolver::DisplayState& display, BaseTexture* const frame)
+{
+   const DisplaySrcId* const origin = display.origin;
+   if (display.source == nullptr || display.source->frameFormat != CTLPI_DISPLAY_FORMAT_LUM32F || origin == nullptr || origin->frameFormat != CTLPI_DISPLAY_FORMAT_LUM32F
+      || origin->identifyFormat != CTLPI_DISPLAY_ID_FORMAT_BITPLANE2 || origin->overrideId.id != 0 || frame == nullptr || frame->m_format != BaseTexture::BW_FP32)
+      return;
+   const float lift = InvsRGBPercent(20); // VPinMAME default dmd_perc0
+   float *const __restrict data = static_cast<float *>(frame->data());
+   const size_t size = static_cast<size_t>(frame->width()) * frame->height();
+   for (size_t i = 0; i < size; ++i)
+      if (data[i] < (float)(1.0 / 3.0))
+         data[i] = lift + data[i] * (1.f - 3.f * lift);
+}
+
 // Uploads a display frame into m_renderFrame, unless it already holds it (BaseTexture::Update copies the
 // whole frame and marks the texture dirty, which forces a GPU re-upload)
-void Flasher::UploadRenderFrame(const PinballPlugin::ResURIResolver::DisplayState& display)
+void Flasher::UploadRenderFrame(const PinballPlugin::ResURIResolver::DisplayState& display, const bool legacyUnlitDots)
 {
-   if (m_hasUploadedFrame && (m_renderFrame != nullptr) && (display.state.frameId == m_uploadedFrameId) && (*display.source == m_uploadedSrc))
+   if (m_hasUploadedFrame && (m_renderFrame != nullptr) && (display.state.frameId == m_uploadedFrameId) && (*display.source == m_uploadedSrc)
+      && (legacyUnlitDots == m_uploadedLegacyUnlitDots))
       return;
 
    BaseTexture::Update(m_renderFrame, display.source->width, display.source->height,
@@ -988,9 +1011,12 @@ void Flasher::UploadRenderFrame(const PinballPlugin::ResURIResolver::DisplayStat
       : display.source->frameFormat == CTLPI_DISPLAY_FORMAT_SRGB565 ? BaseTexture::SRGB565
                                                                     : BaseTexture::SRGB,
       display.state.frame);
+   if (legacyUnlitDots)
+      AddLegacyUnlitDots(display, m_renderFrame.get());
 
    m_uploadedSrc = *display.source;
    m_uploadedFrameId = display.state.frameId;
+   m_uploadedLegacyUnlitDots = legacyUnlitDots;
    m_hasUploadedFrame = true;
 }
 
@@ -1082,6 +1108,10 @@ void Flasher::Render(const unsigned int renderMask)
 
    m_renderer->m_renderDevice->ResetRenderState();
    m_renderer->m_renderDevice->SetRenderState(RenderState::CULLMODE, RenderState::CULL_NONE);
+
+   // Flashers do not write depth, except on the desktop backdrop where, like all backdrop parts, they write depth 0 (see
+   // RenderView::UpdateDesktopBackdropShaderMatrix) for the postprocessing to skip them (backdrop displays are tonemapped by their shader)
+   const RenderState::RenderStateValue depthWrite = m_desktopBackdrop ? RenderState::RS_TRUE : RenderState::RS_FALSE;
 
    const vec4 color = convertColor(m_d.m_color, alpha * m_d.m_intensity_scale / 100.0f);
    const float clampedModulateVsAdd = min(max(m_d.m_modulate_vs_add, 0.0001f), 0.9999f); // avoid 0, as it disables the blend and avoid 1 as it looks not good with day->night changes
@@ -1180,9 +1210,12 @@ void Flasher::Render(const unsigned int renderMask)
 
          // Check if this flasher is used as a lightmap and should be convoluted with the light shadows
          if (m_lightmap != nullptr && m_lightmap->m_d.m_shadows == ShadowMode::RAYTRACED_BALL_SHADOWS)
+         {
             m_renderer->m_renderDevice->m_flasherShader->SetVector(ShaderUniform::lightCenter_doShadow, m_lightmap->m_d.m_vCenter.x, m_lightmap->m_d.m_vCenter.y, m_lightmap->GetCurrentHeight(), 1.0f);
+            m_renderer->m_renderDevice->m_flasherShader->SetFloat(ShaderUniform::lightRadius, m_lightmap->GetLightRadius());
+         }
 
-         m_renderer->m_renderDevice->SetRenderState(RenderState::ZWRITEENABLE, RenderState::RS_FALSE);
+         m_renderer->m_renderDevice->SetRenderState(RenderState::ZWRITEENABLE, depthWrite);
          if (m_d.m_addBlend != FlasherData::AB_NONE)
             SetupAddBlendState();
          else
@@ -1205,12 +1238,13 @@ void Flasher::Render(const unsigned int renderMask)
             // DMD rendering, so reject video screens even when the link names one explicitly -
             // Display mode below is the intended way to show these
             PinballPlugin::ResURIResolver::DisplayState dmd { nullptr };
-            if (!m_d.m_imageSrcLink.empty())
+            const bool isLinked = !m_d.m_imageSrcLink.empty(); // Linking a display is newer: only unlinked flashers can be from VPinMAME tables
+            if (isLinked)
                dmd = g_pplayer->m_resURIResolver.GetDisplayState(m_d.m_imageSrcLink);
             if (dmd.state.frame == nullptr)
                dmd = g_pplayer->m_resURIResolver.GetDisplayState(PinballPlugin::ResURIResolver::DefaultDmdUri);
             if (dmd.state.frame != nullptr)
-               UploadRenderFrame(dmd);
+               UploadRenderFrame(dmd, !isLinked && m_renderer->IsLegacyDMDRenderer(clamp(m_d.m_renderStyle, 0, 6))); // See AddLegacyUnlitDots
          }
          if (m_renderFrame != nullptr)
          {
@@ -1218,9 +1252,9 @@ void Flasher::Render(const unsigned int renderMask)
             const int dmdProfile = clamp(m_d.m_renderStyle, 0, 6); // 7 DMD profiles, see Renderer::m_dmdDotColor & co
             // The legacy renderer has no additive blend encoding, it outputs a plain alpha blended color
             const float addModulate = SetupDisplayBlend(!m_renderer->IsLegacyDMDRenderer(dmdProfile));
-            m_renderer->m_renderDevice->SetRenderState(RenderState::ZWRITEENABLE, RenderState::RS_FALSE);
+            m_renderer->m_renderDevice->SetRenderState(RenderState::ZWRITEENABLE, depthWrite);
             const vec3 dotTint = m_renderFrame->m_format == BaseTexture::BW_FP32 ? vec3(color.x, color.y, color.z) : vec3(1.f, 1.f, 1.f);
-            m_renderer->SetupDMDRender(dmdProfile, m_desktopBackdrop, dotTint, color.w, m_renderFrame, m_d.m_modulate_vs_add, addModulate, m_desktopBackdrop ? Renderer::Reinhard : Renderer::Linear,
+            m_renderer->SetupDMDRender(dmdProfile, m_desktopBackdrop, dotTint, color.w, m_renderFrame, m_d.m_modulate_vs_add, addModulate, m_desktopBackdrop ? m_renderer->GetBackdropDisplayOutput() : Renderer::kSceneDisplayOutput,
                m_transformedVertices.data(), vec4(m_d.m_glassPadLeft, m_d.m_glassPadTop, m_d.m_glassPadRight, m_d.m_glassPadBottom), vec3(1.f, 1.f, 1.f), m_d.m_glassRoughness,
                glass ? glass : nullptr, vec4(0.f, 0.f, 1.f, 1.f), vec3(GetRValue(m_d.m_glassAmbient) / 255.f, GetGValue(m_d.m_glassAmbient) / 255.f, GetBValue(m_d.m_glassAmbient) / 255.f), true /* unmirror */);
             // DMD flashers are rendered transparent, their depth bias shifted by kOverlayDepthShift to sort them after the other transparent parts
@@ -1232,13 +1266,13 @@ void Flasher::Render(const unsigned int renderMask)
 #if defined(ENABLE_BGFX) // just to avoid a crash
          if (const PinballPlugin::ResURIResolver::DisplayState display = g_pplayer->m_resURIResolver.GetDisplayState(m_d.m_imageSrcLink); display.state.frame != nullptr)
          {
-            UploadRenderFrame(display);
+            UploadRenderFrame(display, false);
             Texture *const glass = m_ptable->GetImage(m_d.m_szImageA);
             const float addModulate = SetupDisplayBlend(true);
-            m_renderer->m_renderDevice->SetRenderState(RenderState::ZWRITEENABLE, RenderState::RS_FALSE);
+            m_renderer->m_renderDevice->SetRenderState(RenderState::ZWRITEENABLE, depthWrite);
             const vec3 crtTint = vec3(color.x, color.y, color.z);
             const int crtProfile = clamp(m_d.m_renderStyle, 0, 2);
-            m_renderer->SetupCRTRender(crtProfile, m_desktopBackdrop, crtTint, color.w, m_renderFrame, m_d.m_modulate_vs_add, addModulate, m_desktopBackdrop ? Renderer::Reinhard : Renderer::Linear,
+            m_renderer->SetupCRTRender(crtProfile, m_desktopBackdrop, crtTint, color.w, m_renderFrame, m_d.m_modulate_vs_add, addModulate, m_desktopBackdrop ? m_renderer->GetBackdropDisplayOutput() : Renderer::kSceneDisplayOutput,
                m_transformedVertices.data(), vec4(m_d.m_glassPadLeft, m_d.m_glassPadTop, m_d.m_glassPadRight, m_d.m_glassPadBottom), vec3(1.f, 1.f, 1.f), m_d.m_glassRoughness,
                glass ? glass : nullptr, vec4(0.f, 0.f, 1.f, 1.f), vec3(GetRValue(m_d.m_glassAmbient) / 255.f, GetGValue(m_d.m_glassAmbient) / 255.f, GetBValue(m_d.m_glassAmbient) / 255.f), true /* unmirror */);
             // We also apply the depth bias shift, not for backward compatibility (as display did not exist before 10.9.0) but for consistency between DMD and Display mode
@@ -1258,11 +1292,11 @@ void Flasher::Render(const unsigned int renderMask)
             m_renderer->m_renderDevice->SetRenderState(RenderState::ALPHABLENDENABLE, RenderState::RS_TRUE);
             m_renderer->m_renderDevice->SetRenderState(RenderState::SRCBLEND, RenderState::SRC_ALPHA);
             m_renderer->m_renderDevice->SetRenderState(RenderState::DESTBLEND, RenderState::ONE);
-            m_renderer->m_renderDevice->SetRenderState(RenderState::ZWRITEENABLE, RenderState::RS_FALSE);
+            m_renderer->m_renderDevice->SetRenderState(RenderState::ZWRITEENABLE, depthWrite);
             const int renderStyle = clamp(m_d.m_renderStyle % 8, 0, 7); // Shading settings
             const Renderer::SegmentFamily segFamily = static_cast<Renderer::SegmentFamily>(clamp(m_d.m_renderStyle / 8, 0, 4)); // Segments shape
             m_renderer->SetupSegmentRenderer(renderStyle, m_desktopBackdrop, vec3(color.x, color.y, color.z), color.w, segFamily, segs.source->elementType[0], segs.state.frame,
-               m_desktopBackdrop ? Renderer::Reinhard : Renderer::Linear, m_transformedVertices.data(),
+               m_desktopBackdrop ? m_renderer->GetBackdropDisplayOutput() : Renderer::kSceneDisplayOutput, m_transformedVertices.data(),
                vec4(m_d.m_glassPadLeft, m_d.m_glassPadTop, m_d.m_glassPadRight, m_d.m_glassPadBottom),
                vec3(1.f, 1.f, 1.f), m_d.m_glassRoughness, glass ? glass : nullptr, vec4(0.f, 0.f, 1.f, 1.f),
                vec3(GetRValue(m_d.m_glassAmbient) / 255.f, GetGValue(m_d.m_glassAmbient) / 255.f, GetBValue(m_d.m_glassAmbient) / 255.f), true /* unmirror */);
@@ -1284,7 +1318,7 @@ void Flasher::Render(const unsigned int renderMask)
          const float depthBias = m_desktopBackdrop ? m_d.m_depthBias - kOverlayDepthShift : m_d.m_depthBias;
          m_renderer->m_renderDevice->SetRenderState(RenderState::ALPHABLENDENABLE, RenderState::RS_FALSE);
          // Draw a solid black background using the common flasher mesh and transform
-         m_renderer->m_renderDevice->SetRenderState(RenderState::ZWRITEENABLE, RenderState::RS_FALSE);
+         m_renderer->m_renderDevice->SetRenderState(RenderState::ZWRITEENABLE, depthWrite);
          m_renderer->m_renderDevice->m_basicShader->SetTechnique(ShaderTechnique::unshaded_without_texture);
          m_renderer->m_renderDevice->m_basicShader->SetVector(ShaderUniform::staticColor_Alpha, 0.f, 0.f, 0.f, 1.f);
          m_renderer->m_renderDevice->DrawMesh(
@@ -1293,6 +1327,8 @@ void Flasher::Render(const unsigned int renderMask)
          // Vertices are emitted in (0,0) -> (1,1). We must scale & rotate around center then translate to fit flasher's position
          Matrix3D transform;
          VPXRenderContext2D *context;
+         // Displays of the embedded window are output like the DMD/Display/AlphaSeg modes: linear in the scene, as backdrop displays on the desktop backdrop
+         const Renderer::DisplayOutput displayOutput = m_desktopBackdrop ? m_renderer->GetBackdropDisplayOutput() : Renderer::kSceneDisplayOutput;
          if (m_desktopBackdrop)
          {
             const float sx = static_cast<float>(m_renderer->m_renderDevice->GetCurrentRenderTarget()->GetWidth()) / static_cast<float>(EDITOR_BG_WIDTH);
@@ -1302,7 +1338,7 @@ void Flasher::Render(const unsigned int renderMask)
             transform = Matrix3D::MatrixTranslate(-0.5f, -0.5f, 0.f) * Matrix3D::MatrixScale(w, h, 0.f) //
                * Matrix3D::MatrixRotateZ(ANGTORAD(m_d.m_rotZ)) // Desktop backdrop must be rendered with z=0, so no X and y rotation nor height, and a z scale at 0
                * Matrix3D::MatrixTranslate(m_curve.GetMinBound().x * sx + 0.5f * w, m_curve.GetMinBound().y * sy + 0.5f * h, 0.f); //
-            context = &m_renderer->GetAncillaryRenderContext(static_cast<VPXWindowId>(wndId), width, height, m_desktopBackdrop, true, depthBias - pos.z, transform);
+            context = &m_renderer->GetAncillaryRenderContext(static_cast<VPXWindowId>(wndId), width, height, m_desktopBackdrop, true, displayOutput, depthBias - pos.z, transform);
             context->outWidth = w;
             context->outHeight = h;
          }
@@ -1321,7 +1357,7 @@ void Flasher::Render(const unsigned int renderMask)
             }
             transform = Matrix3D::MatrixTranslate(-0.5f, -0.5f, 0.f) * Matrix3D::MatrixScale(flipX * width, flipY * height, 0.f) * rotation //
                * Matrix3D::MatrixTranslate(m_curve.GetMinBound().x + 0.5f * width, m_curve.GetMinBound().y + 0.5f * height, m_d.m_height);
-            context = &m_renderer->GetAncillaryRenderContext(static_cast<VPXWindowId>(wndId), width, height, m_desktopBackdrop, true, depthBias - pos.z, transform);
+            context = &m_renderer->GetAncillaryRenderContext(static_cast<VPXWindowId>(wndId), width, height, m_desktopBackdrop, true, displayOutput, depthBias - pos.z, transform);
             context->outWidth = width;
             context->outHeight = height;
          }
