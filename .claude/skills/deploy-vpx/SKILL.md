@@ -37,11 +37,15 @@ The cabinet keeps three renderer builds of the fork, each as an `_BH` exe, plus 
 is the current default (normally BGFX). deploy-vpx refreshes the three `_BH` exes; it leaves the
 `_orig` backups and the symlink alone unless asked.
 
-| Renderer | CI artifact prefix | exe inside zip | Cabinet deploy name |
-|---|---|---|---|
-| BGFX (default) | `VPinballX_BGFX-…-windows-x64-Release.zip` | `VPinballX_BGFX64.exe` | `VPinballX_BGFX64_BH.exe` |
-| GL | `VPinballX_GL-…-windows-x64-Release.zip` | `VPinballX_GL64.exe` | `VPinballX_GL64_BH.exe` |
-| DX9 | `VPinballX-…-windows-x64-Release.zip` (bare prefix) | `VPinballX64.exe` | `VPinballX64_BH.exe` |
+| Renderer | CI artifact prefix (current runs) | Older runs | exe inside zip | Cabinet deploy name |
+|---|---|---|---|---|
+| BGFX (default) | `VPinballX-Legacy_BGFX-…-windows-x64-Release.zip` | `VPinballX_BGFX-…` | `VPinballX_BGFX64.exe` | `VPinballX_BGFX64_BH.exe` |
+| GL | `VPinballX-Legacy_GL-…-windows-x64-Release.zip` | `VPinballX_GL-…` | `VPinballX_GL64.exe` | `VPinballX_GL64_BH.exe` |
+| DX9 | `VPinballX-Legacy_DX9-…-windows-x64-Release.zip` | `VPinballX-…` (bare prefix) | `VPinballX64.exe` | `VPinballX64_BH.exe` |
+
+Upstream renamed the classic Windows builds to `Legacy_*` (first seen on the fork's run of 2026-12-19). On
+current runs the bare `VPinballX-<ver>-…-windows-x64-Release.zip` is upstream's **standalone** BGFX build,
+not DX9: `deploy-plan.ps1` uses the bare pattern only when a run has no `Legacy_` artifacts.
 
 The `_orig` trio (`*_orig.exe`) are stock-upstream fallbacks — a known-good boot path if a fork
 build misbehaves. **Never overwrite `_orig`.**
