@@ -29,7 +29,7 @@ void NotificationOverlay::Update(bool showNotification, ImFont * font)
    const std::lock_guard<std::mutex> lock(m_mutex);
    const uint64_t tick = SDL_GetTicks();
    const auto& io = ImGui::GetIO();
-   float notifY = io.DisplaySize.y * 0.25f;
+   float notifY = io.DisplaySize.y * m_topFraction;
    ImGui::PushFont(font, font->LegacySize);
    for (int i = static_cast<int>(m_notifications.size()) - 1; i >= 0; i--)
    {
@@ -93,7 +93,7 @@ float NotificationOverlay::RenderNotification(int index, float posY) const {
    ImGui::SetNextWindowBgAlpha(0.666f);
    ImGui::SetNextWindowPos(ImVec2((ImGui::GetIO().DisplaySize.x - text_size.x) / 2, posY));
    ImGui::SetNextWindowSize(text_size);
-   ImGui::Begin(("Notification" + std::to_string(index)).c_str(), nullptr, window_flags);
+   ImGui::Begin(("Notification" + std::to_string(index) + '@' + std::to_string(static_cast<int>(m_topFraction * 100.f))).c_str(), nullptr, window_flags);
    for (const string &lline : lines)
    {
       const ImVec2 lineSize = font->CalcTextSizeA(fontBaked->Size, FLT_MAX, 0.0f, lline.c_str());
