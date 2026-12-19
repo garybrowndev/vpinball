@@ -181,16 +181,24 @@ Don't promote any of these to `platforms/android-x86_64/` — the rule is: **onl
 
 ## Branch Strategy & Update Workflow
 
-- `master` — tracks upstream `vpinball/vpinball`. Since 2026-12-08 it carries **no local patches** (see "Master is pure upstream" below); check with `git log upstream/master..master --oneline --no-merges`.
+- `master` — tracks upstream `vpinball/vpinball` plus a short list of fork-local patches (see "Master's fork-local patches" below); check with `git log upstream/master..master --oneline --no-merges`.
 - `integration` — `master` + Ball History changes merged together. This is the build/test branch **and the canonical deploy-to-cabinet source**: the standing `_BH` builds on the VPM come from a green `integration` CI run. Finished WIP graduates here via the ship PR (below) before it becomes the cabinet's real build.
 - `development` — active Ball History development work. **Test/debug only** — development builds may be deployed to the cabinet during an iteration loop (play-test gate, debug-vpx), but development is never the standing cabinet build. Real gameplay runs `integration`.
 - Remotes: `origin` = `garybrowndev/vpinball`, `upstream` = `vpinball/vpinball`
 
-### Master is pure upstream — B2S stub dropped 2026-12-08
+### Master's fork-local patches
 
-`origin/master` carries no fork-local patches. Check the live set with
-`git log upstream/master..master --oneline --no-merges`; it should print nothing. If a fork-only fix is
-ever added again, it goes here as a table and master goes back to rebase + force-push.
+Check the live set with `git log upstream/master..master --oneline --no-merges`. While it prints anything,
+updating master is a **rebase + force-push**, not a fast-forward (see below). Matched by subject, since SHAs
+change on every rebase:
+
+| Patch (subject) | Why | Drop it when |
+|---|---|---|
+| "CI: install Ninja for the 32-bit Windows dependency build" (added 2026-12-19) | MSYS2's `mingw-w64-i686-cmake` now resolves to `cmake-bootstrap`, which brings no Ninja. A **cold** x86 external-cache build then dies in libdof's hidapi step ("unable to find a build program corresponding to Ninja"). Upstream's warm cache hides it; the fork's cache is cold after every dep change, so its three Legacy x86 jobs failed. | Upstream adds `mingw-w64-i686-ninja` (or equivalent) to `vpinball.yml`. Gary chose fork-only for now, no upstream PR yet. |
+
+From 2026-12-08 to 2026-12-19 master carried no patches at all.
+
+### B2S stub dropped 2026-12-08
 
 **B2S compat stub — dropped.** "Restore B2SBackglassServer discovery under modern -Play path" made a hidden
 `Visual Pinball - <table>` window so B2SBackglassServer could find the table by window title (upstream
@@ -294,25 +302,29 @@ settings-menu row layout, nothing to do with autofit, POV, or `ViewSetup.cpp`.
 - **In-game settings UI**: Press F12 while playing (replaces old Video Options dialog)
 - **Ball History debug log**: `<exe folder>/BallHistory/ballhistory_debug.log` (Debug builds only)
 
-### Cabinet ini recovery recipe (known-good baseline as of 2026-05-14)
+### Cabinet ini recovery recipe (read from the live cabinet ini 2026-12-18)
 
-Minimum config needed to recover a working cabinet from a blank ini. Everything else can stay at code defaults; VPX repopulates auto-state on first launch.
+**The live file is the truth:** `Z:\Users\Owner\AppData\Roaming\VPinballX\10.9\VPinballX.ini` (the `10.8`
+folder stopped being used 2026-12-04). The block below is a dated snapshot of the settings that matter, for
+recovering a working cabinet from a blank ini; everything else can stay at code defaults. Re-read the live
+file before relying on any value here. Edit it only while VPX is closed, and back it up first.
 
 ```ini
 [Player]
-; --- View mode + autofit (the unlock) ---
+; --- View set ---
 BGSet                = 1                  ; Cabinet view set
-CabinetAutofitMode   = 2                  ; Fit Screen — autofit derives per-table values
+CabinetAutofitMode   = 0                  ; Off: Gary's deliberate Legacy-view setup since 2026-07-04
 FullScreen           = 1
 
 ; --- Display target ---
-PlayfieldDisplay     = 1
+PlayfieldDisplay     = XG43UQ [0, 0]      ; ASUS XG43UQ, matched by name
 PlayfieldWidth       = 3840
 PlayfieldHeight      = 2160
 RefreshRate          = 144
 GfxBackend           = Direct3D11
 SyncMode             = 1                  ; Hardware V-Sync. NOT 3 — Frame Pacing stutters.
 MaxFramerate         = -1.0               ; Uncapped; V-Sync drives cadence
+MaxPrerenderedFrames = 1                  ; Minimum queue, lowest latency
 
 ; --- Physical cabinet geometry (autofit math reads these) ---
 ScreenWidth          = 95.889999          ; cm — measured TV display area
@@ -322,18 +334,23 @@ ScreenPlayerX        = 0.0
 ScreenPlayerY        = 0.0
 ScreenPlayerZ        = 70.0               ; cm eye height above playfield bottom edge
 
-; --- Anti-stretch + max quality push (Gary's RTX-class GPU) ---
+; --- Anti-stretch + quality (RTX 3080) ---
 BallAntiStretch      = 1
 AAFactor             = 1.0                ; 100% (no supersample); 1.5 was too soft, 2.0 broke 144Hz
-MSAASamples          = 3                  ; 8 samples — max
+MSAASamples          = 0                  ; Off. A June perf CSV showed 4-5 ms GPU vs a 6.94 ms budget;
+                                          ; add 4x (=1) only if F11 stays under 6.9 ms on the heaviest table
 FXAA                 = 7                  ; Quality FAAA — max
 Sharpen              = 2                  ; Bilateral CAS — max
 SSRefl               = 1                  ; Additive screen-space reflection — max
 
 [TableOverride]
-ViewCabMode          = 2                  ; Window mode (required for autofit)
-ViewCabRotation      = 0.0                ; Post-Vincent autofit fix — see history below
+ViewCabMode          = 0                  ; Legacy view (autofit off)
+ViewCabRotation      = 270.0              ; Legacy view on this landscape cabinet
 ```
+
+The rotation history below (0 vs 90) is about **Window mode with autofit**, which the cabinet no longer uses
+globally. Two tables still have per-table inis that set autofit 2 and Window mode: Paragon and Hokus Pokus.
+`PlumbDamping` is 2.0 (the top of its range; upstream default 0.2) and Gary chose to keep it (2026-12-18).
 
 > **`ViewCabWindowTopScale` is gone** — the feature was reverted on 2026-07-04 (see below).
 > Do not put it in an ini; nothing reads it.

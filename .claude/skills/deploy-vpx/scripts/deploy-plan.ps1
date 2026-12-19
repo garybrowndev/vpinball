@@ -90,14 +90,18 @@ if (-not $RunId) {
 $sha = $run.headSha.Substring(0,9)
 
 # --- Enumerate the 3 windows-x64 Release app artifacts ----------------------------------------
-# DX9 prefix 'VPinballX-<digit>' (bare); BGFX 'VPinballX_BGFX-'; GL 'VPinballX_GL-'.
-# Drop the 'dev-third-party' deps zips up front: they also end in 'windows-x64-Release.zip', so the
-# bare-prefix DX9 pattern's '.*' would otherwise match a deps zip when the API returns it first.
+# Current naming (seen on runs from 2026-12-19): the classic Windows builds the cabinet runs are
+# 'VPinballX-Legacy_DX9-', 'VPinballX-Legacy_BGFX-', 'VPinballX-Legacy_GL-'. The bare 'VPinballX-<digit>'
+# windows-x64 artifact is now upstream's STANDALONE BGFX build, not DX9: never deploy it as a _BH exe.
+# Older runs used DX9 'VPinballX-<digit>' (bare), BGFX 'VPinballX_BGFX-', GL 'VPinballX_GL-': those
+# patterns are the fallback, and the bare DX9 one only applies when the run has no Legacy_ artifacts.
+# Drop the 'dev-third-party' deps zips up front: they also end in 'windows-x64-Release.zip'.
 $allArts = (gh api "repos/$Repo/actions/runs/$RunId/artifacts" --paginate -q '.artifacts[].name' 2>$null) -split "`n" | Where-Object { $_ -and $_ -notmatch 'dev-third-party' }
+$hasLegacy = [bool]($allArts | Where-Object { $_ -match '^VPinballX-Legacy_' })
 $want = @(
-  @{ key='DX9';  pat='^VPinballX-\d.*windows-x64-Release\.zip$';   exe='VPinballX64.exe';      dst='VPinballX64_BH.exe' },
-  @{ key='BGFX'; pat='^VPinballX_BGFX-.*windows-x64-Release\.zip$'; exe='VPinballX_BGFX64.exe'; dst='VPinballX_BGFX64_BH.exe' },
-  @{ key='GL';   pat='^VPinballX_GL-.*windows-x64-Release\.zip$';   exe='VPinballX_GL64.exe';   dst='VPinballX_GL64_BH.exe' }
+  @{ key='DX9';  pat=$(if ($hasLegacy) { '^VPinballX-Legacy_DX9-.*windows-x64-Release\.zip$' } else { '^VPinballX-\d.*windows-x64-Release\.zip$' });   exe='VPinballX64.exe';      dst='VPinballX64_BH.exe' },
+  @{ key='BGFX'; pat=$(if ($hasLegacy) { '^VPinballX-Legacy_BGFX-.*windows-x64-Release\.zip$' } else { '^VPinballX_BGFX-.*windows-x64-Release\.zip$' }); exe='VPinballX_BGFX64.exe'; dst='VPinballX_BGFX64_BH.exe' },
+  @{ key='GL';   pat=$(if ($hasLegacy) { '^VPinballX-Legacy_GL-.*windows-x64-Release\.zip$' } else { '^VPinballX_GL-.*windows-x64-Release\.zip$' });     exe='VPinballX_GL64.exe';   dst='VPinballX_GL64_BH.exe' }
 )
 foreach ($w in $want) {
   $w.artifact = $allArts | Where-Object { $_ -match $w.pat } | Select-Object -First 1

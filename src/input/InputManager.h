@@ -226,6 +226,10 @@ public:
    // matched with the last flipper key press, if not older than 500 ms. Late flips are logged as they happen, a summary at exit
    void OnFlipperRotateToEnd(const string& flipperName);
    void LogFlipLatencySummary();
+   // Counts since the table started, read by the live UI to warn about late flips on screen (any thread may update them)
+   unsigned int GetFlipCount() const { return m_flipCount; }
+   unsigned int GetLateFlipCount() const { return m_lateFlipCount; }
+   float GetLastLateFlipMs() const { return m_lastLateFlipMs; }
 
    // Used to add/remove the OpenXR input handler
    void AddInputHandler(std::unique_ptr<InputHandler> handler);
@@ -252,7 +256,8 @@ private:
    };
    FlipPress m_flipPress;
    bool m_inFlipperKeyDispatch = false; // Firing a flipper key event: a flipper turning on now is driven by the script, not by the ROM
-   unsigned int m_flipCount = 0, m_lateFlipCount = 0;
+   std::atomic<unsigned int> m_flipCount = 0, m_lateFlipCount = 0;
+   std::atomic<float> m_lastLateFlipMs = 0.f; // Game-time latency of the last late flip
    int64_t m_flipGameLatencySumUs = 0, m_flipGameLatencyMaxUs = INT64_MIN, m_flipRealLatencyMaxUs = 0;
    void OnFlipperKeyPressed(const bool left);
 
