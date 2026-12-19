@@ -98,11 +98,9 @@ devl_tip=$(tip development)
 get_stack_bullets() {
   case "$1" in
     "master/upstream")
-      # One bullet per fork-local patch on master. None since 2026-12-08: the Kalman
-      # tilt fix landed upstream (63f31bdd9, 2026-08-23) and the B2S compat stub was
-      # dropped once B2S server 2.1.6 no longer needed it. The side note only prints
-      # when master is ahead of upstream; add a line here if a patch returns.
-      echo ""
+      # One bullet per fork-local patch on master (table in CLAUDE.md "Master's fork-local
+      # patches"). The side note only prints when master is ahead of upstream.
+      echo "CI: Ninja for the 32-bit Windows dependency build (fork-only)"
       ;;
     "integration/master")
       echo "Ball History feature stack — physics replay + trainer mode"
