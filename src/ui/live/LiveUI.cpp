@@ -1261,8 +1261,20 @@ void LiveUI::BuildOverlayUI()
    // Display plumb state overlay
    m_plumbOverlay.Update();
 
+   // Late flip warning: a flipper that turned on more than 10 ms (game time) after its key, as counted by
+   // InputManager::OnFlipperRotateToEnd. Usually the table script or ROM delays the flip (e.g. no fast flips),
+   // so the player sees it while playing and can switch tables instead of reading vpinball.log afterwards.
+   if (const unsigned int lateFlips = m_pininput->GetLateFlipCount(); lateFlips != m_shownLateFlips)
+   {
+      if (lateFlips > m_shownLateFlips)
+         m_lateFlipNotifId = m_lateFlipOverlay.PushNotification(
+            std::format("Late flips: {} of {} (last {:.1f} ms late)", lateFlips, m_pininput->GetFlipCount(), m_pininput->GetLastLateFlipMs()), 4000, m_lateFlipNotifId);
+      m_shownLateFlips = lateFlips; // Also resyncs when the counts are reset
+   }
+
    // Display notification overlays except when script has an unaligned rotation
    m_notificationOverlay.Update(true, m_overlayFont);
+   m_lateFlipOverlay.Update(true, m_overlayFont);
 
    ImGui::PopFont();
 }

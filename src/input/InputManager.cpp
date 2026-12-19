@@ -1974,6 +1974,7 @@ void InputManager::OnFlipperRotateToEnd(const string& flipperName)
    constexpr int64_t lateThresholdUs = 10000;
    if (gameLatencyUs > lateThresholdUs)
    {
+      m_lastLateFlipMs = static_cast<float>(1e-3 * static_cast<double>(gameLatencyUs));
       m_lateFlipCount++;
       PLOGW << "Late flip: " << (m_flipPress.left ? "left" : "right") << " key -> flipper '" << flipperName << "' ("
             << (m_inFlipperKeyDispatch ? "by the key event script" : "deferred, e.g. ROM solenoid") << ") at game time " << std::fixed << std::setprecision(3)
@@ -1992,8 +1993,9 @@ void InputManager::LogFlipLatencySummary()
    PLOGI << "Flip latency (flipper key to flipper on, game time): " << m_flipCount << " flips, average " << std::fixed << std::setprecision(1)
          << (1e-3 * static_cast<double>(m_flipGameLatencySumUs) / static_cast<double>(m_flipCount)) << "ms, max "
          << (1e-3 * static_cast<double>(m_flipGameLatencyMaxUs)) << "ms (real time max " << (1e-3 * static_cast<double>(m_flipRealLatencyMaxUs)) << "ms), "
-         << m_lateFlipCount << " late (over 10ms, logged above)";
-   m_flipCount = m_lateFlipCount = 0;
+         << m_lateFlipCount.load() << " late (over 10ms, logged above)";
+   m_flipCount = 0;
+   m_lateFlipCount = 0;
    m_flipGameLatencySumUs = m_flipRealLatencyMaxUs = 0;
    m_flipGameLatencyMaxUs = INT64_MIN;
 }
