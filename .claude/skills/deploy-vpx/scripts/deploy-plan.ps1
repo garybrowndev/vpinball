@@ -26,6 +26,12 @@
 .PARAMETER Deploy
   Actually copy the staged exes to the cabinet. Omit for a dry-run plan (the safe default).
 
+.PARAMETER Verify
+  Read-only check that the cabinet looks as if -Deploy had run for this run: the 3 _BH exes match
+  the run's exes by SHA-256, VPinballX.exe is a symbolic link, and the 3 _orig exes exist.
+  Plugins, shaders, scripts and ini files are not checked. Exits 2 on any problem. Cannot be
+  combined with -Deploy.
+
 .PARAMETER Repo
   Fork repo (default: garybrowndev/vpinball). gh must be authed on the personal account —
   the EMU account (gary-brown_bplogix) can't read the fork.
@@ -44,6 +50,7 @@ param(
   [string]$Branch = 'integration',
   [string]$RunId,
   [switch]$Deploy,
+  [switch]$Verify,
   [string]$Repo = 'garybrowndev/vpinball',
   [string]$CabinetDir = 'Z:\visual pinball'
 )
@@ -53,6 +60,8 @@ $ErrorActionPreference = 'Stop'
 function Info($m) { Write-Host $m }
 function Warn($m) { Write-Host "WARN: $m" -ForegroundColor Yellow }
 function Die($m)  { Write-Host "ERROR: $m" -ForegroundColor Red; exit 1 }
+
+if ($Verify -and $Deploy) { Die "-Verify is read-only and cannot be combined with -Deploy. Pass one or the other." }
 
 # --- gh account check (fork reads need the personal account) ------------------------------------
 $acct = (gh auth status 2>&1 | Select-String 'Active account: true' -Context 1,0).Context.PreContext
@@ -136,6 +145,56 @@ $zmapped   = Test-Path $CabinetDir
 Info ""
 Info "cabinet 'virtualpin' reachable: $reachable ; '$CabinetDir' mapped: $zmapped"
 if (-not $zmapped) { Warn "Z: not mapped. Remap: net use Z: \\virtualpin\c$ /persistent:yes  (fallback host: 192.168.1.31)" }
+
+if ($Verify) {
+  # Read-only: nothing below writes to the cabinet.
+  if (-not $zmapped) { Die "$CabinetDir not mapped — cannot verify." }
+  Info ""
+  Info "=== Verify cabinet against run $RunId @ $sha ==="
+  $problems = 0
+  foreach ($w in $want) {
+    $dst = Join-Path $CabinetDir $w.dst
+    if (-not (Test-Path -LiteralPath $dst)) {
+      $state = 'MISSING'
+    } elseif ((Get-FileHash -LiteralPath $w.src -Algorithm SHA256).Hash -eq (Get-FileHash -LiteralPath $dst -Algorithm SHA256).Hash) {
+      $state = 'MATCH'
+    } else {
+      $state = 'DIFFERS'
+    }
+    if ($state -ne 'MATCH') { $problems++ }
+    Info ("  {0,-5} {1,-8} {2}" -f $w.key, $state, $dst)
+  }
+
+  $launcher = Join-Path $CabinetDir 'VPinballX.exe'
+  $link = Get-Item -LiteralPath $launcher -Force -ErrorAction SilentlyContinue
+  if (-not $link) {
+    $problems++
+    Info "  MISSING  $launcher"
+  } elseif ($link.LinkType -ne 'SymbolicLink') {
+    $problems++
+    Info "  NOT A SYMLINK  $launcher"
+  } else {
+    Info "  SYMLINK  $launcher -> $($link.Target)"
+  }
+
+  foreach ($name in 'VPinballX_BGFX64_orig.exe', 'VPinballX_GL64_orig.exe', 'VPinballX64_orig.exe') {
+    $orig = Join-Path $CabinetDir $name
+    if (Test-Path -LiteralPath $orig -PathType Leaf) {
+      Info "  EXISTS   $orig"
+    } else {
+      $problems++
+      Info "  MISSING  $orig"
+    }
+  }
+
+  Info ""
+  if ($problems) {
+    Info "NOT VERIFIED — $problems problem(s)."
+    exit 2
+  }
+  Info "VERIFIED — exes, launcher link and _orig exes only. Plugins, shaders, scripts and ini files are not checked."
+  return
+}
 
 if (-not $Deploy) {
   Info ""
