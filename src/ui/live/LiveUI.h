@@ -203,6 +203,11 @@ private:
    // Notifications
    NotificationOverlay m_notificationOverlay;
 
+   // Late flip warning (see BuildOverlayUI): late flips already shown, and the notification reused for them
+   unsigned int m_shownLateFlips = 0;
+   unsigned int m_lateFlipNotifId = 0;
+   NotificationOverlay m_lateFlipOverlay { 0.70f }; // near the flippers, mirroring the regular notifications' place up top
+
    // MarkDown support
    ImGuiID markdown_start_id;
    static ImGui::MarkdownConfig markdown_config;
