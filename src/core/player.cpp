@@ -27,6 +27,7 @@
 #include "parts/light.h"
 #include "parts/primitive.h"
 #include "parts/Sound.h"
+#include "physics/CuppedInserts.h"
 #include "physics/cabinet/NudgeHandler.h"
 #include "physics/hittimer.h"
 #include "physics/PhysicsEngine.h"

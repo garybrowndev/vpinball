@@ -12,7 +12,7 @@ This is a fork of [Visual Pinball](https://github.com/vpinball/vpinball) (VPinba
 
 Upstream builds Windows via **CMake** (`cmake -G "Visual Studio …" && cmake --build`). The old hand-maintained VS-solution path (`create_vs_solution.bat`) **broke after upstream's "import cleanup"** restructured `main.h` — see the deprecation note below. Use CMake going forward. VS**2022** is fine for the main build (only `external.sh` wants VS2026).
 
-1. **Get matching prebuilt third-party deps — do NOT run `external.sh`.** Download the `dev-third-party-windows-x64` Release (+Debug only if you also build Debug) artifact from a CI run that matches your code. **Best source: our own fork's run for the current commit** — it builds against the exact merged dep SHAs (after a Ball-History+upstream merge the upstream artifacts won't match). The artifact extracts to `build-libs/ include/ runtime-libs/`; merge those into `third-party/`:
+1. **Get matching prebuilt third-party deps — do NOT run `external.sh`.** Download the `dev-third-party-windows-x64` **Release** artifact from a CI run that matches your code. (There is no Debug variant: neither the fork's nor upstream's CI publishes one, and the CMake **Debug config does not link** against the Release libs — `bimg64.lib` is `MT_StaticRelease`, giving 42 × `LNK2038`. Build Release; it emits a full PDB, see "Debug vs Release PDBs" below.) **Best source: our own fork's run for the current commit** — it builds against the exact merged dep SHAs (after a Ball-History+upstream merge the upstream artifacts won't match). The artifact extracts to `build-libs/ include/ runtime-libs/ tools/ gamedefs/ memmaps/`; merge all six into `third-party/`. `tools/` holds `shaderc.exe` and the DX compiler DLLs: CMake now compiles BGFX shaders at build time, and configure fails with "shaderc not found under third-party/tools/" without it (seen 2026-12-18). `gamedefs/` and `memmaps/` are PinMAME machine data: `make/CMakeLists_plugin_PinMAME.txt` copies them into `plugins/pinmame/` only if they exist **at configure time**, so a missing one is silently left out of the plugin:
    ```powershell
    # gh must be on the personal account for fork access:  gh auth switch --user garybrowndev
    $RUN = <fork 'vpinball' workflow run id for the current commit>   # e.g. the development-branch run
@@ -20,6 +20,9 @@ Upstream builds Windows via **CMake** (`cmake -G "Visual Studio …" && cmake --
    robocopy "$env:TEMP\vpx-deps\build-libs"   third-party\build-libs   /E
    robocopy "$env:TEMP\vpx-deps\include"      third-party\include      /E
    robocopy "$env:TEMP\vpx-deps\runtime-libs" third-party\runtime-libs /E
+   robocopy "$env:TEMP\vpx-deps\tools"        third-party\tools        /E   # shaderc for the BGFX shader build
+   robocopy "$env:TEMP\vpx-deps\gamedefs"     third-party\gamedefs     /E   # PinMAME machine data (optional, shipped if present)
+   robocopy "$env:TEMP\vpx-deps\memmaps"      third-party\memmaps      /E
    git checkout -- third-party/   # revert tracked-file changes; gitignored binaries keep the fresh versions
    ```
 2. **Configure** (one-time per clean build dir; reconfigures automatically after that). Upstream now
@@ -32,13 +35,20 @@ Upstream builds Windows via **CMake** (`cmake -G "Visual Studio …" && cmake --
    - `RENDERER` = `BGFX` (default) | `GL` | `DX9`. `PLATFORM`/`ARCH` auto-detect from the host, so on a
      Windows x64 box `cmake -G "Visual Studio 17 2022" -A x64 -B build` alone yields a BGFX build — but
      passing the vars explicitly is clearer and is **required** to select GL/DX9.
+   - **On a machine with more than one VS 2022 install, pin the one that has ATL**:
+     add `"-DCMAKE_GENERATOR_INSTANCE=C:/Program Files/Microsoft Visual Studio/2022/Community"`.
+     On the build PC (2026-12-18) CMake picked VS 2022 Build Tools, which has no ATL, and the build died
+     with `C1083: Cannot open include file: 'atlbase.h'`. The instance is fixed per build dir:
+     delete `build/` to change it.
    - Switch renderer by configuring a **separate build dir** with a different `-DRENDERER` (e.g.
      `-B buildgl -DRENDERER=GL`) — no file copy, no repo-root mutation.
-3. **Build** (cap file-parallelism to avoid C1076 heap errors):
+3. **Build** at full parallelism on the build PC (Gary, 2026-12-18). Read the core count rather than hard-coding it:
    ```powershell
-   cmake --build build --config Release -- /m:9 /p:CL_MPCount=9                       # full: vpx + all plugins
-   cmake --build build --config Release --target vpinball -- /m:9 /p:CL_MPCount=9      # just the exe (faster; skips plugin post-build DLL copies)
+   $n = (Get-CimInstance Win32_Processor | Measure-Object NumberOfLogicalProcessors -Sum).Sum
+   cmake --build build --config Release -- /m:$n /p:CL_MPCount=$n                       # full: vpx + all plugins
+   cmake --build build --config Release --target vpinball -- /m:$n /p:CL_MPCount=$n      # just the exe (faster; skips plugin post-build DLL copies)
    ```
+   On a machine you also use interactively (the old laptop), use 75% of `$n` instead: full parallelism pegged it and tripped `C1076` heap-limit errors.
    Output exe by renderer (CMake `RUNTIME_OUTPUT_NAME`): **BGFX → `build/Release/VPinballX_BGFX64.exe`**,
    GL → `VPinballX_GL64.exe`, DX9 → `VPinballX64.exe`; plugins land in `build/Release/plugins/`.
 
@@ -48,8 +58,8 @@ Upstream builds Windows via **CMake** (`cmake -G "Visual Studio …" && cmake --
 
 ### Build tips (CMake)
 - **Header changes rebuild automatically** — CMake/MSBuild tracks header dependencies, so the old VS-solution "delete all `.obj`" ritual isn't needed. For a fully clean build, delete the `build/` dir and re-run the configure step.
-- **Build just the exe** (faster; also dodges plugin post-build DLL-copy failures when deps are slightly stale): `cmake --build build --config Release --target vpinball -- /m:9 /p:CL_MPCount=9`. The cabinet keeps its existing plugins.
-- **Cap file parallelism** with `/p:CL_MPCount=9` (75% of 12 cores) to avoid C1076 heap-limit errors (`/m:9` caps project-level parallelism).
+- **Build just the exe** (faster; also dodges plugin post-build DLL-copy failures when deps are slightly stale): `cmake --build build --config Release --target vpinball -- /m:$n /p:CL_MPCount=$n`. The cabinet keeps its existing plugins.
+- **Parallelism**: `/m:$n` sets project-level and `/p:CL_MPCount=$n` file-level parallelism (`$n` from step 3). If a build hits `C1076` (compiler heap limit), drop one step and retry.
 - **GL/DX9 instead of BGFX**: configure a separate build dir with `-DRENDERER=GL` (or `DX9`), e.g. `cmake -G "Visual Studio 17 2022" -A x64 -B buildgl -DRENDERER=GL -DPLATFORM=windows -DARCH=x64`. Caveat: VS2022 builds **BGFX** cleanly, but **GL/DX9 may fail locally with DXGI header errors** — CI (VS2026 generator) builds them fine, so pull the GL/DX exes from a green CI run (see `deploy-vpx`) rather than fighting the local toolchain.
 - **Fork vs upstream deps**: on pure `master` the `dev-third-party` zips from `vpinball/vpinball` match; on `integration`/`development` (Ball History + upstream merged) only **our fork's** run for that commit has matching dep SHAs — pull from `garybrowndev/vpinball` (CMake build, step 1).
 - **gh account**: writes/artifact pulls on the fork need the personal account active — `gh auth switch --user garybrowndev`.
@@ -171,21 +181,25 @@ Don't promote any of these to `platforms/android-x86_64/` — the rule is: **onl
 
 ## Branch Strategy & Update Workflow
 
-- `master` — tracks upstream `vpinball/vpinball` **plus two local patches** (see "Master is not pure upstream" below).
+- `master` — tracks upstream `vpinball/vpinball`. Since 2026-12-08 it carries **no local patches** (see "Master is pure upstream" below); check with `git log upstream/master..master --oneline --no-merges`.
 - `integration` — `master` + Ball History changes merged together. This is the build/test branch **and the canonical deploy-to-cabinet source**: the standing `_BH` builds on the VPM come from a green `integration` CI run. Finished WIP graduates here via the ship PR (below) before it becomes the cabinet's real build.
 - `development` — active Ball History development work. **Test/debug only** — development builds may be deployed to the cabinet during an iteration loop (play-test gate, debug-vpx), but development is never the standing cabinet build. Real gameplay runs `integration`.
 - Remotes: `origin` = `garybrowndev/vpinball`, `upstream` = `vpinball/vpinball`
 
-### ⚠️ Master is not pure upstream — carries one local patch
+### Master is pure upstream — B2S stub dropped 2026-12-08
 
-`origin/master` intentionally carries one small fix on top of upstream. It is **fork-local only** and kept minimal and independent so it replays cleanly on every rebase.
+`origin/master` carries no fork-local patches. Check the live set with
+`git log upstream/master..master --oneline --no-merges`; it should print nothing. If a fork-only fix is
+ever added again, it goes here as a table and master goes back to rebase + force-push.
 
-**SHAs change on every rebase** (they are replayed, not merged). To list the current set:
-`git log upstream/master..master --oneline --no-merges`
-
-| Patch (subject) | Why it exists |
-|---|---|
-| Restore B2SBackglassServer discovery under modern -Play path | The **B2S compat stub**. Without it no stock (non-Ball-History) build works with PinUp-Popper + B2SBackglassServer, so the cabinet can't boot tables. Upstream rejected the fix (PR vpinball/vpinball#2529). |
+**B2S compat stub — dropped.** "Restore B2SBackglassServer discovery under modern -Play path" made a hidden
+`Visual Pinball - <table>` window so B2SBackglassServer could find the table by window title (upstream
+rejected it, PR vpinball/vpinball#2529). After the cabinet moved to **B2S server 2.1.6** (2026-12-06), which
+takes the table from `ActiveTable.FileName` via COM, upstream's own stub-free exe (`ac00473ec`) showed the
+backglass on two B2S tables through PinUp-Popper (2026-12-08). The patch was dropped from
+master that day (force-push `<commit>` → `a3f854d6a`) and its code removed from `integration` in the
+2026-12-18 merge. **If backglasses stop loading on tables launched from Popper**, check the B2S server version
+and registration first; `<commit>` is still in history.
 
 ### Tilt patch landed upstream 2026-08-23 — no longer fork-local
 
@@ -211,7 +225,16 @@ Both were written months earlier against upstream code that has since been rewri
 
 Both were dropped from **master only**. `integration` retains the changed file content, inherited through an earlier merge — a dropped commit does not propagate through a 3-way merge. That residue is deliberate: both files also carry Ball History changes (`vpx-core.vcxitems` has `__BALLHISTORY_WIN32__`; `InputManager.cpp` has the V/R key action registration), so restoring either wholesale from upstream would destroy them. The residue is inert — dead build file in one case, unreachable collision handling in the other.
 
-Consequence: `git merge --ff-only upstream/master` will fail on master after a fetch. Use one of:
+With no local patches, updating master is a fast-forward and a plain (non-force) push:
+
+```bash
+git fetch upstream
+git checkout master
+git merge --ff-only upstream/master
+git push origin master
+```
+
+Only if master carries local patches again does `--ff-only` fail; then use one of:
 
 ```bash
 # Rebase (preferred — keeps the local patches as a clean, reviewable tail)
@@ -454,6 +477,35 @@ When destroying:
 
 After `UnInit`, call `m_renderer->m_renderDevice->SubmitRenderFrame()` to flush pending GPU resources.
 
+### Cupped Inserts (`src/physics/CuppedInserts.h` / `.cpp`) — fork feature, not Ball History
+
+Simulates worn playfield inserts that sit slightly below the wood: the ball drops a little onto an insert and knocks against the rim on the way out (speed loss plus a small hop). Off by default. F12 → **Playfield Wear**:
+- on/off toggle and physics depth slider (0–3 mm, 0.05 mm steps, default 0.5 mm);
+- **Profile** (`Player.CuppedInsertsProfile`, registered in `CuppedInserts.cpp` like the size): Dish (smooth, default) / Bowl / Cone / Worn edge / Sunken. The depth is the deepest point. Sloped profiles are deepest at the center and rise to the edge (`ProfileDepth(t)`, t = distance from the centroid over the outline's distance in that direction); Dish is (1−t²)², with no crease at the center or the edge. Sunken is the original flat floor with a sharp step. Gary's verdict (2026-10-14): a real cupped insert is sloped; the flat drop is "sinking", not "cupping". For sloped profiles the floor collider finds the point the ball rests on by a 1D search along the line from the cup center through the ball center (exact for circles, close for ovals), then reports distance and normal from it; the rim collider is unchanged;
+- **Insert shapes**: Circles (default) / Circles + Ovals / All. Each insert outline is compared to the ellipse with the same area moments (`ClassifyShape`): within 12% of it everywhere is round, then aspect ≤ 1.15 is a circle, else an oval; arrows, triangles, stars fall outside. Inserts filtered out play as the flat playfield;
+- **Look**: Off / Shading / 3D Dip / 3D Dip + Shading (default), and **Visual depth** 1×–5× of the physics depth (drawing only);
+- **Cup size**: 50–100% of the light's outline (default 100%). Tables often draw a light larger than the painted insert (it doubles as the glow area; on Black Pyramid the outline sits well outside the artwork), so the rim lands on bare playfield. Shrinking (about the centroid) moves physics, visuals and markers together; tune it with the markers on and save per table. Setting `Player.CuppedInsertsSize` is registered in `CuppedInserts.cpp` (`SizePropId`), **not** in `Settings_properties.inl`, because that file is in the precompiled header — the same runtime `Register` pattern `player.cpp` uses. Cups only shrink inside their full outline, so the lookup grid and collider bounds (built from `fullOutline`/`fullBounds`) never need rebuilding while the physics thread runs;
+- **Show cupped inserts**: green outline on every insert currently cupped (ImGui overlay in `LiveUI::RenderUI`);
+- rim-hit log switch.
+
+The page saves per table or globally (`SaveMode::Both`). Settings `Player.CuppedInserts`, `CuppedInsertsDepth`, `CuppedInsertsShapes`, `CuppedInsertsLook`, `CuppedInsertsVisualScale`, `CuppedInsertsMarkers`, `CuppedInsertsLog`.
+
+**Drawing** (`CuppedInsertsVisual.h/.cpp`): runtime-only table parts and materials (`CuppedInsertRim*`, `CuppedInsertWear*`), added during physics setup and removed in `Player::~Player` before the final frame flush.
+- *3D Dip*, two ways. The log says per insert which applies (`... look: hole in ..., N insert parts, ...`).
+  - **3D inserts**: where the insert is seen through a hole in the playfield (no flat playfield-mesh triangle under its center, or playfield image alpha < 128 there) **and** the table has 3D parts over it (primitives centered in the insert, about its size, top within −5…+3 mm of the playfield). Those parts are moved down by the visual depth and a wall mesh (built 1 unit deep, scaled to the depth) fills the gap. Static parts force a static-prepass redraw when moved.
+  - **Painted inserts** (artwork on a solid playfield, e.g. Black Pyramid v600: no holes, no insert parts): a *recess overlay* just above the playfield, computed for the play camera (`OnFrame`, from `LiveUI::RenderUI` each frame; rebuilt when the camera moves > 2 VPU or the depth changes). The floor shows the artwork where the camera ray meets the sunken floor (UVs interpolated from the playfield mesh's own triangles), the far side shows the visible wall. Convex outlines only; others get shading only. For sloped profiles the overlay is a polar grid over the outline (`AddSlopedRecess`): each point is textured where the camera ray meets the sloped surface and carries that surface's normal, so the normal lighting shades the slopes; there is no wall. 3D inserts only dip with Sunken (parts move as a whole, they can't bend). The overlay must **not write depth**: light glow decals draw at 0.1 VPU, below the overlay, and a depth-writing overlay hid them (lit inserts rendered dark, 2026-10-13).
+- *Shading*: three overlapping transparent bands fading inward from the outline, pure black drawn unlit (a lit dark color renders *lighter* than a black playfield — seen on Black Pyramid 2026-10-13), darker with depth.
+- Meshes rebuild (between frames, `AddEndOfFrameCmd`) when the shape filter changes the set of cupped inserts (and the recess on depth/camera changes); 3D-insert depth and look changes are transforms.
+- **Linking**: the Release link uses whole-program optimization and on a laptop it can starve the machine. Link single-threaded at low priority, with progress output: `$env:_LINK_ = '/CGTHREADS:1 /LTCG:STATUS'` with `/m:1` and the shell at `BelowNormal` (measured 2026-10-13: ~36 min and ~1,700 s of CPU in "Generating code" after an incremental compile). Without `/LTCG:STATUS` the linker prints nothing between "Generating code" and "Finished generating code".
+- Measured on Black Pyramid v600 (2026-10-13): 64 inserts, 45 circles, 0 ovals, 19 other shapes; markers align through the cabinet's landscape rotation; normal exit with the visuals active, no debugger exceptions.
+
+- **Detection** (`CuppedInserts::Build`, at physics setup): every light on the playfield (empty surface) whose outline is insert sized (8–90 mm). It skips `gi*` names, outlines overlapping a kicker or bumper (a sunken floor would close a hole), and duplicate outlines of one insert (it keeps the largest). Bulb lights count: modern tables draw inserts as primitives with *bulb* lights underneath, and the bulb light's outline is still the insert's shape. Every keep/skip decision goes to `vpinball.log` as `Cupped inserts: …`.
+- **Physics**: each insert is two colliders (`HitCuppedInsert`), a floor sunk by the depth and a rim edge at playfield height. They are separate so a ball in the corner gets both contacts. While a ball's center is over an insert, the playfield surface colliders are bypassed in `DoHitTest` (`m_isPlayfieldSurface`). That covers both the implicit `HitPlane` and an explicit `playfield_mesh`, whose flat (z≈0) triangles, edges and vertices are tagged. Hole walls keep colliding.
+- **Stalled ball release**: any lip steeper than the playfield slope traps a ball that stops dead against it (true of a real machine too; vibration frees it there). A cup holding a ball slower than 0.5 VPU/VPT for 1 s flattens until the ball leaves (`StepOneMillisecond`), logged as `freed a ball resting in insert`.
+- **Safety log**: `ball below the floor of insert` (warning) would mean a break-through; none in testing. Balls centered below z=0 (subways) are ignored by the cups.
+- `CuppedInserts.h` is deliberately **not** included from `PhysicsEngine.h` (which is in the precompiled header): editing it recompiles four files instead of everything.
+- Measured on Black Pyramid v600 (2026-10-12, 1 mm depth, unattended play): 64 inserts from 92 lights, 1348 playfield-mesh colliders tagged, 50 rim hits, exit knocks costing about 9–15% of ball speed, no crashes, 144 FPS held.
+
 ### Other Key Directories
 
 - `make/` — Visual Studio solution/project templates, CMake files per platform, build scripts
@@ -496,7 +548,7 @@ VS opens with the exe as a solution-less debug target. Press **F5** to run; VS b
 - `0xFD`, `0xFE`, `0xCD`, `0xFEEEFEEE` are other MSVC poison patterns; know the list
 - Expanding `this->m_DrawnBalls` in Locals shows all entries — lets you compare the crashing entry against its siblings
 
-**Debug vs Release PDBs.** Only Debug configs currently emit PDBs (confirmed: `.build/bin/vpx/{Debug,Debug_BGFX,Debug_GL}-x64/*.pdb` exist; Release_GL/Release_BGFX don't). To get a resolved stack on a Release-only bug, either reproduce in the matching Debug config (bug class is often shared — today's I3 and I4 had the same root cause) or add `GenerateDebugInformation` to the Release linker settings and rebuild.
+**Debug vs Release PDBs.** Under CMake, **Release emits a full PDB** next to the exe (`build/Release/VPinballX_BGFX64.pdb`, `GenerateDebugInformation = DebugFull`), and cdb resolves our frames to `file:line` with it (verified 2026-10-12: `Player::MultithreadedGameLoop+0x80 [player.cpp @ 1928]`). Deploy the exe and PDB together. The old "only Debug emits PDBs" applied to the deprecated VS-solution build. The cost of Release is `/O2`: some locals show as optimized away. The CMake Debug config can't be used anyway with CI deps (see build step 1).
 
 ### TODO: WinDBG-driven debugging for fully automated captures
 
