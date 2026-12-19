@@ -8,7 +8,7 @@ description: Print a compact status of Gary's vpinball_ballhistory fork. Centerp
 Gary maintains a 3-branch fork on top of upstream:
 
 ```
-upstream/master ─► master (= upstream) ─► integration (+Ball History) ─► development (+WIP)
+upstream/master ─► master (+fork-local patches) ─► integration (+Ball History) ─► development (+WIP)
 ```
 
 This skill produces a single status report. Section order:
