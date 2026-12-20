@@ -1,0 +1,29 @@
+{
+  "table": "Godzilla Pro (Stern 2021) Nightmare Before Christmas 1.0.2 VPMU",
+  "game": "godzilla_117 (Stern Godzilla Pro, real code through VPMU)",
+  "date": "2026-12-20",
+  "base": "the cabinet's live sidecar .vbs (already has the 2026-12-20 action-button fix, backup .vbs.pre-actionbtn); script-only, the EDIT .vpx is a byte copy of the original",
+  "parts": [],
+  "script": [
+    {
+      "why": "(1) Arrow inserts flash: the table's own game (never started, stuck in its attract show) still ran Insertupdate every 13 ms, writing its own state (often 2 = blink, pattern 111011101110111111 every 60 ms) to all 82 InsertsAll lights over the ROM's lamps; the converter only re-asserts the ROM every 500 ms. Its Update_RGB_inserts also recoloured the 17 arrow lights and their InsertPurpleOnN materials. The ROM now drives the lights alone; the insert materials follow the light colour the ROM sets.",
+      "find": "\tInsertupdate\r\n",
+      "replace": "\tPadInsertMaterials ' EDIT 2026-12-20 (vpx-table-editor): was Insertupdate, the table's own blink engine, which fought the ROM's lamps\r\n"
+    },
+    {
+      "why": "(2) Frame time: each of the 230 Christmas bulbs that is off got its image and brightness rewritten every 13 ms (~17,700 writes a second). Write the off look once, when it changes.",
+      "find": "\t\t\txlight(tmp,0) = 2 \r\n",
+      "replace": "\t\t\txlight(tmp,0) = 2 : PadXOff(tmp) = 0\r\n",
+      "count": 5
+    },
+    {
+      "find": "\t\tElseif xlight(tmp,0) = 0 then\r\n\t\t\tx.image =\"xmas\" & 1 + tmp mod 4\r\n\t\t\tx.blenddisablelighting = 0.3\r\n",
+      "replace": "\t\tElseif xlight(tmp,0) = 0 And PadXOff(tmp) = 0 then ' EDIT 2026-12-20: off look written once, not every 13 ms\r\n\t\t\tx.image =\"xmas\" & 1 + tmp mod 4\r\n\t\t\tx.blenddisablelighting = 0.3 : PadXOff(tmp) = 1\r\n",
+      "count": 5
+    },
+    {
+      "append": "' EDIT 2026-12-20 (vpx-table-editor): the arrow inserts' materials follow the colour the ROM's lamps set on their lights,\n' and only when it changes (UpdateMaterial is costly; the old code called it 17 times every 13 ms)\nDim PadInsCol(17), PadXOff(240)\nSub PadInsertMaterials\n\tDim i, c\n\tFor i = 1 To 17\n\t\tc = InsertsRGB(i-1).ColorFull\n\t\tIf c <> PadInsCol(i) Then\n\t\t\tUpdateMaterial \"InsertPurpleOn\" & i,0,0,1,1,1,0,0.999,c,rgb(0,0,0),rgb(0,0,0),False,True,0,0,0,0\n\t\t\tPadInsCol(i) = c\n\t\tEnd If\n\tNext\nEnd Sub"
+    }
+  ],
+  "measure": "pm-audit.ps1 attract-mode runs on the cabinet, before and after; see references/godzilla.md"
+}
