@@ -111,3 +111,27 @@ window: 37 ×55, 51 ×4, 62 ×1, 59 ×1, 58 ×0, 0 script errors. Coil 16 did no
 NVRAM restored, then Gary played: spinner **works**, orbit/ramp **both right**, Magna Grab target **works**. The log held the whole
 run this time (read before VPX was closed): 37 ×18, 51 ×13, 58 ×12, 59 ×6, 62 ×4, coil 16 ×4, 0 script errors. Coil 16 does
 pulse, which settles the LE run's open question (that log had lost its start).
+
+## SERVER self-playing test (added after the cabinet runs, 2026-12-20 ~15:00)
+
+The same proof without the cabinet or Gary: `recipes/godzilla-le-2.6-vpmu.tests.json` + `make_edit_autotest.py`,
+pinned exe with VPMU, its own `-PrefPath`, the cabinet's `godzilla_117h.nv`, 150 s. Run 3 (trace to a file; the table
+is locked, so `Debug.Print` printed nothing):
+- shield lane placement: `ShieldSpinner_Spin` 9 times per pass, all 3 rounds; game 37 ×18;
+- RampG placement: `TriggerrampG_Hit` in 2 of 3 rounds; game 62 ×2;
+- Magna Grab placement: `sw33_Hit` 3 of 3; game 51 ×2, Godzilla magnet coil 16 ×2;
+- left orbit placement (155,700) never reached `sw47`: it started in a side slot (`Diverter2`/`Wall020`). Moved to
+  (115,500) where the orbit lane is 100 wide.
+Run 1 was lost: its log was the builder's Elvira run (shared `%APPDATA%` log), which is why every run now has its own `-PrefPath`.
+
+## Swapped in (2026-12-20 ~15:10, Gary: "swap them in")
+
+The three originals and their `.pre-*` siblings (20 files) and the three EDIT launchers are in `Spike2\retired\`;
+the EDIT files carry the original names, so `Play Godzilla VPMU.bat`, `Play Godzilla 70th B&W (masonm) VPMU.bat` and
+`Play Godzilla Pro - Nightmare Before Christmas VPMU.bat` open the fixed builds (vpx hashes checked).
+
+Run 4 (orbit start moved to (115,500), ramp shot faster): the ramp fired 62 once, then after the round-1 orbit placement
+nothing else fired and coil 16 pulsed 4 times: the game's Godzilla magnet most likely held the ball and pulled each
+later placement back. The orbit placement still never reached `sw47`. Open: a placement that reaches `sw47`, and a
+way to keep the game's own toys (magnets, locks) from holding the ball between placements. Run 3 stands as the proof;
+the orbit's "no 62" is proved by the script itself (`sw47` no longer sends 62; `grep` for every sender of 62).

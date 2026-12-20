@@ -9,14 +9,14 @@ Source: upstream commit `1cfab21c0` "Add VPZ file format" (in our tree), `docs/V
 `VPinballX_BGFX64_BH.exe -Convert <src> <dst>` (`AppCommands.cpp:751`, `1115-1144`).
 - `<dst>` must be a `.vpx`, a `.vpz` (zip) or an **existing** folder (folder pack).
 - Unpack of a 68 MB table: 3 s; 258 MB: 7 s; pack: 2-5 s (*measured*).
-- A wrong command line or failed load shows a modal dialog and the process never exits (*measured*). Use `Invoke-Vpx.ps1`.
+- A wrong command line or failed load shows a modal dialog and the process never exits (*measured*). Use the shared `scripts/Invoke-Vpx.ps1`.
 - It writes to the normal VPX log (`%APPDATA%\VPinballX\10.9\vpinball.log` on the machine that runs it) and may truncate it.
 
 ## Layout
 
 `manifest.json`, `table.json`, `script.vbs`, `parts/<name>.json` (one per part; the file name is the part's name),
 `collections/`, `materials/`, `images/`, `sounds/`, `meshes/*.glb`, `renderprobes/`.
-- `table.json` `"parts"` is the ordered list of part names. Extra files in `parts/` load anyway; `apply_recipe.py` inserts
+- `table.json` `"parts"` is the ordered list of part names. Extra files in `parts/` load anyway; `vpx-table-editor/scripts/apply_recipe.py` inserts
   a clone right after its source to keep the order sensible.
 - `table.json` `"image"` names the playfield image in `images/`; `left/top/right/bottom` give the table size in VPX units.
 - The pack has no MAC; packing writes a fresh one.
@@ -24,7 +24,7 @@ Source: upstream commit `1cfab21c0` "Add VPZ file format" (in our tree), `docs/V
 ## What the loader does with your edits (`pintable.cpp:2700-2860`, `JSONSerializer.cpp:1857-1864`)
 
 - Missing fields get the part's defaults.
-- **Unknown or misspelt keys are silently ignored.** `apply_recipe.py` refuses keys that the part doesn't already have
+- **Unknown or misspelt keys are silently ignored.** `vpx-table-editor/scripts/apply_recipe.py` refuses keys that the part doesn't already have
   (prefix `+` to add one on purpose), and step 9 re-extracts to prove every key survived.
 - Round trip on an unedited table changes only `date_saved` and `save_rev` (*measured*, Godzilla LE and 70th). Saving
   upgrades the file to version 1090 and `ApplyLoadedVersionFixups` may change legacy fields on the first save of an old table.
@@ -36,7 +36,7 @@ Source: upstream commit `1cfab21c0` "Add VPZ file format" (in our tree), `docs/V
 - On save, VPX writes the override text back to that `.vbs` and keeps the old embedded script in the table
   (`pintable.cpp:1464-1483`). So converting a table that has a sidecar beside it would rewrite the sidecar.
 - Hence: convert a copy named `orig.vpx` (no sidecar can match), keep the sidecar as the script that runs, and let
-  `apply_recipe.py` make the same edits to the pack's `script.vbs` so the embedded fallback matches.
+  `vpx-table-editor/scripts/apply_recipe.py` make the same edits to the pack's `script.vbs` so the embedded fallback matches.
 - VPMU tables on the cabinet run from sidecars; spike-tables' fixes (VPMU start line etc.) are only there (*measured*:
   Godzilla 2.6's embedded script still has the old `LoadVPMALT` line).
 
@@ -54,5 +54,5 @@ Source: upstream commit `1cfab21c0` "Add VPZ file format" (in our tree), `docs/V
 
 Geometry: coordinates are VPX units, y grows towards the player. Different builds of the same game have different table
 sizes (Godzilla LE 2362 tall, NBC Pro 2228), so positions never transfer between tables.
-Lane width at a height y: `scripts/lane_width.py <pack> --y 1100 1115 --x 600 860` lists where collidable
+Lane width at a height y: `vpx-table-editor/scripts/lane_width.py <pack> --y 1100 1115 --x 600 860` lists where collidable
 `surface`/`rubber` outlines cross that line and the gaps between them. A ball is 50 units across.
