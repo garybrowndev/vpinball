@@ -11,6 +11,10 @@ from PIL import Image, ImageDraw
 
 def main(spec_path, work_dir, out_png):
     spec = json.load(open(spec_path, encoding='utf-8'))
+    if spec['table'].get('lights_file'):
+        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+        from gen_table import lights_from_figure
+        spec['parts'] += lights_from_figure(os.path.join(os.path.dirname(spec_path), spec['table']['lights_file']))
     tb = spec['table']
     im = Image.open(os.path.join(work_dir, tb['playfield_image'])).convert('RGB')
     ov = Image.new('RGBA', im.size, (0, 0, 0, 0))
@@ -41,6 +45,20 @@ def main(spec_path, work_dir, out_png):
             r = 25
             d.ellipse([p['x'] - r, p['y'] - r, p['x'] + r, p['y'] + r], fill=(150, 0, 200, 110), outline=(120, 0, 160, 255), width=3)
             d.text((p['x'] - 20, p['y'] + 27), p['name'], fill=(120, 0, 160, 255))
+        elif t == 'target':
+            r = math.radians(p.get('rot', 0)); nx, ny = -math.sin(r), math.cos(r); tx, ty = ny, -nx
+            a = (p['x'] + tx * 16, p['y'] + ty * 16); b = (p['x'] - tx * 16, p['y'] - ty * 16)
+            d.line([a, b], fill=(220, 0, 120, 255), width=8)
+            d.line([(p['x'], p['y']), (p['x'] + nx * 22, p['y'] + ny * 22)], fill=(220, 0, 120, 255), width=2)
+            d.text((p['x'] + 18, p['y'] + 10), str(p['switch']), fill=(220, 0, 120, 255))
+        elif t == 'spinner':
+            r = math.radians(p.get('rotation', 0)); L = p.get('length', 70) / 2
+            d.line([(p['x'] - math.cos(r) * L, p['y'] - math.sin(r) * L), (p['x'] + math.cos(r) * L, p['y'] + math.sin(r) * L)], fill=(0, 120, 220, 255), width=6)
+            d.text((p['x'] + 10, p['y'] + 8), str(p['switch']), fill=(0, 120, 220, 255))
+        elif t == 'light':
+            r = p.get('radius', 18); col = p.get('color', 4243711)
+            rgb = (col & 255, (col >> 8) & 255, (col >> 16) & 255)
+            d.ellipse([p['x'] - r, p['y'] - r, p['x'] + r, p['y'] + r], outline=rgb + (255,), width=3)
         if p.get('approx'):
             if t == 'wall':
                 xs = [q[0] for q in p['points']]; ys = [q[1] for q in p['points']]

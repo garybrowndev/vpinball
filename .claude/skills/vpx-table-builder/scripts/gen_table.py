@@ -29,6 +29,9 @@ TEMPLATES = {
     'kicker': 'Drain',
     'timer': 'RollingTimer',
     'gate': 'Gate',
+    'target': 'sw11',      # a hittarget
+    'spinner': 'Spinner',
+    'light': 'l2',
 }
 # assets the table keeps from the template (everything else is dropped)
 KEEP_IMAGES = ['ball_HDR', 'Scratches', 'environment', 'ColorGradeLUT256x16_ConSat']
@@ -122,7 +125,74 @@ def make_part(tpl_dir, p):
         part['rotation'] = float(p.get('rotation', 0))
         part['length'] = float(p.get('length', 80))
         part['two_way'] = bool(p.get('two_way', False))
+    elif t == 'target':
+        # a standup: rot_z -90 faces +x (right), 90 faces -x, 0 faces the player (template's banks: -75 / 70)
+        part['position'] = {'x': float(p['x']), 'y': float(p['y']), 'z': 0.0, 'w': 0.0}
+        part['rot_z'] = float(p.get('rot', 0))
+        part['target_type'] = 4    # HitTargetRectangle (standup)
+        part['image'] = ''
+        part['material'] = 'Plastic White'
+    elif t == 'spinner':
+        part['rotation'] = float(p.get('rotation', 0))
+        part['length'] = float(p.get('length', 70))
+        part['image'] = ''
+    elif t == 'light':
+        # A classic (insert) light lights the playfield inside its drag-point outline, so give it its own circle
+        # (the template's outline is elsewhere on its table, as with triggers).
+        r = float(p.get('radius', 22))
+        circle = [[p['x'] + r * math.cos(a * math.pi / 8), p['y'] + r * math.sin(a * math.pi / 8)] for a in range(16)]
+        part['dragpoints'] = dragpoints(part['dragpoints'][0], circle)
+        part['radius'] = float(p.get('falloff', r * 2))
+        part['color'] = int(p.get('color', 4243711))
+        part['color2'] = int(p.get('color', 4243711))
+        part['intensity'] = float(p.get('intensity', 10))
+        part['bulb_light'] = False
+        part['show_bulb_mesh'] = False
+        part['state'] = 0.0
+        part['fade_speed_up'] = 0.2
+        part['fade_speed_down'] = 0.2
     return part
+
+
+# Colours are VPX's 0x00BBGGRR ints
+INSERT_COLOR = 255 + 192 * 256 + 64 * 65536        # warm yellow
+GI_COLOR = 255 + 220 * 256 + 180 * 65536           # warm white
+CHANNEL_COLOR = {'R': 255, 'G': 255 * 256, 'B': 255 * 65536}
+
+
+def lights_from_figure(path):
+    """Light parts from a lights file (titles/<set>/lights-*.json): figure readings plus the map to VPX units.
+    An 'a-b' range is one RGB LED: three overlapping lights in pure R, G, B (VPX adds them)."""
+    f = load(path)
+    m = f['map']
+    out, seen = [], {}
+    for num, x22, y22, kind in f['lamps']:
+        x = round(m['cx'] + (x22 - m['cx_fig']) * m['scale'])
+        y = round(m['cy'] + (y22 - m['cy_fig']) * m['scale'])
+        if '-' in num:
+            a, b = (int(v) for v in num.split('-'))
+            chans = list(zip(range(a, b + 1), 'RGB'))
+        else:
+            chans = [(int(num), None)]
+        for lamp, ch in chans:
+            k = seen.get(lamp, 0)
+            seen[lamp] = k + 1
+            p = {'type': 'light', 'name': 'L%d' % lamp + ('_%d' % k if k else ''), 'lamp': lamp, 'x': x, 'y': y,
+                 'src': 'fig p22 label (%s,%s)' % (x22, y22)}
+            if kind == 'gi':
+                p.update(radius=30, falloff=140, intensity=4, color=GI_COLOR)
+            elif kind == 'flash':
+                p.update(radius=30, falloff=120, intensity=25, color=16777215)
+            elif kind == 'flood':
+                p.update(radius=30, falloff=160, intensity=15)
+            elif kind == 'pop':
+                p.update(radius=40, falloff=90, intensity=15, color=16777215)
+            else:
+                p.update(radius=18, intensity=12, color=INSERT_COLOR)
+            if ch:
+                p['color'] = CHANNEL_COLOR[ch]
+            out.append(p)
+    return out
 
 
 def build_script(spec, autotest=False):
@@ -136,6 +206,9 @@ def build_script(spec, autotest=False):
     say("' Built by vpx-table-builder from titles/%s/spec.json. Edit the spec, not these lines." % tb['rom'].split('_')[0])
     tr = spec['trough']
     sws = ','.join(str(s) for s in tr['switches'])
+    for p in spec['parts']:
+        if p.get('role') == 'vuk':
+            say('Dim bs%s' % p['name'])
     say('Sub BuilderInit')
     say('\tSet bsTrough = New cvpmBallStack')
     say('\tbsTrough.InitSw 0,%s,%d' % (sws, tr['jam']))
@@ -152,6 +225,16 @@ def build_script(spec, autotest=False):
     slings = [p['name'] for p in spec['parts'] if p.get('sling')]
     pops = [p['name'] for p in spec['parts'] if p['type'] == 'bumper']
     say('\tvpmNudge.TiltObj = Array(%s)' % ', '.join(slings + pops))
+    vuks = [p for p in spec['parts'] if p.get('role') == 'vuk']
+    for p in vuks:   # a hole the ball rests in: the game sees its switch, its coil kicks the ball out
+        say('\tSet bs%s = New cvpmBallStack' % p['name'])
+        say('\tbs%s.InitSaucer %s, %d, %s, %s' % (p['name'], p['name'], p['switch'], p.get('kick_angle', 180), p.get('kick_force', 8)))
+    lamps = {}
+    for p in spec['parts']:
+        if p['type'] == 'light':
+            lamps.setdefault(p['lamp'], []).append(p['name'])
+    for n in sorted(lamps):   # core.vbs sets Lights(n).State to lamp n's level (UseLamps = 1)
+        say('\tLights(%d) = Array(%s)' % (n, ', '.join(lamps[n])))
     if autotest:
         say('\tAutoTestStart')
     say('End Sub')
@@ -172,6 +255,13 @@ def build_script(spec, autotest=False):
             say('Sub %s_Hit : vpmTimer.PulseSw %d%s : End Sub' % (n, p['switch'], L('sw %d pulse (%s)' % (p['switch'], n))))
         elif p.get('role') == 'drain':
             say('Sub %s_Hit : bsTrough.AddBall Me%s : End Sub' % (n, L('drained in ' + n)))
+        elif p['type'] == 'target':
+            say('Sub %s_Hit : vpmTimer.PulseSw %d%s : End Sub  \' %s' % (n, p['switch'], L('sw %d pulse (%s)' % (p['switch'], n)), p.get('label', '')))
+        elif p['type'] == 'spinner':
+            say('Sub %s_Spin : vpmTimer.PulseSw %d%s : End Sub  \' %s' % (n, p['switch'], L('sw %d spin (%s)' % (p['switch'], n)), p.get('label', '')))
+        elif p.get('role') == 'vuk':
+            entry = (' : vpmTimer.PulseSw %d' % p['entry_switch']) if 'entry_switch' in p else ''
+            say('Sub %s_Hit : bs%s.AddBall Me%s%s : End Sub  \' %s' % (n, n, entry, L('sw %d in (%s)' % (p['switch'], n)), p.get('label', '')))
     say('')
     c = spec['coils']
     say('SolCallback(%d) = "BldSolTrough"' % tr['coil'])
@@ -182,6 +272,9 @@ def build_script(spec, autotest=False):
     say('Sub BldSolAutoPlunger(e)')
     say('\tIf e Then plungerIM.AutoFire%s' % L('coil %d auto plunger' % c['auto_plunger']))
     say('End Sub')
+    for p in [q for q in spec['parts'] if q.get('role') == 'vuk']:
+        say('SolCallback(%d) = "BldSol%s"' % (p['coil'], p['name']))
+        say('Sub BldSol%s(e) : bs%s.SolOut e%s : End Sub' % (p['name'], p['name'], L('coil %d %s " & e & "' % (p['coil'], p['name']))))
     eos = spec['flipper_eos']
     for side, flip in (('L', 'LeftFlipper'), ('R', 'RightFlipper')):
         say('Sub BldSol%sFlipper(e)' % side)
@@ -193,6 +286,31 @@ def build_script(spec, autotest=False):
         say('\tController.Switch(%d) = CBool(e)   \' EOS follows the coil (the machine\'s follows the bat)' % eos['left' if side == 'L' else 'right'])
         say('End Sub')
     if autotest:
+        say("' the switch sweep: every switch part, the ball placed to hit it (name, x, y, vx, vy); the outlanes last")
+        say('Function BldSweep')
+        say('\tBldSweep = Array( _')
+        items = []
+        for p in spec['parts']:
+            t, sw = p['type'], p.get('switch')
+            if sw in (22,) or (sw is None and p.get('role') != 'vuk'):
+                continue
+            if t == 'target':
+                r = math.radians(p.get('rot', 0)); nx, ny = -math.sin(r), math.cos(r)
+                items.append((p['name'], p['x'] + nx * 50, p['y'] + ny * 50, -nx * 6, -ny * 6))
+            elif t == 'trigger' or p.get('role') == 'vuk':
+                items.append((p['name'], p['x'], p['y'] - 45, 0, 3))
+            elif t == 'spinner':
+                items.append((p['name'], p['x'], p['y'] + 45, 0, -10))
+            elif t == 'bumper':
+                items.append((p['name'], p['x'], p['y'] + 70, 0, -5))
+            elif t == 'wall' and p.get('sling'):
+                a, b = (p['points'][i] for i in p['sling'])
+                mx, my = (a[0] + b[0]) / 2, (a[1] + b[1]) / 2
+                side = 1 if mx < 434 else -1
+                items.append((p['name'], mx + side * 40, my - 30, -side * 3, 4))
+        items.sort(key=lambda i: i[0] in ('sw1', 'sw6'))
+        say(', _\n'.join('\t\tArray("%s", %d, %d, %g, %g)' % (n, x, y, vx, vy) for n, x, y, vx, vy in items) + ')')
+        say('End Function')
         with open(os.path.join(SKILL, 'templates', 'autotest.vbs'), encoding='utf-8') as f:
             g.append(f.read())
     gen = '\n'.join(g)
@@ -204,6 +322,8 @@ def build_script(spec, autotest=False):
 def main(spec_path, tpl_dir, out_dir, work_dir, *flags):
     spec = load(spec_path)
     autotest = '--autotest' in flags
+    if spec['table'].get('lights_file'):   # inserts, GI and flashers from a figure (titles/<set>/lights-*.json)
+        spec['parts'] += lights_from_figure(os.path.join(os.path.dirname(spec_path), spec['table']['lights_file']))
     if autotest:   # test builds only: a timer that drives a game, see templates/autotest.vbs
         spec['parts'].append({'type': 'timer', 'name': 'AutoTestTimer', 'interval': 100, 'enabled': False})
     tb = spec['table']

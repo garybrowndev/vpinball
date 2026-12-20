@@ -13,6 +13,9 @@ Each was found by a failing run, not by reading. The fix is in the generator or 
 | 7 | `Wrong number of arguments or invalid property assignment: 'SolAutoPlunger'` on every coil 2 | core.vbs defines a global `Sub SolAutoPlunger(p, e)`; it loads after the table through `ExecuteGlobal` and replaced the table's sub | Generated procedures are prefixed `Bld`; `Test-VbsSyntax.ps1` reports any top-level name a system script also defines |
 | 8 | `cvpmImpulseP.AutoFire` can fail on its sound | `AutoFire` plays `mExitSndBall`, unset unless `InitExitSnd` is called | Generator calls `InitEntrySnd ""` and `InitExitSnd "", ""` |
 | 9 | curl / Invoke-WebRequest: TLS failure on `wp.sternpinball.com` | Schannel handshake rejected (SEC_E_ILLEGAL_MESSAGE) | Python `urllib` downloads it |
+| 11 | (avoided) Insert lights would glow somewhere else | Classic lights, like wire triggers, light the area inside their drag-point outline, and the template's is elsewhere | Generator gives each light a 16-point circle around its centre |
+| 12 | Page 22's light figure does not line up with page 17 | It is a raster on its own frame and scale | Fit on two features both figures show (flipper pivots), check on a third (pop ring): `map` in `lights-p22.json` |
+| 13 | The test game ended before the sweep reached every switch | Three balls drain faster than ~30 placements | Harness starts a new game after 15 s with no ball |
 | 10 | `vpmu_view --devices` not in 1.2.16's help | Flag documented in the README only | `PINMAME_DEVICES=<folder>` while `vpmu_view <set> --seconds 25` runs writes `<set>.csv` |
 
 ## Facts established (were UNVERIFIED in the plans)

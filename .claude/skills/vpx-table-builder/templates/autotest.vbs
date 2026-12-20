@@ -2,15 +2,10 @@
 ' A timer drives a game with no one at the table and logs each step to vpinball.log as  Script.Print 'AT ...'
 ' (Debug.Print; on while Global.EnableLog / LogScriptOutput are, their default). Steps, in game seconds:
 '   coins on swCoin1, START, then whenever a ball is in play: flips, and the ball moved onto a target switch
-'   (outlanes, slings, pops) so each one is hit at least once; the outlanes drain it, so the game runs to its end.
-Dim atT0, atStep, atNextFlip, atBallSince, atTargets, atTarget, atLastLog, atNextLaunch
-atTargets = Array( _
-	Array("sling L", 200, 1500, 3, 4), _
-	Array("sling R", 668, 1500, -3, 4), _
-	Array("pop", 640, 330, 0, -2), _
-	Array("outlane L", 50, 1460, 0, 6), _
-	Array("outlane R", 818, 1460, 0, 6))
-atStep = 0 : atTarget = 0 : atBallSince = -1 : atLastLog = 0 : atNextLaunch = 0
+'   (every switch part in the spec, BldSweep) so each one is hit at least once; the outlanes drain it.
+Dim atT0, atStep, atNextFlip, atBallSince, atTargets, atTarget, atLastLog, atNextLaunch, atNoBallSince
+atTargets = BldSweep   ' generated from the spec: every switch part, outlanes last
+atStep = 0 : atTarget = 0 : atBallSince = -1 : atLastLog = 0 : atNextLaunch = 0 : atNoBallSince = 0
 
 Sub AutoTestStart
 	Dim t : Set t = AutoTestTimer
@@ -44,6 +39,7 @@ Sub AutoTestTimer_Timer
 			End If
 			Dim b : b = GetBalls
 			If UBound(b) >= 0 Then
+				atNoBallSince = 0
 				If atBallSince < 0 Then atBallSince = s : ATLog "ball on the table (" & (UBound(b) + 1) & ")"
 				' a ball waiting in the shooter lane: press the Launch button (swLaunch) every 4 s
 				If b(0).X >= 850 And s > atNextLaunch Then
@@ -55,10 +51,12 @@ Sub AutoTestTimer_Timer
 					Dim tg : tg = atTargets(atTarget Mod (UBound(atTargets) + 1))
 					b(0).X = tg(1) : b(0).Y = tg(2) : b(0).VelX = tg(3) : b(0).VelY = tg(4) : b(0).VelZ = 0
 					ATLog "ball placed on " & tg(0) & " at " & tg(1) & "," & tg(2)
-					atTarget = atTarget + 1 : atBallSince = s + 4
+					atTarget = atTarget + 1 : atBallSince = s - 0.5   ' next placement 2.5 s later
 				End If
 			Else
-				If atBallSince >= 0 Then ATLog "no ball on the table" : atBallSince = -1
+				If atBallSince >= 0 Then ATLog "no ball on the table" : atBallSince = -1 : atNoBallSince = s
+				' game over (no ball for 15 s): coin up and start another, so the sweep goes on where it stopped
+				If atNoBallSince > 0 And s - atNoBallSince > 15 Then ATLog "no ball for 15 s: new game" : atNoBallSince = 0 : atT0 = GameTime - 11500 : atStep = 0 : atNextLaunch = 0 : atNextFlip = 0 : atLastLog = 0
 			End If
 			If s - atLastLog > 10 Then
 				atLastLog = s

@@ -103,8 +103,8 @@ one-shot `schtasks /it` task; close VPX through CIM Terminate. Copy to the cabin
 
 | # | Milestone | State |
 |:--|:--|:--|
-| M1 | Flat table: flippers, slings, pops, lanes, trough, shooter, auto plunger | Done on SERVER (r5-r7); cabinet test pending |
-| M2 | Every playfield switch at its figure position; every insert as a light at its Light Reference number | Next |
+| M1 | Flat table: flippers, slings, pops, lanes, trough, shooter, auto plunger | Done; Gary played it on the cabinet 2026-12-20 |
+| M2 | Every playfield switch at its figure position; every insert as a light at its Light Reference number | Done on SERVER (r9/r10): 30 switches, 156 lights; cabinet test pending |
 | M3 | Flat geometry traced from the figure: orbits, lanes, guides | |
 | M4 | Ramps (left ramp, house ramp), one at a time, placed-ball tests before Gary | |
 | M5 | Mechs: crypt (mech 0), house diverter / ramp / turret (mechs 1-3, VPMU closes their switches), trunk, VUKs, drop target | |

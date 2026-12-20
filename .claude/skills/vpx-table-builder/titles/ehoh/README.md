@@ -47,7 +47,26 @@ attract load check; Gary plays one game.
 - Flipper EOS switches follow the coil, not the bat's angle.
 - The shooter switch sits where the ball rests on the plunger (the machine's is a little higher).
 
-## Next (M2)
+## M2 status (2026-12-20)
 
-Every switch from the p17 figure as a trigger/target/opto at its drawn position, and every Light Reference lamp as a
-light (page 22's figure has its own frame: measure it). Then M3 geometry.
+r10 (`...\build\r10\Elvira's House of Horrors (Stern 2019) Claude M2.vpx`, sha256 `800F0E51...D69D`) is the cabinet
+candidate; r9 is it with the switch sweep harness.
+
+- **Switches added:** standups 25-27, 89-91 (3-banks), 45/46 (house), 68 (pop target), 74/75 (crypt); spinner 81;
+  rollovers 32 (left loop), 83 (right loop); cellar VUK 48 (enter opto 44, coil 18) and crypt VUK 86 (crypt opto
+  76, coil 17) as holes the game kicks out of.
+- **Lights:** every playfield lamp from page 22 (`lights-p22.json`, 156 light parts): inserts, RGB arrows as three
+  pure-colour lights, GI strings 171-174, pop lamps 180-182, flashers 183-192/195. `Lights(n)` arrays, driven by
+  core.vbs (`UseLamps = 1`) with the game's fades.
+- **Receipts:** r9 on SERVER, 260 s, three games: VPMU's switch closures include all 30 switches the spec places
+  (`missing:` empty); coils 17 x4 and 18 x2 fired and kicked the balls out; no script errors. Attract mode lights
+  the inserts, arrows, flashers and pops (r8 `shots\attract.png`). Placement check: page-22 lamps land on page 17's
+  drawn insert outlines (`review\overlay_m2.png`).
+- **Left out on purpose (M4/M5):** ramp optos 34, 35, 43, 71 and the cellar backdoor 47 (a flat table would fake
+  ramp shots); locks 28/29, 39-41, 54 and the drop target 38 (a flat table would fake locked balls); motor switches
+  49-60, 77-79 (VPMU closes them). Target facing and spinner angle are first guesses: Gary's play decides.
+
+## Next
+
+M3 flat geometry (orbits, lane guides around the 3-banks and the crypt), then M4 ramps: the left ramp first, with the
+garage lock (post coil 13, optos 39-41) after it.

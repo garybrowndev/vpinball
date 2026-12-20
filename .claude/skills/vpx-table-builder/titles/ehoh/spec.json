@@ -1,16 +1,17 @@
 {
   "_about": "Elvira's House of Horrors (Stern 2019), milestone 1. Coordinates are VPX units on a 952 x 2107 playfield, read off the LE/Premium manual's Figure 3.3.1 (page 17, switch locations) rendered at 1 px per unit by scripts/render_figure.py. Switch and coil numbers are the manual's Switch / Driver Reference (pages 12-16). 'src' says where a value came from; 'approx' marks hand-read values to check on the overlay.",
   "table": {
-    "file_stem": "Elvira's House of Horrors (Stern 2019) Claude M1",
+    "file_stem": "Elvira's House of Horrors (Stern 2019) Claude M2",
     "table_name": "Elvira's House of Horrors (Claude build)",
     "author": "Claude (vpx-table-builder)",
-    "version": "0.1.0-m1",
+    "version": "0.2.0-m2",
     "rom": "ehoh_113h",
     "work_folder": "elvira",
     "b2s_name": "ehoh_113h",
     "width": 952,
     "height": 2107,
     "playfield_image": "manual/pf_switches.png",
+    "lights_file": "lights-p22.json",
     "figure": { "pdf_page": 17, "frame_pt": [195.98, 124.16, 450.06, 686.52] }
   },
   "parts": [
@@ -51,6 +52,22 @@
 
     { "type": "trigger", "name": "swPlunger", "x": 897, "y": 2060, "role": "impulse_plunger", "power": 55, "time": 0.4, "src": "Auto Plunger coil 2" },
 
+    { "type": "target", "name": "sw25", "x": 122, "y": 1170, "rot": -90, "switch": 25, "label": "Left 3-Bank Bot.", "src": "M2 fig p17 bank face x~130" },
+    { "type": "target", "name": "sw26", "x": 122, "y": 1115, "rot": -90, "switch": 26, "label": "Left 3-Bank Mid.", "src": "M2 fig p17" },
+    { "type": "target", "name": "sw27", "x": 122, "y": 1065, "rot": -90, "switch": 27, "label": "Left 3-Bank Top", "src": "M2 fig p17" },
+    { "type": "target", "name": "sw89", "x": 800, "y": 1210, "rot": 85, "switch": 89, "label": "Right 3-Bank Bot.", "src": "M2 fig p17 bank face x~790" },
+    { "type": "target", "name": "sw90", "x": 798, "y": 1158, "rot": 85, "switch": 90, "label": "Right 3-Bank Mid.", "src": "M2 fig p17" },
+    { "type": "target", "name": "sw91", "x": 795, "y": 1100, "rot": 85, "switch": 91, "label": "Right 3-Bank Top", "src": "M2 fig p17" },
+    { "type": "target", "name": "sw45", "x": 355, "y": 425, "rot": 0, "switch": 45, "label": "House Target Left", "src": "M2 fig p17 label 45", "approx": true },
+    { "type": "target", "name": "sw46", "x": 470, "y": 410, "rot": 0, "switch": 46, "label": "House Target Right", "src": "M2 fig p17 label 46", "approx": true },
+    { "type": "target", "name": "sw68", "x": 540, "y": 322, "rot": 30, "switch": 68, "label": "Pop Target", "src": "M2 fig p17 label 68", "approx": true },
+    { "type": "target", "name": "sw74", "x": 545, "y": 800, "rot": 0, "switch": 74, "label": "Crypt Target Left", "src": "M2 fig p17 label 74", "approx": true },
+    { "type": "target", "name": "sw75", "x": 680, "y": 840, "rot": -10, "switch": 75, "label": "Crypt Target Right", "src": "M2 fig p17 label 75", "approx": true },
+    { "type": "spinner", "name": "sw81", "x": 770, "y": 880, "rotation": -20, "length": 70, "switch": 81, "label": "Right Spinner", "src": "M2 fig p17 label 81", "approx": true },
+    { "type": "trigger", "name": "sw32", "x": 155, "y": 170, "switch": 32, "label": "Left Loop", "src": "M2 fig p17 label 32", "approx": true },
+    { "type": "trigger", "name": "sw83", "x": 900, "y": 170, "switch": 83, "label": "Right Loop", "src": "M2 fig p17 label 83", "approx": true },
+    { "type": "kicker", "name": "CellarVUK", "x": 405, "y": 355, "role": "vuk", "switch": 48, "entry_switch": 44, "coil": 18, "kick_angle": 180, "kick_force": 10, "label": "Cellar VUK (enter opto 44)", "src": "M2 fig p17 labels 44/48; flat stand-in for the cellar under the house", "approx": true },
+    { "type": "kicker", "name": "CryptVUK", "x": 610, "y": 795, "role": "vuk", "switch": 86, "entry_switch": 76, "coil": 17, "kick_angle": 200, "kick_force": 10, "label": "Crypt VUK (crypt opto 76)", "src": "M2 fig p17: crypt entrance between targets 74/75; the VUK itself (86) is at ~823,965 under the crypt", "approx": true },
     { "type": "timer", "name": "PinMAMETimer", "interval": 1, "enabled": false },
     { "type": "timer", "name": "PulseTimer",   "interval": 1, "enabled": false }
   ],
