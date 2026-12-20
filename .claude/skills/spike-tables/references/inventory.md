@@ -12,9 +12,9 @@ Every table below has `.ini`, `.nix` and `.directb2s`. Launchers are in `Z:\Visu
 
 | # | Table (base name, `… VPMU` / `… Spike1` omitted) | ROM | Route |
 |:--|:--|:--|:--|
-| 1 | Godzilla (Stern 2021) limited edition 2.6 | godzilla_117h | Built-in (vpxmap) |
-| 2 | Godzilla (Stern 2021) masonm 70th B&W 1.0.0 | godzilla_117h | Built-in (vpxmap), assumed |
-| 3 | Godzilla Pro (Stern 2021) Nightmare Before Christmas 1.0.2 | godzilla_117 | Built-in godzilla_pro |
+| 1 | Godzilla (Stern 2021) limited edition 2.6 | godzilla_117h | Built-in (vpxmap) + `vpx-table-editor` recipe (EDIT build swapped in 2026-12-20) |
+| 2 | Godzilla (Stern 2021) masonm 70th B&W 1.0.0 | godzilla_117h | Built-in (vpxmap), assumed + `vpx-table-editor` recipe (EDIT build swapped in 2026-12-20) |
+| 3 | Godzilla Pro (Stern 2021) Nightmare Before Christmas 1.0.2 | godzilla_117 | Built-in godzilla_pro + `vpx-table-editor` recipe (EDIT build swapped in 2026-12-20) |
 | 4 | Star Wars LE (Stern 2017) v0.93 VR TFC MOD | swars_131h | Native |
 | 5 | Star Wars Pro (Stern 2017) llyrric Stern layout 2025-07-13 | swars_131 | PAD star_wars_pro |
 | 6 | Jurassic Park LE (Stern 2019) v1.2.1 Haz MOD | jpark_116h | Native |
@@ -43,9 +43,6 @@ Every table below has `.ini`, `.nix` and `.directb2s`. Launchers are in `Z:\Visu
 | 29 | Primus (Stern 2018) MW Mod 1.4 | primus_103 | PinMAME |
 | 30 | The Pabst Can Crusher (Stern 2016) MW Mod 1.4 | pabst_101 | PinMAME |
 | 31 | Whoa Nellie! Big Juicy Melons (Stern 2015) v2.1.4 | wnbjm_155 | PinMAME (VPU .dif) |
-| 32 | Godzilla (Stern 2021) limited edition 2.6 VPMU **EDIT** | godzilla_117h | EDIT of #1 (`vpx-table-editor`, recipe `godzilla-le-2.6-vpmu.json`) |
-| 33 | Godzilla (Stern 2021) masonm 70th B&W 1.0.0 VPMU **EDIT** | godzilla_117h | EDIT of #2 (same recipe) |
-| 34 | Godzilla Pro (Stern 2021) Nightmare Before Christmas 1.0.2 VPMU **EDIT** | godzilla_117 | EDIT of #3 (`vpx-table-editor`, script-only recipe `godzilla-nbc-1.0.2-vpmu.json`) |
 
 Map sources: setup-log, TEST-GUIDE and the tables session's handoff. "assumed" = the notes name only "community map" or nothing; check the setup-log entry before re-patching.
 
@@ -53,9 +50,9 @@ Map sources: setup-log, TEST-GUIDE and the tables session's handoff. "assumed" =
 
 | # | Fixes in .vbs | D3D12 | Load check | Gary tested |
 |:--|:--|:--|:--|:--|
-| 1 | S | yes | pass | pass (jitter fixed on D3D12) |
-| 2 | S | yes | pass | not yet |
-| 3 | S T F | yes | pass | not yet |
+| 1 | S + editor recipe | yes | pass | pass (jitter fixed on D3D12; editor fixes passed 2026-12-20) |
+| 2 | S + editor recipe | yes | pass | pass (2026-12-20, editor fixes) |
+| 3 | S T F + action button + editor recipe | yes | pass (attract 144.0 fps, was 136.5) | pass (2026-12-20: arrows like the LE, smooth) |
 | 4 | S B | yes | Gary played | pass |
 | 5 | S T F A | yes | pass | not yet |
 | 6 | none (native start) | yes | Gary played | pass |
@@ -84,15 +81,12 @@ Map sources: setup-log, TEST-GUIDE and the tables session's handoff. "assumed" =
 | 29 | none (no .vbs) | yes | pass | not yet |
 | 30 | none (no .vbs) | yes | pass | not yet |
 | 31 | none (no .vbs) | yes | pass | not yet; backglass DMD area unverified |
-| 32 | S + editor recipe | yes | pass | pass (2026-12-20: spinner, orbit/ramp, target 51) |
-| 33 | S + editor recipe | yes | pass | pass (2026-12-20: spinner, orbit/ramp, target 51) |
-| 34 | S T F + action button + editor recipe | yes | pass (attract 144.0 fps, was 136.5) | pass (2026-12-20: arrows like the LE, smooth) |
 
 "pass (before direct flip)": Gary passed the table on 2026-12-19 before direct flip was added later that day; its load check
 after the change passed, play-feel not yet confirmed. S(A) = own-LoadVPMALT start block by hand.
 Hand-fix letters were taken from setup-log; the scan only detects S, T and F.
 
-Retired (in `Spike2\retired\`): Aerosmith Pro 1.01 (replaced by 1.02 VR); Godzilla HauntFreaks 3.0 (no K9/K10 kickers).
+Retired (in `Spike2\retired\`): Aerosmith Pro 1.01 (replaced by 1.02 VR); Godzilla HauntFreaks 3.0 (no K9/K10 kickers); the pre-editor originals of #1-#3 (replaced by their `vpx-table-editor` builds 2026-12-20, recipes in `vpx-table-editor/references/recipes/`).
 
 ## Waiting on Gary (2026-12-20)
 

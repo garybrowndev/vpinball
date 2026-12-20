@@ -30,6 +30,10 @@ if ($Since) {
       "from line $start : $($hit.Line.Substring(0, [Math]::Min(120, $hit.Line.Length)))"
    }
 }
+# No -Since: start at the last table load in the file (a -PrefPath log holds one run).
+if (-not $Since) {
+   for ($i = $lines.Count - 1; $i -ge 0; $i--) { if ($lines[$i] -match '\] LoadGameFromFilename ') { $start = $i + 1; break } }
+}
 # Stop at the next table load, so a later run of another table isn't summed in.
 $end = $lines.Count - 1
 for ($i = $start; $i -lt $lines.Count; $i++) { if ($lines[$i] -match '\] LoadGameFromFilename ') { $end = $i - 1; break } }
