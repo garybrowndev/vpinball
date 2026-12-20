@@ -82,7 +82,7 @@ Map sources: setup-log, TEST-GUIDE and the tables session's handoff. "assumed" =
 | 29 | none (no .vbs) | yes | pass | not yet |
 | 30 | none (no .vbs) | yes | pass | not yet |
 | 31 | none (no .vbs) | yes | pass | not yet; backglass DMD area unverified |
-| 32 | none (script inside the .vpx) | yes | interrupted 2026-12-20 by another Godzilla launch; passed on SERVER | not yet |
+| 32 | none (script inside the .vpx) | yes | pass (2026-12-20 13:2x: D3D12, ROM running, 0 script errors) | not yet |
 
 "pass (before direct flip)": Gary passed the table on 2026-12-19 before direct flip was added later that day; its load check
 after the change passed, play-feel not yet confirmed. S(A) = own-LoadVPMALT start block by hand.
