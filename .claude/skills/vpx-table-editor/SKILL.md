@@ -84,6 +84,24 @@ Run it end to end, stopping only at the checkpoints above.
     EDIT launchers to `Spike2\retired\`, rename `EDIT.*` to the original names (existing launchers, backglass and NVRAM
     keep working), hash-check, update TEST-GUIDE, setup-log, inventory. Never delete.
 
+## Craft when editing
+
+The authoring craft (VPW conventions, nFozzy/Fleep/Roth, lighting, physics) is in
+`../vpx-table-author/shared/references/craft.md` (written by vpx-table-builder). What an edit needs from it:
+
+| Edit | Read |
+|:--|:--|
+| Adding a spinner, target, gate, rubber, wall | 1.2 collidable vs visual, 1.3 physics materials, 1.6 dampeners / TargetBouncer, 1.7 Roth targets, 1.8 slingshots |
+| A new or changed ramp | 2.3 ramps (and 1.11 ramp rolling sounds) |
+| Lights, inserts, GI | 2.5 3D inserts, 2.6 GI/lamps/flashers (`vpmMapLights`) |
+| Swapping or adding art | 3 images, 2.7 plastics/decals/toys, plus `vpx-source-map.md` for the pack's image rules |
+| Anything that touches feel | 4 physics, 5.3 common mistakes |
+
+Editing-only rule: **match the table's own conventions**, don't impose new ones. Clone a part of the same table (its
+material, physics material, sound calls, layer), and use the table's existing flipper/rubber/target scripts. Change
+table-wide physics or swap in nFozzy/Fleep only when Gary asks for it: it changes how every shot feels, which is
+a different job from fixing one part.
+
 ## Converted tables carry their own game
 
 Many VPMU tables were original-rules tables that a map converted to the real ROM. The converter calls
