@@ -22,7 +22,7 @@ Elvira is the first dry run. So:
 
 **Where it stands (2026-12-20):** **Elvira's House of Horrors** (`ehoh_113h`, no table existed anywhere). M1 (flat
 table, full game) passed Gary's play on the cabinet. M2 (every flat switch, the crypt and cellar VUKs, every lamp)
-passed on SERVER and the cabinet load check; Gary's play pending. Details and receipts: `titles/ehoh/README.md`.
+passed on SERVER and the cabinet load check, and Gary played it ("seemed fine"). M3 (orbit and lane shapes) is next. Details and receipts: `titles/ehoh/README.md`.
 
 ## Honest verdict (updated with what M1 proved)
 
@@ -126,7 +126,7 @@ one-shot `schtasks /it` task; close VPX through CIM Terminate. Copy to the cabin
 | # | Milestone | State |
 |:--|:--|:--|
 | M1 | Flat table: flippers, slings, pops, lanes, trough, shooter, auto plunger | Done; Gary played it on the cabinet 2026-12-20 |
-| M2 | Every playfield switch at its figure position; every insert as a light at its Light Reference number | Done on SERVER (r9/r10): 30 switches, 156 lights. On the cabinet as TEST-GUIDE #38 (load check passed); Gary's play pending |
+| M2 | Every playfield switch at its figure position; every insert as a light at its Light Reference number | Done on SERVER (r9/r10): 30 switches, 156 lights. On the cabinet as TEST-GUIDE #38; Gary played it 2026-12-20 ("seemed fine") |
 | M3 | Flat geometry traced from the figure: orbits, lanes, guides | |
 | M4 | Ramps (left ramp, house ramp), one at a time, placed-ball tests before Gary | |
 | M5 | Mechs: crypt (mech 0), house diverter / ramp / turret (mechs 1-3, VPMU closes their switches), trunk, VUKs, drop target | |

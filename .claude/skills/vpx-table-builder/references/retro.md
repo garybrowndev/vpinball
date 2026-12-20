@@ -25,3 +25,6 @@ next table closer to one shot; mark a row **done** (with the commit) when the sk
 | Target facing and spinner angles guessed | The figure shows them only roughly | Read them from the figure's outline direction; Gary's play confirms | open |
 | Harness ran out of balls before the sweep finished | 3-ball game | Harness restarts a game | done (378ceeacb) |
 | Chose which switches to leave out (ramps, locks) | A flat table would fake ramp shots / locked balls | Rule in SKILL.md: a switch goes in only when its mech or ramp exists | done (SKILL.md) |
+| Asked Gary: OK to install on the cabinet | Cabinet rule | Keep: one planned touchpoint per milestone | kept |
+| Gary's play verdict ("seemed fine") | Only a person judges feel | Keep; ask for it in the install message with what to look for, so the verdict names specifics | open |
+| Asked Gary what the "dead head door" is (unanswered) | His name for a toy is not in the device list | Match toy names against the manual's toy/assembly pages and the device CSV before asking; ask only if no match | open |
