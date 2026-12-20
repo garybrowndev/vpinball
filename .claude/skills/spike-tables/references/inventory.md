@@ -43,6 +43,7 @@ Every table below has `.ini`, `.nix` and `.directb2s`. Launchers are in `Z:\Visu
 | 29 | Primus (Stern 2018) MW Mod 1.4 | primus_103 | PinMAME |
 | 30 | The Pabst Can Crusher (Stern 2016) MW Mod 1.4 | pabst_101 | PinMAME |
 | 31 | Whoa Nellie! Big Juicy Melons (Stern 2015) v2.1.4 | wnbjm_155 | PinMAME (VPU .dif) |
+| 32 | Elvira's House of Horrors (Stern 2019) Claude M1 | ehoh_113h | Native, built by Claude (vpx-table-builder; launcher #36) |
 
 Map sources: setup-log, TEST-GUIDE and the tables session's handoff. "assumed" = the notes name only "community map" or nothing; check the setup-log entry before re-patching.
 
@@ -81,6 +82,7 @@ Map sources: setup-log, TEST-GUIDE and the tables session's handoff. "assumed" =
 | 29 | none (no .vbs) | yes | pass | not yet |
 | 30 | none (no .vbs) | yes | pass | not yet |
 | 31 | none (no .vbs) | yes | pass | not yet; backglass DMD area unverified |
+| 32 | none (script inside the .vpx) | yes | interrupted 2026-12-20 by another Godzilla launch; passed on SERVER | not yet |
 
 "pass (before direct flip)": Gary passed the table on 2026-12-19 before direct flip was added later that day; its load check
 after the change passed, play-feel not yet confirmed. S(A) = own-LoadVPMALT start block by hand.
