@@ -5,8 +5,8 @@ description: Change an existing Visual Pinball X table for Gary, as close to one
 
 # vpx-table-editor
 
-Gary's goal (2026-12-20): a skill does the whole job, as close to one shot as possible. He checks the result; he is not
-asked anything a tool can verify, and his questions come batched. First run: Godzilla LE 2.6, 70th B&W and NBC Pro
+Gary's goal (2026-12-20): one shot is the ideal, not the expectation. Planned checkpoints where his eye adds real
+confidence are welcome (below); questions a tool can answer are not. Batch what you ask. First run: Godzilla LE 2.6, 70th B&W and NBC Pro
 (`references/godzilla.md`): all fixed, passed by Gary, swapped in.
 
 Shared with vpx-table-builder (read `../vpx-table-author/README.md`): `Invoke-Vpx.ps1`, `Test-VbsSyntax.ps1`,
@@ -31,15 +31,29 @@ builder's (lessons 1-7 apply here too): `../vpx-table-builder/references/lessons
 - **Never run vpmu-patcher over an EDIT table**: the recipe re-applies the fixes to a new original.
 - Stern's manuals, art and ROMs stay on SERVER; never in the repo. No push or PR without Gary's OK.
 
-## The one-shot workflow
+## Planned checkpoints with Gary
 
-Run it end to end without stopping for Gary until step 9. Everything he could be asked mid-way is in
-`../vpx-table-author/shared/references/gary-touchpoints.md` under "Never ask Gary".
+Three, each one `AskUserQuestion` set, each with what you will do if he doesn't answer soon (carry on with offline work,
+never hold the cabinet while waiting):
+
+| # | When | Only if | What he sees | Why it's worth his time |
+|:--|:--|:--|:--|:--|
+| C1 | After step 5 (recipe written), before building | The edit adds or moves geometry, or picks between designs (a new part, a moved part, a ramp, a mech); skip for pure rewiring, which the SERVER test proves | `plot_pack.py` of the area with the new/moved parts highlighted, plus one line per change: what, where, which switch, source | Placement and "is this what you meant" are judgement; a wrong guess costs a whole build-test-cabinet loop |
+| C2 | Step 9 | Always | He plays it; one question per change + "close VPX?" | Feel and looks can't be measured |
+| C3 | Step 10 | Always | One question for all EDIT copies: swap in, with your recommendation | Retiring his tables is his call |
+
+Anything else he could be asked is in `../vpx-table-author/shared/references/gary-touchpoints.md` under "Never ask
+Gary": answer it with a tool instead. If the request itself is ambiguous (two plausible readings), fold that into C1,
+or ask at step 1 when there is no geometry to show.
+
+## The workflow
+
+Run it end to end, stopping only at the checkpoints above.
 
 1. **Read the request into checkable claims.** For each complaint write: the part, the switch/coil it must fire
    (manual or VPMU device list, never a patcher map), and how a test will show it ("37 more than once per pass",
    "62 on a ramp shot, not an orbit shot", "51 then coil 16", "144 fps"). Batch anything only Gary can answer
-   (a licence, a login, a preference between two designs) into ONE question now, then carry on.
+   (a licence, a login) into ONE question now and carry on; a design choice waits for C1, where he can see it.
 2. **Gather sources yourself** (`assets.md`): switch/driver/lamp tables, the manual's figures and mech drawings for
    any part you build (shield bank, captive ball, VUK...), the rules README in the ROM zip, and every other table of
    the same game on the cabinet as a wiring reference.
@@ -52,6 +66,7 @@ Run it end to end without stopping for Gary until step 9. Everything he could be
 5. **Write the recipe** (`references/recipes/<table>.json`, one entry per change, each with a `why`): clone a working
    part of the same table (keeps its look), set position/rotation/size; script edits as exact finds with counts.
    A cloned trigger or light keeps its old drag-point outline: rebuild the outline around the new spot (builder lesson 4).
+   **Checkpoint C1** if the recipe adds or moves geometry: show the plot and the change list, then continue offline while waiting.
 6. **Apply and rebuild**: `apply_recipe.py --dry-run`, then for real; `packEdit -> edited.vpx -> packCheck`, diff
    (every written key survives); `Test-VbsSyntax.ps1` on `EDIT.vbs`; plot `packCheck`.
    Script-only recipes skip the pack: the EDIT `.vpx` is a byte copy.
