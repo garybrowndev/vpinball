@@ -10,7 +10,7 @@ confidence are welcome (below); questions a tool can answer are not. Batch what 
 (`references/godzilla.md`): all fixed, passed by Gary, swapped in.
 
 Shared with vpx-table-builder (read `../vpx-table-author/README.md`): `Invoke-Vpx.ps1`, `Test-VbsSyntax.ps1`,
-`Cabinet-Lock.ps1`, `Get-ProcessWindows.ps1`, and `references/` `pack-format.md`, `testing.md`, `assets.md`,
+`Cabinet-Lock.ps1`, `Get-ProcessWindows.ps1`, and `references/` `pack-format.md`, `vpx-source-map.md`, `testing.md`, `assets.md`,
 `gary-touchpoints.md` in `../vpx-table-author/shared/`. This skill's own trap list: `references/lessons.md`; the
 builder's (lessons 1-7 apply here too): `../vpx-table-builder/references/lessons.md`.
 
