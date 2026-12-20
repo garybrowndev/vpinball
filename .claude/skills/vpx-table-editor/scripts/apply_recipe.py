@@ -65,17 +65,28 @@ def edit_script(text, steps, label):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("recipe"); ap.add_argument("--pack", required=True)
+    ap.add_argument("recipe"); ap.add_argument("--pack", help="omit for a script-only recipe (no parts): only the sidecar is edited")
     ap.add_argument("--vbs-in"); ap.add_argument("--vbs-out"); ap.add_argument("--dry-run", action="store_true")
     a = ap.parse_args()
     with open(a.recipe, encoding="utf-8") as f:
         r = json.load(f)
 
+    writes = {}  # path -> json object, or None to delete
+    if not a.pack:
+        if r.get("parts"):
+            raise SystemExit("recipe has part edits: --pack is required")
+        if not a.vbs_in:
+            raise SystemExit("script-only recipe needs --vbs-in")
+        new_side = edit_script(read_text(a.vbs_in), r.get("script", []), os.path.basename(a.vbs_in))
+        if a.dry_run:
+            print("dry run: all checks passed, nothing written"); return
+        out = a.vbs_out or a.vbs_in
+        write_text(out, new_side); print(f"script edits: {len(r.get('script', []))} -> {out} (no pack)")
+        return
     pdir = os.path.join(a.pack, "parts")
     tpath = os.path.join(a.pack, "table.json")
     with open(tpath, encoding="utf-8") as f:
         table = json.load(f)
-    writes = {}  # path -> json object, or None to delete
 
     def part(name):
         p = os.path.join(pdir, name + ".json")

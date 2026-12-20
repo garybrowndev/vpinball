@@ -45,6 +45,7 @@ Every table below has `.ini`, `.nix` and `.directb2s`. Launchers are in `Z:\Visu
 | 31 | Whoa Nellie! Big Juicy Melons (Stern 2015) v2.1.4 | wnbjm_155 | PinMAME (VPU .dif) |
 | 32 | Godzilla (Stern 2021) limited edition 2.6 VPMU **EDIT** | godzilla_117h | EDIT of #1 (`vpx-table-editor`, recipe `godzilla-le-2.6-vpmu.json`) |
 | 33 | Godzilla (Stern 2021) masonm 70th B&W 1.0.0 VPMU **EDIT** | godzilla_117h | EDIT of #2 (same recipe) |
+| 34 | Godzilla Pro (Stern 2021) Nightmare Before Christmas 1.0.2 VPMU **EDIT** | godzilla_117 | EDIT of #3 (`vpx-table-editor`, script-only recipe `godzilla-nbc-1.0.2-vpmu.json`) |
 
 Map sources: setup-log, TEST-GUIDE and the tables session's handoff. "assumed" = the notes name only "community map" or nothing; check the setup-log entry before re-patching.
 
@@ -85,6 +86,7 @@ Map sources: setup-log, TEST-GUIDE and the tables session's handoff. "assumed" =
 | 31 | none (no .vbs) | yes | pass | not yet; backglass DMD area unverified |
 | 32 | S + editor recipe | yes | pass | pass (2026-12-20: spinner, orbit/ramp, target 51) |
 | 33 | S + editor recipe | yes | offline only (`-Convert` round trip clean) | not yet |
+| 34 | S T F + action button + editor recipe | yes | pass (attract 144.0 fps, was 136.5) | pass (2026-12-20: arrows like the LE, smooth) |
 
 "pass (before direct flip)": Gary passed the table on 2026-12-19 before direct flip was added later that day; its load check
 after the change passed, play-feel not yet confirmed. S(A) = own-LoadVPMALT start block by hand.

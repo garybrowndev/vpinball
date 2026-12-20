@@ -61,6 +61,40 @@ shot logs 62; a shot at the Magna Grab target logs `51`, then coil 16 pulses (`R
   (an invisible `rampmecha` exists but nothing feeds it on purpose).
 - Sega's three captive balls stay removed.
 
+## NBC Godzilla Pro (Nightmare Before Christmas 1.0.2 VPMU): flashing arrows and 130 fps
+
+Gary's report via the main session (2026-12-20): the arrow inserts flash far more than on the LE, and the table runs at
+120-130 fps instead of 144.
+
+**Cause:** NBC was an original-rules table (Jack Skellington modes, its own attract show). The godzilla_pro map converted it
+to the real Pro ROM, but `Table1_Init_orig` still starts the old game's 13 ms `GameTimer`, which does three things:
+- **`Insertupdate`** writes every one of the 82 `InsertsAll` lights from the old game's `Blink()` array, every 13 ms. The
+  old game never starts, so its attract show keeps setting the 17 RGB arrows (`InsertsRGB`, li023-li038 + li051) to
+  state 2, blinking `111011101110111111` every 60 ms. The converter's `PadUpdateLamps` writes the ROM's lamps only on
+  change and re-asserts them every 500 ms, so the old blinker wins most of the time: the flashing.
+- **`Update_RGB_inserts`** (inside it) calls `UpdateMaterial` 17 times every tick.
+- **`updateXlights`** rewrites the image and brightness of every Christmas bulb that is off (230 bulbs in five collections),
+  every tick: about 17,700 COM writes a second.
+
+**Fix (recipe `recipes/godzilla-nbc-1.0.2-vpmu.json`, script-only; the EDIT `.vpx` is a byte copy):** `GameTimer` calls
+`PadInsertMaterials` instead of `Insertupdate`. It recolours the arrow materials from the ROM-set light colour, only on
+change. The bulbs' off look is written once (`PadXOff`). The live `.vbs`'s action-button fix is kept, since the recipe
+was applied to the live `.vbs`.
+
+**Measured** (`spike-tables/scripts/pm-audit.ps1`, attract mode, 30 s each, 2026-12-20 13:03; the EDIT sidecar is
+swapped between runs; the runner is `references/nbc-ab-runner.example.ps1`, a copy of `F:\Spike2\editor\godzilla-nbc\variants\run-ab.ps1`):
+
+| Run | fps | frame p99 / max ms | anim err p1/p99 ms | GPU busy p50 ms |
+|:--|:--|:--|:--|:--|
+| Godzilla LE 2.6 (baseline) | 143.9 | 7.06 / 7.13 | -0.82 / 0.79 | 3.95 |
+| NBC original | 136.5 | 13.92 / 20.84 | -8.15 / 4.98 | 2.33 |
+| NBC EDIT, insert fix only | 143.8 | 7.02 / 13.89 | -1.55 / 1.49 | 2.29 |
+| NBC EDIT, insert + bulb fix (shipped) | 144.0 | 7.05 / 7.14 | -0.82 / 0.94 | 2.27 |
+| NBC EDIT, all script timers stubbed (diagnostic only) | 143.9 | 7.06 / 7.14 | -1.24 / 1.10 | 2.28 |
+
+The GPU never came close to the 6.94 ms budget, so lights, flashers and reflections were not the cost. The shipped EDIT
+equals the no-script ceiling. Gary played it: arrows like the LE, smooth, nothing broken. TEST-GUIDE #37.
+
 ## Cabinet runs
 
 (appended per run: date, what ran, NVRAM backup name, log summary, Gary's verdict)

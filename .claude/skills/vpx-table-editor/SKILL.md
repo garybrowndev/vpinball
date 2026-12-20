@@ -16,7 +16,9 @@ First proven on Godzilla LE 2.6 VPMU (2026-12-20, `references/godzilla.md`).
 - **Every VPX command-line run may be modal.** A bad command line or failed load shows a dialog and VPX waits forever
   (seen 2026-12-20: "Command Line Error"). Always go through `scripts/Invoke-Vpx.ps1` (timeout, prints the dialog text, kills).
 - **Cabinet use needs Gary's OK** (AskUserQuestion) and a check that no VPX runs and no linked session is using it
-  (`spike-tables/references/cabinet.md`). Say when you're done.
+  (`spike-tables/references/cabinet.md`). Say when you're done. A series of runs re-checks for **any** running VPX
+  right before **each** launch and stops if one exists. On 2026-12-20 another session launched 13 s after this skill's
+  first run: a start-only check would have killed its run on the next launch.
 - **NVRAM:** EDIT copies share the original's `pinmame\nvram\<rom>.nv`. Back it up before any automated run and restore it
   after; Gary's own play keeps its result (tell him the backup exists).
 - **Plugin ports** (RemoteControl UDP, Inspector HTTP) only in a separate test ini passed with `-TableIni`, never in
@@ -31,7 +33,7 @@ First proven on Godzilla LE 2.6 VPMU (2026-12-20, `references/godzilla.md`).
 | `Invoke-Vpx.ps1 -VpxArgs '-Convert',<src>,<dst>` | Runs VPX with a timeout; on a hang prints the dialog's text (`Get-ProcessWindows.ps1`) and kills it; lists problem log lines. Call it with `&` in PowerShell, not `pwsh -File` (that turns the array into one string). |
 | `plot_pack.py <pack> <png> [--region x0 y0 x1 y1] [--highlight names] [--labels all]` | Top-down map over the playfield art: walls, rubbers, ramps (with direction), triggers, spinners/gates as bars, kickers, targets. How you find lanes and check placement. |
 | `lane_width.py <pack> --y <y...> [--x x0 x1]` | Where collidable walls cross a horizontal line, and the gaps: lane widths for placing a part. |
-| `apply_recipe.py <recipe.json> --pack <pack> --vbs-in <sidecar> --vbs-out <EDIT.vbs>` | Applies part clones/sets/deletes and exact-match script edits; refuses unknown keys and wrong match counts, so nothing half-applies. Edits both the pack's `script.vbs` and the sidecar. |
+| `apply_recipe.py <recipe.json> --pack <pack> --vbs-in <sidecar> --vbs-out <EDIT.vbs>` | Applies part clones/sets/deletes and exact-match script edits; refuses unknown keys and wrong match counts, so nothing half-applies. Edits both the pack's `script.vbs` and the sidecar. Script-only recipe: leave out `--pack`; the EDIT `.vpx` is then a byte copy of the original. Match strings carry the file's own line ends (`\r\n`). |
 | `Read-VpmuSwitches.ps1 -Since '<table>.vbs' -Switches 37,51 -Coils 16` | Sums VPMU's `switch closures:` / `solenoid pulses:` lines for one table run, plus script errors. |
 | `Get-ProcessWindows.ps1 -ProcessId N` | Text of a process's windows and dialog controls. |
 
@@ -71,6 +73,17 @@ profile writes `%APPDATA%\VPinballX\10.9\VPinballX.ini`; that run is the one mos
     show up (a spinner: more than one count per pass, not one count per turn).
 13. **Iterate or finish.** Wrong: back to 6 with his notes, bump the recipe. Right: Gary decides whether EDIT replaces
     the original; swap only on his yes (retire the old one per `spike-tables/references/add-table.md` section 9).
+
+## Converted tables that carry their own game
+
+Many VPMU tables were original-rules tables (their author wrote a whole game in VBScript) that a map converted to the real
+ROM. The converter calls the table's `Table1_Init_orig`, so the old game's timers, attract show and light engine still
+run beside the ROM. Symptoms: inserts flash or flicker (the old code writes light states between the ROM's updates),
+lost frame time (the old code's per-tick work), sounds or animations that react to nothing. Check every `*_Timer` the
+old init starts, and every loop that writes `.State`, `.image`, `UpdateMaterial` or colours. Fix by stopping the old
+writer, not by fighting it. Measure frame time before and after with `spike-tables/scripts/pm-audit.ps1`
+(attract mode, fps + GPU busy), swapping only the EDIT sidecar `.vbs` between runs. NBC Godzilla Pro is the worked example
+(`references/godzilla.md`).
 
 ## References
 
