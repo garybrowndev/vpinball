@@ -8,9 +8,21 @@ description: Build a new Visual Pinball X table from scratch for one of Gary's m
 Builds a table from a spec, one milestone at a time, against the real game code (VPMU) so the rules, scoring and
 display are Stern's own. Claude writes the geometry and the script; Gary judges feel and looks.
 
-**Where it stands (2026-12-20):** milestone 1 for **Elvira's House of Horrors** (`ehoh_113h`, no table existed anywhere)
-plays a full game on SERVER: coins, START, ball served, launch, flippers, slings, pops, outlanes, drains, three
-balls, game over, real scores on the LCD. Not yet run on the cabinet. Details and receipts: `titles/ehoh/README.md`.
+**The goal (Gary, 2026-12-20):** a skill that builds a whole table from scratch, as close to one shot as possible.
+Elvira is the first dry run. So:
+- Gary's touchpoints are few and batched: one question up front (title, EULA, SERVER test runs), the review gate,
+  cabinet OKs, play verdicts. Never ask what a file, a figure or a test run can answer.
+- Gathering assets (manuals, figures, device lists, scans, photos) is a defined step: `references/assets.md`.
+- Every milestone is a test of the skill: afterwards, add its section to `references/retro.md` (what was done by
+  hand or asked of Gary, and how the skill removes it), and fold fixes into scripts, steps and lessons as you go.
+  Keep this file in sync with each change, not at the end.
+- Lessons that also apply to editing existing tables (pack/convert, testing, cabinet use) are shared with the
+  `vpx-table-editor` skill rather than duplicated; the original plan is `../vpx-table-author/planning/` (this skill
+  supersedes builder-plan's pipeline and milestone list where they differ; the critic's corrections are all applied).
+
+**Where it stands (2026-12-20):** **Elvira's House of Horrors** (`ehoh_113h`, no table existed anywhere). M1 (flat
+table, full game) passed Gary's play on the cabinet. M2 (every flat switch, the crypt and cellar VUKs, every lamp)
+passed on SERVER and the cabinet load check; Gary's play pending. Details and receipts: `titles/ehoh/README.md`.
 
 ## Honest verdict (updated with what M1 proved)
 
@@ -23,7 +35,7 @@ balls, game over, real scores on the LCD. Not yet run on the cabinet. Details an
 
 ## Workflow
 
-1. **Gather** (needs Gary only for EULAs and choices)
+1. **Gather** - follow `references/assets.md` (what, where from, where it goes, the one batched question).
    - The ROM set: `spike-tables` card pipeline (`scripts/spike2-pipeline.ps1`), Gary ticks Stern's EULA per card.
    - The manual: Stern's manuals page (`sternpinball.com/manuals/`). curl and PowerShell fail on its TLS; Python's
      `urllib` works.
@@ -33,7 +45,12 @@ balls, game over, real scores on the LCD. Not yet run on the cabinet. Details an
    - Geometry: `scripts/render_figure.py`-style render of the manual's top-view switch figure at **1 px = 1 VPX unit**
      (frame in PDF points goes in the spec), then read positions off zoomed, gridded crops.
 2. **Spec** - `titles/<set>/spec.json`: parts in VPX units, `src` for where each value came from, `approx` for
-   hand-read ones. Switch/coil numbers only from the manual + device CSV, never from vpmu-patcher maps.
+   hand-read ones. Switch/coil numbers only from the manual + device CSV, never from vpmu-patcher maps. Lamps come
+   from a figure file (`lights_file`: readings + the fit to VPX units).
+   **A switch goes in only when the thing that reaches it exists:** ramp optos with their ramp, lock switches with
+   their lock. On a flat table they would fake ramp shots or locked balls, and the game then searches for balls.
+   Switches on motor toys VPMU moves (the device CSV's `motor` rows) never go in: VPMU closes them.
+   Show Gary the game's mech list (CSV coils + motors) mapped to milestones with the first review.
 3. **Review gate (Gary asked for it)** - `scripts/overlay_spec.py` draws the spec on the figure. Show Gary the
    overlay, the sources and the plan before the cabinet. Local SERVER builds and test runs may happen before the
    gate (they touch nothing of his); the cabinet never does.
@@ -69,7 +86,10 @@ balls, game over, real scores on the LCD. Not yet run on the cabinet. Details an
 ## Cabinet rules (from spike-tables `references/cabinet.md`)
 
 Check `Win32_Process` for `VPinballX*`, ask Gary for hands-off time, message the main session (`server-vpxbh-main`)
-and any linked session that uses the cabinet (the table editor) before launching; say when done. Launch through a
+and any linked session that uses the cabinet (the table editor) before launching, and wait for an explicit
+"done" from whoever holds it (an idle process list is not enough: another session's runner may be between
+launches, as on 2026-12-20 13:00); say when done. TEST-GUIDE numbers: read the highest in use right before adding
+a row (another session may have just taken the next one). Launch through a
 one-shot `schtasks /it` task; close VPX through CIM Terminate. Copy to the cabinet only finished, SHA-256-checked files.
 
 ## Scripts
@@ -94,6 +114,8 @@ one-shot `schtasks /it` task; close VPX through CIM Terminate. Copy to the cabin
 
 | File | Read when |
 |:--|:--|
+| `references/assets.md` | Starting a title: every asset, its source, how to get it, where it goes, the one question |
+| `references/retro.md` | After each milestone (add a section); before a new title (the open fixes) |
 | `references/lessons.md` | Before changing the generator or debugging a build: every trap hit so far, with the fix |
 | `titles/ehoh/README.md` | Working on Elvira: sources, receipts, what's next |
 | `../vpx-table-author/planning/` | The original research, plan and critique (builder-plan, critic, research-*) |
@@ -104,7 +126,7 @@ one-shot `schtasks /it` task; close VPX through CIM Terminate. Copy to the cabin
 | # | Milestone | State |
 |:--|:--|:--|
 | M1 | Flat table: flippers, slings, pops, lanes, trough, shooter, auto plunger | Done; Gary played it on the cabinet 2026-12-20 |
-| M2 | Every playfield switch at its figure position; every insert as a light at its Light Reference number | Done on SERVER (r9/r10): 30 switches, 156 lights; cabinet test pending |
+| M2 | Every playfield switch at its figure position; every insert as a light at its Light Reference number | Done on SERVER (r9/r10): 30 switches, 156 lights. On the cabinet as TEST-GUIDE #38 (load check passed); Gary's play pending |
 | M3 | Flat geometry traced from the figure: orbits, lanes, guides | |
 | M4 | Ramps (left ramp, house ramp), one at a time, placed-ball tests before Gary | |
 | M5 | Mechs: crypt (mech 0), house diverter / ramp / turret (mechs 1-3, VPMU closes their switches), trunk, VUKs, drop target | |
