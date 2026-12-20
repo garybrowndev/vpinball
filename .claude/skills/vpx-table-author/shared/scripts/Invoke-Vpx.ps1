@@ -29,7 +29,7 @@ if ($Command -eq 'Convert' -and -not $Dest) { throw '-Convert needs -Dest' }
 if ($Command -eq 'Convert' -and $Dest -notmatch '\.(vpx|vpz)$' -and -not (Test-Path $Dest -PathType Container)) { throw "-Dest must be a .vpx/.vpz path or an existing folder: $Dest" }
 $argList = @()
 if ($PrefPath) {
-   if (-not (Test-Path $PrefPath -PathType Container)) { throw "-PrefPath folder not found: $PrefPath" }
+   if (-not (Test-Path $PrefPath -PathType Container)) { New-Item -ItemType Directory -Force $PrefPath | Out-Null }   # a new folder = VPX defaults; put a test ini in it as VPinballX.ini first
    $argList += '-PrefPath', "`"$PrefPath`""
    if (-not $PSBoundParameters.ContainsKey('Log')) { $Log = Join-Path $PrefPath 'vpinball.log' }
 }
