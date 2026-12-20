@@ -1,7 +1,8 @@
 # What had to be asked of Gary, and how to stop asking it
 
-Gary's rule for the authoring skills (2026-12-20): as close to one shot as possible; he may check things, but ask only
-what a tool can't verify, and batch the questions. This is the record from the first runs.
+Gary's rule for the authoring skills (2026-12-20, clarified the same day): one shot is the ideal, not the expectation.
+Planned checkpoints at key design points are welcome where his eye adds real confidence (the editor's C1-C3 in its
+SKILL.md); cut every question a tool can answer, and batch the rest. This is the record from the first runs.
 
 | Asked (2026-12-20) | Why it was asked | Next time |
 |:--|:--|:--|

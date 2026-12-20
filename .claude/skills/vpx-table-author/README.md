@@ -21,7 +21,8 @@ only for the final load check and Gary's play.
 | `scripts/Cabinet-Lock.ps1` | The cabinet lock between sessions: acquire before cabinet work, assert before **every** launch, release after |
 | `references/pack-format.md` | The VPX JSON pack: layout, fields, what VPX silently drops, the sidecar `.vbs` trap |
 | `references/testing.md` | Testing on SERVER (VPMU, test ini, PinMAME folder, self-playing scripts) and on the cabinet |
-| `references/assets.md` | Where manuals, numbers, figures, mech drawings, photos and rules come from, and how to fetch them |
+| `references/assets.md` | Where manuals, numbers, figures, mech drawings, images inside manual PDFs, aftermarket-part photos and rules come from, and how to fetch them |
+| `references/vpx-source-map.md` | Which file in the repo's VPX source answers a part/format/script question; image and mesh work in a pack |
 | `references/gary-touchpoints.md` | What had to be asked of Gary so far, and how each skill avoids asking it next time |
 
 Each skill keeps its own trap list (`vpx-table-builder/references/lessons.md`, `vpx-table-editor/references/lessons.md`);
