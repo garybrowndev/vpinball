@@ -1,0 +1,23 @@
+# What had to be asked of Gary, and how to stop asking it
+
+Gary's rule for the authoring skills (2026-12-20): as close to one shot as possible; he may check things, but ask only
+what a tool can't verify, and batch the questions. This is the record from the first runs.
+
+| Asked (2026-12-20) | Why it was asked | Next time |
+|:--|:--|:--|
+| "Can I have the cabinet for N minutes?" (editor: 4 times; builder: several) | Every launch on the cabinet needs his OK | Test on SERVER first (VPMU runs there), so the cabinet is needed once per job: one ask covering the load check **and** his play, with the minutes it will take. Hold `Cabinet-Lock.ps1` for that window only |
+| "Does the spinner / orbit / target work?" (one question per fix) | Only a person can judge feel and looks | Keep it, but only after SERVER tests proved each part fires its switch. Ask all fixes in one `AskUserQuestion` (up to 4 questions) during one play session |
+| "Can I close VPX?" | Closing while he plays ends his game | Fold into the play-test question set (done since the first run) |
+| "Run the load check on the 70th copy?" | The copy existed but had never been checked | Load-check every copy you make in the same cabinet window; don't leave copies untested |
+| "Swap the EDIT tables in for the originals?" | Retiring an original is his call | Ask once at the end of a job, with a recommendation, for all copies together |
+| Waited 90 min for an answer while holding the plan | He was away | Never hold the cabinet or a lock while waiting. Do all offline work before asking |
+| Stern EULA tick per code card; vpforums login; VPU DIF patcher clicks (builder, spike-tables) | Licence, login, desktop app | Batch them into one "Waiting on you" list early in the job, carry on with everything else |
+
+## Never ask Gary
+
+- Positions or sizes: read them from the table's JSON pack (`plot_pack.py`, `lane_width.py`) or the manual's to-scale figures.
+- Switch or coil numbers: manual tables, VPMU's device CSV.
+- "Does part X fire switch N?": a SERVER self-playing test (`make_edit_autotest.py` / builder `--autotest`) plus VPMU's
+  `switch closures` lines answers it.
+- "Is it smooth?": `pm-audit.ps1` measures fps and frame times; ask only for feel after the numbers are good.
+- Which of two sessions gets the cabinet: the lock file decides; message the main session only to inform.

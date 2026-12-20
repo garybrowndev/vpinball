@@ -1,0 +1,99 @@
+---
+name: vpx-table-editor
+description: Change an existing Visual Pinball X table for Gary, as close to one shot as possible - add or move a part (spinner, target, trigger, wall, ramp), rewire a switch to the real game code, fix a toy that never scores, stop leftover script that makes lights flash or costs frames - on an EDIT copy, never the original. Gathers the sources itself (manual, switch lists, a reference table), unpacks the .vpx to JSON with VPX's own -Convert, edits from a recipe, rebuilds, proves offline, then proves each edit with a self-playing test of the real ROM on SERVER, and only then uses the cabinet for one load check and Gary's play. Use when Gary says a table is missing a part, a shot scores the wrong thing, a mode can't progress, inserts flash, a table runs under 144 fps, "add a spinner here", "wire this to switch N", or asks Claude to edit/fix/author an existing .vpx. Not for a table from scratch (vpx-table-builder) or adding downloaded tables to the cabinet (spike-tables).
+---
+
+# vpx-table-editor
+
+Gary's goal (2026-12-20): a skill does the whole job, as close to one shot as possible. He checks the result; he is not
+asked anything a tool can verify, and his questions come batched. First run: Godzilla LE 2.6, 70th B&W and NBC Pro
+(`references/godzilla.md`): all fixed, passed by Gary, swapped in.
+
+Shared with vpx-table-builder (read `../vpx-table-author/README.md`): `Invoke-Vpx.ps1`, `Test-VbsSyntax.ps1`,
+`Cabinet-Lock.ps1`, `Get-ProcessWindows.ps1`, and `references/` `pack-format.md`, `testing.md`, `assets.md`,
+`gary-touchpoints.md` in `../vpx-table-author/shared/`. This skill's own trap list: `references/lessons.md`; the
+builder's (lessons 1-7 apply here too): `../vpx-table-builder/references/lessons.md`.
+
+## Hard rules
+
+- **Never touch the original** until Gary says swap. Work output is `<Table> EDIT.vpx/.vbs/.ini/.nix/.directb2s`.
+  Never point VPX at the live Tables folder (`Invoke-Vpx.ps1` refuses cabinet paths; a sidecar beside a converted table
+  gets rewritten).
+- **Work on SERVER's disk** (`F:\Spike2\editor\<job>\`), copy to the cabinet once, SHA-256 every copy.
+- **Every VPX command line through `Invoke-Vpx.ps1`** (timeout, prints a stuck modal dialog, kills). Call scripts with
+  `&`, never `pwsh -File` with an array (it becomes one string and VPX shows a modal error).
+- **Every SERVER run gets its own `-PrefPath` folder**: sessions share `%APPDATA%\VPinballX\10.9\vpinball.log` otherwise.
+- **Cabinet**: Gary's OK (one ask per job, covering the load check and his play), then `Cabinet-Lock.ps1 -Acquire`;
+  `-Assert` right before **every** launch; `-Release` after. Inform the main session (`server-vpxbh-main`).
+- **NVRAM**: back up `Tables\pinmame\nvram\<rom>.nv` before automated cabinet runs, restore after; Gary's own play
+  keeps its result (say a backup exists).
+- **Plugin ports** (RemoteControl/Inspector) only in a separate test ini and only with Gary's OK (firewall off).
+- **Never run vpmu-patcher over an EDIT table**: the recipe re-applies the fixes to a new original.
+- Stern's manuals, art and ROMs stay on SERVER; never in the repo. No push or PR without Gary's OK.
+
+## The one-shot workflow
+
+Run it end to end without stopping for Gary until step 9. Everything he could be asked mid-way is in
+`../vpx-table-author/shared/references/gary-touchpoints.md` under "Never ask Gary".
+
+1. **Read the request into checkable claims.** For each complaint write: the part, the switch/coil it must fire
+   (manual or VPMU device list, never a patcher map), and how a test will show it ("37 more than once per pass",
+   "62 on a ramp shot, not an orbit shot", "51 then coil 16", "144 fps"). Batch anything only Gary can answer
+   (a licence, a login, a preference between two designs) into ONE question now, then carry on.
+2. **Gather sources yourself** (`assets.md`): switch/driver/lamp tables, the manual's figures and mech drawings for
+   any part you build (shield bank, captive ball, VUK...), the rules README in the ROM zip, and every other table of
+   the same game on the cabinet as a wiring reference.
+3. **Copy and unpack**: all siblings to `src\` (SHA-256), the `.vpx` again as `work\orig.vpx` (no sidecar can match),
+   `& Invoke-Vpx.ps1 -Command Convert -Source orig.vpx -Dest packA`, round trip to `packB` and diff (only save fields).
+   Diff `packA\script.vbs` against the sidecar: the sidecar is what runs.
+4. **Diagnose from the pack and the script, not from memory.** `plot_pack.py` the area (invisible parts included),
+   `lane_width.py` for gaps, read neighbour parts' JSON, grep the script for every sender of the switch in question.
+   For flashing lights or lost frames on a converted table, see "Converted tables carry their own game" below.
+5. **Write the recipe** (`references/recipes/<table>.json`, one entry per change, each with a `why`): clone a working
+   part of the same table (keeps its look), set position/rotation/size; script edits as exact finds with counts.
+   A cloned trigger or light keeps its old drag-point outline: rebuild the outline around the new spot (builder lesson 4).
+6. **Apply and rebuild**: `apply_recipe.py --dry-run`, then for real; `packEdit -> edited.vpx -> packCheck`, diff
+   (every written key survives); `Test-VbsSyntax.ps1` on `EDIT.vbs`; plot `packCheck`.
+   Script-only recipes skip the pack: the EDIT `.vpx` is a byte copy.
+7. **Prove it on SERVER** (`testing.md` section 2): `references/recipes/<table>.tests.json` with one placement per
+   change (ball position, height on its surface, velocity) and the handlers to trace; `make_edit_autotest.py` makes
+   the AUTOTEST copy; run with its own `-PrefPath`; check VPMU's counts with `Read-VpmuSwitches.ps1 -Log`. Iterate
+   steps 4-7 until every claim from step 1 holds. For frame time, measure before and after (`pm-audit.ps1` needs the
+   cabinet: do it in step 8's window).
+8. **Ship the copy set and check it on the cabinet** (one window, one ask): copy `out\<Table> EDIT.*`, launcher,
+   TEST-GUIDE row (re-read the guide, take max+1), setup-log entry with undo, inventory row; lock, NVRAM backup,
+   load check (`smoke-tables.ps1`), any `pm-audit` runs, restore NVRAM.
+9. **Gary plays**, in the same window: one `AskUserQuestion` set, a question per change plus "close VPX?". Read the
+   switch counts before closing VPX. Release the lock.
+10. **Swap on his yes** (ask with a recommendation, all tables at once): originals and their `.pre-*` siblings and the
+    EDIT launchers to `Spike2\retired\`, rename `EDIT.*` to the original names (existing launchers, backglass and NVRAM
+    keep working), hash-check, update TEST-GUIDE, setup-log, inventory. Never delete.
+
+## Converted tables carry their own game
+
+Many VPMU tables were original-rules tables that a map converted to the real ROM. The converter calls
+`Table1_Init_orig`, so the old game's timers, attract show and light engine keep running beside the ROM. Symptoms:
+inserts flash (the old code writes light states between the ROM's updates; the converter re-asserts only every
+500 ms), lost frames (old per-tick work), animations reacting to nothing. Find every `*_Timer` the old init starts and
+every loop writing `.State`, colours, `UpdateMaterial` or `.image`; stop the writer, don't fight it; write on change
+instead of every tick. Measure: `pm-audit.ps1`, fps and GPU busy. NBC Godzilla: 136.5 -> 144.0 fps.
+
+## Scripts (this skill)
+
+| Script | Does |
+|:--|:--|
+| `plot_pack.py <pack> <png> [--region x0 y0 x1 y1] [--highlight names] [--labels all]` | Top-down map over the playfield art: walls (dashed = not collidable), rubbers, ramps with direction, triggers, spinners/gates as bars, kickers, targets |
+| `lane_width.py <pack> --y <y...> [--x x0 x1]` | Where collidable walls cross a line, and the gaps: lane widths |
+| `apply_recipe.py <recipe> [--pack <pack>] --vbs-in <sidecar> --vbs-out <EDIT.vbs> [--dry-run]` | Part clone/set/delete + exact script edits; refuses unknown keys and wrong match counts. Without `--pack`: script only. Multi-line finds carry the file's `\r\n` |
+| `make_edit_autotest.py <EDIT.vbs> <tests.json> <AUTOTEST.vbs>` | The self-playing test copy: coin, start, place the ball on each change, trace handlers to a file |
+| `Read-VpmuSwitches.ps1 [-Log <file>] [-Since <text>] -Switches 37,51 -Coils 16` | Sums VPMU's switch closures and coil pulses for one table run, plus script errors |
+
+Shared scripts: `../vpx-table-author/shared/scripts/` (table in the README there).
+
+## References
+
+- `references/godzilla.md`: the first run end to end, with measurements.
+- `references/lessons.md`: every trap this skill hit, with the fix.
+- `references/recipes/*.json` (+ `*.tests.json`): one recipe per edited table; re-run to rebuild an EDIT from a new original.
+- `references/nbc-ab-runner.example.ps1`: an A/B fps series swapping only the sidecar.
+- Planning record: `../vpx-table-author/planning/` (historical; the skills win where they disagree).
