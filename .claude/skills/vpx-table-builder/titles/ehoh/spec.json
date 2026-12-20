@@ -1,0 +1,60 @@
+{
+  "_about": "Elvira's House of Horrors (Stern 2019), milestone 1. Coordinates are VPX units on a 952 x 2107 playfield, read off the LE/Premium manual's Figure 3.3.1 (page 17, switch locations) rendered at 1 px per unit by scripts/render_figure.py. Switch and coil numbers are the manual's Switch / Driver Reference (pages 12-16). 'src' says where a value came from; 'approx' marks hand-read values to check on the overlay.",
+  "table": {
+    "file_stem": "Elvira's House of Horrors (Stern 2019) Claude M1",
+    "table_name": "Elvira's House of Horrors (Claude build)",
+    "author": "Claude (vpx-table-builder)",
+    "version": "0.1.0-m1",
+    "rom": "ehoh_113h",
+    "work_folder": "elvira",
+    "b2s_name": "ehoh_113h",
+    "width": 952,
+    "height": 2107,
+    "playfield_image": "manual/pf_switches.png",
+    "figure": { "pdf_page": 17, "frame_pt": [195.98, 124.16, 450.06, 686.52] }
+  },
+  "parts": [
+    { "type": "flipper", "name": "LeftFlipper",  "x": 276, "y": 1776, "length": 118, "start": 121.5, "end": 70,  "src": "fig p17 bat outline (manual p38: flipper rubber)" },
+    { "type": "flipper", "name": "RightFlipper", "x": 592, "y": 1776, "length": 118, "start": -121.5, "end": -70, "src": "mirror of left about x=434" },
+
+    { "type": "wall", "name": "LeftSlingShot",  "points": [[172,1440],[242,1622],[168,1600]], "sling": [0,1], "height": 50, "visible": true, "material": "Plastic White", "switch": 7, "src": "fig p17 sling plastic + posts", "approx": true },
+    { "type": "wall", "name": "RightSlingShot", "points": [[696,1440],[626,1622],[700,1600]], "sling": [0,1], "height": 50, "visible": true, "material": "Plastic White", "switch": 8, "src": "mirror" , "approx": true },
+
+    { "type": "wall", "name": "LeftLaneGuide",  "points": [[83,1485],[100,1485],[100,1595],[125,1640],[183,1675],[264,1748],[256,1764],[183,1718],[100,1673],[83,1647]], "height": 50, "visible": true, "material": "Metal", "src": "fig p17 outlane/inlane divider and inlane-to-flipper guide", "approx": true },
+    { "type": "wall", "name": "RightLaneGuide", "points": [[785,1485],[768,1485],[768,1595],[743,1640],[685,1675],[604,1748],[612,1764],[685,1718],[768,1673],[785,1647]], "height": 50, "visible": true, "material": "Metal", "src": "mirror", "approx": true },
+
+    { "type": "wall", "name": "LeftOuterWall",  "points": [[0,300],[18,300],[18,1712],[0,1712]], "height": 60, "visible": false, "src": "fig p17 outer wall x~18" },
+    { "type": "wall", "name": "Apron", "points": [[0,1712],[18,1712],[300,1893],[434,1958],[568,1893],[852,1712],[852,1960],[805,1960],[805,2040],[852,2040],[852,2107],[0,2107]], "height": 60, "visible": true, "material": "Plastic White", "src": "fig p17 apron edge; notch at x 805-852 y 1960-2040 for the trough kicker", "approx": true },
+    { "type": "wall", "name": "ShooterLaneWall", "points": [[850,500],[862,500],[862,1960],[850,1960]], "height": 60, "visible": true, "material": "Metal", "src": "fig p17 lane wall x~852-862; top end approx", "approx": true },
+    { "type": "wall", "name": "ShooterLaneWallLow", "points": [[850,2040],[862,2040],[862,2107],[850,2107]], "height": 60, "visible": true, "material": "Metal", "src": "below the trough kicker notch" },
+    { "type": "wall", "name": "ShooterLaneRight", "points": [[934,430],[952,430],[952,2107],[934,2107]], "height": 60, "visible": true, "material": "Metal", "src": "fig p17 lane outer wall x~935; keeps the ball over the plunger and switch 22" },
+    { "type": "wall", "name": "ShooterStop", "points": [[862,2085],[952,2085],[952,2107],[862,2107]], "height": 60, "visible": false, "src": "where the ball rests on the plunger" },
+    { "type": "wall", "name": "TopRightArc", "points": [[952,0],[952,430],[940,430],[936,260],[908,140],[855,55],[775,15],[680,0]], "height": 60, "visible": true, "material": "Metal", "src": "fig p17 orbit top right", "approx": true },
+    { "type": "wall", "name": "TopLeftArc",  "points": [[0,0],[260,0],[150,18],[70,70],[22,160],[12,300],[0,300]], "height": 60, "visible": true, "material": "Metal", "src": "fig p17 orbit top left", "approx": true },
+
+    { "type": "bumper", "name": "LeftPop",   "x": 611, "y": 291, "radius": 45, "switch": 65, "src": "fig p17 ring 65" },
+    { "type": "bumper", "name": "RightPop",  "x": 806, "y": 281, "radius": 45, "switch": 66, "src": "fig p17 ring 66" },
+    { "type": "bumper", "name": "BottomPop", "x": 710, "y": 362, "radius": 45, "switch": 67, "src": "fig p17 ring 67 (top arc only)", "approx": true },
+
+    { "type": "trigger", "name": "sw1",  "x": 50,  "y": 1530, "switch": 1,  "label": "Left Outlane",     "src": "fig p17 slot" },
+    { "type": "trigger", "name": "sw2",  "x": 130, "y": 1545, "switch": 2,  "label": "Left Return Lane", "src": "fig p17 slot" },
+    { "type": "trigger", "name": "sw5",  "x": 738, "y": 1545, "switch": 5,  "label": "Right Return Lane", "src": "fig p17 slot" },
+    { "type": "trigger", "name": "sw6",  "x": 818, "y": 1530, "switch": 6,  "label": "Right Outlane",    "src": "mirror" },
+    { "type": "trigger", "name": "sw63", "x": 660, "y": 215,  "switch": 63, "label": "Top Lane Left",    "src": "fig p17 label 63", "approx": true },
+    { "type": "trigger", "name": "sw64", "x": 745, "y": 215,  "switch": 64, "label": "Top Lane Right",   "src": "fig p17 label 64", "approx": true },
+    { "type": "trigger", "name": "sw22", "x": 897, "y": 2060, "switch": 22, "label": "Shooter Lane", "src": "moved to the ball's rest spot (the machine's is at y~1840, by the plunger tip)" },
+
+    { "type": "kicker", "name": "Drain",          "x": 434, "y": 1930, "role": "drain",  "src": "bottom of the apron funnel" },
+    { "type": "kicker", "name": "LeftOutDrain",   "x": 50,  "y": 1690, "role": "drain",  "src": "outlanes go to the trough under the apron, as on the machine" },
+    { "type": "kicker", "name": "RightOutDrain",  "x": 818, "y": 1690, "role": "drain",  "src": "mirror" },
+    { "type": "kicker", "name": "BallRelease",    "x": 828, "y": 2000, "role": "trough_exit", "kick_angle": 90, "kick_force": 6, "src": "under the apron, kicks right into the shooter lane" },
+
+    { "type": "trigger", "name": "swPlunger", "x": 897, "y": 2060, "role": "impulse_plunger", "power": 55, "time": 0.4, "src": "Auto Plunger coil 2" },
+
+    { "type": "timer", "name": "PinMAMETimer", "interval": 1, "enabled": false },
+    { "type": "timer", "name": "PulseTimer",   "interval": 1, "enabled": false }
+  ],
+  "trough": { "switches": [20, 19, 18, 17, 16, 15], "jam": 21, "balls": 6, "coil": 1, "src": "manual Switch Reference: Trough 1 = 20 ... Trough 6 = 15, Trough Jam 21; Driver 1 Trough" },
+  "coils": { "auto_plunger": 2, "left_flipper": 3, "right_flipper": 4, "left_sling": 5, "right_sling": 6, "pops": [21, 22, 23] },
+  "flipper_eos": { "left": 11, "right": 12 }
+}

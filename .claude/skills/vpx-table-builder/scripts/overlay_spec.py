@@ -1,0 +1,58 @@
+"""Draw a table spec over its playfield figure, for the review gate before building.
+
+    python -I overlay_spec.py <spec.json> <work folder> <out.png>
+
+Walls are filled (orange, sling faces red), flippers drawn at rest (blue) and raised (light blue), switches as
+green circles with their number, kickers purple, pops yellow. Parts marked "approx" get a dashed magenta box.
+"""
+import json, math, os, sys
+from PIL import Image, ImageDraw
+
+
+def main(spec_path, work_dir, out_png):
+    spec = json.load(open(spec_path, encoding='utf-8'))
+    tb = spec['table']
+    im = Image.open(os.path.join(work_dir, tb['playfield_image'])).convert('RGB')
+    ov = Image.new('RGBA', im.size, (0, 0, 0, 0))
+    d = ImageDraw.Draw(ov)
+    for p in spec['parts']:
+        t = p['type']
+        if t == 'wall':
+            pts = [tuple(q) for q in p['points']]
+            d.polygon(pts, fill=(255, 140, 0, 90), outline=(200, 90, 0, 255))
+            if p.get('sling'):
+                a, b = p['sling']
+                d.line([pts[a], pts[b]], fill=(255, 0, 0, 255), width=5)
+        elif t == 'flipper':
+            for ang, col in ((p['start'], (0, 60, 255, 255)), (p['end'], (120, 170, 255, 200))):
+                r = math.radians(ang)
+                tip = (p['x'] + p['length'] * math.sin(r), p['y'] - p['length'] * math.cos(r))
+                d.line([(p['x'], p['y']), tip], fill=col, width=14)
+            d.ellipse([p['x'] - 20, p['y'] - 20, p['x'] + 20, p['y'] + 20], outline=(0, 60, 255, 255), width=3)
+        elif t == 'bumper':
+            r = p.get('radius', 45)
+            d.ellipse([p['x'] - r, p['y'] - r, p['x'] + r, p['y'] + r], fill=(255, 230, 0, 110), outline=(160, 140, 0, 255), width=3)
+        elif t == 'trigger':
+            r = 25
+            col = (0, 170, 0, 255) if 'switch' in p else (0, 120, 120, 255)
+            d.ellipse([p['x'] - r, p['y'] - r, p['x'] + r, p['y'] + r], outline=col, width=4)
+            d.text((p['x'] + 27, p['y'] - 8), str(p.get('switch', p.get('role', ''))), fill=col)
+        elif t == 'kicker':
+            r = 25
+            d.ellipse([p['x'] - r, p['y'] - r, p['x'] + r, p['y'] + r], fill=(150, 0, 200, 110), outline=(120, 0, 160, 255), width=3)
+            d.text((p['x'] - 20, p['y'] + 27), p['name'], fill=(120, 0, 160, 255))
+        if p.get('approx'):
+            if t == 'wall':
+                xs = [q[0] for q in p['points']]; ys = [q[1] for q in p['points']]
+                box = [min(xs) - 4, min(ys) - 4, max(xs) + 4, max(ys) + 4]
+            else:
+                box = [p['x'] - 32, p['y'] - 32, p['x'] + 32, p['y'] + 32]
+            for i in range(int(box[0]), int(box[2]), 12):
+                d.line([(i, box[1]), (min(i + 6, box[2]), box[1])], fill=(255, 0, 255, 255), width=2)
+                d.line([(i, box[3]), (min(i + 6, box[2]), box[3])], fill=(255, 0, 255, 255), width=2)
+    Image.alpha_composite(im.convert('RGBA'), ov).convert('RGB').save(out_png)
+    print('overlay written:', out_png)
+
+
+if __name__ == '__main__':
+    main(*sys.argv[1:4])
