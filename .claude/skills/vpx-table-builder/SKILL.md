@@ -105,8 +105,8 @@ one-shot `schtasks /it` task; close VPX through CIM Terminate. Copy to the cabin
 |:--|:--|
 | `scripts/Build-Table.ps1` | The whole offline build for one revision, with receipts |
 | `scripts/gen_table.py` | spec.json -> VPZ folder pack (parts cloned from `src/assets/exampleTable.vpz`), script from `templates/` |
-| `scripts/Invoke-Vpx.ps1` | One VPX command line (Convert / Audit / ExtractVBS / Play) with timeout, kill and log scan |
-| `scripts/Test-VbsSyntax.ps1` | cscript compile check without running + top-level name clashes with core.vbs / controller.vbs / spike2.vbs |
+| `../vpx-table-author/shared/scripts/Invoke-Vpx.ps1` | (shared with the editor) One VPX command line (Convert / Audit / ExtractVBS / Play) with timeout, kill, stuck-dialog dump and log scan; `-PrefPath` gives a run its own log |
+| `../vpx-table-author/shared/scripts/Test-VbsSyntax.ps1` | (shared) cscript compile check without running + top-level name clashes with core.vbs / controller.vbs / spike2.vbs |
 | `scripts/overlay_spec.py` | Draw the spec over the playfield figure (review gate) |
 | `scripts/rectify_photo.py` | Map an overhead playfield photo onto VPX units (homography from point pairs) and blend it with the figure |
 | `scripts/render_figure.py` | Render a manual figure at 1 px per VPX unit, plus a gridded copy for reading positions |
@@ -124,7 +124,8 @@ one-shot `schtasks /it` task; close VPX through CIM Terminate. Copy to the cabin
 |:--|:--|
 | `references/assets.md` | Starting a title: every asset, its source, how to get it, where it goes, the one question |
 | `references/retro.md` | After each milestone (add a section); before a new title (the open fixes) |
-| `references/authoring-craft.md` | Before physics (M6), looks (M8), ramps, inserts, targets: VPW standards, nFozzy/Roth/Fleep, materials, lighting, images, cited (moves to `../vpx-table-author/shared/references/craft.md` after the development merge) |
+| `../vpx-table-author/shared/references/craft.md` | (shared) Before physics (M6), looks (M8), ramps, inserts, targets: VPW standards, nFozzy/Roth/Fleep, materials, lighting, images, cited |
+| `../vpx-table-author/shared/references/` | (shared) `pack-format.md`, `testing.md`, `gary-touchpoints.md`, `assets.md`; `scripts/Cabinet-Lock.ps1` for cabinet hand-off |
 | `references/lessons.md` | Before changing the generator or debugging a build: every trap hit so far, with the fix |
 | `titles/ehoh/README.md` | Working on Elvira: sources, receipts, what's next |
 | `../vpx-table-author/planning/` | The original research, plan and critique (builder-plan, critic, research-*) |

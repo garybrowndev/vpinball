@@ -27,7 +27,7 @@ Stern art, manuals, photos and ROMs are personal-use only.
 | Mech and assembly diagrams | Every `ASSEMBLY` page of the manual's parts section (Elvira: left ramp p48, right ramp p48, ...): exploded views with part numbers and the part list | Render each page (`render_figure.py` or `get_pixmap`); list the assemblies with their pages in `titles/<set>/README.md`; one per mech, before that mech's milestone | No |
 | Aftermarket parts photos | Mod and replacement-part shops' product pages: decals, plastics sets, toys, mods (shops UNVERIFIED until used; search `<title> pinball plastics`, `<title> decal`, `<title> mod`) | Browser or `urllib`; keep the URL beside each file in `source\SOURCES.md`; use for looks (M8), never for geometry | Only if a login or purchase is needed |
 | VPX itself | This repo's `src/`: `src/parts/*.cpp` (what each part property does), `src/physics/` (collision, gates, kickers), `src/core/AppCommands.cpp` (command line); the pack format in `../vpx-table-author/shared/references/pack-format.md` | Grep the source before guessing how a part behaves (lessons 4, 14) | No |
-| Authoring craft | How experienced authors build: `references/authoring-craft.md` (VPW standards, physics, lighting, images; cited) | Read before M6 (physics) and M8 (looks) | No |
+| Authoring craft | How experienced authors build: `../../vpx-table-author/shared/references/craft.md` (VPW standards, physics, lighting, images; cited) | Read before M6 (physics) and M8 (looks) | No |
 | Existing VPX tables of the same game | spike-tables inventory, VPMU README ("has no table yet") | Check before choosing a title: a table that exists is a reference to diff against, not a reason to stop | No |
 
 ## Order (one batched question to Gary, then nothing until the review gate)

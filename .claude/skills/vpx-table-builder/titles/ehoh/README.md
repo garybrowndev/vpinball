@@ -97,7 +97,7 @@ coil 13, optos 39-41) after it.
 
 - **Dead head door** = the crypt door (mech 0). Hit it, the door comes down; hit it again, the ball drops to the crypt VUK (86) and is ejected on the right just above the 3-bank (89-91). M5.
 
-## For M6 (physics), from authoring-craft.md
+## For M6 (physics), from the shared craft.md
 
 - Flippers are 118 units long here (read off the figure in M1). VPW and VPX 10.9's defaults use a 3-inch bat, 147 units to
   the tip, Mass 1.14 on the 10.9 profile (`docs/Upgrading Table 10.9.0.md:140-142`). Re-measure the bat on the figure

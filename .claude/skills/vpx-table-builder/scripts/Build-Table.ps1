@@ -21,6 +21,11 @@ $out = Join-Path $workTitle "build\$Rev"
 if (Test-Path $out) { throw "$out exists: pick a new revision name" }
 $stem = $s.table.file_stem + $(if ($AutoTest) { ' AUTOTEST' } else { '' })
 $vpx = Join-Path $out "$stem.vpx"
+# VPX runs and the script check use the toolkit shared with vpx-table-editor
+$shared = Join-Path $skill '..\vpx-table-author\shared\scripts'
+$invokeVpx = Join-Path $shared 'Invoke-Vpx.ps1'
+$testVbs = Join-Path $shared 'Test-VbsSyntax.ps1'
+New-Item -ItemType Directory -Force "$out\pref" | Out-Null   # each revision's own VPX log (shared Invoke-Vpx needs the folder)
 function Step($n, $m) { "== $n. $m" }
 
 Step 1 'generate pack'
@@ -29,17 +34,17 @@ python -I -X utf8 (Join-Path $PSScriptRoot 'gen_table.py') @genArgs
 if ($LASTEXITCODE) { throw 'gen_table.py failed' }
 
 Step 2 'script check'
-pwsh -NoProfile -File (Join-Path $PSScriptRoot 'Test-VbsSyntax.ps1') -Path "$out\pack\script.vbs"
+pwsh -NoProfile -File $testVbs -Path "$out\pack\script.vbs"
 if ($LASTEXITCODE) { throw 'script check failed' }
 
 Step 3 'convert to .vpx'
-pwsh -NoProfile -File (Join-Path $PSScriptRoot 'Invoke-Vpx.ps1') -Command Convert -Source "$out\pack" -Dest $vpx -PrefPath "$out\pref"
+pwsh -NoProfile -File $invokeVpx -Command Convert -Source "$out\pack" -Dest $vpx -PrefPath "$out\pref"
 if ($LASTEXITCODE -or -not (Test-Path $vpx)) { throw 'convert failed' }
 "{0:N0} bytes  sha256 {1}" -f (Get-Item $vpx).Length, (Get-FileHash $vpx).Hash
 
 Step 5 'round trip'
 New-Item -ItemType Directory "$out\roundtrip" | Out-Null
-pwsh -NoProfile -File (Join-Path $PSScriptRoot 'Invoke-Vpx.ps1') -Command Convert -Source $vpx -Dest "$out\roundtrip" -PrefPath "$out\pref" | Select-Object -First 1
+pwsh -NoProfile -File $invokeVpx -Command Convert -Source $vpx -Dest "$out\roundtrip" -PrefPath "$out\pref" | Select-Object -First 1
 # A key we wrote that VPX dropped shows as a '-' line with no '+' partner for the same key. Float re-formatting,
 # legacy_layer and the save stamp are expected changes.
 $lost = git diff --no-index -U0 "$out\pack" "$out\roundtrip" | Select-String '^-\s+"([a-z_]+)":' | ForEach-Object { $_.Matches[0].Groups[1].Value } | Sort-Object -Unique
@@ -48,7 +53,7 @@ $dropped = @($lost | Where-Object { $kept -notcontains $_ })
 if ($dropped.Count) { "KEYS DROPPED BY VPX: $($dropped -join ', ')"; throw 'round trip lost keys' } else { 'no keys dropped' }
 
 Step 6 'audit'
-$a = pwsh -NoProfile -File (Join-Path $PSScriptRoot 'Invoke-Vpx.ps1') -Command Audit -Source $vpx -PrefPath "$out\pref"
+$a = pwsh -NoProfile -File $invokeVpx -Command Audit -Source $vpx -PrefPath "$out\pref"
 $a
 if ($a -match 'Errors while loading part|Unsupported part type') { throw 'audit found load errors' }
 
