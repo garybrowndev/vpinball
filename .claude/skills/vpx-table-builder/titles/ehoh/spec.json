@@ -1,0 +1,115 @@
+{
+  "_about": "Elvira's House of Horrors (Stern 2019), milestone 1. Coordinates are VPX units on a 952 x 2107 playfield, read off the LE/Premium manual's Figure 3.3.1 (page 17, switch locations) rendered at 1 px per unit by scripts/render_figure.py. Switch and coil numbers are the manual's Switch / Driver Reference (pages 12-16). 'src' says where a value came from; 'approx' marks hand-read values to check on the overlay.",
+  "table": {
+    "file_stem": "Elvira's House of Horrors (Stern 2019) Claude M3",
+    "table_name": "Elvira's House of Horrors (Claude build)",
+    "author": "Claude (vpx-table-builder)",
+    "version": "0.3.0-m3",
+    "rom": "ehoh_113h",
+    "work_folder": "elvira",
+    "b2s_name": "ehoh_113h",
+    "width": 952,
+    "height": 2107,
+    "playfield_image": "manual/pf_switches.png",
+    "lights_file": "lights-p22.json",
+    "figure": {
+      "pdf_page": 17,
+      "frame_pt": [
+        195.98,
+        124.16,
+        450.06,
+        686.52
+      ]
+    }
+  },
+  "parts": [
+    {"type": "flipper", "name": "LeftFlipper", "x": 276, "y": 1776, "length": 118, "start": 121.5, "end": 70, "src": "fig p17 bat outline (manual p38: flipper rubber)"},
+    {"type": "flipper", "name": "RightFlipper", "x": 592, "y": 1776, "length": 118, "start": -121.5, "end": -70, "src": "mirror of left about x=434"},
+    {"type": "wall", "name": "LeftSlingShot", "points": [[172, 1440], [242, 1622], [168, 1600]], "sling": [0, 1], "height": 50, "visible": true, "material": "Plastic White", "switch": 7, "src": "fig p17 sling plastic + posts", "approx": true},
+    {"type": "wall", "name": "RightSlingShot", "points": [[696, 1440], [626, 1622], [700, 1600]], "sling": [0, 1], "height": 50, "visible": true, "material": "Plastic White", "switch": 8, "src": "mirror", "approx": true},
+    {"type": "wall", "name": "LeftLaneGuide", "points": [[83, 1485], [100, 1485], [100, 1595], [125, 1640], [183, 1675], [264, 1748], [256, 1764], [183, 1718], [100, 1673], [83, 1647]], "height": 50, "visible": true, "material": "Metal", "src": "fig p17 outlane/inlane divider and inlane-to-flipper guide", "approx": true},
+    {"type": "wall", "name": "RightLaneGuide", "points": [[785, 1485], [768, 1485], [768, 1595], [743, 1640], [685, 1675], [604, 1748], [612, 1764], [685, 1718], [768, 1673], [785, 1647]], "height": 50, "visible": true, "material": "Metal", "src": "mirror", "approx": true},
+    {"type": "wall", "name": "LeftOuterWall", "points": [[0, 300], [18, 300], [18, 1712], [0, 1712]], "height": 60, "visible": false, "src": "fig p17 outer wall x~18"},
+    {"type": "wall", "name": "Apron", "points": [[0, 1712], [18, 1712], [300, 1893], [434, 1958], [568, 1893], [852, 1712], [852, 1960], [805, 1960], [805, 2040], [852, 2040], [852, 2107], [0, 2107]], "height": 60, "visible": true, "material": "Plastic White", "src": "fig p17 apron edge; notch at x 805-852 y 1960-2040 for the trough kicker", "approx": true},
+    {"type": "wall", "name": "ShooterLaneWall", "points": [[850, 560], [862, 560], [862, 1960], [850, 1960]], "height": 60, "visible": true, "material": "Metal", "src": "fig p17 lane wall x~852-862; ends below the angled gate so a ball coming down the right channel rolls off into the right loop lane (r11 test: a flat gate held it at 909,490)", "approx": true},
+    {"type": "wall", "name": "ShooterLaneWallLow", "points": [[850, 2040], [862, 2040], [862, 2107], [850, 2107]], "height": 60, "visible": true, "material": "Metal", "src": "below the trough kicker notch"},
+    {"type": "wall", "name": "ShooterLaneRight", "points": [[934, 430], [952, 430], [952, 2107], [934, 2107]], "height": 60, "visible": true, "material": "Metal", "src": "fig p17 lane outer wall x~935; keeps the ball over the plunger and switch 22"},
+    {"type": "wall", "name": "ShooterStop", "points": [[862, 2085], [952, 2085], [952, 2107], [862, 2107]], "height": 60, "visible": false, "src": "where the ball rests on the plunger"},
+    {"type": "wall", "name": "TopRightArc", "points": [[952, 0], [952, 430], [940, 430], [936, 260], [908, 140], [855, 55], [775, 15], [680, 0]], "height": 60, "visible": true, "material": "Metal", "src": "fig p17 orbit top right", "approx": true},
+    {"type": "wall", "name": "TopLeftArc", "points": [[0, 0], [260, 0], [150, 18], [70, 70], [22, 160], [12, 300], [0, 300]], "height": 60, "visible": true, "material": "Metal", "src": "fig p17 orbit top left", "approx": true},
+    {"type": "bumper", "name": "LeftPop", "x": 611, "y": 291, "radius": 45, "switch": 65, "src": "fig p17 ring 65"},
+    {"type": "bumper", "name": "RightPop", "x": 806, "y": 281, "radius": 45, "switch": 66, "src": "fig p17 ring 66"},
+    {"type": "bumper", "name": "BottomPop", "x": 710, "y": 362, "radius": 45, "switch": 67, "src": "fig p17 ring 67 (top arc only)", "approx": true},
+    {"type": "trigger", "name": "sw1", "x": 50, "y": 1530, "switch": 1, "label": "Left Outlane", "src": "fig p17 slot"},
+    {"type": "trigger", "name": "sw2", "x": 130, "y": 1545, "switch": 2, "label": "Left Return Lane", "src": "fig p17 slot"},
+    {"type": "trigger", "name": "sw5", "x": 738, "y": 1545, "switch": 5, "label": "Right Return Lane", "src": "fig p17 slot"},
+    {"type": "trigger", "name": "sw6", "x": 818, "y": 1530, "switch": 6, "label": "Right Outlane", "src": "mirror"},
+    {"type": "trigger", "name": "sw63", "x": 660, "y": 215, "switch": 63, "label": "Top Lane Left", "src": "fig p17 label 63", "approx": true},
+    {"type": "trigger", "name": "sw64", "x": 745, "y": 215, "switch": 64, "label": "Top Lane Right", "src": "fig p17 label 64", "approx": true},
+    {"type": "trigger", "name": "sw22", "x": 897, "y": 2060, "switch": 22, "label": "Shooter Lane", "src": "moved to the ball's rest spot (the machine's is at y~1840, by the plunger tip)"},
+    {"type": "kicker", "name": "Drain", "x": 434, "y": 1930, "role": "drain", "src": "bottom of the apron funnel"},
+    {"type": "kicker", "name": "LeftOutDrain", "x": 50, "y": 1690, "role": "drain", "src": "outlanes go to the trough under the apron, as on the machine"},
+    {"type": "kicker", "name": "RightOutDrain", "x": 818, "y": 1690, "role": "drain", "src": "mirror"},
+    {"type": "kicker", "name": "BallRelease", "x": 828, "y": 2000, "role": "trough_exit", "kick_angle": 90, "kick_force": 6, "src": "under the apron, kicks right into the shooter lane"},
+    {"type": "trigger", "name": "swPlunger", "x": 897, "y": 2060, "role": "impulse_plunger", "power": 55, "time": 0.4, "src": "Auto Plunger coil 2"},
+    {"type": "target", "name": "sw25", "x": 122, "y": 1170, "rot": -90, "switch": 25, "label": "Left 3-Bank Bot.", "src": "M2 fig p17 bank face x~130"},
+    {"type": "target", "name": "sw26", "x": 122, "y": 1115, "rot": -90, "switch": 26, "label": "Left 3-Bank Mid.", "src": "M2 fig p17"},
+    {"type": "target", "name": "sw27", "x": 122, "y": 1065, "rot": -90, "switch": 27, "label": "Left 3-Bank Top", "src": "M2 fig p17"},
+    {"type": "target", "name": "sw89", "x": 800, "y": 1210, "rot": 85, "switch": 89, "label": "Right 3-Bank Bot.", "src": "M2 fig p17 bank face x~790"},
+    {"type": "target", "name": "sw90", "x": 798, "y": 1158, "rot": 85, "switch": 90, "label": "Right 3-Bank Mid.", "src": "M2 fig p17"},
+    {"type": "target", "name": "sw91", "x": 795, "y": 1100, "rot": 85, "switch": 91, "label": "Right 3-Bank Top", "src": "M2 fig p17"},
+    {"type": "target", "name": "sw45", "x": 355, "y": 425, "rot": 0, "switch": 45, "label": "House Target Left", "src": "M2 fig p17 label 45", "approx": true},
+    {"type": "target", "name": "sw46", "x": 470, "y": 410, "rot": 0, "switch": 46, "label": "House Target Right", "src": "M2 fig p17 label 46", "approx": true},
+    {"type": "target", "name": "sw68", "x": 540, "y": 322, "rot": 30, "switch": 68, "label": "Pop Target", "src": "M2 fig p17 label 68", "approx": true},
+    {"type": "target", "name": "sw74", "x": 545, "y": 800, "rot": 0, "switch": 74, "label": "Crypt Target Left", "src": "M2 fig p17 label 74", "approx": true},
+    {"type": "target", "name": "sw75", "x": 680, "y": 840, "rot": -10, "switch": 75, "label": "Crypt Target Right", "src": "M2 fig p17 label 75", "approx": true},
+    {"type": "spinner", "name": "sw81", "x": 820, "y": 885, "rotation": 0, "length": 55, "switch": 81, "label": "Right Spinner", "src": "right loop lane x 790-850 (fig p17 vector paths + rectified LE photo (photo-le-points.json)); spinner bracket at ~820,885 in the photo", "approx": true},
+    {"type": "trigger", "name": "sw32", "x": 155, "y": 170, "switch": 32, "label": "Left Loop", "src": "M2 fig p17 label 32", "approx": true},
+    {"type": "trigger", "name": "sw83", "x": 888, "y": 346, "switch": 83, "label": "Right Loop", "src": "fig p17 vector path 258: drawn rollover circle beside label 83 (M2 had it at the label, 900,170); right orbit channel in rectified LE photo (photo-le-points.json)", "approx": false},
+    {"type": "kicker", "name": "CellarVUK", "x": 405, "y": 355, "role": "vuk", "switch": 48, "entry_switch": 44, "coil": 18, "kick_angle": 180, "kick_force": 10, "label": "Cellar VUK (enter opto 44)", "src": "M2 fig p17 labels 44/48; flat stand-in for the cellar under the house", "approx": true},
+    {"type": "kicker", "name": "CryptVUK", "x": 610, "y": 795, "role": "vuk", "switch": 86, "entry_switch": 76, "coil": 17, "kick_angle": 200, "kick_force": 10, "label": "Crypt VUK (crypt opto 76)", "src": "M2 fig p17: crypt entrance between targets 74/75; the VUK itself (86) is at ~823,965 under the crypt", "approx": true},
+    {"type": "timer", "name": "PinMAMETimer", "interval": 1, "enabled": false},
+    {"type": "timer", "name": "PulseTimer", "interval": 1, "enabled": false},
+    {"type": "wall", "name": "LeftOrbitBlock", "points": [[18, 180], [105, 180], [120, 240], [120, 400], [105, 540], [105, 1211], [18, 1211]], "height": 60, "visible": true, "material": "Metal", "milestone": "M3", "src": "fig p17 vector paths 169/182/214/231/232 (x 105-123) and 127/154/155 (trunk front x 102-106, y 1036-1211); under the left ramp return wire and the trunk; left orbit lane is to its right (rectified LE photo (photo-le-points.json), left loop arrows 62-64 point at it)"},
+    {"type": "wall", "name": "LeftOrbitRight", "guide": [[185, 230], [188, 283], [199, 363], [209, 402], [251, 556]], "thick": 10, "height": 60, "visible": true, "material": "Metal", "milestone": "M3", "src": "fig p17 vector paths 229/234/235/233: left side of the left ramp chute = right side of the left orbit lane (x 120-190 at the top)"},
+    {"type": "wall", "name": "RightOrbitInner", "guide": [[820, 128], [864, 224], [864, 290]], "thick": 8, "height": 60, "visible": true, "material": "Metal", "milestone": "M3", "src": "fig p17 vector path 115: guide between the pops and the right orbit channel (x 864-937, rollover 83 at 888,346)"},
+    {"type": "wall", "name": "CryptBox", "points": [[700, 560], [720, 486], [732, 465], [790, 466], [790, 860], [760, 895], [700, 880]], "height": 60, "visible": true, "material": "Plastic White", "milestone": "M3", "approx": true, "src": "fig p17 vector path 256 (top edge 696,570 - 805,466) + rectified LE photo (photo-le-points.json): the crypt/turret box; right loop lane x 790-850 to its right. Front edge approx"},
+    {"type": "gate", "name": "ShooterGate", "x": 899, "y": 530, "rotation": -38.7, "length": 96, "two_way": false, "milestone": "M3", "approx": true, "src": "one-way gate at the shooter lane top, angled down toward the right loop lane (862,560)-(937,500): launches pass; a ball coming down the right channel rolls off it to the left. r11: flat gate (rotation 0) passed launches and blocked the way down, but held the ball"},
+    {"type": "wall", "name": "RightBankBlock", "points": [[790, 1030], [849, 990], [849, 1207], [818, 1247], [800, 1073]], "height": 60, "visible": true, "material": "Plastic White", "milestone": "M3", "approx": true, "src": "the right 3-bank housing: face from fig p17 path 344 (788,1073-810,1247), moved 10 right so the targets stand in front; bottom from path 281. Top slopes down to the LEFT (849,990 -> 790,1030) so a ball coming down the right loop lane rolls out under the crypt box onto the playfield. r13: no block, ball stuck at 825,1088; r14: top sloped the other way (as path 281), ball stuck at 825,992"}
+  ],
+  "trough": {
+    "switches": [
+      20,
+      19,
+      18,
+      17,
+      16,
+      15
+    ],
+    "jam": 21,
+    "balls": 6,
+    "coil": 1,
+    "src": "manual Switch Reference: Trough 1 = 20 ... Trough 6 = 15, Trough Jam 21; Driver 1 Trough"
+  },
+  "coils": {
+    "auto_plunger": 2,
+    "left_flipper": 3,
+    "right_flipper": 4,
+    "left_sling": 5,
+    "right_sling": 6,
+    "pops": [
+      21,
+      22,
+      23
+    ]
+  },
+  "flipper_eos": {
+    "left": 11,
+    "right": 12
+  },
+  "shots": [
+    {"name": "left orbit", "x": 160, "y": 700, "vx": -2, "vy": -35, "expect": [32, 83], "src": "up the left orbit lane, around the top, down the right channel"},
+    {"name": "right loop", "x": 820, "y": 950, "vx": 0, "vy": -35, "expect": [81, 83, 32], "src": "through the spinner, up the right channel, around to the left"},
+    {"name": "orbit down", "x": 900, "y": 380, "vx": 0, "vy": 6, "expect": [], "src": "a ball coming down the right channel must not fall into the shooter lane (gate)"}
+  ]
+}
