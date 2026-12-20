@@ -1,0 +1,13 @@
+{
+  "_about": "Stern's overhead LE playfield photo (sternpinball.com/game/elviras-house-of-horrors/, 2500x4233 webp, saved on SERVER as F:\\Spike2\\builder\\elvira\\source\\stern-site\\cf9b4a57fcc2327a16b2537a64f5c036.webp) to VPX units. Photo points read on a 0.36x gridded copy, divided by 0.36: wood corners and flipper pivots. Fit 2026-12-20: pivots within 12 units.",
+  "width": 952,
+  "height": 2107,
+  "pairs": [
+    [[444.4, 255.6], [0, 0]],
+    [[2047.2, 255.6], [952, 0]],
+    [[305.6, 3708.3], [0, 2107]],
+    [[2194.4, 3708.3], [952, 2107]],
+    [[883.3, 3063.9], [276, 1776]],
+    [[1444.4, 3063.9], [592, 1776]]
+  ]
+}

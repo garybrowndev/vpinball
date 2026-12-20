@@ -3,9 +3,9 @@
 ' (Debug.Print; on while Global.EnableLog / LogScriptOutput are, their default). Steps, in game seconds:
 '   coins on swCoin1, START, then whenever a ball is in play: flips, and the ball moved onto a target switch
 '   (every switch part in the spec, BldSweep) so each one is hit at least once; the outlanes drain it.
-Dim atT0, atStep, atNextFlip, atBallSince, atTargets, atTarget, atLastLog, atNextLaunch, atNoBallSince
-atTargets = BldSweep   ' generated from the spec: every switch part, outlanes last
-atStep = 0 : atTarget = 0 : atBallSince = -1 : atLastLog = 0 : atNextLaunch = 0 : atNoBallSince = 0
+Dim atT0, atStep, atNextFlip, atBallSince, atTargets, atTarget, atLastLog, atNextLaunch, atNoBallSince, atProbe
+atTargets = BldSweep   ' generated from the spec: every switch part and shot, outlanes last
+atStep = 0 : atTarget = 0 : atBallSince = -1 : atLastLog = 0 : atNextLaunch = 0 : atNoBallSince = 0 : atProbe = 0
 
 Sub AutoTestStart
 	Dim t : Set t = AutoTestTimer
@@ -30,7 +30,7 @@ Sub AutoTestTimer_Timer
 		Case 1
 			If s > 16 Then Controller.Switch(swStartButton) = True : ATLog "START down (" & swStartButton & ")" : atStep = 2
 		Case 2
-			If s > 16.4 Then Controller.Switch(swStartButton) = False : ATLog "START up" : atStep = 3 : atNextFlip = s + 2
+			If s > 16.4 Then Controller.Switch(swStartButton) = False : ATLog "START up" : atStep = 3 : atNextFlip = s + 2 : atNoBallSince = s   ' no ball 15 s after START (the game was still booting, r12): coin up and START again
 		Case 3
 			If s > atNextFlip Then
 				Controller.Switch(swLLFlip) = True : Controller.Switch(swLRFlip) = True
@@ -52,7 +52,10 @@ Sub AutoTestTimer_Timer
 					b(0).X = tg(1) : b(0).Y = tg(2) : b(0).VelX = tg(3) : b(0).VelY = tg(4) : b(0).VelZ = 0
 					ATLog "ball placed on " & tg(0) & " at " & tg(1) & "," & tg(2)
 					atTarget = atTarget + 1 : atBallSince = s - 0.5   ' next placement 2.5 s later
+					atProbe = s + 1.5
 				End If
+				' where the placed ball is 1.5 s later (shots: did it go round the orbit, or fall into the shooter lane)
+				If atProbe > 0 And s > atProbe Then atProbe = 0 : ATLog "probe: ball 1 at " & CInt(b(0).X) & "," & CInt(b(0).Y)
 			Else
 				If atBallSince >= 0 Then ATLog "no ball on the table" : atBallSince = -1 : atNoBallSince = s
 				' game over (no ball for 15 s): coin up and start another, so the sweep goes on where it stopped

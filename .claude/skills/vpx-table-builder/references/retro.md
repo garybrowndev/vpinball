@@ -27,4 +27,16 @@ next table closer to one shot; mark a row **done** (with the commit) when the sk
 | Chose which switches to leave out (ramps, locks) | A flat table would fake ramp shots / locked balls | Rule in SKILL.md: a switch goes in only when its mech or ramp exists | done (SKILL.md) |
 | Asked Gary: OK to install on the cabinet | Cabinet rule | Keep: one planned touchpoint per milestone | kept |
 | Gary's play verdict ("seemed fine") | Only a person judges feel | Keep; ask for it in the install message with what to look for, so the verdict names specifics | open |
-| Asked Gary what the "dead head door" is (unanswered) | His name for a toy is not in the device list | Match toy names against the manual's toy/assembly pages and the device CSV before asking; ask only if no match | open |
+| Asked Gary what the "dead head door" is | His name for a toy is not in the device list | Answered 2026-12-20: the crypt door (mech 0, VUK 86, eject above the right 3-bank). Match a player's toy name against the device CSV and the manual's assembly pages by position and behaviour before asking | answered; fix open |
+
+## M3, Elvira (2026-12-20)
+
+| Touchpoint / manual step | Why it was needed | Fix for next time | State |
+|:--|:--|:--|:--|
+| Could not tell lanes from ramps on the switch figure | The figure stacks raised wires and ramps over the playfield lanes | Get the overhead photo first and rectify it (`rectify_photo.py`); read the ARROW lamps, which point at their shots; read the rulesheet for shot names | done (assets.md, rectify_photo.py) |
+| Traced walls by eye (M1) | No geometry source | The vector figure's paths (`get_drawings`) are the geometry: pick paths by bounding box, take their points; `guide` walls turn a polyline into a wall | done for M3 parts; a path-picking script is open |
+| Switch 83 was 150 units off in M2 | Placed at the label box | Switches go at the drawn ball-size circle next to the label | done (assets.md) |
+| Gary: "read all the documentation, mechs, diagrams, photos, plastics" | Only the switch and lamp figures had been used | Rule in assets.md: read every page and photo, cross-check each part across sources | done (assets.md) |
+| Shooter-lane gate direction unknown | VPX one-way gates pass from +normal to -normal (`collideex.cpp`), which rotation gives which is not written down | Shot test: a ball sent down the right channel must not end in the shooter lane | done (r15: shots + probes in the harness) |
+| Five SERVER runs to clear M3 (r11-r15) | Each run found one problem (gate, kicker placement, boot delay, two dead spots) | The ball-position probe catches dead spots in one run: a repeated probe position = a pocket. Check every closed region the spec makes (pockets between walls) on the overlay before building | open |
+| Touchpoints: none unplanned | Gary's clarification and vision came unprompted and were folded in | - | - |

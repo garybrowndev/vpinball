@@ -66,7 +66,39 @@ candidate; r9 is it with the switch sweep harness.
   ramp shots); locks 28/29, 39-41, 54 and the drop target 38 (a flat table would fake locked balls); motor switches
   49-60, 77-79 (VPMU closes them). Target facing and spinner angle are first guesses: Gary's play decides.
 
+## M3 status (2026-12-20)
+
+r16 (`...\build\r16\Elvira's House of Horrors (Stern 2019) Claude M3.vpx`, sha256 `AD795FDF...6F29`) is the cabinet
+candidate; r15 is it with the test harness.
+
+- **Sources combined:** the switch figure's vector paths (geometry), Stern's overhead LE photo rectified onto the
+  figure (`photo-le-points.json`, `scripts/rectify_photo.py`; which lane is which), the ARROW lamps (they point at
+  their shots), the left ramp assembly drawing (p48), the driver figure (p13) and the rulesheet ("3 shots on the left").
+- **Layout learned:** the left orbit runs up x 120-190 left of the left ramp chute, under the clear return ramp
+  (which runs down the far left to the trunk); the garage lock (post 13, optos 39-41) is in that lane. The right loop
+  lane is x 790-850 between the crypt box and the shooter lane, spinner 81 in it; at the top it joins the right orbit
+  channel (x 864-937, rollover 83 at 888,346, which M2 had 150 units off).
+- **Parts added:** LeftOrbitBlock (ramp-return/trunk area), LeftOrbitRight (left ramp chute's side), RightOrbitInner,
+  CryptBox, RightBankBlock (3-bank housing), one-way ShooterGate angled toward the right loop lane.
+- **Receipts (SERVER):** r15 300 s: all 30 spec switches closed, 0 script errors; shots: left orbit reaches the top
+  right (784,150) past 32; right loop through the spinner (14 spins in r13) out onto the playfield (655,1172); a ball
+  sent down the right channel rolls off the gate into the right loop lane and out (556,1392), never into the
+  shooter lane; launches pass the gate and go round past 83 and 32. No ball position repeats (no dead spots).
+  r11-r14 found and fixed: flat gate holding the ball, kicker-held placements, VPMU boot delay, two dead spots by the 3-bank.
+- **Still approximate:** the crypt box's front edge, spinner angle, the top of the left orbit (no house or ramp walls
+  yet, M4/M5).
+
 ## Next
 
-M3 flat geometry (orbits, lane guides around the 3-banks and the crypt), then M4 ramps: the left ramp first, with the
-garage lock (post coil 13, optos 39-41) after it.
+M4 ramps: the left ramp first (chute, U-turn, clear return to the trunk; optos 34/35), with the garage lock (post
+coil 13, optos 39-41) after it.
+
+## Names Gary uses
+
+- **Dead head door** = the crypt door (mech 0). Hit it, the door comes down; hit it again, the ball drops to the crypt VUK (86) and is ejected on the right just above the 3-bank (89-91). M5.
+
+## For M6 (physics), from authoring-craft.md
+
+- Flippers are 118 units long here (read off the figure in M1). VPW and VPX 10.9's defaults use a 3-inch bat, 147 units to
+  the tip, Mass 1.14 on the 10.9 profile (`docs/Upgrading Table 10.9.0.md:140-142`). Re-measure the bat on the figure
+  and the photo; then apply the nFozzy flipper set and VPW materials.

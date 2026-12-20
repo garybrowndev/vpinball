@@ -13,7 +13,9 @@ param(
    [string]$Ini,   # a settings file of its own (-Ini), e.g. F:\Spike2\builder\test\server-test.ini: never the shared ini
    [string]$Exe = 'F:\Spike2\builder\vpx-pinned\VPinballX_BGFX64_BH.exe',   # a copy of the cabinet's deployed exe, so the saved format is the one the cabinet loads
    [int]$TimeoutSec = 90,
-   [string]$Log = (Join-Path $env:APPDATA 'VPinballX\10.9\vpinball.log')
+   [string]$PrefPath,   # a preferences folder of its own (VPX -PrefPath): this run's vpinball.log goes there, not into the
+                        # shared %APPDATA% log other sessions' runs also write (table editor, 2026-12-20; AppCommands.cpp OPTION_PREFPATH)
+   [string]$Log
 )
 $ErrorActionPreference = 'Stop'
 foreach ($a in @($Source, $Dest)) {
@@ -21,7 +23,10 @@ foreach ($a in @($Source, $Dest)) {
 }
 if ($Command -eq 'Convert' -and -not $Dest) { throw '-Convert needs -Dest' }
 if ($Command -eq 'Convert' -and $Dest -notmatch '\.(vpx|vpz)$' -and -not (Test-Path $Dest -PathType Container)) { throw "-Dest must be a .vpx/.vpz path or an existing folder: $Dest" }
+if (-not $Log) { $Log = if ($PrefPath) { Join-Path $PrefPath 'vpinball.log' } else { Join-Path $env:APPDATA 'VPinballX\10.9\vpinball.log' } }
+if ($PrefPath) { New-Item -ItemType Directory -Force $PrefPath | Out-Null }
 $argList = @()
+if ($PrefPath) { $argList += '-PrefPath', "`"$PrefPath`"" }
 if ($Ini) { $argList += '-Ini', "`"$Ini`"" }
 $argList += "-$Command", "`"$Source`""
 if ($Dest) { $argList += "`"$Dest`"" }

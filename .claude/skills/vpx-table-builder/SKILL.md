@@ -9,9 +9,15 @@ Builds a table from a spec, one milestone at a time, against the real game code 
 display are Stern's own. Claude writes the geometry and the script; Gary judges feel and looks.
 
 **The goal (Gary, 2026-12-20):** a skill that builds a whole table from scratch, as close to one shot as possible.
-Elvira is the first dry run. So:
-- Gary's touchpoints are few and batched: one question up front (title, EULA, SERVER test runs), the review gate,
-  cabinet OKs, play verdicts. Never ask what a file, a figure or a test run can answer.
+Elvira is the first dry run. One shot is the ideal, not the expectation (Gary, 2026-12-20): planned checkpoints where
+he confirms a key design point are fine; questions a file, a figure or a test run could answer are not. So:
+- Gary's touchpoints are planned and batched, each one there because it adds real confidence:
+  1. Up front, one question: title, EULA tick, OK for SERVER test runs.
+  2. Review gate: the spec overlaid on the rectified photo, plus the mech list mapped to milestones.
+  3. Per milestone: OK to install on the cabinet, then his play verdict, asked with what to look for.
+  4. Design calls only he can judge: feel (physics), looks, a toy that behaves unlike its documents.
+  Everything else is worked out from the sources and tested on SERVER. Each milestone's retro (`references/retro.md`)
+  says which touchpoints were planned and which were not; an unplanned one is a gap to fix.
 - Gathering assets (manuals, figures, device lists, scans, photos) is a defined step: `references/assets.md`.
 - Every milestone is a test of the skill: afterwards, add its section to `references/retro.md` (what was done by
   hand or asked of Gary, and how the skill removes it), and fold fixes into scripts, steps and lessons as you go.
@@ -22,7 +28,8 @@ Elvira is the first dry run. So:
 
 **Where it stands (2026-12-20):** **Elvira's House of Horrors** (`ehoh_113h`, no table existed anywhere). M1 (flat
 table, full game) passed Gary's play on the cabinet. M2 (every flat switch, the crypt and cellar VUKs, every lamp)
-passed on SERVER and the cabinet load check, and Gary played it ("seemed fine"). M3 (orbit and lane shapes) is next. Details and receipts: `titles/ehoh/README.md`.
+passed on SERVER and the cabinet load check, and Gary played it ("seemed fine"). M3 (orbits, lanes, shooter gate) passed on SERVER;
+cabinet pending. Details and receipts: `titles/ehoh/README.md`.
 
 ## Honest verdict (updated with what M1 proved)
 
@@ -101,6 +108,7 @@ one-shot `schtasks /it` task; close VPX through CIM Terminate. Copy to the cabin
 | `scripts/Invoke-Vpx.ps1` | One VPX command line (Convert / Audit / ExtractVBS / Play) with timeout, kill and log scan |
 | `scripts/Test-VbsSyntax.ps1` | cscript compile check without running + top-level name clashes with core.vbs / controller.vbs / spike2.vbs |
 | `scripts/overlay_spec.py` | Draw the spec over the playfield figure (review gate) |
+| `scripts/rectify_photo.py` | Map an overhead playfield photo onto VPX units (homography from point pairs) and blend it with the figure |
 | `scripts/render_figure.py` | Render a manual figure at 1 px per VPX unit, plus a gridded copy for reading positions |
 | `scripts/Save-ProcessWindows.ps1` | PNG of each window of a process, by handle (SERVER tests) |
 
@@ -116,6 +124,7 @@ one-shot `schtasks /it` task; close VPX through CIM Terminate. Copy to the cabin
 |:--|:--|
 | `references/assets.md` | Starting a title: every asset, its source, how to get it, where it goes, the one question |
 | `references/retro.md` | After each milestone (add a section); before a new title (the open fixes) |
+| `references/authoring-craft.md` | Before physics (M6), looks (M8), ramps, inserts, targets: VPW standards, nFozzy/Roth/Fleep, materials, lighting, images, cited (moves to `../vpx-table-author/shared/references/craft.md` after the development merge) |
 | `references/lessons.md` | Before changing the generator or debugging a build: every trap hit so far, with the fix |
 | `titles/ehoh/README.md` | Working on Elvira: sources, receipts, what's next |
 | `../vpx-table-author/planning/` | The original research, plan and critique (builder-plan, critic, research-*) |
@@ -127,7 +136,7 @@ one-shot `schtasks /it` task; close VPX through CIM Terminate. Copy to the cabin
 |:--|:--|:--|
 | M1 | Flat table: flippers, slings, pops, lanes, trough, shooter, auto plunger | Done; Gary played it on the cabinet 2026-12-20 |
 | M2 | Every playfield switch at its figure position; every insert as a light at its Light Reference number | Done on SERVER (r9/r10): 30 switches, 156 lights. On the cabinet as TEST-GUIDE #38; Gary played it 2026-12-20 ("seemed fine") |
-| M3 | Flat geometry traced from the figure: orbits, lanes, guides | |
+| M3 | Flat geometry traced from the figure: orbits, lanes, guides | Done on SERVER (r15/r16): orbit and lane walls from the figure's vector paths, checked on the rectified photo; shot tests pass. Cabinet pending |
 | M4 | Ramps (left ramp, house ramp), one at a time, placed-ball tests before Gary | |
 | M5 | Mechs: crypt (mech 0), house diverter / ramp / turret (mechs 1-3, VPMU closes their switches), trunk, VUKs, drop target | |
 | M6 | Physics baseline from the VPW example table; Gary's feel verdicts | |

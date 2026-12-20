@@ -33,13 +33,13 @@ pwsh -NoProfile -File (Join-Path $PSScriptRoot 'Test-VbsSyntax.ps1') -Path "$out
 if ($LASTEXITCODE) { throw 'script check failed' }
 
 Step 3 'convert to .vpx'
-pwsh -NoProfile -File (Join-Path $PSScriptRoot 'Invoke-Vpx.ps1') -Command Convert -Source "$out\pack" -Dest $vpx
+pwsh -NoProfile -File (Join-Path $PSScriptRoot 'Invoke-Vpx.ps1') -Command Convert -Source "$out\pack" -Dest $vpx -PrefPath "$out\pref"
 if ($LASTEXITCODE -or -not (Test-Path $vpx)) { throw 'convert failed' }
 "{0:N0} bytes  sha256 {1}" -f (Get-Item $vpx).Length, (Get-FileHash $vpx).Hash
 
 Step 5 'round trip'
 New-Item -ItemType Directory "$out\roundtrip" | Out-Null
-pwsh -NoProfile -File (Join-Path $PSScriptRoot 'Invoke-Vpx.ps1') -Command Convert -Source $vpx -Dest "$out\roundtrip" | Select-Object -First 1
+pwsh -NoProfile -File (Join-Path $PSScriptRoot 'Invoke-Vpx.ps1') -Command Convert -Source $vpx -Dest "$out\roundtrip" -PrefPath "$out\pref" | Select-Object -First 1
 # A key we wrote that VPX dropped shows as a '-' line with no '+' partner for the same key. Float re-formatting,
 # legacy_layer and the save stamp are expected changes.
 $lost = git diff --no-index -U0 "$out\pack" "$out\roundtrip" | Select-String '^-\s+"([a-z_]+)":' | ForEach-Object { $_.Matches[0].Groups[1].Value } | Sort-Object -Unique
@@ -48,7 +48,7 @@ $dropped = @($lost | Where-Object { $kept -notcontains $_ })
 if ($dropped.Count) { "KEYS DROPPED BY VPX: $($dropped -join ', ')"; throw 'round trip lost keys' } else { 'no keys dropped' }
 
 Step 6 'audit'
-$a = pwsh -NoProfile -File (Join-Path $PSScriptRoot 'Invoke-Vpx.ps1') -Command Audit -Source $vpx
+$a = pwsh -NoProfile -File (Join-Path $PSScriptRoot 'Invoke-Vpx.ps1') -Command Audit -Source $vpx -PrefPath "$out\pref"
 $a
 if ($a -match 'Errors while loading part|Unsupported part type') { throw 'audit found load errors' }
 

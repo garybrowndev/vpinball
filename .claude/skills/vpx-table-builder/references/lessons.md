@@ -16,6 +16,9 @@ Each was found by a failing run, not by reading. The fix is in the generator or 
 | 11 | (avoided) Insert lights would glow somewhere else | Classic lights, like wire triggers, light the area inside their drag-point outline, and the template's is elsewhere | Generator gives each light a 16-point circle around its centre |
 | 12 | Page 22's light figure does not line up with page 17 | It is a raster on its own frame and scale | Fit on two features both figures show (flipper pivots), check on a third (pop ring): `map` in `lights-p22.json` |
 | 13 | The test game ended before the sweep reached every switch | Three balls drain faster than ~30 placements | Harness starts a new game after 15 s with no ball |
+| 14 | Every launch ended stuck at the top of the shooter lane (r11) | A flat one-way gate at the lane top passes launches and blocks the way back, but a ball coming down the orbit just rests on it | Angle the gate down toward where the ball should go, and end the lane wall below it (r12) |
+| 15 | A shot ball placed while another placement left it in a kicker never moved (r11) | A ball held in a kicker ignores position and velocity changes until kicked | Harness order: shots, switches, VUKs, outlanes |
+| 16 | A test game never started: START at 16 s accepted, no ball served (r12) | VPMU's boot time varies: 16 s of game time was only ~7 s of emulated time | The harness starts its no-ball clock at START: 15 s without a ball means coin up and START again |
 | 10 | `vpmu_view --devices` not in 1.2.16's help | Flag documented in the README only | `PINMAME_DEVICES=<folder>` while `vpmu_view <set> --seconds 25` runs writes `<set>.csv` |
 
 ## Facts established (were UNVERIFIED in the plans)

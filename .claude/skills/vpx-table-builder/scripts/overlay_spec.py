@@ -8,6 +8,9 @@ green circles with their number, kickers purple, pops yellow. Parts marked "appr
 import json, math, os, sys
 from PIL import Image, ImageDraw
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from gen_table import guide_outline   # noqa: E402
+
 
 def main(spec_path, work_dir, out_png):
     spec = json.load(open(spec_path, encoding='utf-8'))
@@ -22,7 +25,7 @@ def main(spec_path, work_dir, out_png):
     for p in spec['parts']:
         t = p['type']
         if t == 'wall':
-            pts = [tuple(q) for q in p['points']]
+            pts = [tuple(q) for q in (guide_outline(p['guide'], float(p.get('thick', 8))) if 'guide' in p else p['points'])]
             d.polygon(pts, fill=(255, 140, 0, 90), outline=(200, 90, 0, 255))
             if p.get('sling'):
                 a, b = p['sling']
@@ -61,7 +64,7 @@ def main(spec_path, work_dir, out_png):
             d.ellipse([p['x'] - r, p['y'] - r, p['x'] + r, p['y'] + r], outline=rgb + (255,), width=3)
         if p.get('approx'):
             if t == 'wall':
-                xs = [q[0] for q in p['points']]; ys = [q[1] for q in p['points']]
+                q2 = guide_outline(p['guide'], float(p.get('thick', 8))) if 'guide' in p else p['points']; xs = [q[0] for q in q2]; ys = [q[1] for q in q2]
                 box = [min(xs) - 4, min(ys) - 4, max(xs) + 4, max(ys) + 4]
             else:
                 box = [p['x'] - 32, p['y'] - 32, p['x'] + 32, p['y'] + 32]

@@ -73,8 +73,25 @@ def dragpoints(template_dp, pts, sling=None):
     return out
 
 
+def guide_outline(line, thick):
+    """A closed outline for a thin guide wall along a polyline (e.g. a path traced from the manual's vector figure):
+    the polyline offset by +-thick/2 along the averaged segment normals."""
+    n = len(line)
+    norms = []
+    for i in range(n):
+        a, b = line[max(i - 1, 0)], line[min(i + 1, n - 1)]
+        dx, dy = b[0] - a[0], b[1] - a[1]
+        L = math.hypot(dx, dy) or 1.0
+        norms.append((-dy / L * thick / 2, dx / L * thick / 2))
+    left = [[round(x + nx, 1), round(y + ny, 1)] for (x, y), (nx, ny) in zip(line, norms)]
+    right = [[round(x - nx, 1), round(y - ny, 1)] for (x, y), (nx, ny) in zip(line, norms)]
+    return left + right[::-1]
+
+
 def make_part(tpl_dir, p):
     t = p['type']
+    if t == 'wall' and 'guide' in p:
+        p = dict(p, points=guide_outline(p['guide'], float(p.get('thick', 8))))
     part = load(os.path.join(tpl_dir, 'parts', TEMPLATES[t] + '.json'))
     part['part_group'] = GROUP
     part['named_layer'] = GROUP
@@ -308,7 +325,13 @@ def build_script(spec, autotest=False):
                 mx, my = (a[0] + b[0]) / 2, (a[1] + b[1]) / 2
                 side = 1 if mx < 434 else -1
                 items.append((p['name'], mx + side * 40, my - 30, -side * 3, 4))
-        items.sort(key=lambda i: i[0] in ('sw1', 'sw6'))
+        # shots: a ball fired from a point with a velocity; the log shows which switches it closed and where it ended
+        for s in spec.get('shots', []):
+            items.append(('shot:' + s['name'], s['x'], s['y'], s['vx'], s['vy']))
+        # order: shots first, then the switches, then the VUKs (a ball still held in a kicker ignores a placement:
+        # r11, the shot after the crypt VUK never moved), the outlanes last (they drain the ball)
+        vuks = {p['name'] for p in spec['parts'] if p.get('role') == 'vuk'}
+        items.sort(key=lambda i: (0 if i[0].startswith('shot:') else 2 if i[0] in vuks else 3 if i[0] in ('sw1', 'sw6') else 1))
         say(', _\n'.join('\t\tArray("%s", %d, %d, %g, %g)' % (n, x, y, vx, vy) for n, x, y, vx, vy in items) + ')')
         say('End Function')
         with open(os.path.join(SKILL, 'templates', 'autotest.vbs'), encoding='utf-8') as f:
