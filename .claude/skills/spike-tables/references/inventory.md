@@ -85,7 +85,7 @@ Map sources: setup-log, TEST-GUIDE and the tables session's handoff. "assumed" =
 | 30 | none (no .vbs) | yes | pass | not yet |
 | 31 | none (no .vbs) | yes | pass | not yet; backglass DMD area unverified |
 | 32 | S + editor recipe | yes | pass | pass (2026-12-20: spinner, orbit/ramp, target 51) |
-| 33 | S + editor recipe | yes | offline only (`-Convert` round trip clean) | not yet |
+| 33 | S + editor recipe | yes | pass | pass (2026-12-20: spinner, orbit/ramp, target 51) |
 | 34 | S T F + action button + editor recipe | yes | pass (attract 144.0 fps, was 136.5) | pass (2026-12-20: arrows like the LE, smooth) |
 
 "pass (before direct flip)": Gary passed the table on 2026-12-19 before direct flip was added later that day; its load check

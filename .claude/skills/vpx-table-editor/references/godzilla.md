@@ -48,7 +48,7 @@ size (2228 vs 2362 tall), so only the wiring and spinner settings transfer, not 
 | Copies on the cabinet | 10 files, SHA-256 match; launchers `Play Godzilla VPMU EDIT.bat`, `Play Godzilla 70th B&W (masonm) VPMU EDIT.bat`; TEST-GUIDE #34/#35 |
 | Load check on the cabinet (LE EDIT) | pass: Direct3D 12, startup, ROM running, 0 script errors, `Loading script: ...2.6 VPMU EDIT.vbs` |
 | Gary's play test (LE EDIT) | pass on all three (2026-12-20) |
-| 70th B&W EDIT | offline checks only; not loaded or played on the cabinet yet |
+| 70th B&W EDIT | load check pass and Gary's play test pass on all three (2026-12-20 14:30) |
 
 Done-when, per fix: 37 counts more than once per pass through the spinner; an orbit shot logs 58/59 and no 62, a ramp
 shot logs 62; a shot at the Magna Grab target logs `51`, then coil 16 pulses (`Read-VpmuSwitches.ps1 -Switches 37,51,58,59,62 -Coils 16`).
@@ -106,3 +106,8 @@ magnet grabs, modes move on). His game's NVRAM was kept; the backup is still the
 Log (`Read-VpmuSwitches.ps1`): the log held only its last ~70 s when read (start of the run gone, cause unknown). In that
 window: 37 ×55, 51 ×4, 62 ×1, 59 ×1, 58 ×0, 0 script errors. Coil 16 did not appear in the two `solenoid pulses` lines
 (coil 17, the Mecha magnet, did ×4) although Gary saw the magnet grab: unexplained, check on the next run with the full log.
+
+**2026-12-20 ~14:30-14:40, 70th B&W EDIT.** NVRAM backup `godzilla_117h.nv.pre-70th-check-20261220`, load check pass,
+NVRAM restored, then Gary played: spinner **works**, orbit/ramp **both right**, Magna Grab target **works**. The log held the whole
+run this time (read before VPX was closed): 37 ×18, 51 ×13, 58 ×12, 59 ×6, 62 ×4, coil 16 ×4, 0 script errors. Coil 16 does
+pulse, which settles the LE run's open question (that log had lost its start).
