@@ -1,0 +1,110 @@
+# Inventory: modern tables on the cabinet
+
+Snapshot read from the cabinet on 2026-12-20 (sibling files scanned; map and source from `setup-log.md` / `TEST-GUIDE.md`).
+Re-scan before relying on it, and update it after every change. Re-scan command (read-only) in "How to refresh" below.
+
+Columns: **ROM** = ROM set the table runs. **Route** = how it was made (Native = already VPMU; Built-in / PAD = map source;
+Swap = controller swapped; PinMAME = SPIKE 1). **Fixes** in the sibling `.vbs`: S = VPMU start line, T = tilt bob,
+F = direct flip, A/B/C/D = hand fixes (`script-fixes.md`). **D3D12** = `GfxBackend = Direct3D12` in its `.ini`.
+Every table below has `.ini`, `.nix` and `.directb2s`. Launchers are in `Z:\Visual Pinball\Spike2`.
+
+## Table A: what each table is
+
+| # | Table (base name, `… VPMU` / `… Spike1` omitted) | ROM | Route |
+|:--|:--|:--|:--|
+| 1 | Godzilla (Stern 2021) limited edition 2.6 | godzilla_117h | Built-in (vpxmap) |
+| 2 | Godzilla (Stern 2021) masonm 70th B&W 1.0.0 | godzilla_117h | Built-in (vpxmap), assumed |
+| 3 | Godzilla Pro (Stern 2021) Nightmare Before Christmas 1.0.2 | godzilla_117 | Built-in godzilla_pro |
+| 4 | Star Wars LE (Stern 2017) v0.93 VR TFC MOD | swars_131h | Native |
+| 5 | Star Wars Pro (Stern 2017) llyrric Stern layout 2025-07-13 | swars_131 | PAD star_wars_pro |
+| 6 | Jurassic Park LE (Stern 2019) v1.2.1 Haz MOD | jpark_116h | Native |
+| 7 | Jurassic Park LE (Stern 2019) v1.3 Haz MOD | jpark_116h | Native |
+| 8 | Jurassic Park 30th LE (Stern 2023) RebelB 2.0 | jpark_116h | PAD jurassic_park_30th_le |
+| 9 | Jurassic Park LE (Stern 2019) marty02 Pro Le 4.02 | jpark_116h | Built-in |
+| 10 | Black Knight Sword of Rage LE (Stern 2019) 0.94 | bksor_119h | Built-in |
+| 11 | Iron Maiden Legacy of the Beast LE (Stern 2018) VPW 1.0.12 | iron_118h | Community map (PAD iron_maiden_le, assumed) |
+| 12 | James Bond 007 Pro (Stern 2022) BOND 4.3 | jb007_106 | Community map (PAD james_bond_pro, assumed) |
+| 13 | James Bond 007 Pro (Stern 2022) Timblo 1.10 | jb007_106 | PAD james_bond_pro |
+| 14 | Deadpool Pro (Stern 2018) Color Rush 1.0.0 | dpool_116 | Community map (deadpool_pro) |
+| 15 | Deadpool (Stern 2018) jpsalas 7.0.2 | dpool_116 | Built-in deadpool_pro |
+| 16 | JAWS LE (Stern 2024) 50th Anniversary 3.2 | jaws_102h | Community map (PAD jaws_le, assumed) |
+| 17 | JAWS LE (Stern 2024) Ext2k 50th 3.2 | jaws_102h | unknown (JAWS map, assumed) |
+| 18 | The Munsters Pro (Stern 2019) 1.05 | munsters_128 | Community map (PAD munsters_pro, assumed) |
+| 19 | The Munsters Pro (Stern 2019) burger PRO MOD 1.0.0 | munsters_128 | PAD munsters_pro_mod |
+| 20 | The Munsters Pro (Stern 2019) Ejse83 LED 1.05 | munsters_128 | unknown (Munsters map, assumed) |
+| 21 | Aerosmith Pro (Stern 2017) 1.02 VR | aero_116 | PAD aerosmith |
+| 22 | Guardians of the Galaxy LE (Stern 2017) 2.1.1 | gotg_115h | PAD guardians_le, no-rwb copy |
+| 23 | Guardians of the Galaxy LE (Stern 2017) JoeShmoee Mod 1.1.0 | gotg_115h | PAD guardians_le, no-rwb copy |
+| 24 | Rush LE (Stern 2022) drhotwing Tribute 2.0.2 | rush_119h | PAD rush_le, no-rwb copy |
+| 25 | Medieval Madness Remake (Chicago Gaming 2015) VPW 1.0.1 | mmr_300 | Swap |
+| 26 | Monster Bash Remake (Chicago Gaming 2018) VPWmod 1.0 | mbr_103 | Swap |
+| 27 | Attack from Mars Remake (Chicago Gaming 2017) g5k 1.3.11 | afmr_100 | Swap |
+| 28 | Ghostbusters LE (Stern 2016) CakeLancelot 1.3 | gbust_117h | PinMAME |
+| 29 | Primus (Stern 2018) MW Mod 1.4 | primus_103 | PinMAME |
+| 30 | The Pabst Can Crusher (Stern 2016) MW Mod 1.4 | pabst_101 | PinMAME |
+| 31 | Whoa Nellie! Big Juicy Melons (Stern 2015) v2.1.4 | wnbjm_155 | PinMAME (VPU .dif) |
+
+Map sources: setup-log, TEST-GUIDE and the tables session's handoff. "assumed" = the notes name only "community map" or nothing; check the setup-log entry before re-patching.
+
+## Table B: state and test status
+
+| # | Fixes in .vbs | D3D12 | Load check | Gary tested |
+|:--|:--|:--|:--|:--|
+| 1 | S | yes | pass | pass (jitter fixed on D3D12) |
+| 2 | S | yes | pass | not yet |
+| 3 | S T F | yes | pass | not yet |
+| 4 | S B | yes | Gary played | pass |
+| 5 | S T F A | yes | pass | not yet |
+| 6 | none (native start) | yes | Gary played | pass |
+| 7 | none (native start) | yes | pass | not yet |
+| 8 | S T F | yes | pass | not yet |
+| 9 | S T F | yes | pass | not yet |
+| 10 | S(A) T F C | yes | pass | pass (before direct flip) |
+| 11 | S T F (VPMKeys) | yes | pass | pass (before direct flip) |
+| 12 | S T F C | yes | pass | pass (before direct flip) |
+| 13 | S T F C | yes | pass | not yet |
+| 14 | S T F | yes | pass | pass (before direct flip) |
+| 15 | S T F | yes | **not run** | not yet |
+| 16 | S T F | yes | pass | pass (before direct flip) |
+| 17 | S T F | yes | pass | not yet |
+| 18 | S(A) T F | yes | pass (Gary played) | pass, 0/174 late flips |
+| 19 | S(A) T F | yes | pass | not yet |
+| 20 | S T F | yes | pass | not yet |
+| 21 | S T F | yes | pass | not yet (1.01 passed) |
+| 22 | S T F (VPMKeys) | yes | pass | pass (before direct flip) |
+| 23 | S T F D | yes | pass after PuPlayer fix | not yet |
+| 24 | S T F | yes | pass | not yet |
+| 25 | none (no .vbs) | yes | Gary played | pass (DMD after .nix fix) |
+| 26 | none (no .vbs) | yes | Gary played | pass |
+| 27 | none (no .vbs) | yes | Gary played | partly: same setup as MM/MB, not confirmed separately |
+| 28 | none (no .vbs) | yes | pass | not yet |
+| 29 | none (no .vbs) | yes | pass | not yet |
+| 30 | none (no .vbs) | yes | pass | not yet |
+| 31 | none (no .vbs) | yes | pass | not yet; backglass DMD area unverified |
+
+"pass (before direct flip)": Gary passed the table on 2026-12-19 before direct flip was added later that day; its load check
+after the change passed, play-feel not yet confirmed. S(A) = own-LoadVPMALT start block by hand.
+Hand-fix letters were taken from setup-log; the scan only detects S, T and F.
+
+Retired (in `Spike2\retired\`): Aerosmith Pro 1.01 (replaced by 1.02 VR); Godzilla HauntFreaks 3.0 (no K9/K10 kickers).
+
+## Waiting on Gary (2026-12-20)
+
+- BKSOR TFC and Deadpool Wolverine VPU remixes: need the DIF patcher at the SERVER desk.
+- Optional: a real Godzilla Pro / NBC backglass (the Godzilla Pro B2S found is `.B2SPro`, unused).
+- TMNT: needs UnSpike or spike2-vpx (`platforms.md`).
+
+## How to refresh (read-only)
+
+```powershell
+$d = '\\virtualpin\d$\OneDrive\machine backups\virtualpin\Emulation\Visual Pinball\Tables'
+Get-ChildItem -LiteralPath $d -Filter *.vpx | ? Name -match 'VPMU|Spike1' | % {
+   $b = $_.BaseName; $v = "$d\$b.vbs"; $t = if (Test-Path -LiteralPath $v) { [IO.File]::ReadAllText($v, [Text.Encoding]::Latin1) } else { '' }
+   [pscustomobject]@{ Table = $b
+      Rom = [regex]::Match($t, '(?im)^\s*Const\s+cGameName\s*=\s*"([^"]+)"').Groups[1].Value
+      S = $t -match 'CreateObject\("VPMU.Controller"\)'; T = $t -match 'MechanicalTilt Then vpmNudge.DoMechTilt'; F = $t -match 'PadGameOnState'
+      D3D12 = [bool](Select-String -LiteralPath "$d\$b.ini" -Pattern 'GfxBackend\s*=\s*Direct3D12' -Quiet -EA SilentlyContinue)
+      Nix = Test-Path -LiteralPath "$d\$b.nix"; B2S = Test-Path -LiteralPath "$d\$b.directb2s" } }
+```
+Tables without a sibling `.vbs` show an empty ROM: read it from the table's embedded script (`scripts/dump_script.py`)
+or the log's `Game found: name=…` line.
