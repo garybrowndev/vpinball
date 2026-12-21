@@ -5,10 +5,14 @@
 #   2. Test-VbsSyntax: compile check + name clashes     6. -Audit: no part-load errors
 #   3. -Convert pack -> .vpx (pinned cabinet exe)       7. sidecars: <stem>.ini / <stem>.nix beside the .vpx
 #   4. (no sidecar .vbs is ever written: the pack's script.vbs is the one script source - critic D2)
+#   8. -AutoTest: load check, a short run (Play-Test -Tag loadcheck); a script Runtime error in its log fails the build
+#   Step 2 also fails on a script-level name that hides a VBScript built-in (atN = Atn: names ignore case)
 param(
    [Parameter(Mandatory)][string]$Title,            # folder under titles/, e.g. ehoh
    [Parameter(Mandatory)][string]$Rev,              # r1, r2 ... never reused
    [switch]$AutoTest,                               # test build: the AUTOTEST harness, " AUTOTEST" in the file name
+   [switch]$SkipLoadCheck,                          # test build without step 8 (the short VPX run)
+   [int]$LoadSeconds = 45,                          # step 8's run: load errors show in the first seconds
    [string]$Work = 'F:\Spike2\builder',             # SERVER work root, outside the repo (manual art, builds)
    [string]$Template = (Join-Path (git rev-parse --show-toplevel) 'src\assets\exampleTable.vpz')
 )
@@ -70,4 +74,19 @@ $tp = Join-Path $skill 'templates'
 Copy-Item (Join-Path $tp 'spike2-table.ini') (Join-Path $out "$stem.ini")
 (Get-Content (Join-Path $tp 'spike2-lcd.nix') -Raw).Replace('%TITLE%', $s.table.table_name) | Set-Content (Join-Path $out "$stem.nix") -NoNewline -Encoding utf8
 Get-ChildItem $out -File | Select-Object Name, Length | Format-Table -AutoSize | Out-String
+
+# 8. A test build runs once, briefly, through Play-Test (its slots: a SERVER slot or the cabinet), and fails on any script
+# "Runtime error" in the log. Steps 2-6 never run the script: r81 compiled clean and stopped at load in VPX with
+# "Type mismatch" (a script-level Dim atN hid VBScript's Atn), and every later name in the script was missing with it
+if ($AutoTest -and -not $SkipLoadCheck) {
+   Step 8 "load check ($LoadSeconds s run)"
+   pwsh -NoProfile -File (Join-Path $PSScriptRoot 'Play-Test.ps1') -Title $Title -Rev $Rev -Copies 1 -On auto -Seconds $LoadSeconds -Tag loadcheck 2>&1 | Out-String | Set-Variable pt   # all of it: cutting the pipe early stops the run
+   ($pt -split "`r?`n" | Where-Object { $_ -match '^host' }) -join "`n"
+   $lg = Join-Path $out 'loadcheck\run0\at.log'
+   if (-not (Test-Path $lg)) { throw "load check: no log ($lg)" }
+   $err = @(Select-String -LiteralPath $lg -Pattern 'Runtime error|Syntax error|Compile error' | ForEach-Object { $_.Line })
+   if (-not (Select-String -LiteralPath $lg -Pattern 'Starting script' -Quiet)) { throw "load check: the script never started ($lg)" }
+   if ($err.Count) { $err | Select-Object -First 10; throw "load check: $($err.Count) script error line(s) in $lg" }
+   "load check: no script errors in $lg"
+}
 "built: $vpx"
