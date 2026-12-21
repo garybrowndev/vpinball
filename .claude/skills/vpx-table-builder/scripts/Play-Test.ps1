@@ -23,7 +23,7 @@ param(
    [int]$CabinetRuns = 0,
    [string]$Tag = '',
    [int]$Copies = 0,             # with -On: how many copies in all (instead of -Runs / -CabinetRuns)
-   [ValidateSet('auto', 'server', 'cabinet')][string]$On = 'auto',
+   [Alias('Machine')][ValidateSet('auto', 'server', 'cabinet')][string]$On = 'auto',   # -Machine works too ($Host is reserved)
    [int]$CabinetMax = 3,         # measured 2026-12-21 (SKILL.md "Cabinet test runs"): 3 copies hold real time, 4 don't
    [string]$SlotDir = 'F:\Spike2\builder\slots',
    [int]$MaxServerCopies = 3,   # Gary, 2026-12-21: at most 3 VPX on SERVER at once, all sessions counted (4 froze his RDP)

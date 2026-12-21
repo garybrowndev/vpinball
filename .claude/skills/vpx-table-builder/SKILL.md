@@ -137,7 +137,7 @@ pwsh -File scripts/Play-Test.ps1 -Title ehoh -Rev r76 -Runs 0 -CabinetRuns 3 -Ta
 ```
 `-Copies N -On auto` (the default when neither `-Runs` nor `-CabinetRuns` is given) takes the free SERVER slots first,
 then the cabinet if it is free (no VPX there, no lock) up to `-CabinetMax` 3, and queues the rest for SERVER slots. The
-cabinet is checked once, at the start. `-On server` / `-On cabinet` force one host. The report's first lines say which
+cabinet is checked once, at the start. `-On server` / `-On cabinet` force one host (`-Machine` is the same parameter). The report's first lines say which
 host and slot each copy got.
 
 SERVER slots: each SERVER copy claims a slot file `F:\Spike2\builder\slots\slot<i>.json`, the lowest free of
