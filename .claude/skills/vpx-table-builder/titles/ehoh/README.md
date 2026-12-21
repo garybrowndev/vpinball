@@ -354,7 +354,7 @@ small ball model) and the manual's drawings (`m6-mechs-notes.md`), not from gues
 - The bottom pop was 106 units too high since M2 (I had taken the centre of an arc that was not the pop); it now sits at its real place, from p38 and the photo. Pops use the VPW standard strength.
 - Upper-left and upper-right zones were re-derived as one set each from the manual: no basin behind the garage, no crypt-top V, a one-way pocket gate. The back door is at the low corner behind the house and catches balls at rest.
 - Test harness: it now waits for every ball to come back (NOT BACK), a TRAPPED check, a dwell grid (a ball left alone 20 s), a caption window over running tests, a blank-screenshot warning.
-- r71 installed; tested as r70: 3 of 292 test balls did not come back (r68: 24). The remaining spots were the front of the house (fixed in M6.7/M6.8). Load check pass.
+- r71 installed; tested as r70: 3 of 292 test balls did not come back (r68: 24). r73 still found traps in front of the house; M6.8 rebuilt that zone. Load check pass.
 
 ## M6.7 (2026-12-21): geometry check, installed as #48
 
