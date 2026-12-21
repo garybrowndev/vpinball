@@ -151,3 +151,13 @@ then it comes out of the left orbit. So I think it goes under the ramp, the left
 | 5.5-5.7 backbox, speaker panel, cabinet; 5.36 back panel | not part of the table (the cabinet's own) |
 | Trunk (no assembly heading found) | M5 (lid coil 10, eject 11, lock switches 28/29) |
 
+## M3.2 progress (2026-12-20)
+
+- Posts: `scripts/find_circles.py` on p17 -> `manual\circles-p17.json` (113 circle groups; posts are the ~9 VPU circles, 24
+  candidates; inserts 14-25 VPU).
+- Rubber locations: p38 (a 491 px raster) registered onto p17 by `scripts/register_figure.py` (3.925 VPU per point,
+  offset -170,-578; correlation 0.103 vs 0.076 runner-up; overlay checked: flippers and slings coincide). Its leader lines
+  are vectors: 14 targets so far in `manual\rubbers-p38.json` (ids 1, 2, 3, 4, 6). Still to do: axis-aligned leaders
+  (dropped by the box-edge filter), snapping each target to its p17 post, sizes from the p38 table (1 = 3/16" x9,
+  2 = 3/4" x2, 3 = 1", 4 = 1-1/4", 5 = 2-1/2" x2, 6 = 7/16" OD sleeve x7, 12 flipper rubbers, 11 plunger tip).
+
