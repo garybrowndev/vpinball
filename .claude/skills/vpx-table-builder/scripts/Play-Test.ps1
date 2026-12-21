@@ -64,6 +64,16 @@ for ($k = 0; $k -lt $Runs; $k++) {
    } -ArgumentList $invoke, $runVpx, $runIni, (Join-Path $rd 'pref'), $Seconds, $k, $Runs
    Start-Sleep -Seconds 2   # stagger the starts a little
 }
+# a caption window under each copy: which test item is running, in a plain sentence, and the time left (Gary, 2026-12-21).
+# Jobs, so they stay tracked and are stopped below
+$capJobs = @()
+$cap = Join-Path $PSScriptRoot 'Show-TestCaption.ps1'
+for ($k = 0; $k -lt $Runs; $k++) {
+   $capJobs += Start-Job -ScriptBlock {
+      param($c, $lg, $it, $k, $n, $sec)
+      & pwsh -NoProfile -STA -File $c -Log $lg -Items $it -Run $k -Runs $n -Seconds $sec -X (20 + 380 * $k) -Y 900 -Width 360 2>&1
+   } -ArgumentList $cap, (Join-Path $out "run$k\pref\vpinball.log"), (Join-Path $out 'test-items.json'), $k, $Runs, $Seconds
+}
 "started $Runs run(s) at $($t0.ToString('HH:mm:ss'))"
 $saver = Join-Path $PSScriptRoot 'Save-ProcessWindows.ps1'
 $load = Join-Path $out 'load.csv'
@@ -86,7 +96,12 @@ while (@($jobs | Where-Object State -eq 'Running').Count) {
 }
 $jobs | ForEach-Object { Receive-Job $_ | Select-Object -Last 2 }
 $jobs | Remove-Job
-"screenshots: $((Get-ChildItem $shots -Filter *.png).Count) in $shots"
+$capJobs | Stop-Job -PassThru | Remove-Job   # close the caption windows with the runs
+Get-CimInstance Win32_Process -Filter "Name = 'pwsh.exe'" | Where-Object { $_.CommandLine -match 'Show-TestCaption' -and $_.CommandLine -match [regex]::Escape($out) } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }
+$pngs = @(Get-ChildItem $shots -Filter *.png); $blank = @($pngs | Where-Object Length -lt 5000).Count
+"screenshots: $($pngs.Count) in $shots"
+if ($pngs.Count -and $blank -eq $pngs.Count) { "WARNING: all screenshots are blank: the SERVER RDP session was disconnected (Windows draws nothing then; the test results are still valid, r49/r51)" }
+elseif ($blank) { "note: $blank of $($pngs.Count) screenshots blank (RDP disconnected for part of the run)" }
 # load and real time
 $l = Import-Csv $load
 if ($l) { 'load: CPU avg {0:N0}% max {1}%, GPU avg {2:N0}% max {3}%' -f ($l | Measure-Object cpu_pct -Average).Average, ($l | Measure-Object cpu_pct -Maximum).Maximum, ($l | Measure-Object gpu_pct -Average).Average, ($l | Measure-Object gpu_pct -Maximum).Maximum }

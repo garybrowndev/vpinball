@@ -396,6 +396,69 @@ def lights_from_figure(path):
     return out
 
 
+TEST_ITEMS = None   # set by build_script in test builds; main writes it beside the pack
+
+
+def inside_any_wall(spec, x, y, margin):
+    """True if a ball centred at x,y would overlap a collidable wall, post or bumper (grid points to skip)."""
+    def inside(poly):
+        c = False
+        for i in range(len(poly)):
+            (ax, ay), (bx, by) = poly[i - 1][:2], poly[i][:2]
+            if (ay > y) != (by > y) and x < (bx - ax) * (y - ay) / (by - ay) + ax:
+                c = not c
+        return c
+    def near(poly):
+        for i in range(len(poly)):
+            (ax, ay), (bx, by) = poly[i - 1][:2], poly[i][:2]
+            L = (bx - ax) ** 2 + (by - ay) ** 2
+            t = 0 if L == 0 else max(0, min(1, ((x - ax) * (bx - ax) + (y - ay) * (by - ay)) / L))
+            if math.hypot(x - ax - t * (bx - ax), y - ay - t * (by - ay)) < margin:
+                return True
+        return False
+    for p in spec['parts']:
+        if p['type'] == 'wall':
+            poly = guide_outline(p['guide'], float(p.get('thick', 8))) if 'guide' in p else p['points']
+            if inside(poly) or near(poly):
+                return True
+        elif p['type'] in ('post', 'bumper') and math.hypot(x - p['x'], y - p['y']) < p.get('radius', 45) + margin:
+            return True
+    return False
+
+
+def first_sentence(text, n=150):
+    t = (text or '').split('. ')[0].strip()
+    return t if len(t) <= n else t[:n - 1].rsplit(' ', 1)[0] + '...'
+
+
+def describe_items(spec, items):
+    """A plain sentence for every test item, keyed by the name the test logs ("ball placed on <name>")."""
+    shots = {s['name']: s for s in spec.get('shots', [])}
+    parts = {p['name']: p for p in spec['parts']}
+    dwell = {d['name']: d for d in spec.get('test', {}).get('dwell', [])}
+    out = {}
+    for name, x, y, vx, vy in items:
+        if name in out:
+            continue
+        if name.startswith('shot:'):
+            s = shots.get(name[5:], {})
+            exp = ' Expect switches %s.' % ', '.join(map(str, s['expect'])) if s.get('expect') else ''
+            out[name] = 'Shot "%s": a ball fired from %d,%d. %s.%s' % (name[5:], x, y, first_sentence(s.get('note') or s.get('src')), exp)
+        elif name.startswith('flip:'):
+            _, side, pct = name.split(':')
+            out[name] = '%s flipper hits a rolling ball %s%% of the way down the bat (pivot = 0%%): where does that shot go?' % (
+                'Left' if side == 'L' else 'Right', pct)
+        elif name.startswith('plunge:'):
+            out[name] = 'Plunger pulled for %s ms, then let go: which skill shot does that strength make?' % name[7:]
+        elif name.startswith('dwell:'):
+            out[name] = 'A ball dropped at "%s" and left alone for 20 s: it must find its way out (fails if TRAPPED or NOT BACK).' % name[6:]
+        else:
+            p = parts.get(name, {})
+            what = p.get('label') or name
+            out[name] = 'Switch check: a ball rolled over %s (%s, switch %s): the game must see it.' % (name, what, p.get('switch', '-'))
+    return out
+
+
 def build_script(spec, autotest=False):
     def L(m):   # a log line in test builds only
         return (' : ATLog "%s"' % m) if autotest else ''
@@ -584,6 +647,26 @@ def build_script(spec, autotest=False):
             say('\tEnd If')
         say('\t%s.SolOut e' % bs)
         say('End Sub')
+    # a hole entry with "catch_still": a ball that came in too fast (passed the speed check), then slowed down and stopped
+    # inside it is caught too (m6-upper-left-notes: otherwise it would sit in the hole for good, never seen again by Hit)
+    still = [(lk, e) for lk in locks for e in lk['entries'] if e.get('catch_still')]
+    if still:
+        pp = {p['name']: p for p in spec['parts']}
+        say('Sub BldLockTimer_Timer   \' balls at rest in a hole they rolled into too fast')
+        say('\tDim bl')
+        say('\tFor Each bl In GetBalls')
+        for lk, e in still:
+            q = pp[e['part']]
+            say('\t\tIf (bl.X - %d) ^ 2 + (bl.Y - %d) ^ 2 < %d And Sqr(bl.VelX ^ 2 + bl.VelY ^ 2) < 0.5 Then' % (q['x'], q['y'], int(q.get('radius', 25)) ** 2))
+            for sw in e.get('pulse', []):
+                say('\t\t\tvpmTimer.PulseSw %d' % sw)
+            if autotest:
+                say('\t\t\tATLog "sw " & Array(%s)(BldMin(bsLock%s.Balls, %d)) & " in (lock %s at %s, caught at rest)"' % (
+                    ', '.join(str(x) for x in lk['switches']), lk['name'], len(lk['switches']) - 1, lk['name'], e['part']))
+            say('\t\t\tbsLock%s.AddBall %s : Exit Sub' % (lk['name'], e['part']))
+            say('\t\tEnd If')
+        say('\tNext')
+        say('End Sub')
     # motors the ROM drives (spec "motors"): VPMU moves each one and sets its switches itself (devices/<rom>.csv); the
     # table reads the position (Controller.GetMech) and moves its parts to match. "active" is the position range in which
     # the actions apply ("collide:X" X solid and shown, "nocollide:X" the opposite, "drop:X" X dropped, "raise:X" X up,
@@ -709,8 +792,20 @@ def build_script(spec, autotest=False):
         # dwells: a ball dropped somewhere and left alone 20 s: does it ever leave (the TRAPPED check, lesson 39)
         for dw in test.get('dwell', []):
             items += [('dwell:' + dw['name'], dw['x'], dw['y'], dw.get('vx', 0), dw.get('vy', 0))] * rep_n
+        # a dwell grid: balls dropped every `step` over a box, skipping points inside a wall (pockets show up all at once,
+        # not one per play session: lesson 42). test.only = "grid" runs nothing else (a pocket hunt)
+        grid = test.get('dwell_grid')
+        if grid:
+            x0, y0, x1, y1 = grid['box']
+            gitems = [('dwell:grid %d,%d' % (gx, gy), gx, gy, 0, 0)
+                      for gy in range(y0, y1 + 1, grid['step']) for gx in range(x0, x1 + 1, grid['step'])
+                      if not inside_any_wall(spec, gx, gy, 27)]
+            items = gitems if test.get('only') == 'grid' else items + gitems
         items.sort(key=lambda i: (0 if i[0].startswith(('shot:', 'flip:', 'plunge:', 'dwell:')) else 2 if i[0] in vuks else 3 if i[0] in ('sw1', 'sw6') else 1))
         say(', _\n'.join('\t\tArray("%s", %d, %d, %g, %g)' % (n, x, y, vx, vy) for n, x, y, vx, vy in items) + ')')
+        # one plain sentence per item, for the caption window over a running test (Show-TestCaption.ps1, Gary 2026-12-21)
+        global TEST_ITEMS
+        TEST_ITEMS = {'count': len(items), 'items': describe_items(spec, items)}
         say('End Function')
         # where a ball may rest by design (kickers, the plunger tip): the stall detector ignores balls near these
         rest = [(p['x'], p['y']) for p in spec['parts'] if p['type'] == 'kicker']
@@ -756,6 +851,8 @@ def main(spec_path, tpl_dir, out_dir, work_dir, *flags):
         spec['parts'].append({'type': 'timer', 'name': 'AutoTestTimer', 'interval': 100, 'enabled': False})
         spec['parts'].append({'type': 'timer', 'name': 'TrackTimer', 'interval': 20, 'enabled': False})   # ball path + flipper shots
         spec['parts'].append({'type': 'timer', 'name': 'FlipTimer', 'interval': 1, 'enabled': False})   # flipper shots, 1 ms steps (ACCURATETIMERS: timers fire in the physics loop)
+    if any(e.get('catch_still') for lk in spec.get('locks', []) for e in lk['entries']):   # holes that catch a ball at rest
+        spec['parts'].append({'type': 'timer', 'name': 'BldLockTimer', 'interval': 100, 'enabled': True})
     if spec.get('motors'):   # reads the ROM's motor positions and moves the parts to match (build_script)
         spec['parts'].append({'type': 'timer', 'name': 'BldMechTimer', 'interval': 50, 'enabled': True})
     spec['parts'] = expand_parts(spec['parts'])   # posts with a ring -> post + rubber
@@ -826,6 +923,9 @@ def main(spec_path, tpl_dir, out_dir, work_dir, *flags):
 
     with open(os.path.join(out_dir, 'script.vbs'), 'w', encoding='utf-8', newline='\r\n') as f:
         f.write(build_script(spec, autotest))
+    if TEST_ITEMS:   # beside the pack, not in it: the caption window over a running test reads it
+        with open(os.path.join(os.path.dirname(os.path.abspath(out_dir)), 'test-items.json'), 'w', encoding='utf-8') as f:
+            json.dump(TEST_ITEMS, f, indent=1)
     print('pack written:', out_dir, '-', len(names), 'parts')
 
 
