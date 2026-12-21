@@ -16,6 +16,10 @@ he confirms a key design point are fine; questions a file, a figure or a test ru
   2. Review gate: the spec overlaid on the rectified photo, plus the mech list mapped to milestones.
   3. Per milestone: OK to install on the cabinet, then his play verdict, asked with what to look for.
   4. Design calls only he can judge: feel (physics), looks, a toy that behaves unlike its documents.
+  **Claude's own play is the main evidence** (Gary, 2026-12-20): what works and how it looks is decided by the SERVER
+  play tests (`scripts/Play-Test.ps1`: ball paths, flipper shots, STALL and HOP detectors, checked shot expectations,
+  screenshots), not by asking. Every shot carries `expect` switches that the run checks: never read a result by eye
+  (M3: the right loop was reported working while its paths showed it turning into the pops).
   **Claude is the table's author; Gary advises and reviews.** He is a very skilled player and engineer/scientist: ask him
   for feel, shot geometry, physics judgement and engineering review, at the right moment, batched and specific, with
   evidence and a recommendation. Know enough to take his advice, and to push back with evidence when it is wrong
@@ -114,6 +118,7 @@ one-shot `schtasks /it` task; close VPX through CIM Terminate. Copy to the cabin
 | `scripts/overlay_spec.py` | Draw the spec over the playfield figure (review gate) |
 | `scripts/rectify_photo.py` | Map an overhead playfield photo onto VPX units (homography from point pairs) and blend it with the figure |
 | `scripts/render_figure.py` | Render a manual figure at 1 px per VPX unit, plus a gridded copy for reading positions |
+| `scripts/Play-Test.ps1` | The SERVER play test: `-Runs 2` copies in parallel (measured limit, lesson 20), screenshots, load, real-time ratio, then `plot_tracks.py` |
 | `scripts/plot_tracks.py` | Draw an AUTOTEST run's ball paths (shots, flipper shots) over the playfield photo and list each path's switches |
 | `scripts/Save-ProcessWindows.ps1` | PNG of each window of a process, by handle (SERVER tests) |
 

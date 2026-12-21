@@ -11,11 +11,30 @@
 ' Stall detector: any ball standing still for 2 s, away from the places a ball rests by design (BldRestSpots, the
 ' shooter lane, a held flipper), is logged once as "STALL x,y": a dead spot to fix in the spec.
 ' The harness moves and tracks the ball in play (ATActive), not a ball parked somewhere (r18).
+' Hop detector: a ball that leaves the playfield by more than 10 units (no ramps yet) is logged when it lands:
+' "HOP <peak height> at x,y from x,y" (where it took off and where it peaked). plot_tracks.py maps them (Gary: "major ball hop").
+' No drains (Gary, 2026-12-20): a ball about to reach a drain kicker (BldDrainSpots) is put back at BldRescue ("RESCUE"),
+' so the game never waits for a new ball. Test builds also have no difficulty spread or scatter (gen_table.py).
+' Parallel runs: environment AT_SHARD / AT_SHARDS (set by Play-Test.ps1 -Runs N) give this run every N-th sweep item.
 Dim atT0, atStep, atNextFlip, atBallSince, atTargets, atTarget, atLastLog, atNextLaunch, atNoBallSince, atProbe
-Dim atTrackUntil, atTrackName, atFlip, atFlipSide, atFlipDelay, atFlipStage, atFlipT, atLastTR, atStill, atRest, atTrackID, atFlipX, atFlipY
+Dim atTrackUntil, atTrackName, atFlip, atFlipSide, atFlipDelay, atFlipStage, atFlipT, atLastTR, atStill, atRest, atTrackID, atFlipX, atFlipY, atHop, atCradle, atSettle
+Set atCradle = CreateObject("Scripting.Dictionary")   ' side -> Array(x, y): where the ball settled in that cradle the first time
+Set atHop = CreateObject("Scripting.Dictionary")   ' ball ID -> Array(peak height, peak x, peak y, take-off x, take-off y)
 Set atStill = CreateObject("Scripting.Dictionary")   ' ball ID -> game second it stopped moving (-1: reported)
 atRest = BldRestSpots
 atTargets = BldSweep   ' generated from the spec: shots, flipper shots, every switch part, VUKs, outlanes last
+Dim atDrains, atRescue, atShard, atShards : atDrains = BldDrainSpots : atRescue = BldRescue
+atShard = 0 : atShards = 1
+On Error Resume Next
+atShard = CInt(CreateObject("WScript.Shell").Environment("PROCESS")("AT_SHARD"))
+atShards = CInt(CreateObject("WScript.Shell").Environment("PROCESS")("AT_SHARDS"))
+On Error GoTo 0
+If atShards < 1 Then atShards = 1 : atShard = 0
+If atShards > 1 Then   ' keep every atShards-th item, starting at atShard
+	Dim atAll, atK, atN : atAll = atTargets : atN = 0
+	ReDim atTargets((UBound(atAll) - atShard) \ atShards)
+	For atK = atShard To UBound(atAll) Step atShards : atTargets(atN) = atAll(atK) : atN = atN + 1 : Next
+End If
 atStep = 0 : atTarget = 0 : atBallSince = -1 : atLastLog = 0 : atNextLaunch = 0 : atNoBallSince = 0 : atProbe = 0
 atTrackUntil = 0 : atTrackName = "" : atFlip = False : atFlipStage = 0 : atLastTR = "" : atTrackID = -1
 
@@ -26,7 +45,9 @@ Sub AutoTestStart
 	t.Enabled = True
 	TrackTimer.Interval = 20
 	TrackTimer.Enabled = True
-	ATLog "start"
+	FlipTimer.Interval = 1   ' timers fire inside the 1 ms physics loop (ACCURATETIMERS, src/core/stdafx.h)
+	FlipTimer.Enabled = True
+	ATLog "start (shard " & atShard & " of " & atShards & ", " & (UBound(atTargets) + 1) & " items)"
 End Sub
 
 Sub ATLog(m)
@@ -56,6 +77,17 @@ Function ATActive(b)
 	ATActive = best
 End Function
 
+' a flipper shot moves the bat directly (not through the game's button -> coil path, which adds a frame of jitter, r24)
+Sub ATBat(side, up)
+	Dim f
+	If side = "L" Then Set f = LeftFlipper Else Set f = RightFlipper
+	If up Then
+		f.RotateToEnd
+	Else
+		f.RotateToStart
+	End If
+End Sub
+
 Sub ATFlipper(side, onOff)
 	If side = "L" Then Controller.Switch(swLLFlip) = onOff Else Controller.Switch(swLRFlip) = onOff
 End Sub
@@ -80,6 +112,24 @@ Sub TrackTimer_Timer
 		ElseIf atStill.Exists(bl.ID) Then
 			atStill.Remove bl.ID
 		End If
+		Dim dr : For Each dr In atDrains   ' about to drain: back into play
+			If (bl.X - dr(0)) ^ 2 + (bl.Y - dr(1)) ^ 2 < dr(2) ^ 2 Then
+				ATLog "RESCUE from " & CInt(bl.X) & "," & CInt(bl.Y)
+				If bl.ID = atTrackID And atTrackUntil > 0 Then atTrackUntil = 0 : ATLog "track off " & atTrackName & " (caught at the drain)"
+				bl.X = atRescue(0) : bl.Y = atRescue(1) : bl.Z = bl.Radius : bl.VelX = 0 : bl.VelY = 0 : bl.VelZ = 0   ' on the playfield (r27: a false HOP 50 at the rescue point)
+				If atHop.Exists(bl.ID) Then atHop.Remove bl.ID
+				Exit For
+			End If
+		Next
+		Dim h : h = bl.Z - bl.Radius   ' height of the ball's bottom above the playfield
+		If h > 10 Then
+			If Not atHop.Exists(bl.ID) Then atHop(bl.ID) = Array(h, bl.X, bl.Y, bl.X, bl.Y)
+			If h > atHop(bl.ID)(0) Then atHop(bl.ID) = Array(h, bl.X, bl.Y, atHop(bl.ID)(3), atHop(bl.ID)(4))
+		ElseIf h < 3 And atHop.Exists(bl.ID) Then
+			Dim hp : hp = atHop(bl.ID)
+			ATLog "HOP " & CInt(hp(0)) & " at " & CInt(hp(1)) & "," & CInt(hp(2)) & " from " & CInt(hp(3)) & "," & CInt(hp(4))
+			atHop.Remove bl.ID
+		End If
 	Next
 	Dim a : a = 0
 	If UBound(b) >= 0 Then a = ATActive(b)
@@ -92,10 +142,21 @@ Sub TrackTimer_Timer
 		If s > atTrackUntil Then
 			atTrackUntil = 0 : ATLog "track off " & atTrackName : If Not atFlip Then atTrackID = -1
 		ElseIf UBound(b) >= 0 Then
-			Dim p : p = CInt(b(a).X) & "," & CInt(b(a).Y)
+			Dim p : p = CInt(b(a).X) & "," & CInt(b(a).Y) & "," & FormatNumber(b(a).Z - b(a).Radius, 1)   ' x, y, height above the playfield
 			If p <> atLastTR Then atLastTR = p : ATLog "TR " & p
 		End If
 	End If
+End Sub
+
+Sub FlipTimer_Timer
+	If Not atFlip Then Exit Sub
+	Dim s : s = (GameTime - atT0) / 1000
+	Dim b : b = GetBalls
+	Dim i, a : a = 0
+	If UBound(b) >= 0 Then a = ATActive(b)
+	For i = 0 To UBound(b)
+		If b(i).ID = atTrackID Then a = i
+	Next
 	' a flipper shot in progress: 0 settle in the cradle, 1 dropped, 2 fired, 3 released, then tracked to the end
 	If atFlip Then
 		Select Case atFlipStage
@@ -105,21 +166,51 @@ Sub TrackTimer_Timer
 					atTrackID = b(a).ID : atFlipT = s : atFlipStage = 0
 					If atStill.Exists(b(a).ID) Then atStill.Remove b(a).ID
 				End If
-			Case 0
-				If s > atFlipT + 1.5 Then
-					If UBound(b) >= 0 Then ATLog "cradle " & atFlipSide & ": ball at " & CInt(b(a).X) & "," & CInt(b(a).Y)
-					ATFlipper atFlipSide, False : atFlipT = s : atFlipStage = 1
+			Case 0   ' settle: wait until the ball has stopped (at most 4 s), then put it exactly at this side's cradle point
+				Dim still : still = False   ' still for 0.5 s in a row (r27: a ball rocking on the bat was still for an instant at each turn)
+				If UBound(b) >= 0 Then
+					If Sqr(b(a).VelX ^ 2 + b(a).VelY ^ 2) < 0.05 Then
+						If atSettle = 0 Then atSettle = s
+						still = (s - atSettle >= 0.5)
+					Else
+						atSettle = 0
+					End If
+				End If
+				Dim near, pv : near = False
+				If UBound(b) >= 0 Then
+					For Each pv In BldPivots
+						If pv(0) = atFlipSide And (b(a).X - pv(1)) ^ 2 + (b(a).Y - pv(2)) ^ 2 < 90 ^ 2 Then near = True   ' the cradle is at the bat's base (r28: the right ball rests ~76 from its pivot)
+					Next
+				End If
+				If s > atFlipT + 4 And Not near Then   ' the ball never settled on this flipper: skip this shot (r26: a drained, rescued ball was taken for the cradle)
+					ATLog "cradle " & atFlipSide & " failed: ball at " & CInt(b(a).X) & "," & CInt(b(a).Y) & ", shot skipped"
+					ATBat atFlipSide, False : atFlip = False : atTrackID = -1 : atBallSince = s - 2.9
+				ElseIf (s > atFlipT + 1.0 And still And near) Or (s > atFlipT + 4 And near) Then
+					If UBound(b) >= 0 Then
+						If Not atCradle.Exists(atFlipSide) Then atCradle(atFlipSide) = Array(b(a).X, b(a).Y) : ATLog "cradle " & atFlipSide & " point set to " & Round(b(a).X, 1) & " " & Round(b(a).Y, 1)
+						b(a).X = atCradle(atFlipSide)(0) : b(a).Y = atCradle(atFlipSide)(1) : b(a).VelX = 0 : b(a).VelY = 0 : b(a).VelZ = 0
+						ATLog "cradle " & atFlipSide & ": ball at " & CInt(b(a).X) & "," & CInt(b(a).Y) & IIf(still, "", " (still moving after 4 s)")
+					End If
+					atFlipT = s : atFlipStage = 5 : atSettle = 0
+				End If
+			Case 5   ' 0.2 s with the ball pinned at the cradle point, then drop the bat
+				If s > atFlipT + 0.2 Then
+					ATBat atFlipSide, False : atFlipT = s : atFlipStage = 1
 					ATTrackStart "flip:" & atFlipSide & ":" & atFlipDelay, 3.5
 				End If
 			Case 1
-				If s >= atFlipT + atFlipDelay / 1000 Then ATFlipper atFlipSide, True : atFlipStage = 2
+				If s >= atFlipT + atFlipDelay / 1000 Then ATBat atFlipSide, True : atFlipStage = 2
 			Case 2
-				If s >= atFlipT + atFlipDelay / 1000 + 0.35 Then ATFlipper atFlipSide, False : atFlipStage = 3
+				If s >= atFlipT + atFlipDelay / 1000 + 0.35 Then ATBat atFlipSide, False : atFlipStage = 3
 			Case 3
 				If atTrackUntil = 0 Then atFlip = False : atTrackID = -1 : atBallSince = s - 2.9   ' the next item right away
 		End Select
 	End If
 End Sub
+
+Function IIf(cond, a, b)
+	If cond Then IIf = a Else IIf = b
+End Function
 
 Sub AutoTestTimer_Timer
 	Dim s : s = (GameTime - atT0) / 1000
@@ -135,7 +226,7 @@ Sub AutoTestTimer_Timer
 			If s > 16.4 Then Controller.Switch(swStartButton) = False : ATLog "START up" : atStep = 3 : atNextFlip = s + 2 : atNoBallSince = s   ' no ball 15 s after START (the game was still booting, r12): coin up and START again
 		Case 3
 			' both flippers every 3 s, except during a flipper shot (it holds one flipper itself)
-			If s > atNextFlip And Not atFlip Then
+			If s > atNextFlip And Not atFlip And atTrackUntil = 0 Then
 				Controller.Switch(swLLFlip) = True : Controller.Switch(swLRFlip) = True
 				vpmTimer.AddTimer 250, "If Not atFlip Then Controller.Switch(swLLFlip) = False : Controller.Switch(swLRFlip) = False'"
 				atNextFlip = s + 3
@@ -155,7 +246,7 @@ Sub AutoTestTimer_Timer
 					Dim tg : tg = atTargets(atTarget Mod (UBound(atTargets) + 1))
 					If Left(tg(0), 5) = "flip:" Then   ' the ball is placed by TrackTimer once the flipper is up
 						atFlipSide = Mid(tg(0), 6, 1) : atFlipDelay = CInt(Mid(tg(0), 8)) : atFlipX = tg(1) : atFlipY = tg(2)
-						ATFlipper atFlipSide, True : atFlip = True : atFlipStage = -1 : atFlipT = s
+						ATBat atFlipSide, True : atFlip = True : atFlipStage = -1 : atFlipT = s
 					Else
 						b(a).X = tg(1) : b(a).Y = tg(2) : b(a).VelX = tg(3) : b(a).VelY = tg(4) : b(a).VelZ = 0
 						atTrackID = b(a).ID
@@ -170,7 +261,7 @@ Sub AutoTestTimer_Timer
 				If atProbe > 0 And s > atProbe Then atProbe = 0 : ATLog "probe: ball at " & CInt(b(a).X) & "," & CInt(b(a).Y)
 			Else
 				If atBallSince >= 0 Then ATLog "no ball on the table" : atBallSince = -1 : atNoBallSince = s
-				If atFlip Then atFlip = False : ATFlipper atFlipSide, False   ' drained during a flipper shot
+				If atFlip Then atFlip = False : ATBat atFlipSide, False   ' drained during a flipper shot
 				' game over (no ball for 15 s): coin up and start another, so the sweep goes on where it stopped
 				If atNoBallSince > 0 And s - atNoBallSince > 15 Then ATLog "no ball for 15 s: new game" : atNoBallSince = 0 : atT0 = GameTime - 11500 : atStep = 0 : atNextLaunch = 0 : atNextFlip = 0 : atLastLog = 0
 			End If
