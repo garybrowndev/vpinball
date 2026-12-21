@@ -33,6 +33,20 @@ TEMPLATES = {
     'spinner': 'Spinner',
     'light': 'l2',
     'ramp': 'Ramp1',
+    'post': 'LeftSlingShot',   # a post is a small round wall (surface), see make_part
+    'rubber': 'Rubber1',       # a collidable rubber (tube of `thickness` along a closed spline), hit events on
+}
+# VPW physics materials, craft.md 1.3 (from the VPW example table's materials.json): elasticity, falloff, friction,
+# scatter (degrees). The template pack has no zCol_* materials, so parts get these values with overwrite_physics on.
+ZCOL = {
+    'zCol_RubberBands': (0.85, 0.13, 0.9, 0),
+    'zCol_RubberBands_Middles': (0.813, 0.15, 0.9, 0),
+    'zCol_RubberPosts': (0.9, 0.1, 0.9, 1),
+    'zCol_RubberPegs': (0.9, 0.1, 0.9, 0),
+    'zCol_Sleeves': (0.765, 0.1, 0.9, 1),
+    'zCol_Metal': (0.4, 0, 0.2, 0),
+    'zCol_Plastics': (0.42, 0, 0.3, 0),
+    'zCol_Wood': (0.4, 0.1, 0.3, 0),
 }
 # assets the table keeps from the template (everything else is dropped)
 KEEP_IMAGES = ['ball_HDR', 'Scratches', 'environment', 'ColorGradeLUT256x16_ConSat']
@@ -87,6 +101,76 @@ def guide_outline(line, thick):
     left = [[round(x + nx, 1), round(y + ny, 1)] for (x, y), (nx, ny) in zip(line, norms)]
     right = [[round(x - nx, 1), round(y - ny, 1)] for (x, y), (nx, ny) in zip(line, norms)]
     return left + right[::-1]
+
+
+def set_physics(part, name):
+    """Give a part a VPW zCol_* material's values (ZCOL) as its own physics."""
+    if name not in ZCOL:
+        raise SystemExit(f'unknown physics {name!r}: one of {sorted(ZCOL)}')
+    part['elasticity'], part['elasticity_falloff'], part['friction'], part['scatter'] = (float(v) for v in ZCOL[name])
+    part['physics_material'] = ''
+    part['overwrite_physics'] = True
+
+
+def convex_hull(pts):
+    """Monotone chain; returns the hull with positive signed_area (the formula above), no collinear points."""
+    pts = sorted(set((float(x), float(y)) for x, y in pts))
+    if len(pts) < 3:
+        return pts
+    cross = lambda o, a, b: (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0])
+    lower, upper = [], []
+    for q in pts:
+        while len(lower) >= 2 and cross(lower[-2], lower[-1], q) <= 0:
+            lower.pop()
+        lower.append(q)
+    for q in reversed(pts):
+        while len(upper) >= 2 and cross(upper[-2], upper[-1], q) <= 0:
+            upper.pop()
+        upper.append(q)
+    return lower[:-1] + upper[:-1]
+
+
+def rubber_path(posts, R, step=math.pi / 8):
+    """Drag points for a rubber whose centreline wraps the posts at distance R from each post centre (R = post radius +
+    half the rubber's thickness). One post: a circle. Two or more: the outline of a band stretched around them, i.e. the
+    convex hull of the circles: an arc around each hull post, joined by straight runs along the outer tangents.
+    Returns [(x, y, smooth)] in the templates' winding (Rubber1, Ring001: angle about the centre decreasing in x/y).
+    The tangent points are not smooth, so VPX's spline (dragpoint.h GetRgVertex) draws each straight run as a line."""
+    if len(posts) == 1:
+        (cx, cy), = posts
+        n = max(8, int(math.ceil(2 * math.pi / step)))
+        return [(cx + R * math.cos(-k * 2 * math.pi / n), cy + R * math.sin(-k * 2 * math.pi / n), True) for k in range(n)]
+    hull = convex_hull(posts)
+    if len(hull) < len(set(map(tuple, posts))):
+        raise SystemExit(f'rubber posts {posts}: every post must be on the outside of the band (convex hull)')
+    out = []
+    m = len(hull)
+    for i, (cx, cy) in enumerate(hull):
+        (px, py), (nx_, ny_) = hull[i - 1], hull[(i + 1) % m]
+        # outward normals of the edges into and out of this post: an edge (dx, dy) turned -90 degrees, (dy, -dx)
+        a_in = math.atan2(cy - py, cx - px) - math.pi / 2
+        a_out = math.atan2(ny_ - cy, nx_ - cx) - math.pi / 2
+        sweep = (a_out - a_in) % (2 * math.pi)
+        n = max(1, int(math.ceil(sweep / step)))
+        for k in range(n + 1):
+            a = a_in + sweep * k / n
+            out.append((cx + R * math.cos(a), cy + R * math.sin(a), 0 < k < n))
+    return out[::-1]
+
+
+def expand_parts(parts):
+    """A post with "ring" (the ring's thickness) becomes the post plus a rubber ring around it, named <post>_ring."""
+    out = []
+    for p in parts:
+        out.append(p)
+        if p['type'] == 'post' and p.get('ring'):
+            r = {'type': 'rubber', 'name': p['name'] + '_ring', 'x': p['x'], 'y': p['y'], 'radius': p['radius'],
+                 'thickness': p['ring']}
+            for k in ('ring_material', 'ring_height', 'ring_physics'):
+                if k in p:
+                    r[k[5:]] = p[k]
+            out.append(r)
+    return out
 
 
 def make_part(tpl_dir, p):
@@ -180,6 +264,50 @@ def make_part(tpl_dir, p):
         part['material'] = p.get('material', 'Opacity80')
         part['image'] = ''
         part['hitEvent'] = False
+    elif t == 'post':
+        # A post is a round wall: a 16-sided outline around (x, y), collidable to its height. VPW collides rubber posts as
+        # zCol primitives (craft.md 1.2); a wall collides the same way for a round post and needs no mesh. The template's
+        # outline is elsewhere on its own table (lessons.md 5/11): rebuild it here. A ring (expand_parts) is its own part.
+        r = float(p['radius'])
+        circle = [[p['x'] + r * math.cos(a * math.pi / 8), p['y'] + r * math.sin(a * math.pi / 8)] for a in range(16)]
+        part['dragpoints'] = dragpoints(part['dragpoints'][0], circle)
+        part['height_top'] = float(p.get('height', 50))
+        part['height_bottom'] = 0.0
+        part['visible'] = bool(p.get('visible', True))
+        part['side_visible'] = part['visible']
+        m = p.get('material', 'Plastic White') if part['visible'] else ''
+        part['top_material'] = m
+        part['side_material'] = m
+        part['slingshot_animation'] = False
+        part['hitEvent'] = True    # VPW: every post in dPosts with hit events (craft.md 1.6)
+        set_physics(part, p.get('physics', 'zCol_Plastics'))
+    elif t == 'rubber':
+        # A rubber is a tube `thickness` thick (an int in VPX, rubber.cpp WDTP) along a closed spline through its drag
+        # points, at hit_height (rubber.cpp GenerateMesh). Its centreline runs at post radius + thickness/2 around the
+        # post(s), so the inside of the tube touches the posts.
+        th = int(round(float(p.get('thickness', part['thickness']))))
+        posts = p['posts'] if 'posts' in p else [[p['x'], p['y']]]
+        R = float(p.get('post_r', p.get('radius', 0))) + th / 2
+        dp0 = part['dragpoints'][0]
+        dps = []
+        for x, y, smooth in rubber_path([[float(a), float(b)] for a, b in posts], R):
+            d = copy.deepcopy(dp0)
+            d['center'] = {'x': round(x, 3), 'y': round(y, 3)}
+            d['smooth'] = smooth
+            d['slingshot'] = False
+            dps.append(d)
+        part['dragpoints'] = dps
+        part['thickness'] = th
+        h = float(p.get('height', 25))   # the ball's centre (ball radius 25 VPU, def.h:723)
+        part['hit_height'] = h
+        part['height_top'] = h
+        part['collidable'] = True
+        part['visible'] = bool(p.get('visible', True))
+        part['material'] = p.get('material', 'Rubber White')
+        part['image'] = ''
+        part['hitEvent'] = True
+        part['rot_x'] = part['rot_y'] = part['rot_z'] = 0.0
+        set_physics(part, p.get('physics', 'zCol_RubberPosts' if len(posts) == 1 else 'zCol_RubberBands'))
     elif t == 'light':
         # A classic (insert) light lights the playfield inside its drag-point outline, so give it its own circle
         # (the template's outline is elsewhere on its table, as with triggers).
@@ -428,6 +556,7 @@ def main(spec_path, tpl_dir, out_dir, work_dir, *flags):
         spec['parts'].append({'type': 'timer', 'name': 'AutoTestTimer', 'interval': 100, 'enabled': False})
         spec['parts'].append({'type': 'timer', 'name': 'TrackTimer', 'interval': 20, 'enabled': False})   # ball path + flipper shots
         spec['parts'].append({'type': 'timer', 'name': 'FlipTimer', 'interval': 1, 'enabled': False})   # flipper shots, 1 ms steps (ACCURATETIMERS: timers fire in the physics loop)
+    spec['parts'] = expand_parts(spec['parts'])   # posts with a ring -> post + rubber
     tb = spec['table']
     if os.path.exists(out_dir) and os.listdir(out_dir):
         raise SystemExit(f'{out_dir} is not empty: use a new folder')
