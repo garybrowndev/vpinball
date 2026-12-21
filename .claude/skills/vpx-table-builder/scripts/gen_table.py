@@ -1135,6 +1135,11 @@ def main(spec_path, tpl_dir, out_dir, work_dir, *flags):
     if era:
         spec['parts'] += vpw_parts(spec, float(load(os.path.join(tpl_dir, 'parts', TEMPLATES['flipper'] + '.json'))['end_radius']))
     problems = check_geometry(spec)   # before anything is written: a ball would find these on the first play
+    # test balls must start in open space: M6.8 moved TrunkBlock over the "rest trunk" start (130,1019), and the test then
+    # reported a ball trapped inside the wall as a table trap (r82)
+    for s in spec.get('shots', []) + spec.get('test', {}).get('dwell', []):
+        if inside_any_wall(spec, s['x'], s['y'], 5):   # overlapping a wall (pocket checks sit close to walls on purpose)
+            problems.append('test item "%s" starts at %d,%d, inside a wall/post/bumper: move it into open space' % (s['name'], s['x'], s['y']))
     if problems:
         raise SystemExit('geometry check failed:\n  ' + '\n  '.join(problems))
     spec['parts'] = expand_parts(spec['parts'])   # posts with a ring -> post + rubber

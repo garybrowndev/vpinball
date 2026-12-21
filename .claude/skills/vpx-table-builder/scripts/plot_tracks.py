@@ -36,6 +36,8 @@ def parse(log):
     hops = []
     rescues = []
     for l in lines[start:]:
+        if 'Runtime error' in l or 'Compile error' in l:   # a broken table script stops the harness: every item would just be NOT RUN (r81)
+            TRAPPED.append('SCRIPT ERROR ' + l.split('] ', 2)[-1].strip())
         m = AT.search(l)
         if not m:
             continue
