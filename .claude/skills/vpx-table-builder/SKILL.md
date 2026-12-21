@@ -20,6 +20,9 @@ he confirms a key design point are fine; questions a file, a figure or a test ru
   play tests (`scripts/Play-Test.ps1`: ball paths, flipper shots, STALL and HOP detectors, checked shot expectations,
   screenshots), not by asking. Every shot carries `expect` switches that the run checks: never read a result by eye
   (M3: the right loop was reported working while its paths showed it turning into the pops).
+  **Every play-test ask to Gary names the exact shot that was tested:** which flipper, where the ball is on the bat when
+  it's hit ("about two thirds down the right flipper", from ``scripts/flip_contact.py``), and what should happen. He is
+  checking that the test matches reality, so he must make the same shot (Gary, 2026-12-20).
   **Claude is the table's author; Gary advises and reviews.** He is a very skilled player and engineer/scientist: ask him
   for feel, shot geometry, physics judgement and engineering review, at the right moment, batched and specific, with
   evidence and a recommendation. Know enough to take his advice, and to push back with evidence when it is wrong
@@ -147,7 +150,7 @@ one-shot `schtasks /it` task; close VPX through CIM Terminate. Copy to the cabin
 |:--|:--|:--|
 | M1 | Flat table: flippers, slings, pops, lanes, trough, shooter, auto plunger | Done; Gary played it on the cabinet 2026-12-20 |
 | M2 | Every playfield switch at its figure position; every insert as a light at its Light Reference number | Done on SERVER (r9/r10): 30 switches, 156 lights. On the cabinet as TEST-GUIDE #38; Gary played it 2026-12-20 ("seemed fine") |
-| M3 | Flat geometry traced from the figure: orbits, lanes, guides | Done on SERVER (r15/r16): orbit and lane walls from the figure's vector paths, checked on the rectified photo; shot tests pass. On the cabinet as TEST-GUIDE #39 (load check passed 2026-12-20); Gary's play pending |
+| M3 | Flat geometry traced from the figure: orbits, lanes, guides | Done: M3.1 (r31) on the cabinet as #40; Gary played it 2026-12-20, "all looked good", after the shot sheet from position-fired flipper tests (r32) |
 | M4 | Ramps (left ramp, house ramp), one at a time, placed-ball tests before Gary | |
 | M5 | Mechs: crypt (mech 0), house diverter / ramp / turret (mechs 1-3, VPMU closes their switches), trunk, VUKs, drop target | |
 | M6 | Physics baseline from the VPW example table; Gary's feel verdicts | |

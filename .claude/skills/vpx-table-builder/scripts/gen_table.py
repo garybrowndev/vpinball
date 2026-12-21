@@ -348,8 +348,10 @@ def build_script(spec, autotest=False):
                 nx, ny = -nx, -ny
             along = float(p['length']) * 0.5
             x, y = p['x'] + dx * along + nx * 35, p['y'] + dy * along + ny * 35
-            for d in fs.get('delays_ms', [40, 80, 120, 160, 200, 260, 330, 420]):
-                items += [('flip:%s:%d' % (side, d), x, y, 0, 0)] * rep_n
+            # fired when the ball, rolling down the dropped bat, reaches this far along it (% from pivot to tip): Gary
+            # makes the same shot by hand from "ball about 2/3 down the bat" (r30: timed refires only covered the base third)
+            for pct in fs.get('at_pct', [10, 20, 30, 40, 50, 60, 70, 80, 90]):
+                items += [('flip:%s:%d' % (side, pct), x, y, 0, 0)] * rep_n
         # order: shots first, then the switches, then the VUKs (a ball still held in a kicker ignores a placement:
         # r11, the shot after the crypt VUK never moved), the outlanes last (they drain the ball)
         vuks = {p['name'] for p in spec['parts'] if p.get('role') == 'vuk'}
@@ -367,10 +369,14 @@ def build_script(spec, autotest=False):
         say('Function BldDrainSpots')
         say('\tBldDrainSpots = Array(%s)' % ', '.join('Array(%d, %d, %d)' % d for d in drains))
         say('End Function')
-        fl = {('L' if p['name'] == 'LeftFlipper' else 'R'): (p['x'], p['y']) for p in spec['parts'] if p['type'] == 'flipper'}
-        say("' flipper pivots: a cradle counts only if the ball rests within 120 of its own flipper's pivot")
+        fl = {}
+        for p in spec['parts']:
+            if p['type'] == 'flipper':
+                a = math.radians(float(p['start']))
+                fl['L' if p['name'] == 'LeftFlipper' else 'R'] = (p['x'], p['y'], math.sin(a), -math.cos(a), float(p['length']))
+        say("' flipper pivots, resting direction (unit) and length: the cradle check, and where along the bat a ball is")
         say('Function BldPivots')
-        say('\tBldPivots = Array(%s)' % ', '.join('Array("%s", %d, %d)' % (k, x, y) for k, (x, y) in sorted(fl.items())))
+        say('\tBldPivots = Array(%s)' % ', '.join('Array("%s", %d, %d, %.4f, %.4f, %.1f)' % ((k,) + v) for k, v in sorted(fl.items())))
         say('End Function')
         say('Function BldRescue')
         say('\tBldRescue = Array(%d, %d)' % (rx, ry))

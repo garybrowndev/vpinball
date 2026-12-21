@@ -97,6 +97,14 @@ VUK; right 260 ms: right 3-bank (90); right 330 ms: crypt (75, VUK 86); right 42
 STALLs. Pictures: `F:\Spike2\builder\elvira\review\tracks-r20_*.png`; r18/r19 fixed dead spots at 820,200 (orbit
 guide tail), 130,1019 (wedge over target 27) and the harness (lessons 17-19).
 
+## M3.1 shot sheet and verdict (2026-12-20)
+
+r32 fired each flipper with the ball 10-90 % down the bat (`flip_contact.py`). Right flipper: 30-40 % house target 45
+(12/12); 50 % up the left orbit past 32 (6/6); 60 % the full left orbit, round the top and down past 83 and spinner 81 (5/5);
+90 % left 3-bank. Left flipper: 20-40 % house target 46; 50 % crypt target 74; 60 % crypt hole 86; 80 % reaches the spinner
+and dies (the right loop is not made from the left flipper: weak bats, M6); 90 % right 3-bank 91. Gary played M3.1 (#40)
+with that sheet: "all looked good".
+
 ## Next
 
 M4 ramps: the left ramp first (chute, U-turn, clear return to the trunk; optos 34/35), with the garage lock (post

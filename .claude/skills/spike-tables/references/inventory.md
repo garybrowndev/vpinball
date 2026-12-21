@@ -88,7 +88,7 @@ Map sources: setup-log, TEST-GUIDE and the tables session's handoff. "assumed" =
 | 32 | none (script inside the .vpx) | yes | pass (2026-12-20 13:2x: D3D12, ROM running, 0 script errors) | pass (Gary, 2026-12-20: everything worked) |
 | 33 | none (script inside the .vpx) | yes | pass (2026-12-20 ~2:50 PM) | Gary played it: "seemed fine" (2026-12-20) |
 | 34 | none (script inside the .vpx) | yes | pass (2026-12-20 ~3:38 PM) | Gary played it: left orbit fine, right loop did not go up top (fixed in M3.1), ball hop at the inlane-to-flipper transfer |
-| 35 | none (script inside the .vpx) | yes | pass (2026-12-20 ~6:41 PM) | not yet |
+| 35 | none (script inside the .vpx) | yes | pass (2026-12-20 ~6:41 PM) | Gary played it: "all looked good" (2026-12-20) |
 
 "pass (before direct flip)": Gary passed the table on 2026-12-19 before direct flip was added later that day; its load check
 after the change passed, play-feel not yet confirmed. S(A) = own-LoadVPMALT start block by hand.
