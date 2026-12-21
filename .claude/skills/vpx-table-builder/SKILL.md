@@ -131,9 +131,19 @@ cabinet as a test machine whenever he isn't playing, several copies at once. The
 SERVER runs two copies at once in real time (lesson 20). For more, add copies on the cabinet (i5-10400, 6 cores /
 12 threads, RTX 3080):
 ```
-pwsh -File scripts/Play-Test.ps1 -Title ehoh -Rev r76 -Runs 2 -CabinetRuns 3 -Tag both1    # 5 copies, one sweep
+pwsh -File scripts/Play-Test.ps1 -Title ehoh -Rev r76 -Copies 4 -Tag t1                     # auto: free SERVER slots, then the cabinet
+pwsh -File scripts/Play-Test.ps1 -Title ehoh -Rev r76 -Runs 2 -CabinetRuns 3 -Tag both1    # explicit: 5 copies, one sweep
 pwsh -File scripts/Play-Test.ps1 -Title ehoh -Rev r76 -Runs 0 -CabinetRuns 3 -Tag cab1     # cabinet only
 ```
+`-Copies N -On auto` (the default when neither `-Runs` nor `-CabinetRuns` is given) takes the free SERVER slots first,
+then the cabinet if it is free (no VPX there, no lock) up to `-CabinetMax` 3, and queues the rest for SERVER slots. The
+cabinet is checked once, at the start. `-On server` / `-On cabinet` force one host. The report's first lines say which
+host and slot each copy got.
+
+SERVER slots: each SERVER copy claims a slot file `F:\Spike2\builder\slots\slot<i>.json`, the lowest free of
+0..`MaxServerCopies`-1, and holds it until it ends. The claim names the Play-Test process (PID and start time), so a
+claim whose process is gone is free again. The slot places the playfield, LCD and caption at x = 20 + 380 x slot, so
+copies from different sessions tile side by side (Gary, 2026-12-21: three sessions' copy 0 stacked on one spot).
 Cabinet copies are numbered after the SERVER runs and share the sweep (`AT_SHARDS` = all copies). Their logs come back
 into `build\<Rev>\<Tag>\run<k>\at.log`, so one `plot_tracks.py` call reads both machines. `-Tag` gives each play test
 its own folder; cabinet runs refuse to append to an existing `at.log`. What `scripts/Cabinet-PlayTest.ps1` does,
@@ -160,6 +170,7 @@ none of it optional:
 
 SERVER cap (Gary, 2026-12-21): at most 3 VPX on SERVER at once, counted across all sessions (4 froze his RDP).
 `-MaxServerCopies` (default 3): a SERVER copy waits for a free slot ("waiting for a VPX slot"), it never fails for it.
+It counts every VPX process on SERVER as well as the slot files, so copies started outside Play-Test count too.
 Every kill in these scripts is by PID or by the run's own command line, never by process name.
 
 **How many copies** (measured 2026-12-21, r76 Elvira M6.8 AUTOTEST, 180 s each, 60 fps cap, nothing else on the cabinet):
@@ -188,7 +199,7 @@ copies per play test. Re-measure after a VPX, VPMU or table change that adds loa
 | `scripts/overlay_spec.py` | Draw the spec over the playfield figure (review gate) |
 | `scripts/rectify_photo.py` | Map an overhead playfield photo onto VPX units (homography from point pairs) and blend it with the figure |
 | `scripts/render_figure.py` | Render a manual figure at 1 px per VPX unit, plus a gridded copy for reading positions |
-| `scripts/Play-Test.ps1` | The play test: `-Runs 2` SERVER copies in parallel (measured limit, lesson 20) plus `-CabinetRuns N` on the cabinet, screenshots (SERVER), load, frame rate (cabinet), real-time ratio, then `plot_tracks.py` |
+| `scripts/Play-Test.ps1` | The play test: `-Copies N` placed automatically (SERVER slots, then the cabinet), or `-Runs` SERVER copies plus `-CabinetRuns N` on the cabinet, screenshots (SERVER), load, frame rate (cabinet), real-time ratio, then `plot_tracks.py` |
 | `scripts/Get-GameSpeed.ps1` | Game speed of one copy from its log: `AT` game seconds per wall-clock second, per minute |
 | `scripts/Cabinet-PlayTest.ps1` | Cabinet copies for Play-Test (dot-sourced): lock, new test folder, NVRAM backup and hash check, `/it` launch with a self-closing launcher, stop at once if Gary starts a table, PresentMon frame rate, junction cleanup |
 | `scripts/plot_tracks.py` | Draw an AUTOTEST run's ball paths (shots, flipper shots) over the playfield photo and list each path's switches |
