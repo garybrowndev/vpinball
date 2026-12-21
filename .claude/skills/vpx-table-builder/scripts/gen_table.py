@@ -235,7 +235,7 @@ def build_script(spec, autotest=False):
     imp = next(p for p in spec['parts'] if p.get('role') == 'impulse_plunger')
     say('\tSet plungerIM = New cvpmImpulseP')
     say('\tplungerIM.InitImpulseP %s, %s, %s' % (imp['name'], imp.get('power', 50), imp.get('time', 0.5)))
-    say('\tplungerIM.Random 0.3')
+    say('\tplungerIM.Random %s' % ('0   \' test build: every launch the same' if autotest else '0.3'))
     say('\tplungerIM.InitEntrySnd ""')
     say('\tplungerIM.InitExitSnd "", ""   \' AutoFire plays these: unset, it fails with "Wrong number of arguments"')
     say('\tplungerIM.CreateEvents "plungerIM"')
@@ -258,7 +258,9 @@ def build_script(spec, autotest=False):
     say('')
     say("' the balls' switches again, once the machine runs (VPMU README: set the trough's switches again)")
     say('Sub BldTroughAgain')
-    say('\tDim i : For i = 1 To bsTrough.Balls : Controller.Switch(Array(%s)(i - 1)) = True : Next' % sws)
+    say('\tDim sw, i, n : sw = Array(%s)' % sws)
+    say('\tn = bsTrough.Balls : If n > UBound(sw) + 1 Then n = UBound(sw) + 1   \' r22: Balls once read 7 here (subscript out of range)')
+    say('\tFor i = 1 To n : Controller.Switch(sw(i - 1)) = True : Next%s' % L('trough switches set again, balls " & bsTrough.Balls & "'))
     say('End Sub')
     say('')
     for p in spec['parts']:
@@ -295,6 +297,8 @@ def build_script(spec, autotest=False):
     eos = spec['flipper_eos']
     for side, flip in (('L', 'LeftFlipper'), ('R', 'RightFlipper')):
         say('Sub BldSol%sFlipper(e)' % side)
+        if autotest:   # a test flipper shot moves the bat itself; the game's coil callbacks would drop it (r27)
+            say('\tIf atFlip Then Exit Sub')
         say('\tIf e Then')
         say('\t\t%s.RotateToEnd%s' % (flip, L(flip + ' up')))
         say('\tElse')
@@ -326,13 +330,53 @@ def build_script(spec, autotest=False):
                 side = 1 if mx < 434 else -1
                 items.append((p['name'], mx + side * 40, my - 30, -side * 3, 4))
         # shots: a ball fired from a point with a velocity; the log shows which switches it closed and where it ended
+        test = spec.get('test', {})
+        rep_n = int(test.get('repeat', 3))   # every shot and flipper shot this many times (Gary: verify each shot a few times)
         for s in spec.get('shots', []):
-            items.append(('shot:' + s['name'], s['x'], s['y'], s['vx'], s['vy']))
+            items += [('shot:' + s['name'], s['x'], s['y'], s['vx'], s['vy'])] * rep_n
+        # flipper shots: the ball dropped onto the raised flipper rolls to the cradle; the harness drops the flipper and
+        # refires it after each delay (ms), so the bat meets the ball at a different point each time (templates/autotest.vbs)
+        fs = spec.get('flipper_shots', {})
+        for p in spec['parts']:
+            if p['type'] != 'flipper' or p['name'] not in ('LeftFlipper', 'RightFlipper'):
+                continue
+            side = 'L' if p['name'] == 'LeftFlipper' else 'R'
+            a = math.radians(float(p['end']))                    # raised angle; VPX: 0 = up, clockwise positive
+            dx, dy = math.sin(a), -math.cos(a)
+            nx, ny = -dy, dx                                     # a normal of the bat; take the one on its upper side (y < 0)
+            if ny > 0:
+                nx, ny = -nx, -ny
+            along = float(p['length']) * 0.5
+            x, y = p['x'] + dx * along + nx * 35, p['y'] + dy * along + ny * 35
+            for d in fs.get('delays_ms', [40, 80, 120, 160, 200, 260, 330, 420]):
+                items += [('flip:%s:%d' % (side, d), x, y, 0, 0)] * rep_n
         # order: shots first, then the switches, then the VUKs (a ball still held in a kicker ignores a placement:
         # r11, the shot after the crypt VUK never moved), the outlanes last (they drain the ball)
         vuks = {p['name'] for p in spec['parts'] if p.get('role') == 'vuk'}
-        items.sort(key=lambda i: (0 if i[0].startswith('shot:') else 2 if i[0] in vuks else 3 if i[0] in ('sw1', 'sw6') else 1))
+        items.sort(key=lambda i: (0 if i[0].startswith(('shot:', 'flip:')) else 2 if i[0] in vuks else 3 if i[0] in ('sw1', 'sw6') else 1))
         say(', _\n'.join('\t\tArray("%s", %d, %d, %g, %g)' % (n, x, y, vx, vy) for n, x, y, vx, vy in items) + ')')
+        say('End Function')
+        # where a ball may rest by design (kickers, the plunger tip): the stall detector ignores balls near these
+        rest = [(p['x'], p['y']) for p in spec['parts'] if p['type'] == 'kicker']
+        rest += [(p['x'], p['y']) for p in spec['parts'] if p.get('role') == 'impulse_plunger']
+        say("' places a ball rests by design (kickers, plunger): the AUTOTEST stall detector ignores balls within 40 of them")
+        # drains: a test build never loses the ball. A ball about to reach a drain kicker is put back at the rescue point
+        drains = [(p['x'], p['y'], 110 if p['name'] == 'Drain' else 60) for p in spec['parts'] if p.get('role') == 'drain']
+        rx, ry = test.get('rescue', [tb['width'] // 2, tb['height'] // 2])   # mid playfield: away from every shot's start (r26: the inlane point collided with the inlane-roll shot)
+        say("' drain kickers (x, y, catch radius) and where a test build puts a ball instead of letting it drain")
+        say('Function BldDrainSpots')
+        say('\tBldDrainSpots = Array(%s)' % ', '.join('Array(%d, %d, %d)' % d for d in drains))
+        say('End Function')
+        fl = {('L' if p['name'] == 'LeftFlipper' else 'R'): (p['x'], p['y']) for p in spec['parts'] if p['type'] == 'flipper'}
+        say("' flipper pivots: a cradle counts only if the ball rests within 120 of its own flipper's pivot")
+        say('Function BldPivots')
+        say('\tBldPivots = Array(%s)' % ', '.join('Array("%s", %d, %d)' % (k, x, y) for k, (x, y) in sorted(fl.items())))
+        say('End Function')
+        say('Function BldRescue')
+        say('\tBldRescue = Array(%d, %d)' % (rx, ry))
+        say('End Function')
+        say('Function BldRestSpots')
+        say('\tBldRestSpots = Array(%s)' % ', '.join('Array(%d, %d)' % r for r in rest))
         say('End Function')
         with open(os.path.join(SKILL, 'templates', 'autotest.vbs'), encoding='utf-8') as f:
             g.append(f.read())
@@ -349,6 +393,8 @@ def main(spec_path, tpl_dir, out_dir, work_dir, *flags):
         spec['parts'] += lights_from_figure(os.path.join(os.path.dirname(spec_path), spec['table']['lights_file']))
     if autotest:   # test builds only: a timer that drives a game, see templates/autotest.vbs
         spec['parts'].append({'type': 'timer', 'name': 'AutoTestTimer', 'interval': 100, 'enabled': False})
+        spec['parts'].append({'type': 'timer', 'name': 'TrackTimer', 'interval': 20, 'enabled': False})   # ball path + flipper shots
+        spec['parts'].append({'type': 'timer', 'name': 'FlipTimer', 'interval': 1, 'enabled': False})   # flipper shots, 1 ms steps (ACCURATETIMERS: timers fire in the physics loop)
     tb = spec['table']
     if os.path.exists(out_dir) and os.listdir(out_dir):
         raise SystemExit(f'{out_dir} is not empty: use a new folder')
@@ -363,7 +409,10 @@ def main(spec_path, tpl_dir, out_dir, work_dir, *flags):
     group = load(os.path.join(tpl_dir, 'parts', 'Main_Layout.json'))
     save(os.path.join(out_dir, 'parts', GROUP + '.json'), group)
     for p in spec['parts']:
-        save(os.path.join(out_dir, 'parts', p['name'] + '.json'), make_part(tpl_dir, p))
+        part = make_part(tpl_dir, p)
+        if autotest and 'scatter' in part:
+            part['scatter'] = 0.0   # no random deflection in test builds (template walls 0.5, targets 5)
+        save(os.path.join(out_dir, 'parts', p['name'] + '.json'), part)
 
     # materials (all, they are small), render probe
     for d in ('materials', 'renderprobes'):
@@ -398,6 +447,10 @@ def main(spec_path, tpl_dir, out_dir, work_dir, *flags):
     t['notes_text'] = ''
     t['collections'] = []
     t['ball_spherical_mapping'] = False   # audit: spherical mapping draws the ball as a 2D object
+    if autotest:   # test builds play the same shot the same way every time (Gary, 2026-12-20): no difficulty spread
+        t['difficulty'] = 0.0
+        t['scatter'] = 0.0
+        t['default_scatter'] = 0.0
     save(os.path.join(out_dir, 'table.json'), t)
 
     m = load(os.path.join(tpl_dir, 'manifest.json'))

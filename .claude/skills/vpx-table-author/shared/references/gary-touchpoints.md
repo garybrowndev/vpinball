@@ -4,6 +4,21 @@ Gary's rule for the authoring skills (2026-12-20, clarified the same day): one s
 Planned checkpoints at key design points are welcome where his eye adds real confidence (the editor's C1-C3 in its
 SKILL.md); cut every question a tool can answer, and batch the rest. This is the record from the first runs.
 
+## Who Gary is, and how to use him (Gary, 2026-12-20)
+
+Gary is a very skilled pinball player and a very skilled software engineer, engineer and scientist. **Claude is the
+table's author; Gary advises and reviews.**
+
+- **Ask him for real expertise:** feel, shot geometry, physics judgement, engineering review. Not for anything a source,
+  a tool or a SERVER test can answer.
+- **He is expensive:** ask at the right moment (after the tests pass, with evidence attached), batched, and specific:
+  "the left orbit shot from a 330 ms refire reaches 32 (path attached); on the real machine is it a backhand or a
+  direct shot?" beats "does the orbit feel right?".
+- **Know enough to take his advice and to push back with evidence when it is wrong.** Check his advice against the
+  sources (manual, photos, VPX source, `craft.md`) and the measurements. If they disagree, say so with the receipts
+  and a recommendation; don't just defer, and don't just argue. He is a scientist: evidence settles it.
+- **Bring a recommendation, not a menu.** Every question to him carries what you would do and why.
+
 | Asked (2026-12-20) | Why it was asked | Next time |
 |:--|:--|:--|
 | "Can I have the cabinet for N minutes?" (editor: 4 times; builder: several) | Every launch on the cabinet needs his OK | Test on SERVER first (VPMU runs there), so the cabinet is needed once per job: one ask covering the load check **and** his play, with the minutes it will take. Hold `Cabinet-Lock.ps1` for that window only |

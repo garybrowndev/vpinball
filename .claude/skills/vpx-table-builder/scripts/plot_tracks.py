@@ -1,0 +1,160 @@
+"""Draw the ball paths an AUTOTEST run logged (templates/autotest.vbs, TrackTimer) and list what each one did.
+
+    python -X utf8 plot_tracks.py <vpinball.log[;more.log]> <background.png> <out stem> [spec.json]
+
+With spec.json, every shot that lists `expect` switches gets PASS or FAIL (missing switches named), and the script
+exits 1 on any FAIL. A shot's result must be checked, not read by eye: in M3 r15-r20 the right loop shot never closed
+83 and that went unnoticed until Gary played it.
+
+background: a playfield picture at 1 px per VPX unit (the rectified photo, review/photo/le.png, or the figure).
+Writes <stem>_shots.png, <stem>_flipL.png, <stem>_flipR.png (one colour per path, start dot, end cross, label) and
+prints one line per path: where it started and ended, its highest point (lowest y), and the switches it closed.
+Hops ("HOP h at x,y from x,y", the whole run): <stem>_hops.png (take-off -> peak, circle size = height) and a list.
+Repeated items (a shot run 3 times): each run must PASS and must not STALL; a summary says per item whether its runs
+closed the same switches (consistent) or not. RESCUE lines (balls caught before a drain) are counted.
+Only the last run in the log counts: a log can hold several runs (each starts with 'AT 0.00s start').
+"""
+import re
+import sys
+
+from PIL import Image, ImageDraw
+
+AT = re.compile(r"AT (\d+\.\d+)s (.*?)'?\s*$")
+COLORS = [(230, 25, 75), (60, 180, 75), (0, 130, 200), (245, 130, 48), (145, 30, 180), (70, 240, 240),
+          (240, 50, 230), (210, 245, 60), (250, 190, 212), (0, 128, 128), (170, 110, 40), (128, 0, 0)]
+
+
+def parse(log):
+    lines = open(log, encoding='utf-8', errors='replace').read().splitlines()
+    start = max((i for i, l in enumerate(lines) if 'AT 0.00s start' in l or 'AT 0.0s start' in l), default=0)
+    tracks, cur, cradle = [], None, {}
+    hops = []
+    rescues = []
+    for l in lines[start:]:
+        m = AT.search(l)
+        if not m:
+            continue
+        msg = m.group(2)
+        hm = re.match(r'HOP (\d+) at (-?\d+),(-?\d+) from (-?\d+),(-?\d+)', msg)
+        if hm:
+            hops.append(tuple(int(x) for x in hm.groups()))
+        if msg.startswith('track on '):
+            cur = {'name': msg[9:], 'pts': [], 'sw': [], 'cradle': cradle.pop('last', None)}
+        elif msg.startswith('track off ') and cur:
+            tracks.append(cur)
+            cur = None
+        elif msg.startswith('cradle '):
+            cradle['last'] = msg[7:]
+        elif msg.startswith('STALL') and cur is not None:
+            cur['stall'] = msg
+        elif msg.startswith('RESCUE'):
+            rescues.append(msg)
+            if cur is not None:
+                cur['rescued'] = True
+        elif cur is not None:
+            t = re.match(r'TR (-?\d+),(-?\d+)(?:,(-?[\d.]+))?', msg)
+            if t:
+                cur['pts'].append((int(t.group(1)), int(t.group(2))))
+                if t.group(3):
+                    h = float(t.group(3))
+                    if h > cur.get('hmax', (-1,))[0]:
+                        cur['hmax'] = (h, int(t.group(1)), int(t.group(2)))
+            else:
+                s = re.match(r'sw (\d+)', msg)
+                if s and s.group(1) not in cur['sw']:
+                    cur['sw'].append(s.group(1))
+    return tracks, hops, rescues
+
+
+def draw(tracks, bg, path):
+    im = Image.open(bg).convert('RGB')
+    im = Image.blend(im, Image.new('RGB', im.size, 'white'), 0.45)
+    d = ImageDraw.Draw(im)
+    for k, t in enumerate(tracks):
+        c = COLORS[k % len(COLORS)]
+        if len(t['pts']) > 1:
+            d.line(t['pts'], fill=c, width=4)
+        if t['pts']:
+            (x0, y0), (x1, y1) = t['pts'][0], t['pts'][-1]
+            d.ellipse([x0 - 8, y0 - 8, x0 + 8, y0 + 8], outline=c, width=3)
+            d.line([x1 - 9, y1 - 9, x1 + 9, y1 + 9], fill=c, width=4)
+            d.line([x1 - 9, y1 + 9, x1 + 9, y1 - 9], fill=c, width=4)
+            top = min(t['pts'], key=lambda q: q[1])
+            d.text((top[0] + 10, top[1] - 6), t['name'].split(':', 1)[1], fill=c)
+    im.save(path)
+
+
+def main(log, bg, stem, spec=None):
+    tracks, hops, rescues = [], [], []
+    for one in log.split(';'):   # several parallel runs: their logs joined with ';'
+        t, h, r = parse(one)
+        tracks += t; hops += h; rescues += r
+    expect, reach = {}, {}
+    if spec:
+        import json
+        expect = {'shot:' + s['name']: [str(x) for x in s['expect']] for s in json.load(open(spec, encoding='utf-8')).get('shots', []) if s.get('expect')}
+        reach = {'shot:' + s['name']: s['reach_y'] for s in json.load(open(spec, encoding='utf-8')).get('shots', []) if s.get('reach_y') is not None}
+    groups = {'shots': [t for t in tracks if t['name'].startswith('shot:')],
+              'flipL': [t for t in tracks if t['name'].startswith('flip:L')],
+              'flipR': [t for t in tracks if t['name'].startswith('flip:R')]}
+    for g, ts in groups.items():
+        if ts:
+            draw(ts, bg, '%s_%s.png' % (stem, g))
+    for t in tracks:
+        p = t['pts']
+        if not p:
+            print('%-16s no movement logged' % t['name'])
+            continue
+        top = min(p, key=lambda q: q[1])
+        hm = t.get('hmax')
+        print('%-16s start %4d,%-4d end %4d,%-4d highest %4d,%-4d switches %s%s%s' % (
+            t['name'], p[0][0], p[0][1], p[-1][0], p[-1][1], top[0], top[1], ' '.join(t['sw']) or '-',
+            ('  max height %.1f at %d,%d' % hm) if hm and hm[0] > 0.5 else '',
+            ('   (cradle: %s)' % t['cradle']) if t['cradle'] else ''))
+    if hops:
+        im = Image.open(bg).convert('RGB')
+        im = Image.blend(im, Image.new('RGB', im.size, 'white'), 0.45)
+        d = ImageDraw.Draw(im)
+        for h, x, y, fx, fy in hops:
+            c = (230, 25, 75) if h >= 25 else (245, 130, 48)
+            d.line([(fx, fy), (x, y)], fill=c, width=3)
+            r = 6 + h // 3
+            d.ellipse([x - r, y - r, x + r, y + r], outline=c, width=3)
+            d.text((x + r + 2, y - 6), str(h), fill=c)
+        im.save('%s_hops.png' % stem)
+    print('%d hops over 10 units' % len(hops))
+    for h, x, y, fx, fy in sorted(hops, reverse=True)[:15]:
+        print('  HOP %3d at %4d,%-4d from %4d,%d' % (h, x, y, fx, fy))
+    fails = 0
+    for name, want in expect.items():
+        runs = [t for t in tracks if t['name'] == name]
+        if not runs:
+            print('NOT RUN %s' % name); fails += 1; continue
+        for k, t in enumerate(runs):
+            miss = [w for w in want if w not in t['sw']]
+            top = min((q[1] for q in t['pts']), default=99999)
+            if name in reach and top > reach[name]:   # a shot can also require its path to get this far up the table
+                miss.append('path never above y %d (highest y %d)' % (reach[name], top))
+            bad = bool(miss) or 'stall' in t
+            print('%s %s run %d: expect %s%s%s' % ('FAIL' if bad else 'PASS', name, k + 1, ' '.join(want),
+                  ('  missing ' + ' '.join(miss)) if miss else '', ('  ' + t['stall']) if 'stall' in t else ''))
+            fails += bad
+    # repeats: did each item's runs do the same thing?
+    by = {}
+    for t in tracks:
+        by.setdefault(t['name'], []).append(t)
+    print('consistency (same first switch on every run; later switches, e.g. pops, may differ):')
+    for name, ts in by.items():
+        if len(ts) > 1:
+            sets = [' '.join(sorted(t['sw'], key=int)) or '-' for t in ts]
+            firsts = [t['sw'][0] if t['sw'] else '-' for t in ts]   # the shot itself: what the ball reached first
+            same = len(set(firsts)) == 1
+            stalls = sum('stall' in t for t in ts)
+            print('  %-8s %-18s first hit %-18s all: %s%s' % ('same' if same else 'VARIES', name, ' '.join(firsts), ' | '.join(sets), ('  STALL x%d' % stalls) if stalls else ''))
+    print('%d balls caught before a drain (RESCUE)' % len(rescues))
+    print('%d paths' % len(tracks))
+    return 1 if fails else 0
+
+
+if __name__ == '__main__':
+    sys.exit(main(*sys.argv[1:5]))
