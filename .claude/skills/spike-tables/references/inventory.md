@@ -47,6 +47,7 @@ Every table below has `.ini`, `.nix` and `.directb2s`. Launchers are in `Z:\Visu
 | 33 | Elvira's House of Horrors (Stern 2019) Claude M2 | ehoh_113h | Native, built by Claude (vpx-table-builder; launcher #38) |
 | 34 | Elvira's House of Horrors (Stern 2019) Claude M3 | ehoh_113h | Native, built by Claude (vpx-table-builder; launcher #39) |
 | 35 | Elvira's House of Horrors (Stern 2019) Claude M3.1 | ehoh_113h | Native, built by Claude (vpx-table-builder; launcher #40) |
+| 36 | Elvira's House of Horrors (Stern 2019) Claude M4.1 | ehoh_113h | Native, built by Claude (vpx-table-builder; launcher #41) |
 
 Map sources: setup-log, TEST-GUIDE and the tables session's handoff. "assumed" = the notes name only "community map" or nothing; check the setup-log entry before re-patching.
 
@@ -89,6 +90,7 @@ Map sources: setup-log, TEST-GUIDE and the tables session's handoff. "assumed" =
 | 33 | none (script inside the .vpx) | yes | pass (2026-12-20 ~2:50 PM) | Gary played it: "seemed fine" (2026-12-20) |
 | 34 | none (script inside the .vpx) | yes | pass (2026-12-20 ~3:38 PM) | Gary played it: left orbit fine, right loop did not go up top (fixed in M3.1), ball hop at the inlane-to-flipper transfer |
 | 35 | none (script inside the .vpx) | yes | pass (2026-12-20 ~6:41 PM) | Gary played it: "all looked good" (2026-12-20) |
+| 36 | none (script inside the .vpx) | yes | pass (2026-12-20 ~10:02 PM) | not played yet |
 
 "pass (before direct flip)": Gary passed the table on 2026-12-19 before direct flip was added later that day; its load check
 after the change passed, play-feel not yet confirmed. S(A) = own-LoadVPMALT start block by hand.

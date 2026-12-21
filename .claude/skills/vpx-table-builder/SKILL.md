@@ -123,6 +123,9 @@ one-shot `schtasks /it` task; close VPX through CIM Terminate. Copy to the cabin
 | `scripts/render_figure.py` | Render a manual figure at 1 px per VPX unit, plus a gridded copy for reading positions |
 | `scripts/Play-Test.ps1` | The SERVER play test: `-Runs 2` copies in parallel (measured limit, lesson 20), screenshots, load, real-time ratio, then `plot_tracks.py` |
 | `scripts/plot_tracks.py` | Draw an AUTOTEST run's ball paths (shots, flipper shots) over the playfield photo and list each path's switches |
+| `scripts/find_circles.py` | Find circles (posts, rings, inserts) in a vector playfield figure page; writes a JSON list |
+| `scripts/register_figure.py` | Align a raster manual figure (e.g. the rubber-location page) onto the reference figure: scale and offset from edge cross-correlation |
+| `scripts/spec_fmt.py` | Write a spec in its house format (one part or shot per line), so a scripted edit is a small diff; use `dump_spec()` from edit scripts |
 | `scripts/Save-ProcessWindows.ps1` | PNG of each window of a process, by handle (SERVER tests) |
 
 | Template | Is |
@@ -137,22 +140,27 @@ one-shot `schtasks /it` task; close VPX through CIM Terminate. Copy to the cabin
 |:--|:--|
 | `references/assets.md` | Starting a title: every asset, its source, how to get it, where it goes, the one question |
 | `references/retro.md` | After each milestone (add a section); before a new title (the open fixes) |
-| `../vpx-table-author/shared/references/craft.md` | (shared) Before physics (M6), looks (M8), ramps, inserts, targets: VPW standards, nFozzy/Roth/Fleep, materials, lighting, images, cited |
+| `../vpx-table-author/shared/references/craft.md` | (shared) Before physics (M6), looks (M7), ramps, inserts, targets: VPW standards, nFozzy/Roth/Fleep, materials, lighting, images, cited |
 | `../vpx-table-author/shared/references/` | (shared) `pack-format.md`, `testing.md`, `gary-touchpoints.md`, `assets.md`; `scripts/Cabinet-Lock.ps1` for cabinet hand-off |
 | `references/lessons.md` | Before changing the generator or debugging a build: every trap hit so far, with the fix |
 | `titles/ehoh/README.md` | Working on Elvira: sources, receipts, what's next |
 | `../vpx-table-author/planning/` | The original research, plan and critique (builder-plan, critic, research-*) |
 | `../spike-tables/` | Cards, ROM sets, cabinet plumbing, launchers, TEST-GUIDE |
 
-## Milestones (from builder-plan, retargeted to Elvira)
+## Milestones (from builder-plan, retargeted to Elvira; renumbered 2026-12-20: there was no M7)
 
 | # | Milestone | State |
 |:--|:--|:--|
 | M1 | Flat table: flippers, slings, pops, lanes, trough, shooter, auto plunger | Done; Gary played it on the cabinet 2026-12-20 |
 | M2 | Every playfield switch at its figure position; every insert as a light at its Light Reference number | Done on SERVER (r9/r10): 30 switches, 156 lights. On the cabinet as TEST-GUIDE #38; Gary played it 2026-12-20 ("seemed fine") |
 | M3 | Flat geometry traced from the figure: orbits, lanes, guides | Done: M3.1 (r31) on the cabinet as #40; Gary played it 2026-12-20, "all looked good", after the shot sheet from position-fired flipper tests (r32) |
-| M4 | Ramps (left ramp, house ramp), one at a time, placed-ball tests before Gary | |
-| M5 | Mechs: crypt (mech 0), house diverter / ramp / turret (mechs 1-3, VPMU closes their switches), trunk, VUKs, drop target | |
-| M6 | Physics baseline from the VPW example table; Gary's feel verdicts | |
-| M8 | Looks (optional): real playfield art, plastics | |
-| M9 | Generalise: a second title reaches M1 from a new spec | |
+| M3.2 | Everything else at playfield level: every post and rubber (manual's rubber-location page), top-lane guides and lane dividers, wire rails and ball guides (top/bottom assembly pages), checked on the rectified photo (Gary 2026-12-20) | Elvira: done (r33), shipped inside M4.1 |
+| M4 | Ramps, one at a time: **left ramp** (with its plastic return to the left inlane), **right ramp**, **house ramp**; placed-ball and flipper-shot tests before Gary | Elvira: left ramp done (M4.1, r36 63/63, cabinet #41); right and house ramps next |
+| M5 | Mechs: every coil- or motor-driven toy (crypt door, scoop and VUK; house diverter, house ramp lift, turret; trunk lock; garage up-down post; drop target; VUKs) | |
+| M6 | Physics: VPW standards (nFozzy flippers, rubber dampening, materials; craft.md), real bat size; Gary's feel verdicts | |
+| M7 | **Looks (required: Gary wants it as real and exact as possible)**: real playfield art, plastics, decals, toys (house, skull, For Sale sign), lighting | |
+| M8 | Generalise: a second title reaches M1 from a new spec | |
+
+**Coverage rule:** before a title starts, map every page of the manual's parts section (every location drawing and every
+playfield assembly) to a milestone, in ``titles/<set>/README.md``. Nothing on the real machine may be left without one
+(2026-12-20: posts and rubbers and the right ramp had none until Gary noticed).

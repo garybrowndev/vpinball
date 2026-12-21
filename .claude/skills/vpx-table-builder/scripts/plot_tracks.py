@@ -14,6 +14,7 @@ Repeated items (a shot run 3 times): each run must PASS and must not STALL; a su
 closed the same switches (consistent) or not. RESCUE lines (balls caught before a drain) are counted.
 Only the last run in the log counts: a log can hold several runs (each starts with 'AT 0.00s start').
 """
+import json
 import re
 import sys
 
@@ -91,7 +92,6 @@ def main(log, bg, stem, spec=None):
         tracks += t; hops += h; rescues += r
     expect, reach = {}, {}
     if spec:
-        import json
         expect = {'shot:' + s['name']: [str(x) for x in s['expect']] for s in json.load(open(spec, encoding='utf-8')).get('shots', []) if s.get('expect')}
         reach = {'shot:' + s['name']: s['reach_y'] for s in json.load(open(spec, encoding='utf-8')).get('shots', []) if s.get('reach_y') is not None}
     groups = {'shots': [t for t in tracks if t['name'].startswith('shot:')],
@@ -111,6 +111,21 @@ def main(log, bg, stem, spec=None):
             t['name'], p[0][0], p[0][1], p[-1][0], p[-1][1], top[0], top[1], ' '.join(t['sw']) or '-',
             ('  max height %.1f at %d,%d' % hm) if hm and hm[0] > 0.5 else '',
             ('   (cradle: %s)' % t['cradle']) if t['cradle'] else ''))
+    if spec:
+        # a ball riding a ramp is high, not hopping: drop hops that take off within a ramp's footprint (its centreline
+        # plus half its widest width and 30 units, so the climb onto the flap counts too)
+        def seg_d(px, py, a, b):
+            ax, ay, bx, by = a[0], a[1], b[0], b[1]
+            L = (bx - ax) ** 2 + (by - ay) ** 2
+            t = 0 if L == 0 else max(0, min(1, ((px - ax) * (bx - ax) + (py - ay) * (by - ay)) / L))
+            return ((px - ax - t * (bx - ax)) ** 2 + (py - ay - t * (by - ay)) ** 2) ** 0.5
+        ramps = [(r['points'], max(r.get('width_bottom', 80), r.get('width_top', 80)) / 2 + 30)
+                 for r in json.load(open(spec, encoding='utf-8'))['parts'] if r['type'] == 'ramp']
+        on = lambda x, y: any(min(seg_d(x, y, p[i], p[i + 1]) for i in range(len(p) - 1)) <= w for p, w in ramps)
+        n0 = len(hops)
+        hops = [h for h in hops if not on(h[3], h[4])]
+        if n0 != len(hops):
+            print('%d high points on ramps (not hops)' % (n0 - len(hops)))
     if hops:
         im = Image.open(bg).convert('RGB')
         im = Image.blend(im, Image.new('RGB', im.size, 'white'), 0.45)
