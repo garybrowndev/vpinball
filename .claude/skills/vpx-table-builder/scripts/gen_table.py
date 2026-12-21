@@ -209,6 +209,11 @@ def make_part(tpl_dir, p):
             part['overwrite_physics'] = False
     elif t == 'bumper':
         part['radius'] = float(p.get('radius', 45))
+        # VPW standard pop physics (craft.md: force 12-15, hit threshold 1.6-2, scatter 2). The template's force 7 /
+        # threshold 1 fired on a touch and kicked weakly: balls bounced between the pops and never left (#46, lesson 42)
+        part['force'] = float(p.get('force', 13))
+        part['threshold'] = float(p.get('threshold', 1.8))
+        part['scatter'] = float(p.get('scatter', 2))
     elif t == 'trigger':
         r = float(p.get('radius', 25))
         part['radius'] = r
@@ -701,7 +706,10 @@ def build_script(spec, autotest=False):
         pt = spec.get('plunge_tests', {})
         for ms in pt.get('pull_ms', []):
             items += [('plunge:%d' % ms, pt['rest'][0], pt['rest'][1], 0, 0)] * rep_n
-        items.sort(key=lambda i: (0 if i[0].startswith(('shot:', 'flip:', 'plunge:')) else 2 if i[0] in vuks else 3 if i[0] in ('sw1', 'sw6') else 1))
+        # dwells: a ball dropped somewhere and left alone 20 s: does it ever leave (the TRAPPED check, lesson 39)
+        for dw in test.get('dwell', []):
+            items += [('dwell:' + dw['name'], dw['x'], dw['y'], dw.get('vx', 0), dw.get('vy', 0))] * rep_n
+        items.sort(key=lambda i: (0 if i[0].startswith(('shot:', 'flip:', 'plunge:', 'dwell:')) else 2 if i[0] in vuks else 3 if i[0] in ('sw1', 'sw6') else 1))
         say(', _\n'.join('\t\tArray("%s", %d, %d, %g, %g)' % (n, x, y, vx, vy) for n, x, y, vx, vy in items) + ')')
         say('End Function')
         # where a ball may rest by design (kickers, the plunger tip): the stall detector ignores balls near these

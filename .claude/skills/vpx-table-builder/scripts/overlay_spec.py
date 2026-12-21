@@ -63,9 +63,11 @@ def main(spec_path, work_dir, out_png):
             rgb = (col & 255, (col >> 8) & 255, (col >> 16) & 255)
             d.ellipse([p['x'] - r, p['y'] - r, p['x'] + r, p['y'] + r], outline=rgb + (255,), width=3)
         if p.get('approx'):
-            if t == 'wall':
+            if t == 'wall' or 'points' in p:   # walls, and ramps (a centreline with no x/y)
                 q2 = guide_outline(p['guide'], float(p.get('thick', 8))) if 'guide' in p else p['points']; xs = [q[0] for q in q2]; ys = [q[1] for q in q2]
                 box = [min(xs) - 4, min(ys) - 4, max(xs) + 4, max(ys) + 4]
+            elif 'x' not in p:
+                continue
             else:
                 box = [p['x'] - 32, p['y'] - 32, p['x'] + 32, p['y'] + 32]
             for i in range(int(box[0]), int(box[2]), 12):

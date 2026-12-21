@@ -1,10 +1,10 @@
 {
   "_about": "Elvira's House of Horrors (Stern 2019), milestone 1. Coordinates are VPX units on a 952 x 2107 playfield, read off the LE/Premium manual's Figure 3.3.1 (page 17, switch locations) rendered at 1 px per unit by scripts/render_figure.py. Switch and coil numbers are the manual's Switch / Driver Reference (pages 12-16). 'src' says where a value came from; 'approx' marks hand-read values to check on the overlay.",
   "table": {
-    "file_stem": "Elvira's House of Horrors (Stern 2019) Claude M6.2",
+    "file_stem": "Elvira's House of Horrors (Stern 2019) Claude M6.3",
     "table_name": "Elvira's House of Horrors (Claude build)",
     "author": "Claude (vpx-table-builder)",
-    "version": "0.6.2-m6",
+    "version": "0.6.3-m6",
     "rom": "ehoh_113h",
     "work_folder": "elvira",
     "b2s_name": "ehoh_113h",
@@ -71,6 +71,7 @@
     {"type": "timer", "name": "PinMAMETimer", "interval": 1, "enabled": false},
     {"type": "timer", "name": "PulseTimer", "interval": 1, "enabled": false},
     {"type": "wall", "name": "CryptBox", "points": [[700, 560], [720, 486], [732, 465], [790, 466], [790, 690], [700, 690]], "height": 60, "visible": true, "material": "Plastic White", "milestone": "M3", "approx": true, "src": "fig p17 vector path 256 (top edge 696,570 - 805,466) + rectified LE photo (photo-le-points.json): the crypt/turret box; right loop lane x 790-850 to its right. Front edge approx. M4 (r40): cut back to the crypt itself (face at y ~690; photo v2: crypt x 685-835, skull door y 650-700) so the alley in front of it, between the gargoyles, is open"},
+    {"type": "wall", "name": "CryptRampFiller", "points": [[689, 442], [732, 465], [720, 486], [700, 560], [667, 600], [677, 530]], "height": 40, "visible": false, "milestone": "M6.3", "approx": true, "src": "M6.3: fills the wedge between the right ramp entrance chute (right edge 689,442 - 667,600) and the crypt corner: the gap was ~34, under a ball, and balls stuck there (r66: STALL 685,518 x6). Neither outline is measured (chute width and crypt corner are photo estimates); on the machine the two meet"},
     {"type": "trigger", "name": "CryptEnter", "x": 742, "y": 712, "radius": 14, "milestone": "M6", "approx": true, "src": "M6: a ball at the crypt face with the door down goes into the crypt (under the playfield to the crypt kicker): entry of the crypt lock"},
     {"type": "wall", "name": "CryptDoor", "points": [[692, 735], [785, 735], [785, 742], [692, 742]], "height": 50, "visible": true, "material": "Plastic White", "mech": "CryptDoor", "milestone": "M6", "approx": true, "src": "M6: the crypt door (scoop panel / skull) across the alley in front of the face; the ROM moves it with the crypt motor (mech 0): closed at 500 (sw78) and 1000 (sw79, skull), open at 0 (sw77) (m6-rom-probe.md s1/s4). Position: between opto 76 and the face; the real panel geometry is in m6-mechs-notes.md"},
     {"type": "wall", "name": "CryptRightWall", "points": [[775, 690], [790, 690], [790, 860], [760, 895], [775, 860]], "height": 60, "visible": true, "material": "Metal", "milestone": "M4", "approx": true, "src": "the right side of the crypt alley = left side of the right loop channel (the old CryptBox's right edge below the crypt face, unchanged where the right loop runs)"},
@@ -114,7 +115,7 @@
     {"type": "trigger", "name": "TrunkEnter", "x": 59, "y": 1015, "radius": 28, "surface": "LeftRampReturnTrunk", "milestone": "M6", "approx": true, "src": "M6: where a ramp-return ball drops into the open trunk: the back end of the trunk box (p17 x 34-106, y 1020-1194), which is the end that lifts (Gary 2026-12-21; Stern photo da023d5c: back end raised under the end of the clear return). Lock 1 micro 28 is the pocket at that end (m5-garage-trunk-notes.md)"},
     {"type": "kicker", "name": "TrunkExit", "x": 59, "y": 1065, "radius": 22, "surface": "LeftRampReturnTrunk", "enabled": false, "kick_angle": 180, "milestone": "M6", "approx": true, "src": "M6: trunk eject (coil 11): p13 puts the eject coil label at the trunk back end (30-95 x 1018-1060, m6-mechs-notes.md). The ball goes back onto the closed lid / return and rolls on to the left inlane (inference: no hole in the trunk front in any photo)"},
     {"type": "ramp", "name": "LeftRampReturnEnd", "points": [[59, 1280], [63, 1320], [72, 1360], [88, 1395], [108, 1422], [125, 1438]], "height_bottom": 135, "height_top": 70, "width_bottom": 64, "width_top": 64, "ramp_type": 0, "wall": 62, "wall_visible": 40, "material": "Opacity80", "src": "left plastic ramp end (5.21): p17 walls 6036/6072 (left, 30,1280 -> 90,1440) and 6094/6059 (right), cup end arc 17810 (116,1480 - 170,1440, centre ~137,1445). Height ~1.7 in near the end from the angled photo's front standoff", "approx": true, "milestone": "M4"},
-    {"type": "ramp", "name": "LeftRampEndDrop", "points": [[125, 1438], [135, 1460], [134, 1482]], "height_bottom": 70, "height_top": 0, "width_bottom": 64, "width_top": 60, "ramp_type": 0, "wall": 62, "wall_visible": 0, "visible": false, "material": "Opacity80", "src": "VPX stand-in, not a real part: the real ball drops through the hole in the cup floor (5.21) at ~137,1445 onto the top of the left inlane (switch 2 slot x 130, y 1500-1570; inlane between x 100 and 160). This invisible slide puts it there heading down the inlane. Leave it out to let the ball fall off the end instead", "approx": true, "milestone": "M4"},
+    {"type": "ramp", "name": "LeftRampEndDrop", "points": [[125, 1438], [135, 1460], [134, 1482]], "height_bottom": 70, "height_top": 51, "width_bottom": 64, "width_top": 60, "ramp_type": 0, "wall": 62, "wall_visible": 0, "visible": false, "material": "Opacity80", "src": "VPX stand-in, not a real part: the real ball drops through the hole in the cup floor (5.21) at ~137,1445 onto the top of the left inlane (switch 2 slot x 130, y 1500-1570; inlane between x 100 and 160). This invisible slide puts it there heading down the inlane. Leave it out to let the ball fall off the end instead. M6.3: ends 51 above the playfield, not 0: down to 0 its underside was an invisible wall at the top of the inlane for every ball coming from the playfield (Gary on #46; the r53-r64 \"left inlane roll\" misses, wrongly blamed on the harness in lesson 35). A ball 50 high passes under; a ramp ball drops the last ball-height into the inlane, as off a wireform", "approx": true, "milestone": "M4"},
     {"type": "trigger", "name": "sw34", "x": 182, "y": 450, "switch": 34, "label": "Left Ramp Enter Opto", "surface": "LeftRampChute", "radius": 48, "milestone": "M4", "src": "long-range opto (5.18 items 2 emitter / 3 receiver on 1 in spacers) across the chute about a quarter of the way up; receiver bracket drawn on p17 at x 233-270, y 400-470 on the chute's right side; label 34 just below. Radius = half the ramp width there: an opto beam spans the ramp (r43: a left ramp ball rode the chute edge past a 20-radius 34, 6/6 at R 65%)", "approx": true},
     {"type": "trigger", "name": "sw35", "x": 59, "y": 177, "switch": 35, "label": "Left Ramp Exit", "surface": "LeftRampReturn", "radius": 30, "milestone": "M4", "src": "opto across the return just below the U-turn (5.19 item 9): p17 shows its two brackets at x 3-17 and 107-115, y 172-182; label 35 at top left. Radius = half the ramp width there: an opto beam spans the ramp (r43: a left ramp ball rode the chute edge past a 20-radius 34, 6/6 at R 65%)", "approx": true},
     {"type": "ramp", "name": "HouseRampStairs", "points": [[424, 415], [421, 330], [417, 240], [414, 145]], "height_bottom": 0, "height_top": 75, "width_bottom": 88, "width_top": 70, "ramp_type": 0, "wall": 50, "wall_visible": 0, "material": "Metal", "src": "plan: p17 stair channel between the side guides, left rail 363-370,312 -> 377-379,420 (paths 3436/15157/16568), right rail 452-461,302 -> 468-474,402-423 (16545/16578), lip edge 464,407 -> 384,415 (16548); continues behind the porch mesh to the back channel (below). height: 5.30 side view, floor line 552.0,387.1 -> 486.5,370.1 -> 474.7,366.8 -> 458,361.5 (p54 path 95), 15.2 deg, rise 25.6 pt = 73 VPU, rounded to 75; break at 94 pt from the lip = 270 VPU = plan y 145. Walls: the stainless guides (5.30 items 17/18/19) are separate parts, so the ramp's own walls are invisible collision only. The visible steps are art (a primitive later), the floor is smooth", "approx": true, "milestone": "M4"},
@@ -129,6 +130,7 @@
     {"type": "trigger", "name": "Backdoor", "x": 300, "y": 95, "radius": 40, "milestone": "M6b", "approx": true, "src": "M6b: the cellar back door behind the house: opto 47 (Cellar Backdoor Opto) at p17 label ~300,85 +-40, a wall under it and the back-door sign above it on the back panel (m6-mechs-notes.md). A slow ball drops in (to the cellar, switch 48); a fast one passes over (Gary: plunge a little harder than the top lanes and it drops behind the house). r62: radius 40 (the label is +-40): a ball rolling behind the house at y 45-70 passed above the 30 one (r61)"},
     {"type": "wall", "name": "HouseBaseLeft", "points": [[292, 167], [370, 157], [377, 240], [302, 250]], "height": 150, "src": "left part of the tilted box on p17 under the house (paths 10398/19300/18479: corners 292,167 / 596,131 / 604,216 / 302,250), cut at the stair channel. Read as the house's base at playfield level; the photos show the house body over it. Height is a collision height only, not the house's real height", "approx": true, "visible": true, "material": "Plastic White", "milestone": "M4"},
     {"type": "wall", "name": "HouseBaseRight", "points": [[455, 148], [592, 131], [597, 216], [462, 232]], "height": 150, "src": "right part of the same p17 box, from the stair channel to its right edge 596,131 -> 604,216 (14302/18479). Conflicts with the top-lane guides that start at x 598 (see notes). Right edge moved ~6 left (x 592-597) to clear TopLaneGuideL (starts x 598)", "approx": true, "visible": true, "material": "Plastic White", "milestone": "M4"},
+    {"type": "wall", "name": "HouseBaseUnderStairs", "points": [[377, 152], [455, 150], [460, 232], [380, 236]], "height": 45, "visible": false, "milestone": "M6.3", "approx": true, "src": "M6.3: the part of the house base under the stairs. p17 draws the base as ONE box (292,167 / 596,131 / 604,216 / 302,250, m4-house-ramp-notes.md); M4 cut it in two around the stair channel, which left a hole at playfield level where balls from behind the house jammed under the stairs (r66: STALL 402,233 x6, TRAPPED 414,183; Gary on #46: \"falls into the back of the house and gets stuck\"). Height 45: below the stairs surface (49 at y 236, 73 at y 152) so ramp balls ride over it"},
     {"type": "trigger", "name": "sw43", "x": 414, "y": 150, "switch": 43, "label": "House Ramp Opto", "surface": "HouseRampStairs", "radius": 34, "milestone": "M4", "src": "5.30 item 14 (IR emitter 520-8115-00P0 = sw43's tx part number, p15 switch table) on the side bracket near the top of the stairs; p17 label 43 at 410,135. Placed at the top of the slope. Radius = half the ramp width there: an opto beam spans the ramp (r43: a left ramp ball rode the chute edge past a 20-radius 34, 6/6 at R 65%)", "approx": true},
     {"type": "ramp", "name": "RightRampFlap", "points": [[612, 656], [622, 618]], "height_bottom": 0, "height_top": 8, "width_bottom": 87, "width_top": 86, "ramp_type": 0, "wall": 30, "wall_visible": 0, "material": "Metal", "src": "riveted steel entry plate (5.17 item 1 'RIVET ASSY: ELVIRA, RIGHT RAMP'): p17 paths 7244/7246 (top edge 587,608 -> 658,628), 7245/7249 (right edge 662,635 -> 653,667; bottom edge 653,667 -> 571,644), 17544 (rounded left side), two rivet holes; the plate sits just above the right-ramp arrow insert (p17 x 537-595, y 715-805). Re-registered photo shows the steel plate at the same place (playfield level, no parallax). Side walls 30 (invisible) in M4: r42, a left-flipper ball meeting the right flap from the side climbed its bare edge and jumped 36 high", "approx": true, "milestone": "M4"},
     {"type": "ramp", "name": "RightRampChute", "points": [[622, 618], [634, 530], [646, 442.5]], "height_bottom": 8, "height_top": 75, "width_bottom": 86, "width_top": 64, "ramp_type": 0, "wall": 62, "wall_visible": 45, "material": "Opacity80", "src": "bottom: flap top-edge midpoint. Direction from the flap's side edges and the chute's right wall (p17 7350, 16841/16842: 662,634 -> 678,577, dx/dy -0.27). Upper end (the U's left leg, centre x 646 at y 442) from the parallax-corrected photo, NOT from p17: p17 does not draw the raised part above y ~575. Clear plastic (film-strip decal 820-1117-00 on its underside). Plastic 830-5066-19 (5.17 item 4) is drawn on p17 at x 545-700, y 460-560 over this chute's left side. Heights lowered in M4 (r41): with the U at 150, 5 of 9 right ramp shots stalled at its top (y ~317, height ~146) and fell back; the estimate was +-25, so 125", "approx": true, "milestone": "M4"},
@@ -136,7 +138,7 @@
     {"type": "ramp", "name": "RightRampUTurnOver", "points": [[769.5, 319.0], [807.7, 325.0], [842.1, 342.6], [869.4, 369.9], [887.0, 404.3], [893.0, 442.5]], "height_bottom": 125, "height_top": 123, "width_bottom": 62, "width_top": 58, "ramp_type": 0, "wall": 70, "wall_visible": 60, "material": "Opacity80", "src": "U-turn, second half (270 -> 360 deg, same circle), apex 769.5,319; ends on the return's centreline x 893. Plan from the parallax-corrected photo. Heights lowered in M4 (r41): with the U at 150, 5 of 9 right ramp shots stalled at its top (y ~317, height ~146) and fell back; the estimate was +-25, so 125", "approx": true, "milestone": "M4"},
     {"type": "ramp", "name": "RightRampReturn", "points": [[893, 442.5], [893, 567], [893, 800], [893, 1000], [893, 1209]], "height_bottom": 123, "height_top": 115, "width_bottom": 56, "width_top": 56, "ramp_type": 0, "wall": 62, "wall_visible": 40, "material": "Opacity80", "src": "clear return over the shooter lane: p17 17816 / 7276 / 7277 (walls x 865.8 and 921.3, y 560.5-1208.9), floor lines 7328/7330 (x 877.5 and 908.9), flanges 7314 (x 849 and 937). Above y 560 (to 442) from the corrected photo: the channel continues straight up to the U. Opto 71 bracket at y ~567. Heights lowered in M4 (r41): with the U at 150, 5 of 9 right ramp shots stalled at its top (y ~317, height ~146) and fell back; the estimate was +-25, so 125", "approx": true, "milestone": "M4"},
     {"type": "ramp", "name": "RightRampReturnEnd", "points": [[893, 1209], [891, 1235], [885, 1260], [874, 1284], [861, 1304], [850, 1320], [800, 1378], [760, 1425], [745, 1442]], "height_bottom": 115, "height_top": 70, "width_bottom": 56, "width_top": 56, "ramp_type": 0, "wall": 62, "wall_visible": 40, "material": "Opacity80", "src": "p17 outer wall arc 7318/7323 (921,1209 -> 873,1337), floor-line arc 7334, diagonal walls 7289/7326 (831,1301 -> 718,1431) and 7321/7327 (873,1337 -> 761,1467); cup end arc 7327 (712-761, 1432-1477, centre ~737,1452) right above the right inlane switch 5 slot (p17 x 737-743, y 1493-1570). Same design as the left ramp's end (5.21). Heights lowered in M4 (r41): with the U at 150, 5 of 9 right ramp shots stalled at its top (y ~317, height ~146) and fell back; the estimate was +-25, so 125", "approx": true, "milestone": "M4"},
-    {"type": "ramp", "name": "RightRampEndDrop", "points": [[745, 1442], [739, 1468], [739, 1495]], "height_bottom": 70, "height_top": 0, "width_bottom": 56, "width_top": 50, "ramp_type": 0, "wall": 62, "wall_visible": 0, "visible": false, "material": "Opacity80", "src": "VPX stand-in, not a real part (as LeftRampEndDrop): puts the ball at the top of the right inlane (switch 5 slot x ~740, from y 1493) heading down it. Leave it out to let the ball fall off the cup instead", "approx": true, "milestone": "M4"},
+    {"type": "ramp", "name": "RightRampEndDrop", "points": [[745, 1442], [739, 1468], [739, 1495]], "height_bottom": 70, "height_top": 51, "width_bottom": 56, "width_top": 50, "ramp_type": 0, "wall": 62, "wall_visible": 0, "visible": false, "material": "Opacity80", "src": "VPX stand-in, not a real part (as LeftRampEndDrop): puts the ball at the top of the right inlane (switch 5 slot x ~740, from y 1493) heading down it. Leave it out to let the ball fall off the cup instead. M6.3: ends 51 above the playfield, not 0: down to 0 its underside was an invisible wall at the top of the inlane for every ball coming from the playfield (Gary on #46; the r53-r64 \"left inlane roll\" misses, wrongly blamed on the harness in lesson 35). A ball 50 high passes under; a ramp ball drops the last ball-height into the inlane, as off a wireform", "approx": true, "milestone": "M4"},
     {"type": "trigger", "name": "sw71", "x": 893, "y": 567, "switch": 71, "label": "Right Ramp Exit Opto", "surface": "RightRampReturn", "radius": 28, "milestone": "M4", "src": "switch table p15: 71 'Right Ramp Exit Opto' (520-8115-00 tx / 520-8116-00 rx), the only right-ramp switch the switch table lists; 5.17 item 13 'OPTO ASSY, RAMPS'. p17: bracket screws across the return at 881,567 and 906,567, label 71 just above; the photo shows the bracket crossing the clear channel at the same place once parallax is removed. Radius = half the ramp width there: an opto beam spans the ramp (r43: a left ramp ball rode the chute edge past a 20-radius 34, 6/6 at R 65%)", "approx": true},
     {"type": "wall", "name": "GargoyleBracketL", "points": [[664, 663], [699, 676], [668, 762], [638, 754]], "height": 45, "src": "p17 lines (660,664)-(637,751), (664,663)-(699,676), (701,679)-(668,762), (638,754)-(665,764): steel bracket under the left gargoyle (PFP 830-5066-49 on it). LE photo: gargoyle on a sloped stainless bracket. Height estimate.", "visible": true, "material": "Metal", "milestone": "M5", "approx": true},
     {"type": "wall", "name": "GargoyleBracketR", "points": [[782, 706], [790, 709], [790, 804], [752, 795]], "height": 45, "src": "p17 lines (782,706)-(806,714), (779,707)-(750,792), (752,795)-(785,807), wall 3246 on the right: bracket under the right gargoyle (PFP 830-5066-50). Height estimate.. Clipped at x 790 (r46): the p17 outline reaches x 806 and stopped every right loop at y 743 (9/9); the right loop channel runs x 790+ here", "visible": true, "material": "Metal", "milestone": "M5", "approx": true},
@@ -145,7 +147,7 @@
     {"type": "wall", "name": "GarageLockTop", "guide": [[119, 230], [188, 231], [197, 242], [204, 254], [209, 266]], "thick": 5, "height": 50, "visible": true, "material": "Metal", "milestone": "M5", "approx": true, "src": "m5-garage-trunk.json (p17 + manual p12/p14 + 5.16 up-down post): the curve at the top that turns the garage passage left into the lock lane, under the left ramp"},
     {"type": "wall", "name": "GarageLockRight", "guide": [[183, 262], [185, 283], [190, 323], [197, 363], [207, 402]], "thick": 5, "height": 50, "visible": true, "material": "Metal", "milestone": "M5", "approx": true, "src": "m5-garage-trunk.json (p17 + manual p12/p14 + 5.16 up-down post)"},
     {"type": "wall", "name": "GarageLockFloor", "guide": [[207, 400], [150, 420], [104, 436]], "thick": 5, "height": 50, "visible": true, "material": "Metal", "milestone": "M5", "approx": true, "src": "m5-garage-trunk.json (p17 + manual p12/p14 + 5.16 up-down post): sloped floor so locked balls roll down-left to the post and, post down, out into the left orbit"},
-    {"type": "wall", "name": "GaragePassageRight", "guide": [[322, 545], [302, 450], [280, 360], [250, 295], [212, 268]], "thick": 5, "height": 60, "visible": true, "material": "Metal", "milestone": "M5", "approx": true, "src": "m5-garage-trunk.json (p17 + manual p12/p14 + 5.16 up-down post); moved right of the agent's line (255,470 - 212,268) so the passage clears the left ramp chute's right side (the chute width is itself a photo estimate). r47: at 300,540 the passage was only a ball wide beside the left ramp flap; every garage shot hit the wall end"},
+    {"type": "wall", "name": "GaragePassageRight", "guide": [[310, 545], [290, 450], [272, 360], [246, 295], [212, 268]], "thick": 5, "height": 60, "visible": true, "material": "Metal", "milestone": "M5", "approx": true, "src": "m5-garage-trunk.json (p17 + manual p12/p14 + 5.16 up-down post); moved right of the agent's line (255,470 - 212,268) so the passage clears the left ramp chute's right side (the chute width is itself a photo estimate). r47: at 300,540 the passage was only a ball wide beside the left ramp flap; every garage shot hit the wall end. M6.3: lower half 8-12 left again: at y ~425 the gap to house target 45 (355,425) was ~41, a pocket (r66: STALL 320,406, TRAPPED 301,304); now ~54"},
     {"type": "droptarget", "name": "sw38", "x": 262, "y": 400, "rot": -20, "switch": 38, "label": "Garage Drop Target", "milestone": "M5", "approx": true, "src": "m5-garage-trunk.json (p17 + manual p12/p14 + 5.16 up-down post): the 1-bank drop target across the garage passage (p17 228,368, moved into the passage as built; reset coil 14)"},
     {"type": "trigger", "name": "sw39", "x": 148, "y": 382, "radius": 20, "switch": 39, "label": "Garage Lock 1", "milestone": "M5", "approx": true, "src": "m5-garage-trunk.json (p17 + manual p12/p14 + 5.16 up-down post)"},
     {"type": "trigger", "name": "sw40", "x": 152, "y": 332, "radius": 20, "switch": 40, "label": "Garage Lock 2", "milestone": "M5", "approx": true, "src": "m5-garage-trunk.json (p17 + manual p12/p14 + 5.16 up-down post)"},
@@ -223,7 +225,74 @@
         156,
         282
       ]
-    ]
+    ],
+    "dwell": [
+      {
+        "name": "pops middle",
+        "x": 709,
+        "y": 280
+      },
+      {
+        "name": "pops left",
+        "x": 660,
+        "y": 250
+      },
+      {
+        "name": "pops right",
+        "x": 760,
+        "y": 250
+      },
+      {
+        "name": "behind house 280",
+        "x": 280,
+        "y": 60
+      },
+      {
+        "name": "behind house 340",
+        "x": 340,
+        "y": 60
+      },
+      {
+        "name": "behind house 450",
+        "x": 450,
+        "y": 60
+      },
+      {
+        "name": "behind house 520",
+        "x": 520,
+        "y": 60
+      },
+      {
+        "name": "left inlane from field",
+        "x": 150,
+        "y": 1380,
+        "vx": -1,
+        "vy": 2
+      },
+      {
+        "name": "right inlane from field",
+        "x": 718,
+        "y": 1380,
+        "vx": 1,
+        "vy": 2
+      },
+      {
+        "name": "under stairs back",
+        "x": 415,
+        "y": 120
+      },
+      {
+        "name": "crypt ramp wedge",
+        "x": 690,
+        "y": 500
+      },
+      {
+        "name": "garage target pocket",
+        "x": 318,
+        "y": 400
+      }
+    ],
+    "_dwell_note": "M6.3: balls left alone 20 s where Gary saw them stuck on #46 (the pops; behind the house after a plunge): each must leave its spot, or the report fails with TRAPPED/STALL"
   },
   "flipper_shots": {
     "at_pct": [

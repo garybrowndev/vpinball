@@ -25,6 +25,8 @@ COLORS = [(230, 25, 75), (60, 180, 75), (0, 130, 200), (245, 130, 48), (145, 30,
           (240, 50, 230), (210, 245, 60), (250, 190, 212), (0, 128, 128), (170, 110, 40), (128, 0, 0)]
 
 
+TRAPPED = []   # 'TRAPPED x,y for n s' lines from every log
+
 def parse(log):
     lines = open(log, encoding='utf-8', errors='replace').read().splitlines()
     start = max((i for i, l in enumerate(lines) if 'AT 0.00s start' in l or 'AT 0.0s start' in l), default=0)
@@ -46,6 +48,8 @@ def parse(log):
             cur = None
         elif msg.startswith('cradle '):
             cradle['last'] = msg[7:]
+        elif msg.startswith('TRAPPED'):   # a ball moving but confined to one spot for 8 s (autotest.vbs, lesson 39)
+            TRAPPED.append(msg)
         elif msg.startswith('STALL') and cur is not None:
             cur['stall'] = msg
         elif msg.startswith('RESCUE'):
@@ -166,6 +170,9 @@ def main(log, bg, stem, spec=None):
             same = len(set(firsts)) == 1
             stalls = sum('stall' in t for t in ts)
             print('  %-8s %-18s first hit %-18s all: %s%s' % ('same' if same else 'VARIES', name, ' '.join(firsts), ' | '.join(sets), ('  STALL x%d' % stalls) if stalls else ''))
+    for msg in TRAPPED:   # any ball stuck bouncing in one place is a failure, whichever item it came from
+        print('FAIL ' + msg)
+    fails += len(TRAPPED)
     print('%d balls caught before a drain (RESCUE)' % len(rescues))
     print('%d paths' % len(tracks))
     return 1 if fails else 0

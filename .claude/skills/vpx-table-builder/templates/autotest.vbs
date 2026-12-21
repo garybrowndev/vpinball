@@ -22,6 +22,8 @@ Dim atTrackUntil, atTrackName, atFlip, atFlipSide, atFlipDelay, atFlipStage, atF
 Set atCradle = CreateObject("Scripting.Dictionary")   ' side -> Array(x, y): where the ball settled in that cradle the first time
 Set atHop = CreateObject("Scripting.Dictionary")   ' ball ID -> Array(peak height, peak x, peak y, take-off x, take-off y)
 Set atStill = CreateObject("Scripting.Dictionary")   ' ball ID -> game second it stopped moving (-1: reported)
+Dim atLastItem, atItemT0 : atLastItem = "" : atItemT0 = 0   ' the item the ball in play came from (NOT BACK names it)
+Dim atAnchor : Set atAnchor = CreateObject("Scripting.Dictionary")   ' ball ID -> Array(x, y, since, reported): the TRAPPED check
 atRest = BldRestSpots
 atTargets = BldSweep   ' generated from the spec: shots, flipper shots, every switch part, VUKs, outlanes last
 Dim atDrains, atRescue, atShard, atShards : atDrains = BldDrainSpots : atRescue = BldRescue
@@ -76,6 +78,18 @@ Function ATHeldWait(bl, s)
 	End If
 	atHeldSince = 0
 End Function
+' Has the ball in play come back? The next item waits for it (lesson 43: moving the ball on after 3 s hid every ball that
+' never came back: the pops trapped half of them for six milestones). Back = down at the flippers and inlanes (y > 1450),
+' or resting by design (a lock, a kicker, the plunger). Not back after 25 s: logged as NOT BACK (a report failure) and the
+' test moves on so one trap doesn't stop the whole run.
+Function ATBack(bl, s)
+	ATBack = (bl.Y > 1450) Or ATRestSpot(bl)
+	If ATBack Then Exit Function
+	If s - atItemT0 > 25 Then
+		ATLog "NOT BACK " & CInt(bl.X) & "," & CInt(bl.Y) & " after " & Round(s - atItemT0) & " s (" & atLastItem & ")"
+		ATBack = True
+	End If
+End Function
 Function ATActive(b)
 	Dim i, best, bestT, t, s : best = 0 : bestT = 1E9 : s = (GameTime - atT0) / 1000
 	For i = 0 To UBound(b)
@@ -123,6 +137,21 @@ Sub TrackTimer_Timer
 			End If
 		ElseIf atStill.Exists(bl.ID) Then
 			atStill.Remove bl.ID
+		End If
+		' TRAPPED: moving, but inside a 120-unit circle for 8 s (a ball bouncing between pops forever, lesson 39); a ball at a
+		' place it rests by design (locks, kickers, the plunger) is not trapped
+		If ATRestSpot(bl) Then
+			If atAnchor.Exists(bl.ID) Then atAnchor.Remove bl.ID
+		ElseIf Not atAnchor.Exists(bl.ID) Then
+			atAnchor(bl.ID) = Array(bl.X, bl.Y, s, False)
+		Else
+			Dim an : an = atAnchor(bl.ID)
+			If (bl.X - an(0)) ^ 2 + (bl.Y - an(1)) ^ 2 > 120 ^ 2 Then
+				atAnchor(bl.ID) = Array(bl.X, bl.Y, s, False)
+			ElseIf s - an(2) > 8 And Not an(3) Then
+				ATLog "TRAPPED " & CInt(an(0)) & "," & CInt(an(1)) & " for " & Round(s - an(2)) & " s (ball " & bl.ID & ", " & (UBound(b) + 1) & " on the table)"
+				atAnchor(bl.ID) = Array(an(0), an(1), an(2), True)
+			End If
 		End If
 		Dim dr : For Each dr In atDrains   ' about to drain: back into play
 			If (bl.X - dr(0)) ^ 2 + (bl.Y - dr(1)) ^ 2 < dr(2) ^ 2 Then
@@ -208,7 +237,7 @@ Sub FlipTimer_Timer
 			Case 5   ' 0.2 s with the ball pinned at the cradle point, then drop the bat
 				If s > atFlipT + 0.2 Then
 					ATBat atFlipSide, False : atFlipT = s : atFlipStage = 1
-					ATTrackStart "flip:" & atFlipSide & ":" & atFlipDelay, 3.5
+					ATTrackStart "flip:" & atFlipSide & ":" & atFlipDelay, 30
 				End If
 			Case 1   ' fire when the ball has rolled atFlipDelay % of the way down the dropped bat (or after 2 s)
 				Dim pv2, frac : frac = -1
@@ -218,13 +247,13 @@ Sub FlipTimer_Timer
 					Next
 				End If
 				If frac * 100 >= atFlipDelay Or s >= atFlipT + 2 Then
-					ATBat atFlipSide, True : atFlipStage = 2 : atFlipT = s
+					ATBat atFlipSide, True : atFlipStage = 2 : atFlipT = s : atItemT0 = s
 					ATLog "fire " & atFlipSide & " with the ball " & Round(frac * 100) & "% down the bat (wanted " & atFlipDelay & "%)"
 				End If
 			Case 2
 				If s >= atFlipT + 0.35 Then ATBat atFlipSide, False : atFlipStage = 3
 			Case 3
-				If atTrackUntil = 0 Then atFlip = False : atTrackID = -1 : atBallSince = s - 2.9   ' the next item right away
+				If s >= atFlipT + 0.6 Then atFlip = False : atBallSince = s - 2.9   ' the next item once this ball is back (ATBack); its path is followed until then
 		End Select
 	End If
 End Sub
@@ -261,15 +290,17 @@ Sub AutoTestTimer_Timer
 				If b(a).X >= 850 And b(a).Y > 1900 And atPlungeMs > 0 And s > atBallSince + 1 Then
 					BldPlungerKey True : vpmTimer.AddTimer atPlungeMs, "BldPlungerKey False'"
 					ATLog "plunge: pulled " & atPlungeMs & " ms with the ball at " & CInt(b(a).X) & "," & CInt(b(a).Y)
-					ATTrackStart "plunge:" & atPlungeMs, 4 + atPlungeMs / 1000 : atTrackID = b(a).ID
+					ATTrackStart "plunge:" & atPlungeMs, 30 : atTrackID = b(a).ID : atItemT0 = s
 					atNextLaunch = s + 6 + atPlungeMs / 1000 : atBallSince = s + atPlungeMs / 1000 + 3 : atPlungeMs = 0   ' no new placement until the plunged ball has had 6 s (r57: the next item took it mid-flight)
 				ElseIf b(a).X >= 850 And b(a).Y > 1900 And s > atNextLaunch And Not atFlip And atPlungeMs = 0 Then
 					Controller.Switch(swLaunch) = True : vpmTimer.AddTimer 200, "Controller.Switch(swLaunch) = False'"
 					ATLog "Launch (" & swLaunch & ") with the ball at " & CInt(b(a).X) & "," & CInt(b(a).Y) : atNextLaunch = s + 4
 				End If
 				' a ball out of the shooter lane for 3 s: put it on the next item
-				If s - atBallSince > 3 And Not (b(a).X >= 850 And b(a).Y > 1900) And Not atFlip And Not ATHeldWait(b(a), s) Then
+				If s - atBallSince > 3 And Not (b(a).X >= 850 And b(a).Y > 1900) And Not atFlip And Not ATHeldWait(b(a), s) And ATBack(b(a), s) Then
+					If atTrackUntil > 0 Then atTrackUntil = 0 : ATLog "track off " & atTrackName   ' the last item's path ends once its ball is back
 					Dim tg : tg = atTargets(atTarget Mod (UBound(atTargets) + 1))
+					atLastItem = tg(0) : atItemT0 = s
 					If Left(tg(0), 5) = "flip:" Then   ' the ball is placed by TrackTimer once the flipper is up
 						atFlipSide = Mid(tg(0), 6, 1) : atFlipDelay = CInt(Mid(tg(0), 8)) : atFlipX = tg(1) : atFlipY = tg(2)
 						ATBat atFlipSide, True : atFlip = True : atFlipStage = -1 : atFlipT = s
@@ -280,8 +311,9 @@ Sub AutoTestTimer_Timer
 					If atStill.Exists(b(a).ID) Then atStill.Remove b(a).ID
 					ATLog "ball placed on " & tg(0) & " at " & tg(1) & "," & tg(2)
 					atTarget = atTarget + 1 : atBallSince = s - 0.5   ' next placement 2.5 s later (a flipper shot sets its own)
-					If Left(tg(0), 5) = "shot:" Then ATTrackStart tg(0), 2.5
+					If Left(tg(0), 5) = "shot:" Then ATTrackStart tg(0), 30   ' followed until the ball is back (ATBack), not 2.5 s
 					If Left(tg(0), 7) = "plunge:" Then atPlungeMs = CLng(Mid(tg(0), 8)) : atTrackID = -1   ' the ball sits on the plunger; the lane branch above pulls and fires it
+					If Left(tg(0), 6) = "dwell:" Then ATTrackStart tg(0), 20 : atBallSince = s + 17   ' left alone 20 s: does it ever leave (TRAPPED check)
 					If Not atFlip Then atProbe = s + 1.5
 				End If
 				' where the placed ball is 1.5 s later (shots: did it go round the orbit, or fall into the shooter lane)
