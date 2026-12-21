@@ -314,13 +314,13 @@ file before relying on any value here. Edit it only while VPX is closed, and bac
 ; --- View set ---
 BGSet                = 1                  ; Cabinet view set
 CabinetAutofitMode   = 0                  ; Off: Gary's deliberate Legacy-view setup since 2026-07-04
-FullScreen           = 1
+PlayfieldFullScreen  = 1                  ; NOT "FullScreen": the code stopped reading that key (Settings_properties.inl)
 
 ; --- Display target ---
 PlayfieldDisplay     = <display name>     ; matched by name
 PlayfieldWidth       = 3840
 PlayfieldHeight      = 2160
-RefreshRate          = 144
+PlayfieldRefreshRate = 143.990005         ; NOT "RefreshRate" (unread). Exact value the cabinet ini holds
 GfxBackend           = Direct3D11
 SyncMode             = 1                  ; Hardware V-Sync. NOT 3 — Frame Pacing stutters.
 MaxFramerate         = -1.0               ; Uncapped; V-Sync drives cadence
