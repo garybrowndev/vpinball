@@ -6,7 +6,7 @@
 # Writes into build\<Rev>\: run<k>\ (pref folder with vpinball.log, pinmame folder, ini), shots\, load.csv, tracks_*.png.
 # Real-time check: each run's VPMU log says "N frames run (X s), ... Y s of wall-clock time"; the report prints the
 # emulated/wall ratio per run (1.0 = keeping up). Physics is 1000 Hz whatever the frame rate (src/physics/physconst.h).
-# Exit 1 if a shot FAILs.
+# Exit 1 if a shot FAILs. SERVER cap: at most -MaxServerCopies (3) VPX at once across all sessions; a copy waits for a slot.
 # Cabinet copies (Gary's OK 2026-12-21: the cabinet is a test machine whenever he isn't playing): -CabinetRuns N runs N more
 # copies on the VPM cabinet (Cabinet-PlayTest.ps1: lock, DCOM checks, NVRAM backup + hash check, stop at once if Gary starts
 # a table). They are numbered after the SERVER runs and share the sweep (AT_SHARDS = Runs + CabinetRuns); their logs land in
@@ -22,6 +22,7 @@ param(
    [int]$Fps = 60,
    [int]$CabinetRuns = 0,
    [string]$Tag = '',
+   [int]$MaxServerCopies = 3,   # Gary, 2026-12-21: at most 3 VPX on SERVER at once, all sessions counted (4 froze his RDP)
    [string]$Work = 'F:\Spike2\builder',
    [string]$Ini = 'F:\Spike2\builder\test\server-test.ini',
    [string]$PinMameBase = 'F:\Spike2\builder\pinmame-test'   # roms junction + nvram the runs copy
@@ -43,6 +44,7 @@ New-Item -ItemType Directory -Force $shots | Out-Null
 $invoke = Join-Path $skill '..\vpx-table-author\shared\scripts\Invoke-Vpx.ps1'
 $baseIni = Get-Content $Ini -Raw
 $jobs = @()
+if ($Runs -gt $MaxServerCopies) { throw "-Runs $Runs is over the SERVER cap of $MaxServerCopies VPX at once (-MaxServerCopies)" }
 $t0 = Get-Date
 for ($k = 0; $k -lt $Runs; $k++) {
    $rd = Join-Path $out "run$k"
@@ -70,12 +72,16 @@ for ($k = 0; $k -lt $Runs; $k++) {
    foreach ($f in @($vpx) + @(Get-ChildItem -LiteralPath $vpx.DirectoryName -File | Where-Object { $_.BaseName -eq $vpx.BaseName -and $_.Extension -in '.ini', '.nix' })) {
       Copy-Item -LiteralPath $f.FullName -Destination (Join-Path $rd $f.Name) -Force
    }
+   # SERVER cap, counted across every session: wait for a free slot rather than fail
+   while (($n = @(Get-Process VPinballX* -ErrorAction SilentlyContinue).Count) -ge $MaxServerCopies) {
+      "waiting for a VPX slot ($n running, cap $MaxServerCopies)"; Start-Sleep -Seconds 15
+   }
    $jobs += Start-Job -ScriptBlock {
       param($i, $v, $n, $p, $sec, $shard, $shards)
       $env:AT_SHARD = $shard; $env:AT_SHARDS = $shards
       & pwsh -NoProfile -File $i -Command Play -Source $v -Ini $n -PrefPath $p -TimeoutSec $sec 2>&1
    } -ArgumentList $invoke, $runVpx, $runIni, (Join-Path $rd 'pref'), $Seconds, $k, $total
-   Start-Sleep -Seconds 2   # stagger the starts a little
+   Start-Sleep -Seconds 5   # stagger the starts, and let this copy show up before the next slot count
 }
 # a caption window under each copy: which test item is running, in a plain sentence, and the time left (Gary, 2026-12-21).
 # Jobs, so they stay tracked and are stopped below
@@ -178,6 +184,8 @@ foreach ($k in ($logSrc.Keys | Sort-Object)) {
    $m = @(Select-String -LiteralPath $lg -Pattern 'frames run \((\d+) s\).*? (\d+) s of wall-clock' | ForEach-Object { , @([int]$_.Matches[0].Groups[1].Value, [int]$_.Matches[0].Groups[2].Value) } | Where-Object { $_[0] -ge 30 })
    if ($m.Count -ge 2) { $de = $m[-1][0] - $m[0][0]; $dw = $m[-1][1] - $m[0][1]; 'run{0}: emulated {1} s in {2} s of wall clock (ratio {3:N2}; 1.00 = real time)' -f $k, $de, $dw, ($de / [math]::Max(1, $dw)) }
    else { "run${k}: too few VPMU timing lines for a real-time ratio" }
+   $gs = & (Join-Path $PSScriptRoot 'Get-GameSpeed.ps1') -Log $lg
+   'run{0}: game speed {1} (per minute: {2}; game seconds per wall-clock second, from the AT lines)' -f $k, $gs.Overall, ($gs.Minutes -join ' ')
 }
 $bg = Join-Path $Work "$($s.table.work_folder)\review\photo\le.png"
 if (-not (Test-Path $bg)) { $bg = Join-Path $Work "$($s.table.work_folder)\$($s.table.playfield_image)" }
