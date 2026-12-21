@@ -161,3 +161,45 @@ then it comes out of the left orbit. So I think it goes under the ramp, the left
   (dropped by the box-edge filter), snapping each target to its p17 post, sizes from the p38 table (1 = 3/16" x9,
   2 = 3/4" x2, 3 = 1", 4 = 1-1/4", 5 = 2-1/2" x2, 6 = 7/16" OD sleeve x7, 12 flipper rubbers, 11 plunger tip).
 
+
+M3.2 result (r33, 2026-12-20): 20 posts, 4 bands, 3 top-lane guides in the spec (`manual\m32-rubbers.json`,
+`manual\m32-guides.json`; sling bands are the sling walls; 21 bare screws/standoffs left out). The right orbit band
+stopped every right loop (lessons.md 23); fixed in M4.1. Not installed on its own: it ships inside M4.1.
+
+## M4.1 status (2026-12-20): left ramp, installed as #41
+
+- Left ramp from `manual\m4-left-ramp.json` (p17 plan, heights estimated +-25): flap, chute (8 -> 150), steel U-turn,
+  clear return (146 -> 135), end piece dropping into the left inlane. Optos 34 (chute) and 35 (return) sit on the ramp.
+- **The left orbit moved** (lessons.md 26): it runs up x 18-130, under the clear return, where its arrow insert points.
+  M3's `LeftOrbitBlock` was the return's flange lines; it is now `TrunkBlock` (trunk only). Switch 32 at 68,320 is a guess.
+- Photo re-registered (v2, 24 playfield-level points, within 5.8 VPU): `review\photo\le.png`.
+- r36 (2 copies, 510 s each, real time): **63/63 shot checks pass**, 0 hops (14 ramp rides filtered), no stalls in shots.
+  Left ramp 9/9 (34, 35, then inlane 2). Left orbit 9/9 and comes round the top and down past 83 and the spinner.
+  Right loop 9/9 all the way round (81, 83, down past 32).
+
+### Shot sheet for Gary (M4.1, #41)
+
+Measured in r36. "% down the bat" = how far from the pivot (0%) to the tip (100%) the ball is when you flip.
+
+| Shot | Flipper | Where on the bat | Expected | r36 |
+|:--|:--|:--|:--|:--|
+| Left ramp | Right | 60% (just past the middle) | Up the film strip, round the top, down the clear rail into the left inlane | 5/6 |
+| Crypt (dead head door) | Left | 60% | Into the crypt | 5/6 |
+| Left orbit | none yet | - | The right flipper no longer reaches it now the lane moved left; M6 (real bat size) | - |
+| Right loop | Left | 80% | Spinner (3 of 4 got there; the full loop needs M6's stronger bats) | 3/4 |
+| Pops | Right | 80% | Up into the pop bumpers (switches 65-67) | 3/5 |
+| Trunk targets | Right | 90% | The left target bank (switch 25) | 4/5 |
+
+Things to watch: does the ramp feel too steep or too slow (heights are estimates)? Does the ball drop cleanly into the
+left inlane off the ramp end? Anywhere the ball stops?
+
+### Questions for Gary (M4.1)
+
+1. Left orbit: does it start just left of the ramp entrance and run up the far left, under the clear ramp return?
+2. Where is the left orbit switch (32): near the top under the ramp's U-turn, or lower?
+3. Heights above the wood, if you can measure: the ramp's top U-turn, the clear return beside the trunk, the end cup.
+4. Off the ramp end, does the ball always land in the left inlane, or can it bounce into the outlane?
+5. Top right: is there a one-way gate between the top lanes and the right loop?
+6. Is there a metal guide left of top lane 63, or is that the house's base?
+7. Right flipper about 50% down the bat: in r36 that ball goes up under the left ramp (where the garage lane will be) and
+   comes back with no switch. On the real game, does that shot go into the garage?
