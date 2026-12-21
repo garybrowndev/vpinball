@@ -35,11 +35,25 @@ atShard = CInt(CreateObject("WScript.Shell").Environment("PROCESS")("AT_SHARD"))
 atShards = CInt(CreateObject("WScript.Shell").Environment("PROCESS")("AT_SHARDS"))
 On Error GoTo 0
 If atShards < 1 Then atShards = 1 : atShard = 0
-If atShards > 1 Then   ' keep every atShards-th item, starting at atShard
-	Dim atAll, atK, atN : atAll = atTargets : atN = 0
-	ReDim atTargets((UBound(atAll) - atShard) \ atShards)
-	For atK = atShard To UBound(atAll) Step atShards : atTargets(atN) = atAll(atK) : atN = atN + 1 : Next
-End If
+If atShards > 1 Then ATShardSplit
+' Split by item NAME, not by position: a shot's repeats sit next to each other, so taking every n-th item put the same
+' shot on every copy at the same moment (Gary 2026-12-21). Each distinct name goes to one copy, round robin in list order,
+' with all its repeats. A Sub, so its names stay local: a script-level "Dim atN" was VBScript's Atn (names ignore case)
+' and broke VPW's "PI = 4 * Atn(1)" with a Type mismatch at load (r81)
+Sub ATShardSplit
+	Dim all, k, cnt, grp, g, mine : all = atTargets : cnt = 0 : Set grp = CreateObject("Scripting.Dictionary")
+	For k = 0 To UBound(all)
+		If Not grp.Exists(all(k)(0)) Then grp.Add all(k)(0), grp.Count Mod atShards
+		If grp(all(k)(0)) = atShard Then cnt = cnt + 1
+	Next
+	If cnt = 0 Then cnt = 1
+	ReDim mine(cnt - 1) : g = 0
+	For k = 0 To UBound(all)
+		If grp(all(k)(0)) = atShard Then mine(g) = all(k) : g = g + 1
+	Next
+	If g = 0 Then mine(0) = all(0)
+	atTargets = mine
+End Sub
 atStep = 0 : atTarget = 0 : atBallSince = -1 : atLastLog = 0 : atNextLaunch = 0 : atNoBallSince = 0 : atProbe = 0
 atTrackUntil = 0 : atTrackName = "" : atFlip = False : atFlipStage = 0 : atLastTR = "" : atTrackID = -1
 

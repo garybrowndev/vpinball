@@ -20,7 +20,8 @@
         450.06,
         686.52
       ]
-    }
+    },
+    "physics": "vpw"
   },
   "parts": [
     {"type": "flipper", "name": "LeftFlipper", "x": 276, "y": 1776, "length": 118, "start": 121.5, "end": 70, "src": "fig p17 bat outline (manual p38: flipper rubber)"},
