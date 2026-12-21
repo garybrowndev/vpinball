@@ -3,8 +3,8 @@
 ' (Debug.Print; on while Global.EnableLog / LogScriptOutput are, their default). Steps, in game seconds:
 '   coins on swCoin1, START, then whenever a ball is in play: flips, and the ball moved onto the next item of BldSweep:
 '   - "shot:<name>"   the ball fired from a point with a velocity (spec shots)
-'   - "flip:<L|R>:<ms>"  a flipper shot: the flipper held up, the ball dropped onto it rolls to the cradle; the flipper
-'     drops, and is fired again <ms> later, so it meets the ball at a different point of the bat each time
+'   - "flip:<L|R>:<pct>"  a flipper shot: the flipper held up, the ball settles in the cradle; the flipper drops, and is
+'     fired when the ball has rolled <pct> % of the way from pivot to tip (logged: "fire L with the ball 62% down the bat")
 '   - every switch part (the ball placed to hit it); the VUKs; the outlanes last (they drain it).
 ' TrackTimer (20 ms) logs the ball's path during shots and flipper shots:  "track on <item>", "TR x,y" ..., "track off".
 ' scripts/plot_tracks.py draws those paths over the playfield and lists the switches each one closed.
@@ -198,10 +198,19 @@ Sub FlipTimer_Timer
 					ATBat atFlipSide, False : atFlipT = s : atFlipStage = 1
 					ATTrackStart "flip:" & atFlipSide & ":" & atFlipDelay, 3.5
 				End If
-			Case 1
-				If s >= atFlipT + atFlipDelay / 1000 Then ATBat atFlipSide, True : atFlipStage = 2
+			Case 1   ' fire when the ball has rolled atFlipDelay % of the way down the dropped bat (or after 2 s)
+				Dim pv2, frac : frac = -1
+				If UBound(b) >= 0 Then
+					For Each pv2 In BldPivots
+						If pv2(0) = atFlipSide Then frac = ((b(a).X - pv2(1)) * pv2(3) + (b(a).Y - pv2(2)) * pv2(4)) / pv2(5)
+					Next
+				End If
+				If frac * 100 >= atFlipDelay Or s >= atFlipT + 2 Then
+					ATBat atFlipSide, True : atFlipStage = 2 : atFlipT = s
+					ATLog "fire " & atFlipSide & " with the ball " & Round(frac * 100) & "% down the bat (wanted " & atFlipDelay & "%)"
+				End If
 			Case 2
-				If s >= atFlipT + atFlipDelay / 1000 + 0.35 Then ATBat atFlipSide, False : atFlipStage = 3
+				If s >= atFlipT + 0.35 Then ATBat atFlipSide, False : atFlipStage = 3
 			Case 3
 				If atTrackUntil = 0 Then atFlip = False : atTrackID = -1 : atBallSince = s - 2.9   ' the next item right away
 		End Select
