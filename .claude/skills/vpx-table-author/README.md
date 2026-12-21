@@ -16,7 +16,7 @@ only for the final load check and Gary's play.
 | File | Use |
 |:--|:--|
 | `scripts/Invoke-Vpx.ps1` | Every VPX command line (`-Convert`, `-Audit`, `-ExtractVBS`, `-Play`) with a timeout; prints a stuck dialog's text; refuses cabinet paths. Exe: the pinned copy of the cabinet's deployed exe, `F:\Spike2\builder\vpx-pinned` (has the VPMU plugin; re-copy after each deploy-vpx) |
-| `scripts/Test-VbsSyntax.ps1` | Compile-check a table script without running it, plus name clashes with core.vbs / controller.vbs / spike2.vbs |
+| `scripts/Test-VbsSyntax.ps1` | Compile-check a table script without running it, plus name clashes with core.vbs / controller.vbs / spike2.vbs and script-level names that hide a VBScript built-in |
 | `scripts/Get-ProcessWindows.ps1` | Text of a process's windows and dialog controls |
 | `scripts/Cabinet-Lock.ps1` | The cabinet lock between sessions: acquire before cabinet work, assert before **every** launch, release after |
 | `references/pack-format.md` | The VPX JSON pack: layout, fields, what VPX silently drops, the sidecar `.vbs` trap |

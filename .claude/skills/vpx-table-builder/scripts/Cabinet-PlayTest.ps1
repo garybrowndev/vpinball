@@ -21,9 +21,59 @@ function Invoke-CabCmd([string]$Line) {
    if ($r.ReturnValue -ne 0) { throw "cabinet process create failed ($($r.ReturnValue)): $Line" }
    $r.ProcessId
 }
-# For Play-Test -On auto: is the cabinet free right now (no unexpired lock, no VPX running)? Never throws.
+# Self-healing (2026-12-21: a Play-Test stopped mid-run left 3 cabinet copies running and the lock held). Every run writes
+# owner.json (SERVER name, Play-Test PID + start time) into its folder. A test process on the cabinet (VPX, launcher or
+# caption, found by its command line pointing into a builder-tests folder) is an orphan when its run's Play-Test is gone;
+# for a run from before owner.json, when no live lock covers it. Orphans are closed, their junctions removed, and a lock
+# held by a dead run is released. Gary's VPX never matches (its command line is outside these folders).
+function Repair-CabOrphans([string]$Cabinet = 'virtualpin', [string]$LockFile = 'Z:\Dumps\cabinet-lock.json',
+                           [string[]]$Roots = @('C:\Dumps\builder-tests', 'C:\Visual Pinball\Spike2\builder-tests'), [switch]$DryRun) {
+   $s = New-CimSession -ComputerName $Cabinet -SessionOption (New-CimSessionOption -Protocol Dcom)
+   $alive = @{}
+   $testAlive = {
+      param($id)
+      if ($alive.ContainsKey($id)) { return $alive[$id] }
+      $own = $null
+      foreach ($root in $Roots) { $p = Join-Path ($root -replace '^C:', 'Z:') "$id\owner.json"; if (Test-Path -LiteralPath $p) { $own = Get-Content -LiteralPath $p -Raw | ConvertFrom-Json } }
+      $v = if (-not $own) { $null }   # a run from before owner.json: unknown
+           elseif ($own.server -ne $env:COMPUTERNAME) { $true }   # another machine's run: can't tell, leave it
+           else { $h = Get-Process -Id $own.pid -ErrorAction SilentlyContinue; [bool]($h -and $h.StartTime.Ticks -eq [long]$own.start) }
+      $alive[$id] = $v; $v
+   }
+   $lock = if (Test-Path $LockFile) { Get-Content $LockFile -Raw | ConvertFrom-Json }
+   $lockLive = $lock -and ([datetime]$lock.until) -gt (Get-Date)
+   $lockRun = if ($lockLive -and $lock.owner -match '^vpx-table-builder:(.+)$') { $Matches[1] }
+   $lockDead = $lockRun -and ((& $testAlive $lockRun) -eq $false)
+   $rx = '(?i)(' + (($Roots | ForEach-Object { [regex]::Escape($_) }) -join '|') + ')\\([^\\"]+)\\'
+   $orphans = @(Get-CimInstance -CimSession $s Win32_Process | Where-Object { $_.CommandLine -and $_.CommandLine -match $rx } | ForEach-Object {
+      $id = [regex]::Match($_.CommandLine, $rx).Groups[2].Value
+      $a = & $testAlive $id
+      if ($a -eq $false -or ($null -eq $a -and (-not $lockLive -or $lockDead))) { [pscustomobject]@{ P = $_; Id = $id } }
+   })
+   $msgs = @()
+   if ($DryRun) { Remove-CimSession $s; return @($orphans | ForEach-Object { "would close $($_.P.Name) pid $($_.P.ProcessId) of run $($_.Id)" }) + $(if ($lockDead) { "would release the lock of dead run $lockRun" } else { "lock: $(if ($lockLive) { "live, $($lock.owner)" } else { 'none or expired' })" }) }
+   foreach ($o in $orphans) { Invoke-CimMethod -CimSession $s -InputObject $o.P -MethodName Terminate | Out-Null; $msgs += "closed orphan $($o.P.Name) pid $($o.P.ProcessId) of run $($o.Id)" }
+   foreach ($id in @($orphans.Id | Select-Object -Unique)) {
+      foreach ($root in $Roots) {
+         foreach ($j in @(Get-ChildItem -LiteralPath (Join-Path ($root -replace '^C:', 'Z:') $id) -Recurse -Depth 2 -Directory -Attributes ReparsePoint -ErrorAction SilentlyContinue)) {
+            $cab = $j.FullName -replace '^Z:', 'C:'
+            Invoke-CimMethod -CimSession $s -ClassName Win32_Process -MethodName Create -Arguments @{ CommandLine = "cmd /c rmdir `"$cab`"" } | Out-Null
+            $msgs += "removed orphan junction $cab"
+         }
+      }
+   }
+   if ($lockDead) {
+      Start-Sleep 2
+      $now = Get-Content $LockFile -Raw -ErrorAction SilentlyContinue | ConvertFrom-Json
+      if ($now -and $now.owner -eq $lock.owner) { Remove-Item $LockFile; $msgs += "released the lock of dead run $lockRun" }
+   }
+   Remove-CimSession $s
+   $msgs
+}
+# For Play-Test -On auto: is the cabinet free right now (no unexpired lock, no VPX running)? Heals orphans first. Never throws.
 function Test-CabFree([string]$Cabinet = 'virtualpin', [string]$LockFile = 'Z:\Dumps\cabinet-lock.json') {
    try {
+      Repair-CabOrphans -Cabinet $Cabinet -LockFile $LockFile | ForEach-Object { "cabinet: $_" } | Write-Host
       if (Test-Path $LockFile) { if ([datetime](Get-Content $LockFile -Raw | ConvertFrom-Json).until -gt (Get-Date)) { return $false } }
       $s = New-CimSession -ComputerName $Cabinet -SessionOption (New-CimSessionOption -Protocol Dcom)
       $n = @(Get-CimInstance -CimSession $s Win32_Process -Filter "Name LIKE 'VPinball%'").Count
@@ -41,7 +91,7 @@ function Wait-CabPath([string]$Path, [bool]$Exists, [int]$Sec = 15) {
 function Start-CabRuns {
    param(
       [int[]]$Indices, [int]$Shards, [string]$RunRoot, [IO.FileInfo]$Vpx, [string]$BaseIni, [int]$Seconds, [int]$Fps,
-      [string]$Rom, [string]$PinMameBase, [string]$Label,
+      [string]$Rom, [string]$PinMameBase, [string]$Label, [string]$Items,
       [string]$Cabinet = 'virtualpin',
       [string]$Exe = 'C:\Visual Pinball\VPinballX_BGFX64_BH.exe',                                        # cabinet-local
       [string]$CabTables = 'D:\OneDrive\machine backups\virtualpin\Emulation\Visual Pinball\Tables',    # cabinet-local
@@ -63,11 +113,17 @@ function Start-CabRuns {
       Locked = $false; Stopped = $false; Aborted = $null; Report = [Collections.Generic.List[string]]::new(); LastLaunch = $null
    }
    $c = $script:Cab
+   Repair-CabOrphans -Cabinet $Cabinet | ForEach-Object { $c.Report.Add($_) }
    & $c.Lock -Acquire -Owner $c.Owner -Purpose "play test $Label x$($Indices.Count)" -Minutes ([Math]::Ceiling(($Seconds + 120 + 5 * $Indices.Count) / 60) + 5)
    $c.Locked = $true
    try {
       if (Test-Path -LiteralPath $c.Dir) { throw "exists (new folders only): $($c.Dir)" }
       New-Item -ItemType Directory $c.Dir | Out-Null
+      @{ server = $env:COMPUTERNAME; pid = $PID; start = (Get-Process -Id $PID).StartTime.Ticks; owner = $c.Owner } | ConvertTo-Json |
+         Set-Content -LiteralPath (Join-Path $c.Dir 'owner.json') -Encoding utf8
+      # the caption window, for the cabinet's Windows PowerShell 5.1: UTF-8 with BOM (its text has a "·")
+      [IO.File]::WriteAllText((Join-Path $c.Dir 'Show-TestCaption.ps1'), (Get-Content (Join-Path $PSScriptRoot 'Show-TestCaption.ps1') -Raw), [Text.UTF8Encoding]::new($true))
+      if ($Items -and (Test-Path -LiteralPath $Items)) { Copy-Item -LiteralPath $Items -Destination (Join-Path $c.Dir 'test-items.json') }
       # live NVRAM: back up and hash before anything starts
       if (Test-Path -LiteralPath $c.LiveNv) {
          $c.NvBackup = Join-Path $c.Dir "live-nvram-backup-$Rom.nv"
@@ -133,12 +189,17 @@ function Start-CabRuns {
          # cabinet-side launcher: starts VPX in Gary's session and closes it by itself at -Seconds+60
          $q = { param($s) "'" + ($s -replace "'", "''") + "'" }
          $vpxArgs = "-PrefPath `"$crd\pref`" -Ini `"$crd\test.ini`" -Play `"$crd\$($Vpx.Name)`""
+         $capArgs = "-NoProfile -STA -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$($c.CabDir)\Show-TestCaption.ps1`" -Log `"$crd\pref\vpinball.log`" -Items `"$($c.CabDir)\test-items.json`" -Run $k -Runs $Shards -Seconds $Seconds -X $(20 + 380 * $j) -Y 900 -Width 360"
          @(
             "`$env:AT_SHARD = '$k'; `$env:AT_SHARDS = '$Shards'"
             "Set-Location (Split-Path $(& $q $Exe))"
             "`$p = Start-Process -FilePath $(& $q $Exe) -ArgumentList $(& $q $vpxArgs) -PassThru"
             "`"started pid `$(`$p.Id) `$(Get-Date -Format s)`" | Set-Content $(& $q "$crd\launcher.log")"
+            # the caption window beside this copy (Gary: he couldn't tell what the cabinet copies were doing), same session
+            "`$cp = Start-Process -FilePath powershell.exe -ArgumentList $(& $q $capArgs) -PassThru"
+            "`"caption pid `$(`$cp.Id)`" | Add-Content $(& $q "$crd\launcher.log")"
             "if (-not `$p.WaitForExit($(($Seconds + 60) * 1000))) { Stop-Process -Id `$p.Id -Force; `"watchdog closed it `$(Get-Date -Format s)`" | Add-Content $(& $q "$crd\launcher.log") }"
+            "Stop-Process -Id `$cp.Id -Force -ErrorAction SilentlyContinue"
          ) | Set-Content -LiteralPath (Join-Path $rd 'launch.ps1') -Encoding utf8
          "@echo off`r`npowershell -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$crd\launch.ps1`"`r`n" |
             Set-Content -LiteralPath (Join-Path $rd 'launch.cmd') -Encoding ascii -NoNewline
@@ -220,6 +281,9 @@ function Stop-CabRuns {
          $mine | ForEach-Object { Invoke-CimMethod -CimSession $c.Cim -InputObject $_ -MethodName Terminate | Out-Null }
          Start-Sleep 2
       }
+      # captions and launchers of this run (powershell.exe with this run's folder on its command line), by PID
+      Get-CimInstance -CimSession $c.Cim Win32_Process -Filter "Name = 'powershell.exe'" | Where-Object { $_.CommandLine -and $_.CommandLine.Contains($c.CabDir) } |
+         ForEach-Object { Invoke-CimMethod -CimSession $c.Cim -InputObject $_ -MethodName Terminate | Out-Null }
       $left = @(Get-CabVpx | Where-Object { Test-CabMine $_ })
       if ($left.Count) { $errs += "test copies still running after 3 tries: pids $($left.ProcessId -join ', ')" } else { $c.Report.Add('all test copies closed') }
    } catch { $errs += "closing copies: $_" }
@@ -246,7 +310,10 @@ function Stop-CabRuns {
          if ($h -eq $c.NvHash) { $c.Report.Add('live NVRAM unchanged (hash match)') }
          elseif (@(Get-CabVpx | Where-Object { -not (Test-CabMine $_) }).Count) { $c.Report.Add("live NVRAM changed while Gary's VPX runs: left alone (backup $($c.NvBackup))") }
          else {
-            Copy-Item -LiteralPath $c.NvBackup -Destination $c.LiveNv -Force
+            # atomic: copy beside the live file, then one rename over it (an interrupted restore leaves the live file whole)
+            $tmp = "$($c.LiveNv).restore-$($c.Id)"
+            Copy-Item -LiteralPath $c.NvBackup -Destination $tmp
+            Move-Item -LiteralPath $tmp -Destination $c.LiveNv -Force
             if ((Get-FileHash -LiteralPath $c.LiveNv).Hash -ne $c.NvHash) { $errs += 'NVRAM restore hash mismatch' } else { $c.Report.Add('live NVRAM had changed: restored from backup (hash match)') }
          }
       }
