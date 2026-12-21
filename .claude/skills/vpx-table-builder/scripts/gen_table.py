@@ -233,6 +233,8 @@ def make_part(tpl_dir, p):
         part['center'] = {'x': float(p['x']), 'y': float(p['y'])}
         part['stroke'] = float(p.get('stroke', 80))
         part['width'] = float(p.get('width', 25))
+        # release speed scales with speed_fire/100 x stroke (src/physics/hitplunger.cpp:258): a short stroke needs more
+        part['speed_fire'] = float(p.get('speed_fire', 100))
         part['mech_plunger'] = True
         part['auto_plunger'] = False
         part['image'] = ''
