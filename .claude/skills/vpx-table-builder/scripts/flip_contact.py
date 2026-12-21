@@ -13,7 +13,7 @@ import statistics
 import sys
 import json
 
-AT = re.compile(r"AT (\d+\.\d+)s (.*?)'?\s*$")
+AT = re.compile(r"AT ([\d,]+\.\d+)s (.*?)'?\s*$")   # VBScript writes 1,033.52 past 999 s: [\d,] (r74: every line after 999 s was dropped)
 
 
 def describe(f):

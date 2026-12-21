@@ -14,18 +14,20 @@ Repeated items (a shot run 3 times): each run must PASS and must not STALL; a su
 closed the same switches (consistent) or not. RESCUE lines (balls caught before a drain) are counted.
 Only the last run in the log counts: a log can hold several runs (each starts with 'AT 0.00s start').
 """
-import json
+import json, math
 import re
 import sys
 
 from PIL import Image, ImageDraw
 
-AT = re.compile(r"AT (\d+\.\d+)s (.*?)'?\s*$")
+AT = re.compile(r"AT ([\d,]+\.\d+)s (.*?)'?\s*$")   # VBScript writes 1,033.52 past 999 s: [\d,] (r74: every line after 999 s was dropped)
 COLORS = [(230, 25, 75), (60, 180, 75), (0, 130, 200), (245, 130, 48), (145, 30, 180), (70, 240, 240),
           (240, 50, 230), (210, 245, 60), (250, 190, 212), (0, 128, 128), (170, 110, 40), (128, 0, 0)]
 
 
 TRAPPED = []   # 'TRAPPED x,y for n s' lines from every log
+SMOOTH = {}    # shot -> y above which its path must be free of hard bounces (shots with smooth: true)
+ANY = {}       # shot -> switches of which at least one must close (expect_any)
 
 def parse(log):
     lines = open(log, encoding='utf-8', errors='replace').read().splitlines()
@@ -60,6 +62,7 @@ def parse(log):
             t = re.match(r'TR (-?\d+),(-?\d+)(?:,(-?[\d.]+))?', msg)
             if t:
                 cur['pts'].append((int(t.group(1)), int(t.group(2))))
+                cur.setdefault('tp', []).append((float(m.group(1).replace(',', '')), int(t.group(1)), int(t.group(2))))
                 if t.group(3):
                     h = float(t.group(3))
                     if h > cur.get('hmax', (-1,))[0]:
@@ -97,6 +100,13 @@ def main(log, bg, stem, spec=None):
     expect, reach = {}, {}
     if spec:
         expect = {'shot:' + s['name']: [str(x) for x in s['expect']] for s in json.load(open(spec, encoding='utf-8')).get('shots', []) if s.get('expect')}
+        # expect_any: the shot passes if it closes at least one of these (the garage: the lock 39-41, or through to the orbit 32)
+        for s_ in json.load(open(spec, encoding='utf-8')).get('shots', []):
+            if s_.get('smooth'):
+                SMOOTH['shot:' + s_['name']] = s_.get('smooth_until_y', 1000)
+        anyx = {'shot:' + s['name']: [str(x) for x in s['expect_any']] for s in json.load(open(spec, encoding='utf-8')).get('shots', []) if s.get('expect_any')}
+        for k, v in anyx.items():
+            expect.setdefault(k, []); ANY[k] = v
         reach = {'shot:' + s['name']: s['reach_y'] for s in json.load(open(spec, encoding='utf-8')).get('shots', []) if s.get('reach_y') is not None}
         # plunges with required switches (a full plunge must reach the left orbit: #47)
         pexp = json.load(open(spec, encoding='utf-8')).get('plunge_tests', {}).get('expect', {})
@@ -157,9 +167,20 @@ def main(log, bg, stem, spec=None):
             print('NOT RUN %s' % name); fails += 1; continue
         for k, t in enumerate(runs):
             miss = [w for w in want if w not in t['sw']]
+            if name in ANY and not any(w in t['sw'] for w in ANY[name]):
+                miss.append('none of ' + ' '.join(ANY[name]))
             top = min((q[1] for q in t['pts']), default=99999)
             if name in reach and top > reach[name]:   # a shot can also require its path to get this far up the table
                 miss.append('path never above y %d (highest y %d)' % (reach[name], top))
+            if name in SMOOTH:   # a guided path (an orbit) must not bounce: no step that loses 40% of the speed (M6.8)
+                tp = t.get('tp', []); v = []
+                for a, b in zip(tp, tp[1:]):
+                    dt = b[0] - a[0]
+                    if dt > 0:
+                        v.append((math.hypot(b[1] - a[1], b[2] - a[2]) / dt / 1000, b[1], b[2]))
+                for (v0, _, _), (v1, x, y) in zip(v, v[1:]):
+                    if v0 > 0.5 and v1 < 0.6 * v0 and y < SMOOTH[name]:
+                        miss.append('hard bounce at %d,%d (speed %.1f -> %.1f)' % (x, y, v0, v1)); break
             bad = bool(miss) or 'stall' in t
             print('%s %s run %d: expect %s%s%s' % ('FAIL' if bad else 'PASS', name, k + 1, ' '.join(want),
                   ('  missing ' + ' '.join(miss)) if miss else '', ('  ' + t['stall']) if 'stall' in t else ''))

@@ -206,7 +206,10 @@ def make_part(tpl_dir, p):
         part['hitEvent'] = 'switch' in p or bool(p.get('sling'))
         part['slingshot_animation'] = False
         if not p.get('sling'):
-            part['overwrite_physics'] = False
+            # VPW wall physics (zCol_Metal / zCol_Plastics). Until M6.8 this was overwrite_physics False with no physics
+            # material, so VPX used its default material: elasticity, friction and scatter all 0 (surface.cpp SetupHitObject).
+            # Every wall hit was a dead stop (m7-physics-plan.md; lesson 45)
+            set_physics(part, p.get('physics') or ('zCol_Metal' if 'Metal' in p.get('material', '') else 'zCol_Plastics'))
     elif t == 'bumper':
         part['radius'] = float(p.get('radius', 45))
         # VPW standard pop physics (craft.md: force 12-15, hit threshold 1.6-2, scatter 2). The template's force 7 /
@@ -256,6 +259,8 @@ def make_part(tpl_dir, p):
         # a standup: rot_z -90 faces +x (right), 90 faces -x, 0 faces the player (template's banks: -75 / 70)
         part['position'] = {'x': float(p['x']), 'y': float(p['y']), 'z': 0.0, 'w': 0.0}
         part['rot_z'] = float(p.get('rot', 0))
+        if 'size_x' in p:   # a wider face than the standard standup (Elvira's pop target 68, ~70 wide: m6-front-house-notes)
+            part['size'] = dict(part['size'], x=float(p['size_x']))
         part['target_type'] = 4 if t == 'target' else 2   # HitTargetRectangle (standup) / DropTargetSimple
         if t == 'droptarget':   # a hit drops it by itself (hittarget.cpp: hit -> m_moveDown), firing _Dropped / _Raised
             part['is_dropped'] = False
@@ -456,7 +461,7 @@ def check_geometry(spec):
     for t in spec['parts']:
         if t['type'] not in ('target', 'droptarget'):
             continue
-        a = math.radians(t.get('rot', 0)); half = 0.69 * 32   # the VPX standup mesh is x -0.69..0.66 at size 32
+        a = math.radians(t.get('rot', 0)); half = 0.69 * float(t.get('size_x', 32))   # the VPX standup mesh is x -0.69..0.66 times size x
         for s in (-half, 0, half):
             x, y = t['x'] + math.cos(a) * s, t['y'] + math.sin(a) * s
             for r in ramps:
@@ -490,7 +495,10 @@ def describe_items(spec, items):
             out[name] = '%s flipper hits a rolling ball %s%% of the way down the bat (pivot = 0%%): where does that shot go?' % (
                 'Left' if side == 'L' else 'Right', pct)
         elif name.startswith('plunge:'):
-            out[name] = 'Plunger pulled for %s ms, then let go: which skill shot does that strength make?' % name[7:]
+            ms = name[7:].rstrip('g')
+            out[name] = ('Plunger pulled for %s ms, then let go, with the control gate opened as the game does after a real plunge: '
+                         'a full plunge must go round to the left orbit.' % ms) if name.endswith('g') else \
+                'Plunger pulled for %s ms, then let go: which skill shot does that strength make?' % ms
         elif name.startswith('dwell:'):
             out[name] = 'A ball dropped at "%s" and left alone for 20 s: it must find its way out (fails if TRAPPED or NOT BACK).' % name[6:]
         else:
@@ -668,6 +676,8 @@ def build_script(spec, autotest=False):
                 say('\tIf Sqr(ActiveBall.VelX ^ 2 + ActiveBall.VelY ^ 2) > %s Then Exit Sub' % e['max_speed'])
             for s in e.get('pulse', []):
                 say('\tvpmTimer.PulseSw %d' % s)
+            if not autotest:   # a small event log in real builds too: Gary's games leave evidence in vpinball.log (M6.7: 'never comes out' with nothing to read)
+                say('\tDebug.Print "BLD lock %s: ball in at %s, now " & (%s.Balls + 1)' % (lk['name'], e['part'], bs))
             if autotest:   # "sw N in" is what plot_tracks counts as the switch closing (the stack sets it, no Hit event)
                 say('\tATLog "sw " & Array(%s)(BldMin(%s.Balls, %d)) & " in (lock %s at %s, now " & (%s.Balls + 1) & ")"' % (
                     ', '.join(str(x) for x in lk['switches']), bs, len(lk['switches']) - 1, lk['name'], e['part'], bs))
@@ -689,6 +699,8 @@ def build_script(spec, autotest=False):
             say('\tIf e Then')
             say('\t\tATLog "coil %d %s out, balls " & %s.Balls' % (lk['coil'], lk['name'], bs))
             say('\tEnd If')
+        if not autotest:
+            say('\tIf e Then Debug.Print "BLD coil %d %s kick, balls " & %s.Balls' % (lk['coil'], lk['name'], bs))
         say('\t%s.SolOut e' % bs)
         if autotest:   # 3 s after a kick, no ball may still sit at the exit (#47: the crypt ball never left a too-narrow hood)
             say('\tIf e And %s.Balls >= 0 Then vpmTimer.AddTimer 3000, "BldExitCheck%s \'"' % (bs, lk['name']))
@@ -844,6 +856,8 @@ def build_script(spec, autotest=False):
         pt = spec.get('plunge_tests', {})
         for ms in pt.get('pull_ms', []):
             items += [('plunge:%d' % ms, pt['rest'][0], pt['rest'][1], 0, 0)] * rep_n
+        for ms in pt.get('rom_gate', {}).get('pull_ms', []):   # 'g': the harness opens the gate as the ROM does after a real plunge
+            items += [('plunge:%dg' % ms, pt['rest'][0], pt['rest'][1], 0, 0)] * rep_n
         # dwells: a ball dropped somewhere and left alone 20 s: does it ever leave (the TRAPPED check, lesson 39)
         for dw in test.get('dwell', []):
             items += [('dwell:' + dw['name'], dw['x'], dw['y'], dw.get('vx', 0), dw.get('vy', 0))] * rep_n
@@ -885,6 +899,28 @@ def build_script(spec, autotest=False):
         say('End Function')
         say('Function BldRescue')
         say('\tBldRescue = Array(%d, %d)' % (rx, ry))
+        say('End Function')
+        # the gate the ROM opens (plunge_tests.rom_gate, shots with gate_open): hand-placed test balls never get it from
+        # the ROM (r73), so the harness opens it the way the ROM does after a real plunge / a right orbit (M6.8)
+        gcoils = {spec.get('plunge_tests', {}).get('rom_gate', {}).get('coil')} | {s.get('gate_open') for s in spec.get('shots', [])}
+        gcoils.discard(None)
+        if len(gcoils) > 1:
+            raise SystemExit('test gate: one coil only, got %s' % sorted(gcoils))
+        say('Sub BldTestGate(e)')
+        for c in gcoils:
+            if not any(m['coil'] == c and m['kind'] == 'gate' for m in spec.get('mechs', [])):
+                raise SystemExit('test gate: no gate mech on coil %d' % c)
+            say('\tBldSolMech%d e' % c)
+        say('End Sub')
+        say('Function BldShotGate(n)')
+        say('\tBldShotGate = False')
+        for s in spec.get('shots', []):
+            if s.get('gate_open'):
+                say('\tIf n = "shot:%s" Then BldShotGate = True' % s['name'])
+        say('End Function')
+        rg = spec.get('plunge_tests', {}).get('rom_gate', {})
+        say('Function BldGateTimes')
+        say('\tBldGateTimes = Array(%d, %d)' % (rg.get('delay_ms', 80), rg.get('hold_ms', 3100)))
         say('End Function')
         say('Function BldRestSpots')
         say('\tBldRestSpots = Array(%s)' % ', '.join('Array(%d, %d)' % r for r in rest))

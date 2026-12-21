@@ -41,7 +41,7 @@ function Update-Caption {
             $fs.Seek($state.pos, 'Begin') | Out-Null
             $sr = New-Object IO.StreamReader($fs)
             $txt = $sr.ReadToEnd(); $state.pos = $fs.Length
-            foreach ($m in [regex]::Matches($txt, "AT [\d.]+s (ball placed on (.+?) at -?\d+,-?\d+|plunge: pulled (\d+) ms|fire ([LR]) with the ball (\d+)%|(TRAPPED|NOT BACK|STALL) ([^']*))")) {
+            foreach ($m in [regex]::Matches($txt, "AT [\d.,]+s (ball placed on (.+?) at -?\d+,-?\d+|plunge: pulled (\d+) ms|fire ([LR]) with the ball (\d+)%|(TRAPPED|NOT BACK|STALL) ([^']*))")) {
                if ($m.Groups[2].Success) { $state.item = $m.Groups[2].Value; $state.n++; $state.note = '' }
                elseif ($m.Groups[3].Success) { $state.note = "plunger pulled $($m.Groups[3].Value) ms" }
                elseif ($m.Groups[4].Success) { $state.note = "fired: ball $($m.Groups[5].Value)% down the bat" }

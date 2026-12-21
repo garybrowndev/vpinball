@@ -18,6 +18,7 @@
 ' Parallel runs: environment AT_SHARD / AT_SHARDS (set by Play-Test.ps1 -Runs N) give this run every N-th sweep item.
 Dim atT0, atStep, atNextFlip, atBallSince, atTargets, atTarget, atLastLog, atNextLaunch, atNoBallSince, atProbe, atHeldSince
 Dim atPlungeMs : atPlungeMs = 0   ' a plunge item: pull the manual plunger this long, then let go
+Dim atPlungeGate : atPlungeGate = False   ' a "plunge:<ms>g" item: open the control gate as the ROM does after a real plunge
 Dim atTrackUntil, atTrackName, atFlip, atFlipSide, atFlipDelay, atFlipStage, atFlipT, atLastTR, atStill, atRest, atTrackID, atFlipX, atFlipY, atHop, atCradle, atSettle
 Set atCradle = CreateObject("Scripting.Dictionary")   ' side -> Array(x, y): where the ball settled in that cradle the first time
 Set atHop = CreateObject("Scripting.Dictionary")   ' ball ID -> Array(peak height, peak x, peak y, take-off x, take-off y)
@@ -300,7 +301,14 @@ Sub AutoTestTimer_Timer
 				If b(a).X >= 850 And b(a).Y > 1900 And atPlungeMs > 0 And s > atBallSince + 1 Then
 					BldPlungerKey True : vpmTimer.AddTimer atPlungeMs, "BldPlungerKey False'"
 					ATLog "plunge: pulled " & atPlungeMs & " ms with the ball at " & CInt(b(a).X) & "," & CInt(b(a).Y)
-					ATTrackStart "plunge:" & atPlungeMs, 30 : atTrackID = b(a).ID : atItemT0 = s
+					If atPlungeGate Then   ' open the gate the way the ROM does after a real plunge (m6-rom-probe: 0.08 s after, held 3.1 s)
+						Dim gt : gt = BldGateTimes
+						vpmTimer.AddTimer atPlungeMs + gt(0), "BldTestGate True'" : vpmTimer.AddTimer atPlungeMs + gt(0) + gt(1), "BldTestGate False'"
+						ATTrackStart "plunge:" & atPlungeMs & "g", 30
+					Else
+						ATTrackStart "plunge:" & atPlungeMs, 30
+					End If
+					atTrackID = b(a).ID : atItemT0 = s : atPlungeGate = False
 					atNextLaunch = s + 6 + atPlungeMs / 1000 : atBallSince = s + atPlungeMs / 1000 + 3 : atPlungeMs = 0   ' no new placement until the plunged ball has had 6 s (r57: the next item took it mid-flight)
 				ElseIf b(a).X >= 850 And b(a).Y > 1900 And s > atNextLaunch And Not atFlip And atPlungeMs = 0 Then
 					Controller.Switch(swLaunch) = True : vpmTimer.AddTimer 200, "Controller.Switch(swLaunch) = False'"
@@ -309,6 +317,7 @@ Sub AutoTestTimer_Timer
 					' skill shot (a ball placed in the lane by the test gets no gate, r73), so this is where "full plunge goes
 					' round to the left orbit" can be checked
 					If atTrackUntil = 0 Then ATTrackStart "launch", 12 : atTrackID = b(a).ID
+					atBallSince = s + 5   ' no placement for 8 s: r74's one launch that fired was put on the next item 0.1 s later
 				End If
 				' a ball out of the shooter lane for 3 s: put it on the next item
 				If s - atBallSince > 3 And Not (b(a).X >= 850 And b(a).Y > 1900) And Not atFlip And Not ATHeldWait(b(a), s) And ATBack(b(a), s) Then
@@ -326,7 +335,13 @@ Sub AutoTestTimer_Timer
 					ATLog "ball placed on " & tg(0) & " at " & tg(1) & "," & tg(2)
 					atTarget = atTarget + 1 : atBallSince = s - 0.5   ' next placement 2.5 s later (a flipper shot sets its own)
 					If Left(tg(0), 5) = "shot:" Then ATTrackStart tg(0), 30   ' followed until the ball is back (ATBack), not 2.5 s
-					If Left(tg(0), 7) = "plunge:" Then atPlungeMs = CLng(Mid(tg(0), 8)) : atTrackID = -1   ' the ball sits on the plunger; the lane branch above pulls and fires it
+					If Left(tg(0), 7) = "plunge:" Then   ' the ball sits on the plunger; the lane branch above pulls and fires it
+						Dim pg : pg = Mid(tg(0), 8) : atPlungeGate = (Right(pg, 1) = "g")
+						If atPlungeGate Then pg = Left(pg, Len(pg) - 1)
+						atPlungeMs = CLng(pg) : atTrackID = -1
+					End If
+					' a right orbit the ROM would open the control gate for (0.06 s after switch 83): open it for the shot
+					If BldShotGate(tg(0)) Then BldTestGate True : vpmTimer.AddTimer 4000, "BldTestGate False'"
 					If Left(tg(0), 6) = "dwell:" Then ATTrackStart tg(0), 20 : atBallSince = s + 17   ' left alone 20 s: does it ever leave (TRAPPED check)
 					If Not atFlip Then atProbe = s + 1.5
 				End If
