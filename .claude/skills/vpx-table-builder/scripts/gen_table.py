@@ -313,6 +313,11 @@ def make_part(tpl_dir, p):
         part['rotation'] = float(p.get('rotation', 0))
         part['length'] = float(p.get('length', 80))
         part['two_way'] = bool(p.get('two_way', False))
+        # VPX 10.9 gives a visible gate's bracket plates their own colliders, at +-0.335..0.349 x length along the axis,
+        # and Collidable = False leaves them on (src/parts/gate.cpp AddBracketColliders, put_Collidable). A gate across an
+        # orbit lane can stand a bracket in the ball's path: "bracket": false drops them (r80le: the open ControlGate's
+        # bracket at 549,17 turned every full plunge down behind the house)
+        part['show_bracket'] = bool(p.get('bracket', True))
     elif t in ('target', 'droptarget'):
         # a standup: rot_z -90 faces +x (right), 90 faces -x, 0 faces the player (template's banks: -75 / 70)
         part['position'] = {'x': float(p['x']), 'y': float(p['y']), 'z': 0.0, 'w': 0.0}
