@@ -78,7 +78,7 @@ cabinet load check (#39); Gary's play pending. Details and receipts: `titles/eho
    load check (one Play-Test copy, `-Tag loadcheck`) that fails on any script error in the log (`-SkipLoadCheck` skips
    it). New folder per revision, never reused. The build fails when the audit says a part reaches into the ball,
    unless that spec part has `audit_ok: "<reason>"`; a gate whose bracket stands in a lane takes `bracket: false`
-   (lessons 54).
+   (lessons 55).
 5. **Test on SERVER** (VPMU runs here: see `references/lessons.md`) - an `-AutoTest` build with
    `F:\Spike2\builder\test\server-test.ini` (`-Ini`, never the shared ini) and a PinMAME folder of its own
    (`F:\Spike2\builder\pinmame-test`: `roms` junction, `nvram` restored from the post-Guided-Setup copy before
@@ -167,6 +167,15 @@ none of it optional:
 - Checks the cabinet's process list every 2 s. A VPX it did not start means Gary started a table: every test copy is
   closed at once and the lock released; his process is never touched. Tested 2026-12-21 with a stand-in VPX: the test
   copy's log stopped about 4 s after the stand-in started.
+- Shows a caption window under each cabinet copy, as on SERVER: copy number, item n of N, time run and left, the
+  item's sentence, TRAPPED / NOT BACK / STALL notes. It runs in Gary's session from the same launcher, reads that copy's
+  log on the cabinet, and is closed with its copy.
+- Heals a run that was killed mid-way (`Repair-CabOrphans`, before every cabinet run and in `-On auto`'s check). Each
+  run writes `owner.json` (SERVER PID and start time). Test processes whose run's Play-Test is gone are closed, their
+  junctions removed, and a lock held by that dead run released. Tested 2026-12-21: a run killed with 2 copies up left 9
+  processes and its lock; the next run cleared them all, then ran. `Repair-CabOrphans -DryRun` only reports.
+- The live NVRAM cannot be left half-written. Test copies never use it. A restore, needed only if its hash changed
+  while no foreign VPX ran, copies beside it and renames over it in one step.
 - Measures frame rate per copy with the cabinet's PresentMon (VPX logs no frame rate), and CPU and GPU load through
   DCOM performance counters. Speed per copy, two ways (`Get-GameSpeed.ps1`): game speed = game seconds of the `AT`
   lines per wall-clock second, per minute (VPX's clock); and VPMU's emulated/wall ratio (the Stern CPU). A copy needs
