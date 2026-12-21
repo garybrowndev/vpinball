@@ -156,7 +156,7 @@ if ($CabinetRuns) {
    $started = $false
    try {
       Start-CabRuns -Indices ($Runs..($total - 1)) -Shards $total -RunRoot $out -Vpx $vpx -BaseIni $baseIni -Seconds $Seconds -Fps $Fps `
-         -Rom $s.table.rom -PinMameBase $PinMameBase -Label "$($s.table.work_folder)-$Rev$(if ($Tag) { "-$Tag" })"
+         -Rom $s.table.rom -PinMameBase $PinMameBase -Items $items -Label "$($s.table.work_folder)-$Rev$(if ($Tag) { "-$Tag" })"
       $started = $true
    } catch {
       "cabinet: not started: $_"
