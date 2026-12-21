@@ -137,23 +137,27 @@ one-shot `schtasks /it` task; close VPX through CIM Terminate. Copy to the cabin
 |:--|:--|
 | `references/assets.md` | Starting a title: every asset, its source, how to get it, where it goes, the one question |
 | `references/retro.md` | After each milestone (add a section); before a new title (the open fixes) |
-| `../vpx-table-author/shared/references/craft.md` | (shared) Before physics (M6), looks (M8), ramps, inserts, targets: VPW standards, nFozzy/Roth/Fleep, materials, lighting, images, cited |
+| `../vpx-table-author/shared/references/craft.md` | (shared) Before physics (M6), looks (M7), ramps, inserts, targets: VPW standards, nFozzy/Roth/Fleep, materials, lighting, images, cited |
 | `../vpx-table-author/shared/references/` | (shared) `pack-format.md`, `testing.md`, `gary-touchpoints.md`, `assets.md`; `scripts/Cabinet-Lock.ps1` for cabinet hand-off |
 | `references/lessons.md` | Before changing the generator or debugging a build: every trap hit so far, with the fix |
 | `titles/ehoh/README.md` | Working on Elvira: sources, receipts, what's next |
 | `../vpx-table-author/planning/` | The original research, plan and critique (builder-plan, critic, research-*) |
 | `../spike-tables/` | Cards, ROM sets, cabinet plumbing, launchers, TEST-GUIDE |
 
-## Milestones (from builder-plan, retargeted to Elvira)
+## Milestones (from builder-plan, retargeted to Elvira; renumbered 2026-12-20: there was no M7)
 
 | # | Milestone | State |
 |:--|:--|:--|
 | M1 | Flat table: flippers, slings, pops, lanes, trough, shooter, auto plunger | Done; Gary played it on the cabinet 2026-12-20 |
 | M2 | Every playfield switch at its figure position; every insert as a light at its Light Reference number | Done on SERVER (r9/r10): 30 switches, 156 lights. On the cabinet as TEST-GUIDE #38; Gary played it 2026-12-20 ("seemed fine") |
 | M3 | Flat geometry traced from the figure: orbits, lanes, guides | Done: M3.1 (r31) on the cabinet as #40; Gary played it 2026-12-20, "all looked good", after the shot sheet from position-fired flipper tests (r32) |
-| M3.2 | Everything else at playfield level: every post and rubber (manual p38 rubber locations and sizes), top-lane guides and lane dividers, wire rails (p39-40 assemblies, p47 posts), checked on the rectified photo (Gary 2026-12-20) | Next |
-| M4 | Ramps (left ramp, house ramp), one at a time, placed-ball tests before Gary | Generator support in; left ramp layout from Gary in titles/ehoh/README.md |
-| M5 | Mechs: crypt (mech 0), house diverter / ramp / turret (mechs 1-3, VPMU closes their switches), trunk, VUKs, drop target | |
-| M6 | Physics baseline from the VPW example table; Gary's feel verdicts | |
-| M8 | Looks (optional): real playfield art, plastics | |
-| M9 | Generalise: a second title reaches M1 from a new spec | |
+| M3.2 | Everything else at playfield level: every post and rubber (manual's rubber-location page), top-lane guides and lane dividers, wire rails and ball guides (top/bottom assembly pages), checked on the rectified photo (Gary 2026-12-20) | In progress |
+| M4 | Ramps, one at a time: **left ramp** (with its plastic return to the left inlane), **right ramp**, **house ramp**; placed-ball and flipper-shot tests before Gary | Generator support in; left ramp layout from Gary in titles/<set>/README.md |
+| M5 | Mechs: every coil- or motor-driven toy (crypt door, scoop and VUK; house diverter, house ramp lift, turret; trunk lock; garage up-down post; drop target; VUKs) | |
+| M6 | Physics: VPW standards (nFozzy flippers, rubber dampening, materials; craft.md), real bat size; Gary's feel verdicts | |
+| M7 | **Looks (required: Gary wants it as real and exact as possible)**: real playfield art, plastics, decals, toys (house, skull, For Sale sign), lighting | |
+| M8 | Generalise: a second title reaches M1 from a new spec | |
+
+**Coverage rule:** before a title starts, map every page of the manual's parts section (every location drawing and every
+playfield assembly) to a milestone, in ``titles/<set>/README.md``. Nothing on the real machine may be left without one
+(2026-12-20: posts and rubbers and the right ramp had none until Gary noticed).

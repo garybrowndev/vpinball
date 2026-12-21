@@ -128,3 +128,26 @@ left ramp to the lock (popup post 13, optos 39-41 beside the left orbit lane) an
 orbit. The left ramp: chute up to the steel U-turn at the top left, then the clear return down the far left past the trunk
 to the **left inlane** (when the trunk isn't taking the ball). Gary's words: "when you hit the garage lock, it locks, and
 then it comes out of the left orbit. So I think it goes under the ramp, the left ramp, and then out the left orbit."
+
+## Coverage: every manual parts page mapped to a milestone (2026-12-20)
+
+| Manual section (page) | Milestone |
+|:--|:--|
+| 5.1 rubber parts, locations and sizes (38) | M3.2 |
+| 5.3 / 5.4 playfield assemblies top / bottom (39, 40) | M3.2 (rails, guides, posts); the rest by item below |
+| 5.8 shooter, 5.9 auto launch, 5.10 trough (43-44) | M1 (done) |
+| 5.11 slingshot, 5.12 / 5.13 flippers, 5.14 pop bumpers (44-46) | M1 geometry (done); M6 physics |
+| 5.15 VUK (47) | M5 (crypt and cellar VUKs; flat holes since M2) |
+| 5.16 up-down post (47) | M5 (garage lock post, coil 13) |
+| 5.17 right ramp (48) | M4 |
+| 5.18 left ramp, 5.19 left plastic ramp, 5.21 left plastic ramp end (48-49) | M4 |
+| 5.22 ball guide 24, 5.23 ramp lift (50) | M4 / M5 (house ramp lift is a motor mech) |
+| 5.24-5.28 house, roofs, house motor (51-53) | M5 (motor toys: diverter, ramp, turret); M7 (house model) |
+| 5.29 For Sale sign (54) | M7 |
+| 5.30 house ramp (54) | M4 |
+| 5.31-5.34 crypt, crypt mech, scoop, motor (55-56) | M5 |
+| 5.35 skull (56) | M7 |
+| 5.20, 5.27 (not in the section headings found) | to check: probably on the pages above |
+| 5.5-5.7 backbox, speaker panel, cabinet; 5.36 back panel | not part of the table (the cabinet's own) |
+| Trunk (no assembly heading found) | M5 (lid coil 10, eject 11, lock switches 28/29) |
+
