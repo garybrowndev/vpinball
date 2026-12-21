@@ -7,6 +7,12 @@
 # Real-time check: each run's VPMU log says "N frames run (X s), ... Y s of wall-clock time"; the report prints the
 # emulated/wall ratio per run (1.0 = keeping up). Physics is 1000 Hz whatever the frame rate (src/physics/physconst.h).
 # Exit 1 if a shot FAILs.
+# Cabinet copies (Gary's OK 2026-12-21: the cabinet is a test machine whenever he isn't playing): -CabinetRuns N runs N more
+# copies on the VPM cabinet (Cabinet-PlayTest.ps1: lock, DCOM checks, NVRAM backup + hash check, stop at once if Gary starts
+# a table). They are numbered after the SERVER runs and share the sweep (AT_SHARDS = Runs + CabinetRuns); their logs land in
+# the same run<k>\at.log layout, so one plot_tracks call reads both machines. -Runs 0 -CabinetRuns N = cabinet only.
+#   pwsh -File Play-Test.ps1 -Title ehoh -Rev r76 -Runs 2 -CabinetRuns 3 -Tag both1
+# -Tag puts this play test's runs in build\<Rev>\<Tag>\ (a new folder), so repeated tests of one build never mix logs.
 param(
    [Parameter(Mandatory)][string]$Title,
    [Parameter(Mandatory)][string]$Rev,
@@ -14,6 +20,8 @@ param(
    [int]$Seconds = 360,
    [int]$ShotEvery = 15,
    [int]$Fps = 60,
+   [int]$CabinetRuns = 0,
+   [string]$Tag = '',
    [string]$Work = 'F:\Spike2\builder',
    [string]$Ini = 'F:\Spike2\builder\test\server-test.ini',
    [string]$PinMameBase = 'F:\Spike2\builder\pinmame-test'   # roms junction + nvram the runs copy
@@ -25,6 +33,11 @@ $s = Get-Content $spec -Raw | ConvertFrom-Json
 $out = Join-Path $Work "$($s.table.work_folder)\build\$Rev"
 $vpx = Get-ChildItem $out -Filter '*AUTOTEST.vpx' | Select-Object -First 1
 if (-not $vpx) { throw "no AUTOTEST .vpx in $out (build with -AutoTest)" }
+$total = $Runs + $CabinetRuns
+if ($total -lt 1) { throw 'nothing to run: -Runs and -CabinetRuns are both 0' }
+$items = Join-Path $out 'test-items.json'
+if ($Tag) { $out = Join-Path $out $Tag }   # the runs, shots, load and plots of this play test; the build stays one up
+if ($CabinetRuns) { foreach ($k in $Runs..($total - 1)) { if (Test-Path (Join-Path $out "run$k\at.log")) { throw "run$k\at.log exists in $out (a new -Tag keeps tests apart)" } } }
 $shots = Join-Path $out 'shots'
 New-Item -ItemType Directory -Force $shots | Out-Null
 $invoke = Join-Path $skill '..\vpx-table-author\shared\scripts\Invoke-Vpx.ps1'
@@ -61,7 +74,7 @@ for ($k = 0; $k -lt $Runs; $k++) {
       param($i, $v, $n, $p, $sec, $shard, $shards)
       $env:AT_SHARD = $shard; $env:AT_SHARDS = $shards
       & pwsh -NoProfile -File $i -Command Play -Source $v -Ini $n -PrefPath $p -TimeoutSec $sec 2>&1
-   } -ArgumentList $invoke, $runVpx, $runIni, (Join-Path $rd 'pref'), $Seconds, $k, $Runs
+   } -ArgumentList $invoke, $runVpx, $runIni, (Join-Path $rd 'pref'), $Seconds, $k, $total
    Start-Sleep -Seconds 2   # stagger the starts a little
 }
 # a caption window under each copy: which test item is running, in a plain sentence, and the time left (Gary, 2026-12-21).
@@ -72,19 +85,40 @@ for ($k = 0; $k -lt $Runs; $k++) {
    $capJobs += Start-Job -ScriptBlock {
       param($c, $lg, $it, $k, $n, $sec)
       & pwsh -NoProfile -STA -File $c -Log $lg -Items $it -Run $k -Runs $n -Seconds $sec -X (20 + 380 * $k) -Y 900 -Width 360 2>&1
-   } -ArgumentList $cap, (Join-Path $out "run$k\pref\vpinball.log"), (Join-Path $out 'test-items.json'), $k, $Runs, $Seconds
+   } -ArgumentList $cap, (Join-Path $out "run$k\pref\vpinball.log"), $items, $k, $total, $Seconds
 }
-"started $Runs run(s) at $($t0.ToString('HH:mm:ss'))"
+"started $Runs SERVER run(s) at $($t0.ToString('HH:mm:ss'))"
+$logSrc = @{}
+for ($k = 0; $k -lt $Runs; $k++) { $logSrc[$k] = Join-Path $out "run$k\pref\vpinball.log" }
+$cabOn = $false
+if ($CabinetRuns) {
+   . (Join-Path $PSScriptRoot 'Cabinet-PlayTest.ps1')
+   $started = $false
+   try {
+      Start-CabRuns -Indices ($Runs..($total - 1)) -Shards $total -RunRoot $out -Vpx $vpx -BaseIni $baseIni -Seconds $Seconds -Fps $Fps `
+         -Rom $s.table.rom -PinMameBase $PinMameBase -Label "$($s.table.work_folder)-$Rev$(if ($Tag) { "-$Tag" })"
+      $started = $true
+   } catch {
+      "cabinet: not started: $_"
+      $script:Cab.Report | ForEach-Object { "cabinet: $_" }
+      if (-not $Runs) { exit 2 }
+   }
+   if ($started) {
+      $cabOn = $true
+      foreach ($r in $script:Cab.Runs) { New-Item -ItemType Directory -Force (Join-Path $out "run$($r.K)") | Out-Null; $logSrc[$r.K] = $r.Log }
+      "started $CabinetRuns cabinet run(s) in $($script:Cab.Dir)"
+   }
+}
 $saver = Join-Path $PSScriptRoot 'Save-ProcessWindows.ps1'
 $load = Join-Path $out 'load.csv'
-'elapsed_s,cpu_pct,gpu_pct,vpx_processes' | Set-Content $load
+'elapsed_s,cpu_pct,gpu_pct,vpx_processes,cab_cpu_pct,cab_gpu_pct' | Set-Content $load
 $next = $ShotEvery; $nextLoad = 5
 # VPX keeps one log of at most 5 MB and drops the older part when it fills (src/utils/Logger.cpp:161); a long run's
 # ball tracks pass that (r73 kept only its last 2-10 minutes). Copy each log's new lines as they come into run<k>\at.log
 $logPos = @{}
 function Save-NewLog {
-   for ($k = 0; $k -lt $Runs; $k++) {
-      $src = Join-Path $out "run$k\pref\vpinball.log"; $dst = Join-Path $out "run$k\at.log"
+   foreach ($k in $logSrc.Keys) {
+      $src = $logSrc[$k]; $dst = Join-Path $out "run$k\at.log"
       if (-not (Test-Path $src)) { continue }
       try {
          $fs = [IO.File]::Open($src, 'Open', 'Read', 'ReadWrite'); $pos = [long]$logPos[$k]
@@ -95,22 +129,31 @@ function Save-NewLog {
       } catch { }
    }
 }
-while (@($jobs | Where-Object State -eq 'Running').Count) {
+$nextCab = 0; $cabLive = $cabOn
+try {
+while (@($jobs | Where-Object State -eq 'Running').Count -or $cabLive) {
    Start-Sleep -Seconds 1
    Save-NewLog
+   if ($cabLive -and ((Get-Date) - $t0).TotalSeconds -ge $nextCab) {
+      $nextCab = ((Get-Date) - $t0).TotalSeconds + 2
+      $cabLive = Watch-CabRuns
+      if ($script:Cab.Aborted) { "cabinet: $($script:Cab.Aborted)" }
+   }
    $el = [int]((Get-Date) - $t0).TotalSeconds
-   $procs = @(Get-Process VPinballX* -ErrorAction SilentlyContinue | Where-Object { $_.StartTime -gt $t0 })
+   $procs = if ($Runs) { @(Get-Process VPinballX* -ErrorAction SilentlyContinue | Where-Object { $_.StartTime -gt $t0 }) } else { @() }   # -Runs 0: other sessions' SERVER copies are not ours
    if ($el -ge $nextLoad) {
       $nextLoad += 5
       $cpu = [int](Get-CimInstance Win32_Processor | Measure-Object LoadPercentage -Average).Average
       $gpu = try { [int]((& nvidia-smi --query-gpu=utilization.gpu --format=csv,noheader,nounits) | Select-Object -First 1) } catch { -1 }
-      "$el,$cpu,$gpu,$($procs.Count)" | Add-Content $load
+      $cl = if ($cabLive) { try { Get-CabLoad } catch { ',' } } else { ',' }
+      "$el,$cpu,$gpu,$($procs.Count),$cl" | Add-Content $load
    }
    if ($el -ge $next) {
       $next += $ShotEvery
       foreach ($p in $procs) { try { & $saver -ProcessId $p.Id -OutPrefix (Join-Path $shots ('t{0:D3}_p{1}' -f $el, $p.Id)) | Out-Null } catch { } }
    }
 }
+} finally { if ($cabOn) { Stop-CabRuns } }
 Save-NewLog   # the last lines
 $jobs | ForEach-Object { Receive-Job $_ | Select-Object -Last 2 }
 $jobs | Remove-Job
@@ -122,13 +165,17 @@ if ($pngs.Count -and $blank -eq $pngs.Count) { "WARNING: all screenshots are bla
 elseif ($blank) { "note: $blank of $($pngs.Count) screenshots blank (RDP disconnected for part of the run)" }
 # load and real time
 $l = Import-Csv $load
-if ($l) { 'load: CPU avg {0:N0}% max {1}%, GPU avg {2:N0}% max {3}%' -f ($l | Measure-Object cpu_pct -Average).Average, ($l | Measure-Object cpu_pct -Maximum).Maximum, ($l | Measure-Object gpu_pct -Average).Average, ($l | Measure-Object gpu_pct -Maximum).Maximum }
+if ($l -and $Runs) { 'load: CPU avg {0:N0}% max {1}%, GPU avg {2:N0}% max {3}%' -f ($l | Measure-Object cpu_pct -Average).Average, ($l | Measure-Object cpu_pct -Maximum).Maximum, ($l | Measure-Object gpu_pct -Average).Average, ($l | Measure-Object gpu_pct -Maximum).Maximum }
+$cl = @($l | Where-Object cab_cpu_pct -ne '')
+if ($cl) { 'cabinet load: CPU avg {0:N0}% max {1}%, GPU avg {2:N0}% max {3}%' -f ($cl | Measure-Object cab_cpu_pct -Average).Average, ($cl | Measure-Object cab_cpu_pct -Maximum).Maximum, ($cl | Measure-Object cab_gpu_pct -Average).Average, ($cl | Measure-Object cab_gpu_pct -Maximum).Maximum }
+if ($cabOn) { Get-CabFps; $script:Cab.Report | ForEach-Object { "cabinet: $_" } }
 $logs = @()
-for ($k = 0; $k -lt $Runs; $k++) {
+foreach ($k in ($logSrc.Keys | Sort-Object)) {
    $lg = Join-Path $out "run$k\at.log"   # the whole run (the 5 MB vpinball.log may have rolled over)
-   $logs += $lg
    # between the first report after boot (>= 30 s emulated) and the last one: emulated seconds per wall-clock second
-   $m = @(Select-String -Path $lg -Pattern 'frames run \((\d+) s\).*? (\d+) s of wall-clock' | ForEach-Object { , @([int]$_.Matches[0].Groups[1].Value, [int]$_.Matches[0].Groups[2].Value) } | Where-Object { $_[0] -ge 30 })
+   if (-not (Test-Path -LiteralPath $lg)) { "run${k}: no log (the copy never started)"; continue }
+   $logs += $lg
+   $m = @(Select-String -LiteralPath $lg -Pattern 'frames run \((\d+) s\).*? (\d+) s of wall-clock' | ForEach-Object { , @([int]$_.Matches[0].Groups[1].Value, [int]$_.Matches[0].Groups[2].Value) } | Where-Object { $_[0] -ge 30 })
    if ($m.Count -ge 2) { $de = $m[-1][0] - $m[0][0]; $dw = $m[-1][1] - $m[0][1]; 'run{0}: emulated {1} s in {2} s of wall clock (ratio {3:N2}; 1.00 = real time)' -f $k, $de, $dw, ($de / [math]::Max(1, $dw)) }
    else { "run${k}: too few VPMU timing lines for a real-time ratio" }
 }
