@@ -16,6 +16,10 @@ he confirms a key design point are fine; questions a file, a figure or a test ru
   2. Review gate: the spec overlaid on the rectified photo, plus the mech list mapped to milestones.
   3. Per milestone: OK to install on the cabinet, then his play verdict, asked with what to look for.
   4. Design calls only he can judge: feel (physics), looks, a toy that behaves unlike its documents.
+  **Claude is the table's author; Gary advises and reviews.** He is a very skilled player and engineer/scientist: ask him
+  for feel, shot geometry, physics judgement and engineering review, at the right moment, batched and specific, with
+  evidence and a recommendation. Know enough to take his advice, and to push back with evidence when it is wrong
+  (`../vpx-table-author/shared/references/gary-touchpoints.md`).
   Everything else is worked out from the sources and tested on SERVER. Each milestone's retro (`references/retro.md`)
   says which touchpoints were planned and which were not; an unplanned one is a gap to fix.
 - Gathering assets (manuals, figures, device lists, scans, photos) is a defined step: `references/assets.md`.
