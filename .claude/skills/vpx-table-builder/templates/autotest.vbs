@@ -23,6 +23,7 @@ Dim atTrackUntil, atTrackName, atFlip, atFlipSide, atFlipDelay, atFlipStage, atF
 Set atCradle = CreateObject("Scripting.Dictionary")   ' side -> Array(x, y): where the ball settled in that cradle the first time
 Set atHop = CreateObject("Scripting.Dictionary")   ' ball ID -> Array(peak height, peak x, peak y, take-off x, take-off y)
 Set atStill = CreateObject("Scripting.Dictionary")   ' ball ID -> game second it stopped moving (-1: reported)
+Dim atNotBackItem : atNotBackItem = -1
 Dim atLastItem, atItemT0 : atLastItem = "" : atItemT0 = 0   ' the item the ball in play came from (NOT BACK names it)
 Dim atAnchor : Set atAnchor = CreateObject("Scripting.Dictionary")   ' ball ID -> Array(x, y, since, reported): the TRAPPED check
 atRest = BldRestSpots
@@ -90,6 +91,8 @@ Function ATBack(bl, s)
 	ATBack = (bl.Y > 1450) Or ATRestSpot(bl)
 	If ATBack Then Exit Function
 	If s - atItemT0 > 25 Then
+		If atNotBackItem = atItemT0 Then ATBack = True : Exit Function   ' logged once per item (r76 logged it every frame: 147 lines)
+		atNotBackItem = atItemT0
 		ATLog "NOT BACK " & CInt(bl.X) & "," & CInt(bl.Y) & " after " & Round(s - atItemT0) & " s (" & atLastItem & ")"
 		ATBack = True
 	End If

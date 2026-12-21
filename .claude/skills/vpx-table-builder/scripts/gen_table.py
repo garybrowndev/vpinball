@@ -938,6 +938,11 @@ def build_script(spec, autotest=False):
                       for gy in range(y0, y1 + 1, grid['step']) for gx in range(x0, x1 + 1, grid['step'])
                       if not inside_any_wall(spec, gx, gy, 27)]
             items = gitems if test.get('only') == 'grid' else items + gitems
+        only = test.get('only')
+        if isinstance(only, list):   # a quick check while working: only the items whose name starts with one of these (Gary 2026-12-21: test what you change, at that moment)
+            items = [i for i in items if any(i[0].startswith(p) for p in only)]
+            if not items:
+                raise SystemExit('test.only %s matches no test item' % only)
         items.sort(key=lambda i: (0 if i[0].startswith(('shot:', 'flip:', 'plunge:', 'dwell:')) else 2 if i[0] in vuks else 3 if i[0] in ('sw1', 'sw6') else 1))
         say(', _\n'.join('\t\tArray("%s", %d, %d, %g, %g)' % (n, x, y, vx, vy) for n, x, y, vx, vy in items) + ')')
         # one plain sentence per item, for the caption window over a running test (Show-TestCaption.ps1, Gary 2026-12-21)
