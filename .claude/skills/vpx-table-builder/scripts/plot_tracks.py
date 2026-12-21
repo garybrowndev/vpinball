@@ -89,10 +89,11 @@ def main(log, bg, stem, spec=None):
     for one in log.split(';'):   # several parallel runs: their logs joined with ';'
         t, h, r = parse(one)
         tracks += t; hops += h; rescues += r
-    expect = {}
+    expect, reach = {}, {}
     if spec:
         import json
         expect = {'shot:' + s['name']: [str(x) for x in s['expect']] for s in json.load(open(spec, encoding='utf-8')).get('shots', []) if s.get('expect')}
+        reach = {'shot:' + s['name']: s['reach_y'] for s in json.load(open(spec, encoding='utf-8')).get('shots', []) if s.get('reach_y') is not None}
     groups = {'shots': [t for t in tracks if t['name'].startswith('shot:')],
               'flipL': [t for t in tracks if t['name'].startswith('flip:L')],
               'flipR': [t for t in tracks if t['name'].startswith('flip:R')]}
@@ -131,6 +132,9 @@ def main(log, bg, stem, spec=None):
             print('NOT RUN %s' % name); fails += 1; continue
         for k, t in enumerate(runs):
             miss = [w for w in want if w not in t['sw']]
+            top = min((q[1] for q in t['pts']), default=99999)
+            if name in reach and top > reach[name]:   # a shot can also require its path to get this far up the table
+                miss.append('path never above y %d (highest y %d)' % (reach[name], top))
             bad = bool(miss) or 'stall' in t
             print('%s %s run %d: expect %s%s%s' % ('FAIL' if bad else 'PASS', name, k + 1, ' '.join(want),
                   ('  missing ' + ' '.join(miss)) if miss else '', ('  ' + t['stall']) if 'stall' in t else ''))

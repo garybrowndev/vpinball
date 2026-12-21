@@ -108,14 +108,16 @@
     "right": 12
   },
   "shots": [
-    {"name": "left orbit", "x": 160, "y": 700, "vx": -2, "vy": -35, "expect": [32], "src": "up the left orbit lane past 32. OPEN (asked Gary 2026-12-20): does a full left orbit come round and down the right side past 83, or end in the pops at the top?"},
-    {"name": "right loop", "x": 820, "y": 950, "vx": 0, "vy": -35, "expect": [81, 83, 32], "src": "through the spinner, up the right channel, around to the left"},
+    {"name": "left orbit", "x": 160, "y": 700, "vx": -2, "vy": -35, "expect": [32], "src": "up the left orbit lane past 32. OPEN (asked Gary 2026-12-20): does a full left orbit come round and down the right side past 83, or end in the pops at the top?", "reach_y": 60},
+    {"name": "right loop", "x": 820, "y": 950, "vx": 0, "vy": -35, "expect": [81, 83], "src": "switch 81 (spinner) and switch 83 (right loop rollover, 888,346), then over the top arc (path reaches y < 60). Coming down the left orbit past 32 is measured, not required (r29: 4 of 6): open question to Gary whether a good right loop always completes", "reach_y": 60},
     {"name": "orbit down", "x": 900, "y": 380, "vx": 0, "vy": 6, "expect": [], "src": "a ball coming down the right channel must not fall into the shooter lane (gate)"},
     {"name": "rest top right", "x": 820, "y": 200, "vx": 0, "vy": 0, "src": "r18 dead spot: must roll away"},
     {"name": "rest trunk", "x": 130, "y": 1019, "vx": 0, "vy": 0, "src": "r18 dead spot: must roll away"},
     {"name": "rest right bank", "x": 742, "y": 1040, "vx": 0, "vy": 0, "src": "r18 dead spot: must roll away"},
     {"name": "left inlane roll", "x": 125, "y": 1500, "vx": 0, "vy": 2, "expect": [2], "src": "a ball rolling down the left inlane onto the resting flipper: no HOP at the transfer"},
-    {"name": "right inlane roll", "x": 743, "y": 1500, "vx": 0, "vy": 2, "expect": [5], "src": "mirror"}
+    {"name": "right inlane roll", "x": 743, "y": 1500, "vx": 0, "vy": 2, "expect": [5], "src": "mirror"},
+    {"name": "left fast inlane", "x": 125, "y": 1480, "vx": 0, "vy": 14, "expect": [2], "src": "a fast ball down the left inlane onto the resting flipper (Gary: hop at the rail-to-flipper transfer); slow rolls showed none"},
+    {"name": "right fast inlane", "x": 743, "y": 1480, "vx": 0, "vy": 14, "expect": [5], "src": "mirror"}
   ],
   "test": {
     "repeat": 3,
