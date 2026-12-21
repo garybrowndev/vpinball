@@ -2,7 +2,7 @@
 # Gary's OK (2026-12-21): the cabinet is a test machine whenever he isn't playing, several copies at once.
 # Safety, all enforced here and none optional:
 # - Cabinet-Lock.ps1 -Acquire (its DCOM check refuses if any VPX runs) held for the whole run, -Assert before the first launch.
-# - Everything goes into a NEW folder C:\Dumps\builder-tests\<id>\ (throws if it exists); never the live Tables folder.
+# - Everything goes into a NEW folder <Root>\<id>\ (C:\Visual Pinball\Spike2\builder-tests\, throws if it exists); never the live Tables folder.
 #   Each copy has its own table copy, pref folder, ini and VPMU folder (PinMAMEPath), so the live NVRAM is not used.
 #   The live <rom>.nv is still backed up first and hash-checked after (restored if it changed while no foreign VPX ran).
 # - A VPX process whose command line is not one of ours = Gary started a table: every test copy is closed at once,
@@ -37,6 +37,7 @@ function Start-CabRuns {
       [string]$CabTables = 'D:\OneDrive\machine backups\virtualpin\Emulation\Visual Pinball\Tables',    # cabinet-local
       [string]$PresentMon = 'C:\Tools\PresentMon\PresentMon.exe',                                       # cabinet-local
       [string]$CabPref = 'C:\Users\Owner\AppData\Roaming\VPinballX\10.9',                               # cabinet-local: Gary's pref folder
+      [string]$Root = 'C:\Visual Pinball\Spike2\builder-tests',   # cabinet-local; Gary, 2026-12-21: inside the launchers' folder (not OneDrive-synced: the only sync root is D:\OneDrive)
       [string]$LiveIni = 'Z:\Users\Owner\AppData\Roaming\VPinballX\10.9\VPinballX.ini'                  # read only: its input device list
    )
    $skills = Split-Path (Split-Path $PSScriptRoot)
@@ -45,7 +46,7 @@ function Start-CabRuns {
       Cim = New-CimSession -ComputerName $Cabinet -SessionOption (New-CimSessionOption -Protocol Dcom)
       Lock = Join-Path $skills 'vpx-table-author\shared\scripts\Cabinet-Lock.ps1'
       Cabinet = $Cabinet; Id = $id
-      Dir = "Z:\Dumps\builder-tests\$id"; CabDir = "C:\Dumps\builder-tests\$id"
+      Dir = (Join-Path ($Root -replace '^C:', 'Z:') $id); CabDir = "$Root\$id"
       LiveNv = "\\$Cabinet\" + ($CabTables -replace '^([A-Za-z]):', '$1$') + "\pinmame\nvram\$Rom.nv"
       NvHash = $null; NvBackup = $null
       Runs = @(); Seconds = $Seconds; PresentMon = $PresentMon; PmPid = $null; PmStart = $null; PmSeconds = [Math]::Max(30, $Seconds - 60)
@@ -139,7 +140,7 @@ function Start-CabRuns {
          $foreign = @(Get-CabVpx | Where-Object { -not (Test-CabMine $_) })
          if ($foreign.Count) { throw "a VPX not started by this test is running (pid $($foreign[0].ProcessId)): Gary is playing" }
          $task = "ClaudePlayTest$($r.K)"
-         schtasks /create /s $c.Cabinet /tn $task /tr "$($r.CabDir)\launch.cmd" /sc once /st 23:59 /ru Owner /it /f | Out-Null
+         schtasks /create /s $c.Cabinet /tn $task /tr "`"$($r.CabDir)\launch.cmd`"" /sc once /st 23:59 /ru Owner /it /f | Out-Null
          if ($LASTEXITCODE) { throw "schtasks /create $task failed ($LASTEXITCODE)" }
          schtasks /run /s $c.Cabinet /tn $task | Out-Null
          $rc = $LASTEXITCODE
@@ -182,7 +183,7 @@ function Watch-CabRuns {
       $c.PmSeconds = [Math]::Max(20, [int]($c.Seconds - 40 - 3 * $c.Runs.Count - 10))
       $first = $all | Where-Object { Test-CabMine $_ } | Select-Object -First 1
       if ($first) {
-         $c.PmPid = Invoke-CabCmd "$($c.PresentMon) --process_name $($first.Name) --timed $($c.PmSeconds) --terminate_after_timed --no_console_stats --stop_existing_session --output_file $($c.CabDir)\presentmon.csv"
+         $c.PmPid = Invoke-CabCmd "$($c.PresentMon) --process_name $($first.Name) --timed $($c.PmSeconds) --terminate_after_timed --no_console_stats --stop_existing_session --output_file `"$($c.CabDir)\presentmon.csv`""
          $c.PmStart = $now
       }
    }

@@ -111,7 +111,7 @@ speed limits, dampener collections (each ring's own `_Hit` calls VPW's `dPosts_H
 - Stern's manual art, photos and ROMs stay on SERVER (`F:\Spike2\builder\<title>`), never in the repo, never
   published. Built tables are for Gary's cabinet only.
 - AUTOTEST builds never go into the cabinet's Tables folder, launchers or TEST-GUIDE. They run there only as
-  `Play-Test.ps1 -CabinetRuns` copies under `C:\Dumps\builder-tests\` (Gary's OK, 2026-12-21).
+  `Play-Test.ps1 -CabinetRuns` copies under `C:\Visual Pinball\Spike2\builder-tests\` (Gary's OK, 2026-12-21).
 - Plugin ports (RemoteControl / Inspector) only in a separate test ini and only with Gary's OK (firewall is off).
 - Back up and restore the game's `.nv` around any automated test that uses the cabinet's NVRAM.
 
@@ -139,7 +139,10 @@ into `build\<Rev>\<Tag>\run<k>\at.log`, so one `plot_tracks.py` call reads both 
 its own folder; cabinet runs refuse to append to an existing `at.log`. What `scripts/Cabinet-PlayTest.ps1` does,
 none of it optional:
 - Takes the cabinet lock (`Cabinet-Lock.ps1`; its DCOM check refuses if any VPX runs) for the whole run.
-- Copies the table into a new folder `C:\Dumps\builder-tests\<title>-<Rev>-<Tag>-<stamp>\run<k>\` (SHA-256 checked).
+- Copies the table into a new folder `C:\Visual Pinball\Spike2\builder-tests\<title>-<Rev>-<Tag>-<stamp>\run<k>\`
+  (SHA-256 checked). Gary asked for the whole harness inside the launchers' folder. It is not OneDrive-synced: the
+  cabinet's only registered sync root is `D:\OneDrive` (checked 2026-12-21; `C:\Visual Pinball` carries the 0x80000
+  "pinned" flag but no sync root covers it).
   Each copy gets its own pref folder, test ini and VPMU folder, so the live NVRAM is never used. The live `<rom>.nv`
   is still backed up first and hash-checked after.
 - The test ini is the SERVER one plus: sound off, V-Sync off (lesson 50), every output plugin off (DOF would fire the
@@ -151,21 +154,28 @@ none of it optional:
   closed at once and the lock released; his process is never touched. Tested 2026-12-21 with a stand-in VPX: the test
   copy's log stopped about 4 s after the stand-in started.
 - Measures frame rate per copy with the cabinet's PresentMon (VPX logs no frame rate), and CPU and GPU load through
-  DCOM performance counters. Real time per copy comes from the VPMU lines, as on SERVER.
+  DCOM performance counters. Speed per copy, two ways (`Get-GameSpeed.ps1`): game speed = game seconds of the `AT`
+  lines per wall-clock second, per minute (VPX's clock); and VPMU's emulated/wall ratio (the Stern CPU). A copy needs
+  both at about 1.00.
+
+SERVER cap (Gary, 2026-12-21): at most 3 VPX on SERVER at once, counted across all sessions (4 froze his RDP).
+`-MaxServerCopies` (default 3): a SERVER copy waits for a free slot ("waiting for a VPX slot"), it never fails for it.
+Every kill in these scripts is by PID or by the run's own command line, never by process name.
 
 **How many copies** (measured 2026-12-21, r76 Elvira M6.8 AUTOTEST, 180 s each, 60 fps cap, nothing else on the cabinet):
 
-| Copies | fps per copy (1% of frames slower than) | Real time per copy | CPU avg / max | GPU avg / max |
+| Copies | fps per copy (1% of frames slower than) | Speed per copy (game and VPMU 1.00 unless shown) | CPU avg / max | GPU avg / max |
 |:--|:--|:--|:--|:--|
 | 1 | 60.0 (50.0) | 1.00 | 22% / 39% | 21% / 36% |
 | 2 | 60.0, 60.0 (48.5-50.0) | 1.00, 1.00 | 42% / 67% | 29% / 38% |
 | 3 | 60.0, 60.0, 60.0 (44.0-45.3) | 1.00 x3 | 69% / 85% | 46% / 58% |
-| 4 | 59.6-59.7 (37.7-38.5) | 0.78-0.82 | 84% / 99% | 53% / 64% |
+| 4 | 59.6-59.7 (37.7-38.5) | game 1.00, VPMU 0.78-0.82 | 84% / 99% | 53% / 64% |
 
 Use **`-CabinetRuns 3`**: 3 copies hold 60 fps and real time. At 4 the frame rate still holds, but VPMU's CPU emulation
-falls behind (0.80) and shot timing stops being repeatable, as on SERVER (lesson 20). With SERVER's 2 that makes 5
+falls behind (0.80) while VPX's own game clock stays at 1.00: the ROM fires its coils late against the ball, so shot
+timing stops being repeatable (lesson 20). With SERVER's 2 that makes 5
 copies per play test. Re-measure after a VPX, VPMU or table change that adds load; the receipts are in
-`build\r76\cab-measure-n<N>\` and `Z:\Dumps\builder-tests\elvira-r76-cab-measure-n<N>-*`.
+`build\r76\cab-measure-n<N>\` and (before the move) `Z:\Dumps\builder-tests\elvira-r76-cab-measure-n<N>-*`.
 
 ## Scripts
 
@@ -179,6 +189,7 @@ copies per play test. Re-measure after a VPX, VPMU or table change that adds loa
 | `scripts/rectify_photo.py` | Map an overhead playfield photo onto VPX units (homography from point pairs) and blend it with the figure |
 | `scripts/render_figure.py` | Render a manual figure at 1 px per VPX unit, plus a gridded copy for reading positions |
 | `scripts/Play-Test.ps1` | The play test: `-Runs 2` SERVER copies in parallel (measured limit, lesson 20) plus `-CabinetRuns N` on the cabinet, screenshots (SERVER), load, frame rate (cabinet), real-time ratio, then `plot_tracks.py` |
+| `scripts/Get-GameSpeed.ps1` | Game speed of one copy from its log: `AT` game seconds per wall-clock second, per minute |
 | `scripts/Cabinet-PlayTest.ps1` | Cabinet copies for Play-Test (dot-sourced): lock, new test folder, NVRAM backup and hash check, `/it` launch with a self-closing launcher, stop at once if Gary starts a table, PresentMon frame rate, junction cleanup |
 | `scripts/plot_tracks.py` | Draw an AUTOTEST run's ball paths (shots, flipper shots) over the playfield photo and list each path's switches |
 | `scripts/find_circles.py` | Find circles (posts, rings, inserts) in a vector playfield figure page; writes a JSON list |
