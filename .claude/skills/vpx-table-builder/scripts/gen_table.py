@@ -216,6 +216,9 @@ def make_part(tpl_dir, p):
         part['dragpoints'] = dragpoints(dp0, [[p['x'] - r, p['y'] - r], [p['x'] + r, p['y'] - r], [p['x'] + r, p['y'] + r], [p['x'] - r, p['y'] + r]])
         part['visible'] = p.get('role') != 'impulse_plunger'
         part['enabled'] = True
+        # a switch on a ramp (an opto, a ramp rollover): "surface" names the ramp, and VPX puts the trigger at the ramp's
+        # height there (PinTable::GetSurfaceHeight looks up walls and ramps)
+        part['surface'] = p.get('surface', '')
     elif t == 'kicker':
         part['radius'] = float(p.get('radius', 25))
         part['type'] = 0           # invisible
