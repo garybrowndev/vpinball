@@ -19,6 +19,9 @@ Each was found by a failing run, not by reading. The fix is in the generator or 
 | 14 | Every launch ended stuck at the top of the shooter lane (r11) | A flat one-way gate at the lane top passes launches and blocks the way back, but a ball coming down the orbit just rests on it | Angle the gate down toward where the ball should go, and end the lane wall below it (r12) |
 | 15 | A shot ball placed while another placement left it in a kicker never moved (r11) | A ball held in a kicker ignores position and velocity changes until kicked | Harness order: shots, switches, VUKs, outlanes |
 | 16 | A test game never started: START at 16 s accepted, no ball served (r12) | VPMU's boot time varies: 16 s of game time was only ~7 s of emulated time | The harness starts its no-ball clock at START: 15 s without a ball means coin up and START again |
+| 17 | Half the flipper shots started from somewhere else (r18) | The harness moved "ball 1", which was a ball parked in a dead spot or held in a kicker | Follow the ball in play (still for the shortest time, not in a kicker) and track it by `ID` |
+| 18 | Flipper shots never cradled (r19) | The ball was dropped as the flipper started up: the rising bat hit it | Lift the flipper, drop the ball 0.3 s later |
+| 19 | Dead spots only showed as "the next placement didn't happen" | Nothing reported a ball standing still | STALL detector: any ball still for 2 s away from kickers, plunger and a held flipper is logged with its position |
 | 10 | `vpmu_view --devices` not in 1.2.16's help | Flag documented in the README only | `PINMAME_DEVICES=<folder>` while `vpmu_view <set> --seconds 25` runs writes `<set>.csv` |
 
 ## Facts established (were UNVERIFIED in the plans)

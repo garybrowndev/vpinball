@@ -12,12 +12,12 @@
 ' shooter lane, a held flipper), is logged once as "STALL x,y": a dead spot to fix in the spec.
 ' The harness moves and tracks the ball in play (ATActive), not a ball parked somewhere (r18).
 Dim atT0, atStep, atNextFlip, atBallSince, atTargets, atTarget, atLastLog, atNextLaunch, atNoBallSince, atProbe
-Dim atTrackUntil, atTrackName, atFlip, atFlipSide, atFlipDelay, atFlipStage, atFlipT, atLastTR, atStill, atRest
+Dim atTrackUntil, atTrackName, atFlip, atFlipSide, atFlipDelay, atFlipStage, atFlipT, atLastTR, atStill, atRest, atTrackID, atFlipX, atFlipY
 Set atStill = CreateObject("Scripting.Dictionary")   ' ball ID -> game second it stopped moving (-1: reported)
 atRest = BldRestSpots
 atTargets = BldSweep   ' generated from the spec: shots, flipper shots, every switch part, VUKs, outlanes last
 atStep = 0 : atTarget = 0 : atBallSince = -1 : atLastLog = 0 : atNextLaunch = 0 : atNoBallSince = 0 : atProbe = 0
-atTrackUntil = 0 : atTrackName = "" : atFlip = False : atFlipStage = 0 : atLastTR = ""
+atTrackUntil = 0 : atTrackName = "" : atFlip = False : atFlipStage = 0 : atLastTR = "" : atTrackID = -1
 
 Sub AutoTestStart
 	Dim t : Set t = AutoTestTimer
@@ -46,9 +46,10 @@ End Function
 Function ATActive(b)
 	Dim i, best, bestT, t, s : best = 0 : bestT = 1E9 : s = (GameTime - atT0) / 1000
 	For i = 0 To UBound(b)
-		t = 0   ' how long it has been still: 0 when moving, 1E6 once reported as a stall
+		t = 0   ' how long it has been still: 0 when moving, 1E6 once reported as a stall, 5E5 held in a kicker
+		If Sqr(b(i).VelX ^ 2 + b(i).VelY ^ 2) < 0.3 And ATRestSpot(b(i)) Then t = 5E5   ' r19: a ball in the crypt VUK was taken for the ball in play
 		If atStill.Exists(b(i).ID) Then
-			If atStill(b(i).ID) < 0 Then t = 1E6 Else t = s - atStill(b(i).ID)
+			If atStill(b(i).ID) < 0 Then t = 1E6 Else t = t + s - atStill(b(i).ID)
 		End If
 		If t < bestT Then bestT = t : best = i
 	Next
@@ -82,10 +83,14 @@ Sub TrackTimer_Timer
 	Next
 	Dim a : a = 0
 	If UBound(b) >= 0 Then a = ATActive(b)
+	' the ball being tracked (a shot or a flipper shot): followed by its ID, whatever other balls do
+	For i = 0 To UBound(b)
+		If b(i).ID = atTrackID Then a = i
+	Next
 	' the ball's path, one line per 20 ms while it moves (a repeated position is not logged again)
 	If atTrackUntil > 0 Then
 		If s > atTrackUntil Then
-			atTrackUntil = 0 : ATLog "track off " & atTrackName
+			atTrackUntil = 0 : ATLog "track off " & atTrackName : If Not atFlip Then atTrackID = -1
 		ElseIf UBound(b) >= 0 Then
 			Dim p : p = CInt(b(a).X) & "," & CInt(b(a).Y)
 			If p <> atLastTR Then atLastTR = p : ATLog "TR " & p
@@ -94,6 +99,12 @@ Sub TrackTimer_Timer
 	' a flipper shot in progress: 0 settle in the cradle, 1 dropped, 2 fired, 3 released, then tracked to the end
 	If atFlip Then
 		Select Case atFlipStage
+			Case -1   ' the flipper went up 0.3 s ago: now drop the ball onto it (r19: placed at once, the rising bat hit it)
+				If s > atFlipT + 0.3 And UBound(b) >= 0 Then
+					b(a).X = atFlipX : b(a).Y = atFlipY : b(a).VelX = 0 : b(a).VelY = 0 : b(a).VelZ = 0
+					atTrackID = b(a).ID : atFlipT = s : atFlipStage = 0
+					If atStill.Exists(b(a).ID) Then atStill.Remove b(a).ID
+				End If
 			Case 0
 				If s > atFlipT + 1.5 Then
 					If UBound(b) >= 0 Then ATLog "cradle " & atFlipSide & ": ball at " & CInt(b(a).X) & "," & CInt(b(a).Y)
@@ -105,7 +116,7 @@ Sub TrackTimer_Timer
 			Case 2
 				If s >= atFlipT + atFlipDelay / 1000 + 0.35 Then ATFlipper atFlipSide, False : atFlipStage = 3
 			Case 3
-				If atTrackUntil = 0 Then atFlip = False : atBallSince = s - 2.9   ' the next item right away
+				If atTrackUntil = 0 Then atFlip = False : atTrackID = -1 : atBallSince = s - 2.9   ' the next item right away
 		End Select
 	End If
 End Sub
@@ -142,11 +153,13 @@ Sub AutoTestTimer_Timer
 				' a ball out of the shooter lane for 3 s: put it on the next item
 				If s - atBallSince > 3 And Not (b(a).X >= 850 And b(a).Y > 1900) And Not atFlip Then
 					Dim tg : tg = atTargets(atTarget Mod (UBound(atTargets) + 1))
-					If Left(tg(0), 5) = "flip:" Then
-						atFlipSide = Mid(tg(0), 6, 1) : atFlipDelay = CInt(Mid(tg(0), 8))
-						ATFlipper atFlipSide, True : atFlip = True : atFlipStage = 0 : atFlipT = s
+					If Left(tg(0), 5) = "flip:" Then   ' the ball is placed by TrackTimer once the flipper is up
+						atFlipSide = Mid(tg(0), 6, 1) : atFlipDelay = CInt(Mid(tg(0), 8)) : atFlipX = tg(1) : atFlipY = tg(2)
+						ATFlipper atFlipSide, True : atFlip = True : atFlipStage = -1 : atFlipT = s
+					Else
+						b(a).X = tg(1) : b(a).Y = tg(2) : b(a).VelX = tg(3) : b(a).VelY = tg(4) : b(a).VelZ = 0
+						atTrackID = b(a).ID
 					End If
-					b(a).X = tg(1) : b(a).Y = tg(2) : b(a).VelX = tg(3) : b(a).VelY = tg(4) : b(a).VelZ = 0
 					If atStill.Exists(b(a).ID) Then atStill.Remove b(a).ID
 					ATLog "ball placed on " & tg(0) & " at " & tg(1) & "," & tg(2)
 					atTarget = atTarget + 1 : atBallSince = s - 0.5   ' next placement 2.5 s later (a flipper shot sets its own)

@@ -88,6 +88,15 @@ candidate; r15 is it with the test harness.
 - **Still approximate:** the crypt box's front edge, spinner angle, the top of the left orbit (no house or ramp walls
   yet, M4/M5).
 
+## Flipper shots and ball paths (r20, 2026-12-20)
+
+From a real cradle (left 279,1728; right 589,1728), refire after the drop, two runs each, repeatable:
+left 260 ms: left 3-bank (25) then crypt targets (75); left 330 ms: left orbit (32); left 420 ms: house target / crypt
+VUK; right 260 ms: right 3-bank (90); right 330 ms: crypt (75, VUK 86); right 420 ms: house target (45). Refires of
+40-200 ms are weak (the ball rises only ~100-200 units): evidence for M6 (118-unit bats, default strength). No
+STALLs. Pictures: `F:\Spike2\builder\elvira\review\tracks-r20_*.png`; r18/r19 fixed dead spots at 820,200 (orbit
+guide tail), 130,1019 (wedge over target 27) and the harness (lessons 17-19).
+
 ## Next
 
 M4 ramps: the left ramp first (chute, U-turn, clear return to the trunk; optos 34/35), with the garage lock (post

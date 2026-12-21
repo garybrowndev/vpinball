@@ -114,12 +114,13 @@ one-shot `schtasks /it` task; close VPX through CIM Terminate. Copy to the cabin
 | `scripts/overlay_spec.py` | Draw the spec over the playfield figure (review gate) |
 | `scripts/rectify_photo.py` | Map an overhead playfield photo onto VPX units (homography from point pairs) and blend it with the figure |
 | `scripts/render_figure.py` | Render a manual figure at 1 px per VPX unit, plus a gridded copy for reading positions |
+| `scripts/plot_tracks.py` | Draw an AUTOTEST run's ball paths (shots, flipper shots) over the playfield photo and list each path's switches |
 | `scripts/Save-ProcessWindows.ps1` | PNG of each window of a process, by handle (SERVER tests) |
 
 | Template | Is |
 |:--|:--|
 | `templates/spike2-native.vbs` | Native VPMU start (VPMU README "Making a table"), keys, Table1_Init |
-| `templates/autotest.vbs` | The test harness block (`--autotest` only) |
+| `templates/autotest.vbs` | The test harness block (`--autotest` only): coin/START, switch sweep, shots, flipper shots (cradle, drop, refire after 40-420 ms), 20 ms ball paths, STALL detector for dead spots |
 | `templates/spike2-table.ini`, `spike2-lcd.nix` | Per-table ini (ScoreView, Nixie, Direct3D 12) and the 1360x768 LCD layout |
 
 ## References
