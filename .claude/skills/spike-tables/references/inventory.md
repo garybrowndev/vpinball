@@ -49,6 +49,7 @@ Every table below has `.ini`, `.nix` and `.directb2s`. Launchers are in `Z:\Visu
 | 35 | Elvira's House of Horrors (Stern 2019) Claude M3.1 | ehoh_113h | Native, built by Claude (vpx-table-builder; launcher #40) |
 | 36 | Elvira's House of Horrors (Stern 2019) Claude M4.1 | ehoh_113h | Native, built by Claude (vpx-table-builder; launcher #41) |
 | 37 | Elvira's House of Horrors (Stern 2019) Claude M4 | ehoh_113h | Native, built by Claude (vpx-table-builder; launcher #42) |
+| 38 | Elvira's House of Horrors (Stern 2019) Claude M5.2 | ehoh_113h | Native, built by Claude (vpx-table-builder; launcher #43) |
 
 Map sources: setup-log, TEST-GUIDE and the tables session's handoff. "assumed" = the notes name only "community map" or nothing; check the setup-log entry before re-patching.
 
@@ -93,6 +94,7 @@ Map sources: setup-log, TEST-GUIDE and the tables session's handoff. "assumed" =
 | 35 | none (script inside the .vpx) | yes | pass (2026-12-20 ~6:41 PM) | Gary played it: "all looked good" (2026-12-20) |
 | 36 | none (script inside the .vpx) | yes | pass (2026-12-20 ~10:02 PM) | not played yet |
 | 37 | none (script inside the .vpx) | yes | pass (2026-12-20 ~11:24 PM) | not played yet |
+| 38 | none (script inside the .vpx) | yes | pass (2026-12-21 ~1:04 AM) | not played yet |
 
 "pass (before direct flip)": Gary passed the table on 2026-12-19 before direct flip was added later that day; its load check
 after the change passed, play-feel not yet confirmed. S(A) = own-LoadVPMALT start block by hand.
