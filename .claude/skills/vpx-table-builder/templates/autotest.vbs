@@ -345,6 +345,7 @@ Sub AutoTestTimer_Timer
 					End If
 					' a right orbit the ROM would open the control gate for (0.06 s after switch 83): open it for the shot
 					If BldShotGate(tg(0)) Then BldTestGate True : vpmTimer.AddTimer 4000, "BldTestGate False'"
+					BldShotPrep tg(0)   ' drop targets the shot needs down (spec shots targets_down)
 					If Left(tg(0), 6) = "dwell:" Then ATTrackStart tg(0), 20 : atBallSince = s + 17   ' left alone 20 s: does it ever leave (TRAPPED check)
 					If Not atFlip Then atProbe = s + 1.5
 				End If
