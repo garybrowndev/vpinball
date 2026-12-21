@@ -119,3 +119,12 @@ coil 13, optos 39-41) after it.
 - Flippers are 118 units long here (read off the figure in M1). VPW and VPX 10.9's defaults use a 3-inch bat, 147 units to
   the tip, Mass 1.14 on the 10.9 profile (`docs/Upgrading Table 10.9.0.md:140-142`). Re-measure the bat on the figure
   and the photo; then apply the nFozzy flipper set and VPW materials.
+
+## M4 layout, from Gary (2026-12-20)
+
+Across the top, left to right: **left orbit, left ramp, garage lock, house (centre shot)**. The garage entrance is right of
+the left ramp, between it and the house (drop target 38, the 1-bank, blocks it). A ball shot into the garage passes under the
+left ramp to the lock (popup post 13, optos 39-41 beside the left orbit lane) and, when released, comes out down the left
+orbit. The left ramp: chute up to the steel U-turn at the top left, then the clear return down the far left past the trunk
+to the **left inlane** (when the trunk isn't taking the ball). Gary's words: "when you hit the garage lock, it locks, and
+then it comes out of the left orbit. So I think it goes under the ramp, the left ramp, and then out the left orbit."
