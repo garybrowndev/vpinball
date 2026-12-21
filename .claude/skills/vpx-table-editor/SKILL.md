@@ -33,7 +33,21 @@ builder's (lessons 1-7 apply here too): `../vpx-table-builder/references/lessons
 
 ## Planned checkpoints with Gary
 
-Three, each one `AskUserQuestion` set, each with what you will do if he doesn't answer soon (carry on with offline work,
+**Roles.** Claude is the author of the edit; Gary advises and reviews. He is a very skilled player (feel, shots, flow)
+and a very skilled engineer and scientist, and his time is expensive. So:
+- Ask him for real expertise only: how a shot or part should feel, whether a design matches the machine, a physics
+  judgement, an engineering review of an approach. Never for something a tool can answer.
+- Ask at the planned points below, batched, and specific: show the evidence (plot, numbers, the source) and ask a
+  question he can answer in one pass ("spinner at the lane's foot, as on the real LE: go, or move it under the shield?"),
+  not "does this look OK?".
+- Take his advice, and push back with evidence when it conflicts with the sources or measurements: say what you found
+  (manual page, VPMU switch counts, pm-audit numbers, the VPX source line), what it implies, and what you recommend.
+  Don't silently defer, and don't silently override: he decides once both are on the table. Being able to argue a point
+  well is part of authoring; learn the craft (`craft.md`) and the source (`vpx-source-map.md`) well enough to do it.
+- The shared version of this, for both skills: "Who Gary is, and how to use him" in
+  `../vpx-table-author/shared/references/gary-touchpoints.md` (written by vpx-table-builder).
+
+Three checkpoints, each one `AskUserQuestion` set, each with what you will do if he doesn't answer soon (carry on with offline work,
 never hold the cabinet while waiting):
 
 | # | When | Only if | What he sees | Why it's worth his time |
