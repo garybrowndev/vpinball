@@ -123,6 +123,9 @@ one-shot `schtasks /it` task; close VPX through CIM Terminate. Copy to the cabin
 | `scripts/render_figure.py` | Render a manual figure at 1 px per VPX unit, plus a gridded copy for reading positions |
 | `scripts/Play-Test.ps1` | The SERVER play test: `-Runs 2` copies in parallel (measured limit, lesson 20), screenshots, load, real-time ratio, then `plot_tracks.py` |
 | `scripts/plot_tracks.py` | Draw an AUTOTEST run's ball paths (shots, flipper shots) over the playfield photo and list each path's switches |
+| `scripts/find_circles.py` | Find circles (posts, rings, inserts) in a vector playfield figure page; writes a JSON list |
+| `scripts/register_figure.py` | Align a raster manual figure (e.g. the rubber-location page) onto the reference figure: scale and offset from edge cross-correlation |
+| `scripts/spec_fmt.py` | Write a spec in its house format (one part or shot per line), so a scripted edit is a small diff; use `dump_spec()` from edit scripts |
 | `scripts/Save-ProcessWindows.ps1` | PNG of each window of a process, by handle (SERVER tests) |
 
 | Template | Is |
@@ -151,8 +154,8 @@ one-shot `schtasks /it` task; close VPX through CIM Terminate. Copy to the cabin
 | M1 | Flat table: flippers, slings, pops, lanes, trough, shooter, auto plunger | Done; Gary played it on the cabinet 2026-12-20 |
 | M2 | Every playfield switch at its figure position; every insert as a light at its Light Reference number | Done on SERVER (r9/r10): 30 switches, 156 lights. On the cabinet as TEST-GUIDE #38; Gary played it 2026-12-20 ("seemed fine") |
 | M3 | Flat geometry traced from the figure: orbits, lanes, guides | Done: M3.1 (r31) on the cabinet as #40; Gary played it 2026-12-20, "all looked good", after the shot sheet from position-fired flipper tests (r32) |
-| M3.2 | Everything else at playfield level: every post and rubber (manual's rubber-location page), top-lane guides and lane dividers, wire rails and ball guides (top/bottom assembly pages), checked on the rectified photo (Gary 2026-12-20) | In progress |
-| M4 | Ramps, one at a time: **left ramp** (with its plastic return to the left inlane), **right ramp**, **house ramp**; placed-ball and flipper-shot tests before Gary | Generator support in; left ramp layout from Gary in titles/<set>/README.md |
+| M3.2 | Everything else at playfield level: every post and rubber (manual's rubber-location page), top-lane guides and lane dividers, wire rails and ball guides (top/bottom assembly pages), checked on the rectified photo (Gary 2026-12-20) | Elvira: done (r33), shipped inside M4.1 |
+| M4 | Ramps, one at a time: **left ramp** (with its plastic return to the left inlane), **right ramp**, **house ramp**; placed-ball and flipper-shot tests before Gary | Elvira: left ramp done (M4.1, r36 63/63, cabinet #41); right and house ramps next |
 | M5 | Mechs: every coil- or motor-driven toy (crypt door, scoop and VUK; house diverter, house ramp lift, turret; trunk lock; garage up-down post; drop target; VUKs) | |
 | M6 | Physics: VPW standards (nFozzy flippers, rubber dampening, materials; craft.md), real bat size; Gary's feel verdicts | |
 | M7 | **Looks (required: Gary wants it as real and exact as possible)**: real playfield art, plastics, decals, toys (house, skull, For Sale sign), lighting | |
