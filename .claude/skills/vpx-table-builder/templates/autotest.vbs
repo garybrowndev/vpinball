@@ -17,6 +17,7 @@
 ' so the game never waits for a new ball. Test builds also have no difficulty spread or scatter (gen_table.py).
 ' Parallel runs: environment AT_SHARD / AT_SHARDS (set by Play-Test.ps1 -Runs N) give this run every N-th sweep item.
 Dim atT0, atStep, atNextFlip, atBallSince, atTargets, atTarget, atLastLog, atNextLaunch, atNoBallSince, atProbe, atHeldSince
+Dim atPlungeMs : atPlungeMs = 0   ' a plunge item: pull the manual plunger this long, then let go
 Dim atTrackUntil, atTrackName, atFlip, atFlipSide, atFlipDelay, atFlipStage, atFlipT, atLastTR, atStill, atRest, atTrackID, atFlipX, atFlipY, atHop, atCradle, atSettle
 Set atCradle = CreateObject("Scripting.Dictionary")   ' side -> Array(x, y): where the ball settled in that cradle the first time
 Set atHop = CreateObject("Scripting.Dictionary")   ' ball ID -> Array(peak height, peak x, peak y, take-off x, take-off y)
@@ -257,7 +258,12 @@ Sub AutoTestTimer_Timer
 				atNoBallSince = 0
 				If atBallSince < 0 Then atBallSince = s : ATLog "ball on the table (" & (UBound(b) + 1) & ")"
 				' a ball waiting in the shooter lane: press the Launch button (swLaunch) every 4 s
-				If b(a).X >= 850 And b(a).Y > 1900 And s > atNextLaunch And Not atFlip Then
+				If b(a).X >= 850 And b(a).Y > 1900 And atPlungeMs > 0 And s > atBallSince + 1 Then
+					BldPlungerKey True : vpmTimer.AddTimer atPlungeMs, "BldPlungerKey False'"
+					ATLog "plunge: pulled " & atPlungeMs & " ms with the ball at " & CInt(b(a).X) & "," & CInt(b(a).Y)
+					ATTrackStart "plunge:" & atPlungeMs, 4 + atPlungeMs / 1000 : atTrackID = b(a).ID
+					atNextLaunch = s + 6 + atPlungeMs / 1000 : atBallSince = s + atPlungeMs / 1000 + 3 : atPlungeMs = 0   ' no new placement until the plunged ball has had 6 s (r57: the next item took it mid-flight)
+				ElseIf b(a).X >= 850 And b(a).Y > 1900 And s > atNextLaunch And Not atFlip And atPlungeMs = 0 Then
 					Controller.Switch(swLaunch) = True : vpmTimer.AddTimer 200, "Controller.Switch(swLaunch) = False'"
 					ATLog "Launch (" & swLaunch & ") with the ball at " & CInt(b(a).X) & "," & CInt(b(a).Y) : atNextLaunch = s + 4
 				End If
@@ -275,6 +281,7 @@ Sub AutoTestTimer_Timer
 					ATLog "ball placed on " & tg(0) & " at " & tg(1) & "," & tg(2)
 					atTarget = atTarget + 1 : atBallSince = s - 0.5   ' next placement 2.5 s later (a flipper shot sets its own)
 					If Left(tg(0), 5) = "shot:" Then ATTrackStart tg(0), 2.5
+					If Left(tg(0), 7) = "plunge:" Then atPlungeMs = CLng(Mid(tg(0), 8)) : atTrackID = -1   ' the ball sits on the plunger; the lane branch above pulls and fires it
 					If Not atFlip Then atProbe = s + 1.5
 				End If
 				' where the placed ball is 1.5 s later (shots: did it go round the orbit, or fall into the shooter lane)

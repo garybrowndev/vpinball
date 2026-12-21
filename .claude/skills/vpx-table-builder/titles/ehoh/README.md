@@ -280,3 +280,64 @@ left inlane off the ramp end? Anywhere the ball stops?
 13. Right ramp from the left flipper: in my tests the left flipper's line to it is blocked by target 74. On the real game,
     which flipper makes the right ramp?
 14. The trunk (left side): when its lid opens, does a ramp ball drop into it, and where does an ejected ball go?
+
+### Gary's answers (2026-12-21)
+
+- **Crypt exit (12):** the ball comes out of a turret that sits above the right standup bank and shoots it out. Nothing
+  feeds it above the playfield, so it is fed from under the playfield. Read the path from the manual's drawings.
+- **Trunk (14):** a left ramp shot sometimes opens the trunk and it swallows the ball as a lock. Where it comes out
+  depends on the game (virtual locks, where other balls are). Read the exit from the manual; let the ROM drive it.
+- **House (8):** the stairs' ramp is down at game start. Shooting it, the ball either falls back out of the house or is
+  kicked out the left orbit (like a garage lock). In some modes the ramp goes up and the ball goes under it into the
+  house; it comes out the middle (drops down) or out the left side. A ball can also drop into the house from behind
+  (a skill shot).
+- **Garage lock (11):** leave the post timing to the ROM's coils and the physics; there must be room for the balls.
+  At multiball the balls come out the left orbit.
+- **Right ramp (13):** usually the left flipper; the right flipper makes it about 1 time in 10.
+- **Ramp exits (4):** always the inlane.
+- **Garage shot (7):** usually the right flipper; the left flipper is a tighter shot.
+- **Top right (5):** a one-way gate should be there (check the parts list). A full plunge stays in the top lanes: it
+  does not go behind the house and out the left orbit. Something stops right-to-left travel at the top, and maybe
+  something makes the ball go through the top lanes. Read it from the manual.
+- **Plunge strength (5):** soft drops back through the spinner, medium into the top lanes, harder drops behind the
+  house (a skill shot), full goes all the way round and out the left orbit. There is a gate for left-to-right travel.
+- **Turret:** a gun above the right 3-bank, swung back and forth by its motor (follow the ROM's motor, mech 3). It
+  shoots the crypt ball across at the left 3-bank (25-27); its swing covers those three targets and a little either
+  side, never off the playfield.
+- **Crypt door closed:** the ball bounces off the door, and the hit counts (the ROM opens the door after 1, then 2, ...
+  hits). The door follows the ROM's crypt motor (mech 0).
+- **House stairs lifted:** the lip rises about one ball high, so a ball goes under.
+- **Trunk lid:** the top end (toward the back of the table) lifts.
+## M6 status (2026-12-21): the mechs the ROM drives, installed as #44
+
+How each one works came from the running ROM (`F:\Spike2\builder\elvira\manual\m6-rom-probe.md`: headless VPMU with a
+small ball model) and the manual's drawings (`m6-mechs-notes.md`), not from guesses.
+- **Held coils:** Spike 2 fires a coil at full power, then holds it at 16/255. The table now treats any level above 0 as
+  on (`SolOnAboveZero`), so the trunk lid, garage post (1.567 s) and house lock read as the ROM holds them. The 400 ms post
+  workaround is gone.
+- **Crypt:** the door follows the crypt motor (mech 0): closed at 500 and 1000, open at 0. A ball past the open door
+  goes under the playfield to the crypt kicker under the hood by the right 3-bank (828,1064), and coil 17 fires it west
+  at the left 3-bank. The manual lists no motor that turns that kicker.
+- **Trunk:** coil 10 held = lid open; a left-ramp ball then drops in (28, then 29); coil 11 ejects onto the return.
+- **House:** the diverter (mech 1) rests UP: a ball at the top of the stairs locks (54); coil 15 lets it out to the left
+  orbit. The stairs lift (mech 2) when the ROM wants the cellar; a ball under them drops in (44, 48) and coil 18 kicks it
+  back out under the stairs.
+- **Manual plunger** (VPX plunger, speed_fire 150): 250 ms pull goes up the right loop and back through the spinner,
+  450-600 ms goes over the top lanes and round to the left orbit. The control gate (coil 19, fired by the ROM for 3 s
+  after every manual plunge) is not built: the top-lane and behind-the-house skill shots need it.
+- r59 (2 copies, 900 s, real time): 46/49 checks pass. Trunk end to end 30/30 (targets 18/18, ramp into the trunk).
+  The misses: crypt opto once, left inlane roll twice (lesson 35, the harness).
+
+### Shot sheet for Gary (M6, #44)
+
+| Shot | How | Expected |
+|:--|:--|:--|
+| Plunge | Pull the real plunger: soft, then full | Soft drops back through the spinner; full goes all the way round to the left orbit |
+| Crypt | Left flipper ~70% | The door blocks the first hits (each counts), then opens; a ball inside is fired from the right 3-bank hood at the left targets |
+| Trunk | Hit 25, 26, 27, then the left ramp (right flipper 60-65%) | The ball drops into the trunk; after 2, multiball |
+| House | Up the stairs (right flipper ~20%) | The ball locks in the house, then comes out the left orbit |
+
+### Open (M6 next)
+- Control gate (coil 19) and the one-way gate at the right orbit top (p17 pivot 867,55): direction not in any source.
+- Backdoor (opto 47) behind the house, fed by a medium-hard plunge.
+- Parts coverage (`parts-coverage.md`): rubbers and sleeves still missing, back-panel parts (5.36).

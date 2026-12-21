@@ -36,6 +36,7 @@ TEMPLATES = {
     'ramp': 'Ramp1',
     'post': 'LeftSlingShot',   # a post is a small round wall (surface), see make_part
     'rubber': 'Rubber1',       # a collidable rubber (tube of `thickness` along a closed spline), hit events on
+    'plunger': 'Plunger',      # the manual shooter (exampleTable's own plunger part)
 }
 # VPW physics materials, craft.md 1.3 (from the VPW example table's materials.json): elasticity, falloff, friction,
 # scatter (degrees). The template pack has no zCol_* materials, so parts get these values with overwrite_physics on.
@@ -225,6 +226,20 @@ def make_part(tpl_dir, p):
         part['radius'] = float(p.get('radius', 25))
         part['type'] = 0           # invisible
         part['orientation'] = float(p.get('kick_angle', 0))
+        part['surface'] = p.get('surface', '')          # a kicker on a ramp (a lock's exit onto a ramp return)
+        part['enabled'] = bool(p.get('enabled', True))  # a lock's exit kicker is off: it only makes and kicks balls,
+        # it must not catch one rolling past (core.vbs cvpmBallStack.KickOut creates the ball, then kicks it)
+    elif t == 'plunger':   # the manual shooter (PlungerKey pulls and fires it: BldPlungerKey), an analog plunger drives it too
+        part['center'] = {'x': float(p['x']), 'y': float(p['y'])}
+        part['stroke'] = float(p.get('stroke', 80))
+        part['width'] = float(p.get('width', 25))
+        # release speed scales with speed_fire/100 x stroke (src/physics/hitplunger.cpp:258): a short stroke needs more
+        part['speed_fire'] = float(p.get('speed_fire', 100))
+        part['mech_plunger'] = True
+        part['auto_plunger'] = False
+        part['image'] = ''
+        part['material'] = 'Metal'
+        part['visible'] = bool(p.get('visible', True))
     elif t == 'timer':
         part['timer_interval'] = int(p.get('interval', 10))
         part['timer_enabled'] = bool(p.get('enabled', False))
@@ -269,6 +284,7 @@ def make_part(tpl_dir, p):
         part['left_wall_height_visible'] = float(p.get('wall_visible', 40))
         part['right_wall_height_visible'] = float(p.get('wall_visible', 40))
         part['visible'] = bool(p.get('visible', True))
+        part['collidable'] = bool(p.get('collidable', True))   # a second position of a moving ramp starts off (spec motors)
         part['material'] = p.get('material', 'Opacity80')
         part['image'] = ''
         part['hitEvent'] = False
@@ -389,7 +405,21 @@ def build_script(spec, autotest=False):
     for p in spec['parts']:
         if p.get('role') == 'vuk':
             say('Dim bs%s' % p['name'])
+    locks = spec.get('locks', [])
+    motors = spec.get('motors', [])
+    for lk in locks:
+        say('Dim bsLock%s' % lk['name'])
+    if motors:
+        n = max(m['mech'] for m in motors) + 1
+        say('Dim BldMechOn(%d), BldMechPos(%d), BldMechLog(%d)   \' motor positions the ROM reports (Controller.GetMech)' % (n, n, n))
+    en_coils = sorted({e['enable']['coil'] for lk in locks for e in lk['entries'] if 'coil' in e.get('enable', {})})
+    for c in en_coils:
+        say('Dim BldCoil%d   \' on while the ROM holds coil %d' % (c, c))
     say('Sub BuilderInit')
+    # Spike 2 holds a coil on at a low level after a full-power pulse (ehoh: trunk lid, garage post, house lock at 16/255,
+    # m6-rom-probe.md). core.vbs calls a coil on only at >= half power unless SolOnAboveZero is set, so without this a held
+    # coil looks like a 50 ms pulse to SolCallback (r47-r54: the garage post and the trunk lid)
+    say('\tDim bldI : For bldI = 1 To 68 : SolOnAboveZero(bldI) = True : Next')
     say('\tSet bsTrough = New cvpmBallStack')
     say('\tbsTrough.InitSw 0,%s,%d' % (sws, tr['jam']))
     say('\tbsTrough.Balls = %d' % tr['balls'])
@@ -409,6 +439,12 @@ def build_script(spec, autotest=False):
     for p in vuks:   # a hole the ball rests in: the game sees its switch, its coil kicks the ball out
         say('\tSet bs%s = New cvpmBallStack' % p['name'])
         say('\tbs%s.InitSaucer %s, %d, %s, %s' % (p['name'], p['name'], p['switch'], p.get('kick_angle', 180), p.get('kick_force', 8)))
+    for lk in locks:   # a lock: balls leave the table at its entries and wait, one per switch; its coil makes one at the exit
+        sw = (list(lk['switches']) + [0] * 7)[:7]
+        say('\tSet bsLock%s = New cvpmBallStack' % lk['name'])
+        say('\tbsLock%s.InitSw 0, %s' % (lk['name'], ', '.join(str(s) for s in sw)))
+        say('\tbsLock%s.InitKick %s, %s, %s' % (lk['name'], lk['exit'], lk.get('kick_angle', 180), lk.get('kick_force', 5)))
+        say('\tbsLock%s.InitExitSnd "", "" : bsLock%s.InitAddSnd ""' % (lk['name'], lk['name']))
     lamps = {}
     for p in spec['parts']:
         if p['type'] == 'light':
@@ -491,6 +527,111 @@ def build_script(spec, autotest=False):
             say('End Sub')
         else:
             raise SystemExit('mech kind %r: post or drop_reset' % m['kind'])
+    # locks (spec "locks"): an entry (a kicker, or a trigger the ball rolls over) takes the ball off the table into the
+    # lock's ball stack, which sets the lock's switches; the lock's coil makes a ball at its exit kicker and kicks it.
+    # A trigger entry can be gated by a coil the ROM holds (the trunk lid) or a motor position (the house diverter), and
+    # by the ball's speed (a slow ball drops into a hole, a fast one passes over).
+    for c in en_coils:
+        say('SolCallback(%d) = "BldSolHold%d"' % (c, c))
+        say('Sub BldSolHold%d(e) : BldCoil%d = CBool(e)%s : End Sub' % (c, c, L('coil %d " & e & "' % c)))
+    if locks and autotest:
+        say('Function BldMin(a, b)')   # block form: on one line ": End Function" would join the Else (lesson 38)
+        say('\tBldMin = b')
+        say('\tIf a < b Then BldMin = a')
+        say('End Function')
+    for lk in locks:
+        bs = 'bsLock' + lk['name']
+        for e in lk['entries']:
+            say('Sub %s_Hit  \' into the %s lock' % (e['part'], lk['name']))
+            en = e.get('enable', {})
+            if 'coil' in en:
+                say('\tIf Not BldCoil%d Then Exit Sub' % en['coil'])
+            if 'mech' in en:
+                say('\tIf Not BldMechOn(%d) Then Exit Sub' % en['mech'])
+            if 'max_speed' in e:
+                say('\tIf Sqr(ActiveBall.VelX ^ 2 + ActiveBall.VelY ^ 2) > %s Then Exit Sub' % e['max_speed'])
+            for s in e.get('pulse', []):
+                say('\tvpmTimer.PulseSw %d' % s)
+            if autotest:   # "sw N in" is what plot_tracks counts as the switch closing (the stack sets it, no Hit event)
+                say('\tATLog "sw " & Array(%s)(BldMin(%s.Balls, %d)) & " in (lock %s at %s, now " & (%s.Balls + 1) & ")"' % (
+                    ', '.join(str(x) for x in lk['switches']), bs, len(lk['switches']) - 1, lk['name'], e['part'], bs))
+            say('\t%s.AddBall Me' % bs)
+            say('End Sub')
+        cb = 'BldSolLock' + lk['name']
+        say('SolCallback(%d) = "%s"' % (lk['coil'], cb))
+        say('Sub %s(e)  \' %s' % (cb, lk.get('label', '')))
+        aim = lk.get('aim')
+        if aim:   # the kick's direction follows a motor (a swivelling turret): centre + swing * sin(motor angle)
+            say('\tDim bldAim')
+            say('\tIf e Then')
+            say('\t\tbldAim = %s + %s * Sin(BldMechPos(%d) * 3.14159265 / 180)' % (aim['center'], aim['swing'], aim['mech']))
+            say('\t\t%s.InitKick %s, bldAim, %s' % (bs, lk['exit'], lk.get('kick_force', 5)))
+            if autotest:
+                say('\t\tATLog "coil %d %s out, aim " & Round(bldAim, 1) & " (motor %d at " & BldMechPos(%d) & "), balls " & %s.Balls' % (lk['coil'], lk['name'], aim['mech'], aim['mech'], bs))
+            say('\tEnd If')
+        elif autotest:
+            say('\tIf e Then')
+            say('\t\tATLog "coil %d %s out, balls " & %s.Balls' % (lk['coil'], lk['name'], bs))
+            say('\tEnd If')
+        say('\t%s.SolOut e' % bs)
+        say('End Sub')
+    # motors the ROM drives (spec "motors"): VPMU moves each one and sets its switches itself (devices/<rom>.csv); the
+    # table reads the position (Controller.GetMech) and moves its parts to match. "active" is the position range in which
+    # the actions apply ("collide:X" X solid and shown, "nocollide:X" the opposite, "drop:X" X dropped, "raise:X" X up,
+    # "enable:X" a kicker or trigger on); outside it they are reversed.
+    if motors:
+        say('Sub BldMechTimer_Timer')
+        say('\tDim bldP, bldOn   \' not p/a: VBScript names ignore case, and a part may be called A')
+        say('\tOn Error Resume Next')
+        for m in motors:
+            k = m['mech']
+            say('\tbldP = Controller.GetMech(%d)' % k)
+            say('\tIf Err.Number = 0 Then')
+            say('\t\tBldMechPos(%d) = bldP' % k)
+            if autotest:
+                step = m.get('log_step', 30)
+                say('\t\tIf IsEmpty(BldMechLog(%d)) Then BldMechLog(%d) = -9999' % (k, k))
+                say('\t\tIf Abs(bldP - BldMechLog(%d)) >= %s Then BldMechLog(%d) = bldP : ATLog "motor %d (%s) at " & bldP' % (k, step, k, k, m.get('label', '')))
+            if 'active' in m:
+                lo, hi = m['active']
+                cond = ('(bldP >= %s And bldP <= %s)' if lo <= hi else '(bldP >= %s Or bldP <= %s)') % (lo, hi)
+                say('\t\tbldOn = %s' % cond)
+                say('\t\tIf IsEmpty(BldMechOn(%d)) Or BldMechOn(%d) <> bldOn Then' % (k, k))
+                say('\t\t\tBldMechOn(%d) = bldOn' % k)
+                for act in m.get('actions', []):
+                    kind, part = act.split(':')
+                    v = {'collide': 'bldOn', 'nocollide': 'Not bldOn', 'drop': 'bldOn', 'raise': 'Not bldOn', 'enable': 'bldOn'}[kind]
+                    if kind in ('collide', 'nocollide'):
+                        say('\t\t\t%s.Collidable = %s : %s.Visible = %s' % (part, v, part, v))
+                    elif kind in ('drop', 'raise'):
+                        say('\t\t\t%s.IsDropped = %s' % (part, v))
+                    else:
+                        say('\t\t\t%s.Enabled = %s' % (part, v))
+                if autotest:
+                    say('\t\t\tIf bldOn Then ATLog "motor %d (%s) %s at " & bldP Else ATLog "motor %d (%s) %s at " & bldP' % (
+                        k, m.get('label', ''), m.get('on_name', 'on'), k, m.get('label', ''), m.get('off_name', 'off')))
+                say('\t\tEnd If')
+            say('\tElse')
+            say('\t\tErr.Clear')
+            say('\tEnd If')
+        say('End Sub')
+    if autotest:   # coils the table does nothing with yet: log them, to learn when the ROM fires them
+        for c in spec.get('log_coils', []):
+            say('SolCallback(%d) = "BldSolLog%d"' % (c, c))
+            say('Sub BldSolLog%d(e) : ATLog "coil %d " & e : End Sub' % (c, c))
+    mp = next((p['name'] for p in spec['parts'] if p['type'] == 'plunger'), None)
+    say('Sub BldPlungerKey(down)   \' the plunger key: the manual shooter if the table has one, else the Launch button')
+    if mp:
+        # block form: a one-line "If c Then X.PullBack Else X.Fire" is a syntax error (r57: an argument-less call
+        # before Else)
+        say('\tIf down Then')
+        say('\t\t%s.PullBack' % mp)
+        say('\tElse')
+        say('\t\t%s.Fire' % mp)
+        say('\tEnd If')
+    else:
+        say('\tController.Switch(swLaunch) = down')
+    say('End Sub')
     eos = spec['flipper_eos']
     for side, flip in (('L', 'LeftFlipper'), ('R', 'RightFlipper')):
         say('Sub BldSol%sFlipper(e)' % side)
@@ -552,7 +693,11 @@ def build_script(spec, autotest=False):
         # order: shots first, then the switches, then the VUKs (a ball still held in a kicker ignores a placement:
         # r11, the shot after the crypt VUK never moved), the outlanes last (they drain the ball)
         vuks = {p['name'] for p in spec['parts'] if p.get('role') == 'vuk'}
-        items.sort(key=lambda i: (0 if i[0].startswith(('shot:', 'flip:')) else 2 if i[0] in vuks else 3 if i[0] in ('sw1', 'sw6') else 1))
+        # plunges: the ball put on the manual plunger, which is pulled for each time (ms) and let go (skill shots)
+        pt = spec.get('plunge_tests', {})
+        for ms in pt.get('pull_ms', []):
+            items += [('plunge:%d' % ms, pt['rest'][0], pt['rest'][1], 0, 0)] * rep_n
+        items.sort(key=lambda i: (0 if i[0].startswith(('shot:', 'flip:', 'plunge:')) else 2 if i[0] in vuks else 3 if i[0] in ('sw1', 'sw6') else 1))
         say(', _\n'.join('\t\tArray("%s", %d, %d, %g, %g)' % (n, x, y, vx, vy) for n, x, y, vx, vy in items) + ')')
         say('End Function')
         # where a ball may rest by design (kickers, the plunger tip): the stall detector ignores balls near these
@@ -599,6 +744,8 @@ def main(spec_path, tpl_dir, out_dir, work_dir, *flags):
         spec['parts'].append({'type': 'timer', 'name': 'AutoTestTimer', 'interval': 100, 'enabled': False})
         spec['parts'].append({'type': 'timer', 'name': 'TrackTimer', 'interval': 20, 'enabled': False})   # ball path + flipper shots
         spec['parts'].append({'type': 'timer', 'name': 'FlipTimer', 'interval': 1, 'enabled': False})   # flipper shots, 1 ms steps (ACCURATETIMERS: timers fire in the physics loop)
+    if spec.get('motors'):   # reads the ROM's motor positions and moves the parts to match (build_script)
+        spec['parts'].append({'type': 'timer', 'name': 'BldMechTimer', 'interval': 50, 'enabled': True})
     spec['parts'] = expand_parts(spec['parts'])   # posts with a ring -> post + rubber
     tb = spec['table']
     if os.path.exists(out_dir) and os.listdir(out_dir):
