@@ -35,10 +35,20 @@ atShard = CInt(CreateObject("WScript.Shell").Environment("PROCESS")("AT_SHARD"))
 atShards = CInt(CreateObject("WScript.Shell").Environment("PROCESS")("AT_SHARDS"))
 On Error GoTo 0
 If atShards < 1 Then atShards = 1 : atShard = 0
-If atShards > 1 Then   ' keep every atShards-th item, starting at atShard
-	Dim atAll, atK, atN : atAll = atTargets : atN = 0
-	ReDim atTargets((UBound(atAll) - atShard) \ atShards)
-	For atK = atShard To UBound(atAll) Step atShards : atTargets(atN) = atAll(atK) : atN = atN + 1 : Next
+If atShards > 1 Then   ' split by item NAME, not by position: a shot's repeats sit next to each other, so taking every
+	' n-th item put the same shot on every copy at the same moment (Gary 2026-12-21). Each distinct name goes to one copy,
+	' round robin in list order, with all its repeats
+	Dim atAll, atK, atN, atGrp, atG : atAll = atTargets : atN = 0 : Set atGrp = CreateObject("Scripting.Dictionary")
+	For atK = 0 To UBound(atAll)
+		If Not atGrp.Exists(atAll(atK)(0)) Then atGrp.Add atAll(atK)(0), atGrp.Count Mod atShards
+		If atGrp(atAll(atK)(0)) = atShard Then atN = atN + 1
+	Next
+	If atN = 0 Then atN = 1
+	ReDim atTargets(atN - 1) : atG = 0
+	For atK = 0 To UBound(atAll)
+		If atGrp(atAll(atK)(0)) = atShard Then atTargets(atG) = atAll(atK) : atG = atG + 1
+	Next
+	If atG = 0 Then atTargets(0) = atAll(0)
 End If
 atStep = 0 : atTarget = 0 : atBallSince = -1 : atLastLog = 0 : atNextLaunch = 0 : atNoBallSince = 0 : atProbe = 0
 atTrackUntil = 0 : atTrackName = "" : atFlip = False : atFlipStage = 0 : atLastTR = "" : atTrackID = -1
