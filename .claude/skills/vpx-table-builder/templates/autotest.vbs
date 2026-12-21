@@ -53,6 +53,7 @@ If atShards < 1 Then atShards = 1 : atShard = 0
 ' After the last item: "suite done" (Play-Test.ps1 -Suite then closes that copy).
 Dim atAimName, atAimPhase, atAimTry, atAimPct, atAimMissLo, atAimMissHi, atAimHitMin, atAimHitMax, atAimRep, atAimRepHits
 Dim atAimArmed, atAimFired, atAimFirstSw, atAimFire, atAimFireT, atAimP1, atAimP2, atAimMs, atAimFiredPct, atAimMsLo, atAimMsHi
+Dim atAimRes, atAimU, atAimLast, atBackSince : atBackSince = 0
 Dim atAimOdd, atAimSkips, atAimTries, atAimCentre, atTrackRescued, atDropOn, atDropT0, atDropWhere, atDropY0, atDropSkipBack, atSuiteDone
 atAimName = "" : atAimArmed = False : atAimFired = False : atAimFirstSw = -1 : atTrackRescued = False
 atDropOn = False : atDropSkipBack = False : atSuiteDone = False : atDropWhere = ""
@@ -87,68 +88,75 @@ End Sub
 ' ---- suite: the shot-window search (see the top of this block) ----
 Sub AimBegin(n, am)
 	atAimName = n : atAimPhase = 0 : atAimTry = 0 : atAimPct = am(4) : atAimTries = 0
-	atAimMissLo = am(5) - 1 : atAimMissHi = am(6) + 1 : atAimHitMin = -1 : atAimHitMax = -1
+	atAimMissLo = am(5) - 0.5 : atAimMissHi = am(6) + 0.5 : atAimHitMin = -1 : atAimHitMax = -1
 	atAimRep = 0 : atAimRepHits = 0 : atAimFired = False : atAimSkips = 0 : atAimOdd = 0 : atAimMsLo = 0 : atAimMsHi = 0
+	Set atAimRes = CreateObject("Scripting.Dictionary")   ' 2 x pct -> "H" / "M": every judged try, for the window's holes
 	ATLog "AIM " & Mid(n, 5) & " begin: " & am(0) & " flipper, proof switch " & am(1) & ", aim point " & am(2) & "," & am(3) & ", first try " & am(4) & "%, range " & am(5) & "-" & am(6) & "%"
 End Sub
 
 Function AimPhaseName
-	AimPhaseName = Array("find", "low", "high", "rep")(atAimPhase)
+	AimPhaseName = Array("find", "low", "high", "fill", "rep")(atAimPhase)
 End Function
 
-' the last try, now its ball is back: HIT, EARLY, LATE, LOST (no path to judge) or SKIP (never fired: the cradle failed)
+' a % between two others on the 0.5 % grid the search uses (1 % of the bat is ~4 ms of roll: whole % missed windows, r76-suite-b)
+Function AimMid(lo, hi)
+	AimMid = Round(lo + hi) / 2
+End Function
+
+' the last try, now its ball is back: HIT, EARLY, LATE, LOST (no path to judge) or SKIP (never fired: the cradle failed).
+' Judged from the path (AimMeasure): which side of the aim point the ball passed, on its real (curving) path up to the aim
+' point's depth, or along its heading at its first bounce if it hit something before that.
 Function AimJudge(am)
 	atAimArmed = False
 	If Not atAimFired Then AimJudge = "SKIP" : ATLog "AIM " & Mid(atAimName, 5) & " try " & atAimTry & " not fired (cradle failed)" : Exit Function
-	Dim side, miss, r : side = "?" : miss = 0
-	If IsArray(atAimP1) And IsArray(atAimP2) Then
-		Dim dx, dy, tx, ty, L
-		dx = atAimP2(0) - atAimP1(0) : dy = atAimP2(1) - atAimP1(1) : tx = am(2) - atAimP1(0) : ty = am(3) - atAimP1(1)
-		L = Sqr(dx * dx + dy * dy)
-		If L > 0 Then
-			miss = (dx * ty - dy * tx) / L   ' > 0: the aim point is right of the path, so the ball went left of it
-			If miss > 0 Then side = "LEFT" Else side = "RIGHT"
-		End If
+	Dim side, lat, how, r : side = "?" : lat = 0 : how = ""
+	If IsArray(atAimP2) Then
+		lat = atAimP2(0) : how = atAimP2(1)
+		If lat > 0 Then side = "RIGHT" Else side = "LEFT"
 	End If
 	If atAimFirstSw = am(1) Then
 		r = "HIT"
 	ElseIf side = "?" Then
 		r = "LOST"
-	ElseIf (side = "LEFT") = (am(0) = "L") Then
+	ElseIf (side = "LEFT") = (am(0) = "L") Then   ' left flipper: a later hit sends the ball further right; right flipper the mirror
 		r = "EARLY"
 	Else
 		r = "LATE"
 	End If
 	Dim fs : If atAimFirstSw < 0 Then fs = "-" Else fs = CStr(atAimFirstSw)
-	ATLog "AIM " & Mid(atAimName, 5) & " try " & atAimTry & " " & AimPhaseName & " pct " & atAimPct & " fired " & atAimFiredPct & " ms " & atAimMs & " -> " & r & " first " & fs & " path " & side & " " & Abs(Round(miss)) & IIf(atTrackRescued, " drained", "")
+	ATLog "AIM " & Mid(atAimName, 5) & " try " & atAimTry & " " & AimPhaseName & " pct " & atAimPct & " fired " & atAimFiredPct & " ms " & atAimMs & " -> " & r & " first " & fs & " path " & side & " " & Abs(Round(lat)) & IIf(how <> "", " (" & how & ")", "") & IIf(atTrackRescued, " drained", "")
 	AimJudge = r
 End Function
 
 ' record a try's result and pick the next % down the bat; -1 when this shot is finished
 Function AimNext(am, r)
-	Dim p, nm : p = atAimPct : nm = Mid(atAimName, 5)
+	Dim p, nm, k, best0, best1, run0, i, holes : p = atAimPct : nm = Mid(atAimName, 5)
 	AimNext = -1
-	If r = "SKIP" Or (r = "LOST" And atAimPhase < 3) Then
+	If r = "SKIP" Or (r = "LOST" And atAimPhase < 4) Then
 		atAimSkips = atAimSkips + 1
-		If atAimSkips >= 3 Then ATLog "AIM " & nm & " ABORTED: " & atAimSkips & " tries could not be judged" : Exit Function
+		If atAimSkips >= 5 Then ATLog "AIM " & nm & " ABORTED: " & atAimSkips & " tries in a row could not be judged" : Exit Function
 		AimNext = p : Exit Function   ' the same try again
 	End If
 	If r <> "" Then
-		If atAimPhase = 3 Then
+		atAimSkips = 0
+		If atAimPhase = 4 Then
 			atAimRep = atAimRep + 1
 			If r = "HIT" Then atAimRepHits = atAimRepHits + 1
-		ElseIf r = "HIT" Then
-			If atAimHitMin < 0 Or p < atAimHitMin Then atAimHitMin = p : atAimMsLo = atAimMs
-			If atAimHitMax < 0 Or p > atAimHitMax Then atAimHitMax = p : atAimMsHi = atAimMs
-		ElseIf atAimPhase = 0 Then
-			If r = "EARLY" And p > atAimMissLo Then atAimMissLo = p
-			If r = "LATE" And p < atAimMissHi Then atAimMissHi = p
-		ElseIf atAimPhase = 1 Then   ' below the window: every miss here is a lower bound (a LATE one is off the pattern)
-			If p > atAimMissLo Then atAimMissLo = p
-			If r = "LATE" Then atAimOdd = atAimOdd + 1
 		Else
-			If p < atAimMissHi Then atAimMissHi = p
-			If r = "EARLY" Then atAimOdd = atAimOdd + 1
+			If r = "HIT" Then atAimRes(CLng(p * 2)) = "H" Else atAimRes(CLng(p * 2)) = "M"
+			If r = "HIT" Then
+				If atAimHitMin < 0 Or p < atAimHitMin Then atAimHitMin = p : atAimMsLo = atAimMs
+				If atAimHitMax < 0 Or p > atAimHitMax Then atAimHitMax = p : atAimMsHi = atAimMs
+			ElseIf atAimPhase = 0 Then
+				If r = "EARLY" And p > atAimMissLo Then atAimMissLo = p
+				If r = "LATE" And p < atAimMissHi Then atAimMissHi = p
+			ElseIf atAimPhase = 1 Then   ' below the window: every miss here is a lower bound (a LATE one is off the pattern)
+				If p > atAimMissLo Then atAimMissLo = p
+				If r = "LATE" Then atAimOdd = atAimOdd + 1
+			ElseIf atAimPhase = 2 Then
+				If p < atAimMissHi Then atAimMissHi = p
+				If r = "EARLY" Then atAimOdd = atAimOdd + 1
+			End If
 		End If
 	End If
 	Do
@@ -158,44 +166,79 @@ Function AimNext(am, r)
 					atAimPhase = 1
 				ElseIf atAimTry = 0 Then
 					AimNext = am(4) : Exit Function
-				ElseIf atAimMissHi - atAimMissLo <= 1 Or atAimTries >= 12 Then
+				ElseIf atAimMissHi - atAimMissLo <= 0.5 Or atAimTries >= 14 Then
 					ATLog "AIM " & nm & " NO WINDOW: no hit in " & atAimTry & " tries (early up to " & atAimMissLo & "%, late from " & atAimMissHi & "%)"
 					Exit Function
 				Else
-					AimNext = (atAimMissLo + atAimMissHi) \ 2 : Exit Function
+					AimNext = AimMid(atAimMissLo, atAimMissHi) : Exit Function
 				End If
 			Case 1
-				If atAimHitMin - atAimMissLo <= 1 Then atAimPhase = 2 Else AimNext = (atAimMissLo + atAimHitMin) \ 2 : Exit Function
+				If atAimHitMin - atAimMissLo <= 0.5 Then atAimPhase = 2 Else AimNext = AimMid(atAimMissLo, atAimHitMin) : Exit Function
 			Case 2
-				If atAimMissHi - atAimHitMax <= 1 Then
-					atAimPhase = 3 : atAimCentre = (atAimHitMin + atAimHitMax + 1) \ 2
-					ATLog "AIM " & nm & " window " & atAimHitMin & "-" & atAimHitMax & " % (" & atAimMsLo & "-" & atAimMsHi & " ms after the bat dropped), width " & (atAimHitMax - atAimHitMin + 1) & " %, centre " & atAimCentre & " %, " & atAimOdd & " tries off the pattern" & IIf(atAimMissLo < am(5), ", low edge at the range limit", "") & IIf(atAimMissHi > am(6), ", high edge at the range limit", "")
-				Else
-					AimNext = (atAimHitMax + atAimMissHi + 1) \ 2 : Exit Function
-				End If
-			Case 3
+				If atAimMissHi - atAimHitMax <= 0.5 Then atAimPhase = 3 Else AimNext = AimMid(atAimHitMax, atAimMissHi) : Exit Function
+			Case 3   ' fill: try the points inside the window not tried yet (r76-suite-b: the house hit at 19-20 and 25-26 % but never at 23)
+				Dim stp : stp = Round((atAimHitMax - atAimHitMin) * 2 / 12) : If stp < 1 Then stp = 1
+				For k = CLng(atAimHitMin * 2) To CLng(atAimHitMax * 2) Step stp
+					If Not atAimRes.Exists(k) Then AimNext = k / 2 : Exit Function
+				Next
+				' the longest run of hits (untried points between two hits count as hits); its middle is where the repeats go
+				best0 = -1 : best1 = -2 : run0 = -1 : holes = ""
+				For k = CLng(atAimHitMin * 2) To CLng(atAimHitMax * 2)
+					If atAimRes.Exists(k) Then
+						If atAimRes(k) = "H" Then
+							If run0 < 0 Then run0 = k
+							If k - run0 > best1 - best0 Then best0 = run0 : best1 = k
+						Else
+							run0 = -1 : holes = holes & " " & (k / 2)
+						End If
+					End If
+				Next
+				atAimCentre = Round((best0 + best1) / 2) / 2   ' keys are 2 x pct: the middle key, on the 0.5 % grid
+				atAimPhase = 4
+				ATLog "AIM " & nm & " window " & atAimHitMin & "-" & atAimHitMax & " % (" & atAimMsLo & "-" & atAimMsHi & " ms after the bat dropped), width " & (atAimHitMax - atAimHitMin + 0.5) & " %, centre " & atAimCentre & " %, holes" & IIf(holes = "", " none", holes) & ", " & atAimOdd & " tries off the pattern" & IIf(atAimMissLo < am(5), ", low edge at the range limit", "") & IIf(atAimMissHi > am(6), ", high edge at the range limit", "")
+			Case 4
 				If atAimRep >= am(7) Then ATLog "AIM " & nm & " repeats " & atAimRepHits & "/" & atAimRep & " at " & atAimCentre & " %" : Exit Function
 				AimNext = atAimCentre : Exit Function
 		End Select
 	Loop
 End Function
 
-' the flight just off the bat, for the try's judgement (FlipTimer, 1 ms)
+' the try's path, every 1 ms from the moment the ball is 40 units off the bat: where it crosses the aim point's depth (the
+' line through the aim point square to the direction from there to it), on its real path, so gravity's curve counts
+' (r76-suite-b: a straight line from the first 160 units called the left 3-bank right of its target when the ball curved
+' below it). If the ball bounces first (its velocity turns more than 8 degrees or loses 15 % in a step), its heading just
+' before the bounce is carried on to that depth. atAimP2 = Array(lateral offset, + = right of the aim, how)
 Sub AimMeasure(s)
-	If s - atAimFireT > 1.5 Then Exit Sub
-	Dim b, i, d : b = GetBalls
+	Dim b, i, k : b = GetBalls : k = -1
 	For i = 0 To UBound(b)
-		If b(i).ID = atTrackID Then
-			d = Sqr((b(i).X - atAimFire(0)) ^ 2 + (b(i).Y - atAimFire(1)) ^ 2)
-			If Not IsArray(atAimP1) Then
-				If d >= 40 Then atAimP1 = Array(b(i).X, b(i).Y)
-			ElseIf d >= 160 Then
-				atAimP2 = Array(b(i).X, b(i).Y)
-			End If
-		End If
+		If b(i).ID = atTrackID Then k = i
 	Next
+	If k < 0 Then Exit Sub
+	Dim x, y, vx, vy : x = b(k).X : y = b(k).Y : vx = b(k).VelX : vy = b(k).VelY
+	If Not IsArray(atAimP1) Then
+		If Sqr((x - atAimFire(0)) ^ 2 + (y - atAimFire(1)) ^ 2) >= 40 Then
+			Dim am, L : am = BldAim(atAimName) : L = Sqr((am(2) - x) ^ 2 + (am(3) - y) ^ 2)
+			If L < 1 Then L = 1
+			atAimP1 = Array(x, y) : atAimU = Array((am(2) - x) / L, (am(3) - y) / L, L) : atAimLast = Array(vx, vy)
+		End If
+		Exit Sub
+	End If
+	Dim ux, uy, rx, ry, al, lat, pvx, pvy, sp0, sp1, c
+	ux = atAimU(0) : uy = atAimU(1) : rx = x - atAimP1(0) : ry = y - atAimP1(1)
+	al = rx * ux + ry * uy : lat = ux * ry - uy * rx
+	pvx = atAimLast(0) : pvy = atAimLast(1) : sp0 = Sqr(pvx * pvx + pvy * pvy) : sp1 = Sqr(vx * vx + vy * vy)
+	c = 1 : If sp0 > 0 And sp1 > 0 Then c = (pvx * vx + pvy * vy) / (sp0 * sp1)
+	If sp0 > 0.5 And (sp1 < 0.85 * sp0 Or c < 0.99) Then   ' a bounce: carry the heading before it on to the aim's depth
+		Dim va, vl : va = pvx * ux + pvy * uy : vl = ux * pvy - uy * pvx
+		If va > 0.01 And al < atAimU(2) Then lat = lat + (atAimU(2) - al) * vl / va
+		atAimP2 = Array(lat, "bounced at " & CInt(x) & "," & CInt(y))
+	ElseIf al >= atAimU(2) Then
+		atAimP2 = Array(lat, "")
+	ElseIf s - atAimFireT > 2.5 Then
+		atAimP2 = Array(lat, "never got that far")
+	End If
+	atAimLast = Array(vx, vy)
 End Sub
-
 ' a drop item's ball: where has it got to (AutoTestTimer, every 100 ms)
 Sub ATDropCheck(b, s)
 	Dim i, k, w : k = -1 : w = ""
@@ -508,7 +551,19 @@ Sub AutoTestTimer_Timer
 				End If
 				' a ball out of the shooter lane for 3 s: put it on the next item
 				If atDropOn Then ATDropCheck b, s   ' a suite drop: has its ball got somewhere yet
-				If s - atBallSince > 3 And Not (b(a).X >= 850 And b(a).Y > 1900) And Not atFlip And Not atDropOn And Not atSuiteDone And Not ATHeldWait(b(a), s) And (atDropSkipBack Or ATBack(b(a), s)) Then
+				' back for 1.5 s before a suite try is judged (r76-suite-b: a right ramp ball at y > 1450 on the return rail was taken as
+				' back before it reached inlane switch 5, its proof)
+				Dim backNow : backNow = False
+				If s - atBallSince > 3 And Not (b(a).X >= 850 And b(a).Y > 1900) And Not atFlip And Not atDropOn And Not atSuiteDone Then
+					If Not ATHeldWait(b(a), s) Then backNow = (atDropSkipBack Or ATBack(b(a), s))
+				End If
+				If Not backNow Then
+					atBackSince = 0
+				ElseIf atBackSince = 0 Then
+					atBackSince = s
+				End If
+				If backNow And (atAimName = "" Or s - atBackSince >= 1.5) Then
+					atBackSince = 0
 					atDropSkipBack = False
 					If atTrackUntil > 0 Then atTrackUntil = 0 : ATLog "track off " & atTrackName   ' the last item's path ends once its ball is back
 					Dim tg, am, np : tg = Empty

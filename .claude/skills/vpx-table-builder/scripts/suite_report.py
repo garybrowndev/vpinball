@@ -26,9 +26,9 @@ import sys
 from PIL import Image, ImageDraw
 
 AT = re.compile(r"AT ([\d,]+\.\d+)s (.*?)'?\s*$")   # 1,033.52 past 999 s (lesson 47)
-TRY = re.compile(r'AIM (.+?) try (\d+) (\w+) pct (\d+) fired (-?\d+) ms (-?\d+) -> (\w+) first (\S+) path (\S+) (\d+)( drained)?')
-WIN = re.compile(r'AIM (.+?) window (\d+)-(\d+) % \((-?\d+)-(-?\d+) ms[^)]*\), width (\d+) %, centre (\d+) %, (\d+) tries off the pattern(.*)')
-REP = re.compile(r'AIM (.+?) repeats (\d+)/(\d+) at (\d+) %')
+TRY = re.compile(r'AIM (.+?) try (\d+) (\w+) pct ([\d.]+) fired (-?\d+) ms (-?\d+) -> (\w+) first (\S+) path (\S+) (\d+)(?: \(([^)]*)\))?( drained)?')
+WIN = re.compile(r'AIM (.+?) window ([\d.]+)-([\d.]+) % \((-?\d+)-(-?\d+) ms[^)]*\), width ([\d.]+) %, centre ([\d.]+) %, holes ([^,]*), (\d+) tries off the pattern(.*)')
+REP = re.compile(r'AIM (.+?) repeats (\d+)/(\d+) at ([\d.]+) %')
 BAD = re.compile(r'AIM (.+?) (NO WINDOW|ABORTED)(.*)')
 DROP_OK = re.compile(r'DROP OK (\d+),(\d+) -> (.+?)(?: at (-?\d+),(-?\d+))? in ([\d.,]+) s')
 DROP_FAIL = re.compile(r'DROP FAIL (\d+),(\d+) last (-?\d+),(-?\d+) after (\d+) s')
@@ -40,6 +40,9 @@ def parse(log, R):
     start = max((i for i, l in enumerate(lines) if 'AT 0.00s start' in l), default=0)
     cur = None
     for l in lines[start:]:
+        if 'OnScriptError' in l:   # a script error: a check that errors is a check that never ran (lesson 48)
+            e = l.split('Runtime error', 1)[-1].strip()
+            R['errors'][e] = R['errors'].get(e, 0) + 1
         m = AT.search(l)
         if not m:
             continue
@@ -61,17 +64,17 @@ def parse(log, R):
             t = TRY.match(msg)
             if t:
                 R['tries'].setdefault(t.group(1), []).append({
-                    'try': int(t.group(2)), 'phase': t.group(3), 'pct': int(t.group(4)), 'fired': int(t.group(5)),
+                    'try': int(t.group(2)), 'phase': t.group(3), 'pct': float(t.group(4)), 'fired': int(t.group(5)),
                     'ms': int(t.group(6)), 'result': t.group(7), 'first': t.group(8), 'side': t.group(9),
-                    'miss': int(t.group(10)), 'drained': bool(t.group(11))})
+                    'miss': int(t.group(10)), 'how': t.group(11) or '', 'drained': bool(t.group(12))})
             elif WIN.match(msg):
                 w = WIN.match(msg)
-                R['window'][w.group(1)] = {'lo': int(w.group(2)), 'hi': int(w.group(3)), 'ms_lo': int(w.group(4)),
-                                           'ms_hi': int(w.group(5)), 'width': int(w.group(6)), 'centre': int(w.group(7)),
-                                           'odd': int(w.group(8)), 'note': w.group(9).strip(', ')}
+                R['window'][w.group(1)] = {'lo': float(w.group(2)), 'hi': float(w.group(3)), 'ms_lo': int(w.group(4)),
+                                           'ms_hi': int(w.group(5)), 'width': float(w.group(6)), 'centre': float(w.group(7)), 'holes': w.group(8).strip(),
+                                           'odd': int(w.group(9)), 'note': w.group(10).strip(', ')}
             elif REP.match(msg):
                 r = REP.match(msg)
-                R['repeats'][r.group(1)] = (int(r.group(2)), int(r.group(3)), int(r.group(4)))
+                R['repeats'][r.group(1)] = (int(r.group(2)), int(r.group(3)), float(r.group(4)))
             elif BAD.match(msg):
                 b = BAD.match(msg)
                 R['bad'][b.group(1)] = b.group(2) + b.group(3)
@@ -132,7 +135,7 @@ def main(logs, bg, out, spec_path, build):
     spec = json.load(open(spec_path, encoding='utf-8'))
     su = spec.get('suite', {})
     os.makedirs(out, exist_ok=True)
-    R = {'tracks': {}, 'tries': {}, 'window': {}, 'repeats': {}, 'bad': {}, 'drops': {}, 'done': 0}
+    R = {'tracks': {}, 'tries': {}, 'window': {}, 'repeats': {}, 'bad': {}, 'drops': {}, 'done': 0, 'errors': {}}
     nlogs = 0
     for log in logs.split(';'):
         if os.path.exists(log):
@@ -178,10 +181,12 @@ def main(logs, bg, out, spec_path, build):
         ok = bool(w) and n >= need and made_ok == n and end_ok_n == n and name not in R['bad']
         if not ok:
             fails.append('shot ' + name)
-        win = ('%d-%d %% (%d-%d ms)' % (w['lo'], w['hi'], w['ms_lo'], w['ms_hi'])) if w else '-'
-        width = ('%d %% = %.0f units' % (w['width'], w['width'] * L / 100)) if w else '-'
+        win = ('%g-%g %% (%d-%d ms), centre %g' % (w['lo'], w['hi'], w['ms_lo'], w['ms_hi'], w['centre'])) if w else '-'
+        width = ('%g %% = %.1f units' % (w['width'], w['width'] * L / 100)) if w else '-'
         if w and w['note']:
             why.append(w['note'])
+        if w and w['holes'] not in ('', 'none'):
+            why.append('misses inside the window at %s %%' % w['holes'])
         if w and w['odd']:
             why.append('%d tries off the early/late pattern' % w['odd'])
         rows.append('| %s | %s | %s | %s | %d/%d | %d/%d | %s | %s |' % (
@@ -205,6 +210,8 @@ def main(logs, bg, out, spec_path, build):
         if d['ok']:
             k = d['where'].split(' (')[0]
             wheres[k] = wheres.get(k, 0) + 1
+    if R['errors']:
+        fails.append('%d script errors' % sum(R['errors'].values()))
     if R['done'] < nlogs:
         fails.append('incomplete: %d of %d runs reached "suite done"' % (R['done'], nlogs))
     info_p = os.path.join(build, 'build-info.json')
@@ -220,6 +227,8 @@ def main(logs, bg, out, spec_path, build):
         md += ['| Dropped at | Last seen |', '|:--|:--|'] + ['| %d,%d | %d,%d after %d s |' % (p + d['last'] + (d['t'],)) for p, d in dfail]
     if dmiss:
         md += ['', 'Never ran: ' + ' '.join('%d,%d' % p for p in dmiss)]
+    if R['errors']:
+        md += ['', '## Script errors', ''] + ['- %d x %s' % (n, e) for e, n in sorted(R['errors'].items(), key=lambda kv: -kv[1])]
     md += ['', 'Images: `aim_<shot>.png` (each try\'s path: green hit, blue early, red late, grey not judged; thick = the repeats; '
            'cross = aim point), `drops.png` (green = found a way out, red = did not, with a line to where it was last).']
     open(os.path.join(out, 'report.md'), 'w', encoding='utf-8').write('\n'.join(md) + '\n')

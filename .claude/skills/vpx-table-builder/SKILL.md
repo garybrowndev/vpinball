@@ -106,11 +106,14 @@ pwsh -File scripts/Suite-Test.ps1 -Title ehoh -Rev r77                # run_in_b
   the bat, from `flip_contact.py`), optional `range` (default 5-95). `repeat` (default 5) shots at the window's centre.
 - **The search** (`templates/autotest.vbs`, `aim:` items): the ball is cradled on the flipper, the bat drops and fires
   when the ball has rolled p % down it. A try is a HIT if the first switch it closes is `made[0]`. A miss is EARLY or
-  LATE from its path: the straight flight 40-160 units off the bat passes left or right of `aim`, and a later hit sends
-  the ball further across (left flipper: further right; measured r73/r74). It halves the range until a hit, bisects to
-  each edge of the window (1 % apart), logs the window in % and in ms after the bat dropped, then repeats the centre.
-  A try off the early/late pattern is counted ("tries off the pattern"): many mean the aim point is wrong or the path
-  bounces before 160 units.
+  LATE from its path: which side of `aim` the ball passes, on its real path (sampled every 1 ms) where it reaches the
+  aim's depth, or on its heading just before its first bounce if it hits something first; a later hit sends the ball
+  further across (left flipper: further right; measured r73/r74). A straight line from the start of the flight was
+  wrong: gravity curves long shots (r76-suite-b). It halves the range until a hit, bisects to each edge of the window
+  (0.5 % apart: whole % missed narrow windows), tries the untried points inside it (the house hit at 19-20 and 25-26 %
+  but not 23: holes are reported), then repeats the middle of the longest run of hits. Window in % and in ms after the
+  bat dropped. A try is judged once its ball has been back for 1.5 s (a ramp ball on its return rail is not back until
+  its inlane switch). Tries off the early/late pattern are counted: many mean the aim point is wrong.
 - **The drop sweep** (`drop:` items): a grid (`suite.drop`: `box`, `step` 70, `limit_s` 20) over every point a ball can
   reach (flood fill from `seed` through the walls, posts and bumpers, so pockets outside the outer walls are skipped;
   `skip` boxes for anything else). Each ball must reach a drain, a kicker or lock, the shooter lane, or the bottom
