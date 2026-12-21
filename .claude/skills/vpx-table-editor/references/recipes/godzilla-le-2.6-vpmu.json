@@ -1,0 +1,53 @@
+{
+  "table": "Godzilla (Stern 2021) limited edition 2.6 VPMU (also fits masonm 70th B&W 1.0.0 VPMU: same marty02 layout and script)",
+  "game": "godzilla_117h (Stern Godzilla LE, real code through VPMU)",
+  "date": "2026-12-20",
+  "parts": [
+    {
+      "op": "clone", "from": "sw62", "to": "ShieldSpinner",
+      "why": "Shield Ramp Spinner (sw 37) was never built. Placed across the lane at sw21, between Wall035 (x 661) and Wall034 (x 743) at y 1112, perpendicular to the lane (which tilts ~12 deg). Cloned from the working Top Spinner so material and image match the table.",
+      "set": { "center": { "x": 702.0, "y": 1112.0 }, "rotation": 12.0, "length": 80.0, "ui_locked": false, "ui_visible": true }
+    }
+  ],
+  "script": [
+    {
+      "why": "(a) 37 now comes from ShieldSpinner, once per spin; the trigger only plays its sound so 37 isn't counted twice.",
+      "find": "Sub sw21_hit:vpmTimer.pulseSw 37 : playsound\"trigger\" : End Sub",
+      "replace": "Sub sw21_hit:playsound\"trigger\" : End Sub ' EDIT 2026-12-20: 37 moved to ShieldSpinner_Spin"
+    },
+    {
+      "why": "(b) sw47 is the left ORBIT (Sega's left-orbit switch); it sent 62 L Ramp Made, so every orbit scored a ramp. The orbit already reports 59 (Tflash) and 58 (sw48), like the NBC table's Trigger008/Trigger009.",
+      "find": "Sub sw47_Hit : Controller.Switch(62)=1 : playsound\"rollover\" : End Sub",
+      "replace": "Sub sw47_Hit : playsound\"rollover\" : End Sub ' EDIT 2026-12-20: was Switch(62) L Ramp Made; this is the orbit"
+    },
+    {
+      "find": "Sub sw47_Unhit : Controller.Switch(62)=0:End Sub",
+      "replace": "Sub sw47_Unhit : End Sub"
+    },
+    {
+      "why": "(b) 62 L Ramp Made goes on TriggerrampG, which sits on RampG (Sega's Godzilla ramp, the table's only left ramp) near its top end, as NBC puts 62 at its left ramp's end (Trigger016).",
+      "find": "Sub TriggerrampG_Hit:PlaySound \"fx_metalrolling\":End Sub",
+      "replace": "Sub TriggerrampG_Hit:vpmTimer.PulseSw 62 : PlaySound \"fx_metalrolling\":End Sub ' EDIT 2026-12-20: L Ramp Made at the ramp's end"
+    },
+    {
+      "why": "(c) sw33 is the target at the Magna Grab (sw33p by magna2). It sent 27 Maser (sw20 already sends 27), so the game never saw 51 Godzilla Target and never fired coil 16.",
+      "find": "Sub sw33_Hit:vpmTimer.PulseSw 27 :",
+      "replace": "Sub sw33_Hit:vpmTimer.PulseSw 51 :"
+    },
+    {
+      "why": "(c) marty02's typo: sw33's timer reset sw20p, so the sw33p target never sprang back.",
+      "find": "Sub sw33_Timer : sw20p.TransX = 0",
+      "replace": "Sub sw33_Timer : sw33p.TransX = 0"
+    },
+    {
+      "why": "(a) the new spinner sends 37 once per turn, like NBC's Spinner001.",
+      "append": "' EDIT 2026-12-20 (vpx-table-editor): Shield Ramp Spinner, added as a new part\nSub ShieldSpinner_Spin : vpmTimer.PulseSw 37 : playsound\"fx_spinner\" : End Sub"
+    }
+  ],
+  "not_fixed_flag_to_gary": [
+    "Kicker1 (246,636) is Sega's left captive ball, 200 units above the magnet; it is not the newton ball, so it stays removed.",
+    "sw28 sends 63 VUK Opto and sw44 sends 64 VUK Exit Opto, but the table has no VUK and coil 18 has no callback.",
+    "sw46 is a spinner that sends 29 Skill Shot on every turn.",
+    "The shield bank (sw29-32) never rotates; PadShield fakes 41/42 on a timer."
+  ]
+}

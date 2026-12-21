@@ -1,0 +1,17 @@
+{
+  "table": "Godzilla (Stern 2021) limited edition 2.6 VPMU EDIT",
+  "hook": "Sub Table1_Init",
+  "coin_switch": 76,
+  "start_switch": 73,
+  "boot_seconds": 15,
+  "period": 4,
+  "rounds": 3,
+  "trace": ["ShieldSpinner_Spin", "sw21_hit", "TriggerrampG_Hit", "sw47_Hit", "Tflash_hit", "sw48_Hit", "sw33_Hit"],
+  "placements": [
+    {"name": "shield lane up through ShieldSpinner", "x": 700, "y": 1190, "z": 25, "vx": 2, "vy": -25, "expect": "ShieldSpinner_Spin; VPMU 37 more than once"},
+    {"name": "RampG upper half towards TriggerrampG", "x": 364, "y": 407, "z": 98, "vx": 9, "vy": -11.3, "expect": "TriggerrampG_Hit; VPMU 62"},
+    {"name": "left orbit up past sw47", "x": 115, "y": 500, "z": 25, "vx": 5, "vy": -30, "expect": "sw47_Hit then Tflash/sw48; no 62 from sw47"},
+    {"name": "Magna Grab target sw33 from the left", "x": 190, "y": 835, "z": 25, "vx": 12, "vy": -2, "expect": "sw33_Hit; VPMU 51, then coil 16"}
+  ],
+  "notes": "Orbit start: lane is 65..166 wide at y=500 (lane_width.py); x=155,y=700 was a side slot (Diverter2/Wall020) and never reached sw47. z = surface height + 25. RampG at (364,407) is 73.3 high (60->90 interpolated along its length)."
+}

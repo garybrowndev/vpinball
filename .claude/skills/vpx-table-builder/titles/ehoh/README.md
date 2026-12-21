@@ -1,0 +1,375 @@
+# Elvira's House of Horrors (Stern 2019) - Claude build
+
+Gary's choice for the first Claude-built table (2026-12-20). VPMU's README: "`ehoh_113h` ... has no table yet".
+
+## Sources (on SERVER, never in the repo)
+
+| What | Where | From |
+|:--|:--|:--|
+| Card | `F:\Spike2\cards\elvira3-1_13_0.Release.16G.sdcard.raw.zip`, archived on the cabinet `D:\Spike2\cards` (SHA-256 match) | Stern SD-card page, "Elvira's House of Horrors LE - v1.13.0" (EULA ticked with Gary's OK, 2026-12-20) |
+| ROM set | `F:\Spike2\roms-F\ehoh_113h.zip` (7,470 MB, all CRCs match); cabinet `Tables\pinmame\roms` (SHA-256 match) | VPMU 1.2.16 `Build-RomSet.ps1` (copy in `F:\Spike2\tools\vpmu-1.2.16-rom-builder`) |
+| Manual | `F:\Spike2\builder\elvira\source\Elvira_LE_Pre_web.pdf` (60 pages; same file for Premium/LE/SE) | sternpinball.com/manuals |
+| Figures | `F:\Spike2\builder\elvira\manual\pf_switches.png` (+ `_grid`): p17 at 1 px per VPX unit | `scripts/render_figure.py` |
+| Device list | `F:\Spike2\builder\vpmu-1.2.16\devices\ehoh_113h.csv` (109 switches, 22 coils, 498 lamps, 5 motors) | `PINMAME_DEVICES` + `vpmu_view` |
+| Post-setup NVRAM | `F:\Spike2\builder\elvira\ehoh_113h.after-guided-setup.nv` | Guided Setup through `vpmu_view --press` (English, USA, not free play, 1/1.00 3/2.00) |
+| Builds | `F:\Spike2\builder\elvira\build\r1`..`r7` | `scripts/Build-Table.ps1` |
+
+Numbers used by M1, all identical in the manual and the device CSV: lanes 1/2/5/6, slings 7/8, flipper buttons 9/10,
+EOS 11/12, trough 20..15 + jam 21, shooter 22, top lanes 63/64, pops 65/66/67, Lockdown (launch) 100, START 103,
+coins 106-109, tilt 111, slam 114, interlock 1024; coils 1 trough, 2 auto plunger, 3/4 flippers (48/46), 5/6 slings,
+21-23 pops, 33 GAME ON. Cabinet numbers come from spike2.vbs's `ehoh` case.
+
+## M1 status
+
+r7 (`...\build\r7\Elvira's House of Horrors (Stern 2019) Claude M1.vpx`, sha256 `7D98C891...F3B`) is the cabinet
+candidate. r6 is the same table with the AUTOTEST harness.
+
+| # | Criterion (builder-plan section 5) | Receipt |
+|:--|:--|:--|
+| 1 | Pack -> .vpx -> pack, nothing lost | `Build-Table.ps1` step 5: "no keys dropped" |
+| 2 | Audit: no load errors | step 6: 0 error/warning lines |
+| 3 | Layout lines up with the playfield image | `review\overlay_m1.png`; r6 playfield window capture |
+| 4 | Coin and START accepted | r5 log: `switch closures: 106x4`, `GAME ON True` 0.2 s after START 103 |
+| 5 | Ball served and launched | `coil 1 trough`, `sw 22 on`, Launch 100 -> `coil 2 auto plunger`, ball leaves the lane |
+| 6 | Flippers fire from the button switches | `solenoid pulses: 3x19 4x19`, EOS `11x38 12x38` |
+| 7 | Sling / outlane / pop hits score on the LCD | switches 1, 6, 7, 65, 67 closed; coils 5, 21, 23 fired by the game; LCD `BALL 2  2,311,560`, `250,000 2X Bonus` (r6 shots) |
+| 8 | Drain serves the next ball; game ends after ball 3 | `GAME ON False/True` at 46/48 s and 83/85 s; `GAME ON False` at 120.7 s, then flipper buttons fire nothing |
+| 9 | No cabinet table modified | Nothing written to the cabinet except the new ROM set and card (new names) |
+
+All of the above ran **on SERVER**. Still to do on the cabinet, with Gary's OK: copy the set, NVRAM, launcher; one
+attract load check; Gary plays one game.
+
+## Known gaps in M1 (deliberate)
+
+- The playfield image is the manual's line drawing with switch numbers, not the art.
+- No ramps, toys, inserts, GI, sound effects, backglass. The upper playfield is open.
+- No one-way gate at the shooter-lane top: its pass direction is unverified, and a wrong one would trap every launch.
+- Flipper EOS switches follow the coil, not the bat's angle.
+- The shooter switch sits where the ball rests on the plunger (the machine's is a little higher).
+
+## M2 status (2026-12-20)
+
+r10 (`...\build\r10\Elvira's House of Horrors (Stern 2019) Claude M2.vpx`, sha256 `800F0E51...D69D`) is the cabinet
+candidate; r9 is it with the switch sweep harness.
+
+- **Switches added:** standups 25-27, 89-91 (3-banks), 45/46 (house), 68 (pop target), 74/75 (crypt); spinner 81;
+  rollovers 32 (left loop), 83 (right loop); cellar VUK 48 (enter opto 44, coil 18) and crypt VUK 86 (crypt opto
+  76, coil 17) as holes the game kicks out of.
+- **Lights:** every playfield lamp from page 22 (`lights-p22.json`, 156 light parts): inserts, RGB arrows as three
+  pure-colour lights, GI strings 171-174, pop lamps 180-182, flashers 183-192/195. `Lights(n)` arrays, driven by
+  core.vbs (`UseLamps = 1`) with the game's fades.
+- **Receipts:** r9 on SERVER, 260 s, three games: VPMU's switch closures include all 30 switches the spec places
+  (`missing:` empty); coils 17 x4 and 18 x2 fired and kicked the balls out; no script errors. Attract mode lights
+  the inserts, arrows, flashers and pops (r8 `shots\attract.png`). Placement check: page-22 lamps land on page 17's
+  drawn insert outlines (`review\overlay_m2.png`).
+- **Left out on purpose (M4/M5):** ramp optos 34, 35, 43, 71 and the cellar backdoor 47 (a flat table would fake
+  ramp shots); locks 28/29, 39-41, 54 and the drop target 38 (a flat table would fake locked balls); motor switches
+  49-60, 77-79 (VPMU closes them). Target facing and spinner angle are first guesses: Gary's play decides.
+
+## M3 status (2026-12-20)
+
+r16 (`...\build\r16\Elvira's House of Horrors (Stern 2019) Claude M3.vpx`, sha256 `AD795FDF...6F29`) is the cabinet
+candidate; r15 is it with the test harness.
+
+- **Sources combined:** the switch figure's vector paths (geometry), Stern's overhead LE photo rectified onto the
+  figure (`photo-le-points.json`, `scripts/rectify_photo.py`; which lane is which), the ARROW lamps (they point at
+  their shots), the left ramp assembly drawing (p48), the driver figure (p13) and the rulesheet ("3 shots on the left").
+- **Layout learned:** the left orbit runs up x 120-190 left of the left ramp chute, under the clear return ramp
+  (which runs down the far left to the trunk); the garage lock (post 13, optos 39-41) is in that lane. The right loop
+  lane is x 790-850 between the crypt box and the shooter lane, spinner 81 in it; at the top it joins the right orbit
+  channel (x 864-937, rollover 83 at 888,346, which M2 had 150 units off).
+- **Parts added:** LeftOrbitBlock (ramp-return/trunk area), LeftOrbitRight (left ramp chute's side), RightOrbitInner,
+  CryptBox, RightBankBlock (3-bank housing), one-way ShooterGate angled toward the right loop lane.
+- **Receipts (SERVER):** r15 300 s: all 30 spec switches closed, 0 script errors; shots: left orbit reaches the top
+  right (784,150) past 32; right loop through the spinner (14 spins in r13) out onto the playfield (655,1172); a ball
+  sent down the right channel rolls off the gate into the right loop lane and out (556,1392), never into the
+  shooter lane; launches pass the gate and go round past 83 and 32. No ball position repeats (no dead spots).
+  r11-r14 found and fixed: flat gate holding the ball, kicker-held placements, VPMU boot delay, two dead spots by the 3-bank.
+- **Still approximate:** the crypt box's front edge, spinner angle, the top of the left orbit (no house or ramp walls
+  yet, M4/M5).
+
+## Flipper shots and ball paths (r20, 2026-12-20)
+
+From a real cradle (left 279,1728; right 589,1728), refire after the drop, two runs each, repeatable:
+left 260 ms: left 3-bank (25) then crypt targets (75); left 330 ms: left orbit (32); left 420 ms: house target / crypt
+VUK; right 260 ms: right 3-bank (90); right 330 ms: crypt (75, VUK 86); right 420 ms: house target (45). Refires of
+40-200 ms are weak (the ball rises only ~100-200 units): evidence for M6 (118-unit bats, default strength). No
+STALLs. Pictures: `F:\Spike2\builder\elvira\review\tracks-r20_*.png`; r18/r19 fixed dead spots at 820,200 (orbit
+guide tail), 130,1019 (wedge over target 27) and the harness (lessons 17-19).
+
+## M3.1 shot sheet and verdict (2026-12-20)
+
+r32 fired each flipper with the ball 10-90 % down the bat (`flip_contact.py`). Right flipper: 30-40 % house target 45
+(12/12); 50 % up the left orbit past 32 (6/6); 60 % the full left orbit, round the top and down past 83 and spinner 81 (5/5);
+90 % left 3-bank. Left flipper: 20-40 % house target 46; 50 % crypt target 74; 60 % crypt hole 86; 80 % reaches the spinner
+and dies (the right loop is not made from the left flipper: weak bats, M6); 90 % right 3-bank 91. Gary played M3.1 (#40)
+with that sheet: "all looked good".
+
+## Next
+
+M4 ramps: the left ramp first (chute, U-turn, clear return to the trunk; optos 34/35), with the garage lock (post
+coil 13, optos 39-41) after it.
+
+## Names Gary uses
+
+- **Dead head door** = the crypt door (mech 0). Hit it, the door comes down; hit it again, the ball drops to the crypt VUK (86) and is ejected on the right just above the 3-bank (89-91). M5.
+
+## For M6 (physics), from the shared craft.md
+
+- Flippers are 118 units long here (read off the figure in M1). VPW and VPX 10.9's defaults use a 3-inch bat, 147 units to
+  the tip, Mass 1.14 on the 10.9 profile (`docs/Upgrading Table 10.9.0.md:140-142`). Re-measure the bat on the figure
+  and the photo; then apply the nFozzy flipper set and VPW materials.
+
+## M4 layout, from Gary (2026-12-20)
+
+Across the top, left to right: **left orbit, left ramp, garage lock, house (centre shot)**. The garage entrance is right of
+the left ramp, between it and the house (drop target 38, the 1-bank, blocks it). A ball shot into the garage passes under the
+left ramp to the lock (popup post 13, optos 39-41 beside the left orbit lane) and, when released, comes out down the left
+orbit. The left ramp: chute up to the steel U-turn at the top left, then the clear return down the far left past the trunk
+to the **left inlane** (when the trunk isn't taking the ball). Gary's words: "when you hit the garage lock, it locks, and
+then it comes out of the left orbit. So I think it goes under the ramp, the left ramp, and then out the left orbit."
+
+## Coverage: every manual parts page mapped to a milestone (2026-12-20)
+
+| Manual section (page) | Milestone |
+|:--|:--|
+| 5.1 rubber parts, locations and sizes (38) | M3.2 |
+| 5.3 / 5.4 playfield assemblies top / bottom (39, 40) | M3.2 (rails, guides, posts); the rest by item below |
+| 5.8 shooter, 5.9 auto launch, 5.10 trough (43-44) | M1 (done) |
+| 5.11 slingshot, 5.12 / 5.13 flippers, 5.14 pop bumpers (44-46) | M1 geometry (done); M6 physics |
+| 5.15 VUK (47) | M5 (crypt and cellar VUKs; flat holes since M2) |
+| 5.16 up-down post (47) | M5 (garage lock post, coil 13) |
+| 5.17 right ramp (48) | M4 |
+| 5.18 left ramp, 5.19 left plastic ramp, 5.21 left plastic ramp end (48-49) | M4 |
+| 5.22 ball guide 24, 5.23 ramp lift (50) | M4 / M5 (house ramp lift is a motor mech) |
+| 5.24-5.28 house, roofs, house motor (51-53) | M5 (motor toys: diverter, ramp, turret); M7 (house model) |
+| 5.29 For Sale sign (54) | M7 |
+| 5.30 house ramp (54) | M4 |
+| 5.31-5.34 crypt, crypt mech, scoop, motor (55-56) | M5 |
+| 5.35 skull (56) | M7 |
+| 5.20, 5.27 (not in the section headings found) | to check: probably on the pages above |
+| 5.5-5.7 backbox, speaker panel, cabinet; 5.36 back panel | not part of the table (the cabinet's own) |
+| Trunk (no assembly heading found) | M5 (lid coil 10, eject 11, lock switches 28/29) |
+
+## M3.2 progress (2026-12-20)
+
+- Posts: `scripts/find_circles.py` on p17 -> `manual\circles-p17.json` (113 circle groups; posts are the ~9 VPU circles, 24
+  candidates; inserts 14-25 VPU).
+- Rubber locations: p38 (a 491 px raster) registered onto p17 by `scripts/register_figure.py` (3.925 VPU per point,
+  offset -170,-578; correlation 0.103 vs 0.076 runner-up; overlay checked: flippers and slings coincide). Its leader lines
+  are vectors: 14 targets so far in `manual\rubbers-p38.json` (ids 1, 2, 3, 4, 6). Still to do: axis-aligned leaders
+  (dropped by the box-edge filter), snapping each target to its p17 post, sizes from the p38 table (1 = 3/16" x9,
+  2 = 3/4" x2, 3 = 1", 4 = 1-1/4", 5 = 2-1/2" x2, 6 = 7/16" OD sleeve x7, 12 flipper rubbers, 11 plunger tip).
+
+
+M3.2 result (r33, 2026-12-20): 20 posts, 4 bands, 3 top-lane guides in the spec (`manual\m32-rubbers.json`,
+`manual\m32-guides.json`; sling bands are the sling walls; 21 bare screws/standoffs left out). The right orbit band
+stopped every right loop (lessons.md 23); fixed in M4.1. Not installed on its own: it ships inside M4.1.
+
+## M4.1 status (2026-12-20): left ramp, installed as #41
+
+- Left ramp from `manual\m4-left-ramp.json` (p17 plan, heights estimated +-25): flap, chute (8 -> 150), steel U-turn,
+  clear return (146 -> 135), end piece dropping into the left inlane. Optos 34 (chute) and 35 (return) sit on the ramp.
+- **The left orbit moved** (lessons.md 26): it runs up x 18-130, under the clear return, where its arrow insert points.
+  M3's `LeftOrbitBlock` was the return's flange lines; it is now `TrunkBlock` (trunk only). Switch 32 at 68,320 is a guess.
+- Photo re-registered (v2, 24 playfield-level points, within 5.8 VPU): `review\photo\le.png`.
+- r36 (2 copies, 510 s each, real time): **63/63 shot checks pass**, 0 hops (14 ramp rides filtered), no stalls in shots.
+  Left ramp 9/9 (34, 35, then inlane 2). Left orbit 9/9 and comes round the top and down past 83 and the spinner.
+  Right loop 9/9 all the way round (81, 83, down past 32).
+
+### Shot sheet for Gary (M4.1, #41)
+
+Measured in r36. "% down the bat" = how far from the pivot (0%) to the tip (100%) the ball is when you flip.
+
+| Shot | Flipper | Where on the bat | Expected | r36 |
+|:--|:--|:--|:--|:--|
+| Left ramp | Right | 60% (just past the middle) | Up the film strip, round the top, down the clear rail into the left inlane | 5/6 |
+| Crypt (dead head door) | Left | 60% | Into the crypt | 5/6 |
+| Left orbit | none yet | - | The right flipper no longer reaches it now the lane moved left; M6 (real bat size) | - |
+| Right loop | Left | 80% | Spinner (3 of 4 got there; the full loop needs M6's stronger bats) | 3/4 |
+| Pops | Right | 80% | Up into the pop bumpers (switches 65-67) | 3/5 |
+| Trunk targets | Right | 90% | The left target bank (switch 25) | 4/5 |
+
+Things to watch: does the ramp feel too steep or too slow (heights are estimates)? Does the ball drop cleanly into the
+left inlane off the ramp end? Anywhere the ball stops?
+
+### Questions for Gary (M4.1)
+
+1. Left orbit: does it start just left of the ramp entrance and run up the far left, under the clear ramp return?
+2. Where is the left orbit switch (32): near the top under the ramp's U-turn, or lower?
+3. Heights above the wood, if you can measure: the ramp's top U-turn, the clear return beside the trunk, the end cup.
+4. Off the ramp end, does the ball always land in the left inlane, or can it bounce into the outlane?
+5. Top right: is there a one-way gate between the top lanes and the right loop?
+6. Is there a metal guide left of top lane 63, or is that the house's base?
+7. Right flipper about 50% down the bat: in r36 that ball goes up under the left ramp (where the garage lane will be) and
+   comes back with no switch. On the real game, does that shot go into the garage?
+## M4 status (2026-12-20): all three ramps, installed as #42 (Gary: play this one, not #41)
+
+- Right ramp from `manual\m4-right-ramp.json`: steel plate left of the crypt, chute, U-turn over the pops, clear return
+  above the shooter lane, end cup into the right inlane; exit opto 71. U-turn lowered 150 -> 125 (r41: half the shots
+  stalled at its top; the height was an estimate). Rollover 83 moved to its slot at 896,274 (888,346 is a flasher dome).
+- House stairs from `manual\m4-house-ramp.json`: lip down (normal position), opto 43 at the top, then an invisible back
+  stop so the ball rolls back (diverter, lock and stair lift are M5). House base walls either side.
+- Crypt: the hole moved from 610,795 (straight below the right ramp entrance; 7 of 9 right ramp shots fell in) to the crypt
+  face, 740,718; the crypt box was cut back to the crypt so the alley in front is open.
+- Ramp entrance plates got invisible side walls (a side-on ball jumped 36 off the bare edge); optos span their ramp's width.
+- r44 (2 copies, 690 s each, real time): 79/81 checks pass. Left ramp 9/9, right ramp 9/9, house 9/9, left orbit 8/9,
+  right loop 8/9 (both misses are the harness: one run never started, one spinner count missed). 0 hops.
+
+### Shot sheet for Gary (M4, #42)
+
+"% down the bat" = from the pivot (0%) to the tip (100%) when you flip. Measured in r44.
+
+| Shot | Flipper | Where on the bat | Expected | r44 |
+|:--|:--|:--|:--|:--|
+| Left ramp | Right | 60-65% | Up the film strip, round, down the clear rail into the left inlane | 12/12 |
+| Left orbit | Right | 75% | Up the far left, round the top, down the right past 83 and the spinner | 6/6 |
+| Crypt | Left | 75% | Into the crypt | 4/6 |
+| Spinner / right loop | Left | 80% | Through the spinner (the full loop needs M6's real bat strength) | 2/6 |
+| House stairs | none yet | - | Up between the gargoyles and back down; only straight-up test shots make it | - |
+| Right ramp | none yet | - | The left flipper's line to it is blocked by target 74 (see question 9); straight-up test shots make it 9/9 | - |
+
+### Questions for Gary (M4; replaces the M4.1 list)
+
+1. Left orbit: does it start just left of the ramp entrance and run up the far left, under the clear ramp return?
+2. Where is the left orbit switch (32)? I put it low in the lane (68,320).
+3. Ramp heights above the wood, if you can measure: left ramp top U-turn, its clear return by the trunk, the right ramp's U
+   over the pops, its return by the 3-bank.
+4. Off each ramp end, does the ball always land in the inlane?
+5. Top right: is there a one-way gate between the top lanes and the right loop?
+6. Is there a metal guide left of top lane 63, or is that the house's base?
+7. Right flipper about 50%: the ball goes up under the left ramp where the garage lane will be. On the real game is that
+   the garage shot?
+8. House: is the stair lip normally down? Where is the cellar hole: under the front of the stairs, or behind the house?
+   With the lip down, what happens to a ball at the top of the stairs?
+9. Crypt targets 74 and 75: where are they exactly? My guesses (545,800 and 680,840) sit across the paths to the right
+   ramp and into the crypt alley, so the left flipper can't make the right ramp. Are they on the gargoyles, or at the
+   crypt face?
+10. Does the right ramp's U pass right over the bottom pop bumper?
+## M5.2 status (2026-12-21): crypt and garage, installed as #43
+
+- Crypt (`manual\m5-crypt.json`): gargoyle brackets; targets 74/75 moved onto their fronts (M2 placed them by the p17
+  labels, which sit below the parts); opto 76 across the crypt mouth. The right bracket is clipped at x 790 (its p17
+  outline stopped every right loop, r46). Not built yet: the crypt scoop/skull mech (motor, optos 77-79).
+- Garage (`manual\m5-garage-trunk.json`): drop target 38 in the passage right of the left ramp entrance (reset coil 14),
+  lock lane under the left ramp (optos 39-41, three balls), up-down post (coil 13) at the lock's exit into the left orbit.
+  The ROM pulses coil 13 for ~50 ms; the post stays down 400 ms so a resting ball can roll out (r47-r48).
+- Generator: `droptarget` parts, and spec `mechs` (a post a coil drops, a drop-target reset).
+- r51 (2 copies, 810 s each, real time): 86/90 checks pass. All five main shots 9/9 (left orbit, right loop, left ramp,
+  house, right ramp); crypt 9/9 into the hole (one opto 76 miss); garage: the first shot drops 38, then balls lock (39-41)
+  and later shots find the lock full. The 3 left-inlane misses were the harness (a ball taken off a ramp kept its height;
+  fixed in r53).
+
+### Shot sheet for Gary (M5.2, #43)
+
+| Shot | Flipper | Where on the bat | Expected | r51 |
+|:--|:--|:--|:--|:--|
+| Left ramp | Right | 60-65% | Up, round, down the clear rail into the left inlane | 11/11 |
+| Left orbit | Right | 75% | Up the far left, round the top, down the right | 6/6 |
+| Crypt | Left | 70% | Into the crypt mouth (opto 76, then the crypt) | 3/8 |
+| Crypt target 74 | Left | 55-65% | The left gargoyle's target | 18/21 |
+| Crypt target 75 | Left | 75% | The right gargoyle's target | 6/6 |
+| Garage | none yet | - | Just right of the left ramp entrance: drop target 38 falls, the ball goes into the lock | test shot 2/9 (see above) |
+
+### Questions for Gary (M5.2; adds to the M4 list)
+
+11. Garage: is the drop target just right of the left ramp entrance? When the post drops, do locked balls come out into
+    the left orbit, one at a time or all together?
+12. Crypt: after a ball goes in, where does it come out? (The manual puts the crypt VUK, coil 17 / switch 86, in a hole
+    by the right 3-bank at about 828,1061, fed from the crypt.) What does the skull do when the crypt is closed?
+13. Right ramp from the left flipper: in my tests the left flipper's line to it is blocked by target 74. On the real game,
+    which flipper makes the right ramp?
+14. The trunk (left side): when its lid opens, does a ramp ball drop into it, and where does an ejected ball go?
+
+### Gary's answers (2026-12-21)
+
+- **Crypt exit (12):** the ball comes out of a turret that sits above the right standup bank and shoots it out. Nothing
+  feeds it above the playfield, so it is fed from under the playfield. Read the path from the manual's drawings.
+- **Trunk (14):** a left ramp shot sometimes opens the trunk and it swallows the ball as a lock. Where it comes out
+  depends on the game (virtual locks, where other balls are). Read the exit from the manual; let the ROM drive it.
+- **House (8):** the stairs' ramp is down at game start. Shooting it, the ball either falls back out of the house or is
+  kicked out the left orbit (like a garage lock). In some modes the ramp goes up and the ball goes under it into the
+  house; it comes out the middle (drops down) or out the left side. A ball can also drop into the house from behind
+  (a skill shot).
+- **Garage lock (11):** leave the post timing to the ROM's coils and the physics; there must be room for the balls.
+  At multiball the balls come out the left orbit.
+- **Right ramp (13):** usually the left flipper; the right flipper makes it about 1 time in 10.
+- **Ramp exits (4):** always the inlane.
+- **Garage shot (7):** usually the right flipper; the left flipper is a tighter shot.
+- **Top right (5):** a one-way gate should be there (check the parts list). A full plunge stays in the top lanes: it
+  does not go behind the house and out the left orbit. Something stops right-to-left travel at the top, and maybe
+  something makes the ball go through the top lanes. Read it from the manual.
+- **Plunge strength (5):** soft drops back through the spinner, medium into the top lanes, harder drops behind the
+  house (a skill shot), full goes all the way round and out the left orbit. There is a gate for left-to-right travel.
+- **Turret:** a gun above the right 3-bank, swung back and forth by its motor (follow the ROM's motor, mech 3). It
+  shoots the crypt ball across at the left 3-bank (25-27); its swing covers those three targets and a little either
+  side, never off the playfield.
+- **Crypt door closed:** the ball bounces off the door, and the hit counts (the ROM opens the door after 1, then 2, ...
+  hits). The door follows the ROM's crypt motor (mech 0).
+- **House stairs lifted:** the lip rises about one ball high, so a ball goes under.
+- **Trunk lid:** the top end (toward the back of the table) lifts.
+## M6 status (2026-12-21): the mechs the ROM drives, installed as #44
+
+How each one works came from the running ROM (`F:\Spike2\builder\elvira\manual\m6-rom-probe.md`: headless VPMU with a
+small ball model) and the manual's drawings (`m6-mechs-notes.md`), not from guesses.
+- **Held coils:** Spike 2 fires a coil at full power, then holds it at 16/255. The table now treats any level above 0 as
+  on (`SolOnAboveZero`), so the trunk lid, garage post (1.567 s) and house lock read as the ROM holds them. The 400 ms post
+  workaround is gone.
+- **Crypt:** the door follows the crypt motor (mech 0): closed at 500 and 1000, open at 0. A ball past the open door
+  goes under the playfield to the crypt kicker under the hood by the right 3-bank (828,1064), and coil 17 fires it west
+  at the left 3-bank. The manual lists no motor that turns that kicker.
+- **Trunk:** coil 10 held = lid open; a left-ramp ball then drops in (28, then 29); coil 11 ejects onto the return.
+- **House:** the diverter (mech 1) rests UP: a ball at the top of the stairs locks (54); coil 15 lets it out to the left
+  orbit. The stairs lift (mech 2) when the ROM wants the cellar; a ball under them drops in (44, 48) and coil 18 kicks it
+  back out under the stairs.
+- **Manual plunger** (VPX plunger, speed_fire 150): 250 ms pull goes up the right loop and back through the spinner,
+  450-600 ms goes over the top lanes and round to the left orbit. The control gate (coil 19, fired by the ROM for 3 s
+  after every manual plunge) is not built: the top-lane and behind-the-house skill shots need it.
+- r59 (2 copies, 900 s, real time): 46/49 checks pass. Trunk end to end 30/30 (targets 18/18, ramp into the trunk).
+  The misses: crypt opto once, left inlane roll twice (lesson 35, the harness).
+
+### Shot sheet for Gary (M6, #44)
+
+| Shot | How | Expected |
+|:--|:--|:--|
+| Plunge | Pull the real plunger: soft, then full | Soft drops back through the spinner; full goes all the way round to the left orbit |
+| Crypt | Left flipper ~70% | The door blocks the first hits (each counts), then opens; a ball inside is fired from the right 3-bank hood at the left targets |
+| Trunk | Hit 25, 26, 27, then the left ramp (right flipper 60-65%) | The ball drops into the trunk; after 2, multiball |
+| House | Up the stairs (right flipper ~20%) | The ball locks in the house, then comes out the left orbit |
+
+### Open (M6 next)
+- Control gate (coil 19) and the one-way gate at the right orbit top (p17 pivot 867,55): direction not in any source.
+- Backdoor (opto 47) behind the house, fed by a medium-hard plunge.
+- Parts coverage (`parts-coverage.md`): rubbers and sleeves still missing, back-panel parts (5.36).
+
+## M6.1 and M6.2 (2026-12-21): control gate, back door, pop sizes; #45 and #46
+
+- **M6.1 (#45):** control gate (coil 19) above the house, one-way, angled like the p17 flap; the ROM opens it right after a launch. Closed: plunges drop into the top lanes; open: the ball goes round to the left orbit or drops behind the house through the cellar back door (opto 47, slow balls only). r62 42/48. #45 was copied while Gary played and never load-checked; #46 replaces it.
+- **M6.2 (#46):** Gary on #44: balls in the pops never came down. Every bumper had VPX's default radius 45 (cap 90); the manual's caps are r ~57 and VPX draws the cap at 2 x radius, so radius 28.5, at the drawn centres. The left/right-to-bottom gaps went from 32-36 to one ball width. r64 44/50 (misses: the hand-placed back-door test ball, one inlane roll); balls leave the pops downward twice as often as in r62. Load check pass.
+- Found on the way: JoyToKey (all Gary's button mappings) had been stopped by Windows since 2026-12-18 (a 72 h task limit); fixed (lessons 41).
+
+## M6.5 (2026-12-21): the pockets fixed, installed as #47
+
+- Gary on #46: balls still never left the pops, and a plunge got stuck behind the house. Both were in my own test data (lessons 42, 43).
+- The bottom pop was 106 units too high since M2 (I had taken the centre of an arc that was not the pop); it now sits at its real place, from p38 and the photo. Pops use the VPW standard strength.
+- Upper-left and upper-right zones were re-derived as one set each from the manual: no basin behind the garage, no crypt-top V, a one-way pocket gate. The back door is at the low corner behind the house and catches balls at rest.
+- Test harness: it now waits for every ball to come back (NOT BACK), a TRAPPED check, a dwell grid (a ball left alone 20 s), a caption window over running tests, a blank-screenshot warning.
+- r71 installed; tested as r70: 3 of 292 test balls did not come back (r68: 24). r73 still found traps in front of the house; M6.8 rebuilt that zone. Load check pass.
+
+## M6.7 (2026-12-21): geometry check, installed as #48
+
+- **Gary's findings on #47:** the crypt ball never comes out; a full plunge or the action button ends in the house; the garage stops at an invisible wall at the drop target. It feels "generally ok but a little stiff".
+- Crypt: the kicker sat inside a wall, in a hood narrower than a ball. It is out of the 3-bank block now, under a ball-sized hood.
+- The open control gate no longer deflects a full plunge (a coil-held gate does not collide while it is open). House targets 45/46 moved off the stairs. The space under the left ramp entrance is closed. The crypt top is one outline.
+- New: `check_geometry` runs on every build and stops it if a ball does not fit at a kicker, or a target reaches into a low ramp (lesson 44). Lock exits are followed (EXIT BLOCKED), game launches are followed (skill-shot gate path), plunge tests state what they expect, and whole-run test logs survive VPX's 5 MB log rollover.
+- r75 installed; tested as r73: crypt 10 in, 9 kicked out, 0 stuck; the build passes the geometry check. Load check pass.
+- Still wrong in #48 (Gary's findings above): the garage wall, the plunge feel, the stiffness. M6.8 answers them.
+
+## M6.8 (2026-12-21): orbit feeds and wall physics, in test (not installed)
+
+- **Stiffness:** every wall except the slings had no physics material, so VPX used its default: no elasticity, no friction, no scatter. Every wall hit was a dead stop. Walls now get the VPW values (`zCol_Metal` for metal, `zCol_Plastics` otherwise). Lesson 45.
+- **Orbit feeds:** the top-right arc, top-left arc, shooter-lane wall, shooter gate and trunk top are redrawn as gradual curves (13 degrees or less a segment). Shots with `smooth: true` fail if a step loses 40% of the speed ("hard bounce"). Lesson 46.
+- **Garage mouth:** the wall under the left ramp entrance is cut back to x 200, so it no longer covers the garage passage at the drop target. The garage test now must reach the lock (39-41) or the left orbit (32).
+- **Crypt catch:** the crypt entry trigger is wider (radius 22) and also catches a ball at rest there.
+- Also: a shooter-lane shim so a relaunched ball rests over the plunger tip (r74 auto-launches never left the lane); a right-orbit-round test with the control gate opened as the ROM does; log parsers read times past 999 s (lesson 47).
+- Being tested as r76. Not installed yet, so it has no TEST-GUIDE row.

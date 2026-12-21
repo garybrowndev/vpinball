@@ -1,0 +1,319 @@
+{
+ "_about": "Stern LE overhead photo (source/stern-site/cf9b4a57fcc2327a16b2537a64f5c036.webp, 2500x4233) to VPX units (p17 figure). v2, 2026-12-20: only PLAYFIELD-LEVEL points (rollover slot ends, insert centres, flipper pivots), read on 3-4x zooms of the original photo (+-3 px). v1's wood corners were the cabinet edges, not the wood: le.png was ~150 VPU low and ~15% small at the top lanes and ~40 VPU off at the outlanes. 'elevated_not_used' are screw heads on 1-in parts, kept for reference: parallax moves them ~30 px.",
+ "width": 952,
+ "height": 2107,
+ "pairs": [
+  [
+   [
+    1534.4,
+    670.0
+   ],
+   [
+    663.5,
+    116
+   ]
+  ],
+  [
+   [
+    1663.8,
+    668.8
+   ],
+   [
+    754.5,
+    116
+   ]
+  ],
+  [
+   [
+    1103.0,
+    1133.0
+   ],
+   [
+    370,
+    505
+   ]
+  ],
+  [
+   [
+    1299.5,
+    1117.5
+   ],
+   [
+    498,
+    492
+   ]
+  ],
+  [
+   [
+    1041.0,
+    1213.5
+   ],
+   [
+    324,
+    563
+   ]
+  ],
+  [
+   [
+    1057.5,
+    1298.0
+   ],
+   [
+    337,
+    626
+   ]
+  ],
+  [
+   [
+    1072.5,
+    1381.0
+   ],
+   [
+    350,
+    689
+   ]
+  ],
+  [
+   [
+    1212.5,
+    1262.0
+   ],
+   [
+    440,
+    600
+   ]
+  ],
+  [
+   [
+    1219.0,
+    1346.0
+   ],
+   [
+    445,
+    664
+   ]
+  ],
+  [
+   [
+    1224.5,
+    1429.5
+   ],
+   [
+    449,
+    728
+   ]
+  ],
+  [
+   [
+    1231.0,
+    1525.5
+   ],
+   [
+    454,
+    795
+   ]
+  ],
+  [
+   [
+    732.0,
+    1595.0
+   ],
+   [
+    138,
+    842
+   ]
+  ],
+  [
+   [
+    788.5,
+    1760.0
+   ],
+   [
+    181,
+    963
+   ]
+  ],
+  [
+   [
+    1646.5,
+    1700.0
+   ],
+   [
+    722,
+    924
+   ]
+  ],
+  [
+   [
+    1727.0,
+    1755.0
+   ],
+   [
+    772,
+    956
+   ]
+  ],
+  [
+   [
+    1692.0,
+    1995.0
+   ],
+   [
+    745,
+    1123
+   ]
+  ],
+  [
+   [
+    1720.0,
+    2156.5
+   ],
+   [
+    757,
+    1227
+   ]
+  ],
+  [
+   [
+    668.3,
+    2593.0
+   ],
+   [
+    130,
+    1492
+   ]
+  ],
+  [
+   [
+    666.7,
+    2730.0
+   ],
+   [
+    130,
+    1571
+   ]
+  ],
+  [
+   [
+    1716.7,
+    2593.0
+   ],
+   [
+    740.5,
+    1493
+   ]
+  ],
+  [
+   [
+    1715.0,
+    2730.0
+   ],
+   [
+    740.5,
+    1571
+   ]
+  ],
+  [
+   [
+    1186.5,
+    3158.0
+   ],
+   [
+    436,
+    1809
+   ]
+  ],
+  [
+   [
+    903.9,
+    3091.1
+   ],
+   [
+    276,
+    1776
+   ]
+  ],
+  [
+   [
+    1460.7,
+    3093.1
+   ],
+   [
+    592,
+    1776
+   ]
+  ]
+ ],
+ "notes": [
+  "top lane 63 rollover slot, top end of hole (p17 path 17518)",
+  "top lane 64 rollover slot, top end of hole (p17 path 17519)",
+  "green insert left under gargoyles (p17 circle r17.4)",
+  "green insert right under gargoyles (p17 circle r17.5)",
+  "ATTIC ATTACK MULTIBALL insert centre",
+  "ADD-A-ZOMBIE MULTIBALL insert centre",
+  "WILD WOMEN MULTIBALL insert centre",
+  "JACKPOT insert (centre column) centre",
+  "EXTRA BALL insert centre",
+  "HOUSE PARTY insert centre",
+  "TRAILER TRASH insert centre",
+  "JACKPOT insert (left) centre",
+  "JUMPIN' TIME insert centre",
+  "green insert right of crypt targets",
+  "DRIVE ME CAR-ZY insert centre",
+  "HAND insert centre",
+  "FATE insert centre",
+  "left inlane sw2 slot, top end of hole (p17 path 17521)",
+  "left inlane sw2 slot, bottom end of hole",
+  "right inlane sw5 slot, top end of hole (p17 paths 272-274)",
+  "right inlane sw5 slot, bottom end of hole",
+  "SHOOT AGAIN insert centre",
+  "left flipper pivot (circle fit to the bat's round end)",
+  "right flipper pivot (circle fit to the bat's round end)"
+ ],
+ "elevated_not_used": [
+  [
+   [
+    1603.3,
+    623.3
+   ],
+   [
+    709,
+    123
+   ],
+   "top-lane divider upper screw (on the plastic, ~1 in up)"
+  ],
+  [
+   [
+    1603.3,
+    695.0
+   ],
+   [
+    709,
+    175
+   ],
+   "top-lane divider lower screw"
+  ],
+  [
+   [
+    1733.3,
+    618.3
+   ],
+   [
+    800,
+    127
+   ],
+   "post right of lane 64, top (gate bracket)"
+  ],
+  [
+   [
+    1740.0,
+    720.0
+   ],
+   [
+    800,
+    213
+   ],
+   "post right of lane 64, bottom"
+  ]
+ ]
+}

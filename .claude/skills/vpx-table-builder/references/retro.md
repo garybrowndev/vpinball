@@ -1,0 +1,48 @@
+# Milestone retrospectives: what was done by hand or asked of Gary, and how the skill removes it
+
+Each milestone is a test of the skill. Add a section after every one. The "fix" column is the backlog that makes the
+next table closer to one shot; mark a row **done** (with the commit) when the skill absorbs it.
+
+## M1, Elvira (2026-12-20)
+
+| Touchpoint / manual step | Why it was needed | Fix for next time | State |
+|:--|:--|:--|:--|
+| Asked Gary: title, manual, playfield (3 questions) | Plan said to | One batched question: title + EULA + SERVER test OK; manual and figures are found, not asked (`assets.md`) | done (this file, assets.md) |
+| Asked Gary separately for the EULA tick | Found the card after the first question | Same batched question | done (assets.md order) |
+| Review gate before the cabinet | Gary asked for it | Keep: it is the second and last planned touchpoint before play | kept |
+| Read part positions by eye off gridded zooms | Page 17's numbers are vector glyphs, not text; no OCR used | Try Windows' built-in OCR (WinRT `Windows.Media.Ocr`) on the rendered figure to get label boxes automatically; or PAD's `devicexy.py` (switch X/Y from the game data, research-builder) | open |
+| Traced walls, slings, lane guides by hand | No geometry source but the figure | Vectorise the figure's paths (`get_drawings()`) into wall candidates, choose by hand | open |
+| Ten build/runtime traps (lessons.md 1-10) | First time through | Each fixed in the generator or scripts | done |
+| Cabinet collision with the table editor's run | Two sessions, one cabinet | Check `Win32_Process` AND ask the main session who holds the cabinet; wait for an explicit "done" | done (SKILL.md cabinet rules) |
+| Popups on SERVER from a broken -Convert call | Wrapper bug | `Invoke-Vpx.ps1` named parameters, timeout, kill | done |
+
+## M2, Elvira (2026-12-20)
+
+| Touchpoint / manual step | Why it was needed | Fix for next time | State |
+|:--|:--|:--|:--|
+| Gary asked "what about the mechs?" | The plan's milestone list wasn't shown to him with the game's own mech list | Show the mech inventory (device CSV coils + motors) with the M1 review, mapped to milestones | open |
+| Read ~110 lamp labels by eye on a raster figure | Raster, no text | Same OCR fix as M1; fit the raster on 2 features automatically (template match of the flipper outlines) | open |
+| Target facing and spinner angles guessed | The figure shows them only roughly | Read them from the figure's outline direction; Gary's play confirms | open |
+| Harness ran out of balls before the sweep finished | 3-ball game | Harness restarts a game | done (378ceeacb) |
+| Chose which switches to leave out (ramps, locks) | A flat table would fake ramp shots / locked balls | Rule in SKILL.md: a switch goes in only when its mech or ramp exists | done (SKILL.md) |
+| Asked Gary: OK to install on the cabinet | Cabinet rule | Keep: one planned touchpoint per milestone | kept |
+| Gary's play verdict ("seemed fine") | Only a person judges feel | Keep; ask for it in the install message with what to look for, so the verdict names specifics | open |
+| Asked Gary what the "dead head door" is | His name for a toy is not in the device list | Answered 2026-12-20: the crypt door (mech 0, VUK 86, eject above the right 3-bank). Match a player's toy name against the device CSV and the manual's assembly pages by position and behaviour before asking | answered; fix open |
+
+## M3, Elvira (2026-12-20)
+
+| Touchpoint / manual step | Why it was needed | Fix for next time | State |
+|:--|:--|:--|:--|
+| Could not tell lanes from ramps on the switch figure | The figure stacks raised wires and ramps over the playfield lanes | Get the overhead photo first and rectify it (`rectify_photo.py`); read the ARROW lamps, which point at their shots; read the rulesheet for shot names | done (assets.md, rectify_photo.py) |
+| Traced walls by eye (M1) | No geometry source | The vector figure's paths (`get_drawings`) are the geometry: pick paths by bounding box, take their points; `guide` walls turn a polyline into a wall | done for M3 parts; a path-picking script is open |
+| Switch 83 was 150 units off in M2 | Placed at the label box | Switches go at the drawn ball-size circle next to the label | done (assets.md) |
+| Gary: "read all the documentation, mechs, diagrams, photos, plastics" | Only the switch and lamp figures had been used | Rule in assets.md: read every page and photo, cross-check each part across sources | done (assets.md) |
+| Shooter-lane gate direction unknown | VPX one-way gates pass from +normal to -normal (`collideex.cpp`), which rotation gives which is not written down | Shot test: a ball sent down the right channel must not end in the shooter lane | done (r15: shots + probes in the harness) |
+| Five SERVER runs to clear M3 (r11-r15) | Each run found one problem (gate, kicker placement, boot delay, two dead spots) | The ball-position probe catches dead spots in one run: a repeated probe position = a pocket. Check every closed region the spec makes (pockets between walls) on the overlay before building | open |
+| Touchpoints: none unplanned | Gary's clarification and vision came unprompted and were folded in | - | - |
+| Gary asked why I couldn't test shots myself | The harness placed balls but didn't hit them with a flipper or record paths | Flipper shots + ball paths + STALL detector in the harness (r18-r20), `plot_tracks.py` | done |
+| Gary found the right loop not going up top | I read the r15-r20 shot results by eye and called it working; nothing checked the shot's expected switches | `plot_tracks.py` checks every shot's `expect` (PASS/FAIL, exit 1); Play-Test runs it every time | done |
+| Gary found a ball hop at the inlane-to-flipper transfer | No measurement of ball height; the guide was traced by eye and met the bat at 48 vs 35.8 deg | HOP detector in the harness; inlane-roll shots; guide end computed from the flipper's own geometry (tangent to its top edge). Rule: every rail that hands the ball to a flipper is computed from the flipper, not traced | testing |
+| Gary: "treat your play of the game as the major way" | I was leaning on his play to find problems | SKILL.md: Claude's own play tests are the main evidence; screenshots every 15 s for looks | done |
+| Gary: say exactly which shot to make, and where on the flipper | My flipper tests fired by time, which covered only the base third of the bat and meant nothing he could reproduce | Position-fired flipper shots (`flip:<side>:<pct>`), `flip_contact.py`; every play-test ask names flipper + point on the bat + expected result (SKILL.md) | done |
+| Gary asked about posts, rubbers, rails and top-lane guides | The milestone list came from the plan, not from the manual: posts, rubbers and the right ramp had no milestone, M8 called looks optional, M7 was missing | Coverage rule in SKILL.md: map every page of the manual's parts section to a milestone before a title starts (Elvira's map in its README); milestones renumbered M1-M8, looks required | done |
