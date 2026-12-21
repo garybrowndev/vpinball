@@ -994,6 +994,16 @@ def build_script(spec, autotest=False):
             if s.get('gate_open'):
                 say('\tIf n = "shot:%s" Then BldShotGate = True' % s['name'])
         say('End Function')
+        # shots with targets_down: knock those drop targets down as the ball is fired, as a first hit would. The ROM keeps a
+        # hit target down (r50), so without this a shot's first run tests the raised target, later runs the open lane (r82ga)
+        names = {p['name'] for p in spec['parts'] if p['type'] == 'droptarget'}
+        say('Sub BldShotPrep(n)')
+        for s in spec.get('shots', []):
+            for t in s.get('targets_down', []):
+                if t not in names:
+                    raise SystemExit('shot %s: targets_down %s is not a drop target' % (s['name'], t))
+                say('\tIf n = "shot:%s" Then %s.IsDropped = True' % (s['name'], t))
+        say('End Sub')
         rg = spec.get('plunge_tests', {}).get('rom_gate', {})
         say('Function BldGateTimes')
         say('\tBldGateTimes = Array(%d, %d)' % (rg.get('delay_ms', 80), rg.get('hold_ms', 3100)))
