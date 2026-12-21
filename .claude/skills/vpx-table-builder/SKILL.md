@@ -81,10 +81,51 @@ cabinet load check (#39); Gary's play pending. Details and receipts: `titles/eho
    every run). The harness coins up, starts, flips, launches and moves the ball onto targets, logging
    `Script.Print 'AT ...'`; VPMU's `switch closures` / `solenoid pulses` lines are the game's side.
    `scripts/Save-ProcessWindows.ps1` saves the playfield and LCD windows by handle.
-6. **Cabinet** (Gary's OK first, every time) - see "Cabinet rules". Copy set: `<stem>.vpx`, `.ini`, `.nix`
+6. **Pre-install suite** (the gate: below) on an AUTOTEST build of the same spec. `Install-Cabinet.ps1` refuses a build
+   without a passing report.
+7. **Cabinet** (Gary's OK first, every time) - see "Cabinet rules". Copy set: `<stem>.vpx`, `.ini`, `.nix`
    (no `.vbs`: the pack's script is the only script source), launcher `Play <stem>.bat`, TEST-GUIDE row,
    setup-log entry, spike-tables inventory row. First boot of a set with no NVRAM opens Stern's Guided Setup: copy
    the SERVER post-setup `.nv` instead (with Gary's OK) or let Gary do it once.
+
+## Pre-install suite: the gate before every install
+
+Gary (2026-12-21): "a basic test to ensure every shot is hittable, and feeds back to expected places, like a list of
+tracks ... You put the ball on the flipper and hit each shot, find the shot every time using binary search ... you also
+drop a ball everywhere on the playfield and let it go and make sure it makes it to a drain or kicker or whatever. This is
+the test you do before install." Quick targeted checks while working stay `test.only` sweeps (`Play-Test.ps1`).
+
+```powershell
+pwsh -File scripts/Build-Table.ps1 -Title ehoh -Rev r77 -AutoTest    # the AUTOTEST build of the spec to install
+pwsh -File scripts/Suite-Test.ps1 -Title ehoh -Rev r77                # run_in_background: ~30-60 min
+```
+
+- **The shot map** is spec `suite.shots`, one per shot: `flipper` (L/R), `made` (the switches that prove it, in order;
+  the first is what a try must close first), `end` (switch numbers, or `"flippers"` = back down at the flippers, not
+  drained, not in the shooter lane), `aim` (the shot's entrance: misses are judged against it), `guess` (first try, % down
+  the bat, from `flip_contact.py`), optional `range` (default 5-95). `repeat` (default 5) shots at the window's centre.
+- **The search** (`templates/autotest.vbs`, `aim:` items): the ball is cradled on the flipper, the bat drops and fires
+  when the ball has rolled p % down it. A try is a HIT if the first switch it closes is `made[0]`. A miss is EARLY or
+  LATE from its path: the straight flight 40-160 units off the bat passes left or right of `aim`, and a later hit sends
+  the ball further across (left flipper: further right; measured r73/r74). It halves the range until a hit, bisects to
+  each edge of the window (1 % apart), logs the window in % and in ms after the bat dropped, then repeats the centre.
+  A try off the early/late pattern is counted ("tries off the pattern"): many mean the aim point is wrong or the path
+  bounces before 160 units.
+- **The drop sweep** (`drop:` items): a grid (`suite.drop`: `box`, `step` 70, `limit_s` 20) over every point a ball can
+  reach (flood fill from `seed` through the walls, posts and bumpers, so pockets outside the outer walls are skipped;
+  `skip` boxes for anything else). Each ball must reach a drain, a kicker or lock, the shooter lane, or the bottom
+  (y > 1450, and 40 below where it started) within `limit_s`; otherwise DROP FAIL with where it was last.
+- **The report**: `build\<Rev>\suite\report.md` (shot | flipper | window | width | n/N made | ends where expected |
+  result | fails, then every drop that failed), `report.json`, `aim_<shot>.png` (every try's path: green hit, blue early,
+  red late; thick = the repeats), `drops.png`. Exit 1 on any failure. A shot passes only if every repeat closed `made` in
+  order and ended where `end` says.
+- **The gate**: `Build-Table.ps1` writes `build-info.json` (spec and generator hashes; the harness file is left out).
+  `Install-Cabinet.ps1` installs only when a passing suite report has the same two hashes, i.e. it tested an AUTOTEST
+  build of the same spec and generator. `-SkipSuite -SkipSuiteReason '<why>'` overrides and puts the reason in the
+  setup log. Report failures to Gary with the report, never install past them silently.
+- `suite.only` (prefix list, like `test.only`) trims the suite for a quick check of one shot; never install on that.
+- VPX copies: Suite-Test waits until its `-Runs` copies fit under `-MaxVpx` (2, Gary's limit for now) with whatever
+  else runs on SERVER; each copy closes itself when it logs "suite done".
 
 ## VPW physics (opt-in)
 
@@ -134,6 +175,8 @@ one-shot `schtasks /it` task; close VPX through CIM Terminate. Copy to the cabin
 | `scripts/rectify_photo.py` | Map an overhead playfield photo onto VPX units (homography from point pairs) and blend it with the figure |
 | `scripts/render_figure.py` | Render a manual figure at 1 px per VPX unit, plus a gridded copy for reading positions |
 | `scripts/Play-Test.ps1` | The SERVER play test: `-Runs 2` copies in parallel (measured limit, lesson 20), screenshots, load, real-time ratio, then `plot_tracks.py` |
+| `scripts/Suite-Test.ps1` | **The pre-install suite** (gate before every install): shot-map window search + repeats, drop sweep; waits for free VPX slots, runs `Play-Test.ps1 -Suite`, writes `build\<Rev>\suite\report.md`; exit 1 on any failure |
+| `scripts/suite_report.py` | The suite's report and images from its logs (shot windows, n/N made, ends, drop failures); `report.json` carries the build's hashes for the install gate |
 | `scripts/plot_tracks.py` | Draw an AUTOTEST run's ball paths (shots, flipper shots) over the playfield photo and list each path's switches |
 | `scripts/find_circles.py` | Find circles (posts, rings, inserts) in a vector playfield figure page; writes a JSON list |
 | `scripts/register_figure.py` | Align a raster manual figure (e.g. the rubber-location page) onto the reference figure: scale and offset from edge cross-correlation |

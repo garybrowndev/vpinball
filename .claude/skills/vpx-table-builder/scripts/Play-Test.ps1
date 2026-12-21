@@ -16,7 +16,8 @@ param(
    [int]$Fps = 60,
    [string]$Work = 'F:\Spike2\builder',
    [string]$Ini = 'F:\Spike2\builder\test\server-test.ini',
-   [string]$PinMameBase = 'F:\Spike2\builder\pinmame-test'   # roms junction + nvram the runs copy
+   [string]$PinMameBase = 'F:\Spike2\builder\pinmame-test',   # roms junction + nvram the runs copy
+   [switch]$Suite   # the pre-install suite (Suite-Test.ps1): AT_SUITE=1, folders suite<k>, each copy closed at 'suite done', then suite_report.py
 )
 $ErrorActionPreference = 'Stop'
 $skill = Split-Path $PSScriptRoot -Parent
@@ -30,9 +31,10 @@ New-Item -ItemType Directory -Force $shots | Out-Null
 $invoke = Join-Path $skill '..\vpx-table-author\shared\scripts\Invoke-Vpx.ps1'
 $baseIni = Get-Content $Ini -Raw
 $jobs = @()
+$pre = if ($Suite) { 'suite' } else { 'run' }   # a suite run never mixes its logs with a sweep's run<k> folders
 $t0 = Get-Date
 for ($k = 0; $k -lt $Runs; $k++) {
-   $rd = Join-Path $out "run$k"
+   $rd = Join-Path $out "$pre$k"
    $pm = Join-Path $rd 'pinmame'
    New-Item -ItemType Directory -Force (Join-Path $rd 'pref'), (Join-Path $pm 'nvram'), (Join-Path $pm 'cfg') | Out-Null
    if (-not (Test-Path (Join-Path $pm 'roms'))) { New-Item -ItemType Junction -Path (Join-Path $pm 'roms') -Target (Get-Item (Join-Path $PinMameBase 'roms')).Target | Out-Null }
@@ -58,10 +60,10 @@ for ($k = 0; $k -lt $Runs; $k++) {
       Copy-Item -LiteralPath $f.FullName -Destination (Join-Path $rd $f.Name) -Force
    }
    $jobs += Start-Job -ScriptBlock {
-      param($i, $v, $n, $p, $sec, $shard, $shards)
-      $env:AT_SHARD = $shard; $env:AT_SHARDS = $shards
+      param($i, $v, $n, $p, $sec, $shard, $shards, $suite)
+      $env:AT_SHARD = $shard; $env:AT_SHARDS = $shards; $env:AT_SUITE = $(if ($suite) { '1' } else { '' })
       & pwsh -NoProfile -File $i -Command Play -Source $v -Ini $n -PrefPath $p -TimeoutSec $sec 2>&1
-   } -ArgumentList $invoke, $runVpx, $runIni, (Join-Path $rd 'pref'), $Seconds, $k, $Runs
+   } -ArgumentList $invoke, $runVpx, $runIni, (Join-Path $rd 'pref'), $Seconds, $k, $Runs, [bool]$Suite
    Start-Sleep -Seconds 2   # stagger the starts a little
 }
 # a caption window under each copy: which test item is running, in a plain sentence, and the time left (Gary, 2026-12-21).
@@ -70,9 +72,9 @@ $capJobs = @()
 $cap = Join-Path $PSScriptRoot 'Show-TestCaption.ps1'
 for ($k = 0; $k -lt $Runs; $k++) {
    $capJobs += Start-Job -ScriptBlock {
-      param($c, $lg, $it, $k, $n, $sec)
-      & pwsh -NoProfile -STA -File $c -Log $lg -Items $it -Run $k -Runs $n -Seconds $sec -X (20 + 380 * $k) -Y 900 -Width 360 2>&1
-   } -ArgumentList $cap, (Join-Path $out "run$k\pref\vpinball.log"), (Join-Path $out 'test-items.json'), $k, $Runs, $Seconds
+      param($c, $lg, $it, $k, $n, $sec, $su)
+      & pwsh -NoProfile -STA -File $c -Log $lg -Items $it -Run $k -Runs $n -Seconds $sec -X (20 + 380 * $k) -Y 900 -Width 360 -Suite:$su 2>&1
+   } -ArgumentList $cap, (Join-Path $out "$pre$k\pref\vpinball.log"), (Join-Path $out 'test-items.json'), $k, $Runs, $Seconds, [bool]$Suite
 }
 "started $Runs run(s) at $($t0.ToString('HH:mm:ss'))"
 $saver = Join-Path $PSScriptRoot 'Save-ProcessWindows.ps1'
@@ -84,7 +86,7 @@ $next = $ShotEvery; $nextLoad = 5
 $logPos = @{}
 function Save-NewLog {
    for ($k = 0; $k -lt $Runs; $k++) {
-      $src = Join-Path $out "run$k\pref\vpinball.log"; $dst = Join-Path $out "run$k\at.log"
+      $src = Join-Path $out "$pre$k\pref\vpinball.log"; $dst = Join-Path $out "$pre$k\at.log"
       if (-not (Test-Path $src)) { continue }
       try {
          $fs = [IO.File]::Open($src, 'Open', 'Read', 'ReadWrite'); $pos = [long]$logPos[$k]
@@ -95,9 +97,23 @@ function Save-NewLog {
       } catch { }
    }
 }
+# a suite copy logs "suite done" after its last item: close it then (it would otherwise idle until -Seconds)
+$stopped = @{}
+function Stop-DoneSuite {
+   for ($k = 0; $k -lt $Runs; $k++) {
+      if ($stopped[$k]) { continue }
+      $lg = Join-Path $out "$pre$k\at.log"
+      if (-not (Test-Path $lg) -or -not (Select-String -Path $lg -Pattern 'AT [\d.,]+s suite done' -Quiet)) { continue }
+      $rv = [regex]::Escape((Join-Path $out "$pre$k"))
+      $p = @(Get-CimInstance Win32_Process -Filter "Name like 'VPinballX%'" | Where-Object { $_.CommandLine -match $rv })
+      foreach ($q in $p) { Stop-Process -Id $q.ProcessId -Force; "run ${k}: suite done, closed pid $($q.ProcessId) after $([int]((Get-Date) - $t0).TotalSeconds) s" }
+      $stopped[$k] = $true
+   }
+}
 while (@($jobs | Where-Object State -eq 'Running').Count) {
    Start-Sleep -Seconds 1
    Save-NewLog
+   if ($Suite) { Stop-DoneSuite }
    $el = [int]((Get-Date) - $t0).TotalSeconds
    $procs = @(Get-Process VPinballX* -ErrorAction SilentlyContinue | Where-Object { $_.StartTime -gt $t0 })
    if ($el -ge $nextLoad) {
@@ -125,7 +141,7 @@ $l = Import-Csv $load
 if ($l) { 'load: CPU avg {0:N0}% max {1}%, GPU avg {2:N0}% max {3}%' -f ($l | Measure-Object cpu_pct -Average).Average, ($l | Measure-Object cpu_pct -Maximum).Maximum, ($l | Measure-Object gpu_pct -Average).Average, ($l | Measure-Object gpu_pct -Maximum).Maximum }
 $logs = @()
 for ($k = 0; $k -lt $Runs; $k++) {
-   $lg = Join-Path $out "run$k\at.log"   # the whole run (the 5 MB vpinball.log may have rolled over)
+   $lg = Join-Path $out "$pre$k\at.log"   # the whole run (the 5 MB vpinball.log may have rolled over)
    $logs += $lg
    # between the first report after boot (>= 30 s emulated) and the last one: emulated seconds per wall-clock second
    $m = @(Select-String -Path $lg -Pattern 'frames run \((\d+) s\).*? (\d+) s of wall-clock' | ForEach-Object { , @([int]$_.Matches[0].Groups[1].Value, [int]$_.Matches[0].Groups[2].Value) } | Where-Object { $_[0] -ge 30 })
@@ -134,5 +150,11 @@ for ($k = 0; $k -lt $Runs; $k++) {
 }
 $bg = Join-Path $Work "$($s.table.work_folder)\review\photo\le.png"
 if (-not (Test-Path $bg)) { $bg = Join-Path $Work "$($s.table.work_folder)\$($s.table.playfield_image)" }
+if ($Suite) {
+   $bspec = Join-Path $out 'spec.json'   # the spec this build was made from (Build-Table copies it), else the current one
+   if (-not (Test-Path $bspec)) { $bspec = $spec }
+   python -X utf8 (Join-Path $PSScriptRoot 'suite_report.py') ($logs -join ';') $bg (Join-Path $out 'suite') $bspec $out
+   exit $LASTEXITCODE
+}
 python -X utf8 (Join-Path $PSScriptRoot 'plot_tracks.py') ($logs -join ';') $bg (Join-Path $out 'tracks') $spec
 exit $LASTEXITCODE

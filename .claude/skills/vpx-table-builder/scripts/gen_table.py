@@ -566,6 +566,140 @@ def describe_items(spec, items):
     return out
 
 
+def flip_drop_point(p):
+    """Where a flipper shot drops the ball: above the middle of the raised bat (it rolls down to the cradle)."""
+    a = math.radians(float(p['end']))                    # raised angle; VPX: 0 = up, clockwise positive
+    dx, dy = math.sin(a), -math.cos(a)
+    nx, ny = -dy, dx                                     # a normal of the bat; take the one on its upper side (y < 0)
+    if ny > 0:
+        nx, ny = -nx, -ny
+    along = float(p['length']) * 0.5
+    return p['x'] + dx * along + nx * 35, p['y'] + dy * along + ny * 35
+
+
+def drop_points(spec):
+    """The drop sweep's grid: every `step` over `box`, minus points inside a wall, post or bumper (a ball can't be there)
+    and minus `skip` boxes (places no ball can reach, e.g. under the apron)."""
+    tb = spec['table']
+    d = spec.get('suite', {}).get('drop', {})
+    x0, y0, x1, y1 = d.get('box', [30, 30, tb['width'] - 30, 1600])
+    step = int(d.get('step', 70))
+    skip = d.get('skip', [])
+    ok = reachable(spec, d.get('seed', [tb['width'] // 2, 1500]))
+    pts = []
+    for gy in range(y0, y1 + 1, step):
+        for gx in range(x0, x1 + 1, step):
+            if any(a <= gx <= c and b <= gy <= e for a, b, c, e in (s[:4] for s in skip)):
+                continue
+            if ok(gx, gy) and not inside_any_wall(spec, gx, gy, 27):
+                pts.append((gx, gy))
+    return pts
+
+
+def reachable(spec, seed, cell=12, margin=20):
+    """Where a ball can be: a flood fill over a 12-unit grid from `seed` (open playfield by the flippers), a cell blocked
+    when a ball there would overlap a wall, post or bumper (margin 20, under the ball's 25, so tight lanes stay open).
+    Pockets walled off from the playfield (outside the outer walls, inside closed blocks) are not reached, so the drop
+    sweep never puts a ball where no ball can go. Returns ok(x, y)."""
+    W, H = spec['table']['width'], spec['table']['height']
+    shapes = []   # (bbox, polygon or None, post x, y, r)
+    for p in spec['parts']:
+        if p['type'] == 'wall' and p.get('collidable', True):
+            poly = [q[:2] for q in (guide_outline(p['guide'], float(p.get('thick', 8))) if 'guide' in p else p['points'])]
+            xs, ys = [q[0] for q in poly], [q[1] for q in poly]
+            shapes.append(((min(xs) - margin, min(ys) - margin, max(xs) + margin, max(ys) + margin), poly))
+        elif p['type'] in ('post', 'bumper'):
+            r = p.get('radius', 45) + margin
+            shapes.append(((p['x'] - r, p['y'] - r, p['x'] + r, p['y'] + r), (p['x'], p['y'], r)))
+
+    def blocked(x, y):
+        for (a, b, c, e), sh in shapes:
+            if not (a <= x <= c and b <= y <= e):
+                continue
+            if isinstance(sh, tuple):
+                if math.hypot(x - sh[0], y - sh[1]) < sh[2]:
+                    return True
+                continue
+            inside = False
+            for i in range(len(sh)):
+                (ax, ay), (bx, by) = sh[i - 1], sh[i]
+                if (ay > y) != (by > y) and x < (bx - ax) * (y - ay) / (by - ay) + ax:
+                    inside = not inside
+                L = (bx - ax) ** 2 + (by - ay) ** 2
+                t = 0 if L == 0 else max(0, min(1, ((x - ax) * (bx - ax) + (y - ay) * (by - ay)) / L))
+                if math.hypot(x - ax - t * (bx - ax), y - ay - t * (by - ay)) < margin:
+                    return True
+            if inside:
+                return True
+        return False
+    nx, ny = W // cell + 1, H // cell + 1
+    seen = set()
+    sx, sy = int(seed[0]) // cell, int(seed[1]) // cell
+    if blocked(sx * cell, sy * cell):
+        raise SystemExit('suite.drop.seed %s is inside a wall: pick an open point by the flippers' % seed)
+    todo = [(sx, sy)]
+    seen.add((sx, sy))
+    while todo:
+        i, j = todo.pop()
+        for di, dj in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+            k = (i + di, j + dj)
+            if 0 <= k[0] < nx and 0 <= k[1] < ny and k not in seen and not blocked(k[0] * cell, k[1] * cell):
+                seen.add(k)
+                todo.append(k)
+    return lambda x, y: (int(round(x / cell)), int(round(y / cell))) in seen
+
+
+def suite_items(spec, say, flippers):
+    """The pre-install suite (spec `suite`; Suite-Test.ps1 runs it with AT_SUITE=1, templates/autotest.vbs):
+    - one "aim:<shot>" item per shot in the shot map: the harness searches the % down the bat that makes the shot, from
+      the path of each try (left or right of the shot's aim point = early or late), finds both edges of the window,
+      then repeats the centre `repeat` times;
+    - one "drop:x,y" item per grid point: a ball let go there must reach a drain, a kicker, a flipper or an inlane."""
+    su = spec.get('suite', {})
+    items, aims = [], []
+    for s in su.get('shots', []):
+        side = s['flipper']
+        if side not in flippers:
+            raise SystemExit('suite shot %s: no %s flipper' % (s['name'], side))
+        if not s.get('made'):
+            raise SystemExit('suite shot %s: `made` (the switches that prove it, in order) is required' % s['name'])
+        x, y = flip_drop_point(flippers[side])
+        items.append(('aim:' + s['name'], x, y, 0, 0))
+        lo, hi = s.get('range', [5, 95])
+        aims.append((s['name'], side, s['made'][0], s['aim'][0], s['aim'][1], s.get('guess', 50), lo, hi))
+    if not su.get('no_drop'):
+        items += [('drop:%d,%d' % (x, y), x, y, 0, 0) for x, y in drop_points(spec)]
+    only = su.get('only')
+    if isinstance(only, list):   # a quick check: only items whose name starts with one of these (like test.only)
+        items = [i for i in items if any(i[0].startswith(p) for p in only)]
+        if not items:
+            raise SystemExit('suite.only %s matches no suite item' % only)
+    say("' the pre-install suite (AT_SUITE=1): aim:<shot> searches the shot's window on its flipper, drop:x,y drops a ball")
+    say('Function BldSuite')
+    say('\tBldSuite = Array( _')
+    say(', _\n'.join('\t\tArray("%s", %d, %d, 0, 0)' % (n, x, y) for n, x, y, _, _ in items) + ')' if items else '\t\tArray("none", 0, 0, 0, 0))')
+    say('End Function')
+    say("' a suite shot: flipper, first switch that proves it, aim point, first try (% down the bat), search range, repeats")
+    say('Function BldAim(n)')
+    say('\tBldAim = Empty')
+    for name, side, sw0, ax, ay, g, lo, hi in aims:
+        say('\tIf n = "aim:%s" Then BldAim = Array("%s", %d, %d, %d, %d, %d, %d, %d)' % (name, side, sw0, ax, ay, g, lo, hi, int(su.get('repeat', 5))))
+    say('End Function')
+    say('Function BldDropLimit : BldDropLimit = %d : End Function' % int(su.get('drop', {}).get('limit_s', 20)))
+    if TEST_ITEMS is not None:
+        for n, x, y, _, _ in items:
+            if n.startswith('aim:'):
+                s = next(q for q in su['shots'] if q['name'] == n[4:])
+                TEST_ITEMS['items'][n] = ('Shot map: "%s" from the %s flipper. Finding the window of contact points (%% down the bat) '
+                                          'that make it, from where each try goes, then %d shots at its centre: each must close %s and end at %s.' % (
+                                              s['name'], 'left' if s['flipper'] == 'L' else 'right', int(su.get('repeat', 5)),
+                                              ', '.join(map(str, s['made'])), ' or '.join(map(str, s.get('end', ['flippers'])))))
+            else:
+                TEST_ITEMS['items'][n] = 'Drop test: a ball let go at %d,%d must reach a drain, a kicker, a flipper or an inlane within %d s.' % (
+                    x, y, int(su.get('drop', {}).get('limit_s', 20)))
+        TEST_ITEMS['suite_count'] = len(items)
+
+
 def build_script(spec, autotest=False):
     def L(m):   # a log line in test builds only
         return (' : ATLog "%s"' % m) if autotest else ''
@@ -765,7 +899,9 @@ def build_script(spec, autotest=False):
         say('End Sub')
         if autotest:
             ex = {p['name']: p for p in spec['parts']}[lk['exit']]
-            say('Sub BldExitCheck%s(x)' % lk['name'])
+            # no argument: the timer's code is "BldExitCheck<lock> '" (the ' comments out what vpmTimer appends). With an
+            # (x) the call failed, "Wrong number of arguments", so no EXIT BLOCKED check ever ran (r76: 430 errors)
+            say('Sub BldExitCheck%s' % lk['name'])
             say('\tDim bl')
             say('\tFor Each bl In GetBalls')
             say('\t\tIf (bl.X - %d) ^ 2 + (bl.Y - %d) ^ 2 < 1600 And Sqr(bl.VelX ^ 2 + bl.VelY ^ 2) < 1 Then ATLog "EXIT BLOCKED %s: a ball still at %s (" & CInt(bl.X) & "," & CInt(bl.Y) & ") 3 s after the kick"' % (
@@ -906,13 +1042,7 @@ def build_script(spec, autotest=False):
             if p['type'] != 'flipper' or p['name'] not in ('LeftFlipper', 'RightFlipper'):
                 continue
             side = 'L' if p['name'] == 'LeftFlipper' else 'R'
-            a = math.radians(float(p['end']))                    # raised angle; VPX: 0 = up, clockwise positive
-            dx, dy = math.sin(a), -math.cos(a)
-            nx, ny = -dy, dx                                     # a normal of the bat; take the one on its upper side (y < 0)
-            if ny > 0:
-                nx, ny = -nx, -ny
-            along = float(p['length']) * 0.5
-            x, y = p['x'] + dx * along + nx * 35, p['y'] + dy * along + ny * 35
+            x, y = flip_drop_point(p)
             # fired when the ball, rolling down the dropped bat, reaches this far along it (% from pivot to tip): Gary
             # makes the same shot by hand from "ball about 2/3 down the bat" (r30: timed refires only covered the base third)
             for pct in fs.get('at_pct', [10, 20, 30, 40, 50, 60, 70, 80, 90]):
@@ -949,6 +1079,8 @@ def build_script(spec, autotest=False):
         global TEST_ITEMS
         TEST_ITEMS = {'count': len(items), 'items': describe_items(spec, items)}
         say('End Function')
+        suite_items(spec, say, {'L' if p['name'] == 'LeftFlipper' else 'R': p for p in spec['parts']
+                                if p['type'] == 'flipper' and p['name'] in ('LeftFlipper', 'RightFlipper')})
         # where a ball may rest by design (kickers, the plunger tip): the stall detector ignores balls near these
         rest = [(p['x'], p['y']) for p in spec['parts'] if p['type'] == 'kicker']
         rest += [(p['x'], p['y']) for p in spec['parts'] if p.get('role') == 'impulse_plunger']

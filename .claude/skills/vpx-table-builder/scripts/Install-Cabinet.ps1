@@ -6,6 +6,8 @@
 #        -Tested 'r64 44/48' [-SkipLoadCheck]
 # Every check fails loudly: a check that cannot run stops the install (never -ErrorAction SilentlyContinue).
 # -SkipLoadCheck: Gary is at the cabinet; copy now and run the load check later (it launches VPX for -Wait seconds).
+# Refuses a build without a passing pre-install suite (Suite-Test.ps1) on an AUTOTEST build of the same spec and generator
+# (build-info.json hashes); -SkipSuite -SkipSuiteReason '<why>' overrides, and the reason goes into the setup log.
 param(
    [Parameter(Mandatory)][string]$Title,
    [Parameter(Mandatory)][string]$Rev,
@@ -17,6 +19,8 @@ param(
    [Parameter(Mandatory)][string]$Look,       # what Gary should try and look for
    [Parameter(Mandatory)][string]$Tested,     # e.g. 'r64 44/48 (misses: the test harness)'
    [switch]$SkipLoadCheck,
+   [switch]$SkipSuite,          # install without a passing pre-install suite report (Suite-Test.ps1): needs -SkipSuiteReason
+   [string]$SkipSuiteReason,
    [int]$Wait = 60,
    [string]$Work = 'F:\Spike2\builder',
    [string]$Cabinet = 'virtualpin',
@@ -35,6 +39,28 @@ $tables = "\\$Cabinet\" + ($CabTables -replace '^([A-Za-z]):', '$1$')
 $nv = Join-Path $tables "pinmame\nvram\$Rom.nv"
 $stamp = Get-Date -Format 'yyyyMMdd'
 foreach ($ext in 'vpx', 'ini', 'nix') { if (-not (Test-Path -LiteralPath (Join-Path $src "$stem.$ext"))) { throw "missing build file $stem.$ext in $src" } }
+# The gate (Gary, 2026-12-21: the pre-install suite is "the test you do before install"): a passing Suite-Test.ps1 report
+# on an AUTOTEST build of the same spec and generator (build-info.json hashes), unless -SkipSuite with a reason.
+$suiteLine = ''
+if ($SkipSuite) {
+   if (-not $SkipSuiteReason) { throw '-SkipSuite needs -SkipSuiteReason ''<why>'' (it goes into the setup log)' }
+   $suiteLine = "suite SKIPPED: $SkipSuiteReason"
+   "WARNING: $suiteLine"
+} else {
+   $infoP = Join-Path $src 'build-info.json'
+   if (-not (Test-Path -LiteralPath $infoP)) { throw "no build-info.json in $src (built before the suite gate): rebuild, or -SkipSuite -SkipSuiteReason '<why>'" }
+   $info = Get-Content -LiteralPath $infoP -Raw | ConvertFrom-Json
+   $reports = @(Get-ChildItem (Join-Path $titleDir 'build') -Directory | ForEach-Object { Join-Path $_.FullName 'suite\report.json' } | Where-Object { Test-Path -LiteralPath $_ } |
+      ForEach-Object { $r = Get-Content -LiteralPath $_ -Raw | ConvertFrom-Json; $r | Add-Member -NotePropertyName path -NotePropertyValue $_ -PassThru } |
+      Where-Object { $_.spec_sha256 -eq $info.spec_sha256 -and $_.generator_sha256 -eq $info.generator_sha256 })
+   $pass = @($reports | Where-Object pass)
+   if (-not $pass) {
+      $why = if ($reports) { "the suite ran on this spec and generator but failed: $(($reports | ForEach-Object { "$($_.build): $($_.fails -join ', ')" }) -join '; ')" } else { 'no suite report for this spec and generator' }
+      throw "suite gate: $why. Run Suite-Test.ps1 on an AUTOTEST build of the same spec, or -SkipSuite -SkipSuiteReason '<why>'"
+   }
+   $suiteLine = "suite PASS ($($pass[0].build): $($pass[0].path))"
+   $suiteLine
+}
 
 & $lock -Acquire -Owner vpx-table-builder -Purpose "install $stem" -Minutes 15   # DCOM check: throws if VPX is running
 try {
@@ -72,7 +98,7 @@ try {
    & $lock -Status
    Add-Content -LiteralPath (Join-Path $Spike 'setup-log.md') -Value ("`n## $(Get-Date -Format 'yyyy-MM-dd h:mm tt') - vpx-table-builder session (Claude): $Label (standing OK: ""Yes install, dont ask me"")`n" +
       "- Added ``$stem.vpx/.ini/.nix`` ($Rev, tested $Tested): $What SHA-256 verified.`n" +
-      "- Launcher ``Play $Label VPMU.bat``; TEST-GUIDE row #$Row.`n- $check; lock released.`n" +
+      "- Launcher ``Play $Label VPMU.bat``; TEST-GUIDE row #$Row.`n- $suiteLine.`n- $check; lock released.`n" +
       "- Undo: delete the three table files and the launcher; restore TEST-GUIDE from its .pre- backup.")
    'setup-log entry added'
 } finally {
