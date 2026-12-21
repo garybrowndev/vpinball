@@ -81,6 +81,7 @@ cabinet load check (#39); Gary's play pending. Details and receipts: `titles/eho
    every run). The harness coins up, starts, flips, launches and moves the ball onto targets, logging
    `Script.Print 'AT ...'`; VPMU's `switch closures` / `solenoid pulses` lines are the game's side.
    `scripts/Save-ProcessWindows.ps1` saves the playfield and LCD windows by handle.
+   More copies at once: `-CabinetRuns N` runs N more on the cabinet (see "Cabinet test runs").
 6. **Cabinet** (Gary's OK first, every time) - see "Cabinet rules". Copy set: `<stem>.vpx`, `.ini`, `.nix`
    (no `.vbs`: the pack's script is the only script source), launcher `Play <stem>.bat`, TEST-GUIDE row,
    setup-log entry, spike-tables inventory row. First boot of a set with no NVRAM opens Stern's Guided Setup: copy
@@ -109,7 +110,8 @@ speed limits, dampener collections (each ring's own `_Hit` calls VPW's `dPosts_H
   After a deploy-vpx, re-copy it and note the new hash.
 - Stern's manual art, photos and ROMs stay on SERVER (`F:\Spike2\builder\<title>`), never in the repo, never
   published. Built tables are for Gary's cabinet only.
-- AUTOTEST builds never go to the cabinet.
+- AUTOTEST builds never go into the cabinet's Tables folder, launchers or TEST-GUIDE. They run there only as
+  `Play-Test.ps1 -CabinetRuns` copies under `C:\Dumps\builder-tests\` (Gary's OK, 2026-12-21).
 - Plugin ports (RemoteControl / Inspector) only in a separate test ini and only with Gary's OK (firewall is off).
 - Back up and restore the game's `.nv` around any automated test that uses the cabinet's NVRAM.
 
@@ -121,6 +123,49 @@ and any linked session that uses the cabinet (the table editor) before launching
 launches, as on 2026-12-20 13:00); say when done. TEST-GUIDE numbers: read the highest in use right before adding
 a row (another session may have just taken the next one). Launch through a
 one-shot `schtasks /it` task; close VPX through CIM Terminate. Copy to the cabinet only finished, SHA-256-checked files.
+Exception: play-test copies (`Play-Test.ps1 -CabinetRuns`) need no ask. Gary's standing OK (2026-12-21) is to use the
+cabinet as a test machine whenever he isn't playing, several copies at once. The script's lock and checks replace the ask.
+
+## Cabinet test runs
+
+SERVER runs two copies at once in real time (lesson 20). For more, add copies on the cabinet (i5-10400, 6 cores /
+12 threads, RTX 3080):
+```
+pwsh -File scripts/Play-Test.ps1 -Title ehoh -Rev r76 -Runs 2 -CabinetRuns 3 -Tag both1    # 5 copies, one sweep
+pwsh -File scripts/Play-Test.ps1 -Title ehoh -Rev r76 -Runs 0 -CabinetRuns 3 -Tag cab1     # cabinet only
+```
+Cabinet copies are numbered after the SERVER runs and share the sweep (`AT_SHARDS` = all copies). Their logs come back
+into `build\<Rev>\<Tag>\run<k>\at.log`, so one `plot_tracks.py` call reads both machines. `-Tag` gives each play test
+its own folder; cabinet runs refuse to append to an existing `at.log`. What `scripts/Cabinet-PlayTest.ps1` does,
+none of it optional:
+- Takes the cabinet lock (`Cabinet-Lock.ps1`; its DCOM check refuses if any VPX runs) for the whole run.
+- Copies the table into a new folder `C:\Dumps\builder-tests\<title>-<Rev>-<Tag>-<stamp>\run<k>\` (SHA-256 checked).
+  Each copy gets its own pref folder, test ini and VPMU folder, so the live NVRAM is never used. The live `<rom>.nv`
+  is still backed up first and hash-checked after.
+- The test ini is the SERVER one plus: sound off, V-Sync off (lesson 50), every output plugin off (DOF would fire the
+  real contactors and shaker), and Gary's input devices marked known (lesson 49). Junctions (removed at the end)
+  link the ROM set and Gary's `plugins` and `scripts` folders (lesson 48).
+- Launches each copy with a one-shot `schtasks /it` task. PAExec is not on SERVER. The launcher on the cabinet closes
+  its copy by itself at `-Seconds`+60, and SERVER closes it at `-Seconds`. A SERVER that dies mid-run leaves nothing running.
+- Checks the cabinet's process list every 2 s. A VPX it did not start means Gary started a table: every test copy is
+  closed at once and the lock released; his process is never touched. Tested 2026-12-21 with a stand-in VPX: the test
+  copy's log stopped about 4 s after the stand-in started.
+- Measures frame rate per copy with the cabinet's PresentMon (VPX logs no frame rate), and CPU and GPU load through
+  DCOM performance counters. Real time per copy comes from the VPMU lines, as on SERVER.
+
+**How many copies** (measured 2026-12-21, r76 Elvira M6.8 AUTOTEST, 180 s each, 60 fps cap, nothing else on the cabinet):
+
+| Copies | fps per copy (1% of frames slower than) | Real time per copy | CPU avg / max | GPU avg / max |
+|:--|:--|:--|:--|:--|
+| 1 | 60.0 (50.0) | 1.00 | 22% / 39% | 21% / 36% |
+| 2 | 60.0, 60.0 (48.5-50.0) | 1.00, 1.00 | 42% / 67% | 29% / 38% |
+| 3 | 60.0, 60.0, 60.0 (44.0-45.3) | 1.00 x3 | 69% / 85% | 46% / 58% |
+| 4 | 59.6-59.7 (37.7-38.5) | 0.78-0.82 | 84% / 99% | 53% / 64% |
+
+Use **`-CabinetRuns 3`**: 3 copies hold 60 fps and real time. At 4 the frame rate still holds, but VPMU's CPU emulation
+falls behind (0.80) and shot timing stops being repeatable, as on SERVER (lesson 20). With SERVER's 2 that makes 5
+copies per play test. Re-measure after a VPX, VPMU or table change that adds load; the receipts are in
+`build\r76\cab-measure-n<N>\` and `Z:\Dumps\builder-tests\elvira-r76-cab-measure-n<N>-*`.
 
 ## Scripts
 
@@ -133,7 +178,8 @@ one-shot `schtasks /it` task; close VPX through CIM Terminate. Copy to the cabin
 | `scripts/overlay_spec.py` | Draw the spec over the playfield figure (review gate) |
 | `scripts/rectify_photo.py` | Map an overhead playfield photo onto VPX units (homography from point pairs) and blend it with the figure |
 | `scripts/render_figure.py` | Render a manual figure at 1 px per VPX unit, plus a gridded copy for reading positions |
-| `scripts/Play-Test.ps1` | The SERVER play test: `-Runs 2` copies in parallel (measured limit, lesson 20), screenshots, load, real-time ratio, then `plot_tracks.py` |
+| `scripts/Play-Test.ps1` | The play test: `-Runs 2` SERVER copies in parallel (measured limit, lesson 20) plus `-CabinetRuns N` on the cabinet, screenshots (SERVER), load, frame rate (cabinet), real-time ratio, then `plot_tracks.py` |
+| `scripts/Cabinet-PlayTest.ps1` | Cabinet copies for Play-Test (dot-sourced): lock, new test folder, NVRAM backup and hash check, `/it` launch with a self-closing launcher, stop at once if Gary starts a table, PresentMon frame rate, junction cleanup |
 | `scripts/plot_tracks.py` | Draw an AUTOTEST run's ball paths (shots, flipper shots) over the playfield photo and list each path's switches |
 | `scripts/find_circles.py` | Find circles (posts, rings, inserts) in a vector playfield figure page; writes a JSON list |
 | `scripts/register_figure.py` | Align a raster manual figure (e.g. the rubber-location page) onto the reference figure: scale and offset from edge cross-correlation |
