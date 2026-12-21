@@ -48,7 +48,7 @@ def parse(log):
             cur = None
         elif msg.startswith('cradle '):
             cradle['last'] = msg[7:]
-        elif msg.startswith('TRAPPED'):   # a ball moving but confined to one spot for 8 s (autotest.vbs, lesson 39)
+        elif msg.startswith(('TRAPPED', 'NOT BACK', 'EXIT BLOCKED')):   # trapped balls, balls that never came back, lock exits that kept their ball   # a ball moving but confined to one spot for 8 s (autotest.vbs, lesson 39)
             TRAPPED.append(msg)
         elif msg.startswith('STALL') and cur is not None:
             cur['stall'] = msg
@@ -98,6 +98,12 @@ def main(log, bg, stem, spec=None):
     if spec:
         expect = {'shot:' + s['name']: [str(x) for x in s['expect']] for s in json.load(open(spec, encoding='utf-8')).get('shots', []) if s.get('expect')}
         reach = {'shot:' + s['name']: s['reach_y'] for s in json.load(open(spec, encoding='utf-8')).get('shots', []) if s.get('reach_y') is not None}
+        # plunges with required switches (a full plunge must reach the left orbit: #47)
+        pexp = json.load(open(spec, encoding='utf-8')).get('plunge_tests', {}).get('expect', {})
+        expect.update({'plunge:' + ms: [str(x) for x in sw] for ms, sw in pexp.items()})
+        le = json.load(open(spec, encoding='utf-8')).get('test', {}).get('launch_expect')
+        if le:   # every ball the game launched itself must reach these (the skill-shot gate path)
+            expect['launch'] = [str(x) for x in le]
     groups = {'shots': [t for t in tracks if t['name'].startswith('shot:')],
               'flipL': [t for t in tracks if t['name'].startswith('flip:L')],
               'flipR': [t for t in tracks if t['name'].startswith('flip:R')]}

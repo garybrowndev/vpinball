@@ -60,6 +60,9 @@ End Sub
 Function ATRestSpot(bl)
 	ATRestSpot = (bl.X >= 860 And bl.Y > 1900)   ' the shooter lane, ball on the plunger
 	If atFlip Then ATRestSpot = ATRestSpot Or bl.Y > 1650   ' a flipper shot holds the ball in the cradle
+	' a ball cradled on a flipper (in multiball, balls queue behind the held flipper: r70's 6-ball stalls at 219,1679 /
+	' 259,1708 / 308,1720 were the left cradle queue, the cradle point logged at 285,1726): at rest by design
+	If bl.Y > 1640 And bl.Y < 1760 And ((bl.X > 180 And bl.X < 330) Or (bl.X > 538 And bl.X < 688)) Then ATRestSpot = True
 	Dim r : For Each r In atRest
 		If Abs(bl.X - r(0)) < 40 And Abs(bl.Y - r(1)) < 40 Then ATRestSpot = True
 	Next
@@ -89,6 +92,13 @@ Function ATBack(bl, s)
 		ATLog "NOT BACK " & CInt(bl.X) & "," & CInt(bl.Y) & " after " & Round(s - atItemT0) & " s (" & atLastItem & ")"
 		ATBack = True
 	End If
+End Function
+' the tracked ball (a shot's ball) is down at the flippers, or gone: the both-flippers flip may run
+Function ATTrackedDown
+	Dim b, i : b = GetBalls : ATTrackedDown = True
+	For i = 0 To UBound(b)
+		If b(i).ID = atTrackID And b(i).Y < 1450 Then ATTrackedDown = False
+	Next
 End Function
 Function ATActive(b)
 	Dim i, best, bestT, t, s : best = 0 : bestT = 1E9 : s = (GameTime - atT0) / 1000
@@ -276,7 +286,7 @@ Sub AutoTestTimer_Timer
 			If s > 16.4 Then Controller.Switch(swStartButton) = False : ATLog "START up" : atStep = 3 : atNextFlip = s + 2 : atNoBallSince = s   ' no ball 15 s after START (the game was still booting, r12): coin up and START again
 		Case 3
 			' both flippers every 3 s, except during a flipper shot (it holds one flipper itself)
-			If s > atNextFlip And Not atFlip And atTrackUntil = 0 Then
+			If s > atNextFlip And Not atFlip And (atTrackUntil = 0 Or ATTrackedDown()) Then   ' flip while the tracked ball is down: tracks now last until the ball comes back (r70: balls piled up at the flippers)
 				Controller.Switch(swLLFlip) = True : Controller.Switch(swLRFlip) = True
 				vpmTimer.AddTimer 250, "If Not atFlip Then Controller.Switch(swLLFlip) = False : Controller.Switch(swLRFlip) = False'"
 				atNextFlip = s + 3
@@ -295,6 +305,10 @@ Sub AutoTestTimer_Timer
 				ElseIf b(a).X >= 850 And b(a).Y > 1900 And s > atNextLaunch And Not atFlip And atPlungeMs = 0 Then
 					Controller.Switch(swLaunch) = True : vpmTimer.AddTimer 200, "Controller.Switch(swLaunch) = False'"
 					ATLog "Launch (" & swLaunch & ") with the ball at " & CInt(b(a).X) & "," & CInt(b(a).Y) : atNextLaunch = s + 4
+					' follow a ball the game served and launched itself: only then does the game open the control gate for the
+					' skill shot (a ball placed in the lane by the test gets no gate, r73), so this is where "full plunge goes
+					' round to the left orbit" can be checked
+					If atTrackUntil = 0 Then ATTrackStart "launch", 12 : atTrackID = b(a).ID
 				End If
 				' a ball out of the shooter lane for 3 s: put it on the next item
 				If s - atBallSince > 3 And Not (b(a).X >= 850 And b(a).Y > 1900) And Not atFlip And Not ATHeldWait(b(a), s) And ATBack(b(a), s) Then

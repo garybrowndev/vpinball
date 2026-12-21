@@ -426,6 +426,47 @@ def inside_any_wall(spec, x, y, margin):
     return False
 
 
+def check_geometry(spec):
+    """Problems a ball would find before any test runs (#47: a crypt hood narrower than a ball, house targets standing
+    in the stairs). Returns a list of sentences; the build stops on any."""
+    errs = []
+    walls = [p for p in spec['parts'] if p['type'] == 'wall']
+    for k in spec['parts']:
+        if k['type'] != 'kicker' or k.get('surface') or k.get('fit_ok'):   # on a ramp (above the walls), or inside a wall by design (fit_ok says why)
+            continue
+        others = dict(spec, parts=[p for p in spec['parts'] if p is not k])
+        if inside_any_wall(others, k['x'], k['y'], 25.5):
+            errs.append('kicker %s at %s,%s: a ball there (radius 25) overlaps a wall, post or bumper' % (k['name'], k['x'], k['y']))
+    ramps = [r for r in spec['parts'] if r['type'] == 'ramp' and r.get('collidable', True)]
+    def ramp_at(r, x, y):   # (inside the ramp's footprint, its height there)
+        pts = r['points']; seg = []
+        tot = sum(math.hypot(pts[i + 1][0] - pts[i][0], pts[i + 1][1] - pts[i][1]) for i in range(len(pts) - 1)) or 1
+        run = 0
+        for i in range(len(pts) - 1):
+            (ax, ay), (bx, by) = pts[i][:2], pts[i + 1][:2]
+            L = math.hypot(bx - ax, by - ay) or 1
+            t = max(0, min(1, ((x - ax) * (bx - ax) + (y - ay) * (by - ay)) / L ** 2))
+            f = (run + t * L) / tot
+            w = r.get('width_bottom', 80) + (r.get('width_top', r.get('width_bottom', 80)) - r.get('width_bottom', 80)) * f
+            h = r.get('height_bottom', 0) + (r.get('height_top', 0) - r.get('height_bottom', 0)) * f
+            seg.append((math.hypot(x - ax - t * (bx - ax), y - ay - t * (by - ay)) <= w / 2, h))
+            run += L
+        hits = [h for inside, h in seg if inside]
+        return (bool(hits), min(hits) if hits else None)
+    for t in spec['parts']:
+        if t['type'] not in ('target', 'droptarget'):
+            continue
+        a = math.radians(t.get('rot', 0)); half = 0.69 * 32   # the VPX standup mesh is x -0.69..0.66 at size 32
+        for s in (-half, 0, half):
+            x, y = t['x'] + math.cos(a) * s, t['y'] + math.sin(a) * s
+            for r in ramps:
+                inside, h = ramp_at(r, x, y)
+                if inside and h < 60:
+                    errs.append('target %s (%s wide at %s,%s) reaches into ramp %s where it is %d high' % (t['name'], round(2 * half), t['x'], t['y'], r['name'], h))
+                    break
+    return sorted(set(errs))
+
+
 def first_sentence(text, n=150):
     t = (text or '').split('. ')[0].strip()
     return t if len(t) <= n else t[:n - 1].rsplit(' ', 1)[0] + '...'
@@ -593,8 +634,11 @@ def build_script(spec, autotest=False):
                 say('\t\t%s.IsDropped = False' % tn)
             say('\tEnd If')
             say('End Sub')
-        elif m['kind'] == 'gate':   # a one-way gate the coil holds open both ways (VPX Gate.Open)
-            say('Sub %s(e) : %s.Open = CBool(e)%s : End Sub  \' %s' % (cb, m['part'], L('coil %d %s open " & e & "' % (m['coil'], m['part'])), m.get('label', '')))
+        elif m['kind'] == 'gate':   # a one-way gate the coil holds out of the way (the real flap lifts clear)
+            # Open alone swings the flap to its open angle, where it still deflects a passing ball (#47: every full plunge
+            # was turned down into the house at the control gate, r70 path 546,33 -> 467,121): not collidable while open
+            say('Sub %s(e) : %s.Open = CBool(e) : %s.Collidable = Not CBool(e)%s : End Sub  \' %s' % (
+                cb, m['part'], m['part'], L('coil %d %s open " & e & "' % (m['coil'], m['part'])), m.get('label', '')))
         else:
             raise SystemExit('mech kind %r: post, drop_reset or gate' % m['kind'])
     # locks (spec "locks"): an entry (a kicker, or a trigger the ball rolls over) takes the ball off the table into the
@@ -646,7 +690,18 @@ def build_script(spec, autotest=False):
             say('\t\tATLog "coil %d %s out, balls " & %s.Balls' % (lk['coil'], lk['name'], bs))
             say('\tEnd If')
         say('\t%s.SolOut e' % bs)
+        if autotest:   # 3 s after a kick, no ball may still sit at the exit (#47: the crypt ball never left a too-narrow hood)
+            say('\tIf e And %s.Balls >= 0 Then vpmTimer.AddTimer 3000, "BldExitCheck%s \'"' % (bs, lk['name']))
         say('End Sub')
+        if autotest:
+            ex = {p['name']: p for p in spec['parts']}[lk['exit']]
+            say('Sub BldExitCheck%s(x)' % lk['name'])
+            say('\tDim bl')
+            say('\tFor Each bl In GetBalls')
+            say('\t\tIf (bl.X - %d) ^ 2 + (bl.Y - %d) ^ 2 < 1600 And Sqr(bl.VelX ^ 2 + bl.VelY ^ 2) < 1 Then ATLog "EXIT BLOCKED %s: a ball still at %s (" & CInt(bl.X) & "," & CInt(bl.Y) & ") 3 s after the kick"' % (
+                ex['x'], ex['y'], lk['name'], lk['exit']))
+            say('\tNext')
+            say('End Sub')
     # a hole entry with "catch_still": a ball that came in too fast (passed the speed check), then slowed down and stopped
     # inside it is caught too (m6-upper-left-notes: otherwise it would sit in the hole for good, never seen again by Hit)
     still = [(lk, e) for lk in locks for e in lk['entries'] if e.get('catch_still')]
@@ -855,6 +910,9 @@ def main(spec_path, tpl_dir, out_dir, work_dir, *flags):
         spec['parts'].append({'type': 'timer', 'name': 'BldLockTimer', 'interval': 100, 'enabled': True})
     if spec.get('motors'):   # reads the ROM's motor positions and moves the parts to match (build_script)
         spec['parts'].append({'type': 'timer', 'name': 'BldMechTimer', 'interval': 50, 'enabled': True})
+    problems = check_geometry(spec)   # before anything is written: a ball would find these on the first play
+    if problems:
+        raise SystemExit('geometry check failed:\n  ' + '\n  '.join(problems))
     spec['parts'] = expand_parts(spec['parts'])   # posts with a ring -> post + rubber
     tb = spec['table']
     if os.path.exists(out_dir) and os.listdir(out_dir):

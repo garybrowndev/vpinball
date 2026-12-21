@@ -79,8 +79,25 @@ $saver = Join-Path $PSScriptRoot 'Save-ProcessWindows.ps1'
 $load = Join-Path $out 'load.csv'
 'elapsed_s,cpu_pct,gpu_pct,vpx_processes' | Set-Content $load
 $next = $ShotEvery; $nextLoad = 5
+# VPX keeps one log of at most 5 MB and drops the older part when it fills (src/utils/Logger.cpp:161); a long run's
+# ball tracks pass that (r73 kept only its last 2-10 minutes). Copy each log's new lines as they come into run<k>\at.log
+$logPos = @{}
+function Save-NewLog {
+   for ($k = 0; $k -lt $Runs; $k++) {
+      $src = Join-Path $out "run$k\pref\vpinball.log"; $dst = Join-Path $out "run$k\at.log"
+      if (-not (Test-Path $src)) { continue }
+      try {
+         $fs = [IO.File]::Open($src, 'Open', 'Read', 'ReadWrite'); $pos = [long]$logPos[$k]
+         if ($fs.Length -lt $pos) { $pos = 0 }   # rolled over: read the new file from its start
+         if ($fs.Length -gt $pos) { $fs.Seek($pos, 'Begin') | Out-Null; $buf = New-Object byte[] ($fs.Length - $pos); $n = $fs.Read($buf, 0, $buf.Length); $pos += $n
+            $a = [IO.File]::Open($dst, 'Append', 'Write', 'Read'); $a.Write($buf, 0, $n); $a.Close() }
+         $fs.Close(); $logPos[$k] = $pos
+      } catch { }
+   }
+}
 while (@($jobs | Where-Object State -eq 'Running').Count) {
    Start-Sleep -Seconds 1
+   Save-NewLog
    $el = [int]((Get-Date) - $t0).TotalSeconds
    $procs = @(Get-Process VPinballX* -ErrorAction SilentlyContinue | Where-Object { $_.StartTime -gt $t0 })
    if ($el -ge $nextLoad) {
@@ -94,6 +111,7 @@ while (@($jobs | Where-Object State -eq 'Running').Count) {
       foreach ($p in $procs) { try { & $saver -ProcessId $p.Id -OutPrefix (Join-Path $shots ('t{0:D3}_p{1}' -f $el, $p.Id)) | Out-Null } catch { } }
    }
 }
+Save-NewLog   # the last lines
 $jobs | ForEach-Object { Receive-Job $_ | Select-Object -Last 2 }
 $jobs | Remove-Job
 $capJobs | Stop-Job -PassThru | Remove-Job   # close the caption windows with the runs
@@ -107,7 +125,7 @@ $l = Import-Csv $load
 if ($l) { 'load: CPU avg {0:N0}% max {1}%, GPU avg {2:N0}% max {3}%' -f ($l | Measure-Object cpu_pct -Average).Average, ($l | Measure-Object cpu_pct -Maximum).Maximum, ($l | Measure-Object gpu_pct -Average).Average, ($l | Measure-Object gpu_pct -Maximum).Maximum }
 $logs = @()
 for ($k = 0; $k -lt $Runs; $k++) {
-   $lg = Join-Path $out "run$k\pref\vpinball.log"
+   $lg = Join-Path $out "run$k\at.log"   # the whole run (the 5 MB vpinball.log may have rolled over)
    $logs += $lg
    # between the first report after boot (>= 30 s emulated) and the last one: emulated seconds per wall-clock second
    $m = @(Select-String -Path $lg -Pattern 'frames run \((\d+) s\).*? (\d+) s of wall-clock' | ForEach-Object { , @([int]$_.Matches[0].Groups[1].Value, [int]$_.Matches[0].Groups[2].Value) } | Where-Object { $_[0] -ge 30 })

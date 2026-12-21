@@ -36,6 +36,7 @@ function Update-Caption {
    if (Test-Path $Log) {
       try {
          $fs = [IO.File]::Open($Log, 'Open', 'Read', 'ReadWrite')
+         if ($fs.Length -lt $state.pos) { $state.pos = 0 }   # VPX rolled its 5 MB log over
          if ($fs.Length -gt $state.pos) {
             $fs.Seek($state.pos, 'Begin') | Out-Null
             $sr = New-Object IO.StreamReader($fs)
