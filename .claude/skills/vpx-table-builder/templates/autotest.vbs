@@ -268,7 +268,7 @@ Sub AutoTestTimer_Timer
 						atFlipSide = Mid(tg(0), 6, 1) : atFlipDelay = CInt(Mid(tg(0), 8)) : atFlipX = tg(1) : atFlipY = tg(2)
 						ATBat atFlipSide, True : atFlip = True : atFlipStage = -1 : atFlipT = s
 					Else
-						b(a).X = tg(1) : b(a).Y = tg(2) : b(a).VelX = tg(3) : b(a).VelY = tg(4) : b(a).VelZ = 0
+						b(a).X = tg(1) : b(a).Y = tg(2) : b(a).VelX = tg(3) : b(a).VelY = tg(4) : b(a).VelZ = 0 : b(a).Z = 25   ' on the playfield: a ball taken off a ramp kept its height and flew over the next switch (r51)
 						atTrackID = b(a).ID
 					End If
 					If atStill.Exists(b(a).ID) Then atStill.Remove b(a).ID

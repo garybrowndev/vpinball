@@ -246,3 +246,37 @@ left inlane off the ramp end? Anywhere the ball stops?
    ramp and into the crypt alley, so the left flipper can't make the right ramp. Are they on the gargoyles, or at the
    crypt face?
 10. Does the right ramp's U pass right over the bottom pop bumper?
+## M5.2 status (2026-12-21): crypt and garage, installed as #43
+
+- Crypt (`manual\m5-crypt.json`): gargoyle brackets; targets 74/75 moved onto their fronts (M2 placed them by the p17
+  labels, which sit below the parts); opto 76 across the crypt mouth. The right bracket is clipped at x 790 (its p17
+  outline stopped every right loop, r46). Not built yet: the crypt scoop/skull mech (motor, optos 77-79).
+- Garage (`manual\m5-garage-trunk.json`): drop target 38 in the passage right of the left ramp entrance (reset coil 14),
+  lock lane under the left ramp (optos 39-41, three balls), up-down post (coil 13) at the lock's exit into the left orbit.
+  The ROM pulses coil 13 for ~50 ms; the post stays down 400 ms so a resting ball can roll out (r47-r48).
+- Generator: `droptarget` parts, and spec `mechs` (a post a coil drops, a drop-target reset).
+- r51 (2 copies, 810 s each, real time): 86/90 checks pass. All five main shots 9/9 (left orbit, right loop, left ramp,
+  house, right ramp); crypt 9/9 into the hole (one opto 76 miss); garage: the first shot drops 38, then balls lock (39-41)
+  and later shots find the lock full. The 3 left-inlane misses were the harness (a ball taken off a ramp kept its height;
+  fixed in r53).
+
+### Shot sheet for Gary (M5.2, #43)
+
+| Shot | Flipper | Where on the bat | Expected | r51 |
+|:--|:--|:--|:--|:--|
+| Left ramp | Right | 60-65% | Up, round, down the clear rail into the left inlane | 11/11 |
+| Left orbit | Right | 75% | Up the far left, round the top, down the right | 6/6 |
+| Crypt | Left | 70% | Into the crypt mouth (opto 76, then the crypt) | 3/8 |
+| Crypt target 74 | Left | 55-65% | The left gargoyle's target | 18/21 |
+| Crypt target 75 | Left | 75% | The right gargoyle's target | 6/6 |
+| Garage | none yet | - | Just right of the left ramp entrance: drop target 38 falls, the ball goes into the lock | test shot 2/9 (see above) |
+
+### Questions for Gary (M5.2; adds to the M4 list)
+
+11. Garage: is the drop target just right of the left ramp entrance? When the post drops, do locked balls come out into
+    the left orbit, one at a time or all together?
+12. Crypt: after a ball goes in, where does it come out? (The manual puts the crypt VUK, coil 17 / switch 86, in a hole
+    by the right 3-bank at about 828,1061, fed from the crypt.) What does the skull do when the crypt is closed?
+13. Right ramp from the left flipper: in my tests the left flipper's line to it is blocked by target 74. On the real game,
+    which flipper makes the right ramp?
+14. The trunk (left side): when its lid opens, does a ramp ball drop into it, and where does an ejected ball go?
