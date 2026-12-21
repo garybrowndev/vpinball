@@ -341,3 +341,9 @@ small ball model) and the manual's drawings (`m6-mechs-notes.md`), not from gues
 - Control gate (coil 19) and the one-way gate at the right orbit top (p17 pivot 867,55): direction not in any source.
 - Backdoor (opto 47) behind the house, fed by a medium-hard plunge.
 - Parts coverage (`parts-coverage.md`): rubbers and sleeves still missing, back-panel parts (5.36).
+
+## M6.1 and M6.2 (2026-12-21): control gate, back door, pop sizes; #45 and #46
+
+- **M6.1 (#45):** control gate (coil 19) above the house, one-way, angled like the p17 flap; the ROM opens it right after a launch. Closed: plunges drop into the top lanes; open: the ball goes round to the left orbit or drops behind the house through the cellar back door (opto 47, slow balls only). r62 42/48. #45 was copied while Gary played and never load-checked; #46 replaces it.
+- **M6.2 (#46):** Gary on #44: balls in the pops never came down. Every bumper had VPX's default radius 45 (cap 90); the manual's caps are r ~57 and VPX draws the cap at 2 x radius, so radius 28.5, at the drawn centres. The left/right-to-bottom gaps went from 32-36 to one ball width. r64 44/50 (misses: the hand-placed back-door test ball, one inlane roll); balls leave the pops downward twice as often as in r62. Load check pass.
+- Found on the way: JoyToKey (all Gary's button mappings) had been stopped by Windows since 2026-12-18 (a 72 h task limit); fixed (lessons 41).
