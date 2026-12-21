@@ -6,7 +6,7 @@ proved on SERVER, so the cabinet and Gary see only a table that already works.
 ## 1. Offline (seconds, no game code)
 
 - `-Convert` round trip: only save fields may differ, every key written must survive (`pack-format.md`).
-- `Test-VbsSyntax.ps1`: compile check and name clashes with core.vbs / controller.vbs / spike2.vbs.
+- `Test-VbsSyntax.ps1`: compile check, name clashes with core.vbs / controller.vbs / spike2.vbs, and script-level names that hide a VBScript built-in (`Dim atN` hides `Atn`: names ignore case).
 - `-Audit` through `Invoke-Vpx.ps1`: no `Errors while loading part` / `Unsupported part type`.
 - Look at it: `vpx-table-editor/scripts/plot_pack.py` (top view over the art).
 
