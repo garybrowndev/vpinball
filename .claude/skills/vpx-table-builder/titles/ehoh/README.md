@@ -203,3 +203,46 @@ left inlane off the ramp end? Anywhere the ball stops?
 6. Is there a metal guide left of top lane 63, or is that the house's base?
 7. Right flipper about 50% down the bat: in r36 that ball goes up under the left ramp (where the garage lane will be) and
    comes back with no switch. On the real game, does that shot go into the garage?
+## M4 status (2026-12-20): all three ramps, installed as #42 (Gary: play this one, not #41)
+
+- Right ramp from `manual\m4-right-ramp.json`: steel plate left of the crypt, chute, U-turn over the pops, clear return
+  above the shooter lane, end cup into the right inlane; exit opto 71. U-turn lowered 150 -> 125 (r41: half the shots
+  stalled at its top; the height was an estimate). Rollover 83 moved to its slot at 896,274 (888,346 is a flasher dome).
+- House stairs from `manual\m4-house-ramp.json`: lip down (normal position), opto 43 at the top, then an invisible back
+  stop so the ball rolls back (diverter, lock and stair lift are M5). House base walls either side.
+- Crypt: the hole moved from 610,795 (straight below the right ramp entrance; 7 of 9 right ramp shots fell in) to the crypt
+  face, 740,718; the crypt box was cut back to the crypt so the alley in front is open.
+- Ramp entrance plates got invisible side walls (a side-on ball jumped 36 off the bare edge); optos span their ramp's width.
+- r44 (2 copies, 690 s each, real time): 79/81 checks pass. Left ramp 9/9, right ramp 9/9, house 9/9, left orbit 8/9,
+  right loop 8/9 (both misses are the harness: one run never started, one spinner count missed). 0 hops.
+
+### Shot sheet for Gary (M4, #42)
+
+"% down the bat" = from the pivot (0%) to the tip (100%) when you flip. Measured in r44.
+
+| Shot | Flipper | Where on the bat | Expected | r44 |
+|:--|:--|:--|:--|:--|
+| Left ramp | Right | 60-65% | Up the film strip, round, down the clear rail into the left inlane | 12/12 |
+| Left orbit | Right | 75% | Up the far left, round the top, down the right past 83 and the spinner | 6/6 |
+| Crypt | Left | 75% | Into the crypt | 4/6 |
+| Spinner / right loop | Left | 80% | Through the spinner (the full loop needs M6's real bat strength) | 2/6 |
+| House stairs | none yet | - | Up between the gargoyles and back down; only straight-up test shots make it | - |
+| Right ramp | none yet | - | The left flipper's line to it is blocked by target 74 (see question 9); straight-up test shots make it 9/9 | - |
+
+### Questions for Gary (M4; replaces the M4.1 list)
+
+1. Left orbit: does it start just left of the ramp entrance and run up the far left, under the clear ramp return?
+2. Where is the left orbit switch (32)? I put it low in the lane (68,320).
+3. Ramp heights above the wood, if you can measure: left ramp top U-turn, its clear return by the trunk, the right ramp's U
+   over the pops, its return by the 3-bank.
+4. Off each ramp end, does the ball always land in the inlane?
+5. Top right: is there a one-way gate between the top lanes and the right loop?
+6. Is there a metal guide left of top lane 63, or is that the house's base?
+7. Right flipper about 50%: the ball goes up under the left ramp where the garage lane will be. On the real game is that
+   the garage shot?
+8. House: is the stair lip normally down? Where is the cellar hole: under the front of the stairs, or behind the house?
+   With the lip down, what happens to a ball at the top of the stairs?
+9. Crypt targets 74 and 75: where are they exactly? My guesses (545,800 and 680,840) sit across the paths to the right
+   ramp and into the crypt alley, so the left flipper can't make the right ramp. Are they on the gargoyles, or at the
+   crypt face?
+10. Does the right ramp's U pass right over the bottom pop bumper?
