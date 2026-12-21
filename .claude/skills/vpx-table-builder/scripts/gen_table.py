@@ -666,6 +666,8 @@ def build_script(spec, autotest=False):
     say('Sub BldSolGameOn(e) : vpmNudge.SolGameOn e%s : End Sub' % L('GAME ON " & e & "'))
     say('SolCallback(%d) = "BldSolAutoPlunger"' % c['auto_plunger'])
     say('Sub BldSolAutoPlunger(e)')
+    if autotest:   # a manual plunge item holds the ball: the ROM's auto launch of a ball back in the lane would throw it first (r80la)
+        say('\tIf e And (GameTime - atT0) / 1000 < atManualUntil Then ATLog "coil %d ignored: a manual plunge test holds the ball" : Exit Sub' % c['auto_plunger'])
     say('\tIf e Then plungerIM.AutoFire%s' % L('coil %d auto plunger' % c['auto_plunger']))
     say('End Sub')
     for p in [q for q in spec['parts'] if q.get('role') == 'vuk']:
@@ -765,7 +767,7 @@ def build_script(spec, autotest=False):
         say('End Sub')
         if autotest:
             ex = {p['name']: p for p in spec['parts']}[lk['exit']]
-            say('Sub BldExitCheck%s(x)' % lk['name'])
+            say('Sub BldExitCheck%s   \' no argument: the timer call above comments out the one vpmTimer appends (r80la: "Wrong number of arguments")' % lk['name'])
             say('\tDim bl')
             say('\tFor Each bl In GetBalls')
             say('\t\tIf (bl.X - %d) ^ 2 + (bl.Y - %d) ^ 2 < 1600 And Sqr(bl.VelX ^ 2 + bl.VelY ^ 2) < 1 Then ATLog "EXIT BLOCKED %s: a ball still at %s (" & CInt(bl.X) & "," & CInt(bl.Y) & ") 3 s after the kick"' % (
