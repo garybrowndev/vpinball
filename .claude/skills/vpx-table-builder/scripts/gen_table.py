@@ -30,6 +30,7 @@ TEMPLATES = {
     'timer': 'RollingTimer',
     'gate': 'Gate',
     'target': 'sw11',      # a hittarget
+    'droptarget': 'sw11',  # the same hittarget part as a drop target (target_type 2)
     'spinner': 'Spinner',
     'light': 'l2',
     'ramp': 'Ramp1',
@@ -194,6 +195,7 @@ def make_part(tpl_dir, p):
         part['dragpoints'] = dragpoints(part['dragpoints'][0], p['points'], p.get('sling'))
         h = float(p.get('height', 50))
         part['height_top'] = h
+        part['droppable'] = bool(p.get('mech'))   # a wall a coil raises or drops (a post): spec 'mechs'
         part['height_bottom'] = 0.0
         part['visible'] = bool(p.get('visible', True))
         part['side_visible'] = part['visible']
@@ -230,11 +232,14 @@ def make_part(tpl_dir, p):
         part['rotation'] = float(p.get('rotation', 0))
         part['length'] = float(p.get('length', 80))
         part['two_way'] = bool(p.get('two_way', False))
-    elif t == 'target':
+    elif t in ('target', 'droptarget'):
         # a standup: rot_z -90 faces +x (right), 90 faces -x, 0 faces the player (template's banks: -75 / 70)
         part['position'] = {'x': float(p['x']), 'y': float(p['y']), 'z': 0.0, 'w': 0.0}
         part['rot_z'] = float(p.get('rot', 0))
-        part['target_type'] = 4    # HitTargetRectangle (standup)
+        part['target_type'] = 4 if t == 'target' else 2   # HitTargetRectangle (standup) / DropTargetSimple
+        if t == 'droptarget':   # a hit drops it by itself (hittarget.cpp: hit -> m_moveDown), firing _Dropped / _Raised
+            part['is_dropped'] = False
+            part['hitEvent'] = True
         part['image'] = ''
         part['material'] = 'Plastic White'
     elif t == 'spinner':
@@ -432,6 +437,9 @@ def build_script(spec, autotest=False):
             say('Sub %s_Hit : vpmTimer.PulseSw %d%s : End Sub' % (n, p['switch'], L('sw %d pulse (%s)' % (p['switch'], n))))
         elif p.get('role') == 'drain':
             say('Sub %s_Hit : bsTrough.AddBall Me%s : End Sub' % (n, L('drained in ' + n)))
+        elif p['type'] == 'droptarget':   # switch on while the target is down (the opto's polarity: titles/<set> notes)
+            say('Sub %s_Dropped : Controller.Switch(%d) = True%s : End Sub  \' %s' % (n, p['switch'], L('sw %d down (%s)' % (p['switch'], n)), p.get('label', '')))
+            say('Sub %s_Raised  : Controller.Switch(%d) = False%s : End Sub' % (n, p['switch'], L('sw %d up (%s)' % (p['switch'], n))))
         elif p['type'] == 'target':
             say('Sub %s_Hit : vpmTimer.PulseSw %d%s : End Sub  \' %s' % (n, p['switch'], L('sw %d pulse (%s)' % (p['switch'], n)), p.get('label', '')))
         elif p['type'] == 'spinner':
@@ -452,6 +460,37 @@ def build_script(spec, autotest=False):
     for p in [q for q in spec['parts'] if q.get('role') == 'vuk']:
         say('SolCallback(%d) = "BldSol%s"' % (p['coil'], p['name']))
         say('Sub BldSol%s(e) : bs%s.SolOut e%s : End Sub' % (p['name'], p['name'], L('coil %d %s " & e & "' % (p['coil'], p['name']))))
+    # mechs a coil drives directly (spec "mechs"): a post that drops while its coil is on, a drop-target reset
+    for m in spec.get('mechs', []):
+        cb = 'BldSolMech%d' % m['coil']
+        say('SolCallback(%d) = "%s"' % (m['coil'], cb))
+        if m['kind'] == 'post' and m.get('min_down_ms'):
+            # the ROM pulses a release post (~50 ms, r47): too short for a resting ball to roll past in VPX, so the post
+            # stays down min_down_ms after the pulse (VPW tables do the same with a timer)
+            say('Sub %s(e)  \' %s' % (cb, m.get('label', '')))
+            say('\tIf e Then')
+            say('\t\t%s.IsDropped = True' % m['part'])
+            if autotest:
+                say('\t\tATLog "coil %d %s down"' % (m['coil'], m['part']))
+            say('\tElse')
+            say('\t\tvpmTimer.AddTimer %d, "BldPostUp%d \'"' % (int(m['min_down_ms']), m['coil']))
+            say('\tEnd If')
+            say('End Sub')
+            say('Sub BldPostUp%d(x) : %s.IsDropped = False : End Sub' % (m['coil'], m['part']))
+        elif m['kind'] == 'post':
+            down = 'e' if m.get('down_when_on', True) else 'Not e'
+            say('Sub %s(e) : %s.IsDropped = %s%s : End Sub  \' %s' % (cb, m['part'], down, L('coil %d %s " & e & "' % (m['coil'], m['part'])), m.get('label', '')))
+        elif m['kind'] == 'drop_reset':
+            say('Sub %s(e)' % cb)
+            say('\tIf e Then')
+            if autotest:   # never ': ATLog' after Then: that makes a one-line If (lesson: VBScript block form)
+                say('\t\tATLog "coil %d reset %s"' % (m['coil'], ' '.join(m['targets'])))
+            for tn in m['targets']:
+                say('\t\t%s.IsDropped = False' % tn)
+            say('\tEnd If')
+            say('End Sub')
+        else:
+            raise SystemExit('mech kind %r: post or drop_reset' % m['kind'])
     eos = spec['flipper_eos']
     for side, flip in (('L', 'LeftFlipper'), ('R', 'RightFlipper')):
         say('Sub BldSol%sFlipper(e)' % side)
@@ -473,7 +512,7 @@ def build_script(spec, autotest=False):
             t, sw = p['type'], p.get('switch')
             if sw in (22,) or (sw is None and p.get('role') != 'vuk'):
                 continue
-            if t == 'target':
+            if t in ('target', 'droptarget'):
                 r = math.radians(p.get('rot', 0)); nx, ny = -math.sin(r), math.cos(r)
                 items.append((p['name'], p['x'] + nx * 50, p['y'] + ny * 50, -nx * 6, -ny * 6))
             elif t == 'trigger' or p.get('role') == 'vuk':
@@ -519,6 +558,7 @@ def build_script(spec, autotest=False):
         # where a ball may rest by design (kickers, the plunger tip): the stall detector ignores balls near these
         rest = [(p['x'], p['y']) for p in spec['parts'] if p['type'] == 'kicker']
         rest += [(p['x'], p['y']) for p in spec['parts'] if p.get('role') == 'impulse_plunger']
+        rest += [tuple(q) for q in spec.get('test', {}).get('rest', [])]   # e.g. ball locks held by a post (r50)
         say("' places a ball rests by design (kickers, plunger): the AUTOTEST stall detector ignores balls within 40 of them")
         # drains: a test build never loses the ball. A ball about to reach a drain kicker is put back at the rescue point
         drains = [(p['x'], p['y'], 110 if p['name'] == 'Drain' else 60) for p in spec['parts'] if p.get('role') == 'drain']

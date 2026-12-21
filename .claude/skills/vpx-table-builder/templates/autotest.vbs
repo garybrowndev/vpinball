@@ -16,7 +16,7 @@
 ' No drains (Gary, 2026-12-20): a ball about to reach a drain kicker (BldDrainSpots) is put back at BldRescue ("RESCUE"),
 ' so the game never waits for a new ball. Test builds also have no difficulty spread or scatter (gen_table.py).
 ' Parallel runs: environment AT_SHARD / AT_SHARDS (set by Play-Test.ps1 -Runs N) give this run every N-th sweep item.
-Dim atT0, atStep, atNextFlip, atBallSince, atTargets, atTarget, atLastLog, atNextLaunch, atNoBallSince, atProbe
+Dim atT0, atStep, atNextFlip, atBallSince, atTargets, atTarget, atLastLog, atNextLaunch, atNoBallSince, atProbe, atHeldSince
 Dim atTrackUntil, atTrackName, atFlip, atFlipSide, atFlipDelay, atFlipStage, atFlipT, atLastTR, atStill, atRest, atTrackID, atFlipX, atFlipY, atHop, atCradle, atSettle
 Set atCradle = CreateObject("Scripting.Dictionary")   ' side -> Array(x, y): where the ball settled in that cradle the first time
 Set atHop = CreateObject("Scripting.Dictionary")   ' ball ID -> Array(peak height, peak x, peak y, take-off x, take-off y)
@@ -64,6 +64,17 @@ End Function
 
 ' the ball in play: of the balls on the table, the one that has been still for the shortest time (r18: "ball 1" was a
 ' ball parked in a dead spot, so placements and paths followed the wrong ball)
+' the ball to place is held in a kicker (the game is still holding it, e.g. the crypt): a held ball ignores a new
+' position (lesson 15), so the next item would silently not happen (r48: every garage shot after a crypt shot). Wait for
+' the game to kick it out, up to 10 s, then place anyway
+Function ATHeldWait(bl, s)
+	ATHeldWait = False
+	If Sqr(bl.VelX ^ 2 + bl.VelY ^ 2) < 0.3 And ATRestSpot(bl) And bl.Y < 1650 Then   ' kickers only: not a ball cradled on a flipper or on the plunger (r49)
+		If atHeldSince = 0 Then atHeldSince = s : ATLog "waiting for a held ball at " & CInt(bl.X) & "," & CInt(bl.Y)
+		If s - atHeldSince < 10 Then ATHeldWait = True : Exit Function
+	End If
+	atHeldSince = 0
+End Function
 Function ATActive(b)
 	Dim i, best, bestT, t, s : best = 0 : bestT = 1E9 : s = (GameTime - atT0) / 1000
 	For i = 0 To UBound(b)
@@ -251,7 +262,7 @@ Sub AutoTestTimer_Timer
 					ATLog "Launch (" & swLaunch & ") with the ball at " & CInt(b(a).X) & "," & CInt(b(a).Y) : atNextLaunch = s + 4
 				End If
 				' a ball out of the shooter lane for 3 s: put it on the next item
-				If s - atBallSince > 3 And Not (b(a).X >= 850 And b(a).Y > 1900) And Not atFlip Then
+				If s - atBallSince > 3 And Not (b(a).X >= 850 And b(a).Y > 1900) And Not atFlip And Not ATHeldWait(b(a), s) Then
 					Dim tg : tg = atTargets(atTarget Mod (UBound(atTargets) + 1))
 					If Left(tg(0), 5) = "flip:" Then   ' the ball is placed by TrackTimer once the flipper is up
 						atFlipSide = Mid(tg(0), 6, 1) : atFlipDelay = CInt(Mid(tg(0), 8)) : atFlipX = tg(1) : atFlipY = tg(2)
