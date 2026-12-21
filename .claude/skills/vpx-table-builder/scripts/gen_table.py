@@ -32,6 +32,7 @@ TEMPLATES = {
     'target': 'sw11',      # a hittarget
     'spinner': 'Spinner',
     'light': 'l2',
+    'ramp': 'Ramp1',
 }
 # assets the table keeps from the template (everything else is dropped)
 KEEP_IMAGES = ['ball_HDR', 'Scratches', 'environment', 'ColorGradeLUT256x16_ConSat']
@@ -153,6 +154,32 @@ def make_part(tpl_dir, p):
         part['rotation'] = float(p.get('rotation', 0))
         part['length'] = float(p.get('length', 70))
         part['image'] = ''
+    elif t == 'ramp':
+        # A ramp is a centreline of drag points. VPX's height at a point = that point's position_z + the straight slope from
+        # height_bottom to height_top along the ramp's length (src/parts/ramp.cpp:321-324), so a ramp that climbs, turns and
+        # comes back down is made of separate ramps with matching heights where they join (VPW does the same: craft.md 2.3)
+        dp0 = part['dragpoints'][0]
+        dps = []
+        for q in p['points']:
+            d = copy.deepcopy(dp0)
+            d['center'] = {'x': float(q[0]), 'y': float(q[1])}
+            d['position_z'] = float(q[2]) if len(q) > 2 else 0.0
+            d['smooth'] = bool(p.get('smooth', True))
+            dps.append(d)
+        part['dragpoints'] = dps
+        part['height_bottom'] = float(p.get('height_bottom', 0))
+        part['height_top'] = float(p.get('height_top', 0))
+        part['width_bottom'] = float(p.get('width_bottom', 80))
+        part['width_top'] = float(p.get('width_top', p.get('width_bottom', 80)))
+        part['type'] = int(p.get('ramp_type', 0))          # 0 flat (plastic), 1 4-wire, 2 2-wire, 3/4 3-wire, 5 1-wire
+        part['left_wall_height'] = float(p.get('wall', 62))
+        part['right_wall_height'] = float(p.get('wall', 62))
+        part['left_wall_height_visible'] = float(p.get('wall_visible', 40))
+        part['right_wall_height_visible'] = float(p.get('wall_visible', 40))
+        part['visible'] = bool(p.get('visible', True))
+        part['material'] = p.get('material', 'Opacity80')
+        part['image'] = ''
+        part['hitEvent'] = False
     elif t == 'light':
         # A classic (insert) light lights the playfield inside its drag-point outline, so give it its own circle
         # (the template's outline is elsewhere on its table, as with triggers).
