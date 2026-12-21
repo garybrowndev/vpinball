@@ -86,6 +86,18 @@ cabinet load check (#39); Gary's play pending. Details and receipts: `titles/eho
    setup-log entry, spike-tables inventory row. First boot of a set with no NVRAM opens Stern's Guided Setup: copy
    the SERVER post-setup `.nv` instead (with Gary's OK) or let Gary do it once.
 
+## VPW physics (opt-in)
+
+`"table": {"physics": "vpw"}` in the spec turns on VPW-standard physics (`m7-physics-plan.md` steps 2-3); without it
+the pack is unchanged. It sets playfield friction 0.22, element scatter 2 (test builds keep 0) and slope 6.5
+(override with `table.friction` / `default_scatter` / `slope`); flipper values for `table.era` (only `"90s+"` so far,
+the default: strength 3250, ramp-up 2.5, EOS torque 0.375 over 6); adds `TriggerLF`/`TriggerRF` and `CorTimer`; and
+appends `templates/vpw-physics.vbs` (nFozzy FlipperPolarity, FlipperTricks/EOS, live catch, cradle collision, post and
+sleeve dampeners, TargetBouncer; VPW's code verbatim from a pinned commit, changes marked `ADAPTED`). In F12 the table
+option **VPW physics** (On/Off) is the A/B lever: Off restores EOS torque 0.75/6 and skips all the script corrections.
+Test flipper shots (`ATBat`) go through the same path as a player's press. Not yet in it: SlingshotCorrection, inlane
+speed limits, dampener collections (each ring's own `_Hit` calls VPW's `dPosts_Hit` / `dSleeves_Hit`).
+
 ## Rules
 
 - New file names only. Never overwrite a cabinet table, never edit the live Tables folder in place.

@@ -50,6 +50,20 @@ ZCOL = {
     'zCol_Plastics': (0.42, 0, 0.3, 0),
     'zCol_Wood': (0.4, 0.1, 0.3, 0),
 }
+# Opt-in VPW physics: spec "table": {"physics": "vpw"} (absent: none of this, the pack is what it was without it).
+# m7-physics-plan.md steps 2-3. [VPWS:n] = the VPW ROM Example Table 1.7 script.vbs line n
+# (github.com/jsm174/vpw-example-tables @ 977143d), which templates/vpw-physics.vbs copies.
+# Table: playfield friction (VPW example table gamedata 0.22; [VPWS:2370] 0.15-0.25), element scatter [VPWS:2374], slope
+# (example gamedata 6.5; Elvira manual "recommended 6.5 pitch"). A title overrides any of them in its "table" block.
+VPW_TABLE = {'friction': 0.22, 'default_scatter': 2.0, 'slope': 6.5}
+# Flipper part values per era ("table": {"era": ...}, default "90s+"), [VPWS:2414-2425]. Mass 1 on 10.8 is 1.14 on 10.9
+# (docs/Upgrading Table 10.9.0.md). EOS torque 0.375 is right only with FlipperTricks running; with the F12 option
+# "VPW physics" off the script puts 0.75 back (BldVpwApply). Only eras whose InitPolarity block is in the template.
+VPW_FLIPPER = {
+    '90s+': {'mass': 1.14, 'strength': 3250.0, 'elasticity': 0.88, 'elasticity_falloff': 0.15, 'friction': 0.9,
+             'return': 0.055, 'ramp_up': 2.5, 'scatter': 0.0, 'torque_damping': 0.375, 'torque_damping_angle': 6.0},
+}
+VPW_FLIPPERS = (('LeftFlipper', 'LF'), ('RightFlipper', 'RF'))   # the two flippers VPW's code names
 # assets the table keeps from the template (everything else is dropped)
 KEEP_IMAGES = ['ball_HDR', 'Scratches', 'environment', 'ColorGradeLUT256x16_ConSat']
 GROUP = 'Layout'
@@ -103,6 +117,45 @@ def guide_outline(line, thick):
     left = [[round(x + nx, 1), round(y + ny, 1)] for (x, y), (nx, ny) in zip(line, norms)]
     right = [[round(x - nx, 1), round(y - ny, 1)] for (x, y), (nx, ny) in zip(line, norms)]
     return left + right[::-1]
+
+
+def vpw_era(spec):
+    """None without VPW physics (spec table.physics absent), else the flipper era."""
+    tb = spec['table']
+    if tb.get('physics') is None:
+        return None
+    if tb['physics'] != 'vpw':
+        raise SystemExit('table.physics %r: "vpw" or absent' % tb['physics'])
+    era = tb.get('era', '90s+')
+    if era not in VPW_FLIPPER:
+        raise SystemExit('table.era %r: one of %s (another era needs its InitPolarity block, VPW script.vbs:2442-2579, '
+                         'in templates/vpw-physics.vbs)' % (era, sorted(VPW_FLIPPER)))
+    names = {p['name'] for p in spec['parts'] if p['type'] == 'flipper'}
+    if not all(n in names for n, _ in VPW_FLIPPERS):
+        raise SystemExit('table.physics "vpw" needs flippers named LeftFlipper and RightFlipper (VPW\'s code names them)')
+    return era
+
+
+def vpw_parts(spec, end_radius):
+    """The parts VPW's flipper code needs: TriggerLF / TriggerRF (the area the bat sweeps, from its rest angle to 3
+    degrees past its end angle, out to 27 units beyond the tip [VPWS:2403-2404]; VPW's own drawn trigger has the pivot as
+    a vertex and its far arc ~150 from it for a 147 bat) and CorTimer (10 ms, the ball speeds the dampeners read
+    [VPWS:190-192])."""
+    out = []
+    for p in spec['parts']:
+        side = dict(VPW_FLIPPERS).get(p['name'])
+        if p['type'] != 'flipper' or not side:
+            continue
+        s, e = float(p['start']), float(p['end'])
+        e2 = e + (3 if e > s else -3)
+        R = float(p['length']) + end_radius + 27
+        n = max(2, int(math.ceil(abs(e2 - s) / 5)))          # an arc point every 5 degrees or less
+        arc = [[round(p['x'] + R * math.sin(math.radians(s + (e2 - s) * k / n)), 1),
+                round(p['y'] - R * math.cos(math.radians(s + (e2 - s) * k / n)), 1)] for k in range(n + 1)]   # VPX: 0 = up, clockwise
+        out.append({'type': 'trigger', 'name': 'Trigger' + side, 'x': p['x'], 'y': p['y'], 'vpw_outline': [[p['x'], p['y']]] + arc,
+                    'src': 'VPW flipper trigger for %s (VPW script.vbs:2403-2404)' % p['name']})
+    out.append({'type': 'timer', 'name': 'CorTimer', 'interval': 10, 'enabled': True})
+    return out
 
 
 def set_physics(part, name):
@@ -230,6 +283,11 @@ def make_part(tpl_dir, p):
         # a switch on a ramp (an opto, a ramp rollover): "surface" names the ramp, and VPX puts the trigger at the ramp's
         # height there (PinTable::GetSurfaceHeight looks up walls and ramps)
         part['surface'] = p.get('surface', '')
+        if 'vpw_outline' in p:   # a VPW flipper trigger (vpw_parts): its own outline, shape 0 = TriggerNone, not drawn,
+            part['dragpoints'] = dragpoints(dp0, p['vpw_outline'])   # hit height 150 (VPW's Trigger.TriggerLF.json)
+            part['shape'] = 0
+            part['visible'] = False
+            part['hit_height'] = 150.0
     elif t == 'kicker':
         part['radius'] = float(p.get('radius', 25))
         part['type'] = 0           # invisible
@@ -792,17 +850,27 @@ def build_script(spec, autotest=False):
         say('\tController.Switch(swLaunch) = down')
     say('End Sub')
     eos = spec['flipper_eos']
+    era = vpw_era(spec)
     for side, flip in (('L', 'LeftFlipper'), ('R', 'RightFlipper')):
         say('Sub BldSol%sFlipper(e)' % side)
         if autotest:   # a test flipper shot moves the bat itself; the game's coil callbacks would drop it (r27)
             say('\tIf atFlip Then Exit Sub')
         say('\tIf e Then')
-        say('\t\t%s.RotateToEnd%s' % (flip, L(flip + ' up')))
+        if era:   # VPW: the coil fires the bat through FlipperPolarity, which records the balls on it [VPWS:730-746]
+            say('\t\tIf BldVpwOn Then')
+            say('\t\t\t%sF.Fire%s' % (side, L(flip + ' up')))
+            say('\t\tElse')
+            say('\t\t\t%s.RotateToEnd%s' % (flip, L(flip + ' up')))
+            say('\t\tEnd If')
+        else:
+            say('\t\t%s.RotateToEnd%s' % (flip, L(flip + ' up')))
         say('\tElse')
         say('\t\t%s.RotateToStart' % flip)
         say('\tEnd If')
         say('\tController.Switch(%d) = CBool(e)   \' EOS follows the coil (the machine\'s follows the bat)' % eos['left' if side == 'L' else 'right'])
         say('End Sub')
+    if era:
+        vpw_hooks(spec, say, autotest)
     if autotest:
         say("' the switch sweep: every switch part, the ball placed to hit it (name, x, y, vx, vy); the outlanes last")
         say('Function BldSweep')
@@ -926,11 +994,116 @@ def build_script(spec, autotest=False):
         say('\tBldRestSpots = Array(%s)' % ', '.join('Array(%d, %d)' % r for r in rest))
         say('End Function')
         with open(os.path.join(SKILL, 'templates', 'autotest.vbs'), encoding='utf-8') as f:
-            g.append(f.read())
+            at = f.read()
+        if era:   # test flipper shots go through the same VPW flipper path Gary plays (m7-physics-plan.md step 3)
+            at = replace_once(at, '\tIf up Then\n\t\tf.RotateToEnd\n\tElse\n\t\tf.RotateToStart\n\tEnd If\n',
+                              '\tIf BldVpwOn Then   \' VPW physics (gen_table.py): FlipperActivate + LF.Fire, as the key and coil do\n'
+                              '\t\tBldVpwBat side, up\n\tElseIf up Then\n\t\tf.RotateToEnd\n\tElse\n\t\tf.RotateToStart\n\tEnd If\n', 'autotest.vbs ATBat')
+        g.append(at)
     gen = '\n'.join(g)
     out = tpl.replace("'#GENERATED", gen)
     out = out.replace('%ROM%', tb['rom']).replace('%B2S%', tb.get('b2s_name', tb['rom']))
+    if era:   # the flipper buttons tell FlipperTricks the button is held [VPWS:581-612], before core.vbs sees the key
+        out = replace_once(out, '\tIf vpmKeyDown(KeyCode) Then Exit Sub\n', '\tBldVpwKey KeyCode, True   \' VPW physics: FlipperActivate\n'
+                           '\tIf vpmKeyDown(KeyCode) Then Exit Sub\n', 'Table1_KeyDown')
+        out = replace_once(out, '\tIf vpmKeyUp(KeyCode) Then Exit Sub\n', '\tBldVpwKey KeyCode, False   \' VPW physics: FlipperDeActivate\n'
+                           '\tIf vpmKeyUp(KeyCode) Then Exit Sub\n', 'Table1_KeyUp')
     return out
+
+
+def replace_once(text, old, new, where):
+    if text.count(old) != 1:
+        raise SystemExit('VPW physics: the hook point in %s is not there exactly once (template changed?)' % where)
+    return text.replace(old, new)
+
+
+def vpw_hooks(spec, say, autotest):
+    """The calls VPW's flipper and dampener code needs from the table (templates/vpw-physics.vbs, appended here), and the
+    F12 option "VPW physics" that turns all of it off: the A/B lever (m7-physics-plan.md step 3)."""
+    log = 'ATLog' if autotest else 'Debug.Print'
+    say("' ---- VPW physics hooks (spec table.physics = \"vpw\"; the VPW code itself follows them) ----")
+    say('Dim BldVpwOn : BldVpwOn = True   \' F12 option "VPW physics" (Table1_OptionEvent); the parts start with VPW values')
+    say('Sub Table1_OptionEvent(ByVal eventId)')
+    say('\tDim bldV : bldV = (Table1.Option("VPW physics", 0, 1, 1, 1, 0, Array("Off", "On")) = 1)')
+    say('\tIf bldV <> BldVpwOn Then')
+    say('\t\tBldVpwOn = bldV')
+    say('\t\tBldVpwApply')
+    say('\tEnd If')
+    say('\tIf eventId = 0 Then   \' the game started: say which physics it plays with (vpinball.log)')
+    say('\t\tIf BldVpwOn Then')
+    say('\t\t\t%s "BLD VPW physics on"' % log)
+    say('\t\tElse')
+    say('\t\t\t%s "BLD VPW physics off"' % log)
+    say('\t\tEnd If')
+    say('\tEnd If')
+    say('End Sub')
+    say("' on: the flipper values FlipperTricks starts from; off: a plain flipper, EOS torque 0.75 over 6 degrees (the value")
+    say("' for a table without the script: docs/PhysicValues.txt), end angle and elasticity as the part has them")
+    say('Sub BldVpwApply')
+    say('\tLF.Enabled = BldVpwOn : RF.Enabled = BldVpwOn')
+    say('\tDim f')
+    say('\tFor Each f In Array(LeftFlipper, RightFlipper)')
+    say('\t\tf.Elasticity = FElasticity')
+    say('\t\tf.RampUp = Frampup')
+    say('\t\tIf BldVpwOn Then')
+    say('\t\t\tf.EOSTorque = EOST')
+    say('\t\t\tf.EOSTorqueAngle = EOSA')
+    say('\t\tElse')
+    say('\t\t\tf.EOSTorque = 0.75')
+    say('\t\t\tf.EOSTorqueAngle = 6')
+    say('\t\tEnd If')
+    say('\tNext')
+    say('\tLeftFlipper.EndAngle = LFEndAngle : RightFlipper.EndAngle = RFEndAngle   \' FlipperTricks moves it 3 degrees at rest')
+    say('\tLFState = 0 : RFState = 0 : LFPress = 0 : RFPress = 0   \' FlipperTricks sets its rest values again on its next tick')
+    say('End Sub')
+    say('Sub BldVpwKey(keycode, down)   \' [VPWS:581-612]: the button held, for FlipperTricks (the bat itself moves by the coil)')
+    say('\tIf Not BldVpwOn Then Exit Sub')
+    for flip, side, key in (('LeftFlipper', 'LF', 'LeftFlipperKey'), ('RightFlipper', 'RF', 'RightFlipperKey')):
+        say('\tIf keycode = %s Then' % key)
+        say('\t\tIf down Then')
+        say('\t\t\tFlipperActivate %s, %sPress' % (flip, side))
+        say('\t\tElse')
+        say('\t\t\tFlipperDeActivate %s, %sPress' % (flip, side))
+        say('\t\tEnd If')
+        say('\tEnd If')
+    say('End Sub')
+    if autotest:
+        say('Sub BldVpwBat(side, up)   \' a test flipper shot (autotest ATBat) the way a player\'s press goes: button held, then the coil')
+        for flip, side in VPW_FLIPPERS:
+            say('\tIf side = "%s" Then' % side[0])
+            say('\t\tIf up Then')
+            say('\t\t\tFlipperActivate %s, %sPress' % (flip, side))
+            say('\t\t\t%s.Fire' % side)
+            say('\t\tElse')
+            say('\t\t\tFlipperDeActivate %s, %sPress' % (flip, side))
+            say('\t\t\t%s.RotateToStart' % flip)
+            say('\t\tEnd If')
+            say('\tEnd If')
+        say('End Sub')
+    for flip, side in VPW_FLIPPERS:   # [VPWS:785-795]
+        say('Sub %s_Collide(parm)' % flip)
+        say('\tIf BldVpwOn Then')
+        say('\t\tCheckLiveCatch ActiveBall, %s, %sCount, parm' % (flip, side))
+        say('\t\t%s.ReProcessBalls ActiveBall' % side)
+        say('\tEnd If')
+        say('End Sub')
+    say('Sub OnBallBallCollision(ball1, ball2, velocity)   \' [VPWS:2280-2282]')
+    say('\tIf BldVpwOn Then FlipperCradleCollision ball1, ball2, velocity')
+    say('End Sub')
+    # Rubber dampeners [VPWS:3216-3232]: VPW collects posts in dPosts and sleeves in dSleeves (collections firing hit events);
+    # here each ring's own Hit calls the same sub. Bands are not dampened (VPW's collections hold posts and sleeves only)
+    for p in spec['parts']:
+        if p['type'] != 'rubber' or 'switch' in p:
+            continue
+        phys = p.get('physics', 'zCol_RubberPosts' if len(p.get('posts', [0])) == 1 else 'zCol_RubberBands')   # as make_part
+        sub = {'zCol_RubberPosts': 'dPosts_Hit', 'zCol_RubberPegs': 'dPosts_Hit', 'zCol_Sleeves': 'dSleeves_Hit'}.get(phys)
+        if sub:
+            say('Sub %s_Hit' % p['name'])
+            say('\tIf BldVpwOn Then %s 0' % sub)
+            say('End Sub')
+    lengths = [float(p['length']) for p in spec['parts'] if p['name'] in dict(VPW_FLIPPERS)]
+    with open(os.path.join(SKILL, 'templates', 'vpw-physics.vbs'), encoding='utf-8') as f:
+        say(f.read().replace('%VPW_LIVE_MAX%', str(int(min(lengths)) - 1)))
 
 
 def main(spec_path, tpl_dir, out_dir, work_dir, *flags):
@@ -946,6 +1119,9 @@ def main(spec_path, tpl_dir, out_dir, work_dir, *flags):
         spec['parts'].append({'type': 'timer', 'name': 'BldLockTimer', 'interval': 100, 'enabled': True})
     if spec.get('motors'):   # reads the ROM's motor positions and moves the parts to match (build_script)
         spec['parts'].append({'type': 'timer', 'name': 'BldMechTimer', 'interval': 50, 'enabled': True})
+    era = vpw_era(spec)   # opt-in VPW physics (spec table.physics = "vpw"): flipper triggers and the CorTimer
+    if era:
+        spec['parts'] += vpw_parts(spec, float(load(os.path.join(tpl_dir, 'parts', TEMPLATES['flipper'] + '.json'))['end_radius']))
     problems = check_geometry(spec)   # before anything is written: a ball would find these on the first play
     if problems:
         raise SystemExit('geometry check failed:\n  ' + '\n  '.join(problems))
@@ -965,6 +1141,11 @@ def main(spec_path, tpl_dir, out_dir, work_dir, *flags):
     save(os.path.join(out_dir, 'parts', GROUP + '.json'), group)
     for p in spec['parts']:
         part = make_part(tpl_dir, p)
+        if era and p['name'] in dict(VPW_FLIPPERS):   # VPW flipper values for the era [VPWS:2414-2425]
+            part.update(VPW_FLIPPER[era])
+            if p['name'] == 'RightFlipper':   # its timer runs FlipperTricks every 1 ms (the script sets it too) [VPWS:2959-2960]
+                part['timer_interval'] = 1
+                part['timer_enabled'] = True
         if autotest and 'scatter' in part:
             part['scatter'] = 0.0   # no random deflection in test builds (template walls 0.5, targets 5)
         save(os.path.join(out_dir, 'parts', p['name'] + '.json'), part)
@@ -1002,6 +1183,10 @@ def main(spec_path, tpl_dir, out_dir, work_dir, *flags):
     t['notes_text'] = ''
     t['collections'] = []
     t['ball_spherical_mapping'] = False   # audit: spherical mapping draws the ball as a 2D object
+    if era:   # VPW table physics (VPW_TABLE); a test build still zeroes the scatter just below
+        t['friction'] = float(tb.get('friction', VPW_TABLE['friction']))
+        t['default_scatter'] = float(tb.get('default_scatter', VPW_TABLE['default_scatter']))
+        t['angle_tilt_min'] = t['angle_tilt_max'] = float(tb.get('slope', VPW_TABLE['slope']))
     if autotest:   # test builds play the same shot the same way every time (Gary, 2026-12-20): no difficulty spread
         t['difficulty'] = 0.0
         t['scatter'] = 0.0
