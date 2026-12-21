@@ -328,11 +328,34 @@ def build_script(spec, autotest=False):
         # shots: a ball fired from a point with a velocity; the log shows which switches it closed and where it ended
         for s in spec.get('shots', []):
             items.append(('shot:' + s['name'], s['x'], s['y'], s['vx'], s['vy']))
+        # flipper shots: the ball dropped onto the raised flipper rolls to the cradle; the harness drops the flipper and
+        # refires it after each delay (ms), so the bat meets the ball at a different point each time (templates/autotest.vbs)
+        fs = spec.get('flipper_shots', {})
+        for p in spec['parts']:
+            if p['type'] != 'flipper' or p['name'] not in ('LeftFlipper', 'RightFlipper'):
+                continue
+            side = 'L' if p['name'] == 'LeftFlipper' else 'R'
+            a = math.radians(float(p['end']))                    # raised angle; VPX: 0 = up, clockwise positive
+            dx, dy = math.sin(a), -math.cos(a)
+            nx, ny = -dy, dx                                     # a normal of the bat; take the one on its upper side (y < 0)
+            if ny > 0:
+                nx, ny = -nx, -ny
+            along = float(p['length']) * 0.5
+            x, y = p['x'] + dx * along + nx * 35, p['y'] + dy * along + ny * 35
+            for d in fs.get('delays_ms', [40, 80, 120, 160, 200, 260, 330, 420]):
+                items.append(('flip:%s:%d' % (side, d), x, y, 0, 0))
         # order: shots first, then the switches, then the VUKs (a ball still held in a kicker ignores a placement:
         # r11, the shot after the crypt VUK never moved), the outlanes last (they drain the ball)
         vuks = {p['name'] for p in spec['parts'] if p.get('role') == 'vuk'}
-        items.sort(key=lambda i: (0 if i[0].startswith('shot:') else 2 if i[0] in vuks else 3 if i[0] in ('sw1', 'sw6') else 1))
+        items.sort(key=lambda i: (0 if i[0].startswith(('shot:', 'flip:')) else 2 if i[0] in vuks else 3 if i[0] in ('sw1', 'sw6') else 1))
         say(', _\n'.join('\t\tArray("%s", %d, %d, %g, %g)' % (n, x, y, vx, vy) for n, x, y, vx, vy in items) + ')')
+        say('End Function')
+        # where a ball may rest by design (kickers, the plunger tip): the stall detector ignores balls near these
+        rest = [(p['x'], p['y']) for p in spec['parts'] if p['type'] == 'kicker']
+        rest += [(p['x'], p['y']) for p in spec['parts'] if p.get('role') == 'impulse_plunger']
+        say("' places a ball rests by design (kickers, plunger): the AUTOTEST stall detector ignores balls within 40 of them")
+        say('Function BldRestSpots')
+        say('\tBldRestSpots = Array(%s)' % ', '.join('Array(%d, %d)' % r for r in rest))
         say('End Function')
         with open(os.path.join(SKILL, 'templates', 'autotest.vbs'), encoding='utf-8') as f:
             g.append(f.read())
@@ -349,6 +372,7 @@ def main(spec_path, tpl_dir, out_dir, work_dir, *flags):
         spec['parts'] += lights_from_figure(os.path.join(os.path.dirname(spec_path), spec['table']['lights_file']))
     if autotest:   # test builds only: a timer that drives a game, see templates/autotest.vbs
         spec['parts'].append({'type': 'timer', 'name': 'AutoTestTimer', 'interval': 100, 'enabled': False})
+        spec['parts'].append({'type': 'timer', 'name': 'TrackTimer', 'interval': 20, 'enabled': False})   # ball path + flipper shots
     tb = spec['table']
     if os.path.exists(out_dir) and os.listdir(out_dir):
         raise SystemExit(f'{out_dir} is not empty: use a new folder')
