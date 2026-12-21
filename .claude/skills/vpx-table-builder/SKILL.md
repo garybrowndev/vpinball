@@ -151,7 +151,8 @@ one-shot `schtasks /it` task; close VPX through CIM Terminate. Copy to the cabin
 | M1 | Flat table: flippers, slings, pops, lanes, trough, shooter, auto plunger | Done; Gary played it on the cabinet 2026-12-20 |
 | M2 | Every playfield switch at its figure position; every insert as a light at its Light Reference number | Done on SERVER (r9/r10): 30 switches, 156 lights. On the cabinet as TEST-GUIDE #38; Gary played it 2026-12-20 ("seemed fine") |
 | M3 | Flat geometry traced from the figure: orbits, lanes, guides | Done: M3.1 (r31) on the cabinet as #40; Gary played it 2026-12-20, "all looked good", after the shot sheet from position-fired flipper tests (r32) |
-| M4 | Ramps (left ramp, house ramp), one at a time, placed-ball tests before Gary | |
+| M3.2 | Everything else at playfield level: every post and rubber (manual p38 rubber locations and sizes), top-lane guides and lane dividers, wire rails (p39-40 assemblies, p47 posts), checked on the rectified photo (Gary 2026-12-20) | Next |
+| M4 | Ramps (left ramp, house ramp), one at a time, placed-ball tests before Gary | Generator support in; left ramp layout from Gary in titles/ehoh/README.md |
 | M5 | Mechs: crypt (mech 0), house diverter / ramp / turret (mechs 1-3, VPMU closes their switches), trunk, VUKs, drop target | |
 | M6 | Physics baseline from the VPW example table; Gary's feel verdicts | |
 | M8 | Looks (optional): real playfield art, plastics | |
