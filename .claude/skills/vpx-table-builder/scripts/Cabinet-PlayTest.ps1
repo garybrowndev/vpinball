@@ -21,6 +21,16 @@ function Invoke-CabCmd([string]$Line) {
    if ($r.ReturnValue -ne 0) { throw "cabinet process create failed ($($r.ReturnValue)): $Line" }
    $r.ProcessId
 }
+# For Play-Test -On auto: is the cabinet free right now (no unexpired lock, no VPX running)? Never throws.
+function Test-CabFree([string]$Cabinet = 'virtualpin', [string]$LockFile = 'Z:\Dumps\cabinet-lock.json') {
+   try {
+      if (Test-Path $LockFile) { if ([datetime](Get-Content $LockFile -Raw | ConvertFrom-Json).until -gt (Get-Date)) { return $false } }
+      $s = New-CimSession -ComputerName $Cabinet -SessionOption (New-CimSessionOption -Protocol Dcom)
+      $n = @(Get-CimInstance -CimSession $s Win32_Process -Filter "Name LIKE 'VPinball%'").Count
+      Remove-CimSession $s
+      $n -eq 0
+   } catch { $false }
+}
 function Get-CabVpx { @(Get-CimInstance -CimSession $script:Cab.Cim Win32_Process -Filter "Name LIKE 'VPinball%'") }
 function Test-CabMine($p) { $p.CommandLine -and $p.CommandLine.Contains($script:Cab.CabDir) }
 function Wait-CabPath([string]$Path, [bool]$Exists, [int]$Sec = 15) {
@@ -45,7 +55,7 @@ function Start-CabRuns {
    $script:Cab = [pscustomobject]@{
       Cim = New-CimSession -ComputerName $Cabinet -SessionOption (New-CimSessionOption -Protocol Dcom)
       Lock = Join-Path $skills 'vpx-table-author\shared\scripts\Cabinet-Lock.ps1'
-      Cabinet = $Cabinet; Id = $id
+      Cabinet = $Cabinet; Id = $id; Owner = "vpx-table-builder:$id"   # unique per run: two builder sessions never release each other's lock
       Dir = (Join-Path ($Root -replace '^C:', 'Z:') $id); CabDir = "$Root\$id"
       LiveNv = "\\$Cabinet\" + ($CabTables -replace '^([A-Za-z]):', '$1$') + "\pinmame\nvram\$Rom.nv"
       NvHash = $null; NvBackup = $null
@@ -53,7 +63,7 @@ function Start-CabRuns {
       Locked = $false; Stopped = $false; Aborted = $null; Report = [Collections.Generic.List[string]]::new(); LastLaunch = $null
    }
    $c = $script:Cab
-   & $c.Lock -Acquire -Owner vpx-table-builder -Purpose "play test $Label x$($Indices.Count)" -Minutes ([Math]::Ceiling(($Seconds + 120 + 5 * $Indices.Count) / 60) + 5)
+   & $c.Lock -Acquire -Owner $c.Owner -Purpose "play test $Label x$($Indices.Count)" -Minutes ([Math]::Ceiling(($Seconds + 120 + 5 * $Indices.Count) / 60) + 5)
    $c.Locked = $true
    try {
       if (Test-Path -LiteralPath $c.Dir) { throw "exists (new folders only): $($c.Dir)" }
@@ -135,7 +145,7 @@ function Start-CabRuns {
          $c.Runs += [pscustomobject]@{ K = $k; Dir = $rd; CabDir = $crd; Log = Join-Path $rd 'pref\vpinball.log'; Pid = $null; Start = $null; Closed = $false }
          $j++
       }
-      & $c.Lock -Assert -Owner vpx-table-builder | Out-Null   # no VPX running, lock is ours
+      & $c.Lock -Assert -Owner $c.Owner | Out-Null   # no VPX running, lock is ours
       foreach ($r in $c.Runs) {
          $foreign = @(Get-CabVpx | Where-Object { -not (Test-CabMine $_) })
          if ($foreign.Count) { throw "a VPX not started by this test is running (pid $($foreign[0].ProcessId)): Gary is playing" }
@@ -241,7 +251,7 @@ function Stop-CabRuns {
          }
       }
    } catch { $errs += "NVRAM check: $_" }
-   try { if ($c.Locked) { & $c.Lock -Release -Owner vpx-table-builder | Out-Null; $c.Locked = $false; $c.Report.Add('cabinet lock released') } } catch { $errs += "lock release: $_" }
+   try { if ($c.Locked) { & $c.Lock -Release -Owner $c.Owner | Out-Null; $c.Locked = $false; $c.Report.Add('cabinet lock released') } } catch { $errs += "lock release: $_" }
    foreach ($e in $errs) { $c.Report.Add("ERROR: $e") }
 }
 
