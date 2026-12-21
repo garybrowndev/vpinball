@@ -58,7 +58,8 @@ Sub Table1_Paused : Controller.Pause = 1 : End Sub
 Sub Table1_UnPaused : Controller.Pause = 0 : End Sub
 
 Sub Table1_KeyDown(ByVal KeyCode)
-	If KeyCode = PlungerKey Or KeyCode = LockBarKey Then Controller.Switch(swLaunch) = True   ' Lockdown Button: launches
+	If KeyCode = LockBarKey Then Controller.Switch(swLaunch) = True   ' Lockdown Button: launches
+	If KeyCode = PlungerKey Then BldPlungerKey True   ' the shooter (generated: a manual plunger if the table has one, else Launch)
 	If KeyCode = MechanicalTilt Then vpmNudge.DoMechTilt
 	If KeyCode = LeftTiltKey Then Nudge 90, 2
 	If KeyCode = RightTiltKey Then Nudge 270, 2
@@ -67,7 +68,8 @@ Sub Table1_KeyDown(ByVal KeyCode)
 End Sub
 
 Sub Table1_KeyUp(ByVal KeyCode)
-	If KeyCode = PlungerKey Or KeyCode = LockBarKey Then Controller.Switch(swLaunch) = False
+	If KeyCode = LockBarKey Then Controller.Switch(swLaunch) = False
+	If KeyCode = PlungerKey Then BldPlungerKey False
 	If vpmKeyUp(KeyCode) Then Exit Sub
 End Sub
 

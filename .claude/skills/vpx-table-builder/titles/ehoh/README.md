@@ -280,3 +280,31 @@ left inlane off the ramp end? Anywhere the ball stops?
 13. Right ramp from the left flipper: in my tests the left flipper's line to it is blocked by target 74. On the real game,
     which flipper makes the right ramp?
 14. The trunk (left side): when its lid opens, does a ramp ball drop into it, and where does an ejected ball go?
+
+### Gary's answers (2026-12-21)
+
+- **Crypt exit (12):** the ball comes out of a turret that sits above the right standup bank and shoots it out. Nothing
+  feeds it above the playfield, so it is fed from under the playfield. Read the path from the manual's drawings.
+- **Trunk (14):** a left ramp shot sometimes opens the trunk and it swallows the ball as a lock. Where it comes out
+  depends on the game (virtual locks, where other balls are). Read the exit from the manual; let the ROM drive it.
+- **House (8):** the stairs' ramp is down at game start. Shooting it, the ball either falls back out of the house or is
+  kicked out the left orbit (like a garage lock). In some modes the ramp goes up and the ball goes under it into the
+  house; it comes out the middle (drops down) or out the left side. A ball can also drop into the house from behind
+  (a skill shot).
+- **Garage lock (11):** leave the post timing to the ROM's coils and the physics; there must be room for the balls.
+  At multiball the balls come out the left orbit.
+- **Right ramp (13):** usually the left flipper; the right flipper makes it about 1 time in 10.
+- **Ramp exits (4):** always the inlane.
+- **Garage shot (7):** usually the right flipper; the left flipper is a tighter shot.
+- **Top right (5):** a one-way gate should be there (check the parts list). A full plunge stays in the top lanes: it
+  does not go behind the house and out the left orbit. Something stops right-to-left travel at the top, and maybe
+  something makes the ball go through the top lanes. Read it from the manual.
+- **Plunge strength (5):** soft drops back through the spinner, medium into the top lanes, harder drops behind the
+  house (a skill shot), full goes all the way round and out the left orbit. There is a gate for left-to-right travel.
+- **Turret:** a gun above the right 3-bank, swung back and forth by its motor (follow the ROM's motor, mech 3). It
+  shoots the crypt ball across at the left 3-bank (25-27); its swing covers those three targets and a little either
+  side, never off the playfield.
+- **Crypt door closed:** the ball bounces off the door, and the hit counts (the ROM opens the door after 1, then 2, ...
+  hits). The door follows the ROM's crypt motor (mech 0).
+- **House stairs lifted:** the lip rises about one ball high, so a ball goes under.
+- **Trunk lid:** the top end (toward the back of the table) lifts.

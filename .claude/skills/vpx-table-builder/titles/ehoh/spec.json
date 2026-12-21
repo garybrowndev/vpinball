@@ -34,7 +34,6 @@
     {"type": "wall", "name": "ShooterLaneWall", "points": [[850, 560], [862, 560], [862, 1960], [850, 1960]], "height": 60, "visible": true, "material": "Metal", "src": "fig p17 lane wall x~852-862; ends below the angled gate so a ball coming down the right channel rolls off into the right loop lane (r11 test: a flat gate held it at 909,490)", "approx": true},
     {"type": "wall", "name": "ShooterLaneWallLow", "points": [[850, 2040], [862, 2040], [862, 2107], [850, 2107]], "height": 60, "visible": true, "material": "Metal", "src": "below the trough kicker notch"},
     {"type": "wall", "name": "ShooterLaneRight", "points": [[934, 430], [952, 430], [952, 2107], [934, 2107]], "height": 60, "visible": true, "material": "Metal", "src": "fig p17 lane outer wall x~935; keeps the ball over the plunger and switch 22"},
-    {"type": "wall", "name": "ShooterStop", "points": [[862, 2085], [952, 2085], [952, 2107], [862, 2107]], "height": 60, "visible": false, "src": "where the ball rests on the plunger"},
     {"type": "wall", "name": "TopRightArc", "points": [[952, 0], [952, 430], [940, 430], [936, 260], [908, 140], [855, 55], [775, 15], [680, 0]], "height": 60, "visible": true, "material": "Metal", "src": "fig p17 orbit top right", "approx": true},
     {"type": "wall", "name": "TopLeftArc", "points": [[0, 0], [260, 0], [150, 18], [70, 70], [22, 160], [12, 300], [0, 300]], "height": 60, "visible": true, "material": "Metal", "src": "fig p17 orbit top left", "approx": true},
     {"type": "bumper", "name": "LeftPop", "x": 611, "y": 291, "radius": 45, "switch": 65, "src": "fig p17 ring 65"},
@@ -46,12 +45,13 @@
     {"type": "trigger", "name": "sw6", "x": 818, "y": 1530, "switch": 6, "label": "Right Outlane", "src": "mirror"},
     {"type": "trigger", "name": "sw63", "x": 663, "y": 153, "switch": 63, "label": "Top Lane Left", "src": "centre of lane 63 (634.4..692.1), fig p17; m32-guides.json", "approx": true},
     {"type": "trigger", "name": "sw64", "x": 754.6, "y": 153, "switch": 64, "label": "Top Lane Right", "src": "centre of lane 64 (725.7..783.4), fig p17; m32-guides.json", "approx": true},
-    {"type": "trigger", "name": "sw22", "x": 897, "y": 2060, "switch": 22, "label": "Shooter Lane", "src": "moved to the ball's rest spot (the machine's is at y~1840, by the plunger tip)"},
+    {"type": "trigger", "name": "sw22", "x": 897, "y": 2015, "switch": 22, "label": "Shooter Lane", "src": "moved to the ball's rest spot (the machine's is at y~1840, by the plunger tip). M6: at the ball resting on the manual plunger tip (y ~2015)"},
     {"type": "kicker", "name": "Drain", "x": 434, "y": 1930, "role": "drain", "src": "bottom of the apron funnel"},
     {"type": "kicker", "name": "LeftOutDrain", "x": 50, "y": 1690, "role": "drain", "src": "outlanes go to the trough under the apron, as on the machine"},
     {"type": "kicker", "name": "RightOutDrain", "x": 818, "y": 1690, "role": "drain", "src": "mirror"},
     {"type": "kicker", "name": "BallRelease", "x": 828, "y": 2000, "role": "trough_exit", "kick_angle": 90, "kick_force": 6, "src": "under the apron, kicks right into the shooter lane"},
-    {"type": "trigger", "name": "swPlunger", "x": 897, "y": 2060, "role": "impulse_plunger", "power": 55, "time": 0.4, "src": "Auto Plunger coil 2"},
+    {"type": "trigger", "name": "swPlunger", "x": 897, "y": 2015, "role": "impulse_plunger", "power": 55, "time": 0.4, "src": "Auto Plunger coil 2. M6: at the ball resting on the manual plunger tip (y ~2015)"},
+    {"type": "plunger", "name": "Plunger", "x": 898, "y": 2107, "stroke": 80, "milestone": "M6", "src": "M6: the manual shooter (manual 5.8 Shooter Assembly p43; the ROM fires control gate 19 after a manual plunge, m6-rom-probe.md; Gary: plunge strength picks the skill shot). VPX frame y-stroke..y with the tip at rest 0.1667 of the stroke down (src/parts/plunger.cpp:144, hitplunger.cpp:40): tip at y 2040, ball resting at ~2015. Replaces M1 ShooterStop"},
     {"type": "target", "name": "sw25", "x": 122, "y": 1170, "rot": -90, "switch": 25, "label": "Left 3-Bank Bot.", "src": "M2 fig p17 bank face x~130"},
     {"type": "target", "name": "sw26", "x": 122, "y": 1115, "rot": -90, "switch": 26, "label": "Left 3-Bank Mid.", "src": "M2 fig p17"},
     {"type": "target", "name": "sw27", "x": 122, "y": 1065, "rot": -90, "switch": 27, "label": "Left 3-Bank Top", "src": "M2 fig p17"},
@@ -66,11 +66,13 @@
     {"type": "spinner", "name": "sw81", "x": 820, "y": 885, "rotation": 0, "length": 55, "switch": 81, "label": "Right Spinner", "src": "right loop lane x 790-850 (fig p17 vector paths + rectified LE photo (photo-le-points.json)); spinner bracket at ~820,885 in the photo", "approx": true},
     {"type": "trigger", "name": "sw32", "x": 68, "y": 320, "switch": 32, "label": "Left Loop", "src": "left orbit rollover. M4 (2026-12-20): the left orbit lane runs under the clear ramp return, x 18-130 (orbit arrow insert at x 80-145, y 710-800, points up-left; the ramp flap fills x 135-262), so 32 moves into it. Its exact place is a guess (p17 label 32 sits at 160,100, among the U-turn lines): ask Gary", "approx": true},
     {"type": "trigger", "name": "sw83", "x": 896, "y": 274, "switch": 83, "label": "Right Loop", "src": "right loop rollover. M4: its wire slot is drawn on p17 at x ~896, y 242-306 (m4-right-ramp-notes.md); the circle at 888,346 where M3 put it is the lamp 184 flasher dome on the right ramp", "approx": true},
-    {"type": "kicker", "name": "CellarVUK", "x": 345, "y": 135, "role": "vuk", "switch": 48, "entry_switch": 44, "coil": 18, "kick_angle": 180, "kick_force": 10, "label": "Cellar VUK (enter opto 44)", "src": "M4: p17 label 48 (the VUK) sits at ~345,135 behind the house front (m4-house-ramp-notes.md); its old place 405,355 is under the house stairs, where label 44 (cellar enter opto) is. Unreachable until the stairs lift (M5): ask Gary", "approx": true},
-    {"type": "kicker", "name": "CryptVUK", "x": 735, "y": 705, "role": "vuk", "switch": 86, "entry_switch": 76, "coil": 17, "kick_angle": 200, "kick_force": 10, "label": "Crypt VUK (crypt opto 76)", "src": "M4 (r40): the crypt entrance, just in front of the crypt face (photo v2: skull door x 720-800, y 650-700; p17 labels 76/77-79 there). Its M2 place, 610,795, was straight below the right ramp entrance, and 7 of 9 right ramp shots fell into it. M5: nudged to 735,705, in the mouth between the gargoyle brackets. The real VUK (coil 17, switch 86) may be a hole by the right 3-bank at ~828,1061 fed from the crypt scoop (m5-crypt-notes.md): ask Gary", "approx": true},
+    {"type": "kicker", "name": "CryptVUK", "x": 828, "y": 1064, "switch": 86, "coil": 17, "kick_angle": 265, "kick_force": 10, "label": "Crypt kicker (coil 17, switch 86): exit of the crypt lock", "src": "M6: hole under the stainless CRYPT KICKER hood by the right 3-bank (p17 slot 806-849 x 1035-1093, p13 coil 17 label, LE photo; m6-mechs-notes.md). Kicks west at the left 3-bank: straight lines from the hood mouth reach 27/26/25 at 0.6/5.0/9.6 deg below west; aimed at 26 (265). The manual lists no motor that turns it (p23: five motors, none on the crypt kicker)", "approx": true, "radius": 22, "enabled": false, "milestone": "M6"},
+    {"type": "wall", "name": "CryptKickerHood", "points": [[803, 1030], [855, 1030], [855, 1098], [803, 1098], [803, 1090], [847, 1090], [847, 1038], [803, 1038]], "height": 60, "visible": true, "material": "Metal", "milestone": "M6", "approx": true, "src": "M6: stainless hood over the crypt kicker, open to the west (m6-mechs.json CryptKickerHood: footprint +-10, open side high confidence). Height not in any source"},
     {"type": "timer", "name": "PinMAMETimer", "interval": 1, "enabled": false},
     {"type": "timer", "name": "PulseTimer", "interval": 1, "enabled": false},
     {"type": "wall", "name": "CryptBox", "points": [[700, 560], [720, 486], [732, 465], [790, 466], [790, 690], [700, 690]], "height": 60, "visible": true, "material": "Plastic White", "milestone": "M3", "approx": true, "src": "fig p17 vector path 256 (top edge 696,570 - 805,466) + rectified LE photo (photo-le-points.json): the crypt/turret box; right loop lane x 790-850 to its right. Front edge approx. M4 (r40): cut back to the crypt itself (face at y ~690; photo v2: crypt x 685-835, skull door y 650-700) so the alley in front of it, between the gargoyles, is open"},
+    {"type": "trigger", "name": "CryptEnter", "x": 742, "y": 712, "radius": 14, "milestone": "M6", "approx": true, "src": "M6: a ball at the crypt face with the door down goes into the crypt (under the playfield to the crypt kicker): entry of the crypt lock"},
+    {"type": "wall", "name": "CryptDoor", "points": [[692, 735], [785, 735], [785, 742], [692, 742]], "height": 50, "visible": true, "material": "Plastic White", "mech": "CryptDoor", "milestone": "M6", "approx": true, "src": "M6: the crypt door (scoop panel / skull) across the alley in front of the face; the ROM moves it with the crypt motor (mech 0): closed at 500 (sw78) and 1000 (sw79, skull), open at 0 (sw77) (m6-rom-probe.md s1/s4). Position: between opto 76 and the face; the real panel geometry is in m6-mechs-notes.md"},
     {"type": "wall", "name": "CryptRightWall", "points": [[775, 690], [790, 690], [790, 860], [760, 895], [775, 860]], "height": 60, "visible": true, "material": "Metal", "milestone": "M4", "approx": true, "src": "the right side of the crypt alley = left side of the right loop channel (the old CryptBox's right edge below the crypt face, unchanged where the right loop runs)"},
     {"type": "gate", "name": "ShooterGate", "x": 899, "y": 530, "rotation": -38.7, "length": 96, "two_way": false, "milestone": "M3", "approx": true, "src": "one-way gate at the shooter lane top, angled down toward the right loop lane (862,560)-(937,500): launches pass; a ball coming down the right channel rolls off it to the left. r11: flat gate (rotation 0) passed launches and blocked the way down, but held the ball"},
     {"type": "wall", "name": "RightBankBlock", "points": [[790, 1030], [849, 990], [849, 1207], [818, 1247], [800, 1073]], "height": 60, "visible": true, "material": "Plastic White", "milestone": "M3", "approx": true, "src": "the right 3-bank housing: face from fig p17 path 344 (788,1073-810,1247), moved 10 right so the targets stand in front; bottom from path 281. Top slopes down to the LEFT (849,990 -> 790,1030) so a ball coming down the right loop lane rolls out under the crypt box onto the playfield. r13: no block, ball stuck at 825,1088; r14: top sloped the other way (as path 281), ball stuck at 825,992"},
@@ -109,12 +111,19 @@
     {"type": "ramp", "name": "LeftRampUTurn", "points": [[153, 110], [146.9, 87.3], [130.3, 70.6], [107.5, 64.5], [84.8, 70.6], [68.1, 87.3], [62, 110]], "height_bottom": 150, "height_top": 146, "width_bottom": 66, "width_top": 66, "ramp_type": 0, "wall": 80, "wall_visible": 70, "material": "Metal", "src": "steel U-turn (5.18 item 1, top end): centre 107.5,110, centreline radius 45.5, from the plastic footprint x 22-193 on p17 (two ~66-wide channels plus the divider) and the return rails' centre x 59-62 (p17 paths 5965-5999). Apex y 64.5", "approx": true, "milestone": "M4"},
     {"type": "ramp", "name": "LeftRampReturn", "points": [[62, 110], [61, 177], [60, 450], [59, 750], [59, 1000]], "height_bottom": 146, "height_top": 138, "width_bottom": 62, "width_top": 62, "ramp_type": 0, "wall": 62, "wall_visible": 40, "material": "Opacity80", "src": "clear plastic return (5.19 item 1, a straight U-channel): p17 paths 5965/5969/5989/5991/5999, rails x 28 and 90 from y 120 to 1020 (flanges to x 12 and 105). Runs over the left orbit lane", "approx": true, "milestone": "M4"},
     {"type": "ramp", "name": "LeftRampReturnTrunk", "points": [[59, 1000], [59, 1140], [59, 1280]], "height_bottom": 138, "height_top": 135, "width_bottom": 62, "width_top": 62, "ramp_type": 0, "wall": 62, "wall_visible": 40, "material": "Opacity80", "src": "the return beside the trunk (p17 path 4856, x 30-93, y 1030-1189). Kept separate because the trunk takes balls off the return here (M5: lid coil 10). Height ~2.9 in at the bottom of the trunk from the angled photo (notes)", "approx": true, "milestone": "M4"},
+    {"type": "trigger", "name": "TrunkEnter", "x": 59, "y": 1015, "radius": 28, "surface": "LeftRampReturnTrunk", "milestone": "M6", "approx": true, "src": "M6: where a ramp-return ball drops into the open trunk: the back end of the trunk box (p17 x 34-106, y 1020-1194), which is the end that lifts (Gary 2026-12-21; Stern photo da023d5c: back end raised under the end of the clear return). Lock 1 micro 28 is the pocket at that end (m5-garage-trunk-notes.md)"},
+    {"type": "kicker", "name": "TrunkExit", "x": 59, "y": 1065, "radius": 22, "surface": "LeftRampReturnTrunk", "enabled": false, "kick_angle": 180, "milestone": "M6", "approx": true, "src": "M6: trunk eject (coil 11): p13 puts the eject coil label at the trunk back end (30-95 x 1018-1060, m6-mechs-notes.md). The ball goes back onto the closed lid / return and rolls on to the left inlane (inference: no hole in the trunk front in any photo)"},
     {"type": "ramp", "name": "LeftRampReturnEnd", "points": [[59, 1280], [63, 1320], [72, 1360], [88, 1395], [108, 1422], [125, 1438]], "height_bottom": 135, "height_top": 70, "width_bottom": 64, "width_top": 64, "ramp_type": 0, "wall": 62, "wall_visible": 40, "material": "Opacity80", "src": "left plastic ramp end (5.21): p17 walls 6036/6072 (left, 30,1280 -> 90,1440) and 6094/6059 (right), cup end arc 17810 (116,1480 - 170,1440, centre ~137,1445). Height ~1.7 in near the end from the angled photo's front standoff", "approx": true, "milestone": "M4"},
     {"type": "ramp", "name": "LeftRampEndDrop", "points": [[125, 1438], [135, 1460], [134, 1482]], "height_bottom": 70, "height_top": 0, "width_bottom": 64, "width_top": 60, "ramp_type": 0, "wall": 62, "wall_visible": 0, "visible": false, "material": "Opacity80", "src": "VPX stand-in, not a real part: the real ball drops through the hole in the cup floor (5.21) at ~137,1445 onto the top of the left inlane (switch 2 slot x 130, y 1500-1570; inlane between x 100 and 160). This invisible slide puts it there heading down the inlane. Leave it out to let the ball fall off the end instead", "approx": true, "milestone": "M4"},
     {"type": "trigger", "name": "sw34", "x": 182, "y": 450, "switch": 34, "label": "Left Ramp Enter Opto", "surface": "LeftRampChute", "radius": 48, "milestone": "M4", "src": "long-range opto (5.18 items 2 emitter / 3 receiver on 1 in spacers) across the chute about a quarter of the way up; receiver bracket drawn on p17 at x 233-270, y 400-470 on the chute's right side; label 34 just below. Radius = half the ramp width there: an opto beam spans the ramp (r43: a left ramp ball rode the chute edge past a 20-radius 34, 6/6 at R 65%)", "approx": true},
     {"type": "trigger", "name": "sw35", "x": 59, "y": 177, "switch": 35, "label": "Left Ramp Exit", "surface": "LeftRampReturn", "radius": 30, "milestone": "M4", "src": "opto across the return just below the U-turn (5.19 item 9): p17 shows its two brackets at x 3-17 and 107-115, y 172-182; label 35 at top left. Radius = half the ramp width there: an opto beam spans the ramp (r43: a left ramp ball rode the chute edge past a 20-radius 34, 6/6 at R 65%)", "approx": true},
     {"type": "ramp", "name": "HouseRampStairs", "points": [[424, 415], [421, 330], [417, 240], [414, 145]], "height_bottom": 0, "height_top": 75, "width_bottom": 88, "width_top": 70, "ramp_type": 0, "wall": 50, "wall_visible": 0, "material": "Metal", "src": "plan: p17 stair channel between the side guides, left rail 363-370,312 -> 377-379,420 (paths 3436/15157/16568), right rail 452-461,302 -> 468-474,402-423 (16545/16578), lip edge 464,407 -> 384,415 (16548); continues behind the porch mesh to the back channel (below). height: 5.30 side view, floor line 552.0,387.1 -> 486.5,370.1 -> 474.7,366.8 -> 458,361.5 (p54 path 95), 15.2 deg, rise 25.6 pt = 73 VPU, rounded to 75; break at 94 pt from the lip = 270 VPU = plan y 145. Walls: the stainless guides (5.30 items 17/18/19) are separate parts, so the ramp's own walls are invisible collision only. The visible steps are art (a primitive later), the floor is smooth", "approx": true, "milestone": "M4"},
+    {"type": "ramp", "name": "HouseRampStairsUp", "points": [[424, 415], [421, 330], [417, 240], [414, 145]], "height_bottom": 55, "height_top": 75, "width_bottom": 88, "width_top": 70, "ramp_type": 0, "wall": 50, "wall_visible": 0, "material": "Metal", "src": "M6: the stairs with the front lip lifted by the house ramp motor (mech 2, UP at 180): about one ball high so a ball goes under (Gary 2026-12-21); the pivot is near the top (m4-house-ramp-notes.md: shaft at ~415,171, height ~55)", "approx": true, "milestone": "M6", "collidable": false, "visible": false},
     {"type": "ramp", "name": "HouseRampTop", "points": [[414, 145], [411, 95], [408, 50]], "height_bottom": 75, "height_top": 76, "width_bottom": 66, "width_top": 62, "ramp_type": 0, "wall": 60, "wall_visible": 0, "material": "Metal", "src": "plan: p17 channel x 372-447, y 41-152 (paths 10343/10391: walls 372,43 -> 384,152 and 437,44 -> 447,127), just above label 43. height: 5.30 side view, floor flat at y 360.5 pt from x 449 back to ~423 (p54 paths 90/92/95), 26.5 pt above the frame foot = 76 VPU, parallel to the playfield, so a ball here rolls back toward the stairs unless something holds it (see mechs: diverter, lock). Back end at y ~50 under the backpanel; what closes it is a question", "approx": true, "milestone": "M4"},
+    {"type": "trigger", "name": "HouseTop", "x": 409, "y": 80, "radius": 31, "surface": "HouseRampTop", "milestone": "M6", "approx": true, "src": "M6: the top of the house stairs: with the diverter UP (its rest position) a ball here goes into the house lock (switch 54); with it DOWN it rolls back down the stairs (Gary: falls out of the house). ROM: diverter rests UP, goes DOWN as soon as a ball is in lock 54 (m6-rom-probe.md)"},
+    {"type": "kicker", "name": "HouseLockExit", "x": 55, "y": 200, "radius": 22, "enabled": false, "kick_angle": 180, "milestone": "M6", "approx": true, "src": "M6: where a ball the house lock releases (coil 15) comes out: the left orbit (Gary: kicked out of the left orbit like the garage). The path behind the house is not drawn in any source (m6-mechs-notes.md q4)"},
+    {"type": "kicker", "name": "CellarEnter", "x": 418, "y": 360, "radius": 25, "enabled": false, "milestone": "M6", "approx": true, "src": "M6: the cellar hole under the stairs (cellar enter opto 44 at p17 label 405,355). Only reachable with the stairs lifted (enabled with the house ramp motor). Entry of the cellar lock (switch 48)"},
+    {"type": "kicker", "name": "CellarExit", "x": 418, "y": 380, "radius": 22, "enabled": false, "kick_angle": 180, "milestone": "M6", "approx": true, "src": "M6: the cellar VUK (coil 18) puts the ball back out under the lifted stairs: the ROM lifts the stairs when a ball is on 48 and kicks 2.5 s later (m6-rom-probe.md); Gary: it comes out the middle"},
     {"type": "ramp", "name": "HouseRampEndStop", "points": [[408, 52], [407, 40]], "height_bottom": 76, "height_top": 200, "width_bottom": 62, "width_top": 62, "ramp_type": 0, "wall": 60, "wall_visible": 0, "visible": false, "material": "Metal", "milestone": "M4", "approx": true, "src": "VPX stand-in for the back panel at the top of the house stairs: a steep invisible rise so a ball at the top rolls back down the stairs (the house diverter and lock are M5). High enough (76+) that the top-arc path passes under it"},
     {"type": "wall", "name": "HouseBaseLeft", "points": [[292, 167], [370, 157], [377, 240], [302, 250]], "height": 150, "src": "left part of the tilted box on p17 under the house (paths 10398/19300/18479: corners 292,167 / 596,131 / 604,216 / 302,250), cut at the stair channel. Read as the house's base at playfield level; the photos show the house body over it. Height is a collision height only, not the house's real height", "approx": true, "visible": true, "material": "Plastic White", "milestone": "M4"},
     {"type": "wall", "name": "HouseBaseRight", "points": [[455, 148], [592, 131], [597, 216], [462, 232]], "height": 150, "src": "right part of the same p17 box, from the stair channel to its right edge 596,131 -> 604,216 (14302/18479). Conflicts with the top-lane guides that start at x 598 (see notes). Right edge moved ~6 left (x 592-597) to clear TopLaneGuideL (starts x 598)", "approx": true, "visible": true, "material": "Plastic White", "milestone": "M4"},
@@ -129,7 +138,7 @@
     {"type": "trigger", "name": "sw71", "x": 893, "y": 567, "switch": 71, "label": "Right Ramp Exit Opto", "surface": "RightRampReturn", "radius": 28, "milestone": "M4", "src": "switch table p15: 71 'Right Ramp Exit Opto' (520-8115-00 tx / 520-8116-00 rx), the only right-ramp switch the switch table lists; 5.17 item 13 'OPTO ASSY, RAMPS'. p17: bracket screws across the return at 881,567 and 906,567, label 71 just above; the photo shows the bracket crossing the clear channel at the same place once parallax is removed. Radius = half the ramp width there: an opto beam spans the ramp (r43: a left ramp ball rode the chute edge past a 20-radius 34, 6/6 at R 65%)", "approx": true},
     {"type": "wall", "name": "GargoyleBracketL", "points": [[664, 663], [699, 676], [668, 762], [638, 754]], "height": 45, "src": "p17 lines (660,664)-(637,751), (664,663)-(699,676), (701,679)-(668,762), (638,754)-(665,764): steel bracket under the left gargoyle (PFP 830-5066-49 on it). LE photo: gargoyle on a sloped stainless bracket. Height estimate.", "visible": true, "material": "Metal", "milestone": "M5", "approx": true},
     {"type": "wall", "name": "GargoyleBracketR", "points": [[782, 706], [790, 709], [790, 804], [752, 795]], "height": 45, "src": "p17 lines (782,706)-(806,714), (779,707)-(750,792), (752,795)-(785,807), wall 3246 on the right: bracket under the right gargoyle (PFP 830-5066-50). Height estimate.. Clipped at x 790 (r46): the p17 outline reaches x 806 and stopped every right loop at y 743 (9/9); the right loop channel runs x 790+ here", "visible": true, "material": "Metal", "milestone": "M5", "approx": true},
-    {"type": "trigger", "name": "sw76", "x": 740, "y": 693, "switch": 76, "label": "Crypt Opto", "radius": 38, "milestone": "M5", "approx": true, "src": "opto across the crypt mouth, fig p17 line 702,679 - 779,706 (m5-crypt.json); a square trigger centred on it"},
+    {"type": "trigger", "name": "sw76", "x": 740, "y": 745, "switch": 76, "label": "Crypt Opto", "radius": 38, "milestone": "M5", "approx": true, "src": "opto across the crypt mouth, fig p17 line 702,679 - 779,706 (m5-crypt.json); a square trigger centred on it. M6: moved in front of the crypt door so a ball bouncing off the closed door still crosses the beam (the ROM counts those hits: m6-rom-probe.md, Gary)"},
     {"type": "wall", "name": "GarageLockLeft", "guide": [[121, 230], [121, 358]], "thick": 5, "height": 50, "visible": true, "material": "Metal", "milestone": "M5", "approx": true, "src": "m5-garage-trunk.json (p17 + manual p12/p14 + 5.16 up-down post): the lock lane's left wall = the left orbit's right wall (p17 x 99-121). Ends at y 358, leaving the exit gap into the orbit that the post closes (a modelling choice: p17 draws no exit)"},
     {"type": "wall", "name": "GarageLockTop", "guide": [[119, 230], [188, 231], [197, 242], [204, 254], [209, 266]], "thick": 5, "height": 50, "visible": true, "material": "Metal", "milestone": "M5", "approx": true, "src": "m5-garage-trunk.json (p17 + manual p12/p14 + 5.16 up-down post): the curve at the top that turns the garage passage left into the lock lane, under the left ramp"},
     {"type": "wall", "name": "GarageLockRight", "guide": [[183, 262], [185, 283], [190, 323], [197, 363], [207, 402]], "thick": 5, "height": 50, "visible": true, "material": "Metal", "milestone": "M5", "approx": true, "src": "m5-garage-trunk.json (p17 + manual p12/p14 + 5.16 up-down post)"},
@@ -186,7 +195,11 @@
     {"name": "left inlane roll", "x": 125, "y": 1500, "vx": 0, "vy": 2, "expect": [2], "src": "a ball rolling down the left inlane onto the resting flipper: no HOP at the transfer"},
     {"name": "right inlane roll", "x": 743, "y": 1500, "vx": 0, "vy": 2, "expect": [5], "src": "mirror"},
     {"name": "left fast inlane", "x": 125, "y": 1480, "vx": 0, "vy": 14, "expect": [2], "src": "a fast ball down the left inlane onto the resting flipper (Gary: hop at the rail-to-flipper transfer); slow rolls showed none"},
-    {"name": "right fast inlane", "x": 743, "y": 1480, "vx": 0, "vy": 14, "expect": [5], "src": "mirror"}
+    {"name": "right fast inlane", "x": 743, "y": 1480, "vx": 0, "vy": 14, "expect": [5], "src": "mirror"},
+    {"name": "trunk t25", "x": 230, "y": 1170, "vx": -12, "vy": -1.5, "expect": [25], "note": "M6: the left 3-bank, bottom to top, then the left ramp: lights and opens the trunk (r54: coil 10 pulsed when 25-27 were complete)"},
+    {"name": "trunk t26", "x": 230, "y": 1115, "vx": -12, "vy": -1.5, "expect": [26]},
+    {"name": "trunk t27", "x": 230, "y": 1065, "vx": -12, "vy": -1.5, "expect": [27]},
+    {"name": "trunk ramp", "x": 225, "y": 860, "vx": -1, "vy": -38, "expect": [34], "src": "up the flap and chute, round the U-turn, down the clear return and into the left inlane (Gary: the left ramp returns to the left inlane)", "note": "M6: left ramp after the 3-bank; measured, not checked: does it drop into the trunk (28)?"}
   ],
   "test": {
     "repeat": 3,
@@ -231,8 +244,7 @@
       "coil": 13,
       "part": "GarageLockPost",
       "down_when_on": true,
-      "label": "garage lock post: down while the coil is on (assumed: m5-garage-trunk-notes.md); stays down 400 ms after each pulse (r47: 50 ms pulses never let a locked ball out)",
-      "min_down_ms": 400
+      "label": "garage lock post: down while the ROM holds coil 13 (full pulse then hold at 16/255 for 1.567 s: m6-rom-probe.md)"
     },
     {
       "kind": "drop_reset",
@@ -242,5 +254,146 @@
       ],
       "label": "1-bank drop target reset"
     }
-  ]
+  ],
+  "motors": [
+    {
+      "mech": 0,
+      "label": "crypt",
+      "log_step": 50,
+      "active": [
+        0,
+        250
+      ],
+      "on_name": "open",
+      "off_name": "closed",
+      "actions": [
+        "drop:CryptDoor"
+      ]
+    },
+    {
+      "mech": 1,
+      "label": "house diverter",
+      "log_step": 30,
+      "active": [
+        90,
+        270
+      ],
+      "on_name": "UP (to the house lock)",
+      "off_name": "DOWN (back down the stairs)"
+    },
+    {
+      "mech": 2,
+      "label": "house ramp",
+      "log_step": 30,
+      "active": [
+        90,
+        270
+      ],
+      "on_name": "lifted",
+      "off_name": "down",
+      "actions": [
+        "collide:HouseRampStairsUp",
+        "nocollide:HouseRampStairs",
+        "enable:CellarEnter"
+      ]
+    },
+    {
+      "mech": 3,
+      "label": "turret",
+      "log_step": 45
+    }
+  ],
+  "log_coils": [
+    19
+  ],
+  "locks": [
+    {
+      "name": "Crypt",
+      "label": "crypt: a ball in the mouth goes under the playfield to the kicker by the right 3-bank (switch 86); coil 17 fires it across at the left 3-bank",
+      "switches": [
+        86
+      ],
+      "exit": "CryptVUK",
+      "coil": 17,
+      "kick_angle": 265,
+      "kick_force": 15,
+      "entries": [
+        {
+          "part": "CryptEnter"
+        }
+      ]
+    },
+    {
+      "name": "Trunk",
+      "label": "trunk: with the lid open a ball coming down the left ramp return drops in (28, then 29); coil 11 ejects one onto the return",
+      "switches": [
+        28,
+        29
+      ],
+      "exit": "TrunkExit",
+      "coil": 11,
+      "kick_angle": 180,
+      "kick_force": 2,
+      "entries": [
+        {
+          "part": "TrunkEnter",
+          "enable": {
+            "coil": 10
+          }
+        }
+      ]
+    },
+    {
+      "name": "House",
+      "label": "house lock: a ball at the top of the stairs with the diverter UP is held (54); coil 15 lets it out to the left orbit",
+      "switches": [
+        54
+      ],
+      "exit": "HouseLockExit",
+      "coil": 15,
+      "kick_angle": 180,
+      "kick_force": 3,
+      "entries": [
+        {
+          "part": "HouseTop",
+          "enable": {
+            "mech": 1
+          }
+        }
+      ]
+    },
+    {
+      "name": "Cellar",
+      "label": "cellar: a ball under the lifted stairs drops in (44, then 48); coil 18 kicks it back out under the stairs",
+      "switches": [
+        48
+      ],
+      "exit": "CellarExit",
+      "coil": 18,
+      "kick_angle": 180,
+      "kick_force": 4,
+      "entries": [
+        {
+          "part": "CellarEnter",
+          "pulse": [
+            44
+          ]
+        }
+      ]
+    }
+  ],
+  "plunge_tests": {
+    "rest": [
+      898,
+      2015
+    ],
+    "pull_ms": [
+      300,
+      500,
+      700,
+      1000,
+      1500
+    ],
+    "_note": "M6: skill shots by plunge strength (Gary: soft back through the spinner, medium the top lanes, harder behind the house, full round to the left orbit)"
+  }
 }
