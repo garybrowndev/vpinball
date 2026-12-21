@@ -47,18 +47,9 @@ if ($SkipSuite) {
    $suiteLine = "suite SKIPPED: $SkipSuiteReason"
    "WARNING: $suiteLine"
 } else {
-   $infoP = Join-Path $src 'build-info.json'
-   if (-not (Test-Path -LiteralPath $infoP)) { throw "no build-info.json in $src (built before the suite gate): rebuild, or -SkipSuite -SkipSuiteReason '<why>'" }
-   $info = Get-Content -LiteralPath $infoP -Raw | ConvertFrom-Json
-   $reports = @(Get-ChildItem (Join-Path $titleDir 'build') -Directory | ForEach-Object { Join-Path $_.FullName 'suite\report.json' } | Where-Object { Test-Path -LiteralPath $_ } |
-      ForEach-Object { $r = Get-Content -LiteralPath $_ -Raw | ConvertFrom-Json; $r | Add-Member -NotePropertyName path -NotePropertyValue $_ -PassThru } |
-      Where-Object { $_.spec_sha256 -eq $info.spec_sha256 -and $_.generator_sha256 -eq $info.generator_sha256 })
-   $pass = @($reports | Where-Object pass)
-   if (-not $pass) {
-      $why = if ($reports) { "the suite ran on this spec and generator but failed: $(($reports | ForEach-Object { "$($_.build): $($_.fails -join ', ')" }) -join '; ')" } else { 'no suite report for this spec and generator' }
-      throw "suite gate: $why. Run Suite-Test.ps1 on an AUTOTEST build of the same spec, or -SkipSuite -SkipSuiteReason '<why>'"
-   }
-   $suiteLine = "suite PASS ($($pass[0].build): $($pass[0].path))"
+   $suiteLine = & pwsh -NoProfile -File (Join-Path $PSScriptRoot 'Test-SuiteGate.ps1') -Title $Title -Rev $Rev -Work $Work 2>&1 | Out-String
+   if ($LASTEXITCODE) { throw "$($suiteLine.Trim()) (or -SkipSuite -SkipSuiteReason '<why>')" }
+   $suiteLine = $suiteLine.Trim()
    $suiteLine
 }
 

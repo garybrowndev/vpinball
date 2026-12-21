@@ -123,7 +123,7 @@ pwsh -File scripts/Suite-Test.ps1 -Title ehoh -Rev r77                # run_in_b
   red late; thick = the repeats), `drops.png`. Exit 1 on any failure. A shot passes only if every repeat closed `made` in
   order and ended where `end` says.
 - **The gate**: `Build-Table.ps1` writes `build-info.json` (spec and generator hashes; the harness file is left out).
-  `Install-Cabinet.ps1` installs only when a passing suite report has the same two hashes, i.e. it tested an AUTOTEST
+  `Install-Cabinet.ps1` (through `scripts/Test-SuiteGate.ps1`) installs only when a passing suite report has the same two hashes, i.e. it tested an AUTOTEST
   build of the same spec and generator. `-SkipSuite -SkipSuiteReason '<why>'` overrides and puts the reason in the
   setup log. Report failures to Gary with the report, never install past them silently.
 - `suite.only` (prefix list, like `test.only`) trims the suite for a quick check of one shot; never install on that.
@@ -179,6 +179,7 @@ one-shot `schtasks /it` task; close VPX through CIM Terminate. Copy to the cabin
 | `scripts/render_figure.py` | Render a manual figure at 1 px per VPX unit, plus a gridded copy for reading positions |
 | `scripts/Play-Test.ps1` | The SERVER play test: `-Runs 2` copies in parallel (measured limit, lesson 20), screenshots, load, real-time ratio, then `plot_tracks.py` |
 | `scripts/Suite-Test.ps1` | **The pre-install suite** (gate before every install): shot-map window search + repeats, drop sweep; waits for free VPX slots, runs `Play-Test.ps1 -Suite`, writes `build\<Rev>\suite\report.md`; exit 1 on any failure |
+| `scripts/Test-SuiteGate.ps1` | The install gate alone: passes when a passing suite report has the build's spec and generator hashes (`Install-Cabinet.ps1` runs it first) |
 | `scripts/suite_report.py` | The suite's report and images from its logs (shot windows, n/N made, ends, drop failures); `report.json` carries the build's hashes for the install gate |
 | `scripts/plot_tracks.py` | Draw an AUTOTEST run's ball paths (shots, flipper shots) over the playfield photo and list each path's switches |
 | `scripts/find_circles.py` | Find circles (posts, rings, inserts) in a vector playfield figure page; writes a JSON list |
