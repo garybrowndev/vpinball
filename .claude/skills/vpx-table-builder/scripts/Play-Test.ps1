@@ -51,11 +51,17 @@ for ($k = 0; $k -lt $Runs; $k++) {
                    -replace '(?m)^ScoreViewHeight = .*$', 'ScoreViewHeight = 192'
    $runIni = Join-Path $rd 'test.ini'
    Set-Content -Path $runIni -Value $txt -Encoding utf8
+   # each run opens its own copy of the table (and its .ini/.nix sidecars): two VPX opening one .vpx at once can fail
+   # with "Error #1 loading" (r38, run1)
+   $runVpx = Join-Path $rd $vpx.Name
+   foreach ($f in @($vpx) + @(Get-ChildItem -LiteralPath $vpx.DirectoryName -File | Where-Object { $_.BaseName -eq $vpx.BaseName -and $_.Extension -in '.ini', '.nix' })) {
+      Copy-Item -LiteralPath $f.FullName -Destination (Join-Path $rd $f.Name) -Force
+   }
    $jobs += Start-Job -ScriptBlock {
       param($i, $v, $n, $p, $sec, $shard, $shards)
       $env:AT_SHARD = $shard; $env:AT_SHARDS = $shards
       & pwsh -NoProfile -File $i -Command Play -Source $v -Ini $n -PrefPath $p -TimeoutSec $sec 2>&1
-   } -ArgumentList $invoke, $vpx.FullName, $runIni, (Join-Path $rd 'pref'), $Seconds, $k, $Runs
+   } -ArgumentList $invoke, $runVpx, $runIni, (Join-Path $rd 'pref'), $Seconds, $k, $Runs
    Start-Sleep -Seconds 2   # stagger the starts a little
 }
 "started $Runs run(s) at $($t0.ToString('HH:mm:ss'))"
