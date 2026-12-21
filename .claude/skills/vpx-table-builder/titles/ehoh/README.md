@@ -347,3 +347,29 @@ small ball model) and the manual's drawings (`m6-mechs-notes.md`), not from gues
 - **M6.1 (#45):** control gate (coil 19) above the house, one-way, angled like the p17 flap; the ROM opens it right after a launch. Closed: plunges drop into the top lanes; open: the ball goes round to the left orbit or drops behind the house through the cellar back door (opto 47, slow balls only). r62 42/48. #45 was copied while Gary played and never load-checked; #46 replaces it.
 - **M6.2 (#46):** Gary on #44: balls in the pops never came down. Every bumper had VPX's default radius 45 (cap 90); the manual's caps are r ~57 and VPX draws the cap at 2 x radius, so radius 28.5, at the drawn centres. The left/right-to-bottom gaps went from 32-36 to one ball width. r64 44/50 (misses: the hand-placed back-door test ball, one inlane roll); balls leave the pops downward twice as often as in r62. Load check pass.
 - Found on the way: JoyToKey (all Gary's button mappings) had been stopped by Windows since 2026-12-18 (a 72 h task limit); fixed (lessons 41).
+
+## M6.5 (2026-12-21): the pockets fixed, installed as #47
+
+- Gary on #46: balls still never left the pops, and a plunge got stuck behind the house. Both were in my own test data (lessons 42, 43).
+- The bottom pop was 106 units too high since M2 (I had taken the centre of an arc that was not the pop); it now sits at its real place, from p38 and the photo. Pops use the VPW standard strength.
+- Upper-left and upper-right zones were re-derived as one set each from the manual: no basin behind the garage, no crypt-top V, a one-way pocket gate. The back door is at the low corner behind the house and catches balls at rest.
+- Test harness: it now waits for every ball to come back (NOT BACK), a TRAPPED check, a dwell grid (a ball left alone 20 s), a caption window over running tests, a blank-screenshot warning.
+- r71 installed; tested as r70: 3 of 292 test balls did not come back (r68: 24). The remaining spots were the front of the house (fixed in M6.7/M6.8). Load check pass.
+
+## M6.7 (2026-12-21): geometry check, installed as #48
+
+- **Gary's findings on #47:** the crypt ball never comes out; a full plunge or the action button ends in the house; the garage stops at an invisible wall at the drop target. It feels "generally ok but a little stiff".
+- Crypt: the kicker sat inside a wall, in a hood narrower than a ball. It is out of the 3-bank block now, under a ball-sized hood.
+- The open control gate no longer deflects a full plunge (a coil-held gate does not collide while it is open). House targets 45/46 moved off the stairs. The space under the left ramp entrance is closed. The crypt top is one outline.
+- New: `check_geometry` runs on every build and stops it if a ball does not fit at a kicker, or a target reaches into a low ramp (lesson 44). Lock exits are followed (EXIT BLOCKED), game launches are followed (skill-shot gate path), plunge tests state what they expect, and whole-run test logs survive VPX's 5 MB log rollover.
+- r75 installed; tested as r73: crypt 10 in, 9 kicked out, 0 stuck; the build passes the geometry check. Load check pass.
+- Still wrong in #48 (Gary's findings above): the garage wall, the plunge feel, the stiffness. M6.8 answers them.
+
+## M6.8 (2026-12-21): orbit feeds and wall physics, in test (not installed)
+
+- **Stiffness:** every wall except the slings had no physics material, so VPX used its default: no elasticity, no friction, no scatter. Every wall hit was a dead stop. Walls now get the VPW values (`zCol_Metal` for metal, `zCol_Plastics` otherwise). Lesson 45.
+- **Orbit feeds:** the top-right arc, top-left arc, shooter-lane wall, shooter gate and trunk top are redrawn as gradual curves (13 degrees or less a segment). Shots with `smooth: true` fail if a step loses 40% of the speed ("hard bounce"). Lesson 46.
+- **Garage mouth:** the wall under the left ramp entrance is cut back to x 200, so it no longer covers the garage passage at the drop target. The garage test now must reach the lock (39-41) or the left orbit (32).
+- **Crypt catch:** the crypt entry trigger is wider (radius 22) and also catches a ball at rest there.
+- Also: a shooter-lane shim so a relaunched ball rests over the plunger tip (r74 auto-launches never left the lane); a right-orbit-round test with the control gate opened as the ROM does; log parsers read times past 999 s (lesson 47).
+- Being tested as r76. Not installed yet, so it has no TEST-GUIDE row.
