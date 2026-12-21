@@ -20,7 +20,8 @@
         450.06,
         686.52
       ]
-    }
+    },
+    "physics": "vpw"
   },
   "parts": [
     {"type": "flipper", "name": "LeftFlipper", "x": 276, "y": 1776, "length": 118, "start": 121.5, "end": 70, "src": "fig p17 bat outline (manual p38: flipper rubber)"},
@@ -169,6 +170,7 @@
       16,
       15
     ],
+    "_rest_note": "M6.8c: placed above the plunger and dropped onto it, so the ball crosses the swPlunger trigger's edge; a ball put straight on 898,2015 never fired swPlunger_Hit, so the auto launch (cvpmImpulseP, kicks only balls its trigger reported) left it there (r77q)",
     "jam": 21,
     "balls": 6,
     "coil": 1,
@@ -523,7 +525,6 @@
       898,
       1960
     ],
-    "_rest_note": "M6.8c: placed above the plunger and dropped onto it, so the ball crosses the swPlunger trigger's edge; a ball put straight on 898,2015 never fired swPlunger_Hit, so the auto launch (cvpmImpulseP, kicks only balls its trigger reported) left it there (r77q)",
     "pull_ms": [
       150,
       250,
