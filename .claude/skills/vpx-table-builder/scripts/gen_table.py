@@ -788,7 +788,10 @@ def build_script(spec, autotest=False):
             if autotest:
                 say('\t\t\tATLog "sw " & Array(%s)(BldMin(bsLock%s.Balls, %d)) & " in (lock %s at %s, caught at rest)"' % (
                     ', '.join(str(x) for x in lk['switches']), lk['name'], len(lk['switches']) - 1, lk['name'], e['part']))
-            say('\t\t\tbsLock%s.AddBall %s : Exit Sub' % (lk['name'], e['part']))
+            # the ball itself is removed, then counted into the stack with no part: AddBall <trigger> left it on the table
+            # (Trigger.DestroyBall only takes balls in its hit volume) and it was caught again every 0.1 s until the stack
+            # overflowed ("Subscript out of range: 'mBalls'", r76-r83)
+            say('\t\t\tbl.DestroyBall : bsLock%s.AddBall 0 : Exit Sub' % lk['name'])
             say('\t\tEnd If')
         say('\tNext')
         say('End Sub')
