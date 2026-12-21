@@ -26,7 +26,7 @@ import sys
 from PIL import Image, ImageDraw
 
 AT = re.compile(r"AT ([\d,]+\.\d+)s (.*?)'?\s*$")   # 1,033.52 past 999 s (lesson 47)
-TRY = re.compile(r'AIM (.+?) try (\d+) (\w+) pct ([\d.]+) fired (-?\d+) ms (-?\d+) -> (\w+) first (\S+) path (\S+) (\d+)(?: \(([^)]*)\))?( drained)?')
+TRY = re.compile(r'AIM (.+?) try (\d+) (\w+) pct ([\d.]+) fired (-?\d+) ms (-?\d+)(?: balls (\d+))? -> (\w+) first (\S+) path (\S+) (\d+)(?: \(([^)]*)\))?( drained)?')
 WIN = re.compile(r'AIM (.+?) window ([\d.]+)-([\d.]+) % \((-?\d+)-(-?\d+) ms[^)]*\), width ([\d.]+) %, centre ([\d.]+) %, holes ([^,]*), (\d+) tries off the pattern(.*)')
 REP = re.compile(r'AIM (.+?) repeats (\d+)/(\d+) at ([\d.]+) %')
 BAD = re.compile(r'AIM (.+?) (NO WINDOW|ABORTED)(.*)')
@@ -65,8 +65,8 @@ def parse(log, R):
             if t:
                 R['tries'].setdefault(t.group(1), []).append({
                     'try': int(t.group(2)), 'phase': t.group(3), 'pct': float(t.group(4)), 'fired': int(t.group(5)),
-                    'ms': int(t.group(6)), 'result': t.group(7), 'first': t.group(8), 'side': t.group(9),
-                    'miss': int(t.group(10)), 'how': t.group(11) or '', 'drained': bool(t.group(12))})
+                    'ms': int(t.group(6)), 'balls': int(t.group(7) or 1), 'result': t.group(8), 'first': t.group(9), 'side': t.group(10),
+                    'miss': int(t.group(11)), 'how': t.group(12) or '', 'drained': bool(t.group(13))})
             elif WIN.match(msg):
                 w = WIN.match(msg)
                 R['window'][w.group(1)] = {'lo': float(w.group(2)), 'hi': float(w.group(3)), 'ms_lo': int(w.group(4)),
