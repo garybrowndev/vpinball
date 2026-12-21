@@ -1,10 +1,10 @@
 {
   "_about": "Elvira's House of Horrors (Stern 2019), milestone 1. Coordinates are VPX units on a 952 x 2107 playfield, read off the LE/Premium manual's Figure 3.3.1 (page 17, switch locations) rendered at 1 px per unit by scripts/render_figure.py. Switch and coil numbers are the manual's Switch / Driver Reference (pages 12-16). 'src' says where a value came from; 'approx' marks hand-read values to check on the overlay.",
   "table": {
-    "file_stem": "Elvira's House of Horrors (Stern 2019) Claude M6",
+    "file_stem": "Elvira's House of Horrors (Stern 2019) Claude M6.1",
     "table_name": "Elvira's House of Horrors (Claude build)",
     "author": "Claude (vpx-table-builder)",
-    "version": "0.6.0-m6",
+    "version": "0.6.1-m6",
     "rom": "ehoh_113h",
     "work_folder": "elvira",
     "b2s_name": "ehoh_113h",
@@ -125,6 +125,8 @@
     {"type": "kicker", "name": "CellarEnter", "x": 418, "y": 360, "radius": 25, "enabled": false, "milestone": "M6", "approx": true, "src": "M6: the cellar hole under the stairs (cellar enter opto 44 at p17 label 405,355). Only reachable with the stairs lifted (enabled with the house ramp motor). Entry of the cellar lock (switch 48)"},
     {"type": "kicker", "name": "CellarExit", "x": 418, "y": 380, "radius": 22, "enabled": false, "kick_angle": 180, "milestone": "M6", "approx": true, "src": "M6: the cellar VUK (coil 18) puts the ball back out under the lifted stairs: the ROM lifts the stairs when a ball is on 48 and kicks 2.5 s later (m6-rom-probe.md); Gary: it comes out the middle"},
     {"type": "ramp", "name": "HouseRampEndStop", "points": [[408, 52], [407, 40]], "height_bottom": 76, "height_top": 200, "width_bottom": 62, "width_top": 62, "ramp_type": 0, "wall": 60, "wall_visible": 0, "visible": false, "material": "Metal", "milestone": "M4", "approx": true, "src": "VPX stand-in for the back panel at the top of the house stairs: a steep invisible rise so a ball at the top rolls back down the stairs (the house diverter and lock are M5). High enough (76+) that the top-arc path passes under it"},
+    {"type": "gate", "name": "ControlGate", "x": 581.5, "y": 54.0, "rotation": 49.3, "length": 142.5, "two_way": false, "milestone": "M6b", "approx": true, "src": "M6b: control gate (coil 19). Its 4-screw bracket is on p17 at 458-562 x 50-128, just right of the stairs top (m6-mechs-notes.md, high confidence); the flap spans the top channel there (wall y 0 to the house base, y ~135). One-way: a ball going left to right passes (Gary: a gate for left-to-right travel); right to left it is stopped and drops toward the top lanes unless the ROM holds coil 19, which it does for 3.1 s after every manual plunge (m6-rom-probe.md): so a plunge can go on behind the house or round to the left orbit. Flap angle not in any source (vertical here). r62: angled down to the right, like the flap line on p17 ((522,77)-(600,100), m6-mechs.json), from the top wall to the top of the guide left of lane 63: vertical at x 560 it left a pocket against the house base where a stopped ball stuck (r61 STALL 585,107)"},
+    {"type": "trigger", "name": "Backdoor", "x": 300, "y": 95, "radius": 40, "milestone": "M6b", "approx": true, "src": "M6b: the cellar back door behind the house: opto 47 (Cellar Backdoor Opto) at p17 label ~300,85 +-40, a wall under it and the back-door sign above it on the back panel (m6-mechs-notes.md). A slow ball drops in (to the cellar, switch 48); a fast one passes over (Gary: plunge a little harder than the top lanes and it drops behind the house). r62: radius 40 (the label is +-40): a ball rolling behind the house at y 45-70 passed above the 30 one (r61)"},
     {"type": "wall", "name": "HouseBaseLeft", "points": [[292, 167], [370, 157], [377, 240], [302, 250]], "height": 150, "src": "left part of the tilted box on p17 under the house (paths 10398/19300/18479: corners 292,167 / 596,131 / 604,216 / 302,250), cut at the stair channel. Read as the house's base at playfield level; the photos show the house body over it. Height is a collision height only, not the house's real height", "approx": true, "visible": true, "material": "Plastic White", "milestone": "M4"},
     {"type": "wall", "name": "HouseBaseRight", "points": [[455, 148], [592, 131], [597, 216], [462, 232]], "height": 150, "src": "right part of the same p17 box, from the stair channel to its right edge 596,131 -> 604,216 (14302/18479). Conflicts with the top-lane guides that start at x 598 (see notes). Right edge moved ~6 left (x 592-597) to clear TopLaneGuideL (starts x 598)", "approx": true, "visible": true, "material": "Plastic White", "milestone": "M4"},
     {"type": "trigger", "name": "sw43", "x": 414, "y": 150, "switch": 43, "label": "House Ramp Opto", "surface": "HouseRampStairs", "radius": 34, "milestone": "M4", "src": "5.30 item 14 (IR emitter 520-8115-00P0 = sw43's tx part number, p15 switch table) on the side bracket near the top of the stairs; p17 label 43 at 410,135. Placed at the top of the slope. Radius = half the ramp width there: an opto beam spans the ramp (r43: a left ramp ball rode the chute edge past a 20-radius 34, 6/6 at R 65%)", "approx": true},
@@ -199,7 +201,8 @@
     {"name": "trunk t25", "x": 230, "y": 1170, "vx": -12, "vy": -1.5, "expect": [25], "note": "M6: the left 3-bank, bottom to top, then the left ramp: lights and opens the trunk (r54: coil 10 pulsed when 25-27 were complete)"},
     {"name": "trunk t26", "x": 230, "y": 1115, "vx": -12, "vy": -1.5, "expect": [26]},
     {"name": "trunk t27", "x": 230, "y": 1065, "vx": -12, "vy": -1.5, "expect": [27]},
-    {"name": "trunk ramp", "x": 225, "y": 860, "vx": -1, "vy": -38, "expect": [34], "src": "up the flap and chute, round the U-turn, down the clear return and into the left inlane (Gary: the left ramp returns to the left inlane)", "note": "M6: left ramp after the 3-bank; measured, not checked: does it drop into the trunk (28)?"}
+    {"name": "trunk ramp", "x": 225, "y": 860, "vx": -1, "vy": -38, "expect": [34], "src": "up the flap and chute, round the U-turn, down the clear return and into the left inlane (Gary: the left ramp returns to the left inlane)", "note": "M6: left ramp after the 3-bank; measured, not checked: does it drop into the trunk (28)?"},
+    {"name": "backdoor", "x": 430, "y": 85, "vx": -4, "vy": 0, "expect": [48], "note": "M6b: a slow ball rolling left behind the house drops through the back door into the cellar (48; the lock pulses 47 itself). r62: from y 45 it rolled above the hole into the left orbit"}
   ],
   "test": {
     "repeat": 3,
@@ -253,6 +256,12 @@
         "sw38"
       ],
       "label": "1-bank drop target reset"
+    },
+    {
+      "kind": "gate",
+      "coil": 19,
+      "part": "ControlGate",
+      "label": "control gate: open both ways while the ROM holds coil 19 (3.1 s after a manual plunge)"
     }
   ],
   "motors": [
@@ -303,9 +312,7 @@
       "log_step": 45
     }
   ],
-  "log_coils": [
-    19
-  ],
+  "log_coils": [],
   "locks": [
     {
       "name": "Crypt",
@@ -364,7 +371,7 @@
     },
     {
       "name": "Cellar",
-      "label": "cellar: a ball under the lifted stairs drops in (44, then 48); coil 18 kicks it back out under the stairs",
+      "label": "cellar: a ball under the lifted stairs drops in (44, then 48); coil 18 kicks it back out under the stairs; or a slow ball behind the house drops through the back door (47)",
       "switches": [
         48
       ],
@@ -378,6 +385,13 @@
           "pulse": [
             44
           ]
+        },
+        {
+          "part": "Backdoor",
+          "pulse": [
+            47
+          ],
+          "max_speed": 8
         }
       ]
     }

@@ -525,8 +525,10 @@ def build_script(spec, autotest=False):
                 say('\t\t%s.IsDropped = False' % tn)
             say('\tEnd If')
             say('End Sub')
+        elif m['kind'] == 'gate':   # a one-way gate the coil holds open both ways (VPX Gate.Open)
+            say('Sub %s(e) : %s.Open = CBool(e)%s : End Sub  \' %s' % (cb, m['part'], L('coil %d %s open " & e & "' % (m['coil'], m['part'])), m.get('label', '')))
         else:
-            raise SystemExit('mech kind %r: post or drop_reset' % m['kind'])
+            raise SystemExit('mech kind %r: post, drop_reset or gate' % m['kind'])
     # locks (spec "locks"): an entry (a kicker, or a trigger the ball rolls over) takes the ball off the table into the
     # lock's ball stack, which sets the lock's switches; the lock's coil makes a ball at its exit kicker and kicks it.
     # A trigger entry can be gated by a coil the ROM holds (the trunk lid) or a motor position (the house diverter), and
@@ -549,6 +551,8 @@ def build_script(spec, autotest=False):
             if 'mech' in en:
                 say('\tIf Not BldMechOn(%d) Then Exit Sub' % en['mech'])
             if 'max_speed' in e:
+                if autotest:   # the speed of every ball over the hole, to set max_speed from measurements
+                    say('\tATLog "%s: ball over it at speed " & Round(Sqr(ActiveBall.VelX ^ 2 + ActiveBall.VelY ^ 2), 1) & " (drops in at <= %s)"' % (e['part'], e['max_speed']))
                 say('\tIf Sqr(ActiveBall.VelX ^ 2 + ActiveBall.VelY ^ 2) > %s Then Exit Sub' % e['max_speed'])
             for s in e.get('pulse', []):
                 say('\tvpmTimer.PulseSw %d' % s)
