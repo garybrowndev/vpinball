@@ -133,6 +133,8 @@ three ramps, VPW physics, and the crypt, house, trunk and garage driven by the R
       standups as if hit, waits for the motor, then places the ball. `'skill x3'` plunges each served ball and drops it
       through the skill-shot lane; `newgame` gives every try a game of its own (slam tilt, coins, START; about 25 s
       more each), for what a game offers once, like the lit house: `'flip:R:50 x5 newgame expect 43 54'`; `'lamps 183 187'` logs every flash of those lamps and fails if one stays dark.
+      `'fine 230,280 350,420'` logs every ball in that box every 1 ms (FINE lines), to see what it hits.
+      `flip:` takes half percents (`flip:R:61.5`).
    4. Read the printed path (`x,y:speed`, `!` = it hit something), reason out what it touched, change that part, rebuild, rerun.
    5. When it passes, prove it with real flipper shots. The full suite runs only before an install.
    Each session does this on its own branch and commits every step that passes; the builder session merges the branches in
@@ -144,6 +146,10 @@ three ramps, VPW physics, and the crypt, house, trunk and garage driven by the R
    - `flipper_shots.checks`: rules for real flipper shots. A shot that closes one of `enters` counts as in the lane, and
      must then close all of `expect` (or one of `expect_any`) without losing more than `max_step_loss.pct` of its speed in
      one step between the `y` limits. `gate_open: <coil>` opens that gate for the shot (the ROM opens it only sometimes).
+     `gate_by_rom` leaves the gate to the game and picks the expected path by whether it was open when the ball got there.
+   - `test.lock_watch`: a lock behind a post (its coil, optos, ball count, the box it fills and the box its balls leave
+     through). The test logs `LOCK <name> in/out`, leaves locked balls alone and reports each release as PASS or FAIL.
+   - `multi_ball: true` on an opto trigger that a second ball can enter before the first has left: it opens when the last one leaves.
    - `roll` on a shot: 0 slides, 1 rolls. A real flipper ball slides just off the bat, half rolls at mid table and rolls
      fully in the lanes; a placed ball without spin loses about three times as much speed there. Default 0.55 for fast
      upward shots.
