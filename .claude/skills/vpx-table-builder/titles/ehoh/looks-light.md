@@ -256,7 +256,7 @@ Pictures (SERVER only, they show Stern's photo): `review\looks\veil-*.jpg`. Copi
 ## 9. How much brighter a lit insert must be (2026-12-22, for question 37)
 
 **The limit is 3.0 times, for the middle of all inserts** (`insert_lit_to_gi`), and 2.1 times for each single one but three (`insert_lit_to_gi_each`). It was 1.6, a number without a source.
-**The build ins1 (M7.3 with the change below) passes all 20 checks, on stills from the cabinet in Gary's view:** middle 3.5 times, weakest 2.1. M7.2 (r206m72) fails both: 2.3, and 16 below 2.1. M7.1 (r187m71) had 4.7.
+**The build ins1 (M7.3 with the change below) passes all 20 checks, on stills from the cabinet in Gary's view:** middle 3.5 times, weakest 2.1. M7.2 (r206m72) fails both: 2.3, and 16 below 2.1. M7.1 (r187m71) had 4.7. **M7.3 itself (r216m73, stills on SERVER with `-GaryView`) passes all 20: middle 3.7, none below 2.1.**
 
 **Real machines.** Stern's own photos don't help: every insert is lit in them. Four frames of owners' videos show twins side by side, one lit and one not, with the general lighting on
 (`source\web-ref`, SERVER only). Brightness on the screen, lit against unlit:

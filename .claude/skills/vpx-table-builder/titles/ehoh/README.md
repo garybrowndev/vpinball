@@ -757,6 +757,84 @@ Tested on its own before that:
   ball got in. The fix opens it to 80.9 units, with target 38 further in. On r125m69: target 8 of 10, lock 7 of 10.
   Pictures: `build\r111\colliders\garage` and `build\r112gr\colliders\garage`.
 
+## M7.3 results: installed as #55 (2026-12-22, 1:53 PM)
+
+The slingshots are as thick as the real ones, and lit inserts stand out again. 18 of the suite's 19 shots pass.
+
+- **Installed:** r217m73, commit `cc5fd8645`, sha256 `24BD345F...F0EC`; all four files on the cabinet have the build's hashes. Load check: no script errors. The three-screen check was still running when this was written.
+- **Tested:** r216m73, the same table with the test harness (spec, generator, looks and backglass hashes equal), with real randomness. VPW physics on, no script errors.
+- **Suite** (`build\r216m73\suite1\suite\report.md`, 12:29 to 1:37 PM, half of it on three cabinet slots): 18 of 19 shots pass, 15 of the 16 required ones and all three that are not. **Failed: target 90 of the right bank,
+  5 of 10** (half must be made and end right; 4 did). All 24 plunges and all 155 dropped balls went where they should.
+- **The right bank again on the cabinet** (`bank2`): 13 of 20; 8 of 10 at 90 %, 5 of 10 at 89.5 %. In M7.2 it was 5 of 10 too. The misses hit its neighbour 91 first. So the shot is there, with a window of half a per cent.
+
+**What is new against #54**
+
+| Part | What | Measured so far |
+|:--|:--|:--|
+| Slingshots | They follow the outside of the rubber round their three posts; the lane beside each is 61 wide, as drawn | "After M7.2: the slingshots" below: the same 750 and 391 real balls on both tables |
+| Outlanes | Their post stands in the lowest of its three holes | 62 of the 391 balls end in an outlane, 57 on M7.2 (85 with the post where it was). He had called M7.2's "fine" |
+| Lit inserts | Lamps five times as strong and nearly white, more ink in the letters | `check_light.py` on this build's own stills in his view (SERVER, `light2`): 20 of 20 inside their limits. A lit insert is 3.7 times as bright as an unlit one (#54: 2.3; limit 3.0), and none is under 2.1. Letters 20 to 1 against their plate (the photo 35) |
+| Turret | Its picture is geared to the motor | Right picture in front at every stop, House Party too (`tur5`, "After M7.2: the turret" below) |
+| Moving parts | The right gargoyle's wing, the turret's cap and the trunk lid no longer cut into their neighbours | `check_moves.py`: only the three known cuts nobody sees (`moves-known.json`) |
+| Look | Hoods, top arcs, stairs and the left ramp's end in the photo's light; bright rings round the sling posts; pops, screws, shooter lane; crypt shut until the game runs | Brightness against the LE photo (1 = the photo): hoods 0.68 to 1.07, arcs 0.44 to 0.93, stairs 0.54 to 0.99, ramp's end 0.37 to 0.88 |
+| Speed at 4K on the cabinet | - | 99 % of the frames within **4.27 ms** in a game (12,531 frames, highest 4.72) and 4.89 in the lamp show while booting; limit 6.1, none late. One of 831 frames between the two took 6.58. #54: 4.10 and 4.97 |
+| Lamps | 164 light parts on 123 lamps, as in #54 | 164 of 164 lit, none out of place or in a wrong colour (`check_lamps.py` since `7141ca97b`; the older one expected the colours before the lamps were made nearly white) |
+
+| Shot (real strokes) | Aim, down the bat | Suite | Later runs | #54 |
+|:--|:--|:--|:--|:--|
+| Left orbit: 32, top lane, pops, back at a flipper | Right, 77.5 % (76 to 80.5) | 5 of 5 | 78.5 %: 11 of 11 (`aims1`); together 16 of 17 the whole way | 17 of 17 |
+| Right orbit, gate open: 81, 83, 32 | Left, 84 % | 5 of 5 | | 5 of 5 |
+| Right orbit, gate left to the game | Left, 84 % (83 to 85) | 5 of 5 | Gate shut, into the top lanes: 6 of 6 (83.9 %, `aims1`) | 5 of 5; shut 8 of 8 |
+| Left ramp | Right, 69 % (67 to 73) | 5 of 5 | | 5 of 5 |
+| Right ramp | Left, 65 % (63.5 to 66.5) | 5 of 5 | | 5 of 5 |
+| House, not lit: down the left orbit | Right, 49 to 50 % | 24 of 24 | | 16 of 16 |
+| House, lit: held, then 63 and the pops | Right, 49.5 % | 10 of 11, with `house1` | | 7 of 8 |
+| House, the suite's own search | Right, 49 % (48 to 50.5) | 5 of 5 | | 5 of 5 |
+| Garage target 38 | Right, 61 % (58.5 to 63) | 8 of 10 | | 5 of 10, then 5 of 5 |
+| Garage lock, target down | Right, 62.5 % | 5 of 5 | | 5 of 5 |
+| Crypt | Left, 75 % (74 to 76) | 9 of 10 | | 5 of 5 |
+| Crypt backhand | Right, 1 % (0 to 2) | 5 of 5 on the door, 3 went on right | 15 of 15 on the door, 5 of them into the hole (`crypt2`) | 5 of 5; later 15 of 15 and 5 (`crypt72b`) |
+| Trunk targets 25, 27 | Right, 87, 82.5 % | 9 of 10, 7 of 10 | | 8 of 10, 7 of 10 |
+| Trunk target 26, the middle one | Right, 86 % | 5 of 5 | 9 of 10 (`aims1`) | 5 of 5, 8 of 10 |
+| Right bank, target 90 | Left, 90 % | **5 of 10** | 13 of 20 (`bank2`) | 5 of 10 |
+| Trunk lock, lid open | Right, 70 % | 5 of 5 | 8 of 8 (`trunk1`, `trunk2`) | 5 of 5, 12 of 12 |
+| Plunges: soft, top lanes, back door, full | Pull to 47, 51, 54, 62 | 6 of 6 each | | 6 of 6 each |
+| For Sale target 68 (not required) | Left, 58 % (57.5 to 58) | 6 of 10 | | 9 of 10 |
+| Left ramp backhand (not required) | Left, 7 % (3 to 15.5) | 5 of 5 | 9 of 10 up the ramp at 9 % (`aims1`) | 5 of 5, 8 of 10 |
+| Right ramp backhand (not required) | Right, 22.5 % | 7 of 10; 2 of 10 at 21.5 % | | 6 of 10 at 22 % |
+
+- **Out of the pops down the right lane:** 41 of 41 to the right flipper, over all runs.
+- **Locks with a second ball in play** (`locks2`): all 8 balls set down behind the crypt door were kicked out again. No dropped ball got stuck.
+- **Feel items** (`pfon1`, `pfoff1`): live catch 10 of 10 with VPW on; with it off no catch, as it should be, 10 of 10; inlane ball over a held bat 10 of 10; trapped ball at rest 12 of 12. **Tap pass 6 of 10, see below.**
+- **Cups, to the inlane switch:** left 0.28 to 0.64 s (32 balls, middle 0.37), right 0.31 to 0.50 s (32 balls, middle 0.44; #54: 0.37, the real one 0.37 to 0.65).
+- **Flashes on the cabinet:** skill shot (183) 8 of 8, trunk lid (187) 8 of 8.
+
+**The tap pass needs a shorter tap now.** The proof, a tap of 90 ms, gave 10 of 10 on M7.2 and 6 of 10 on M7.3. Looked at in the logs, M7.2's were mostly no tap passes: 7 of the 10 balls went up into the far inlane, closed its switch
+and rolled down to the other flipper, and the test counted that as a pass (lesson 119). Every tap of the same day, by length (`tapmsL`, `tapmsR`, 4 each; at 90 ms all runs):
+
+| Tap | M7.2, left | M7.2, right | M7.3, left | M7.3, right |
+|:--|:--|:--|:--|:--|
+| 40 to 60 ms | none | none | none | none |
+| 70 ms | none | none | none | 2 of 4 |
+| **80 ms** | 4 of 4 | 4 of 4 | **4 of 4** | **4 of 4** |
+| 90 ms | 2 of 19 straight, 17 by the far inlane | 2 of 19 straight, 17 by the far inlane | **29 of 29** | **1 of 29** |
+| 100 ms | 4 of 4 | 4 of 4 | 1 of 4, late | none |
+| 110 ms | 4 of 4 | 4 of 4 | none | 2 of 4, only off both slingshots |
+| 120 ms | none | none | none | 1 of 4, only off a slingshot |
+
+- **The thicker slingshots did it.** 90 ms from the right: with the old ones 25 of 25 got across, one way or the other (r206m72, r208sa3), with the new ones 1 of 47 (r208sb3, r212b, r214m73, r216m73).
+- So a short tap works from both sides, and there is less room for a longer one than on M7.2. **How wide the window is on the real machine is not known.**
+
+**Changed without being meant: the ball out of the crypt.** Coil 17 throws it at trunk target 26 as before, and it comes back across to the right. On M7.2 it then passed over the right slingshot into the right inlane, 19 of 21. Now it touches
+the rubber round that slingshot's upper post (at 683,1394) and goes up to the right bank: 89 or 90 in 16 of 22, the inlane in none. It then comes down between x 490 and 590, over the right flipper, not by the lane. The post and its rubber
+are where the manual draws them, but the kick is always the same here and is not on a real machine (rules.md, section 3). Which way the real ball goes next no source says.
+
+**Known bad or open in #55**
+- The right bank's middle target (90) and For Sale: half a per cent of the bat each.
+- Tap pass: only a short tap, as above. The test for it is being corrected.
+- Right ramp backhand: 7 of 10 at 22.5 %, 2 of 10 one per cent lower. Gary says about 1 in 10 on the real machine.
+- From #54, unchanged: the motors' sounds are calculated and nobody has listened to them; flipper down, plunger pull and rolling are quiet; the top of the house is cut off in his view (his choice); with the general lighting off the
+  playfield gets darker than the toys.
 ## M7.2 results: installed as #54 (2026-12-22, 8:44 AM)
 
 New flippers, closed outlanes, and the first version whose suite passes completely.

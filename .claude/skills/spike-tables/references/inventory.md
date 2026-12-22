@@ -61,6 +61,7 @@ Every table below has `.ini`, `.nix` and `.directb2s`. Launchers are in `Z:\Visu
 | 47 | Elvira's House of Horrors (Stern 2019) Claude M6.11 | ehoh_113h | Native, built by Claude (vpx-table-builder; launcher #52) |
 | 48 | Elvira's House of Horrors (Stern 2019) Claude M7.1 | ehoh_113h | Native, built by Claude (vpx-table-builder; launcher #53), first with artwork and backglass |
 | 49 | Elvira's House of Horrors (Stern 2019) Claude M7.2 | ehoh_113h | Native, built by Claude (vpx-table-builder; launcher #54), softer flippers, first with a full suite pass |
+| 50 | Elvira's House of Horrors (Stern 2019) Claude M7.3 | ehoh_113h | Native, built by Claude (vpx-table-builder; launcher #55), slingshots as thick as drawn, stronger lit inserts |
 
 Map sources: setup-log, TEST-GUIDE and the tables session's handoff. "assumed" = the notes name only "community map" or nothing; check the setup-log entry before re-patching.
 
