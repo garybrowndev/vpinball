@@ -120,9 +120,15 @@ function Get-SlotTickets([string]$On = '') {
 }
 function Get-SlotAhead([long]$Number, [string]$On) { @(Get-SlotTickets $On | Where-Object { $_.Number -lt $Number -and -not $_.Hung }).Count }
 
-# --- SERVER: a slot for this ticket, or why not. $VpxLines = the command lines of every VPX on SERVER (the cap is on VPX
-# processes: a copy started outside Play-Test counts too)
+# --- SERVER: a slot for this ticket, or why not. The cap is on VPX processes: a copy started outside Play-Test counts too.
+# $VpxLines = the command lines of every VPX there; left out, they are read here, and only when a slot can be free at all
+# (a WMI query costs 70 ms of CPU here and more in WMI's own process; counting claims and processes costs 15)
 function Enter-ServerSlot([long]$Ticket, [string]$Run, [int]$Cap, [string[]]$VpxLines) {
+   if (-not $PSBoundParameters.ContainsKey('VpxLines')) {
+      $n = [Math]::Max(@(Get-Process VPinballX* -ErrorAction SilentlyContinue).Count, @(Get-SlotClaims 'slot' | Where-Object { $_.Live -and $_.Slot -lt $Cap }).Count)
+      if ($n -ge $Cap) { return [pscustomobject]@{ Slot = -1; Why = "SERVER: $n of $Cap busy" } }
+      $VpxLines = @(Get-CimInstance Win32_Process -Filter "Name LIKE 'VPinballX%'" | ForEach-Object { "$($_.CommandLine)" })
+   }
    Invoke-SlotLocked {
       $claims = @(Get-SlotClaims 'slot' | Where-Object Slot -lt $Cap)   # a claim beyond the cap (a slot closed by hand) is not ours to read or remove; a copy running there counts below, as a VPX
       foreach ($c in @($claims | Where-Object { -not $_.Live })) { Remove-Item -LiteralPath $c.Path -ErrorAction SilentlyContinue }   # its Play-Test is gone

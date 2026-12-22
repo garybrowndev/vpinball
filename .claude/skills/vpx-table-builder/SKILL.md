@@ -14,7 +14,8 @@ he confirms a key design point are fine; questions a file, a figure or a test ru
 - Gary's touchpoints are planned and batched, each one there because it adds real confidence:
   1. Up front, one question: title, EULA tick, OK for SERVER test runs.
   2. Review gate: the spec overlaid on the rectified photo, plus the mech list mapped to milestones.
-  3. Per milestone: OK to install on the cabinet, then his play verdict, asked with what to look for.
+  3. Per milestone: his play verdict, asked with what to look for, only on things that already passed (step 8). Installs
+     need no ask (Gary's standing OK, 2026-12-21: "Yes install, dont ask me"): install, then tell him, with the known-bad list.
   4. Design calls only he can judge: feel (physics), looks, a toy that behaves unlike its documents.
   **Claude's own play is the main evidence** (Gary, 2026-12-20): what works and how it looks is decided by the SERVER
   play tests (`scripts/Play-Test.ps1`: ball paths, flipper shots, STALL and HOP detectors, checked shot expectations,
@@ -37,19 +38,19 @@ he confirms a key design point are fine; questions a file, a figure or a test ru
   `vpx-table-editor` skill rather than duplicated; the original plan is `../vpx-table-author/planning/` (this skill
   supersedes builder-plan's pipeline and milestone list where they differ; the critic's corrections are all applied).
 
-**Where it stands (2026-12-20):** **Elvira's House of Horrors** (`ehoh_113h`, no table existed anywhere). M1 (flat
-table, full game) passed Gary's play on the cabinet. M2 (every flat switch, the crypt and cellar VUKs, every lamp)
-passed on SERVER and the cabinet load check, and Gary played it ("seemed fine"). M3 (orbits, lanes, shooter gate) passed on SERVER and the
-cabinet load check (#39); Gary's play pending. Details and receipts: `titles/ehoh/README.md`.
+**Where it stands:** the milestone table at the end of this file, and `titles/ehoh/README.md`, whose last section is the
+newest build. As of 2026-12-21, **Elvira's House of Horrors** (`ehoh_113h`, no table existed anywhere) plays whole games with
+three ramps, VPW physics, and the crypt, house, trunk and garage driven by the ROM. "Claude M6.8" is on the cabinet
+(TEST-GUIDE #49); its known faults are the two orbits. The playfield is still the manual's line drawing, with no toys.
 
-## Honest verdict (updated with what M1 proved)
+## Honest verdict (updated 2026-12-21 with what builds M1 to M6.8 proved)
 
 | Goal | Verdict | Evidence |
 |:--|:--|:--|
 | M1: a table that starts, flips, scores and drains | **Done on SERVER in one session** | r5/r6 runs: GAME ON, 3 balls, 2,311,560 on the LCD |
-| Every switch at its place, flat geometry traced | **Very feasible**, days | The manual's switch figure is vector art: every switch number sits on a to-scale outline |
-| Ramps, the crypt, house, turret, trunk, VUKs | **Weeks**, with Gary judging | 3D heights are not in any 2D source; VPMU moves the motor toys itself (mechs 0-3) |
-| A community-quality look | **Not realistic for Claude alone** | Needs modelled toys, plastics and baked lighting |
+| Every switch at its place, flat geometry traced | **Done in a day, then corrected for every build since** | The manual's switch figure is vector art, to scale (M2, M3: 2026-12-20). But labels sit beside their parts, and some lines are ramps, not walls: lessons 26, 34, 43, 53 |
+| Ramps, the crypt, house, trunk, garage, VUKs | **Built in two days**; faults show up in play | Ramps r44 79/81 (2026-12-20), mechs r59 46/49 (2026-12-21). The ROM drives the toys. Ramp heights are estimates: no 2D source has them |
+| A community-quality look | **Not realistic for Claude alone** (not tried yet) | Needs modelled toys, plastics and baked lighting |
 
 ## Workflow
 
@@ -83,14 +84,41 @@ cabinet load check (#39); Gary's play pending. Details and receipts: `titles/eho
    load check (one Play-Test copy, `-Tag loadcheck`) that fails on any script error in the log (`-SkipLoadCheck` skips
    it). New folder per revision, never reused. The build fails when the audit says a part reaches into the ball,
    unless that spec part has `audit_ok: "<reason>"`; a gate whose bracket stands in a lane takes `bracket: false`
-   (lessons 57).
+   (lesson 57).
+   **The collision picture, for every build that changes geometry:** look at what a ball can really hit before you test it.
+   `pwsh -File scripts/Collider-Picture.ps1 -Title <set> -Rev rN` makes VPX draw every collider in red, straight from above, over
+   the manual's p38 drawing (`build\rN\colliders\table\table-on-drawing.png`, 1 px per unit). `-Area 'x0,y0,x1,y1'` gives a
+   close-up at 2 px per unit, up to 3 at once. About 20 s and one SERVER slot. Look for:
+   - **red where the drawing has nothing:** a wall that runs past its drawn edge, or a gate's bracket plates (lessons 53, 57);
+   - **gaps under 50 units** where a ball should pass: 50 px in the table picture, 100 px in a close-up;
+   - **two walls that meet with a step or a corner,** also a small one: a step of 0.4 units already turned a ball aside;
+   - **a wall in the drawing with no red on it.**
+   A gate's big pale box is only its reach: the flap is the line inside, and bracket plates are short bars at its ends.
+   **Height is not in the picture.** The red is flat, with no depth: a wall under a ramp shows through as a darker red, and a ball can
+   pass over or under anything. Check heights in the spec (an invisible wall under a ramp's end: lesson 35).
+   **The overlay leaves out** (read from every collider's `DrawUI` and the loop in `ViewportPane.cpp`, 2026-12-21):
+   - the playfield and the glass (endless planes) and the plunger;
+   - a part that is hidden in the editor, and a collider that is switched off in the table file;
+   - everything the script does: it doesn't run in the editor. Doors, posts and gates are shown as the table file has them.
+   **Drawn but not solid:** triggers and optos (squares) and kickers (circles).
+   The script needs the SERVER desktop: it clicks three times by itself, only if nobody has touched the machine for a minute.
+   **By hand,** to zoom or turn the view yourself. It counts as a SERVER copy, so look at `scripts/Show-Slots.ps1` first:
+   1. Copy the build to a folder of its own. Never open the build itself.
+   2. `& 'F:\Spike2\builder\vpx-pinned\VPinballX_BGFX64_BH.exe' -LiveEdit <copy.vpx> -Ini <copy of an edit.ini> -PrefPath <that folder>`.
+      Every picture leaves its `edit.ini` in `colliders\<tag>\`; the one in `table\` opens both halves of the table from above.
+   3. Click the note icon ("Overlays"), 76 px left of the pane's right edge, in the header: at 873,39 with that `table` ini.
+   4. Under "Physic Overlay" click **All** (894,173). "Selected" shows only the parts you pick.
+   5. Click an empty spot of the menu bar (700,13) to close the menu.
+   6. Wheel = zoom at the pointer, Shift + middle drag = move, middle drag = turn, keypad 7 = from above again, Home = whole table.
+   7. Never save (Ctrl+S). End the process by its id: closing the window ends in a "Visual Pinball Error" box. Delete the copy.
 5. **Test on SERVER** (VPMU runs here: see `references/lessons.md`) - an `-AutoTest` build with
    `F:\Spike2\builder\test\server-test.ini` (`-Ini`, never the shared ini) and a PinMAME folder of its own
    (`F:\Spike2\builder\pinmame-test`: `roms` junction, `nvram` restored from the post-Guided-Setup copy before
    every run). The harness coins up, starts, flips, launches and moves the ball onto targets, logging
    `Script.Print 'AT ...'`; VPMU's `switch closures` / `solenoid pulses` lines are the game's side.
    `scripts/Save-ProcessWindows.ps1` saves the playfield and LCD windows by handle.
-   More copies at once: `-CabinetRuns N` runs N more on the cabinet (see "Cabinet test runs").
+   More copies at once: `-Copies N` takes free SERVER slots first, then the cabinet (see "Cabinet test runs"). Slots are
+   shared by all sessions: `scripts/Show-Slots.ps1` shows what each one is running.
    **Fixing one thing: test that exact situation, not the list** (Gary, 2026-12-21; lesson 65). About 5 minutes, 1 copy:
    First look the symptom up in `references/how-pinball-plays.md` (section 1): likely causes in order, and the test that tells
    them apart. Check the expected path in the title's `rules.md`: some failures were wrong expectations. Then test that exact
@@ -98,14 +126,33 @@ cabinet load check (#39); Gary's play pending. Details and receipts: `titles/eho
    1. From the logged path of the failure, take the spot just before it goes wrong: position, speed, how much the ball rolls.
    2. Run only that, 3-5 times, no rebuild needed to change it:
       `Play-Test.ps1 -Title ehoh -Rev rN -Copies 1 -Seconds 300 -Tag s1 -Scenario 'lane corner: 61,480 2,-27 roll 1 x5 expect 32 83'`
-      (`roll` 0 slides, 1 rolls; `gate` opens the control gate; an existing item works by name: `'flip:R:75 x3 expect 32'`).
+      (`roll` 0 slides, 1 rolls; `gate` opens the control gate; `coil 13` pulses that coil 1 s after the ball is placed; an existing item works by name: `'flip:R:75 x3 expect 32'`).
+      Plunges: `plunge:d42g` pulls slowly until the ball is 42 back, then lets go (`g` opens the control gate). Use the depth, not
+      a time: a timed pull (`plunge:450g`, ms) ends a frame early or late, and near the back-door strength one frame is 3 speed units.
    3. If the game must qualify the shot first, add what qualifies it: `after 25 26 27 wait 4` closes the three trunk
       standups as if hit, waits for the motor, then places the ball. `'skill x3'` plunges each served ball and drops it
-      through the skill-shot lane; `'lamps 183 187'` logs every flash of those lamps and fails if one stays dark.
+      through the skill-shot lane; `newgame` gives every try a game of its own (slam tilt, coins, START; about 25 s
+      more each), for what a game offers once, like the lit house: `'flip:R:50 x5 newgame expect 43 54'`; `'lamps 183 187'` logs every flash of those lamps and fails if one stays dark.
+      `'fine 230,280 350,420'` logs every ball in that box every 1 ms (FINE lines), to see what it hits.
+      `flip:` takes half percents (`flip:R:61.5`).
    4. Read the printed path (`x,y:speed`, `!` = it hit something), reason out what it touched, change that part, rebuild, rerun.
    5. When it passes, prove it with real flipper shots. The full suite runs only before an install.
    Each session does this on its own branch and commits every step that passes; the builder session merges the branches in
    the shared local git repo.
+   **Spec keys for lanes and flaps** (M6.9; `titles/ehoh/spec.json` has one of each):
+   - `flaps`: a spring flap a ball pushes past one way. `wall` = the flap, `trigger` (role `flap_in`) = just before it on
+     the push side, `zone` = the outline a ball must leave before the flap is solid again (its face minus a ball radius).
+     For an orbit ball the flap is the lane's wall; a gate part across the lane mouth is not.
+   - `flipper_shots.checks`: rules for real flipper shots. A shot that closes one of `enters` counts as in the lane, and
+     must then close all of `expect` (or one of `expect_any`) without losing more than `max_step_loss.pct` of its speed in
+     one step between the `y` limits. `gate_open: <coil>` opens that gate for the shot (the ROM opens it only sometimes).
+     `gate_by_rom` leaves the gate to the game and picks the expected path by whether it was open when the ball got there.
+   - `test.lock_watch`: a lock behind a post (its coil, optos, ball count, the box it fills and the box its balls leave
+     through). The test logs `LOCK <name> in/out`, leaves locked balls alone and reports each release as PASS or FAIL.
+   - `multi_ball: true` on an opto trigger that a second ball can enter before the first has left: it opens when the last one leaves.
+   - `roll` on a shot: 0 slides, 1 rolls. A real flipper ball slides just off the bat, half rolls at mid table and rolls
+     fully in the lanes; a placed ball without spin loses about three times as much speed there. Default 0.55 for fast
+     upward shots.
    **Read the log review after every test** (Gary, 2026-12-21: "you should be looking at the logs after you run a
    test"; lesson 58). Play-Test ends with `scripts/Review-RunLogs.ps1` over its runs: one row per distinct problem line
    (dialog, script error, missing file/ROM/setting, plugin, missing sound, other ERROR/WARN), with count, first time and
@@ -120,17 +167,27 @@ cabinet load check (#39); Gary's play pending. Details and receipts: `titles/eho
    Shots that only work in a row on one copy take the same `"group"` in the spec (lesson 62).
 6. **Pre-install suite** (below) on an AUTOTEST build of the same spec. Every install names its report;
    failures don't block it, they go out as known-bad.
-7. **Cabinet** (Gary's OK first, every time) - see "Cabinet rules". Copy set: `<stem>.vpx`, `.ini`, `.nix`
-   (no `.vbs`: the pack's script is the only script source), launcher `Play <stem>.bat`, TEST-GUIDE row,
-   setup-log entry, spike-tables inventory row. First boot of a set with no NVRAM opens Stern's Guided Setup: copy
+7. **Cabinet** (standing OK, no ask; tell Gary after) - `scripts/Install-Cabinet.ps1` does it all: `<stem>.vpx`, `.ini`, `.nix`
+   (no `.vbs`: the pack's script is the only script source), launcher `Play <label> VPMU.bat`, TEST-GUIDE row, load
+   check, setup-log entry. By hand after it: the spike-tables inventory row and the title README's section. First boot of a set with no NVRAM opens Stern's Guided Setup: copy
    the SERVER post-setup `.nv` instead (with Gary's OK) or let Gary do it once.
+8. **Hand-off to Gary: only what has passed.** Gary (2026-12-21): "there should really never be a time when you tell me to test
+   something and it doesn't work because you should have already tested it." Lesson 82.
+   - Write the list first: what to play, and the questions in groups of 4, only for what a player can judge.
+   - **Each question has a proof line:** the run, the shot, how it was made, and the count ("suite final, left flipper 82%, 5 of 5").
+     The run is on the exact build he gets (an AUTOTEST build with the same spec and generator hashes in `build-info.json`), with
+     VPW physics on. The shot is made by a real flipper or the plunger; a placed ball alone is no proof.
+   - **No passing proof, no question,** and it leaves the "play this" lines and the `-Look` text too. Fix the item first, or tell him it
+     doesn't work yet and leave it out.
+   - A flagged failure allows an install. It never allows asking him to test that item.
+   - Say it is ready to test, wait for his "ready", then ask one group at a time with the question tool.
 
 ## Pre-install suite: before every install
 
 Gary (2026-12-21): "a basic test to ensure every shot is hittable, and feeds back to expected places, like a list of
 tracks ... You put the ball on the flipper and hit each shot, find the shot every time using binary search ... you also
 drop a ball everywhere on the playfield and let it go and make sure it makes it to a drain or kicker or whatever. This is
-the test you do before install." Quick targeted checks while working stay `test.only` sweeps (`Play-Test.ps1`).
+the test you do before install." While working, use `Play-Test.ps1 -Scenario` instead (step 5): one situation, 5 minutes.
 
 ```powershell
 pwsh -File scripts/Build-Table.ps1 -Title ehoh -Rev r77 -AutoTest    # the AUTOTEST build of the spec to install
@@ -140,7 +197,26 @@ pwsh -File scripts/Suite-Test.ps1 -Title ehoh -Rev r77                # run_in_b
 - **The shot map** is spec `suite.shots`, one per shot: `flipper` (L/R), `made` (the switches that prove it, in order;
   the first is what a try must close first), `end` (switch numbers, or `"flippers"` = back down where a flipper can
   reach it: not between the bats, not an outlane, not the shooter lane), `aim` (the shot's entrance: misses are judged against it), `guess` (first try, % down
-  the bat, from `flip_contact.py`), optional `range` (default 5-95). `repeat` (default 5) shots at the window's centre.
+  the bat, from `flip_contact.py`), optional `range` (default 5-95; below 0 = a backhand). `repeat` (default 5)
+  shots round the window's centre, twice as many if one misses. `min_rate` (default 0.5) of them must be made.
+- **Shots that need the game or change it** (same `suite.shots`): `at` = no search, only repeats round this % (a lock or an open
+  lid: a search would use it up); `first` + `wait` = switches closed as if hit before every try, then seconds; `gate` = the test
+  opens the control gate at the stroke (only then); `targets_down` / `targets_up` = drop targets set before the stroke;
+  a lock behind a post is proven by `"<name> in"` in `made` (test.lock_watch: the ball rests in it), not by a switch the next
+  served ball can close too;
+  `every_copy` = every copy runs it, first in the list (the house is lit once per game: 6 copies, 6 lit tries).
+- **Plunges**: `suite.plunges`, the real plunger pulled to a depth and let go: `item` (`plunge:d51g`), `label`, `made`, `avoid`.
+- **Ready for Gary** (Gary, 2026-12-21: "there should really never be a time when you tell me to test something and it doesn't
+  work because you should have already tested it"): `suite.ready` lists every item he will be asked to try (`ask` = the question),
+  each with its proof: a `shot` (and which `way`), a `play` (a plunge), an `event` (a coil the game fires once the balls in `after`
+  are locked), or `missing` = no test yet. The report ends with that table. It counts real flipper strokes and plunges on this build
+  folder with VPW physics on, also from other runs there (`Play-Test.ps1 -Scenario 'flip:R:48 x5'` inside the shot's window), and
+  never a placed ball. Too few tries, under `min_rate`, or not run = no. **Ask him only what says yes.**
+  When the suite aimed a shot badly, shoot it again on the same build at the better aim, at least `repeat` tries at one %
+  (`'flip:L:81.9 x10'`; with `after 25 26 27` when the shot has `first`): the newest such series then counts, and the row still
+  names the suite's own result. Shots with `gate` or `targets_up` can't be proven that way. **A plain `flip:` at one of the
+  `at_pct` of a check with `gate_open` opens the control gate** (Elvira: `flip:L:80`, `82`, `84`): for the gate-shut route take
+  81.9, not 82 (r125m69: 82 % gave ten shots at an open gate).
 - **The search** (`templates/autotest.vbs`, `aim:` items): the ball is cradled on the flipper, the bat drops and fires
   when the ball has rolled p % down it. A try is a HIT if the first switch it closes is `made[0]`. A miss is EARLY or
   LATE from its path: which side of `aim` the ball passes, on its real path (sampled every 1 ms) where it reaches the
@@ -148,7 +224,9 @@ pwsh -File scripts/Suite-Test.ps1 -Title ehoh -Rev r77                # run_in_b
   further across (left flipper: further right; measured r73/r74). A straight line from the start of the flight was
   wrong: gravity curves long shots (r76-suite-b). It halves the range until a hit, bisects to each edge of the window
   (0.5 % apart: whole % missed narrow windows), tries the untried points inside it (the house hit at 19-20 and 25-26 %
-  but not 23: holes are reported), then repeats the middle of the longest run of hits. Window in % and in ms after the
+  but not 23: holes are reported), then repeats round the middle of the longest run of hits: the centre and 0.5 % either
+  side in turn. If early and late meet without a hit it tries up to 9 more round that point ("near"): the same % does
+  not land in the same place each time, so one try at each % can step over a shot. Window in % and in ms after the
   bat dropped. A try is judged once its ball has been back for 1.5 s (a ramp ball on its return rail is not back until
   its inlane switch). Tries off the early/late pattern are counted: many mean the aim point is wrong.
 - **The drop sweep** (`drop:` items): a grid (`suite.drop`: `box`, `step` 70, `limit_s` 20) over every point a ball can
@@ -157,23 +235,29 @@ pwsh -File scripts/Suite-Test.ps1 -Title ehoh -Rev r77                # run_in_b
   (y > 1450, and 40 below where it started) within `limit_s`; otherwise DROP FAIL with where it was last.
 - **The report**: `build\<Rev>\suite\report.md` (shot | flipper | window | width | n/N made | ends where expected |
   result | fails, then every drop that failed), `report.json`, `aim_<shot>.png` (every try's path: green hit, blue early,
-  red late; thick = the repeats), `drops.png`. Exit 1 on any failure. A shot passes only if every repeat closed `made` in
-  order and ended where `end` says.
+  red late; thick = the repeats), `drops.png`. Exit 1 on any failure. A repeat counts if it closed `made` in order and
+  ended where `end` says. All of them: PASS. At least `min_rate`: "PASS, scatters", with the rate. Fewer: FAIL.
 - **The install** (Gary, 2026-12-21: failures do not block an install; the install names the report it went out with):
   `Build-Table.ps1` writes `build-info.json` (spec and generator hashes; the harness file is left out).
   `Install-Cabinet.ps1` (through `scripts/Test-SuiteGate.ps1`) finds the newest suite report with the same two hashes, puts it
   and its known-bad list (failing shots, trap spots) in the setup log and the TEST-GUIDE row, and installs. It stops only
-  when there is no such report, i.e. it tested an AUTOTEST
-  build of the same spec and generator. `-SkipSuite -SkipSuiteReason '<why>'` overrides and puts the reason in the
+  when no AUTOTEST build of the same spec and generator has a suite report. `-SkipSuite -SkipSuiteReason '<why>'` overrides and puts the reason in the
   setup log. Tell Gary the known-bad list with every install.
 - `suite.only` (prefix list, like `test.only`) trims the suite for a quick check of one shot; never install on that.
 - Copies: `Suite-Test.ps1 -Copies 6` (default) runs `Play-Test.ps1 -Copies N -Machine auto -Suite`: free cabinet slots
   first, then SERVER's (3 each, all sessions counted), with the global slot claims, so windows never stack.
+  Copy 0 only runs on the cabinet and has all the plunges: the plunger's timing needs the game's CPU at full speed.
   Copies split the items by name (a shot and all its tries on one copy) and quit when their list is done ("suite done").
   Trials: `suite.only` and a lower `repeat`, a few minutes on 2-3 copies.
 - **Start spots**: for every failed shot, kicker that kept a ball and trap, the report gives the ball's place and speed just
   before it went wrong as `x,y vx,vy`, with the last switches, so the next fix is tested on exactly that scenario (Gary,
   2026-12-21) and not with another suite run. Also in `report.json` (`shots[].start`, `stuck[].start`).
+- **Several right endings** (`scripts/shot_ways.py`, from `titles/<id>/rules.md`): a list inside `made` = any one of those
+  switches; `ways` = several endings, each with `when`: `"coil 19": true` (the game had it on during the shot) or
+  `"motor 1": "UP"` (where the toy stood when the ball got there). The right orbit goes round to 32 only when the game
+  opened its gate, else into a top lane and the pops. `test.launch_ways` judges launches the same way in the ordinary report.
+- `required: false` = players can make it but nobody has to (ramp backhands): shown, never a failure. `range` below 0 % = a
+  backhand, the ball hit before it is level with the pivot (it lies in the cradle at about -16 %).
 - `avoid` on a shot: switches that must not close after it (right loop: not the left inlane, 2).
 - Script errors anywhere in a run's log (load time too) head the report as RUN BROKEN and fail it.
 - A kicker that keeps its ball 10 s (a lock that never lets go) is a trap spot: the harness logs `STUCK <kicker>`, frees the
@@ -181,13 +265,14 @@ pwsh -File scripts/Suite-Test.ps1 -Title ehoh -Rev r77                # run_in_b
 
 ## VPW physics (opt-in)
 
-`"table": {"physics": "vpw"}` in the spec turns on VPW-standard physics (`m7-physics-plan.md` steps 2-3); without it
-the pack is unchanged. It sets playfield friction 0.22, element scatter 2 (test builds keep 0) and slope 6.5
+`"table": {"physics": "vpw"}` in the spec turns on VPW-standard physics; without it the pack is unchanged. Elvira has it
+since build M6.8. The plan is `F:\Spike2\builder\elvira\manual\m7-physics-plan.md`, steps 2-3 (physics is milestone M6
+here, whatever the file name says). It sets playfield friction 0.22, element scatter 2 (test builds keep 0) and slope 6.5
 (override with `table.friction` / `default_scatter` / `slope`); flipper values for `table.era` (only `"90s+"` so far,
 the default: strength 3250, ramp-up 2.5, EOS torque 0.375 over 6); adds `TriggerLF`/`TriggerRF` and `CorTimer`; and
 appends `templates/vpw-physics.vbs` (nFozzy FlipperPolarity, FlipperTricks/EOS, live catch, cradle collision, post and
 sleeve dampeners, TargetBouncer; VPW's code verbatim from a pinned commit, changes marked `ADAPTED`). In F12 the table
-option **VPW physics** (On/Off) is the A/B lever: Off restores EOS torque 0.75/6 and skips all the script corrections.
+option **VPW physics** (On/Off, starts On) is the A/B lever: Off restores EOS torque 0.75/6 and skips all the script corrections.
 `"coil_rampup": 0|1|2` in the same block picks VPW's coil ramp-up (0 fast, the default; 2 slow, which VPW's comment ties to
 tap passes): a feel choice for Gary, one line to compare.
 Test flipper shots (`ATBat`) go through the same path as a player's press. Not yet in it: SlingshotCorrection, inlane
@@ -198,11 +283,15 @@ are only the `phys:` items (`templates/autotest-physics.vbs`) plus the flipper s
 4/6/16/30, empty-bat swing time, key-to-coil delay through the ROM, a ball down the inlane onto a held bat, cradle
 bounces, live catch at bat-up offsets, tap passes, and every flipper shot's exit angle and speed. The generator picks
 each bounce item's approach (no other part in the way) and stops if a part has none: that part may be walled in
-(lesson 69). `Play-Test -Vpw on|off` forces the F12 option in every copy (`AT_VPW`), so one build gives both sides;
+(lesson 76). `Play-Test -Vpw on|off` forces the F12 option in every copy (`AT_VPW`), so one build gives both sides;
 `scripts/physics_report.py <build> <tag on> <tag off>` writes `physics-report.md`, summary table first, and exits 1 on a
 failed check. Run both sides on the cabinet (3 copies, about 7 minutes a side): on a busy SERVER game time runs ahead of the
 physics, so key to coil read 41 ms against 2.8 and bats fired late (r93pp; the report leaves such shots out and counts them).
-One failed item: fix it, then rerun just that with `-Scenario 'phys:tap:R:80 x3'` and join the tags, later ones winning:
+**One physics item on any test build**, the normal AUTOTEST one included: `Play-Test -Vpw on -Scenario 'phys:tap:L:70 x5',
+'phys:catch:R:6 x5'`. The report ends with PASS or FAIL per item (`physics_report.py --items <build>/<tag>`): tap = reached the
+other bat, catch = stopped, inlane = went over the held bat to the other one, as on the real game, cradle = came to rest. Inlane balls start `slow` (top of the inlane),
+`ramp` (off the ramp) or `g80` (let go 80 units before the bat). `:e66`, `:b60` or `:f30` after an item's name tries another
+raised angle, bat bounce or bat friction for that item, without a rebuild. In a -Physics build, a rerun item's tag is joined to the full run's, later ones winning:
 `physics_report.py <build> physon1+../<rN>pp/tapon1 physoff1+...`. Reports are kept in `titles/<set>/physics-report.md`.
 ```powershell
 pwsh -File scripts/Build-Table.ps1 -Title ehoh -Rev <rN>ph -AutoTest -Physics
@@ -213,6 +302,8 @@ python -X utf8 scripts/physics_report.py F:\Spike2\builder\elvira\build\<rN>ph p
 
 ## Rules
 
+- **Never ask Gary to test something that hasn't passed** (Gary, 2026-12-21; lesson 82). Everything on his list has passed on the exact
+  build he gets, with VPW physics on. A failing item is fixed first, or named as not working and left out of the questions.
 - New file names only. Never overwrite a cabinet table, never edit the live Tables folder in place.
 - Never point `-Convert`/`-Audit`/`-Play` at the cabinet: `Invoke-Vpx.ps1` refuses `Z:\`, `\\virtualpin\` and the
   OneDrive Tables path.
@@ -229,14 +320,15 @@ python -X utf8 scripts/physics_report.py F:\Spike2\builder\elvira\build\<rN>ph p
 
 ## Cabinet rules (from spike-tables `references/cabinet.md`)
 
-Check `Win32_Process` for `VPinballX*`, ask Gary for hands-off time, message the main session (`server-vpxbh-main`)
-and any linked session that uses the cabinet (the table editor) before launching, and wait for an explicit
-"done" from whoever holds it (an idle process list is not enough: another session's runner may be between
-launches, as on 2026-12-20 13:00); say when done. TEST-GUIDE numbers: read the highest in use right before adding
+**No ask needed** for the two scripts that check and lock for themselves, on Gary's standing OK (2026-12-21): installs
+(`Install-Cabinet.ps1`) and play-test copies (`Play-Test.ps1`, whenever he isn't playing, several at once).
+
+Anything else that launches VPX there: take the lock with `../vpx-table-author/shared/scripts/Cabinet-Lock.ps1` (its DCOM
+check refuses while VPX runs; lesson 40), ask Gary for hands-off time, message the main session (`server-vpxbh-main`) and any
+linked session that uses the cabinet, and wait for an explicit "done" from whoever holds it (an idle process list is not
+enough: another session's runner may be between launches, as on 2026-12-20 13:00); say when done. TEST-GUIDE numbers: read the highest in use right before adding
 a row (another session may have just taken the next one). Launch through a
 one-shot `schtasks /it` task; close VPX through CIM Terminate. Copy to the cabinet only finished, SHA-256-checked files.
-Exception: play-test copies (`Play-Test.ps1 -CabinetRuns`) need no ask. Gary's standing OK (2026-12-21) is to use the
-cabinet as a test machine whenever he isn't playing, several copies at once. The script's lock and checks replace the ask.
 
 ## Cabinet test runs
 
@@ -258,7 +350,8 @@ cabinet. A copy takes one slot, not the machine:
   Play-Test process (PID and start time), so a claim whose process is gone is free again (a cabinet one after the repair below).
 - The slot places the playfield, LCD and caption at x = 20 + 380 x slot, so copies of different sessions tile side by side
   (Gary, 2026-12-21: three sessions' copy 0 stacked on one spot).
-- No slot free: the copy takes a numbered ticket (`slots\queue\`) and looks again every 5 s. First come, first served, on both
+- No slot free: the copy takes a numbered ticket (`slots\queue\`). Only the first in line for a machine looks at it,
+  every 5 s; the others read the ticket files, every 10 s, and start no process and no WMI query. First come, first served, on both
   machines. A run holds one ticket at a time, so a 6-copy run holds a one-copy check up for one turn at most.
 - `Show-Slots.ps1` shows every slot with its run, who waits in line, and who has asked for the cabinet alone.
 
@@ -295,7 +388,7 @@ none of it optional:
 - Shows a caption window under each cabinet copy, as on SERVER: copy number, item n of N, time run and left, the
   item's sentence, TRAPPED / NOT BACK / STALL notes. It runs in Gary's session from the same launcher, reads that copy's
   log on the cabinet, and is closed with its copy.
-- Heals a run that was killed mid-way (`Repair-CabOrphans`, by every run that wants a cabinet slot, at least once a minute). Each
+- Heals a run that was killed mid-way (`Repair-CabOrphans`, by the run that is first in line for the cabinet: when a dead run's claim is there, and every 3 min). Each
   run writes `owner.json` (SERVER PID and start time). Test processes whose run's Play-Test is gone are closed, their
   junctions removed and its slots freed; the shared lock goes only when no live run holds a slot. Tested 2026-12-21: a run killed with 2 copies up left 9
   processes and its lock; the next run cleared them all, then ran. `Repair-CabOrphans -DryRun` only reports.
@@ -309,8 +402,11 @@ none of it optional:
   lines per wall-clock second, per minute (VPX's clock); and VPMU's emulated/wall ratio (the Stern CPU). A copy needs
   both at about 1.00.
 
-SERVER cap (Gary, 2026-12-21): at most 3 VPX on SERVER at once, counted across all sessions (4 froze his RDP). The copies run at
-below-normal priority, so his own windows come first; if he says SERVER is hard to use, go to 2.
+SERVER cap (Gary, 2026-12-21): at most 3 VPX on SERVER at once, counted across all sessions (4 froze his RDP). The tables run at
+normal priority, Play-Test and its helpers below normal. Below normal the tables starve whenever SERVER is full, and other
+sessions' tool calls alone take about a third of it (each starts a `pwsh`, about 1 s of CPU). Measured 2026-12-21 with 3 copies at 100% CPU: Stern CPU 0.44-0.60
+of real time below normal, 0.86-0.92 at normal. So 3 SERVER copies still don't hold real time while sessions work: run what
+depends on shot timing on the cabinet. If Gary says SERVER is hard to use, go to 2.
 `-MaxServerCopies` (default 3): a SERVER copy waits for a free slot, it never fails for it. It counts every VPX process on SERVER as well as the slot files, so copies started outside Play-Test count too.
 Every kill in these scripts is by PID or by the run's own command line, never by process name.
 
@@ -338,9 +434,10 @@ copies per play test. Re-measure after a VPX, VPMU or table change that adds loa
 | `../vpx-table-author/shared/scripts/Invoke-Vpx.ps1` | (shared with the editor) One VPX command line (Convert / Audit / ExtractVBS / Play) with timeout, kill, stuck-dialog dump and log scan; `-PrefPath` gives a run its own log |
 | `../vpx-table-author/shared/scripts/Test-VbsSyntax.ps1` | (shared) cscript compile check without running + top-level name clashes with core.vbs / controller.vbs / spike2.vbs + script-level names that hide a VBScript built-in |
 | `scripts/overlay_spec.py` | Draw the spec over the playfield figure (review gate) |
+| `scripts/Collider-Picture.ps1` (+ `collider_picture.py`) | The collision picture of a build: every collider VPX has, in red, over the manual's drawing, whole table or close-ups (step 4) |
 | `scripts/rectify_photo.py` | Map an overhead playfield photo onto VPX units (homography from point pairs) and blend it with the figure |
 | `scripts/render_figure.py` | Render a manual figure at 1 px per VPX unit, plus a gridded copy for reading positions |
-| `scripts/Play-Test.ps1` | The play test: `-Copies N` placed automatically (the first free slot on either machine), or `-Runs` SERVER copies plus `-CabinetRuns N` on the cabinet, screenshots (SERVER), load, frame rate (cabinet), real-time ratio, then `plot_tracks.py` |
+| `scripts/Play-Test.ps1` | The play test: `-Copies N` placed automatically (the first free slot on either machine), or `-Runs` SERVER copies plus `-CabinetRuns N` on the cabinet, screenshots (SERVER), load, frame rate (cabinet), real-time ratio, then `plot_tracks.py`. **`-Scenario '<name>: x,y vx,vy ...'`** runs only the situations you name, with no rebuild, and prints each path (step 5) |
 | `scripts/Show-Slots.ps1` | What every test slot on both machines is doing now, who waits in line, who has asked for the cabinet alone; read-only, `-Watch 30` refreshes |
 | `scripts/Suite-Test.ps1` | **The pre-install suite** (before every install): shot-map window search + repeats, drop sweep, over every free slot (`Play-Test.ps1 -Copies N -Machine auto -Suite`); writes `build\<Rev>\<Tag>\suite\report.md`; exit 1 on any failure |
 | `scripts/Test-SuiteGate.ps1` | The install's suite check alone: the newest suite report with the build's spec and generator hashes, PASS or its known-bad list (`Install-Cabinet.ps1` runs it first; stops only with no report) |
@@ -355,8 +452,8 @@ copies per play test. Re-measure after a VPX, VPMU or table change that adds loa
 | `scripts/video_ball.js` | Follow the real ball in a YouTube video, in the page: finds mode intros, draws time-slice and path pictures, measures the bats. **When sources disagree about a path** (`how-pinball-plays.md`, "Settle it on video"); one job at a time |
 | `scripts/video_to_vpx.py` | Ball positions and flipper bats read off a video -> VPX units, speed, heading, bat angles, from 8 or more lamps |
 | `scripts/find_circles.py` | Find circles (posts, rings, inserts) in a vector playfield figure page; writes a JSON list |
+| `scripts/flip_contact.py` | Where the ball met the bat in each flipper shot of a run (% from pivot to tip) and what it then hit: the numbers for Gary's shot sheets |
 | `scripts/register_figure.py` | Align a raster manual figure (e.g. the rubber-location page) onto the reference figure: scale and offset from edge cross-correlation |
-| `references/story-deck.md` | **When Gary asks for the slides / presentation / "what have you done"**: a picture-led deck of the work so far, with how each thing was worked out, republished to the same artifact |
 | `scripts/Show-TestCaption.ps1` | The caption window Play-Test puts under each running copy: the current test item as a plain sentence (from `test-items.json`, which the build writes beside the pack), item number, time run and left, and any TRAPPED / NOT BACK / STALL as it happens |
 | `scripts/Install-Cabinet.ps1` | Install a tested build on the cabinet in one go: waits for the cabinet lock (DCOM VPX check, `-WaitMinutes`), copy without overwriting + SHA-256, launcher, TEST-GUIDE row, load check with NVRAM backup and restore, setup-log entry. Every check fails loudly (lesson 40); `-SkipLoadCheck` while Gary is at the cabinet |
 | `scripts/parts_coverage.py` | Every ROM switch, coil and motor (device CSV) and every manual assembly (`titles/<id>/assemblies.json`) against the spec parts: covered, missing, unsure; writes `titles/<id>/parts-coverage.md` |
@@ -366,7 +463,8 @@ copies per play test. Re-measure after a VPX, VPMU or table change that adds loa
 | Template | Is |
 |:--|:--|
 | `templates/spike2-native.vbs` | Native VPMU start (VPMU README "Making a table"), keys, Table1_Init |
-| `templates/autotest.vbs` | The test harness block (`--autotest` only): coin/START, switch sweep, shots, flipper shots (cradle, drop, refire after 40-420 ms), 20 ms ball paths, STALL detector for dead spots |
+| `templates/autotest.vbs` | The test harness block (`--autotest` only): coin/START, switch sweep, shots, flipper shots (cradle, drop, refire after 40-420 ms), 20 ms ball paths, STALL, TRAPPED and NOT BACK checks, the suite's window search and drop sweep, `-Scenario` items |
+| `templates/vpw-physics.vbs` | VPW's flipper and dampener code, added when the spec has `"physics": "vpw"` (see "VPW physics") |
 | `templates/spike2-table.ini`, `spike2-lcd.nix` | Per-table ini (ScoreView, Nixie, Direct3D 12) and the 1360x768 LCD layout |
 
 ## References
@@ -377,11 +475,12 @@ copies per play test. Re-measure after a VPX, VPMU or table change that adds loa
 | `references/how-pinball-plays.md` | **A ball does something wrong** (symptom table at the top), or before building or testing an element: what a real orbit, ramp, gate, pop, scoop does, real speeds and sizes in VPX units, a test per element, how to find the cause |
 | `references/sources.md` | The numbered sources behind `how-pinball-plays.md`, and what each one gave |
 | `titles/<set>/rules.md` | Before writing or judging any shot test of that title: expected switch order, returns, qualifiers, open disagreements |
+| `references/story-deck.md` | Gary asks for the slides / presentation / "what have you done": a picture-led deck of the work so far, with how each thing was worked out, republished to the same artifact |
 | `references/retro.md` | After each milestone (add a section); before a new title (the open fixes) |
 | `../vpx-table-author/shared/references/craft.md` | (shared) Before physics (M6), looks (M7), ramps, inserts, targets: VPW standards, nFozzy/Roth/Fleep, materials, lighting, images, cited |
 | `../vpx-table-author/shared/references/` | (shared) `pack-format.md`, `testing.md`, `gary-touchpoints.md`, `assets.md`; `scripts/Cabinet-Lock.ps1` for cabinet hand-off, `scripts/Test-Slots.ps1` for the test slots, tickets and the play tests' shared lock |
 | `references/lessons.md` | Before changing the generator or debugging a build: every trap hit so far, with the fix |
-| `titles/ehoh/README.md` | Working on Elvira: sources, receipts, what's next |
+| `titles/ehoh/README.md` | Working on Elvira: sources, results per build, what later proved wrong |
 | `../vpx-table-author/planning/` | The original research, plan and critique (builder-plan, critic, research-*) |
 | `../spike-tables/` | Cards, ROM sets, cabinet plumbing, launchers, TEST-GUIDE |
 
@@ -395,9 +494,9 @@ copies per play test. Re-measure after a VPX, VPMU or table change that adds loa
 | M3.2 | Everything else at playfield level: every post and rubber (manual's rubber-location page), top-lane guides and lane dividers, wire rails and ball guides (top/bottom assembly pages), checked on the rectified photo (Gary 2026-12-20) | Elvira: done (r33), shipped inside M4.1 |
 | M4 | Ramps, one at a time: **left ramp** (with its plastic return to the left inlane), **right ramp**, **house ramp**; placed-ball and flipper-shot tests before Gary | Elvira: done (r44 79/81; left, right, house ramps; cabinet #42); house lift, lock and diverter are M5 |
 | M5 | Mechs: every coil- or motor-driven toy (crypt door, scoop and VUK; house diverter, house ramp lift, turret; trunk lock; garage up-down post; drop target; VUKs) | Elvira: M5.2 (garage lock, drop target, gargoyle targets, crypt opto; r51 86/90; cabinet #43), then the rest as the "M6" build (r59 46/49; cabinet #44): crypt door, crypt/trunk/house/cellar locks, stairs lift, manual plunger, every one driven by the ROM. Generator: `droptarget` parts; spec `mechs` (coil posts, drop resets), `locks`, `motors` (Controller.GetMech), held coils (`SolOnAboveZero`), `plunger` parts and `plunge_tests`. Control gate (coil 19) and back door (47) came in M6.1. Open: see `titles/ehoh/README.md` |
-| M6 | Physics: VPW standards (nFozzy flippers, rubber dampening, materials; craft.md), real bat size; Gary's feel verdicts | Elvira: started with build M6.8 (VPW walls and flippers, F12 switch to compare). **Build names run ahead of milestones here:** builds "Claude M6" to "M6.7" were the rest of M5 (mechs) plus geometry fixes; from M6.8 the build and milestone numbers agree again |
-| M7 | **Looks (required: Gary wants it as real and exact as possible)**: real playfield art, plastics, decals, toys (house, skull, For Sale sign), lighting | |
-| M8 | Generalise: a second title reaches M1 from a new spec | |
+| M6 | Physics: VPW standards (nFozzy flippers, rubber dampening, materials; craft.md), real bat size; Gary's feel verdicts | Elvira: started with build M6.8 (VPW walls and flippers, F12 switch to compare). **Build names run ahead of milestones here:** builds "Claude M6" to "M6.7" were the rest of M5 (mechs) plus geometry fixes; from M6.8 the build and milestone numbers agree again. M6.8 is on the cabinet as #49 (2026-12-21); both orbits still fail |
+| M7 | **Looks (required: Gary wants it as real and exact as possible)**: real playfield art, plastics, decals, toys (house, skull, For Sale sign), lighting | Elvira: art, plastics and toys not started (2026-12-21); lamp places and colours in test on their own branch |
+| M8 | Generalise: a second title reaches M1 from a new spec | Not started (2026-12-21) |
 
 **Coverage rule:** before a title starts, map every page of the manual's parts section (every location drawing and every
 playfield assembly) to a milestone, in ``titles/<set>/README.md``. Nothing on the real machine may be left without one

@@ -20,6 +20,8 @@
 #   -Scenario 'lane corner: 61,480 2,-27 roll 1 x5 expect 32 83', 'flip:R:75 x3 expect 32'   (add 'gate' to open the control gate)
 #   'trunk open: 225,860 -2,-34 roll 0.5 x3 after 25 26 27 wait 4 expect 34'   (after = switches closed first, as if hit: what the
 #   game needs before the shot counts; wait = seconds for its motor, default 2)
+#   'flip:R:50 x5 newgame expect 43 54'   (newgame = every try in a game of its own: a slam tilt, coins, START. For what a game
+#   offers once, like the lit house. About 25 s more per try)
 # -Tag puts this play test's runs in build\<Rev>\<Tag>\ (a new folder), so repeated tests of one build never mix logs.
 param(
    [Parameter(Mandatory)][string]$Title,
@@ -31,7 +33,7 @@ param(
    [int]$CabinetRuns = 0,
    [string]$Tag = '',
    [ValidateSet('', 'on', 'off')][string]$Vpw = '',   # force the F12 "VPW physics" option in every copy (AT_VPW); '' = the option as set
-   [string[]]$Scenario = @(),    # only these situations: 'name: x,y vx,vy [roll 0..1] [xN] [gate] [after 25 26 27 [wait 2]] [expect 32 83]' or '<item> [xN] [after ...] [expect ...]'
+   [string[]]$Scenario = @(),    # only these situations: 'name: x,y vx,vy [roll 0..1] [xN] [gate] [newgame] [coil 13] [after 25 26 27 [wait 2]] [expect 32 83]' or '<item> [xN] [after ...] [expect ...]'
    [int]$Copies = 0,             # with -On: how many copies in all (instead of -Runs / -CabinetRuns)
    [Alias('Machine')][ValidateSet('auto', 'server', 'cabinet')][string]$On = 'auto',   # -Machine works too ($Host is reserved)
    [int]$CabinetMax = 3,         # cabinet slots, all sessions counted. Measured 2026-12-21 (SKILL.md "Cabinet test runs"): 3 copies hold real time, 4 don't
@@ -50,6 +52,9 @@ $s = Get-Content $spec -Raw | ConvertFrom-Json
 $out = Join-Path $Work "$($s.table.work_folder)\build\$Rev"
 $vpx = Get-ChildItem $out -Filter '*AUTOTEST.vpx' | Select-Object -First 1
 if (-not $vpx) { throw "no AUTOTEST .vpx in $out (build with -AutoTest)" }
+# Gary works on SERVER, and every waiting or watching run costs CPU there: this process and its helpers (captions, job hosts)
+# run at below-normal priority; only the test tables themselves run at normal (below)
+$me = Get-Process -Id $PID; try { $me.PriorityClass = 'BelowNormal' } catch { }
 # --- slots: one claim file per running copy under $SlotDir, shared by every session, for both machines (Test-Slots.ps1,
 # loaded by Cabinet-PlayTest.ps1). A claim names the Play-Test process (PID + start time); a claim whose process is gone is
 # stale. The slot places the copy's windows and caption, so copies from different sessions tile side by side (Gary,
@@ -88,12 +93,16 @@ if ($Scenario) {
       $gate = if ($c -match '\sgate\b') { 1 } else { 0 }
       $first = if ($c -match '\safter\s+([\d ,]+)') { @($Matches[1] -split '[ ,]+' | Where-Object { $_ }) -join ',' } else { '' }
       $wait = if ($c -match "\swait\s+($n)") { $Matches[1] } else { '2' }
+      $coil = if ($c -match '\scoil\s+(\d+)') { $Matches[1] } else { '' }   # pulsed 1 s after the ball is placed
+      $new = if ($c -match '\snewgame\b') { 1 } else { 0 }
       if ($c -match "^\s*([^:;|]+):\s*($n),($n)\s+($n),($n)") {
          $m = $Matches; $name = $m[1].Trim(); $roll = if ($c -match "\sroll\s+($n)") { $Matches[1] } else { '0' }
-         $cases["shot:$name"] = $exp; "$name;$($m[2]);$($m[3]);$($m[4]);$($m[5]);$roll;$rep;$gate;$first;$wait"
-      } elseif ($c -match '^\s*((?:flip|shot|plunge|dwell|phys):.+?)(?=\s+(?:x\d+|gate|expect|after|wait|roll\s+[\d.]+)\b|\s*$)') {
+         $cases["shot:$name"] = $exp; "$name;$($m[2]);$($m[3]);$($m[4]);$($m[5]);$roll;$rep;$gate;$first;$wait;$coil;$new"
+      } elseif ($c -match '^\s*((?:flip|shot|plunge|dwell|phys):.+?)(?=\s+(?:x\d+|gate|newgame|coil|expect|after|wait|roll\s+[\d.]+)\b|\s*$)') {
          $name = $Matches[1]; if ($name -notlike 'phys:*') { $cases[$name] = $exp }   # physics items: physics_report.py judges them
-         "$name;;;;;;$rep;$gate;$first;$wait"
+         "$name;;;;;;$rep;$gate;$first;$wait;$coil;$new"
+      } elseif ($c -match "^\s*fine\s+($n),($n)\s+($n),($n)\s*$") {   # log every ball inside this box every 1 ms (FINE lines): what does it hit there
+         "fine;$($Matches[1]);$($Matches[2]);$($Matches[3]);$($Matches[4]);0;0;0;;0"
       } elseif ($c -match '^\s*skill\b') {   # the skill shot: each served ball is plunged and dropped through the spec's top lane first (N times)
          if (-not $s.test.skill_switch) { throw 'the spec has no test.skill_switch' }
          $cases["skill:$($s.test.skill_switch)"] = @("$($s.test.skill_switch)"); "skill;;;;;;$rep;0;;0"
@@ -113,9 +122,9 @@ elseif ($old -and $auto) { $autoHosts = @('server'); "note: run$($old[0])\at.log
 $shots = Join-Path $out 'shots'
 New-Item -ItemType Directory -Force $shots | Out-Null
 $checks = $spec
-if ($cases.Count) {   # the report checks only these situations; the table's parts stay (ramps, for the hop filter)
+if ($Scenario) {   # the report checks only these situations (none when they are all physics items: physics_report.py judges those); the table's parts stay (ramps, for the hop filter)
    $checks = Join-Path $out 'scenario.json'
-   [ordered]@{ scenario = $cases; parts = $s.parts } | ConvertTo-Json -Depth 30 | Set-Content -LiteralPath $checks -Encoding utf8
+   [ordered]@{ scenario = $cases; parts = $s.parts; test = @{ lock_watch = $s.test.lock_watch } } | ConvertTo-Json -Depth 30 | Set-Content -LiteralPath $checks -Encoding utf8
 }
 $invoke = Join-Path $skill '..\vpx-table-author\shared\scripts\Invoke-Vpx.ps1'
 $baseIni = Get-Content $Ini -Raw
@@ -191,9 +200,30 @@ function Watch-Dialogs {
       }
    }
 }
-# one pass of the watch: logs, cabinet checks, load, screenshots, and slots of finished SERVER copies freed
+# SERVER's CPU and GPU load, read in this process. (Until 2026-12-21 every run, waiting ones too, started nvidia-smi and
+# asked WMI for it every 5 s: 60 + 300 ms of CPU each time, plus WMI's own process)
+if (-not ('PtLoad' -as [type])) {
+   Add-Type -TypeDefinition @'
+using System; using System.Runtime.InteropServices;
+public static class PtLoad {
+  [DllImport("kernel32.dll")] static extern bool GetSystemTimes(out long idle, out long kernel, out long user);
+  [StructLayout(LayoutKind.Sequential)] struct Util { public uint gpu, mem; }
+  [DllImport("nvml.dll")] static extern int nvmlInit_v2();
+  [DllImport("nvml.dll")] static extern int nvmlDeviceGetHandleByIndex_v2(uint i, out IntPtr d);
+  [DllImport("nvml.dll")] static extern int nvmlDeviceGetUtilizationRates(IntPtr d, out Util u);
+  static long i0, a0; static IntPtr dev; static int state;
+  public static int Cpu() { long i,k,u; GetSystemTimes(out i, out k, out u); long all=k+u; int r = all==a0 ? 0 : (int)Math.Round(100.0*(1-(double)(i-i0)/(all-a0))); i0=i; a0=all; return r; }   // average since the last call
+  public static int Gpu() { try { if (state==0) state = nvmlInit_v2()==0 && nvmlDeviceGetHandleByIndex_v2(0, out dev)==0 ? 1 : -1; Util u; return state==1 && nvmlDeviceGetUtilizationRates(dev, out u)==0 ? (int)u.gpu : -1; } catch { state=-1; return -1; } }
+}
+'@
+}
+$null = [PtLoad]::Cpu()
+# one pass of the watch: logs, cabinet checks, load, screenshots, and slots of finished SERVER copies freed. A run that only
+# waits has nothing to watch
+$nextLog = 0; $nextCabLoad = 0; $cabLoad = ','
 function Step-Watch {
-   Save-NewLog
+   if (-not $logSrc.Count -and -not $jobs.Count) { return }
+   if (((Get-Date) - $t0).TotalSeconds -ge $script:nextLog) { $script:nextLog = ((Get-Date) - $t0).TotalSeconds + 5; Save-NewLog }
    if (((Get-Date) - $t0).TotalSeconds -ge $script:nextDlg) { $script:nextDlg = ((Get-Date) - $t0).TotalSeconds + 2; Watch-Dialogs }
    foreach ($k in @($slotOf.Keys)) { if ($jobs[$k].State -ne 'Running') { Remove-Slot $slotOf[$k]; $slotOf.Remove($k) } }
    if ($script:cabLive -and ((Get-Date) - $t0).TotalSeconds -ge $script:nextCab) {
@@ -202,37 +232,45 @@ function Step-Watch {
       if ($script:Cab.Aborted) { "cabinet: $($script:Cab.Aborted)"; $script:Cab.Aborted = $null }   # (each copy frees its slot as soon as it is done)
    }
    $el = [int]((Get-Date) - $t0).TotalSeconds
-   $procs = @(Get-Process VPinballX* -ErrorAction SilentlyContinue | Where-Object { $_.StartTime -gt $t0 -and $_.Id -in $script:myPids })
+   $procs = if ($script:myPids.Count -and ($el -ge $script:nextLoad -or $el -ge $script:next)) { @(Get-Process -Id $script:myPids -ErrorAction SilentlyContinue | Where-Object { $_.Name -like 'VPinballX*' -and $_.StartTime -gt $t0 }) } else { @() }
    if ($el -ge $script:nextLoad) {
-      $script:nextLoad += 5
-      $cpu = [int](Get-CimInstance Win32_Processor | Measure-Object LoadPercentage -Average).Average
-      $gpu = try { [int]((& nvidia-smi --query-gpu=utilization.gpu --format=csv,noheader,nounits) | Select-Object -First 1) } catch { -1 }
-      $cl = if ($script:cabLive) { try { Get-CabLoad } catch { ',' } } else { ',' }
+      $script:nextLoad = $el + 5
+      $cpu = [PtLoad]::Cpu(); $gpu = [PtLoad]::Gpu()
+      $cl = ','
+      if ($script:cabLive -and $el -ge $script:nextCabLoad) { $script:nextCabLoad = $el + 15; try { $cl = Get-CabLoad } catch { } }
       "$el,$cpu,$gpu,$($procs.Count),$cl" | Add-Content $load
    }
    if ($el -ge $script:next) {
-      $script:next += $ShotEvery
+      $script:next = $el + $ShotEvery
       foreach ($p in $procs) { try { & $saver -ProcessId $p.Id -OutPrefix (Join-Path $shots ('t{0:D3}_p{1}' -f $el, $p.Id)) | Out-Null } catch { } }
    }
 }
 $cabOn = $false; $cabLive = $false
 # --- the copies still to start, one line per set of machines they may use. Each line holds one ticket, for its next copy
 $lines = @(
-   if ($CabinetRuns) { @{ Hosts = @('cabinet'); Ks = [Collections.Generic.List[int]]@($Runs..($Runs + $CabinetRuns - 1)); Ticket = 0; Said = '' } }
-   if ($Runs) { @{ Hosts = @('server'); Ks = [Collections.Generic.List[int]]@(0..($Runs - 1)); Ticket = 0; Said = '' } }
-   if ($auto) { @{ Hosts = @($autoHosts); Ks = [Collections.Generic.List[int]]@(0..($auto - 1)); Ticket = 0; Said = '' } }
+   if ($CabinetRuns) { @{ Hosts = @('cabinet'); Ks = [Collections.Generic.List[int]]@($Runs..($Runs + $CabinetRuns - 1)); Ticket = 0; Said = ''; Next = [datetime]::MinValue } }
+   if ($Runs) { @{ Hosts = @('server'); Ks = [Collections.Generic.List[int]]@(0..($Runs - 1)); Ticket = 0; Said = ''; Next = [datetime]::MinValue } }
+   # the suite's copy 0 has the plunges: cabinet only (SERVER with three copies runs the game's CPU at 0.86-0.92 of real time)
+   $pin = $Suite -and $auto -and 'cabinet' -in $autoHosts
+   if ($pin) { @{ Hosts = @('cabinet'); Ks = [Collections.Generic.List[int]]@(0); Ticket = 0; Said = ''; Next = [datetime]::MinValue } }
+   if ($auto -gt [int]$pin) { @{ Hosts = @($autoHosts); Ks = [Collections.Generic.List[int]]@([int]$pin..($auto - 1)); Ticket = 0; Said = ''; Next = [datetime]::MinValue } }
 )
 $label = "$($s.table.work_folder)-$Rev$(if ($Tag) { "-$Tag" })"
 function Get-NextCopy {
-   # one try: the first copy that gets a slot now (K, On, Slot, Line), or nothing. Says why it waits when the reason changes
+   # one try: the first copy that gets a slot now (K, On, Slot, Line), or nothing. Says why it waits when the reason changes.
+   # Only the first in line for a machine looks at that machine, every 5 s; the others read the ticket files, every 10 s
    foreach ($q in $lines) {
-      if (-not $q.Ks.Count) { continue }
+      if (-not $q.Ks.Count -or (Get-Date) -lt $q.Next) { continue }
       $k = $q.Ks[0]; $run = "$out run$k"
       if (-not $q.Ticket) { $q.Ticket = New-SlotTicket $q.Hosts $run }
       Update-SlotTicket $q.Ticket
-      $why = @()
+      $why = @(); $q.Next = (Get-Date).AddSeconds(10)
+      $line = @(Get-SlotTickets | Where-Object { $_.Number -lt $q.Ticket -and -not $_.Hung })
       foreach ($h in $q.Hosts) {
-         $r = if ($h -eq 'server') { Enter-ServerSlot $q.Ticket $run $MaxServerCopies @(Get-CimInstance Win32_Process -Filter "Name LIKE 'VPinballX%'" | ForEach-Object { "$($_.CommandLine)" }) }
+         $ahead = @($line | Where-Object { $h -in $_.Hosts }).Count
+         if ($ahead) { $why += "$($h -eq 'server' ? 'SERVER' : $h): $ahead ahead in the line"; continue }
+         $q.Next = (Get-Date).AddSeconds(5)
+         $r = if ($h -eq 'server') { Enter-ServerSlot $q.Ticket $run $MaxServerCopies }
               else { Request-CabSlot $q.Ticket $run $k $label $CabinetMax $Seconds }
          if ($r.Slot -ge 0) {
             Remove-SlotTicket $q.Ticket; $q.Ticket = 0; $q.Said = ''; $q.Ks.RemoveAt(0)
@@ -245,17 +283,16 @@ function Get-NextCopy {
       if ($q.Ks.Count -and $why -ne $q.Said) { Write-Host "$(Get-Date -Format HH:mm:ss) run$k waits for a slot (ticket $($q.Ticket)): $why"; $q.Said = $why }
    }
 }
-$nextTry = Get-Date
 try {
 while ($true) {
    # the next copy that gets a slot; until then the running ones are watched
    $turn = $null
    while (-not $turn -and @($lines | Where-Object { $_.Ks.Count }).Count) {
-      if ((Get-Date) -ge $nextTry) { $turn = Get-NextCopy; $nextTry = (Get-Date).AddSeconds(5) }
-      if (-not $turn) { Start-Sleep -Seconds 1; Step-Watch }
+      $turn = Get-NextCopy
+      if (-not $turn) { Start-Sleep -Seconds $(if ($logSrc.Count -or $jobs.Count) { 2 } else { 5 }); Step-Watch }
    }
    if (-not $turn) { break }
-   $k = $turn.K; $slot = $turn.Slot; $nextTry = Get-Date   # one more may fit right away
+   $k = $turn.K; $slot = $turn.Slot; $turn.Line.Next = [datetime]::MinValue   # one more may fit right away
    if ($turn.On -eq 'cabinet') {
       try {
          Start-CabRuns -Indices $k -Slots $slot -Shards $total -RunRoot $out -Vpx $vpx -BaseIni $baseIni -Seconds $Seconds -Fps $Fps `
@@ -331,10 +368,13 @@ while ($true) {
    for ($i = 0; $i -lt 5; $i++) { Start-Sleep -Seconds 1; Step-Watch }   # stagger, and let this copy show up before the next count
    $new = @(Get-Process VPinballX* -ErrorAction SilentlyContinue | Where-Object { $_.Id -notin $before } | ForEach-Object Id)
    $script:myPids += $new
-   foreach ($id in $new) { $pidRun[$id] = $k; try { (Get-Process -Id $id).PriorityClass = 'BelowNormal' } catch { } }   # Gary works on SERVER: his windows come first
+   # the table itself at normal priority (it inherits this process's below-normal). Below normal it starves whenever SERVER is
+   # full: other sessions' tool calls alone take a third of the CPU. Measured 2026-12-21, 3 copies, CPU at 100%: Stern CPU
+   # 0.44-0.60 of real time below normal, 0.86-0.92 at normal; a normal program waited 1 ms (99%: 31 ms) for the CPU
+   foreach ($id in $new) { $pidRun[$id] = $k; try { (Get-Process -Id $id).PriorityClass = 'Normal' } catch { } }
 }
 while (@($jobs.Values | Where-Object State -eq 'Running').Count -or $cabLive) {
-   Start-Sleep -Seconds 1
+   Start-Sleep -Seconds 2
    Step-Watch
 }
 } finally {
@@ -386,11 +426,16 @@ if ($Suite) {   # the pre-install suite's own report (shot windows, n/N made, en
    python -X utf8 (Join-Path $PSScriptRoot 'plot_tracks.py') ($logs -join ';') $bg (Join-Path $out 'tracks') $checks
 }
 $plotCode = $LASTEXITCODE
+if ($Scenario -match '^\s*phys:') {   # physics items named by the scenario: n of N good per item (physics_report.py VERDICTS)
+   ''
+   python -X utf8 (Join-Path $PSScriptRoot 'physics_report.py') --items $out
+   if ($LASTEXITCODE -and -not $plotCode) { $plotCode = $LASTEXITCODE }
+}
 # lamps: every playfield lamp lit by the ROM, at its drawn place, in its colours (check_lamps.py; the harness's lamp watch)
 $lampArgs = @(($logs -join ';'), $spec, '--out', (Join-Path $out 'lamps.txt'))
 $rt = Join-Path (Split-Path $vpx.FullName) 'roundtrip'   # the built .vpx converted back (Build-Table step 5): its light colours
 if (Test-Path $rt) { $lampArgs += @('--pack', $rt) }
-if ($Scenario -or (Test-Path (Join-Path (Split-Path $vpx.FullName) 'physics-items.json'))) { $lampArgs += @('--need', "$needLamps") }   # a scenario lights only what its shots light: only the lamps it names must be lit
+if ($Scenario -or ((Test-Path $items) -and (Get-Content $items -Raw | ConvertFrom-Json).physics)) { $lampArgs += @('--need', "$needLamps") }   # a scenario lights only what its shots light: only the lamps it names must be lit
 python -X utf8 (Join-Path $PSScriptRoot 'check_lamps.py') @lampArgs
 $lampCode = $LASTEXITCODE
 if ($lampCode -eq 2) { $lampCode = 0 }   # a build from before the lamp watch: nothing to check
