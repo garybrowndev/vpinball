@@ -1565,6 +1565,7 @@ the drawn rubber: that is where p17's lane face (159.2 and 710.4) and lower face
 
 **What Gary would feel:** the inlane mouths are now as narrow as the real machine's, so more balls go down the outlanes than on Claude M7.2.
 If that is too hard for him, the outlane post's bottom hole brings it back to about M7.2, as an owner of the real machine would do it.
+**Decided for M7.3: the bottom hole** (y 1342). Gary played M7.2 on 2026-12-22 and said "Outlanes feel fine"; the bottom hole keeps that (62 of 391 against 57). The text below was written before.
 
 **The outlanes take more balls.** The 391 lane balls of the outlane check:
 
