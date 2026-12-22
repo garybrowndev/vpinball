@@ -151,6 +151,9 @@ merge strategy for Ball History conflicts"):
    - `src/physics/hitball.h` — `friend struct BallHistory` for `m_oldpos`
    - `src/parts/pintable.{h,cpp}` — `AddPart`/`RemovePart` lifecycle
    - build files (`make/*`, CMake templates) if upstream restructured the build
+   - `.github/workflows/vpinball.yml` — keep the fork's `paths-ignore` block under `on: push:`.
+     Without it every skill edit starts a full VPX build (Gary, 2026-12-22: Claude files must
+     never start one)
 4. The **Upstream API Changes table in CLAUDE.md** is the cheat-sheet for what upstream
    renamed (e.g. `m_vhitables.push_back` → `AddPart`, `PinInput` → `InputManager`). When
    a re-integration won't compile, that table usually says why.
@@ -333,13 +336,19 @@ lines that failed. It does not check plugins, shaders, scripts or ini files.
 
 ## CI gating (wait for checks, handle failures)
 
-Every push in this round kicks off a GitHub Actions build on `garybrowndev/vpinball`.
+Every push in this round that changes code kicks off a GitHub Actions build on
+`garybrowndev/vpinball`. A push that changes only Claude files (`.claude/**`, `CLAUDE.md`) starts **no** run
+(`paths-ignore` in `vpinball.yml`), so don't wait for one: the run of the branch's last push
+that changed code still covers it. If you need a run for exactly that commit (a release does),
+start one: `gh workflow run vpinball.yml --repo garybrowndev/vpinball --ref <branch>`.
+
 Two of those builds are gates you must not run past: integration CI (Phase 2 — its
 artifacts ARE the Phase 3 deps) and master CI (Phase 1 — a red master poisons the merge
 down). The pattern is the same each time — **don't passively wait; first poll for the run
 to register, then block on it to completion, then branch on the result.**
 
-**Step 1 — find the run for the commit you just pushed.** The run takes a few seconds to
+**Step 1 — find the run for the commit you just pushed.** Skip this if the push held only
+skill files or `CLAUDE.md`: this loop would never end. The run takes a few seconds to
 appear, so poll until the run whose `headSha` matches your pushed commit shows up:
 
 ```powershell
