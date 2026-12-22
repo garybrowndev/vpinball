@@ -382,3 +382,12 @@ small ball model) and the manual's drawings (`m6-mechs-notes.md`), not from gues
 - **Garage:** the steel loop round its top (`GarageLoop`) and the wedge beside the lock (`GarageLockRight`) turn a garage shot left and down into the lock.
 - **Top lanes:** the five lane rubbers have their drawn size, and the dividers stop at them, so a ball meets rubber there.
 - **Test harness:** real flipper shots are checked for getting in, going round and hits on the way (`flipper_shots.checks`); placed balls carry spin; plunges pull to a depth (lessons 68, 69).
+
+### House and trunk (M6.9, from rules.md D2, D3, D7, D10, D11)
+
+- **Stairs:** their line comes from the drawn rails (p17, p38) and leans left at the top. The old line was the house roof's.
+- **Landing and diverter:** the stairs end on a raised steel landing (p38), 75 high; orbit balls pass under it. Diverter DOWN: a curved blade turns the ball left, it drops off the landing's left edge into the left orbit, over 32, and comes down to the left flipper. Diverter UP: the ball runs on through the back panel into the lock (54).
+- **Released ball (coil 15):** the lock ramp (5.36 item 26) runs right behind the back panel and ends at x ~590. The ball comes out there, rolls off the closed control gate into top lane 63 and the pops. Gary remembered the left orbit; the manual and two video times (rules.md V2, V3) say right.
+- **Trunk mouth:** at floor level the trunk's back end is open to the playfield, between the end of the left orbit's wall and the sleeve post by target 27 (p38; Stern photos da023d5c, 89847500, b03fc639). A lucky ball that rolls in and stays locks there with the lid shut.
+- **Trunk eject (coil 11):** out of that mouth, up and right along the drawn slot, toward the pops. The designers say the same on the reveal stream (R4, 22:13).
+- **Estimates:** landing 75 high (5.30 side view), roof 140, eject speed 30. No source gives the last two.
