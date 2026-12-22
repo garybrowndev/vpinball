@@ -26,13 +26,16 @@ def ball(p, c, r):
     return np.linalg.norm(p - np.asarray(c, float), axis=1) - r
 
 
+WIDE = [0.]      # the least reach of every within; raise it while looking farther from the surface than that (how open a place is)
+
+
 def within(p, lo, hi, f, reach=3.):
     """f only where it matters: more than `reach` outside the box lo..hi the distance to the box stands in for it (always less
     than the true one). A shape of many parts is many times faster this way. reach must be more than the seam's rounding."""
     q = np.maximum(np.asarray(lo, float) - p, p - np.asarray(hi, float))
     d = np.linalg.norm(np.maximum(q, 0), axis=1)
     out = d + .01
-    n = d < reach
+    n = d < max(reach, WIDE[0])
     if n.any():
         out[n] = f(p[n])
     return out
@@ -349,6 +352,10 @@ def atlas(V, T, size, pad=3, cone=.45):
     for l in ed.values():
         for i in l:
             nb[i] += [j for j in l if j != i]
+    for i in np.nonzero(area < 1e-9)[0]:                                    # a triangle without area faces where its neighbours face
+        q = n[nb[i]].sum(0) if nb[i] else np.array([0, 0, 1.])
+        n[i] = q / np.linalg.norm(q) if np.linalg.norm(q) > 1e-9 else [0, 0, 1.]
+    area = np.maximum(area, 1e-9)
     patch = -np.ones(len(T), int)
     axes = []
     for seed in np.argsort(-area):
@@ -565,6 +572,8 @@ def normals(V, T, group=None):
 def write_glb(path, V, T, UV, N=None, name='toy'):
     """V, N in the VPX frame, triangles with (b - a) x (c - a) pointing out as numbers (what mesh() gives), UV with v down"""
     N = normals(V, T) if N is None else N
+    if not (np.isfinite(V).all() and np.isfinite(N).all() and np.isfinite(UV).all()):
+        raise SystemExit('places, normals or texture places are not numbers')
     if volume(V, T) < 0:
         raise SystemExit('the triangles face inward')
     P = (V[:, [0, 2, 1]] / VPU_PER_METER).astype('<f4')

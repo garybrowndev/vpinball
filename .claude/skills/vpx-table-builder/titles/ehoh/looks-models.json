@@ -39,9 +39,9 @@
   {"name": "CryptSkull", "model": "skull", "x": 742.2, "y": 689.3, "z": 0, "rot_z": 20, "stands_on": "the crypt scoop, in the lower half of the crypt's mouth",
    "error": {"x": 1, "y": 1.5, "z": 1.8, "rot_z": 3}, "src": "measured (three of Stern's photos). rot_z: 20.6 from the eyes, 13 from the temples; the crypt's face is drawn at 19 to 20",
    "hinge": {"on": "CryptScoop (looks-crypt.json)", "position": [804.26, 517.37, 19.4], "turn": 20.08, "measured_at": -12.3, "mech": 0,
-             "states": [[0, 21.4, -14.5, 5.2], [500, 0, -14.5, 5.2], [1000, -12.3, 0, 0]], "start": 0,
-             "states_are": "motor, RotX, TransY, TransZ. x, y, z, rot_z above are the shown pose (motor 1000)",
-             "src": "pivot, turn and the three RotX: CryptScoop's own (looks-crypt.json, states). The skull stands on a slide: in the shop's picture of the single part it sits 14.5 further back and 5.2 higher on the scoop than when it is shown on the table (measured from the scoop's corners, +-3), and the film shows the chin over the scoop's lip only when it is down. That it slides evenly between 500 and 1000: estimated"}}
+             "states": [[45, 22.4, -17.9, 4.0], [455, 0, -17.9, 4.0], [545, 0, -17.9, 4.0], [812, -8.0, -17.9, 4.0], [955, -12.3, 0, 0]], "start": 45,
+             "states_are": "motor, RotX, TransY, TransZ: the same table as CryptScoop's (looks-crypt.json, states). x, y, z, rot_z above are the shown pose (motor 955 and up)",
+             "src": "pivot, turn, RotX and the slide: the crypt worker's (looks-crypt.json; the ROM's stops from m6-rom-probe.md). The skull stands on a slide: in two pictures of the single part it sits 17.9 further back and 4.0 higher on the scoop than when it is shown on the table (this worker's own reading of one of them: 14.5 and 5.2, +-3). That it slides between motor 812 and 955: estimated, chosen so that it never touches the crypt's front plate (smallest gap 3.7)"}}
  ],
  "bracket_top": {"z": 66.7, "src": "measured: front edges of the four steel brackets, two or three pictures each: 64.1 to 69.3 (+- 1 to 4), and the soles 66.0 to 67.4. The spec's bracket walls are 60 (house) and 45 (crypt) high, so what is seen of a bracket must reach 66.7 or the figures float"}
 }
