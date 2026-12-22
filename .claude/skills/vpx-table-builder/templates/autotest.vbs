@@ -49,6 +49,12 @@ Dim atCaseRoll : Set atCaseRoll = CreateObject("Scripting.Dictionary")   ' scena
 Dim atCaseGate : Set atCaseGate = CreateObject("Scripting.Dictionary")   ' scenarios that open the control gate as the ball is placed
 Dim atCaseFirst : Set atCaseFirst = CreateObject("Scripting.Dictionary")   ' scenario -> Array("25,26,27", seconds): switches to close before the ball is placed
 Dim atCaseCoil : Set atCaseCoil = CreateObject("Scripting.Dictionary")   ' scenario -> a coil to pulse 1 s after the ball is placed (13: the garage lock post drops)
+Dim atCaseNew : Set atCaseNew = CreateObject("Scripting.Dictionary")   ' scenarios that each start in a new game (the option "newgame"): what a game offers once, like the lit house
+Dim atNewReady : atNewReady = -1   ' the list position whose new game was started
+Dim atEnding, atEmptySince : atEnding = 0 : atEmptySince = 0   ' second the old game was ended (slam tilt): its balls drain, no rescue
+Dim atSeen : Set atSeen = CreateObject("Scripting.Dictionary")     ' every ball met so far: a new one beside a lock's exit was just let go
+Dim atFollow : Set atFollow = CreateObject("Scripting.Dictionary")   ' ball -> Array(lock, second it came out): its path is logged for 6 s
+Dim atFlipRetry : atFlipRetry = 0   ' how often this flipper shot was tried again because the ball did not settle on the bat
 Dim atCaseReady : atCaseReady = -1   ' the list position whose first switches were closed
 Dim atSkillAsk : atSkillAsk = 1   ' skill shots to make (last copy): one in a sweep, as many as the scenario "skill xN" says, else none
 Dim atFlashOf : Set atFlashOf = CreateObject("Scripting.Dictionary")   ' scenario "lamps 183 187": lamp number -> second it was last lit; each new flash is logged
@@ -111,6 +117,7 @@ Sub ATScenarioList(txt)
 			If f(7) = "1" Then atCaseGate(hit(0)) = True
 			If f(8) <> "" Then atCaseFirst(hit(0)) = Array(f(8), CDbl(f(9)))
 			If UBound(f) >= 10 Then If f(10) <> "" Then atCaseCoil(hit(0)) = CInt(f(10))
+			If UBound(f) >= 11 Then If f(11) = "1" Then atCaseNew(hit(0)) = True
 			For k = 1 To CInt(f(6))
 				n = n + 1 : ReDim Preserve lst(n) : lst(n) = hit
 			Next
@@ -539,6 +546,25 @@ Sub ATLockWatch(bl, s)
 		End If
 	End If
 End Sub
+' a ball a lock lets go (spec locks: a new ball at the lock's exit): its path, "OUT Trunk 12: x,y,height", for 6 s, whatever ball
+' the test itself follows
+Sub ATFollowOut(bl, s)
+	Dim x
+	If Not atSeen.Exists(bl.ID) Then
+		atSeen(bl.ID) = True
+		For Each x In BldLockExits
+			If Abs(bl.X - x(1)) < 200 And Abs(bl.Y - x(2)) < 200 Then atFollow(bl.ID) = Array(x(0), s)
+		Next
+	End If
+	If Not atFollow.Exists(bl.ID) Then Exit Sub
+	x = atFollow(bl.ID)
+	If s - x(1) > 6 Or s < x(1) Then atFollow.Remove bl.ID : Exit Sub
+	ATLog "OUT " & x(0) & " " & bl.ID & ": " & CInt(bl.X) & "," & CInt(bl.Y) & "," & CInt(bl.Z - bl.Radius)
+End Sub
+' coins and START again: the game is over
+Sub ATNewGame
+	atNoBallSince = 0 : atBackSince = 0 : atCrowdSince = 0 : atT0 = GameTime - 11500 : atStep = 0 : atNextLaunch = 0 : atNextFlip = 0 : atLastLog = 0
+End Sub
 ' how much a ball rolls along its own path: 0 slides, 1 rolls, below 0 spins backwards (the scenario's "roll", the other way round)
 Function ATRoll(bl)
 	Dim v2 : v2 = bl.VelX ^ 2 + bl.VelY ^ 2 : ATRoll = 0
@@ -572,6 +598,7 @@ Sub TrackTimer_Timer
 			atStill.Remove bl.ID
 		End If
 		ATLockWatch bl, s
+		ATFollowOut bl, s
 		' TRAPPED: moving, but inside a 120-unit circle for 8 s (a ball bouncing between pops forever, lesson 39); a ball at a
 		' place it rests by design (locks, kickers, the plunger) is not trapped
 		If ATRestSpot(bl) Then
@@ -590,6 +617,7 @@ Sub TrackTimer_Timer
 		Dim dr : For Each dr In atDrains   ' about to drain: back into play (suite: only the tracked ball or the last one; extra
 		' multiball balls drain, or they stay in play for the rest of the run and crowd the flippers: r76-suite-c)
 		If atSuite And UBound(b) >= 1 And bl.ID <> atTrackID Then Exit For
+		If atEnding > 0 Then Exit For   ' the old game's balls have to go
 			If (bl.X - dr(0)) ^ 2 + (bl.Y - dr(1)) ^ 2 < dr(2) ^ 2 Then
 				ATLog "RESCUE from " & CInt(bl.X) & "," & CInt(bl.Y)
 				If bl.ID = atTrackID Then atTrackRescued = True   ' a suite try or drop ended in a drain
@@ -662,7 +690,7 @@ Sub FlipTimer_Timer
 		Select Case atFlipStage
 			Case -1   ' the flipper went up 0.3 s ago: now drop the ball onto it (r19: placed at once, the rising bat hit it)
 				If s > atFlipT + 0.3 And UBound(b) >= 0 Then
-					b(a).X = atFlipX : b(a).Y = atFlipY : b(a).VelX = 0 : b(a).VelY = 0 : b(a).VelZ = 0
+					b(a).X = atFlipX : b(a).Y = atFlipY : b(a).VelX = 0 : b(a).VelY = 0 : b(a).VelZ = 0 : ATSpin b(a), 0   ' it kept the spin of its fall
 					atTrackID = b(a).ID : atFlipT = s : atFlipStage = 0
 					If atStill.Exists(b(a).ID) Then atStill.Remove b(a).ID
 				End If
@@ -683,8 +711,9 @@ Sub FlipTimer_Timer
 					Next
 				End If
 				If s > atFlipT + 4 And Not near Then   ' the ball never settled on this flipper: skip this shot (r26: a drained, rescued ball was taken for the cradle)
-					ATLog "cradle " & atFlipSide & " failed: ball at " & CInt(b(a).X) & "," & CInt(b(a).Y) & ", shot skipped"
+					ATLog "cradle " & atFlipSide & " failed: ball at " & CInt(b(a).X) & "," & CInt(b(a).Y) & ", shot skipped" & IIf(atAimName = "" And atFlipRetry < 2, ", again", "")
 					ATBat atFlipSide, False : atFlip = False : atTrackID = -1 : atBallSince = s - 2.9
+					If atAimName = "" And atFlipRetry < 2 And atTarget > 0 Then atFlipRetry = atFlipRetry + 1 : atTarget = atTarget - 1   ' the same item once more (a suite shot picks its next try itself)
 				ElseIf (s > atFlipT + 1.0 And still And near) Or (s > atFlipT + 4 And near) Then
 					If UBound(b) >= 0 Then
 						If Not atCradle.Exists(atFlipSide) Then atCradle(atFlipSide) = Array(b(a).X, b(a).Y) : ATLog "cradle " & atFlipSide & " point set to " & Round(b(a).X, 1) & " " & Round(b(a).Y, 1)
@@ -719,7 +748,7 @@ Sub FlipTimer_Timer
 					End If
 					atFireState = ""
 					If UBound(b) >= 0 Then atFireState = ATState(b(a))   ' read before the bat moves: what differs between two shots at the same %
-					ATBat atFlipSide, True : atFlipStage = 2 : atFlipT = s : atItemT0 = s : atFlipExit = False : atFlipFrac = frac
+					ATBat atFlipSide, True : atFlipStage = 2 : atFlipRetry = 0 : atFlipT = s : atItemT0 = s : atFlipExit = False : atFlipFrac = frac
 					If atAimName <> "" Then   ' a suite shot opens the gate only when its spec says so
 						Dim af : af = BldAim(atAimName) : BldShotPrep atAimName
 						If af(11) Then atGateHold = 3000 : ATGateOpen
@@ -818,8 +847,18 @@ Sub AutoTestTimer_Timer
 		Case 2
 			If s > 16.4 Then Controller.Switch(swStartButton) = False : ATLog "START up" : atStep = 3 : atNextFlip = s + 2 : atNoBallSince = s   ' no ball 15 s after START (the game was still booting, r12): coin up and START again
 		Case 3
+			If atEnding > 0 Then   ' "newgame": wait until the old game's balls are gone for 2 s (30 s at most), also out of the locks: the
+				' game empties the trunk about 7 s after the slam tilt, and starts no game with a ball missing (r110hs fl1)
+				If (UBound(GetBalls) >= 0 Or BldLockedBalls > 0) And s - atEnding < 30 Then atEmptySince = 0 : Exit Sub
+				If atEmptySince = 0 Then atEmptySince = s
+				If s - atEmptySince < 2 Then Exit Sub
+				ATLog "newgame: the table was empty after " & Round(atEmptySince - atEnding) & " s, balls left " & (UBound(GetBalls) + 1) & ", in locks " & BldLockedBalls
+				atEnding = 0 : atEmptySince = 0 : atBallSince = -1 : atTrackUntil = 0 : atHeldSince = 0 : ATNewGame
+				Exit Sub
+			End If
 			' both flippers every 3 s, except during a flipper shot (it holds one flipper itself)
-			If s > atNextFlip And Not atFlip And Not atSuite And atPhys = "" And Not atPhysBuild And (atTrackUntil = 0 Or ATTrackedDown()) Then   ' flip while the tracked ball is down: tracks now last until the ball comes back (r70: balls piled up at the flippers)
+			' and not with the table empty: both flippers skip the haunt's intro, and the ball held in the house came out 0.1 s later (r110hs lit1)
+			If s > atNextFlip And UBound(GetBalls) >= 0 And Not atFlip And Not atSuite And atPhys = "" And Not atPhysBuild And (atTrackUntil = 0 Or ATTrackedDown()) Then   ' flip while the tracked ball is down: tracks now last until the ball comes back (r70: balls piled up at the flippers)
 				Controller.Switch(swLLFlip) = True : Controller.Switch(swLRFlip) = True
 				vpmTimer.AddTimer 250, "If Not atFlip Then Controller.Switch(swLLFlip) = False : Controller.Switch(swLRFlip) = False'"
 				atNextFlip = s + 3
@@ -891,6 +930,16 @@ Sub AutoTestTimer_Timer
 						Exit Sub
 					End If
 					tg = atTargets(atTarget Mod (UBound(atTargets) + 1))
+					' this item starts in a game of its own: a slam tilt ends the old one at once (not needed before the first item)
+					If atCaseNew.Exists(tg(0)) And atNewReady <> atTarget Then
+						atNewReady = atTarget
+						If atLastItem <> "" And BldSlamSwitch > 0 Then
+							ATLog "newgame: slam tilt (" & BldSlamSwitch & ") ends this game" : vpmTimer.PulseSw BldSlamSwitch
+							Controller.Switch(swLLFlip) = False : Controller.Switch(swLRFlip) = False
+							atEnding = s : atEmptySince = 0
+							Exit Sub
+						End If
+					End If
 					' what qualifies the shot, closed the way a hit closes it (the trunk opens after standups 25, 26 and 27), so the game
 					' itself gets the mech ready; then a wait for its motor, then the ball (Gary, 2026-12-21)
 					If atCaseFirst.Exists(tg(0)) And atCaseReady <> atTarget Then
@@ -973,8 +1022,8 @@ Sub AutoTestTimer_Timer
 				If atBallSince >= 0 Then ATLog "no ball on the table" : atBallSince = -1 : atNoBallSince = s
 				If atFlip Then atFlip = False : ATBat atFlipSide, False   ' drained during a flipper shot
 				If atPhys <> "" Then ATPhysLog Replace(Mid(atPhys, 6), ":", " ") & " result=noball" : ATPhysEnd
-				' game over (no ball for 15 s): coin up and start another, so the sweep goes on where it stopped
-				If atNoBallSince > 0 And s - atNoBallSince > 15 Then ATLog "no ball for 15 s: new game" : atNoBallSince = 0 : atBackSince = 0 : atCrowdSince = 0 : atT0 = GameTime - 11500 : atStep = 0 : atNextLaunch = 0 : atNextFlip = 0 : atLastLog = 0
+				' game over (no ball for 15 s; 40 s with a ball in a lock: a haunt's intro held the house ball 16 s, r111hs lit2): coin up and start another, so the sweep goes on where it stopped
+				If atNoBallSince > 0 And s - atNoBallSince > IIf(BldLockedBalls > 0, 40, 15) Then ATLog "no ball for " & Round(s - atNoBallSince) & " s: new game" : ATNewGame
 			End If
 			If s - atLastLog > 10 Then
 				atLastLog = s

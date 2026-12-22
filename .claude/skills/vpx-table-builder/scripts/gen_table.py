@@ -1061,6 +1061,9 @@ def build_script(spec, autotest=False):
         say('\tSet bsLock%s = New cvpmBallStack' % lk['name'])
         say('\tbsLock%s.InitSw 0, %s' % (lk['name'], ', '.join(str(s) for s in sw)))
         say('\tbsLock%s.InitKick %s, %s, %s' % (lk['name'], lk['exit'], lk.get('kick_angle', 180), lk.get('kick_force', 5)))
+        if lk.get('kick_angle_spread') or lk.get('kick_force_spread'):   # no coil throws every ball alike: plus or minus this much
+            say('\tRandomize')
+            say('\tbsLock%s.KickAngleVar = %g : bsLock%s.KickForceVar = %g' % (lk['name'], 2 * lk.get('kick_angle_spread', 0), lk['name'], 2 * lk.get('kick_force_spread', 0)))
         say('\tbsLock%s.InitExitSnd "", "" : bsLock%s.InitAddSnd ""' % (lk['name'], lk['name']))
     lamps = {}
     for p in spec['parts']:
@@ -1597,6 +1600,17 @@ def build_script(spec, autotest=False):
         lw = test.get('lock_watch')   # a lock behind a post: its box and the box its balls leave through (ATLockWatch)
         say('Function BldLockWatch')
         say('\tBldLockWatch = Array(%s)' % (', '.join(['"%s"' % lw['name']] + ['%g' % x for x in lw['in'] + lw['out']]) if lw else ''))
+        say('End Function')
+        say('Function BldLockExits   \' where each lock lets a ball go: its path is logged (ATFollowOut)')
+        exits = {p['name']: p for p in spec['parts']}
+        say('\tBldLockExits = Array(%s)' % ', '.join('Array("%s", %d, %d)' % (lk['name'], exits[lk['exit']]['x'], exits[lk['exit']]['y'])
+                                                    for lk in locks if lk['exit'] in exits))
+        say('End Function')
+        say('Function BldLockedBalls   \' balls waiting in the locks, off the table')
+        say('\tBldLockedBalls = %s' % (' + '.join('bsLock%s.Balls' % lk['name'] for lk in locks) or '0'))
+        say('End Function')
+        say('Function BldSlamSwitch   \' spec test.slam_switch: ends a game at once, for the scenario option "newgame" (0: none)')
+        say('\tBldSlamSwitch = %d' % test.get('slam_switch', 0))
         say('End Function')
         say('Function BldLampNums   \' the lamps with light parts: the lamp watch (autotest.vbs ATLampWatch) logs each part as it lights')
         say('\tBldLampNums = Array(%s)' % ', '.join(str(n) for n in sorted(lamps)))

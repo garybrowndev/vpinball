@@ -132,7 +132,7 @@
     {"type": "ramp", "name": "LeftRampReturn", "points": [[62, 110], [61, 177], [60, 450], [59, 750], [59, 1000]], "height_bottom": 146, "height_top": 138, "width_bottom": 62, "width_top": 62, "ramp_type": 0, "wall": 62, "wall_visible": 40, "material": "Opacity80", "src": "clear plastic return (5.19 item 1, a straight U-channel): p17 paths 5965/5969/5989/5991/5999, rails x 28 and 90 from y 120 to 1020 (flanges to x 12 and 105). Runs over the left orbit lane", "approx": true, "milestone": "M4"},
     {"type": "ramp", "name": "LeftRampReturnTrunk", "points": [[59, 1000], [59, 1140], [59, 1280]], "height_bottom": 138, "height_top": 135, "width_bottom": 62, "width_top": 62, "ramp_type": 0, "wall": 62, "wall_visible": 40, "material": "Opacity80", "src": "the return beside the trunk (p17 path 4856, x 30-93, y 1030-1189). Kept separate because the trunk takes balls off the return here (M5: lid coil 10). Height ~2.9 in at the bottom of the trunk from the angled photo (notes)", "approx": true, "milestone": "M4"},
     {"type": "trigger", "name": "TrunkEnter", "x": 59, "y": 1015, "radius": 28, "surface": "LeftRampReturnTrunk", "milestone": "M6", "approx": true, "src": "M6: where a ramp-return ball drops into the open trunk: the back end of the trunk box (p17 x 34-106, y 1020-1194), which is the end that lifts (Gary 2026-12-21; Stern photo da023d5c: back end raised under the end of the clear return). Lock 1 micro 28 is the pocket at that end (m5-garage-trunk-notes.md)"},
-    {"type": "kicker", "name": "TrunkExit", "x": 97, "y": 984, "radius": 22, "enabled": false, "kick_angle": 37, "milestone": "M6.9", "approx": true, "src": "M6.9 trunk (rules.md D11): the eject (coil 11) sits at the trunk's back end (p13 label 30-95 x 1018-1060) and pushes the ball in the pocket out along the drawn slot 72,995 -> 97,970 (p38 (rubber figure, no ramps; x 3.925, -170 / -578); photos da023d5c, 89847500, b03fc639), 37 degrees right of straight up (the slot measures 36-41 on the LE photo and 43-45 on p38). The ball's path bends about 3 degrees further right as it slows, so 37 takes it through the middle of the pops' entrance, between target 68 and post 577,515; at 40 it clipped the post (r105hs q1), out of the mouth onto the playfield toward the pops. The reveal stream says the same (R4, 22:13: it kicks out toward the pop bumpers). Before: back onto the ramp return, a guess made because no hole in the trunk's front showed in a photo"},
+    {"type": "kicker", "name": "TrunkExit", "x": 97, "y": 984, "radius": 22, "enabled": false, "kick_angle": 43, "milestone": "M6.9", "approx": true, "src": "M6.9 trunk (rules.md D11): the eject (coil 11) sits at the trunk's back end (p13 label 30-95 x 1018-1060) and pushes the ball in the pocket out along the drawn slot 72,995 -> 97,970 (p38 (rubber figure, no ramps; x 3.925, -170 / -578); photos da023d5c, 89847500, b03fc639), out of the mouth onto the playfield, 43 degrees right of straight up, plus or minus 3 (spec locks: kick_angle_spread; the two balls Alpha Bravo's trunk threw 1.3 s apart ran about 20-25 units apart): the slot measures 43-45 on p38, and with the 3-4 degrees the path bends as the ball slows that is the line on video, 47-48 degrees from start to end (Alpha Bravo 2SdIZ-7Me9o at 1892.9 and 1894.2: 127,910 -> 516,564 and 137,877 -> 547,496; also Flip N Out 2009.8, Buffalo 925.3: 5 of 5 balls up and to the right, 30-40 units per 10 ms). What it does at the far end differs there too: back down the middle, off the part right of the stairs' front, or into the pops. The reveal stream says the same (R4, 22:13: it kicks out toward the pop bumpers). Before: back onto the ramp return, a guess made because no hole in the trunk's front showed in a photo"},
     {"type": "ramp", "name": "LeftRampReturnEnd", "points": [[59, 1280], [63, 1320], [72, 1360], [88, 1395], [108, 1422], [125, 1438]], "height_bottom": 135, "height_top": 70, "width_bottom": 64, "width_top": 64, "ramp_type": 0, "wall": 62, "wall_visible": 40, "material": "Opacity80", "src": "left plastic ramp end (5.21): p17 walls 6036/6072 (left, 30,1280 -> 90,1440) and 6094/6059 (right), cup end arc 17810 (116,1480 - 170,1440, centre ~137,1445). Height ~1.7 in near the end from the angled photo's front standoff", "approx": true, "milestone": "M4"},
     {"type": "ramp", "name": "LeftRampEndDrop", "points": [[125, 1438], [135, 1460], [134, 1482]], "height_bottom": 70, "height_top": 51, "width_bottom": 64, "width_top": 60, "ramp_type": 0, "wall": 62, "wall_visible": 0, "visible": false, "material": "Opacity80", "src": "VPX stand-in, not a real part: the real ball drops through the hole in the cup floor (5.21) at ~137,1445 onto the top of the left inlane (switch 2 slot x 130, y 1500-1570; inlane between x 100 and 160). This invisible slide puts it there heading down the inlane. Leave it out to let the ball fall off the end instead. M6.3: ends 51 above the playfield, not 0: down to 0 its underside was an invisible wall at the top of the inlane for every ball coming from the playfield (Gary on #46; the r53-r64 \"left inlane roll\" misses, wrongly blamed on the harness in lesson 35). A ball 50 high passes under; a ramp ball drops the last ball-height into the inlane, as off a wireform", "approx": true, "milestone": "M4"},
     {"type": "trigger", "name": "sw34", "x": 182, "y": 450, "switch": 34, "label": "Left Ramp Enter Opto", "surface": "LeftRampChute", "radius": 48, "milestone": "M4", "src": "long-range opto (5.18 items 2 emitter / 3 receiver on 1 in spacers) across the chute about a quarter of the way up; receiver bracket drawn on p17 at x 233-270, y 400-470 on the chute's right side; label 34 just below. Radius = half the ramp width there: an opto beam spans the ramp (r43: a left ramp ball rode the chute edge past a 20-radius 34, 6/6 at R 65%)", "approx": true},
@@ -229,6 +229,7 @@
   ],
   "test": {
     "skill_switch": 63,
+    "slam_switch": 114,
     "lock_watch": {"name": "garage", "coil": 13, "balls": 3, "in": [120, 240, 192, 412], "out": [20, 560, 140, 700], "_note": "the garage lock behind the up-down post, and the left orbit lane its balls leave through: which shot locked each ball, and do all of them come out when the post drops"},
     "_skill_note": "The first ball served on the last copy is plunged and dropped through top lane 63 first: the ROM strobes lamp 183 (pop bumper flash) on a skill shot, a top lane as the first lane after a plunge (m6-rom-probe lp1/lp2), not on pop hits.",
     "repeat": 3,
@@ -589,8 +590,10 @@
       ],
       "exit": "TrunkExit",
       "coil": 11,
-      "kick_angle": 37,
-      "kick_force": 30,
+      "kick_angle": 43,
+      "kick_angle_spread": 3,
+      "kick_force": 40,
+      "kick_force_spread": 3,
       "entries": [
         {
           "part": "TrunkMouth",
@@ -614,7 +617,7 @@
       "exit": "HouseLockExit",
       "coil": 15,
       "kick_angle": 180,
-      "kick_force": 3,
+      "kick_force": 1,
       "entries": [
         {
           "part": "HouseTop",
