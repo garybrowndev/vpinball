@@ -1,0 +1,115 @@
+{
+  "_about": "Steel that the player sees large and that showed as flat grey (looks-review.md, third list, 1 and 2): the hoods over the four gargoyle targets and the two outer arcs at the top. Bright steel looks like what it mirrors, so every place shows what Stern's overhead photo saw there (ramp_look.py, \"seen\"). Numbers only; the picture is cut from the photo at build time and never goes into the repo. Material: RampSteel, from looks-ramps.json. The hoods' side tabs and hinge pins, and the arcs' ends that the ramps cover, stay in looks-hardware2.json.",
+  "photos": {
+    "le": {
+      "file": "source/stern-site/cf9b4a57fcc2327a16b2537a64f5c036.webp",
+      "camera": [3394.2844, -0.30917913, -0.00015153355, -0.0023441355, -520.43151, -1165.5037, 2440.1537, 1329.6647, 2156.0723],
+      "src": "as in looks-ramps.json"
+    }
+  },
+  "chains": {},
+  "lines": {},
+  "materials": {},
+  "images": {
+    "SteelSeen": {
+      "seen": {
+        "photo": "le",
+        "scale": 2,
+        "_gain": "light times this, from a VPX still against the photo: a face that looks up comes out at 0.63 to 0.67 of it, an upright one at about 1.06 (looks-ramps.json)",
+        "tiles": {
+          "arcLeft": {
+            "px": [584, 596, 768, 1350],
+            "gain": 1.15,
+            "copy": [
+              {"what": "the clear ramp's purple rim, left half, from its left", "in": [[671, 596], [686, 596], [686, 740], [664, 760], [664, 700]], "from": [-16, 16], "soft": 1.5},
+              {"what": "its right half and the thin line beside it, from the right", "in": [[686, 596], [699, 596], [699, 740], [686, 740]], "from": [13, -8], "soft": 1.5},
+              {"what": "the film strip's ramp", "in": [[712, 596], [725, 596], [725, 716], [712, 716]], "from": [-13, 8], "soft": 1.5},
+              {"in": [[725, 596], [738, 596], [738, 716], [725, 716]], "from": [-26, 15], "soft": 1.5},
+              {"in": [[738, 596], [768, 596], [768, 716], [738, 716]], "from": [-39, 22], "soft": 1.5}
+            ]
+          },
+          "arcRight": {
+            "px": [1536, 466, 1940, 800],
+            "gain": 1.0,
+            "copy": [
+              {"what": "the back panel's lower edge", "in": [[1530, 460], [1729, 460], [1729, 510], [1530, 510]], "from": [0, 24], "soft": 1},
+              {"what": "the gate's strap, its left half", "in": [[1786, 526], [1801, 538], [1750, 592], [1736, 578]], "from": [-52, -18], "soft": 2},
+              {"what": "the gate's strap, its right half and screw", "in": [[1799, 534], [1822, 552], [1772, 604], [1748, 590]], "from": [42, 34], "soft": 2},
+              {"what": "the clear cover and the red drip", "in": [[1840, 715], [1945, 715], [1945, 800], [1840, 800]], "from": [-24, -69], "soft": 2}
+            ]
+          },
+          "guideLeft": {"px": [1520, 1300, 1626, 1576], "gain": 0.85},
+          "guideRight": {"px": [1700, 1250, 1796, 1626], "gain": 1.0},
+          "hood45": {"px": [1050, 984, 1130, 1040], "gain": 1.5},
+          "hood45front": {"px": [1056, 1014, 1130, 1086], "gain": 1.1},
+          "hood46": {"px": [1258, 970, 1332, 1020], "gain": 1.5},
+          "hood46front": {"px": [1262, 996, 1332, 1066], "gain": 1.1},
+          "hood74": {"px": [1470, 1470, 1548, 1532], "gain": 1.5},
+          "hood74front": {"px": [1462, 1494, 1536, 1572], "gain": 1.1},
+          "hood75": {
+            "px": [1656, 1534, 1736, 1594], "gain": 1.7,
+            "copy": [{"what": "the clip of the wire beside it", "in": [[1709, 1560], [1736, 1560], [1736, 1594], [1709, 1594]], "from": [-16, -6], "soft": 1}]
+          },
+          "hood75front": {
+            "px": [1650, 1554, 1726, 1632], "gain": 1.1,
+            "copy": [{"what": "the clip and the cable of the wire beside it", "in": [[1702, 1572], [1726, 1572], [1726, 1604], [1702, 1604]], "from": [-13, -5], "soft": 1}]
+          },
+          "hoodHouse": {"_src": "under and behind the gargoyle, where no photo shows it: 98,92,100 and 92,87,93 read before the fold, with the same gain", "size": [96, 96], "brushed": {"grey": [116, 110, 118], "spread": 7, "seed": 9}},
+          "hoodCrypt": {"_src": "117,118,117 and 113,112,113", "size": [96, 96], "brushed": {"grey": [140, 140, 140], "spread": 7, "seed": 10}},
+          "plain": {"size": [64, 64], "brushed": {"grey": [96, 90, 96], "spread": 6, "seed": 8}}
+        }
+      }
+    }
+  },
+  "meshes": [
+    {
+      "name": "LookSteelArcs",
+      "material": "RampSteel",
+      "image": "SteelSeen",
+      "part": {"disable_lighting_top": 0.25},
+      "items": [
+        {"kind": "wall", "what": "left arc", "line": {"wall": "TopLeftArc", "from": [113, 111.5], "to": [50, 655]}, "side": 1, "thick": 2, "h0": 0, "h1": 52, "_h1": "measured: its upper edge at 18 places in the LE photo, 46.5 to 58, on average 52", "seen": "arcLeft",
+         "seen_h": [[111, 47], [133, 47], [155, 53], [171, 52], [186, 50], [206, 47], [228, 46], [251, 48.5], [273, 49], [313, 48], [352, 47], [389, 43.5], [428, 43], [474, 50], [514, 53], [552, 53.5], [588, 51.5], [624, 49], [659, 46]],
+         "_seen_h": "3.5 below the measured edge: the bright line itself lies on the sheet's own upper edge"},
+        {"kind": "wall", "what": "right arc", "line": {"wall": "TopRightArc", "from": [925.7, 218.6], "to": [680, 0]}, "side": 1, "thick": 2, "h0": 0, "h1": 51, "_h1": "measured: 51 to 52 at the seven places from (805, 26) to (905, 130)", "seen": "arcRight",
+         "seen_h": [[0, 49], [26, 49], [48, 49.5], [92, 48.5], [130, 48.5], [150, 46.5], [172, 42.5], [193, 40], [219, 40]],
+         "_seen_h": "2 below the measured edge; towards the player the real sheet stands 3 to 5 further in"}
+      ]
+    },
+    {
+      "name": "LookSteelGuides",
+      "_what": "the sides of the crypt's two gargoyle brackets, which the ball runs along (spec: GargoyleBracketL, GargoyleBracketR); their other sides are in looks-hardware2.json",
+      "material": "RampSteel",
+      "image": "SteelSeen",
+      "part": {"disable_lighting_top": 0.25},
+      "items": [
+        {"kind": "wall", "what": "left bracket, the crypt's side", "line": {"wall": "GargoyleBracketL", "from": [699, 676], "to": [645, 813]}, "side": 1, "thick": 2, "h0": 0, "h1": 45, "seen": "guideLeft"},
+        {"kind": "wall", "what": "right bracket, the outer side", "line": {"wall": "GargoyleBracketR", "from": [806, 714], "to": [762, 856]}, "side": 1, "thick": 2, "h0": 0, "h1": 45, "seen": "guideRight"}
+      ]
+    },
+    {
+      "name": "LookSteelHoods",
+      "material": "RampSteel",
+      "image": "SteelSeen",
+      "part": {"disable_lighting_top": 0.25},
+      "_at": "place and turn of the VPX targets, as the ball meets them; shape and size: _cap_src in looks-hardware2.json, here the outside of the sheet. seen_at: measured on the fold's and the front's four corners in the LE photo (left over: 0.7 to 1.9 pixels); their lower edge came out at 17.6 to 21.1",
+      "items": [
+        {"kind": "bent", "at": [362.4, 459.1], "turn": -11.0, "wide": 31.5, "what": "hood over sw45: under the gargoyle, to its toes", "profile": [[-66, 66.7], [-21, 66.7]], "seen": "hoodHouse"},
+        {"kind": "bent", "at": [362.4, 459.1], "turn": -11.0, "wide": 31.5, "what": "from its toes to the fold", "profile": [[-21, 66.7], [-1, 66.7]], "seen": "hood45", "seen_at": {"moved": [0, 0.6], "turn": -8.9, "wide": 29.5}},
+        {"kind": "bent", "at": [362.4, 459.1], "turn": -11.0, "wide": 31.5, "what": "fold and front", "profile": [[-1, 66.7], [1.9, 66.2], [4.3, 64.9], [5.9, 62.8], [6.5, 60.4], [6.5, 20]], "seen": "hood45front", "seen_at": {"moved": [0, 0.6], "turn": -8.9, "wide": 29.5}},
+        {"kind": "bent", "at": [495.0, 445.7], "turn": -4.1, "wide": 31.5, "what": "hood over sw46: under the gargoyle, to its toes", "profile": [[-66, 66.7], [-18, 66.7]], "seen": "hoodHouse"},
+        {"kind": "bent", "at": [495.0, 445.7], "turn": -4.1, "wide": 31.5, "what": "from its toes to the fold", "profile": [[-18, 66.7], [-1, 66.7]], "seen": "hood46", "seen_at": {"moved": [2.3, 2.0], "turn": -5.2, "wide": 30.4}},
+        {"kind": "bent", "at": [495.0, 445.7], "turn": -4.1, "wide": 31.5, "what": "fold and front", "profile": [[-1, 66.7], [1.9, 66.2], [4.3, 64.9], [5.9, 62.8], [6.5, 60.4], [6.5, 20]], "seen": "hood46front", "seen_at": {"moved": [2.3, 2.0], "turn": -5.2, "wide": 30.4}},
+        {"kind": "bent", "at": [627.4, 821.8], "turn": 20.9, "wide": 31.5, "what": "hood over sw74: under the gargoyle, to its toes", "profile": [[-58, 66.7], [-17, 66.7]], "seen": "hoodCrypt"},
+        {"kind": "bent", "at": [627.4, 821.8], "turn": 20.9, "wide": 31.5, "what": "from its toes to the fold", "profile": [[-17, 66.7], [-1, 66.7]], "seen": "hood74", "seen_at": {"moved": [0.2, -0.1], "turn": 16.8, "wide": 29.6}},
+        {"kind": "bent", "at": [627.4, 821.8], "turn": 20.9, "wide": 31.5, "what": "fold and front", "profile": [[-1, 66.7], [1.9, 66.2], [4.3, 64.9], [5.9, 62.8], [6.5, 60.4], [6.5, 20]], "seen": "hood74front", "seen_at": {"moved": [0.2, -0.1], "turn": 16.8, "wide": 29.6}},
+        {"kind": "bent", "at": [744.7, 864.5], "turn": 20.9, "wide": 31.5, "what": "hood over sw75: under the gargoyle, to its toes", "profile": [[-58, 66.7], [-15, 66.7]], "seen": "hoodCrypt"},
+        {"kind": "bent", "at": [744.7, 864.5], "turn": 20.9, "wide": 31.5, "what": "from its toes to the fold", "profile": [[-15, 66.7], [-1, 66.7]], "seen": "hood75", "seen_at": {"moved": [0, -1.4], "turn": 21.9, "wide": 28.8}},
+        {"kind": "bent", "at": [744.7, 864.5], "turn": 20.9, "wide": 31.5, "what": "fold and front", "profile": [[-1, 66.7], [1.9, 66.2], [4.3, 64.9], [5.9, 62.8], [6.5, 60.4], [6.5, 20]], "seen": "hood75front", "seen_at": {"moved": [0, -1.4], "turn": 21.9, "wide": 28.8}}
+      ]
+    }
+  ],
+  "hide": [],
+  "lamps": {},
+  "checks": []
+}
