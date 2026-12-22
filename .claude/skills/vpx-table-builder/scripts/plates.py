@@ -438,8 +438,10 @@ def bake(toy, m, f):
         z = toy.depth(k)
         zy, zx = np.minimum(i[:, 1] // 2, z.shape[0] - 1), np.minimum(i[:, 0] // 2, z.shape[1] - 1)
         see &= 1 / np.maximum(z[zy, zx], 1e-9) > d - toy.T.get('margin', 6) - np.abs(d0).sum(-1)
-        for a, b in ((1, 0), (-1, 0), (0, 1), (0, -1)):        # not right at the toy's outline: the background would bleed in
-            see &= z[np.clip(zy + a, 0, z.shape[0] - 1), np.clip(zx + b, 0, z.shape[1] - 1)] > 0
+        # not right at the toy's outline: the background would bleed in. (A flat picture laid on by its "corners" has a stand-in
+        # camera that doesn't see the toy at all: no outline there)
+        for a, b in ((1, 0), (-1, 0), (0, 1), (0, -1)) if z.any() else ():
+            see &=z[np.clip(zy + a, 0, z.shape[0] - 1), np.clip(zx + b, 0, z.shape[1] - 1)] > 0
         see = see.reshape(h, w) & inside
         if not see.any():
             continue

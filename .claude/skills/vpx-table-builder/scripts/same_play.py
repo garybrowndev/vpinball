@@ -27,6 +27,7 @@ import suite_report as s   # noqa: E402
 
 TOL = 5.0      # units: a path that is this far off has met something else (rounded samples and the timer's phase give up to 1)
 LEAD = 0.06    # s: the others must agree this much longer (three samples)
+WINDOW = 0.06  # s: a ball is compared with the other's line this long before and after
 
 
 def opt(name, default):
@@ -111,16 +112,32 @@ def at(path, t):
     return None
 
 
+def off_line(p, path, t):
+    """How far p is from the line the other ball drew around the same moment (WINDOW s either side)."""
+    best = math.inf
+    for a, b in zip(path, path[1:]):
+        if b[0] < t - WINDOW or a[0] > t + WINDOW:
+            continue
+        d = [b[i] - a[i] for i in (1, 2, 3)]
+        n = sum(v * v for v in d)
+        f = max(0.0, min(1.0, sum((p[i] - a[i + 1]) * d[i] for i in range(3)) / n)) if n else 0.0
+        best = min(best, math.dist(p, [a[i + 1] + f * d[i] for i in range(3)]))
+    return best
+
+
 def split(a, b):
-    """(when two paths are more than TOL apart, or inf; how long both were followed)"""
-    end = min(a['path'][-1][0], b['path'][-1][0])
-    for t, *_ in a['path']:
-        if t > end:
-            break
-        p, q = at(a['path'], t), at(b['path'], t)
-        if p and q and math.dist(p, q) > TOL:
-            return t, end
-    return math.inf, end
+    """(when one ball leaves the line the other draws by more than TOL, or inf; how long both were followed). The line, not the clock: a ball does 50
+    units in 10 ms, and two runs sample it up to 20 ms apart (rs47: "split" after 0.02 s, on the same line)."""
+    end = min(a['path'][-1][0], b['path'][-1][0]) - WINDOW
+    when = math.inf
+    for x, y in ((a, b), (b, a)):
+        for q in x['path']:
+            if q[0] > end or q[0] >= when:
+                break
+            if off_line(q[1:], y['path'], q[0]) > TOL:
+                when = q[0]
+                break
+    return when, max(end, 0.0)
 
 
 TOYS = {}      # 'motor 0' / 'coil 19' -> the points of the parts it moves (toys_of)

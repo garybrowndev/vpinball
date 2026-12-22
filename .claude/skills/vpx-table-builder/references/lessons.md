@@ -104,6 +104,7 @@ Each was found by a failing run, not by reading. The fix is in the generator or 
 | 98 | A hidden ramp came back and cut through the new stairs | The table script sets `.Visible` when its motor turns | `looks_build.py` takes those lines out for hidden parts; their `.Collidable` lines stay |
 | 99 | Stills of four steps showed half the house; Gary sees 85 % of it | VPX's lens angle spans the screen's height. His cabinet turns a landscape picture by 270; the still was portrait with the same 30 degrees, so they spanned the table's length | `server-cabview2.ini`: lens 50.942 and the X and Y scales swapped. Check a new view ini against `legacy_view.py` before using its pictures |
 | 100 | "Two lamps are gone": 118 numbers in the log, 120 before | The log lists the lamps the ROM lit in that run. 183 and 187 need a skill shot and an open trunk | Compare the packs, not two runs |
+| 101 | A build came out with two blank signs and no error | It copied ready-made toys ("take") while their worker was building them again | Look at what a build took: the log prints a hash per toy. Build again after the worker says it is done |
 
 ## Facts established (were UNVERIFIED in the plans)
 
