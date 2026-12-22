@@ -40,7 +40,7 @@
    "intensity": {"value": 0.8, "why": "Lower than today: the fill lights carry the level, this is only the bright spot at the bulb.", "was": 1.2},
    "height": {"value": 30, "why": "Where the light sits: shadows and falloff start here.", "was": 30},
    "bulb_halo_height": {"value": 0, "why": "The glow lies on the playfield. Today it hangs 30 above it, so it is shifted on the screen and covers low parts.", "was": 30},
-   "modulate_vs_add": {"value": 0.98, "why": "The lamp brightens the art (98 %) instead of laying grey over it. At 0.9 a strong GI adds a veil of 0.1 x its strength, which shows on black.", "was": 0.9},
+   "modulate_vs_add": {"value": 0.995, "why": "The lamp brightens the art (99.5 %) and hardly lays grey over it. 0.98 was tried on the real art (l1b): under GI the art lost 12 % of its colour strength (measured), near-black 12 becomes 26 (model); with 0.995 it is 14 and the colour strength 1.04 (model). VPX itself stops at 0.9999 (light.cpp:723).", "was": 0.9},
    "transmission_scale": {"value": 0.25, "why": "Unchanged: clear plastics glow from below. The whole pass costs 0.04 ms (measured).", "was": 0.25},
    "shadows": {"value": 1, "why": "The ball gets real shadows from the bulbs near it (raytraced ball shadows). Cost with one ball: 0.01 ms for all 64 bulbs (measured).", "was": 0},
    "light_radius": {"value": 9, "why": "Softness of that shadow, VPX's default for a bulb (0.45 x mesh radius 20).", "was": 9},
@@ -53,8 +53,8 @@
    "falloff_power": {"value": 1.0, "why": "A straight ramp: overlaps add up evenly."},
    "height": {"value": 200, "why": "High above the table: no bright centre."},
    "bulb_halo_height": {"value": 0, "why": "Lies on the playfield; ramps, plastics and toys hide it."},
-   "modulate_vs_add": {"value": 0.98, "why": "As for gi."},
-   "color": {"value": 15267583, "why": "Nearly white (255, 246, 232). The art is a photo and has the colour of its light in it already."},
+   "modulate_vs_add": {"value": 0.995, "why": "As for gi."},
+   "color": {"value": 16777215, "why": "White. The art has the colour of its light in it already, and it is mostly blue and purple: a warm white (255, 246, 232) was tried on the real art and turned it yellow by 3.7 (Lab b, measured). Model with white: 0.0."},
    "transmission_scale": {"value": 0.0, "why": "0: the bulbs light the plastics, not a lamp that isn't there."},
    "shadows": {"value": 0, "why": "No bulb, no shadow."},
    "show_reflection_on_ball": {"value": false, "why": "No bulb, no reflection: it would push real bulbs out of the ball's 8."},
@@ -111,7 +111,7 @@
   "flash_dome": {
    "intensity": {"value": 4.0, "why": "Lower than today: against the darker table it is as strong.", "was": 5.0},
    "modulate_vs_add": {"value": 0.9, "why": "Unchanged: a flash may veil.", "was": 0.9},
-   "bulb_halo_height": {"value": 0, "why": "On the playfield; the dome itself lights as a part (parts.lamp_faces).", "was": "its height"},
+   "bulb_halo_height": {"value": 0, "why": "On the playfield; the dome itself lights as a part (parts.lamp_faces). Not for a glow above 100: a looks step has put it on its toy's face, and it stays there (apply_light.py RAISED).", "was": "its height"},
    "transmission_scale": {"value": 0.25, "why": "Unchanged: clear parts flash with it.", "was": 0.25}
   },
   "flood": {
@@ -164,7 +164,7 @@
     "do": "Ambient occlusion for still parts only",
     "how": "table .ini: [Player] DynamicAO = 0",
     "loses": "the soft contact shadow round the ball, flippers, targets and on clear parts; everything that stands still keeps it, the playfield too (baked in 50 steps, RenderView.cpp:943; each frame only adds the reflection on top, primitive.cpp is_reflection_only_pass)",
-    "saves": "0.76 ms (measured with it off altogether; still-parts-only should cost the same, since the pass per frame is gone: RenderView.cpp:2314). With step 1 and bloom off together 0.82 was measured, not 1.20: savings do not simply add"
+    "saves": "0.76 ms (measured with it off altogether; still-parts-only should cost the same, since the pass per frame is gone: RenderView.cpp:2314). Steps 1 and 2 together, set through the .ini: 0.97 (measured with l1b and the light plan)"
    },
    {
     "n": 3,
@@ -178,7 +178,7 @@
     "do": "Playfield reflects still parts and balls only",
     "how": "probe: reflection_mode 3",
     "loses": "as step 3, and correct hiding between still parts and balls in the reflection",
-    "saves": "part of the 0.33 ms of step 5 (not measured yet)"
+    "saves": "0.27 ms (measured after steps 1 and 2)"
    },
    {
     "n": 5,
@@ -262,8 +262,12 @@
   },
   "dark_level": 0.45,
   "view": {
-   "_about": "Where four inserts are in a -LampShow still with server-test.ini, as shares of its width and height: only the start of check_light.py's fit, which then finds every insert itself. Read off r97lp's still.",
-   "points": [[137.8, 841.8, 0.1759, 0.3229], [428.5, 1109.1, 0.45, 0.424], [435.8, 1809.3, 0.4463, 0.7896], [635.2, 1376.0, 0.6796, 0.5427]]
+   "_about": "Where four inserts are in a still, as shares of its width and height, per view: only the start of check_light.py's fit, which then finds every insert itself and takes the view that fits. server: server-test.ini, read off r97lp. cabinet: Gary's view upright, 2160 x 3840, read off l1b's still. cabinet_turned: his own rotation (270), cut out and turned upright.",
+   "points": {
+    "server": [[137.8, 841.8, 0.1759, 0.3229], [428.5, 1109.1, 0.45, 0.424], [435.8, 1809.3, 0.4463, 0.7896], [635.2, 1376.0, 0.6796, 0.5427]],
+    "cabinet": [[137.8, 841.8, 0.2181, 0.4127], [428.5, 1109.1, 0.4596, 0.5555], [435.8, 1809.3, 0.4651, 0.9359], [635.2, 1376.0, 0.6329, 0.6995]],
+    "cabinet_turned": [[137.8, 841.8, 0.1534, 0.4204], [428.5, 1109.1, 0.4533, 0.5481], [435.8, 1809.3, 0.4612, 0.881], [635.2, 1376.0, 0.6675, 0.675]]
+   }
   },
   "ab": [
    "Player|DynamicAO = 0",

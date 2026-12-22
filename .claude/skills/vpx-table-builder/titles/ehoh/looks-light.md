@@ -59,6 +59,20 @@ What the art becomes (model, GI on, middle of the playfield):
 
 **The weak spot:** when GI goes off, the playfield falls to 0.45 and the toys stay at 0.95. `disable_lighting_top` is the first value to judge by eye.
 
+**On the real art** (stills from the cabinet, 2026-12-22, `check_light.py`):
+
+| | Limit | M7.1 as it was (veil-base) | l1b with the light plan |
+|:--|:--|--:|--:|
+| Brightness of the art, 1 = its own colour | 0.9 to 1.6 | **0.47** (all lamps) | 0.95 (GI) |
+| Darkest 5 % against the median | 0.6 | 0.89 | 0.73 |
+| Playfield that gets no light | 2 % | **51 %** | 0.15 % |
+| Inserts too weak: lit against dark, lit against GI | 3 | - | 1, 2 |
+| Colour error (Lab) | 4 | **12.6** | **7.2** |
+
+15 of 17 checks pass. The colour error had two causes in the plan itself: the fills were a warm white (yellow by 3.7), and 2 % of the lamps' light lay on the art as grey (colour strength 0.88 instead
+of 1). Both are corrected: fills white, `modulate_vs_add` 0.995. The model puts the error at 2.8 with them, before at 4.3; the next stills will show the real value. Reflection, bloom, screen-space
+reflections and ambient occlusion change the colours by 0.5 at most (stills with each one off).
+
 ## 4. How it stays under 6.1 ms
 
 **The sum** (99 % of the frames, ms):
@@ -67,13 +81,13 @@ What the art becomes (model, GI on, middle of the playfield):
 |:--|--:|:--|
 | Today in play | 4.85 | measured, 88 s |
 | Today, all lamps lit, one ball rolling | 4.81 | measured, 3646 frames |
-| The light plan: five fills, ball shadows | +0.2 | estimated from the measured cost per area |
+| The light plan: five fills, ball shadows | +0.22 | measured with l1b |
 | Clear plastics (L2, L3), about 20 more | +0.15 | estimated: 0.007 each |
 | Lamp faces, more moving parts (L4, L5) | +0.1 | estimated |
-| The bigger playfield picture (L1) | ? | next batch |
+| The playfield art and the inserts that show it (L1) | +0.17 | measured with l1b |
 | Five more balls in multiball | +0.25 | estimated: 0.05 each |
-| **With everything, nothing given up** | **about 5.6** | 0.5 left |
-| **With steps 1 and 2 below** | **about 4.5 to 4.8** | 1.3 to 1.6 left. The two were measured together with bloom off: 0.82; added up they would be 1.10 |
+| **With everything, nothing given up** | **about 5.7** | 0.4 left |
+| **With steps 1 and 2 below** | **about 4.8** | 1.3 left. The two together saved 0.97 (measured with l1b) |
 
 So the art fits as it is, with little to spare. Proposal: **take steps 1 and 2 right away, if stills with and without show no loss worth keeping** (rule in the JSON,
 `take_now`). They cost the least looks and bring the most time. The rest is a reserve, one step at a time:
@@ -83,7 +97,7 @@ So the art fits as it is, with little to spare. Proposal: **take steps 1 and 2 r
 | 1 | Screen-space reflections | 0.34 |
 | 2 | Ambient occlusion on moving and clear parts (still parts keep it) | 0.76 |
 | 3 | Moving and clear parts in the playfield's reflection | 0.08 |
-| 4 | The reflection shows still parts and balls only | next batch |
+| 4 | The reflection shows still parts and balls only | 0.27 (measured after steps 1 and 2) |
 | 5 | The playfield's reflection altogether | 0.33 |
 | 6 | Clear plastics that hide no lamp: solid | 0.007 a part |
 | 7 | Five fills down to three | about 0.1 (estimated) |
@@ -121,7 +135,8 @@ passes 17 of 17. Without the fills, with the old colour table, and with undimmed
 
 ## 6. Not known
 
-- What the fills, the bigger playfield picture and reflection mode 3 cost, and what steps 1 and 2 do to the picture. The next batch measures all of it (`looks-speed.md`).
+- What steps 1 and 2 do to the picture. A first look: only the fronts of the flippers and outlines of clear parts change clearly (Delta E above 5 on 0.3 and 0.5 % of the table). Those stills were
+  packed with loss, so smaller changes could not be told from the packing. The next ones are PNG.
 - Whether the photo's own shadows plus ambient occlusion are too much. The model leaves out ambient occlusion, reflections and everything standing on the playfield.
 - The insert colours in the model are examples, not read from the photo.
 - The colour limit (4) comes from invented art. If the real art misses it narrowly, look at the picture before changing a value.

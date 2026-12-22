@@ -1,9 +1,12 @@
 """How much of the look goes when one effect goes: stills of one scene, each compared with the first.
 
-    python -X utf8 still_diff.py --base <still.webp> [--again <the same scene taken twice>] --also "name=<still.webp>" ... [--out <folder>]
+    python -X utf8 still_diff.py --base <still.png> [--again <the same scene taken twice>] --also "name=<still.png>" ... [--out <folder>]
+
+Take the stills as PNG. With WebP (VPX packs it with loss) the packing alone changes a third of the picture by more than 2.3 and
+1 % by more than 10; "the same again" does not show it, because the same picture is packed the same way.
 
 Difference per pixel as Delta E (CIE76, Lab): about 2.3 is the smallest one an eye sees side by side. Prints the mean, the share of
-the picture above 2.3 and above 10, the 99 % value, and where it is (upper, middle, lower third of the table). --again gives
+the picture above 2.3, 5 and 10, the 99 % value, and where it is (upper, middle, lower third of the table). --again gives
 the noise: what differs between two takes with nothing changed (lamps that blink, compression). --out saves a map per still (white =
 Delta E 20 or more). The maps show the table's art: they stay out of the repo.
 """
@@ -23,10 +26,10 @@ def lab(path):
 def main():
     p = argparse.ArgumentParser(); p.add_argument('--base', required=True); p.add_argument('--again'); p.add_argument('--also', action='append', default=[]); p.add_argument('--out')
     a = p.parse_args(); base = lab(a.base); jobs = ([('the same again', a.again)] if a.again else []) + [x.split('=', 1) for x in a.also]
-    print('| Still | Mean difference | Above 2.3 | Above 10 | 99 % | Mean: upper / middle / lower third |\n|:--|--:|--:|--:|--:|:--|')
+    print('| Still | Mean difference | Above 2.3 | Above 5 | Above 10 | 99 % | Mean: upper / middle / lower third |\n|:--|--:|--:|--:|--:|--:|:--|')
     for name, f in jobs:
         d = np.sqrt(((lab(f) - base) ** 2).sum(-1)); t = [x.mean() for x in np.array_split(d, 3)]
-        print(f'| {name} | {d.mean():.2f} | {100 * (d > 2.3).mean():.1f} % | {100 * (d > 10).mean():.1f} % | {np.percentile(d, 99):.1f} | {t[0]:.2f} / {t[1]:.2f} / {t[2]:.2f} |')
+        print(f'| {name} | {d.mean():.2f} | {100 * (d > 2.3).mean():.1f} % | {100 * (d > 5).mean():.1f} % | {100 * (d > 10).mean():.1f} % | {np.percentile(d, 99):.1f} | {t[0]:.2f} / {t[1]:.2f} / {t[2]:.2f} |')
         if a.out:
             os.makedirs(a.out, exist_ok=True); Image.fromarray((np.clip(d / 20, 0, 1) * 255).astype(np.uint8)).save(os.path.join(a.out, f'diff-{name.replace(" ", "-")}.png'))
 

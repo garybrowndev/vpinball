@@ -11,7 +11,8 @@
 #             table_ini goes into the copy's own .ini (never into Gary's settings), nix = replace the first by the second
 #             in the copy's .nix. -Rev then only names the folder for the results. Report: speed_report.py --phases
 #             "still": true = no measurement but one off-screen picture at 2160x3840 with "lamps" lit (an AUTOTEST build; as
-#             Play-Test -LampShow takes it), about 14 s; compare them with still_diff.py. -MaxSeconds counts the whole go,
+#             Play-Test -LampShow takes it), about 17 s; compare them with still_diff.py. PNG, not WebP: VPX packs
+#             WebP with loss, and that alone made a third of the picture look changed. -MaxSeconds counts the whole go,
 #             with 11 s for starting and closing each run
 #   -WaitMinutes  wait that long for the cabinet: asks for it as an install does (new play tests hold off, running ones finish)
 # Why not spike-tables' pm-audit.ps1: it rewrites the table's live .ini and puts it back, runs with the live NVRAM and with
@@ -56,7 +57,7 @@ $liveTables = '\\virtualpin\' + ($CabTables -replace '^([A-Za-z]):', '$1$')
 $liveIni = Join-Path ($CabPref -replace '^C:', 'Z:') 'VPinballX.ini'
 if ($Plan) {
    $runs = @((Get-Content -LiteralPath $Plan -Raw | ConvertFrom-Json).runs)
-   $sum = ($runs | ForEach-Object { if ($_.still) { 14 } else { $_.seconds + 11 } } | Measure-Object -Sum).Sum
+   $sum = ($runs | ForEach-Object { if ($_.still) { 17 } else { $_.seconds + 11 } } | Measure-Object -Sum).Sum
    if ($sum -gt $MaxSeconds) { throw "$sum s in one go, limit $MaxSeconds (the play tests need the cabinet too)" }
    if (@($runs.name | Sort-Object -Unique).Count -ne $runs.Count) { throw 'two runs with one name' }
    $name = (Get-ChildItem -LiteralPath (Join-Path $build $runs[0].build) -Filter '*.vpx' -File | Select-Object -First 1).BaseName -replace ' Claude.*'   # "<table> Claude <version>", as installed
@@ -85,13 +86,14 @@ function Set-IniKey([string[]]$Lines, [string]$Section, [string]$Key, [string]$V
    if ($head -ge 0) { $l.Insert($head + 1, "$Key = $Value") } else { $l.Add("[$Section]"); $l.Add("$Key = $Value") }
    $l.ToArray()
 }
-function New-TestIni([string]$CabRunDir, [bool]$Uncapped) {
+function New-TestIni([string]$CabRunDir, [bool]$Uncapped, [bool]$Still) {
    $l = Get-Content -LiteralPath $liveIni
    $l = Set-IniKey $l 'Plugin.VPMU' 'PinMAMEPath' "$CabRunDir\pinmame\"
    $l = Set-IniKey $l 'Player' 'SoundVolume' '0'
    $l = Set-IniKey $l 'Player' 'MusicVolume' '0'
    foreach ($p in 'DOF', 'PinUpEvents', 'PUP', 'B2S', 'B2SLegacy', 'DMDUtil', 'RemoteControl') { $l = Set-IniKey $l "Plugin.$p" 'Enable' '0' }
    if ($Uncapped) { $l = Set-IniKey $l 'Player' 'SyncMode' '0'; $l = Set-IniKey $l 'Player' 'MaxFramerate' '0' }   # 0 = no limit; -1 (Gary's) is the display's rate also without V-Sync (player.cpp:337-340; base1 ran at 144 for it)
+   if ($Still) { $l = Set-IniKey $l 'TableOverride' 'ViewCabRotation' '0.0' }   # the still is upright, Gary's playfield screen lies on its side (270)
    foreach ($x in $Set) { $sec, $kv = $x -split '\|', 2; $k, $v = $kv -split '\s*=\s*', 2; $l = Set-IniKey $l $sec $k.Trim() $v.Trim() }
    $l
 }
@@ -178,12 +180,12 @@ try {
          $null = Invoke-CabCmd "cmd /c mklink /J `"$crd\$l`" `"$($links[$l])`""
          if (-not (Wait-CabPath (Join-Path $rd $l) $true)) { throw "junction $l not created in $rd" }
       }
-      New-TestIni $crd $p.Uncapped | Set-Content -LiteralPath (Join-Path $rd 'test.ini') -Encoding utf8
+      New-TestIni $crd $p.Uncapped $p.Still | Set-Content -LiteralPath (Join-Path $rd 'test.ini') -Encoding utf8
       # cabinet-side launcher in Gary's session: VPX, the GPU's clock once a second, and an end by itself (SERVER may die)
       $vpxArgs = "-PrefPath `"$crd\pref`" -Ini `"$crd\test.ini`" -Minimized -Play `"$crd\$($p.Vpx.Name)`""
       if ($p.Still) {
          [ordered]@{ version = 1; table = "$crd\$($p.Vpx.Name)"; mode = 'still'; hide = $true; startupWaitSeconds = 5
-            displays = @(@{ id = 'playfield'; width = 2160; height = 3840; file = "$crd\still.webp" }) } | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath (Join-Path $rd 'capture.json') -Encoding utf8
+            displays = @(@{ id = 'playfield'; width = 2160; height = 3840; file = "$crd\still.png" }) } | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath (Join-Path $rd 'capture.json') -Encoding utf8
          $vpxArgs = "-PrefPath `"$crd\pref`" -Ini `"$crd\test.ini`" -CaptureAttract `"$crd\capture.json`""
       }
       $smiArgs = "--query-gpu=timestamp,pstate,clocks.gr,clocks.mem,utilization.gpu,power.draw,temperature.gpu --format=csv,nounits -l 1 -f `"$crd\gpu.csv`""
@@ -223,7 +225,7 @@ try {
       Get-CabVpx | Where-Object { $_.ProcessId -eq $r.Pid -and (Test-CabMine $_) } | ForEach-Object { Close-CabProcess $_ }
       for ($n = 0; $n -lt 20 -and "$(Get-Content -LiteralPath (Join-Path $rd 'launcher.log') -Raw -ErrorAction SilentlyContinue)" -notmatch 'launcher done'; $n++) { Start-Sleep -Milliseconds 500 }
       $dst = New-Item -ItemType Directory (Join-Path $out $p.Name)
-      foreach ($f in @(if ($p.Still) { 'still.webp' } else { 'presentmon.csv' }) + 'gpu.csv', 'test.ini', 'pref\vpinball.log', 'launcher.log', "$($p.Vpx.BaseName).ini", "$($p.Vpx.BaseName).nix") { if (Test-Path -LiteralPath (Join-Path $rd $f)) { Copy-Item -LiteralPath (Join-Path $rd $f) $dst } else { "  missing: $f" } }
+      foreach ($f in @(if ($p.Still) { 'still.png' } else { 'presentmon.csv' }) + 'gpu.csv', 'test.ini', 'pref\vpinball.log', 'launcher.log', "$($p.Vpx.BaseName).ini", "$($p.Vpx.BaseName).nix") { if (Test-Path -LiteralPath (Join-Path $rd $f)) { Copy-Item -LiteralPath (Join-Path $rd $f) $dst } else { "  missing: $f" } }
    }
 } finally {
    if ($script:Cab -and $script:Cab.Runs.Count) {
