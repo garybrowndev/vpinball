@@ -278,7 +278,7 @@ def make_part(tpl_dir, p):
         # on its table, so rebuild it around this trigger, or the trigger never fires (measured 2026-12-20).
         dp0 = part['dragpoints'][0]
         part['dragpoints'] = dragpoints(dp0, [[p['x'] - r, p['y'] - r], [p['x'] + r, p['y'] - r], [p['x'] + r, p['y'] + r], [p['x'] - r, p['y'] + r]])
-        part['visible'] = p.get('role') != 'impulse_plunger'
+        part['visible'] = p.get('role') not in ('impulse_plunger', 'flap_in')
         part['enabled'] = True
         # a switch on a ramp (an opto, a ramp rollover): "surface" names the ramp, and VPX puts the trigger at the ramp's
         # height there (PinTable::GetSurfaceHeight looks up walls and ramps)
@@ -739,6 +739,25 @@ def build_script(spec, autotest=False):
                 cb, m['part'], m['part'], L('coil %d %s open " & e & "' % (m['coil'], m['part'])), m.get('label', '')))
         else:
             raise SystemExit('mech kind %r: post, drop_reset or gate' % m['kind'])
+    # flaps (spec "flaps"): a long spring-steel strip that is the orbit lane's wall for a ball on its left and that a launched
+    # ball pushes past from the shooter lane. VPX's one-way gate can't be that (10.9 blocks on only ~0.47 of its length and
+    # a glancing ball loses speed swinging it), so it is a wall that stops colliding when a ball crosses the trigger below
+    # it and collides again once no ball is in its zone: "zone" = [y, x] points top to bottom, a ball right of that line.
+    for fl in spec.get('flaps', []):
+        w, z = fl['wall'], fl['zone']
+        if not any(p['name'] == fl['trigger'] and p.get('role') == 'flap_in' for p in spec['parts']):
+            raise SystemExit('flap %s: no trigger %s with role flap_in' % (w, fl['trigger']))
+        say('Sub %s_Hit : %s.Collidable = False : %sTimer.Enabled = True : End Sub  \' %s' % (fl['trigger'], w, w, fl.get('label', '')))
+        say('Sub %sTimer_Timer' % w)
+        say('\tDim bl, x')
+        say('\tFor Each bl In GetBalls')
+        say('\t\tx = 9999')
+        for (ya, xa), (yb, xb) in zip(z, z[1:]):
+            say('\t\tIf bl.Y >= %g And bl.Y < %g Then x = %g + (bl.Y - %g) * %.4f' % (ya, yb, xa, ya, (xb - xa) / float(yb - ya)))
+        say('\t\tIf bl.X > x And bl.Z < 60 Then Exit Sub   \' still passing')
+        say('\tNext')
+        say('\t%s.Collidable = True : %sTimer.Enabled = False' % (w, w))
+        say('End Sub')
     # locks (spec "locks"): an entry (a kicker, or a trigger the ball rolls over) takes the ball off the table into the
     # lock's ball stack, which sets the lock's switches; the lock's coil makes a ball at its exit kicker and kicks it.
     # A trigger entry can be gated by a coil the ROM holds (the trunk lid) or a motor position (the house diverter), and
@@ -1164,6 +1183,8 @@ def main(spec_path, tpl_dir, out_dir, work_dir, *flags):
         spec['parts'].append({'type': 'timer', 'name': 'FlipTimer', 'interval': 1, 'enabled': False})   # flipper shots, 1 ms steps (ACCURATETIMERS: timers fire in the physics loop)
     if any(e.get('catch_still') for lk in spec.get('locks', []) for e in lk['entries']):   # holes that catch a ball at rest
         spec['parts'].append({'type': 'timer', 'name': 'BldLockTimer', 'interval': 100, 'enabled': True})
+    for fl in spec.get('flaps', []):   # closes a one-way flap once the ball is past it (build_script)
+        spec['parts'].append({'type': 'timer', 'name': fl['wall'] + 'Timer', 'interval': 5, 'enabled': False})
     if spec.get('motors'):   # reads the ROM's motor positions and moves the parts to match (build_script)
         spec['parts'].append({'type': 'timer', 'name': 'BldMechTimer', 'interval': 50, 'enabled': True})
     era = vpw_era(spec)   # opt-in VPW physics (spec table.physics = "vpw"): flipper triggers and the CorTimer
