@@ -4,7 +4,7 @@ Until 2026-12-22 every position was read by eye off gridded crops. `scripts/read
 first draft of the spec and a page with a small picture of everything that still needs a look.
 
 ```
-python -I -X utf8 scripts/manual_index.py <pdf> <work>\manual --devices <set>.csv
+python -I -X utf8 scripts/manual_index.py <pdf> <work>\manual --devices <set>.csv            (no ROM set yet: --write-devices <file>.csv)
 python -I -X utf8 scripts/read_figures.py --pdf <pdf> --index <work>\manual\index.json --devices <set>.csv --out <work>\manual-read
 python -I -X utf8 scripts/draft_spec.py --places <work>\manual-read\places.json --pdf <pdf> --index <work>\manual\index.json ^
        --devices <set>.csv --work <work_folder> --title "<Game> (Stern <year>)" --out <work>\manual-read\spec-draft.json
@@ -18,8 +18,8 @@ Everything in `manual-read` shows Stern's drawings: it stays in the work folder.
 | Part | How | Confidence |
 |:--|:--|:--|
 | Rollover | The slot in the wood, 8.8 x 78.8 units on every Stern game. With one end under a plastic: placed from the other end, then checked on the rubber figure | 0.95 whole or checked, 0.7 on the rubber figure only, 0.6 one end only |
-| Stand-up target | The face, a thin double line; its direction gives `rot` | 0.9 |
-| Pop bumper | The round cap, also when half hidden | 0.95 |
+| Stand-up target | The face, a thin double line; its direction gives `rot`. On a picture: a straight dark edge with bare wood before it, drop targets too | 0.9; on a picture 0.7 at most |
+| Pop bumper | The round cap, also when half hidden | 0.95; 0.6 when less than half of it shows |
 | Insert | Round, triangle, arrow or square outline on the switch figure, seen again in the wood on the rubber figure | 0.95; 0.8 when only one figure shows it |
 | Flipper | The bat's outline: pivot, length, rest angle | 0.9 |
 | Post, band | The far end of each leader line of the rubber figure, then the circle there; bands: two circles as far apart as that ring allows, with the band between them | 0.9 circle on the drawing, 0.8 on the picture |
@@ -57,18 +57,55 @@ up with the switch figure by themselves (Elvira: median miss 0.4 to 0.5 units on
 - **A ball gets to every switch of milestone 1 and lies nowhere for ever**: `check_floor.py` on the fresh draft, 2026-12-22, nothing to mend. The draft
   before had no way to both top lanes, all three pops, the pop target and the right loop.
 - The one post that is 30 off (`Post_TopLaneR_Bot`): the leader line ends at one screw, the spec has the next one. Not settled.
-- **It is one manual, and the tool was made on it.** The inserts' places in the spec came from the same drawing, so 0.1 means "the same circle", not
-  a second measurement. Expect worse on the next manual, and run `check_figures.py` again once its spec is done.
+- **The tool was made on this manual.** The inserts' places in the spec came from the same drawing, so 0.1 means "the same circle", not
+  a second measurement. Run `check_figures.py` on the next title too, once its spec is done.
 - The draft itself: all 17 lines of milestone 1 filled in and 13 of the 19 devices of milestone 2; script check and `-Convert` pass without a
   change by hand. The draft before this one was played on SERVER on 2026-12-22: it served, both flippers worked, all 10 basic checks passed
   (`F:\Spike2\builder\ehoh-draft\run1`). **The one with the opened floors has not been played yet.**
+
+## Two more manuals (2026-12-22)
+
+Stern's Avengers Infinity Quest Pro (Spike 2) and Ghostbusters Pro (Spike 1). Neither has a ROM set or a spec here, so right and wrong were
+**judged by eye** on the figures, not measured. Kept in `F:\Spike2\builder\manual-test`.
+
+**In both of them every playfield figure is a 150 dpi picture.** Elvira's switch figure, a drawing with every line in it, is the exception. The
+reader as it was made on Elvira stopped at once on both. Since then a picture is the normal case: the switch, light and driver figures are laid
+over each other without their number boxes, and the areas between the lines are followed (`figure_trace.py`).
+
+| | Avengers: before | after | Ghostbusters: before | first try | after |
+|:--|:--|:--|:--|:--|:--|
+| Flippers | 0 of 3 | 3 | 0 of 2 | 2 | 2 |
+| Switches with a place of their own (30 and 44): right | 2 | 17 | 0 | 16 | 22 |
+| wrong, all of them marked to look at | 0 | 1 | 0 | 4 | 5 |
+| only the number's place, or not read | 28 | 12 | 44 | 24 | 17 |
+| Inserts, by number box (73 and 74): right | 18 | 64 | 0 | 55 | 64 |
+| wrong (of these rated sure) | 6 (5) | 1 (1) | 0 | 7 (6) | 7 (4) |
+| half an outline, only the number's place, or not read | 49 | 8 | 74 | 12 | 3 |
+| Slings | 1 | 2 | 0 | 2 | 2 |
+| Posts read (not judged one by one) | 10 | 10 | 0 | 36 | 36 |
+
+"Before" had the frame and the device list given by hand. "First try" is the repaired reader's first look at Ghostbusters; Avengers and Elvira's
+pages as pictures were what it was repaired on. Afterwards Ghostbusters' own faults were repaired too.
+
+What the manuals do differently, and what the reader does now:
+
+- **The rubber figure comes in three kinds.** Elvira: shaded greys, no ramps. Ghostbusters: thin lines on white, the bare playfield, smaller than the
+  other figures, no apron (its edge now comes from the switch figure). Avengers: a coloured view on wood grain **with** wire ramps and see-through
+  plastics. There an insert that isn't seen proves nothing, and the walls behind the ramps are guesses.
+- Number boxes: ranges in two lines (`66-` over `64`), two numbers in one box without a dash, `FLASH` under a number.
+- Names: `LEFT SLING`, `LEFT RETURN OUTER`, `LEFT 3 BANK-TOP`, `(P)KE`; colours as `-RED`, `-GRN`, `-BLU` or cut off by a narrow column.
+- Lanes may lie side by side, 32 apart. A third flipper gets its coil and its end-of-stroke switch when only one of each is left over.
+
+**What a person still has to do there:** light beams, spinners, holes, locks, ramp switches and star rollovers (only their number's place is known);
+targets half under a plate; lamps in toys and flashers; one box for several lamps; three posts in one band (only two are read), and the bands on
+a line drawing (at least four of Ghostbusters' ten join the wrong posts, all but one marked); and everything the page to look at lists.
 
 ## With less to go on
 
 | Missing | What is left (Elvira, same day) |
 |:--|:--|
 | No rubber figure | 17 switches and 61 inserts within 5 units, both flippers; no posts, no walls, no slings |
-| The switch figure is a picture too (tried with page 17 as a 150 dpi picture, frame given by hand: `--frame`) | 5 of 9 rollovers right, one wrong, three not found; pops 3 of 3; 69 inserts within 5 units, 53 of them sure; 20 posts, 9 of them 5 to 14 off and one 30; walls 41, 51 and 63 %. No targets, no flippers |
+| The switch figure is a picture too (tried with page 17 as a 150 dpi picture) | 8 of 8 rollovers on their slots, pops 3 of 3, both flippers (pivots 1.5 and 2.2 off); 8 of 11 targets within 6 units, the other three 15, 23 and 42 off and marked to look at; 66 of 71 inserts within 5 units, all within 10.2; 20 of 22 posts, as from the drawing; walls 32, 61 and 73 % |
 
 ## Known gaps
 

@@ -112,8 +112,9 @@ rules and for which shot is where, read them before looking for videos (`vpmu_vi
 
 1. Get the manual (list above). Then `manual_index.py source\Munsters_Pro_web.pdf manual --devices devices\munsters_128.csv`.
 2. `read_figures.py`, then `draft_spec.py` with `--work munsters` (`references/figures.md`). Go through `look.html` and `walls.png`. The draft takes the
-   place of `spec.json` here: it is made from the same device list. This is the reader's first manual besides Elvira's: check it more
-   closely than the confidences say. Two things Elvira doesn't have: two targets on one switch (28, 31), two left return lanes.
+   place of `spec.json` here: it is made from the same device list. Expect pictures only, no drawing, as in the other two manuals it was
+   tried on (`references/figures.md`, "Two more manuals"): look at every target. Two things Elvira doesn't have: two targets on one switch
+   (28, 31), two left return lanes (Ghostbusters has two on each side: read right).
 3. Render the switch figure (`render_figure.py`), register the rubber figure. What is left of M1 in `unplaced`: `references/spec-format.md`. Overlay,
    then the review gate.
 4. `Build-Table.ps1 -Title munsters -Rev r1 -AutoTest`.
