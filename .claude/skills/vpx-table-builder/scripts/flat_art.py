@@ -9,12 +9,18 @@ looks.json (titles/<set>/looks-*.json), VPX units, h up from the playfield. The 
               "right": [1, 0, 0], "down": [0, 0, -1],    unit steps along the face
               "size": [w, h], "px_per_unit": 2.4,
               "outline": [[u, v], ...], "holes": [[u, v, r], ...],      u right, v down from the corner: what is cut away is see-through
-              "fill": "#140a1e",                         where no photo shows anything; "spread" = the colours next to it, faded out
+              "fill": "#140a1e",                         where no photo shows anything; "spread" = the colours next to it, faded out;
+                                                         "tone" = the colours of the chart below
+              "tone": {"u": [...], "v": [...], "colors": ["#rrggbb #rrggbb ...", ...], "scale": .7, "soft": 25, "keep": [outlines]},
+                                                         a coarse colour chart (one row per v): the art's large areas get these colours,
+                                                         averaged over "soft" units, times scale; its detail stays. Not inside "keep"
+              "draw": [[[[u, v], ...], width, "#rrggbb"], ...],   lines (width 0: a filled outline), only where no photo shows anything
               "paint": [[[[u, v], ...], "#0b0b0c"], ...],  plain areas painted on top (an outline and its colour)
               "dots": [[u, v, r, "#c8d0cc"], ...],       round things painted on top (lamps, screw heads)
               "art": [{"photo": "...", ...}, ...]}]      laid over each other in this order
 Instead of "art", a face may have "glow": {"of": "<another face>", "spots": [[u, v, r, strength], ...]}: that face's picture as a lamp
 lights it, black where its light doesn't reach (r = where it ends; u, v on this face). For a lit copy of the face, added on top.
+"color": "#rrggbb" = the light's colour, white if left out.
 An "art" entry:
   "take":   [[[u, v], ...], ...]   the parts of the face this photo is used for (default: all of it)
   "pins":   [[u, v, px, py], ...]  4 or more points of the face in the photo, instead of the photo's camera
@@ -22,6 +28,7 @@ An "art" entry:
   "recolor": {"from": "<photo>", "teach": [outlines]}   another edition's print in this title's colours: for every brightness of this
              photo, the colour the other photo has at the same places inside "teach". "tint": take the colour itself from the "from"
              photo, softened over so many units, and only the brightness from this one (for a sharp grey and a small colour photo)
+             or {"color": "#rrggbb"}: this photo's light and dark in one colour, which is what "take" gets on average
   "gain":   {"like": "<photo>", "in": [outlines]}       same exposure as that photo there
   "feather": 3                     soft edge, in units
 A picture made here goes into plates.py as a photo of its own, with "cam" = a camera straight in front of the face ("facing" prints
@@ -249,16 +256,31 @@ def recolor(src, col, teach, bins=48):
     return np.stack([np.interp(gg, at, tab[:, i]) for i in range(3)], -1)
 
 
-def spread(img, known):
-    """fill what no photo shows with the colours around it: ever wider averages of what is known"""
+def rgb(c):
+    return [int(c[i:i + 2], 16) for i in (1, 3, 5)]
+
+
+def chart(tone, W, H, k):
+    """a soft colour field from a coarse colour chart"""
+    c = np.array([[rgb(x) for x in row.split()] for row in tone['colors']], float) * tone.get('scale', 1)
+    for ax, (n, at) in enumerate(((H, tone['v']), (W, tone['u']))):
+        x = np.interp(np.arange(n) / k, at, np.arange(len(at)))
+        i = np.minimum(x.astype(int), len(at) - 2)
+        w = (x - i).reshape([-1 if j == ax else 1 for j in range(3)])
+        c = np.take(c, i, ax) * (1 - w) + np.take(c, i + 1, ax) * w
+    return c
+
+
+def spread(img, known, reach=(4, 12, 36, 100, 260), fade=False):
+    """fill what no photo shows with the colours around it: ever wider averages of what is known. fade: down to nothing beyond reach"""
     out, w = img * known[..., None], known.copy()
     acc, aw = out.copy(), w.copy()
-    for r in (4, 12, 36, 100, 260):
+    for r in reach:
         n = blur(out, r) / np.maximum(blur(w, r), 1e-4)[..., None]
         ok = np.clip(blur(w, r) * 6, 0, 1) * (1 - np.clip(aw, 0, 1))
         acc += n * ok[..., None]
         aw += ok
-    return acc / np.maximum(aw, 1e-3)[..., None]
+    return acc if fade else acc / np.maximum(aw, 1e-3)[..., None]
 
 
 def ruler(a, k, path):
@@ -277,7 +299,9 @@ def build(f, photos, work, out, sheet=False):
     print('%s:' % f['name'])
     face = Face(f, photos, work)
     fill = f.get('fill', '#101010')
-    img = np.zeros((face.H, face.W, 3)) + ([0, 0, 0] if fill == 'spread' else [int(fill[i:i + 2], 16) for i in (1, 3, 5)])
+    tone = f.get('tone')
+    field = chart(tone, face.W, face.H, face.k) if tone else None
+    img = np.zeros((face.H, face.W, 3)) + ([0, 0, 0] if fill in ('spread', 'tone') else rgb(fill))
     known = np.zeros((face.H, face.W))
     flat, raw = {}, {}
     for a in f['art']:
@@ -294,7 +318,10 @@ def build(f, photos, work, out, sheet=False):
         A, has = flat[a['photo']]
         A = A.copy()
         rc = a.get('recolor')
-        if rc:
+        if rc and 'color' in rc:
+            g, t = lum(A), face.mask(a.get('take', [])) > .5
+            A = np.array(rgb(rc['color'])) * (g / max(g[t].mean(), 1))[..., None]
+        elif rc:
             B, hb = flat[rc['from']]
             t = (face.mask(rc['teach']) > .5) & has & hb
             if 'tint' in rc:
@@ -313,14 +340,35 @@ def build(f, photos, work, out, sheet=False):
         m = np.minimum(face.mask(a.get('take', full), a.get('feather', 3)), blur(has.astype(float), 2) > .99)
         img = img * (1 - m[..., None]) + np.clip(A, 0, 255) * m[..., None]
         known = np.maximum(known, m)
+    if tone:
+        for u, v, r, _ in f.get('dots', []):               # lamps and screws stick out: a photo shows them beside their place
+            m = 1 - face.mask([[[u + 1.8 * r * math.cos(i / 6), v + 1.8 * r * math.sin(i / 6)] for i in range(38)]], .8)
+            img, known = img * m[..., None], known * m
+        m = known > .5
+        keep = face.mask(tone['keep'], 2) if tone.get('keep') else np.zeros_like(known)
+        m &= keep < .5
+        r = tone.get('soft', 25) * face.k
+        g = np.clip((field + 2) / (soft(img, m, r) + 2), .25, 4)
+        img = img * (g * (1 - keep[..., None]) + keep[..., None])
     if fill == 'spread':
         img = spread(img / np.maximum(known, .05)[..., None], known)
+    elif fill == 'tone':          # the chart, led over to the photos' colours at their edges
+        img = field + spread(img / np.maximum(known, .05)[..., None] - field, known, (3, 8, 20), True)
+    for p, w, c in f.get('draw', []):
+        d = Image.new('L', (face.W, face.H), 0)
+        q = [(u * face.k, v * face.k) for u, v in p]
+        if w:
+            ImageDraw.Draw(d).line(q, fill=255, width=max(1, round(w * face.k)), joint='curve')
+        else:
+            ImageDraw.Draw(d).polygon(q, fill=255)
+        m = (blur(np.asarray(d, float) / 255, .8) * (1 - known))[..., None]
+        img = img * (1 - m) + np.array(rgb(c)) * m
     for p, c in f.get('paint', []):
         m = face.mask([p], .3)[..., None]
-        img = img * (1 - m) + np.array([int(c[i:i + 2], 16) for i in (1, 3, 5)]) * m
+        img = img * (1 - m) + np.array(rgb(c)) * m
     for u, v, r, c in f.get('dots', []):
         m = face.mask([[[u + r * math.cos(i / 6), v + r * math.sin(i / 6)] for i in range(38)]], .4)[..., None]
-        img = img * (1 - m) + np.array([int(c[i:i + 2], 16) for i in (1, 3, 5)]) * m
+        img = img * (1 - m) + np.array(rgb(c)) * m
     cut = face.mask([f['outline']]) if 'outline' in f else np.ones((face.H, face.W))
     h = Image.new('L', (face.W, face.H), 255)
     for u, v, r in f.get('holes', []):
@@ -346,7 +394,8 @@ def glow(f, by_name, out):
     v, u = np.mgrid[:face.H, :face.W] / face.k
     i, j = np.clip((v + v0) * k, 0, im.shape[0] - 1).astype(int), np.clip((u + u0) * k, 0, im.shape[1] - 1).astype(int)
     lit = sum(s * np.clip(1 - ((u - a) ** 2 + (v - b) ** 2) / r ** 2, 0, 1) ** 2 for a, b, r, s in g['spots'])
-    a = im[i, j, :3] * (im[i, j, 3:] / 255) * lit[..., None]
+    c = g.get('color', '#ffffff')
+    a = im[i, j, :3] * (im[i, j, 3:] / 255) * lit[..., None] * [int(c[k:k + 2], 16) / 255 for k in (1, 3, 5)]
     path = os.path.join(out, f['name'] + '.png')
     Image.fromarray(np.clip(a, 0, 255).round().astype(np.uint8)).save(path)
     print('%s: %s lit by %d spots, %d x %d px\n  wrote %s\n  facing %s' % (f['name'], g['of'], len(g['spots']), face.W, face.H, path, face.facing()))

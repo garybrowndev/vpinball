@@ -574,6 +574,9 @@ copies per play test. Re-measure after a VPX, VPMU or table change that adds loa
 | `scripts/check_wall_steps.py` | Corners of one wall that stand slightly past the wall they join, where a ball rolls: each throws the ball off its line (lesson 91). With `at.log` files it counts the real balls turned at each place. Run it after changing walls |
 | `scripts/spec_fmt.py` | Write a spec in its house format (one part or shot per line), so a scripted edit is a small diff; use `dump_spec()` from edit scripts |
 | `scripts/Save-ProcessWindows.ps1` | PNG of each window of a process, by handle (SERVER tests) |
+| `scripts/legacy_view.py` | What the player sees in VPX's Legacy view, without starting VPX: where a point lands on the screen, or a picture with the spec's blocks and the `.glb` parts. Before drawing detail: which part of a panel or toy is on the screen at all |
+| `scripts/iso_face.py` | True outline, holes and lines of a flat part out of an isometric drawing in the manual, with a known part (a washer) as the scale |
+| `scripts/flat_art.py` | The print of a flat face (back panel, cabinet side) put together from several photos: slides them onto each other, matches colours to a coarse colour chart, plain drawing where no photo looks, lit copies for lamps behind it. Its pictures feed `plates.py` |
 
 | Template | Is |
 |:--|:--|
