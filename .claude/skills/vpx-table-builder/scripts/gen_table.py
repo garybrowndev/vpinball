@@ -19,6 +19,7 @@ import copy, json, math, os, re, shutil, sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))   # Build-Table runs this with python -I, which leaves the script's own folder out
 import gen_sounds
+import looks_build
 import shot_ways
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -1888,6 +1889,9 @@ def main(spec_path, tpl_dir, out_dir, work_dir, *flags):
         for p in spec['parts']:
             if p['type'] == 'light' and not p.get('bulb'):
                 p.update(looks['playfield'].get('inserts', {}).get('light', {}), image='Playfield')
+        looks_build.move_lamps(spec['parts'], spec_path)   # lamps under a plate go where it lets them show
+    lx = looks_build.Looks(spec_path, work_dir, os.path.dirname(os.path.abspath(out_dir)))   # plates and toys: kept apart from spec['parts'], so no check, no test and no shot sees them
+    spec['parts'] += lx.timers()
     if autotest:   # test builds only: a timer that drives a game, see templates/autotest.vbs
         spec['parts'].append({'type': 'timer', 'name': 'AutoTestTimer', 'interval': 100, 'enabled': False})
         spec['parts'].append({'type': 'timer', 'name': 'TrackTimer', 'interval': 20, 'enabled': False})   # ball path + flipper shots
@@ -1923,6 +1927,8 @@ def main(spec_path, tpl_dir, out_dir, work_dir, *flags):
     dup = {n for n in names if names.count(n) > 1}
     if dup:
         raise SystemExit(f'duplicate part names: {dup}')
+    if lx.check(names):
+        raise SystemExit('\n'.join(lx.check(names)))
 
     # parts
     group = load(os.path.join(tpl_dir, 'parts', 'Main_Layout.json'))
@@ -1936,6 +1942,7 @@ def main(spec_path, tpl_dir, out_dir, work_dir, *flags):
                 part['timer_enabled'] = True
         if autotest and not real_random and 'scatter' in part:
             part['scatter'] = 0.0   # no random deflection in test builds (template walls 0.5, targets 5)
+        lx.dress(p['name'], part)   # hidden under a plate, or another material: last, so its physics stay
         save(os.path.join(out_dir, 'parts', p['name'] + '.json'), part)
 
     # materials (all, they are small), render probe
@@ -1963,12 +1970,14 @@ def main(spec_path, tpl_dir, out_dir, work_dir, *flags):
     save(os.path.join(out_dir, 'images', 'Playfield.json'),
          {'$type': 'image', 'import_path': os.path.basename(pf_src), 'width': w, 'height': h, 'alpha_test': -1.0, 'opaque': True})
 
+    lx.write(tpl_dir, GROUP, dragpoints, save, out_dir)
+
     # table.json
     t = load(os.path.join(tpl_dir, 'table.json'))
     t['right'] = float(tb['width'])
     t['bottom'] = float(tb['height'])
     t['image'] = 'Playfield'
-    t['parts'] = [GROUP] + names
+    t['parts'] = [GROUP] + names + lx.names()
     t['materials'] = sorted(os.path.splitext(f)[0] for f in os.listdir(os.path.join(out_dir, 'materials')))
     t['table_name'] = tb['table_name']
     t['author'] = tb['author']
@@ -2000,6 +2009,7 @@ def main(spec_path, tpl_dir, out_dir, work_dir, *flags):
     script = build_script(spec, autotest, real_random)
     if snd:
         script = gen_sounds.script(spec, snd, script)
+    script = lx.script(script)
     bad = check_callbacks(script)
     if bad:
         raise SystemExit('callback argument mismatch (core.vbs would raise "Wrong number of arguments" at run time):\n  ' + '\n  '.join(bad))
@@ -2011,7 +2021,7 @@ def main(spec_path, tpl_dir, out_dir, work_dir, *flags):
     if PHYS_ITEMS:   # what physics_report.py needs: each bounce item's part class, contact point and the VPW curve
         with open(os.path.join(os.path.dirname(os.path.abspath(out_dir)), 'physics-items.json'), 'w', encoding='utf-8') as f:
             json.dump(PHYS_ITEMS, f, indent=1)
-    print('pack written:', out_dir, '-', len(names), 'parts')
+    print('pack written:', out_dir, '-', len(names), 'parts' + (' + %d looks parts' % len(lx.names()) if lx.names() else ''))
 
 
 if __name__ == '__main__':

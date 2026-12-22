@@ -195,7 +195,8 @@ def make(spec_path, work, map_path=None, fresh=False):
             print('playfield image: WARNING: no %s: plastics, domes and ramp walls stay printed on the playfield' % mk['plastics'])
     shapes = [s for s in standing(spec) if s[0] not in mk.get('skip', [])] if mk.get('parts') else []
     code = b''.join(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), f), 'rb').read() for f in ('playfield_image.py', 'continue_art.py', 'looks_camera.py'))
-    key = hashlib.sha256(code + json.dumps([looks, lights, shapes, pdoc, tb['width'], tb['height']], sort_keys=True).encode()).hexdigest()[:20]
+    key = hashlib.sha256(code + json.dumps([pf, looks['photos'], [i[2].tolist() for i in lc.inserts(lights)], shapes, pdoc and [pdoc.get(n) for n in ('plates', 'occluders', 'thickness')],
+                                            tb['width'], tb['height']], sort_keys=True).encode()).hexdigest()[:20]
     keep = os.path.join(work, 'looks-cache', 'playfield-' + key)
     if not fresh and os.path.exists(keep + '.json'):
         if map_path:

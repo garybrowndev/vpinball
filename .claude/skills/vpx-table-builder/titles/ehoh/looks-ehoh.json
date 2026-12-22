@@ -1,5 +1,5 @@
 {
-  "_about": "How Elvira's table looks (m7-looks-plan.md). Numbers only: the photos it names, and every image made from them, stay in the work folder on SERVER and on Gary's cabinet, never in the repo (his decision, 2026-12-22). 'photos': each photo with the points that give its camera (scripts/looks_camera.py --write fills in 'camera' and 'fit'). 'playfield': the playfield image (scripts/playfield_image.py, run by gen_table.py at build time). Outlines of covers are in VPX units as the photo laid flat shows them.",
+  "_about": "How Elvira's table looks (m7-looks-plan.md). Numbers only: the photos it names, and every image made from them, stay in the work folder on SERVER and on Gary's cabinet, never in the repo (his decision, 2026-12-22). 'photos': each photo with the points that give its camera (scripts/looks_camera.py --write fills in 'camera' and 'fit'). 'playfield': the playfield image (scripts/playfield_image.py, run by gen_table.py at build time). Outlines of covers are in VPX units as the photo laid flat shows them. 'add', 'hide', 'material': the plates and toys that go into the build and what they do to the spec's own parts (scripts/looks_build.py).",
   "photos": {
     "le": {
       "file": "source/stern-site/cf9b4a57fcc2327a16b2537a64f5c036.webp",
@@ -287,5 +287,9 @@
       {"what": "rollover slots, left", "outline": [[36, 1440], [70, 1440], [70, 1560], [36, 1560]]},
       {"what": "rollover slots, right", "outline": [[796, 1440], [830, 1440], [830, 1560], [796, 1560]]}
     ]
-  }
+  },
+  "add": [{"file": "looks-plastics.json", "by": "plastics_image"}],
+  "hide": ["CryptKickerHoodN", "RightBankBlock", "Post_HouseRight_L", "Post_HouseRight_R", "Post_RightLoopBand_Top", "Post_RightLoopBand_Bot"],
+  "hide_why": "they lie wholly under a printed plate and stick through it (plastics_image.py --check); not drawn, still solid",
+  "material": {"Apron": "ApronSide"}
 }
