@@ -299,7 +299,8 @@ def lamps(spec, L, folder, work, template, name):
             continue
         i, d = i[ok], d[ok]
         hid = (v.z[i[:, 1], i[:, 0]] < d - 2).mean()
-        hit.append((e[0], e[3], hid, v.cover[i[:, 1], i[:, 0]].mean()))
+        # a light above the drawing height of the clear part it sits in is drawn after it, on top (a flash lamp on its dome)
+        hit.append((e[0], e[3], hid, 0. if e[0] in over else v.cover[i[:, 1], i[:, 0]].mean()))
     n = sum(1 for q in hit if q[2] > .1)
     print('%s: %d lamps looked at, %d of them more than a tenth behind solid parts' % (name, len(hit), n))
     for q in sorted(hit, key=lambda q: -q[2] - q[3] / 9):

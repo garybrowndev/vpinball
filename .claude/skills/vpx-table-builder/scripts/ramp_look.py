@@ -580,7 +580,10 @@ def screw_image(L, work, im):
 
 def grab(L, work, sh, xyz, xy):
     """photo colours (linear) for points, with patches from other photos where something hides the print. "photo": the main one,
-    "moved": [dx, dy] when the photographed part stands off its drawn place; "patches": [{"photo", "in": plan outline, "moved"}]"""
+    "moved": [dx, dy] when the photographed part stands off its drawn place; "patches": [{"photo", "in": plan outline, "moved"}].
+    Where no photo shows it: "copy": [{"u": [a, b], "v": [c, d], "along": e}] (parts of the picture, 0..1) takes a repeating border from e units
+    further along (v), and
+    "heal": [{"px": line in the main photo, "w": half width}] closes a thin line (a cover's edge, a streak of light) from both its sides"""
     def take(q):
         P = xyz + np.r_[q.get('moved', [0, 0]), 0.]
         return lin(sample(photo(L, work, q['photo']), L.cams[q['photo']].px(P)))
@@ -596,6 +599,27 @@ def grab(L, work, sh, xyz, xy):
         b = np.clip((b - b[ref].mean(0)) * np.clip(s, .5, 2) + a[ref].mean(0), 0, 1)
         w = np.asarray(Image.fromarray((m * 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(p.get('soft', 3))), float)[..., None] / 255
         a = a * (1 - w) + b * w
+    for q in sh.get('copy', []):
+        m = np.zeros(a.shape[:2], bool)
+        (v0, v1), (u0, u1) = ((np.array(q[c]) * n).round().astype(int) for c, n in zip('vu', a.shape))
+        m[v0:v1, u0:u1] = True
+        r = np.clip(np.arange(len(a)) + int(round(q['along'] * sh['px_per_unit'])), 0, len(a) - 1)
+        w = np.asarray(Image.fromarray((m * 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(q.get('soft', 1.5))), float)[..., None] / 255
+        a = a * (1 - w) + a[r] * w
+    uv = L.cams[sh['photo']].px(xyz + np.r_[sh.get('moved', [0, 0]), 0.]) if sh.get('heal') else None
+    for q in sh.get('heal', []):
+        d = np.full(a.shape[:2], 1e9)
+        for p0, p1 in zip(np.array(q['px'][:-1], float), np.array(q['px'][1:], float)):
+            t = np.clip(((uv - p0) * (p1 - p0)).sum(-1) / ((p1 - p0) ** 2).sum(), 0, 1)
+            d = np.minimum(d, np.hypot(*np.moveaxis(uv - p0 - t[..., None] * (p1 - p0), -1, 0)))
+        m = d < q['w']
+        soft = (a + np.roll(a, 1, 0) + np.roll(a, -1, 0)) / 3
+        rows = np.arange(len(a))
+        for j in np.where(m.any(0))[0]:
+            ok = ~m[:, j]
+            if ok.any():
+                for k in range(3):
+                    a[m[:, j], j, k] = np.interp(rows[m[:, j]], rows[ok], soft[ok, j, k])
     return a
 
 
@@ -678,11 +702,28 @@ def make(spec_path, work, pack, group='Layout', spec=None):
     return {'parts': [me['name'] for me in d['meshes']], 'materials': list(d['materials']), 'hide': d['hide'], 'triangles': tris}
 
 
+def off_line(xy, line):
+    """the nearest point of a plan line"""
+    a, b = line[:-1], line[1:]
+    d = b - a
+    t = np.clip(((xy - a) * d).sum(1) / np.maximum((d * d).sum(1), 1e-9), 0, 1)
+    q = a + t[:, None] * d
+    return q[np.hypot(*(q - xy).T).argmin()]
+
+
 def check(L):
-    """known points: where the model has them against where the photo shows them, in VPX units on the part's own height"""
+    """known places: where the model (or the manual's plan) has them against where the photo shows them, in VPX units on the part's own
+    height. "points": [[x, y, u, v], ...] = a corner and its photo pixel; "on" + "px": photo pixels that must lie on a plan line"""
     out = []
     for p in L.d['checks']:
         cam = L.cams[p['photo']]
+        if 'on' in p:
+            line = np.asarray(L.line(p['on']), float)[:, :2]
+            for uv in p['px']:
+                g = L.line({'photo': p['photo'], 'h': p['h'], 'px': [uv]})[0]
+                n = off_line(g, line)
+                out.append((p['what'], p['photo'], n.round(1).tolist(), round(float(L.h(p['h'], [g])[0]), 1), (g - n).round(1).tolist(), round(float(np.hypot(*(g - n))), 1), p.get('limit', 8)))
+            continue
         for q in p['points']:
             xy = np.array(q[:2], float)
             h = L.h(p['h'], [xy])[0]
