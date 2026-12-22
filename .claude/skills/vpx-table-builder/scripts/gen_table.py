@@ -584,6 +584,9 @@ def describe_items(spec, items):
                 'Left' if side == 'L' else 'Right', pct)
         elif name.startswith('plunge:'):
             ms = name[7:].rstrip('g')
+            if ms.startswith('d'):
+                out[name] = 'Plunger pulled slowly until the ball is %s back, then let go, with the control gate open: which skill shot?' % ms[1:]
+                continue
             out[name] = ('Plunger pulled for %s ms, then let go, with the control gate opened as the game does after a real plunge: '
                          'a full plunge must go round to the left orbit.' % ms) if name.endswith('g') else \
                 'Plunger pulled for %s ms, then let go: which skill shot does that strength make?' % ms
@@ -1037,6 +1040,16 @@ def build_script(spec, autotest=False):
     else:
         say('\tController.Switch(swLaunch) = down')
     say('End Sub')
+    if autotest:   # "plunge:d<depth>" pulls slowly, so the ball is let go at that depth and not a frame past it
+        say('Dim bldPull : bldPull = 0')
+        say('Sub BldPlungerSlow(slow)')
+        if mp:
+            say('\tIf slow Then')
+            say('\t\tbldPull = %s.PullSpeed : %s.PullSpeed = 0.01' % (mp, mp))
+            say('\tElse')
+            say('\t\t%s.PullSpeed = bldPull' % mp)
+            say('\tEnd If')
+        say('End Sub')
     eos = spec['flipper_eos']
     era = vpw_era(spec)
     for side, flip in (('L', 'LeftFlipper'), ('R', 'RightFlipper')):
@@ -1108,6 +1121,8 @@ def build_script(spec, autotest=False):
             items += [('plunge:%d' % ms, pt['rest'][0], pt['rest'][1], 0, 0)] * rep_n
         for ms in pt.get('rom_gate', {}).get('pull_ms', []):   # 'g': the harness opens the gate as the ROM does after a real plunge
             items += [('plunge:%dg' % ms, pt['rest'][0], pt['rest'][1], 0, 0)] * rep_n
+        for dp in pt.get('pull_to', []):   # how far the ball goes back with the plunger (VPX units), gate opened as above
+            items += [('plunge:d%dg' % dp, pt['rest'][0], pt['rest'][1], 0, 0)] * rep_n
         # dwells: a ball dropped somewhere and left alone 20 s: does it ever leave (the TRAPPED check, lesson 39)
         for dw in test.get('dwell', []):
             items += [('dwell:' + dw['name'], dw['x'], dw['y'], dw.get('vx', 0), dw.get('vy', 0))] * rep_n

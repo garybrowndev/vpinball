@@ -211,7 +211,10 @@ def main(log, bg, stem, spec=None):
                         v.append((math.hypot(b[1] - a[1], b[2] - a[2]) / (b[0] - a[0]) / 100, b[1], b[2]))
                     if v and b[2] < ml['y'][0]:
                         break   # only the way up
-                for (v0, _, y0), (v1, x, y) in zip(v, v[1:]):
+                # the step that contains a bounce measures the chord, not the speed: r90se, 34 -> 24 -> 30 on a wall the ball only
+                # grazed. So the speed after a hit is the better of that step and the next one
+                for (v0, _, y0), (v1, x, y), (v2, _, _) in zip(v, v[1:], v[2:] + v[-1:]):
+                    v1 = max(v1, v2)
                     if v0 > 8 and v1 < (1 - ml['pct'] / 100.0) * v0 and ml['y'][0] <= y <= ml['y'][1] and y0 <= ml['y'][1]:
                         miss.append('a hit at %d,%d (speed %.0f -> %.0f)' % (x, y, v0, v1)); break
             ok += not miss

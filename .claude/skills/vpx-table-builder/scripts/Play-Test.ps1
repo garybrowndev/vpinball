@@ -28,7 +28,7 @@ param(
    [int]$Fps = 60,
    [int]$CabinetRuns = 0,
    [string]$Tag = '',
-   [string[]]$Scenario = @(),    # only these situations: 'name: x,y vx,vy [roll 0..1] [xN] [gate] [after 25 26 27 [wait 2]] [expect 32 83]' or '<item> [xN] [after ...] [expect ...]'
+   [string[]]$Scenario = @(),    # only these situations: 'name: x,y vx,vy [roll 0..1] [xN] [gate] [coil 13] [after 25 26 27 [wait 2]] [expect 32 83]' or '<item> [xN] [after ...] [expect ...]'
    [int]$Copies = 0,             # with -On: how many copies in all (instead of -Runs / -CabinetRuns)
    [Alias('Machine')][ValidateSet('auto', 'server', 'cabinet')][string]$On = 'auto',   # -Machine works too ($Host is reserved)
    [int]$CabinetMax = 3,         # measured 2026-12-21 (SKILL.md "Cabinet test runs"): 3 copies hold real time, 4 don't
@@ -113,11 +113,12 @@ if ($Scenario) {
       $gate = if ($c -match '\sgate\b') { 1 } else { 0 }
       $first = if ($c -match '\safter\s+([\d ,]+)') { @($Matches[1] -split '[ ,]+' | Where-Object { $_ }) -join ',' } else { '' }
       $wait = if ($c -match "\swait\s+($n)") { $Matches[1] } else { '2' }
+      $coil = if ($c -match '\scoil\s+(\d+)') { $Matches[1] } else { '' }   # pulsed 1 s after the ball is placed
       if ($c -match "^\s*([^:;|]+):\s*($n),($n)\s+($n),($n)") {
          $m = $Matches; $name = $m[1].Trim(); $roll = if ($c -match "\sroll\s+($n)") { $Matches[1] } else { '0' }
-         $cases["shot:$name"] = $exp; "$name;$($m[2]);$($m[3]);$($m[4]);$($m[5]);$roll;$rep;$gate;$first;$wait"
-      } elseif ($c -match '^\s*((?:flip|shot|plunge|dwell):.+?)(?=\s+(?:x\d+|gate|expect|after|wait|roll)\b|\s*$)') {
-         $name = $Matches[1]; $cases[$name] = $exp; "$name;;;;;;$rep;$gate;$first;$wait"
+         $cases["shot:$name"] = $exp; "$name;$($m[2]);$($m[3]);$($m[4]);$($m[5]);$roll;$rep;$gate;$first;$wait;$coil"
+      } elseif ($c -match '^\s*((?:flip|shot|plunge|dwell):.+?)(?=\s+(?:x\d+|gate|coil|expect|after|wait|roll)\b|\s*$)') {
+         $name = $Matches[1]; $cases[$name] = $exp; "$name;;;;;;$rep;$gate;$first;$wait;$coil"
       } else { throw "cannot read the scenario '$c' (name: x,y vx,vy [roll 0..1] [xN] [gate] [expect 32 83])" }
    }
    $env:AT_SCENARIO = $rows -join '|'
