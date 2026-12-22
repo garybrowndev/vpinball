@@ -15,6 +15,7 @@ closed the same switches (consistent) or not. RESCUE lines (balls caught before 
 Only the last run in the log counts: a log can hold several runs (each starts with 'AT 0.00s start').
 """
 import json, math
+import os
 import re
 import sys
 
@@ -191,10 +192,19 @@ def main(log, bg, stem, spec=None):
     for h, x, y, fx, fy in sorted(hops, reverse=True)[:15]:
         print('  HOP %3d at %4d,%-4d from %4d,%d' % (h, x, y, fx, fy))
     fails = 0
+    listed, up = None, os.path.dirname(os.path.abspath(log.split(';')[0]))   # this build's items (gen_table's test-items.json, above the run folders)
+    for _ in range(4):
+        if os.path.exists(os.path.join(up, 'test-items.json')):
+            listed = set(json.load(open(os.path.join(up, 'test-items.json'), encoding='utf-8'))['items'])   # item name -> its sentence
+            break
+        up = os.path.dirname(up)
     for name, want in expect.items():
         runs = [t for t in tracks if t['name'] == name]
         if not runs:
-            print('NOT RUN %s' % name); fails += 1; continue
+            physics = listed and any(n.startswith('phys:') for n in listed)   # a -Physics build has no skill shot either
+            if listed is None or name in listed or not name.startswith(('shot:', 'plunge:') + (('skill:',) if physics else ())):   # a build with only some items (test.only, -Physics)
+                print('NOT RUN %s' % name); fails += 1
+            continue
         for k, t in enumerate(runs):
             miss = [w for w in want if w not in t['sw']]
             if name in ANY and not any(w in t['sw'] for w in ANY[name]):

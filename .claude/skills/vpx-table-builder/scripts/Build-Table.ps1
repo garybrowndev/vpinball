@@ -11,6 +11,7 @@ param(
    [Parameter(Mandatory)][string]$Title,            # folder under titles/, e.g. ehoh
    [Parameter(Mandatory)][string]$Rev,              # r1, r2 ... never reused
    [switch]$AutoTest,                               # test build: the AUTOTEST harness, " AUTOTEST" in the file name
+   [switch]$Physics,                                # with -AutoTest: only the physics test items (spec test.physics) + flipper shots
    [switch]$SkipLoadCheck,                          # test build without step 8 (the short VPX run)
    [int]$LoadSeconds = 45,                          # step 8's run: load errors show in the first seconds
    [string]$Work = 'F:\Spike2\builder',             # SERVER work root, outside the repo (manual art, builds)
@@ -33,7 +34,7 @@ New-Item -ItemType Directory -Force "$out\pref" | Out-Null   # each revision's o
 function Step($n, $m) { "== $n. $m" }
 
 Step 1 'generate pack'
-$genArgs = @($spec, $Template, "$out\pack", $workTitle) + $(if ($AutoTest) { '--autotest' } else { @() })
+$genArgs = @($spec, $Template, "$out\pack", $workTitle) + $(if ($AutoTest) { '--autotest' } else { @() }) + $(if ($Physics) { '--physics' } else { @() })
 python -I -X utf8 (Join-Path $PSScriptRoot 'gen_table.py') @genArgs
 if ($LASTEXITCODE) { throw 'gen_table.py failed' }
 

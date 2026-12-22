@@ -456,6 +456,28 @@ Every playfield lamp is placed, coloured and lit by the ROM: 120 lamp numbers. `
 - **The short lamp test** (one copy, 68 s, merged harness, r97lp): `Play-Test.ps1 -Title ehoh -Rev r97lp -Copies 1 -Tag l1 -Scenario 'shot:trunk ramp x3 after 25 26 27 wait 4','skill x3','lamps 183 187'`. Exit 0: 183 flashed 0.37 s and 0.25 s after switch 63 on both skill shots, 187 within 0.02 s of all three trunk openings (coil 10), 156 of 156 parts lit, no script errors.
 - **Shots that failed in that run,** none of them lamp work (light parts have no colliders in play): left orbit (hard bounce at 591,90) and right orbit round (ends at 418,388) fail the same way in r88's full test. The first left ramp shot stops at the ramp's crest (130,80) and rolls back. Crypt exit blocked at 824,1067, also seen in r90oa and r90ob.
 
+## VPW physics measured (2026-12-21): on against off, full report in `physics-report.md`
+
+Test build r97pp, 3 cabinet copies a side, F12 "VPW physics" forced on, then off (one tap item rerun in r106pp). Every check
+passes, no script errors in any run.
+
+- **Rubbers follow VPW's curve.** Posts at speed 4 / 16 / 30: 0.996 / 0.886 / 0.796 on, 0.930 / 0.837 / 0.778 off. Every post and
+  sleeve hit called the dampener (60 of 60 on, 0 of 60 off).
+- **Standups were dead** (0.3 with falloff 0.5, the template's values). They now have VPW's 0.625 / 0 and measure 0.622-0.625.
+  The drop target has 0.625 / 0.05 (set, not measured). Metal 0.40, plastic 0.42. These don't depend on the switch.
+- **Shots leave 2 to 7 degrees straighter** from the middle of the bat (30-55 %) with VPW on; the tip (80-90 %) is the same. The bat
+  takes 27 ms to its end angle on both sides.
+- **Live catch:** 10 of 10 balls landing in the first 8 ms were stopped on, 2 of 10 off.
+- **Cradle:** VPW on bounces a slow ball more (3.7-4.0 against 1.0-2.0 bounces), because its flipper curve gives slow bounces
+  back at 0.99. The plan expected the opposite.
+- **Tap pass** (ball reaches the other bat): 18 of 54 on, 26 of 56 off. On, 70 ms works 6 of 6 and 60 ms never; off, 60 ms works
+  6 of 6. A feel question for Gary; `table.coil_rampup` 1 or 2 is the slower coil to compare (not played yet).
+- **Key to coil through the ROM:** 4 to 7 ms on average, 43 ms at worst.
+- **Open:** a ball rolling down either inlane (6 units per 10 ms at the bat) runs over a held bat into the drain, 12 of 12, on and
+  off. A real inlane feeds a ball that can be trapped (`references/how-pinball-plays.md`).
+- **Open:** 6 of the 8 dampened post rings sit where no ball can touch them (lesson 69).
+- **Not done from m7-physics-plan.md:** ramp elasticity (zCol_Ramp), sling material, SlingshotCorrection, inlane speed limits.
+
 ## M6.9: results go here (not installed when this was written, 2026-12-21)
 
 <!-- Fill in at the install: rev, date, TEST-GUIDE row, suite report path, pass/fail per shot, what changed, known bad. -->
