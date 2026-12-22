@@ -33,8 +33,11 @@ if (-not $built.suite.shots) {
    if ($no) { throw "suite check: $Rev has no shot list, so the basic check has to pass, and it does not: $($no -join '; '). Report: $md" }
    if ($r.pass) { "suite PASS, basic check only (no shot list yet): $($b.Count) of $($b.Count). Report: $md"; return }
 }
-if ($r.pass) { "suite PASS: $md"; return }
+# hard shots nobody has to make: no failure, but Gary hears of them with every install (Elvira's For Sale target)
+$hard = @($r.shots | Where-Object { -not $_.pass -and $_.required -eq $false } | ForEach-Object { "$($_.name) ($($_.ended)/$($_.repeats))" })
+$hard = if ($hard) { "; hard, not required: $($hard -join '; ')" } else { '' }
+if ($r.pass) { "suite PASS$hard. Report: $md"; return }
 $bad = @($r.shots | Where-Object { -not $_.pass -and $_.required -ne $false } | ForEach-Object { "$($_.name) ($($_.made)/$($_.repeats) made$(if ($_.window) { ", window $($_.window.lo)-$($_.window.hi) %" } else { ', no window' }))" })
 $traps = @($r.drops.failed | ForEach-Object { "$($_.at -join ',')" }) + @($r.stuck | Where-Object { $_ } | Group-Object kicker | ForEach-Object { "$($_.Name) (kept the ball $($_.Count)x)" })
 $other = @($r.fails | Where-Object { $_ -notmatch '^(shot |drops$|\d+ balls stuck in )' })
-"suite FAIL, known-bad: shots $(if ($bad) { $bad -join '; ' } else { 'none' }); trap spots $(if ($traps) { $traps -join ' ' } else { 'none' })$(if ($other) { "; also $($other -join ', ')" }). Report: $md"
+"suite FAIL, known-bad: shots $(if ($bad) { $bad -join '; ' } else { 'none' }); trap spots $(if ($traps) { $traps -join ' ' } else { 'none' })$(if ($other) { "; also $($other -join ', ')" })$hard. Report: $md"

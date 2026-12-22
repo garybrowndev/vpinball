@@ -738,7 +738,7 @@
         "name": "house at game start",
         "every_copy": true,
         "flipper": "R",
-        "at": 50,
+        "at": 50, "at_like": "house",
         "made": [
           43
         ],
@@ -1062,6 +1062,7 @@
       {
         "name": "for sale target",
         "flipper": "L",
+        "required": false,
         "made": [
           68
         ],
@@ -1073,7 +1074,7 @@
           408
         ],
         "guess": 59,
-        "_src": "rules.md D12: target 68, the last shot of the final mode"
+        "_src": "rules.md D12: target 68, the last shot of the final mode. Not required (the builder, 2026-12-22): the manual draws its gap this small. The install still names it when it misses (r194m71: 6 of 32 between 55 and 58.5 %)"
       },
       {
         "name": "left ramp backhand",
@@ -1118,12 +1119,12 @@
           225,
           860
         ],
-        "guess": 8,
+        "guess": 9, "best": 9,
         "range": [
           -14,
           30
         ],
-        "_src": "rules.md D9: possible, not required"
+        "_src": "rules.md D9: possible, not required. Aim: r194m71 made 8 of 12 at 9 %, 5 of 8 at 12, 1 of 10 at 4 (the middle of its window with its holes)"
       },
       {
         "name": "right ramp backhand",
@@ -1150,7 +1151,7 @@
       {
         "name": "right orbit gate open",
         "flipper": "L",
-        "at": 82,
+        "at": 82, "at_like": "right loop",
         "gate": true,
         "made": [
           81,
@@ -1187,7 +1188,7 @@
       {
         "name": "garage lock",
         "flipper": "R",
-        "at": 60.5,
+        "at": 60.5, "at_like": "garage target",
         "first": [
           38
         ],
@@ -1236,7 +1237,7 @@
       {
         "name": "trunk lock",
         "flipper": "R",
-        "at": 68,
+        "at": 68, "at_like": "left ramp",
         "first": [
           25,
           26,

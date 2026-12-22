@@ -1,0 +1,23 @@
+{
+  "_about": [
+    "Our own sounds, made by calculation (scripts/make_motor_sounds.py): motors and the clunk of a coil's lid. No recording is in them.",
+    "gen_sounds.py adds these kinds to every set that doesn't have them. A set with real recordings of a motor just names the same kinds, and those win.",
+    "Which part has which: titles/<set>/sounds.json, \"moves\". The other words are explained in vpx-example.json.",
+    "volume: set so that the loudest point is 23 dB (motor), 25 (motor_small), 13 (clunk_on) and 19 (clunk_off) under the flipper's up stroke. 10 dB less sounds about half as loud. Nobody has listened yet.",
+    "start, run and stop of one motor need the same volume: they run into each other."
+  ],
+  "name": "made",
+  "root": "repo:.claude/skills/vpx-table-builder/sound-sets/made",
+  "licence": "our own work, under this repo's licence",
+  "credits": "made by scripts/make_motor_sounds.py",
+  "sounds": {
+    "motor_run":         {"files": ["motor_run.wav"], "loop": true, "volume": 0.01, "peak_db": -6.0, "src": "calculated: a 24 V gear motor"},
+    "motor_start":       {"files": ["motor_start.wav"], "volume": 0.01, "peak_db": -4.4, "src": "calculated"},
+    "motor_stop":        {"files": ["motor_stop.wav"], "volume": 0.01, "peak_db": -8.9, "src": "calculated"},
+    "motor_small_run":   {"files": ["motor_small_run.wav"], "loop": true, "volume": 0.0063, "peak_db": -6.0, "src": "calculated: a 5 V mini gear motor"},
+    "motor_small_start": {"files": ["motor_small_start.wav"], "volume": 0.0063, "peak_db": -4.4, "src": "calculated"},
+    "motor_small_stop":  {"files": ["motor_small_stop.wav"], "volume": 0.0063, "peak_db": -8.9, "src": "calculated"},
+    "clunk_on":          {"files": ["clunk_on.wav"], "volume": 0.085, "vary": 0.02, "peak_db": -3.0, "src": "calculated: a coil pulls a lid against its stop"},
+    "clunk_off":         {"files": ["clunk_off.wav"], "volume": 0.042, "vary": 0.02, "peak_db": -6.0, "src": "calculated: the lid falls back"}
+  }
+}

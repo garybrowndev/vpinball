@@ -16,6 +16,9 @@ may the files be in this public repo. Sizes are the ones the page shows.
    and is what the VPW example table uses, but no page I could read says what its author allows. Ask him before using it outside
    Gary's cabinet; never into git.
 
+**Motors and lids** (since 2026-12-22): no source above has a gear motor on its own, so `make_motor_sounds.py` calculates one: a 24 V gear motor, a 5 V mini gear motor and the clunk of
+a coil's lid (`sound-sets/made/`, 8 files, our own work, in git). They join every set through `sound-sets/made.json`; a set with a real recording under the same kind wins.
+
 A set is one JSON file (`sound-sets/<name>.json`): file names, loudness, pitch and licence per kind of sound. A title names its set in
 `titles/<set>/sounds.json`, so changing the set changes one line.
 

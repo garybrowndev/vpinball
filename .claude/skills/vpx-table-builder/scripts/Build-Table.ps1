@@ -111,7 +111,7 @@ Copy-Item $spec (Join-Path $out 'spec.json')
 $genFiles = @(Get-Item (Join-Path $PSScriptRoot 'gen_table.py')) + @(Get-ChildItem (Join-Path $skill 'templates') -File | Where-Object Name -notlike 'autotest*.vbs' | Sort-Object Name)
 if ($s.table.sounds) {   # the sounds are part of the build too: their script, the title's list and the set it names
    $sj = Join-Path (Split-Path $spec) $s.table.sounds
-   $genFiles += @(Get-Item (Join-Path $PSScriptRoot 'gen_sounds.py'), $sj, (Join-Path $skill "sound-sets\$((Get-Content $sj -Raw | ConvertFrom-Json).set).json"))
+   $genFiles += @(Get-Item (Join-Path $PSScriptRoot 'gen_sounds.py'), $sj, (Join-Path $skill "sound-sets\$((Get-Content $sj -Raw | ConvertFrom-Json).set).json"), (Join-Path $skill 'sound-sets\made.json')) + @(Get-ChildItem (Join-Path $skill 'sound-sets\made') -File | Sort-Object Name)
 }
 if ($s.table.looks_file) {   # and the looks: every script that draws, the title's looks file and the files it adds
    $lj = Join-Path (Split-Path $spec) $s.table.looks_file

@@ -1,0 +1,18 @@
+{
+  "_about": "Where the suite's search starts with the next version's flippers: stroke_elasticity 0.6 instead of 0.88, bat length 116.5 instead of 118 (side-session notes flipper-proposal.md, 2026-12-22). = the best aim measured there at 0.6 on the 118 bat, times 118 / 116.5 (the same place on the bat), to the nearest half. Measured with the raised angle at 72; 73 or 74 may move them a little. Use: suite_aims.py titles/ehoh/spec.json --start titles/ehoh/aims-next.json --write, in the same commit as the flippers",
+  "_not_measured": "right ramp backhand: today's aim. trunk target 25: 87.5 made only 3 of 5",
+  "house": 52,
+  "garage target": 61.5,
+  "left ramp": 70,
+  "left orbit": 78.5,
+  "trunk target 27": 83.5,
+  "left 3-bank": 85.5,
+  "trunk target 25": 88.5,
+  "crypt backhand": 0,
+  "left ramp backhand": 7,
+  "for sale target": 60,
+  "right ramp": 67,
+  "crypt": 76,
+  "right loop": 83.5,
+  "right 3-bank": 89.5
+}
