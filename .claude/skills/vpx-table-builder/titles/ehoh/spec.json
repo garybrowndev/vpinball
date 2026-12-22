@@ -740,7 +740,7 @@
         "name": "house at game start",
         "every_copy": true,
         "flipper": "R",
-        "at": 52, "at_like": "house",
+        "at": 49.5, "at_like": "house",
         "made": [
           43
         ],
@@ -829,7 +829,7 @@
           225,
           860
         ],
-        "guess": 70,
+        "guess": 69.5,
         "ways": [
           {
             "made": [
@@ -876,7 +876,7 @@
           424,
           800
         ],
-        "guess": 52,
+        "guess": 49.5,
         "ways": [
           {
             "name": "lit",
@@ -931,7 +931,7 @@
           126,
           1123
         ],
-        "guess": 85.5
+        "guess": 86
       },
       {
         "name": "right ramp",
@@ -947,7 +947,7 @@
           612,
           760
         ],
-        "guess": 67
+        "guess": 65.5
       },
       {
         "name": "crypt",
@@ -963,7 +963,7 @@
           707,
           790
         ],
-        "guess": 76,
+        "guess": 74.5,
         "_end": "86 = into the crypt; with the door shut (the ROM moves it) the ball comes back to the flippers (r76-suite-a: 2 of 2 repeats)",
         "_aim": "the middle of the alley between targets 74 and 75 at their new places, on the line to the opto"
       },
@@ -981,7 +981,7 @@
           790,
           950
         ],
-        "guess": 83.5, "best": 83.5,
+        "guess": 84, "best": 84,
         "_end": "rules.md D6: round to 32 only when the game opens the control gate (coil 19), and then onto the playfield above the left flipper, not into the inlane (2, Gary); else a top lane and the pops",
         "ways": [
           {
@@ -1038,7 +1038,7 @@
           799,
           1166
         ],
-        "guess": 89.5
+        "guess": 90
       },
       {
         "name": "crypt backhand",
@@ -1054,7 +1054,7 @@
           707,
           790
         ],
-        "guess": 0,
+        "guess": 1,
         "range": [
           -14,
           30
@@ -1075,7 +1075,7 @@
           532,
           408
         ],
-        "guess": 60,
+        "guess": 58,
         "_src": "rules.md D12: target 68, the last shot of the final mode. Not required (the builder, 2026-12-22): the manual draws its gap this small. The install still names it when it misses (r194m71: 6 of 32 between 55 and 58.5 %)"
       },
       {
@@ -1121,7 +1121,7 @@
           225,
           860
         ],
-        "guess": 7, "best": 7,
+        "guess": 9, "best": 9,
         "range": [
           -14,
           30
@@ -1153,7 +1153,7 @@
       {
         "name": "right orbit gate open",
         "flipper": "L",
-        "at": 83.5, "at_like": "right loop",
+        "at": 84, "at_like": "right loop",
         "gate": true,
         "made": [
           81,
@@ -1185,12 +1185,12 @@
           279,
           336
         ],
-        "guess": 61.5
+        "guess": 62.5
       },
       {
         "name": "garage lock",
         "flipper": "R",
-        "at": 61.5, "at_like": "garage target",
+        "at": 62.5, "at_like": "garage target",
         "first": [
           38
         ],
@@ -1219,7 +1219,7 @@
           126,
           1175
         ],
-        "guess": 88.5
+        "guess": 87.5
       },
       {
         "name": "trunk target 27",
@@ -1234,7 +1234,7 @@
           126,
           1070
         ],
-        "guess": 83.5
+        "guess": 83
       },
       {
         "name": "trunk lock",
