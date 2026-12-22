@@ -337,9 +337,11 @@ pwsh -File scripts/Proof-Test.ps1 -Title ehoh -Rev r77 -SuiteTag <tag>   # then 
   the copy with the least work so far, by measured seconds (searched shot 250, fixed 95, plunge depth 80, drop 1.4): with 4 copies the longest
   then needs about 22 min; round robin took 26 (r170m611).
   `-Cabinet 3 -Server 1` instead of `-Copies` sets exactly how many run where; copy 0 is then always one of the cabinet's.
-- **After a change of the flippers** every aim moves (up to 2.5 % in the flipper test of 2026-12-22), and a shot with a fixed `at` has no search to find it again. So two suites:
-  1. `suite_aims.py titles/<id>/spec.json --start titles/<id>/aims-next.json --write` in the commit with the new flippers, build, suite.
-  2. `suite_aims.py titles/<id>/spec.json <that build's folder> --write`, build again, suite and proofs: these are the ones for the install.
+- **After a change of the flippers** every aim moves (up to 2.5 % on 2026-12-22), and a shot with a fixed `at` has no search to find it again. **Measure the aims before the suite, then one suite
+  is enough** (`references/flippers.md`, "aims first"):
+  1. `aim_scan.py <spec> --plan`, two rounds of short runs with a cabinet slot per flipper (11 to 17 min a round), `aim_scan.py <spec> <build>\<tag> ... --json titles/<id>/aims-next.json`.
+  2. `suite_aims.py <spec> --start titles/<id>/aims-next.json --write` in the same commit, build, suite and proofs.
+  3. Only if the suite then finds clearly better aims: `suite_aims.py <spec> <that build's folder> --write`. The spec's hash changes, so that needs a new build and suite.
   Trials: `suite.only` and a lower `repeat`, a few minutes on 2-3 copies.
 - **Start spots**: for every failed shot, kicker that kept a ball and trap, the report gives the ball's place and speed just
   before it went wrong as `x,y vx,vy`, with the last switches, so the next fix is tested on exactly that scenario (Gary,
@@ -630,6 +632,7 @@ copies per play test. Re-measure after a VPX, VPMU or table change that adds loa
 | `scripts/check_light.py` | The light test: reads `Play-Test -LampShow` stills (dark, GI, inserts, all), finds the playfield in them by itself and checks brightness, evenness, colours and inserts against `looks-light.json`; exit 1 on a miss |
 | `scripts/Suite-Test.ps1` | **The pre-install suite** (before every install): shot-map window search + repeats, drop sweep, over every free slot (`Play-Test.ps1 -Copies N -Machine auto -Suite`); writes `build\<Rev>\<Tag>\suite\report.md`; exit 1 on any failure |
 | `scripts/Proof-Test.ps1` | **The runs after the suite**, side by side on the same build (`titles/<id>/proofs.json`): skill shots and flashes, locks with a second ball, tap pass and catch, VPW off; then writes the suite's report again, so its "Ready for" table counts them. About 9 min with 4 free slots, by the times of r194m71 |
+| `scripts/aim_scan.py` | **Every shot's aim before the suite**: `--plan` prints the flipper items to run, then it reads those runs and gives the stretch of % that works for each shot, its middle, and what lies just outside; `--json` writes `aims-next.json` |
 | `scripts/suite_aims.py` | **New aims after a flipper change**: from a suite's own tries it finds the % down the bat that makes each shot best and writes it into `suite.shots` (`--write`); `--start <json>` sets where the search begins. A fixed shot with `at_like` follows the shot it names. Changes the spec's hash: never between the tested build and its install |
 | `scripts/Test-SuiteGate.ps1` | The install's suite check alone: the newest suite report with the build's spec and generator hashes, PASS or its known-bad list (`Install-Cabinet.ps1` runs it first; stops with no report, and for a table without a shot list also when its basic check failed) |
 | `scripts/Test-SamePlay.ps1` (+ `check_play_same.py`, `same_play.py`) | **The short proof for a build that should only look different**: same colliders and script as the tested build (offline), then the same placed balls on both, side by side |
@@ -686,6 +689,7 @@ copies per play test. Re-measure after a VPX, VPMU or table change that adds loa
 | `references/looks-runbook.md` | **Starting the looks of a title (M7)**: what must be there, what to measure first, the steps with script, result and check, what runs at the same time, the traps, how long each step took |
 | `references/toys-3d.md` | Making a 3D figure: what VPX takes, the way that worked, traps, which pictures show Elvira's gargoyles and skull, their measured sizes |
 | `references/spec-format.md` | Writing a spec: what each part needs, the smallest table that plays, a third flipper, a magnet, what the tests work out from the spec |
+| `references/flippers.md` | **Before a new title's flippers and plunger, and before any change to them**: which values are the same on every Stern, what to measure, with which short runs, and how to find the aims again |
 | `references/how-pinball-plays.md` | **A ball does something wrong** (symptom table at the top), or before building or testing an element: what a real orbit, ramp, gate, pop, scoop does, real speeds and sizes in VPX units, a test per element, how to find the cause |
 | `references/sources.md` | The numbered sources behind `how-pinball-plays.md`, and what each one gave |
 | `references/sound-sources.md` | Before taking any sound file: where sounds come from, what each licence allows, and which set comes next |
