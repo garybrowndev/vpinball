@@ -1,0 +1,138 @@
+"""Does a build's light do what titles/<set>/looks-light.json asks for? Reads the lamp stills of Play-Test -LampShow (L8's picture test).
+
+    pwsh -File Play-Test.ps1 -Title ehoh -Rev rN -LampShow '0-0,171-174,1-137,1-999' -Tag light1
+    python -X utf8 check_light.py --looks titles/ehoh/looks-light.json --pack <build>/rN/pack --pics <build>/rN/light1
+        [--dark 0-0] [--gi 171-174] [--inserts 1-137] [--all 1-999]        which range is which scene ('-' = no such still)
+
+Finds the flat playfield in the still by itself: the start points in looks-light.json (test.view) roughly, then every lit insert
+exactly. Then it compares the stills at every open point of the playfield (a 25-unit grid; not on an insert, not where a part covers it:
+the dark still must agree with light_model.py there). Prints each number with its limit and writes light-check.txt beside the stills.
+Exit 1 when a number is outside its limit.
+"""
+import argparse, glob, json, math, os, sys
+import numpy as np
+from PIL import Image
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import light_model as M   # noqa: E402
+
+
+def lab(rgb):
+    x = M.lin(np.asarray(rgb, float) / 255) @ np.array([[.4124, .2126, .0193], [.3576, .7152, .1192], [.1805, .0722, .9505]]) / np.array([.9505, 1, 1.089])
+    f = np.where(x > .008856, np.cbrt(x), 7.787 * x + 16 / 116)
+    return np.stack([116 * f[..., 1] - 16, 500 * (f[..., 0] - f[..., 1]), 200 * (f[..., 1] - f[..., 2])], -1)
+
+
+NEUTRAL = False   # set from the table's tonemapper
+
+
+def level(px):
+    """screen colour -> scene brightness: gamma and tone mapping undone, as for a grey (bloom and colour table ignored)"""
+    c = np.asarray(px, float) / 255
+    if NEUTRAL:
+        y = np.minimum(c ** 2.2 @ M.Y, .985)
+        y = np.where(y > .76, .0576 / (1 - np.minimum(y, .985)) + .52, y)
+        return np.where(y < .04, np.sqrt(y / 6.25), y + .04)
+    y = np.minimum(M.lin(c) @ M.Y, .98)
+    return (y - 1 + np.sqrt((1 - y) ** 2 + y)) * 2   # y = l (l/4 + 1) / (l + 1)
+
+def even(px, art):
+    """px made as bright as art: what is left is a colour error (a tint, a colour table), not an uneven light"""
+    a, b = M.lin(np.asarray(px, float) / 255), M.lin(np.asarray(art, float) / 255); y = np.array([.2126, .7152, .0722])
+    return M.srgb(a * ((b @ y) / np.maximum(a @ y, 1e-4))[:, None]) * 255
+
+
+def fit(P, Q):
+    P, Q = np.asarray(P, float), np.asarray(Q, float); s = np.array([1e3, 1e3, 1])
+    A = [r for (x, y), (u, v) in zip(P / 1e3, Q / 1e3) for r in ([x, y, 1, 0, 0, 0, -u * x, -u * y, -u], [0, 0, 0, x, y, 1, -v * x, -v * y, -v])]
+    h = np.linalg.svd(np.array(A))[2][-1].reshape(3, 3)
+    return np.diag(s) @ h @ np.diag(1 / s)
+
+
+def place(H, p):
+    q = np.c_[np.asarray(p, float).reshape(-1, 2), np.ones(len(np.asarray(p).reshape(-1, 2)))] @ H.T
+    return q[:, :2] / q[:, 2:]
+
+
+def main():
+    global NEUTRAL
+    ap = argparse.ArgumentParser()
+    for n in ('looks', 'pack', 'pics'): ap.add_argument('--' + n, required=True)
+    for n, d in (('dark', '0-0'), ('gi', '171-174'), ('inserts', '1-137'), ('all', '1-999')): ap.add_argument('--' + n, default=d)
+    a = ap.parse_args()
+    J = json.load(open(a.looks, encoding='utf-8')); lim = J['test']['limits']
+    t = json.load(open(os.path.join(a.pack, 'table.json'), encoding='utf-8')); mat = json.load(open(os.path.join(a.pack, 'materials', t['playfield_material'] + '.json'), encoding='utf-8'))
+    NEUTRAL = t['tonemapper'] == 3
+    pic = {}
+    for n in ('dark', 'gi', 'inserts', 'all'):
+        r = getattr(a, n); f = glob.glob(os.path.join(a.pics, '**', f'lamps_{r}.png'), recursive=True) if r != '-' else []
+        if f: pic[n] = np.asarray(Image.open(f[0]).convert('RGB')).astype(float)
+    out, bad = [], 0
+
+    def say(name, v, lo=None, hi=None, unit=''):
+        nonlocal bad
+        ok = (lo is None or v >= lo) and (hi is None or v <= hi); bad += not ok
+        out.append(f"{'ok  ' if ok else 'FAIL'}  {name}: {v:.2f}{unit}" + (f"   (limit {'' if lo is None else f'{lo} '}to{'' if hi is None else f' {hi}'})" if lo is not None or hi is not None else ''))
+
+    if 'dark' not in pic: sys.exit('no dark still')
+    lamps = pic.get('inserts', pic.get('all')); dark = pic['dark']; hh, ww = dark.shape[:2]
+    L = M.read_lights(a.pack); ins = [p for p in L if not p['bulb']]
+    v = J['test']['view']; H = fit([q[:2] for q in v['points']], [[q[2] * ww, q[3] * hh] for q in v['points']])
+    diff = np.abs(lamps - dark).sum(-1)
+    for it, win in enumerate((40, 24, 14)):   # each lit insert pulls the fit to its own middle
+        P, Q = [], []
+        for p, (u, w) in zip(ins, place(H, [(p['x'], p['y']) for p in ins])):
+            u, w = int(u), int(w)
+            if not (win < u < ww - win and win < w < hh - win) or p['radius'] > 45: continue
+            k = diff[w - win:w + win + 1, u - win:u + win + 1]; m = k > max(40, .3 * k.max())
+            if m.sum() < 40 or m[[0, -1]].mean() > .3: continue
+            y, x = np.nonzero(m); P.append((p['x'], p['y'])); Q.append((u - win + x.mean(), w - win + y.mean()))
+        H = fit(P, Q); e = np.hypot(*(place(H, P) - Q).T); keep = e < max(3., 3 * np.median(e)); H = fit(np.array(P)[keep], np.array(Q)[keep]); e = e[keep]
+    say(f'playfield found in the still from {keep.sum()} of {len(ins)} inserts, median miss', float(np.median(e)), None, 3, ' px')
+
+    env = M.read_hdr(glob.glob(os.path.join(a.pack, 'images', t['env_image'] + '.hdr'))[0])
+    lf = [f for f in glob.glob(os.path.join(a.pack, 'images', t['image_color_grade'] + '.*')) if not f.endswith('.json')] if t['image_color_grade'] else []
+    sc = M.Scene(t, mat, env, np.asarray(Image.open(lf[0]).convert('RGB')).astype(float) / 255 if lf else None)
+    pf = np.asarray(Image.open([f for f in glob.glob(os.path.join(a.pack, 'images', t['image'] + '.*')) if not f.endswith('.json')][0]).convert('RGB')).astype(float)
+    sx, sy = pf.shape[1] / t['right'], pf.shape[0] / t['bottom']
+    at = lambda im, u, w, r=3: np.median(im[int(w) - r:int(w) + r + 1, int(u) - r:int(u) + r + 1].reshape(-1, 3), 0)
+    pts, art, model = [], [], []
+    for y in range(700, 1751, 25):
+        for x in range(100, 851, 25):
+            if any(math.hypot(x - p['x'], y - p['y']) < p['radius'] + 12 for p in ins): continue
+            u, w = place(H, (x, y))[0]
+            if not (4 < u < ww - 4 and 4 < w < hh - 4): continue
+            c = at(pf, x * sx, y * sy, max(2, int(3 * sx))); pts.append((u, w)); art.append(c); model.append(sc.screen(sc.surface(M.lin(c / 255))))
+    art, model = np.array(art), np.array(model); d = np.array([at(dark, *p) for p in pts])
+    g = float(np.median(level(d) / np.maximum(level(model), .01)))
+    open_ = np.abs(d - model).max(1) < 25
+    say('lamps off: brightness against the model', g, .8, 1.25)
+    say('open playfield points used', int(open_.sum()), 100)
+    pts = [p for p, k in zip(pts, open_) if k]; art, d = art[open_], d[open_]
+    for n in ('gi', 'all'):
+        if n not in pic: continue
+        px = np.array([at(pic[n], *p) for p in pts]); gain = level(px) / np.maximum(level(d), .005); lv = gain * J['test']['dark_level']
+        q = np.percentile(lv, (5, 50, 95)); tag = 'GI on' if n == 'gi' else 'all lamps on'
+        lo, hi = lim['gi_level']
+        say(f'{tag}: brightness of the art, median (1 = its own colour)', q[1], lo, hi)
+        say(f'{tag}: darkest 5 % against the median', q[0] / q[1], lim['level_5pct_to_median'])
+        say(f'{tag}: brightest 5 % against the median', q[2] / q[1], None, lim['level_95pct_to_median'])
+        say(f'{tag}: playfield points that get nothing', 100 * float((gain < 1.05).mean()), None, lim['unlit_points_pct'], ' %')
+        say(f'{tag}: colour error against the playfield image at equal brightness, mean (Lab)', float(np.sqrt(((lab(even(px, art)) - lab(art)) ** 2).sum(-1)).mean()), None, lim['art_error_lab_mean'])
+        say(f'{tag}: open points clipped to white', 100 * float((px.min(1) >= 252).mean()), None, lim['clipped_pct'], ' %')
+    for n, base, k in (('inserts', 'dark', 'insert_lit_to_dark'), ('all', 'gi', 'insert_lit_to_gi')):
+        if n not in pic or base not in pic: continue
+        r = []; lo, hi = (int(z) for z in getattr(a, n).split('-'))
+        for p in ins:
+            if not lo <= int(p['name'][1:].split('_')[0]) <= hi: continue   # this still doesn't light it
+            u, w = place(H, (p['x'], p['y']))[0]
+            if 6 < u < ww - 6 and 6 < w < hh - 6: r.append((float(level(at(pic[n], u, w)) / max(level(at(pic[base], u, w)), .005)), p['name']))
+        r.sort(); weak = [f'{b} {v:.1f}' for v, b in r if v < lim[k]]
+        say(f'inserts lit ({n} against {base}): weaker than {lim[k]} times', len(weak), None, lim['weak_inserts'], f' of {len(r)}' + (': ' + ', '.join(weak[:12]) if weak else ''))
+    txt = '\n'.join(out) + f"\n{'FAIL' if bad else 'PASS'}: {bad} of {len(out)} outside their limit"
+    print(txt); open(os.path.join(a.pics, 'light-check.txt'), 'w', encoding='utf-8').write(txt + '\n')
+    return int(bad > 0)
+
+
+if __name__ == '__main__':
+    sys.exit(main())

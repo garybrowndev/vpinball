@@ -6,7 +6,7 @@ script, or run this file on a spec to reformat it in place:  python spec_fmt.py 
 import json
 import sys
 
-ONE_LINE_LISTS = ('parts', 'shots', 'lamps')   # 'lamps': a lights file (titles/<set>/lights-*.json), one lamp a line
+ONE_LINE_LISTS = ('parts', 'shots', 'lamps', 'unplaced')   # 'lamps': a lights file (titles/<set>/lights-*.json), one lamp a line; 'unplaced': new_title.py
 
 
 def dumps_spec(spec):

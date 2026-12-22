@@ -1,0 +1,70 @@
+"""The light plan (titles/<set>/looks-light.json) put into a copy of a built pack, to look at it and to measure it before gen_table.py
+reads it. Never for a real build.
+
+    python -X utf8 apply_light.py --pack <build>/<rev>/pack --looks titles/<set>/looks-light.json --lights titles/<set>/lights-*.json
+                                  --out <build>/<new rev>/pack [--skip table.exposure lights.gi_fill ...]
+
+Applies 'table', 'probe', 'materials' (named ones) and 'lights' by kind (gi, gi_fill, insert, flash_insert, flash_dome, flood, pop).
+Not applied, because the parts they are about don't exist yet: 'parts', '_art_parts', lights.window (the house has no faces to
+light instead) and lights.insert.art_dim_linear (it is in the playfield image, which the looks step L1 makes).
+Prints every value it changed, and stops when a key of the plan is not in the pack.
+"""
+import argparse, copy, glob, json, os, re, shutil, sys
+
+FIELDS = {'falloff': 'radius', 'falloff_factor': None, 'art_dim_linear': None, 'light_radius': None, 'drawn': None, 'radius': None}   # plan name -> key in the pack (None: not a plain key)
+
+
+def main():
+    p = argparse.ArgumentParser(); p.add_argument('--pack', required=True); p.add_argument('--looks', required=True); p.add_argument('--lights', required=True)
+    p.add_argument('--out', required=True); p.add_argument('--skip', nargs='*', default=[]); a = p.parse_args()
+    if os.path.exists(a.out): sys.exit(f'exists (new folders only): {a.out}')
+    k = json.load(open(a.looks, encoding='utf-8')); shutil.copytree(a.pack, a.out); log = []
+    read = lambda f: json.load(open(f, encoding='utf-8'))
+    def write(f, d): json.dump(d, open(f, 'w', encoding='utf-8'), indent=2)
+    def put(d, key, v, where):
+        if key not in d: sys.exit(f'{where}: no "{key}" in the pack')
+        if d[key] != v: log.append(f'{where}.{key}: {d[key]} -> {v}'); d[key] = v
+
+    def section(name, f, items):
+        if name in a.skip: return
+        d = read(f)
+        for key, v in items.items():
+            if isinstance(v, dict) and f'{name}.{key}' not in a.skip: put(d, key, v['value'], name)
+        write(f, d)
+    tf = os.path.join(a.out, 'table.json')
+    section('table', tf, k['table'])
+    for f in glob.glob(os.path.join(a.out, 'renderprobes', '*.json')): section('probe', f, k['probe'])
+    for m, items in k['materials'].items():
+        if not m.startswith('_'): section('materials', os.path.join(a.out, 'materials', m + '.json'), items)
+
+    seen, n = {}, {}
+    for e in read(a.lights)['lamps']:
+        x = e[4] if len(e) > 4 else {}
+        lamp = e[0].split('-')[0]; i = seen.get(lamp, 0); seen[lamp] = i + 1
+        kind = {'flash': 'flash_insert' if 'r' in x else 'flash_dome'}.get(e[3], e[3])
+        if kind == 'window' or f'lights.{kind}' in a.skip: continue
+        f = os.path.join(a.out, 'parts', f'L{lamp}' + (f'_{i}' if i else '') + '.json'); d = read(f); before = copy.deepcopy(d)
+        for key, v in k['lights'][kind].items():
+            if isinstance(v, dict) and FIELDS.get(key, key): put(d, FIELDS.get(key, key), v['value'], kind)
+        if d != before: write(f, d); n[kind] = n.get(kind, 0) + 1
+
+    if 'lights.gi_fill' not in a.skip:
+        g = k['lights']['gi_fill']; t = read(tf); sf = os.path.join(a.out, 'script.vbs'); s = open(sf, encoding='utf-8', newline='').read()
+        for z in g['list']:
+            d = read(os.path.join(a.pack, 'parts', f'L{z["lamp"]}.json')); pt = d['dragpoints'][0]
+            d['center'] = dict(x=float(z['at'][0]), y=float(z['at'][1])); d['intensity'] = z['intensity']; d['color2'] = g['color']['value']
+            d['dragpoints'] = [dict(pt, center=dict(x=float(x), y=float(y))) for x, y in z['outline']]
+            for key, v in g.items():
+                if isinstance(v, dict): d[FIELDS.get(key, key)] = v['value']
+            write(os.path.join(a.out, 'parts', z['name'] + '.json'), d)
+            t['parts'].insert(t['parts'].index(f'L{z["lamp"]}'), z['name'])   # before the string's bulbs
+            s, c = re.subn(rf'(Lights\({z["lamp"]}\) = Array\()', rf'\g<1>{z["name"]}, ', s)
+            if c != 1: sys.exit(f'script.vbs: {c} lines for Lights({z["lamp"]})')
+            n['gi_fill'] = n.get('gi_fill', 0) + 1
+        write(tf, t); open(sf, 'w', encoding='utf-8', newline='').write(s)
+    for x in sorted(set(log)): print(x)
+    print('lights changed:', n)
+
+
+if __name__ == '__main__':
+    main()
