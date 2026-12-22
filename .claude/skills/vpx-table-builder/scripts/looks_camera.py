@@ -66,6 +66,26 @@ class Camera:
         return apply(np.linalg.inv(self.flat()), self.px(pts))
 
 
+class Matrix(Camera):
+    """a camera given as 3x4 numbers: (u, v, 1) ~ P (x, y, 1, height). For a photo that was stretched after it was taken"""
+
+    def __init__(self, P):
+        self.P = np.array(P, float)
+
+    def px(self, pts):
+        p = np.atleast_2d(np.array(pts, float))
+        q = np.c_[p[:, :2], np.ones(len(p)), p[:, 2]] @ self.P.T
+        return q[:, :2] / q[:, 2:]
+
+    def flat(self, h=0.):
+        M = self.P[:, :3] + np.outer(self.P[:, 3], [0, 0, h])
+        return M / M[2, 2]
+
+
+def camera_of(ph):
+    return Matrix(ph['P']) if 'P' in ph else Camera(ph['camera'])
+
+
 def apply(H, p):
     p = np.atleast_2d(np.array(p, float))
     q = np.c_[p, np.ones(len(p))] @ H.T
@@ -275,8 +295,8 @@ def solve(ph, im, ins, here):
 
 
 def flat_of(ph):
-    """table -> photo, from what --write stored"""
-    return Camera(ph['camera']).flat()
+    """table -> photo, at playfield level"""
+    return camera_of(ph).flat()
 
 
 def dump(o, ind=0):
@@ -329,6 +349,8 @@ def main():
     looks = load(lp)
     ins = inserts(load(os.path.join(here, tb['lights_file'])))
     for name, ph in looks['photos'].items():
+        if 'P' in ph:   # solved elsewhere, its numbers are in the file
+            continue
         im = Image.open(os.path.join(work, ph['file'])).convert('RGB')
         print('== photo %s: %s, %dx%d' % (name, ph['file'], *im.size))
         cam, got, rep, say = solve(ph, im, ins, here)

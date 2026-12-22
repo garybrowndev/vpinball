@@ -1,20 +1,31 @@
 """The playfield image from a photo (step L1 of the looks plan). gen_table.py calls make() at build time.
 
-    python -I -X utf8 playfield_image.py <spec.json> <work folder> <out.png or .webp> [--map <png>]
+    python -I -X utf8 playfield_image.py <spec.json> <work folder> <out.png or .webp> [--map <png>] [--fresh]
 
-Reads the looks file the spec names (table.looks_file), with the photo's camera already in it (looks_camera.py --write):
-- the photo named in playfield.photo is laid flat on the table at px_per_unit, over the whole playfield;
-- "covers": the areas where the photo shows something above the playfield (a house, a ramp, a flipper) and not the playfield
-  itself. Outlines are in VPX units as the flat photo shows them, so a raised part's outline includes its lean. "soft": how wide its edge runs in (default 1). "put" says what goes there:
-    "photo"      leave the photo as it is, for now (a flat plastic that its own step will replace);
-    "#rrggbb"    one colour;
-    "<name>"     no source shows this area: it is covered with patches of that "textures" sample, open playfield of the same photo;
-- "copies": an insert the photo shows only in part gets the missing part from a twin ("turn" degrees, "mirror"), only inside covers;
-- "inserts.dim": how bright an unlit insert is against the photo (1 = as the photo has it).
---map paints what came from where: photo grey, filled red, copied green, left as photo yellow.
+Reads the looks file the spec names (table.looks_file), with the photo's camera already in it (looks_camera.py --write).
+playfield.photo is laid flat on the table at px_per_unit, over the whole playfield. A photo shows raised parts too, leaning away from
+the camera: they are cut out and the playfield under them is put back, so that nothing shows twice once the real parts stand there.
+What is cut out, "masks":
+- "parts": every part of the spec that stands on the playfield (guides, posts, targets, ramps ...), and every plate, dome and ramp wall
+  of the title's plastics file ("plastics", see plastics_image.py), each at its own height as this photo sees it. "skip" names
+  parts that are not in the photo or lie under a hand outline anyway;
+- "covers": what no file knows (toys, side art, brackets, screws). "outline" (or "circle": [x, y, r]) in VPX units as the flat photo
+  shows it, its lean included.
+What comes back, in this order:
+1. "other": the same spot in another photo, where that one shows playfield, with its light matched to this one's;
+2. the neighbouring art continued into the gap (continue_art.py): the parts, and covers with "put": "near". "not_from": art
+   that must not be copied (figures, inserts are left out anyway): twice the same hand looks wrong;
+3. a plain filling for covers that the table's own parts hide from the player: "put": "#rrggbb", or a name from "textures"
+   (patches of open playfield from this photo). "soft": how wide its edge runs in, in units (default 1).
+"copies" then put an insert back that the photo shows only in part, from its twin or from another photo ("turn", "mirror", "photo").
+"inserts.dim": how bright an unlit insert is against the photo (1 = as the photo has it).
+--map paints what came from where: photo grey, other photo blue, continued yellow, plain red, copied green.
 
+A finished image is kept in the work folder (looks-cache) under a hash of all that made it; --fresh makes it again.
 The image shows a photo: it goes into the build on SERVER and the cabinet, never into the repo.
 """
+import hashlib
+import json
 import math
 import os
 import sys
@@ -23,6 +34,7 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import continue_art as ca   # noqa: E402
 import looks_camera as lc   # noqa: E402
 
 
@@ -61,27 +73,167 @@ def quilt(sample, shape, rng, tile, tries=40):
     return out[:shape[0], :shape[1]]
 
 
-def make(spec_path, work, map_path=None):
+def capsule(x, y, r0, x1, y1, r1, n=10):
+    """outline of a bat: a circle at each end and the straight sides between"""
+    a = math.atan2(y1 - y, x1 - x)
+    t = np.linspace(math.pi / 2, 3 * math.pi / 2, n)
+    return [[x + r0 * math.cos(a + v), y + r0 * math.sin(a + v)] for v in t] + [[x1 + r1 * math.cos(a + v + math.pi), y1 + r1 * math.sin(a + v + math.pi)] for v in t]
+
+
+def circle(x, y, r):
+    return [[x + r * math.cos(v), y + r * math.sin(v)] for v in np.linspace(0, 2 * math.pi, 24, endpoint=False)]
+
+
+def strip(line, width):
+    """outline of a line of some width"""
+    p = np.array(line, float)[:, :2]
+    d = np.gradient(p, axis=0)
+    n = np.c_[-d[:, 1], d[:, 0]] / np.maximum(np.hypot(*d.T), 1e-9)[:, None] * np.broadcast_to(width, (len(p),))[:, None] / 2
+    return (p + n).tolist() + (p - n)[::-1].tolist()
+
+
+def standing(spec):
+    """what the spec puts on the playfield: (name, outline, lowest, highest). A clear ramp is left out (the playfield shows through it;
+    its walls come from the plastics file)"""
+    out = []
+    for p in spec['parts']:
+        t, n = p['type'], p['name']
+        if t == 'wall' and (p.get('visible', True) or 'guide' in p):
+            o = p.get('points')
+            if o is None:
+                o = strip(p['guide'], float(p.get('thick', 8)))
+            out.append((n, o, float(p.get('height_bottom', 0)), float(p.get('height', 50))))
+        elif t == 'post':
+            out.append((n, circle(p['x'], p['y'], float(p['radius']) + float(p.get('ring', 0))), 0, float(p.get('height', 50)) + 8))   # 8: its screw
+        elif t == 'rubber':
+            out.append((n, strip(p['posts'], 2 * (p['post_r'] + p.get('thickness', 4))), 10, 40))
+        elif t in ('target', 'droptarget'):
+            out.append((n, circle(p['x'], p['y'], 1.35 * float(p.get('size_x', 32)) / 2 + 2), 0, 50))
+        elif t == 'bumper':
+            out.append((n, circle(p['x'], p['y'], 2 * float(p['radius'])), 0, 75))
+        elif t == 'flipper':
+            a = math.radians(p['start'])
+            out.append((n, capsule(p['x'], p['y'], 23, p['x'] + p['length'] * math.sin(a), p['y'] - p['length'] * math.cos(a), 14), 0, 50))
+        elif t == 'ramp' and 'Opacity' not in p.get('material', ''):
+            q = np.array(p['points'], float)
+            run = np.r_[0, np.cumsum(np.hypot(*np.diff(q[:, :2], axis=0).T))]
+            k = run / max(run[-1], 1e-9)
+            w = p['width_bottom'] + (p['width_top'] - p['width_bottom']) * k
+            for i in range(len(q) - 1):
+                h = [p['height_bottom'] + (p['height_top'] - p['height_bottom']) * v for v in k[i:i + 2]]
+                out.append((n, strip(q[i:i + 2], w[i:i + 2]), min(h), max(h) + p.get('wall', 0) * .85))
+    return out
+
+
+def plates(doc, photo):
+    """plates, domes and clear ramps' walls of a plastics file, as one photo shows them. A clear plate is only its edge"""
+    out = []
+    for p in doc['plates']:
+        h, th = float(p.get('photo_height') or p['height']), float(p.get('thickness') or doc.get('thickness', 4))
+        s = (p.get('shift') or {}).get(photo, [0, 0])
+        o = [[x + s[0], y + s[1]] for x, y in p['outline']]
+        if p.get('material', '').endswith('Clear'):
+            out += [(p['name'], strip([a, b], 5), h - th, h) for a, b in zip(o, o[1:] + o[:1]) if a != b]
+        else:
+            out.append((p['name'], o, h - th, h + 2))
+        if p.get('dome'):
+            out.append((p['name'] + ' dome', circle(*p['dome']), h, h + 24))
+    for w in doc.get('occluders', []):
+        out += [(w['name'], strip([a, b], w['w']), *w['z']) for a, b in zip(w['line'], w['line'][1:])]
+    return out
+
+
+def shade(size, sx, sy, cam, shapes, grow=0):
+    """where these shapes are in the photo laid flat: bottom, top and the sides between"""
+    m = Image.new('L', size)
+    d = ImageDraw.Draw(m)
+    for _, o, lo, hi in shapes:
+        o = np.array(o, float)
+        a, b = (cam.on_floor(np.c_[o, np.full(len(o), z)]) * [sx, sy] for z in (lo, hi))
+        for q in [a, b] + [np.array([a[i], a[i - 1], b[i - 1], b[i]]) for i in range(len(o))]:
+            d.polygon([tuple(v) for v in q.tolist()], fill=255)
+    if grow:
+        m = m.filter(ImageFilter.MaxFilter(2 * round(grow * sx) + 1))
+    return np.asarray(m) > 0
+
+
+def from_other(img, bad, img2, bad2, k):
+    """the missing spots the other photo shows, in this photo's light: the ratio of both round each spot, where both show playfield"""
+    both = ~(bad | bad2)
+    f = 4 * k
+    a, b, w = (ca.shrink(v, f) for v in (img * both[..., None], img2 * both[..., None], both[..., None].astype(float)))
+
+    def blur(v):
+        for ax in (0, 1):
+            c = np.cumsum(np.pad(v, [(7, 6) if i == ax else (0, 0) for i in range(3)]), axis=ax)
+            v = np.take(c, range(13, c.shape[ax]), ax) - np.take(c, range(0, c.shape[ax] - 13), ax)
+        return v
+    g = np.clip((blur(a) + blur(w) * 2 + 1e-3) / (blur(b) + blur(w) * 2 + 1e-3), .5, 2)
+    g = np.stack([np.asarray(Image.fromarray(g[..., i].astype('f4')).resize((img.shape[1], img.shape[0]), Image.BILINEAR)) for i in range(3)], -1)
+    use = bad & ~bad2
+    out = img.copy()
+    out[use] = np.clip(img2 * g, 0, 255)[use]
+    return out, use
+
+
+def make(spec_path, work, map_path=None, fresh=False):
     """(image, what it is made of). Same input, same image."""
     here = os.path.dirname(os.path.abspath(spec_path))
-    tb = lc.load(spec_path)['table']
+    spec = lc.load(spec_path)
+    tb = spec['table']
     looks = lc.load(os.path.join(here, tb['looks_file']))
     pf = looks['playfield']
     ph = looks['photos'][pf['photo']]
+    lights = lc.load(os.path.join(here, tb['lights_file']))
+    mk = pf.get('masks', {})
+    pdoc = None
+    if mk.get('plastics'):
+        q = os.path.join(here, mk['plastics'])
+        if os.path.exists(q):
+            pdoc = lc.load(q)
+        else:
+            print('playfield image: WARNING: no %s: plastics, domes and ramp walls stay printed on the playfield' % mk['plastics'])
+    shapes = [s for s in standing(spec) if s[0] not in mk.get('skip', [])] if mk.get('parts') else []
+    code = b''.join(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), f), 'rb').read() for f in ('playfield_image.py', 'continue_art.py', 'looks_camera.py'))
+    key = hashlib.sha256(code + json.dumps([looks, lights, shapes, pdoc, tb['width'], tb['height']], sort_keys=True).encode()).hexdigest()[:20]
+    keep = os.path.join(work, 'looks-cache', 'playfield-' + key)
+    if not fresh and os.path.exists(keep + '.json'):
+        if map_path:
+            Image.open(keep + '-map.png').save(map_path)
+        return Image.open(keep + '.png').convert('RGB'), dict(lc.load(keep + '.json'), cached=True)
+
     W, H = float(tb['width']), float(tb['height'])
     size = tuple(round(v * pf['px_per_unit']) // 4 * 4 for v in (W, H))   # graphics cards compress in blocks of 4: stretched to fit, never cropped
     sx, sy = size[0] / W, size[1] / H
-    im = lc.flatten(Image.open(os.path.join(work, ph['file'])).convert('RGB'), lc.flat_of(ph), (0, 0, W, H), size)
-    src = np.asarray(im)
-    img = src.astype(float)
     k = pf['px_per_unit']
-    covers = pf.get('covers', [])
-    fills = [c for c in covers if c['put'] != 'photo']
-    hole = np.zeros((size[1], size[0]), bool)
-    for c in fills:
-        hole |= polygon(size, sx, sy, c['outline']) > 0
+
+    def flat(p):
+        return np.asarray(lc.flatten(Image.open(os.path.join(work, p['file'])).convert('RGB'), lc.flat_of(p), (0, 0, W, H), size))
+    src = flat(ph)
+    img = src.astype(float)
+    covers = [dict(c, outline=circle(*c['circle'])) if 'circle' in c else c for c in pf.get('covers', [])]
+    plain = [c for c in covers if c['put'] != 'near']
+
+    def area(cs):
+        m = np.zeros((size[1], size[0]), bool)
+        for c in cs:
+            m |= polygon(size, sx, sy, c['outline']) > 0
+        return m
+    under = area(plain)
+    gap = area([c for c in covers if c['put'] == 'near']) | shade(size, sx, sy, lc.camera_of(ph), shapes + (plates(pdoc, pf['photo']) if pdoc else []), mk.get('grow', 2))
+    gap &= ~under
+    taken = np.zeros_like(gap)
+    if pf.get('other'):
+        o = looks['photos'][pf['other']]
+        hand = Image.fromarray(((area(covers)) * 255).astype('u1')).filter(ImageFilter.MaxFilter(2 * round(mk.get('other_grow', 9) * k) + 1))
+        bad2 = shade(size, sx, sy, lc.camera_of(o), shapes + (plates(pdoc, pf['other']) if pdoc else []), mk.get('grow', 2)) | (np.asarray(hand) > 0)
+        ins = area([{'outline': p.tolist()} for _, _, p, _ in lc.inserts(lights)])   # its inserts may be lit
+        img, taken = from_other(img, gap | under, flat(o).astype(float), bad2 | ins, k)
+        taken &= gap
+    ins = ca.grow(area([{'outline': p.tolist()} for _, _, p, _ in lc.inserts(lights)]), 4 * k)
+    img = ca.fill(img, gap & ~taken, (under | ins | area(pf.get('not_from', []))) & ~gap, k, reach=pf.get('reach', 110))
     rng = np.random.default_rng(1)
-    for c in fills:
+    for c in plain:
         m = polygon(size, sx, sy, c['outline'], soft=k * c.get('soft', 1))[..., None]
         ys, xs = np.nonzero(m[..., 0] > 0)
         b = (slice(ys.min(), ys.max() + 1), slice(xs.min(), xs.max() + 1))
@@ -93,7 +245,9 @@ def make(spec_path, work, map_path=None):
             new = quilt(t, (b[0].stop - b[0].start, b[1].stop - b[1].start), rng, round(pf.get('patch', 32) * k))
         img[b] = img[b] * (1 - m[b]) + new * m[b]
     copied = np.zeros((size[1], size[0]))
+    missing = np.asarray(Image.fromarray(((gap | under) * 255).astype('u1')).filter(ImageFilter.GaussianBlur(k / 2)), float) / 255
     for c in pf.get('copies', []):
+        s = flat(looks['photos'][c['photo']]) if 'photo' in c else src
         a, r = math.radians(c.get('turn', 0)), c['r']
         R = np.array([[math.cos(a), -math.sin(a)], [math.sin(a), math.cos(a)]]) @ np.diag([-1 if c.get('mirror') else 1, 1])
         yy, xx = np.mgrid[int((c['to'][1] - r) * sy):int((c['to'][1] + r) * sy) + 1, int((c['to'][0] - r) * sx):int((c['to'][0] + r) * sx) + 1]
@@ -103,41 +257,42 @@ def make(spec_path, work, map_path=None):
         u, v = np.clip(q[..., 0] * sx - .5, 0, size[0] - 2), np.clip(q[..., 1] * sy - .5, 0, size[1] - 2)
         i, j = u.astype(int), v.astype(int)
         fu, fv = (u - i)[..., None], (v - j)[..., None]
-        got = (src[j, i] * (1 - fu) + src[j, i + 1] * fu) * (1 - fv) + (src[j + 1, i] * (1 - fu) + src[j + 1, i + 1] * fu) * fv
+        got = (s[j, i] * (1 - fu) + s[j, i + 1] * fu) * (1 - fv) + (s[j + 1, i] * (1 - fu) + s[j + 1, i + 1] * fu) * fv
         w = np.clip((r - far) * k / 4, 0, 1)
         if 'outline' in c:                                                # a shaped insert: with its printed rim
             w = polygon(size, sx, sy, c['outline'], soft=k / 2)[yy, xx]
-        w = w * np.asarray(Image.fromarray((hole * 255).astype('u1')).filter(ImageFilter.GaussianBlur(k / 2)), float)[yy, xx] / 255
+        if not c.get('all'):                                              # "all": the whole patch, not only what is missing
+            w = w * missing[yy, xx]
         img[yy, xx] = img[yy, xx] * (1 - w[..., None]) + got * w[..., None]
         copied[yy, xx] = np.maximum(copied[yy, xx], w)
     dim = pf.get('inserts', {}).get('dim', 1)
     if dim != 1:
-        for n, _, pts, _ in lc.inserts(lc.load(os.path.join(here, tb['lights_file']))):
+        for n, _, pts, _ in lc.inserts(lights):
             m = polygon(size, sx, sy, pts, soft=k / 2)[..., None]
             img *= 1 - m * (1 - dim)
     out = Image.fromarray(np.clip(img + .5, 0, 255).astype('u1'))
-    left = np.zeros_like(hole)
-    for c in covers:
-        if c['put'] == 'photo':
-            left |= polygon(size, sx, sy, c['outline']) > 0
-    left &= ~hole
+    g = np.repeat(np.asarray(out.convert('L'), float)[..., None], 3, -1)
+    for m, col in ((gap, (255, 220, 0)), (taken, (60, 120, 255)), (under, (255, 40, 40)), (copied > .5, (40, 220, 40))):
+        g[m] = g[m] * .5 + np.array(col) * .5
+    show = Image.fromarray(g.astype('u1')).resize((size[0] // 2, size[1] // 2), Image.BOX)
+    pct = {n: round(100 * float(m.mean()), 1) for n, m in (('photo', ~(gap | under)), ('other_photo', taken), ('continued', gap & ~taken), ('plain', under), ('copied', copied > .5))}
+    info = {'px': list(size), 'photo': pf['photo'], 'pct': pct, 'plastics': bool(pdoc)}
+    os.makedirs(os.path.dirname(keep), exist_ok=True)
+    out.save(keep + '.png')
+    show.save(keep + '-map.png')
+    with open(keep + '.json', 'w', encoding='utf-8') as f:
+        json.dump(info, f)
     if map_path:
-        g = np.repeat(np.asarray(out.convert('L'), float)[..., None], 3, -1)
-        for m, col in ((left, (255, 220, 0)), (hole, (255, 40, 40)), (copied > .5, (40, 220, 40))):
-            g[m] = g[m] * .5 + np.array(col) * .5
-        Image.fromarray(g.astype('u1')).resize((size[0] // 2, size[1] // 2), Image.BOX).save(map_path)
-    info = {'px': list(size), 'photo': pf['photo'], 'filled_pct': round(100 * float(hole.mean()), 1), 'copied_pct': round(100 * float((copied > .5).mean()), 1),
-            'left_as_photo_pct': round(100 * float(left.mean()), 1)}
+        show.save(map_path)
     return out, info
 
 
 def main():
     lc.easy()
     spec_path, work, out = [a for a in sys.argv[1:] if not a.startswith('--')][:3]
-    im, info = make(spec_path, work, sys.argv[sys.argv.index('--map') + 1] if '--map' in sys.argv else None)
+    im, info = make(spec_path, work, sys.argv[sys.argv.index('--map') + 1] if '--map' in sys.argv else None, '--fresh' in sys.argv)
     im.save(out)
-    print('playfield image: %dx%d from photo %s; %.1f %% filled, %.1f %% copied from a twin, %.1f %% raised plastics left as the photo has them' % (
-        *info['px'], info['photo'], info['filled_pct'], info['copied_pct'], info['left_as_photo_pct']))
+    print('playfield image: %dx%d from photo %s%s; %% of the area: %s' % (*info['px'], info['photo'], ' (kept from before)' if info.get('cached') else '', ', '.join('%s %.1f' % (n.replace('_', ' '), v) for n, v in info['pct'].items())))
     print('wrote', out)
 
 

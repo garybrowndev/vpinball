@@ -346,6 +346,7 @@ while ($true) {
                    -replace '(?m)^ScoreViewWndY = .*$', 'ScoreViewWndY = 700' `
                    -replace '(?m)^ScoreViewWidth = .*$', 'ScoreViewWidth = 340' `
                    -replace '(?m)^ScoreViewHeight = .*$', 'ScoreViewHeight = 192'
+   if ($ranges) { $txt = $txt -replace '(?m)^PlayfieldWidth = .*$', 'PlayfieldWidth = 1080' -replace '(?m)^PlayfieldHeight = .*$', 'PlayfieldHeight = 1920' }   # a still is drawn at the window's size and then enlarged
    $runIni = Join-Path $rd 'test.ini'
    Set-Content -Path $runIni -Value $txt -Encoding utf8
    $before = @(Get-Process VPinballX* -ErrorAction SilentlyContinue | ForEach-Object Id)

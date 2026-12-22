@@ -315,6 +315,7 @@ function Start-CabRuns {
                          -replace '(?m)^SoundVolume = .*$', 'SoundVolume = 0' `
                          -replace '(?m)^MusicVolume = .*$', 'MusicVolume = 0' `
                          -replace '(?m)^SyncMode = .*$', 'SyncMode = 0'
+         if ($LampShow) { $txt = $txt -replace '(?m)^PlayfieldWidth = .*$', 'PlayfieldWidth = 1080' -replace '(?m)^PlayfieldHeight = .*$', 'PlayfieldHeight = 1920' }   # the still is drawn at the window's size and then enlarged: 360x640 made its lettering unreadable (l1b pic1)
          $off = 'DOF', 'PinUpEvents', 'PUP', 'B2S', 'B2SLegacy', 'DMDUtil', 'RemoteControl', 'AltSound', 'Serum', 'VNI', 'FlexDMD', 'WMP', 'PinMAME'
          $sec = ''; $seen = @{}
          $lines = foreach ($l in ($txt -split "`r?`n")) {

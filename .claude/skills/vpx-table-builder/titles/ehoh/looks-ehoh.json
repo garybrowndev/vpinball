@@ -49,45 +49,183 @@
           ["post right of lane 64, bottom", 61.0, 1.4, 61.7]
         ]
       }
+    },
+    "premium": {
+      "file": "source/stern-site/d0617d71765bb34945adc9b73eaf94aa.webp",
+      "P": [
+        [1.36552497, -0.185921816, 640.895812, -0.529435962],
+        [0.00377487352, 0.982772103, 585.935936, -1.22298536],
+        [2.87938511e-06, -0.000139292356, 1.0, -0.000341744081]
+      ],
+      "P_src": "px ~ P (x, y, 1, height), solved by the plastics work (looks-plastics.json: 63 inserts 0.8 px on average, 33 screws within 3.3 units). Eleven free numbers: this picture was stretched after it was taken. Same spot as 'le': raised parts lie at most 9 units elsewhere, so it shows only narrow strips more, but its light differs."
     }
   },
   "playfield": {
     "photo": "le",
     "px_per_unit": 2,
-    "one_photo": "The Premium's photo (d0617d71) was taken from the same spot: lined up with this one it fits within 0.43 units over 64 inserts. Nothing is taken from it: its arrow inserts are lit red and it has more glare, while this photo has no glare on the open playfield, only small highlights in the arrow inserts. The third (ff1cb4de) is this same picture with another cabinet trim.",
     "inserts": {"dim": 1},
     "patch": 32,
-    "textures": {"teal": [262, 360, 316, 410], "grass": [644, 14, 740, 46], "sky": [496, 622, 534, 690], "stones": [648, 872, 694, 916], "violet": [590, 1296, 640, 1328], "drops": [230, 1432, 276, 1474], "red": [584, 1702, 620, 1744], "wood": [892, 1350, 914, 1600]},
+    "textures": {
+      "teal": [262, 360, 316, 410],
+      "grass": [644, 14, 740, 46],
+      "sky": [496, 622, 534, 690],
+      "stones": [648, 872, 694, 916],
+      "violet": [590, 1296, 640, 1328],
+      "drops": [230, 1432, 276, 1474],
+      "red": [584, 1702, 620, 1744],
+      "wood": [892, 1350, 914, 1600]
+    },
     "covers": [
       {"name": "left orbit lane, upper: rail, side art, clear plastic, dome", "put": "teal", "outline": [[0, 0], [92, 0], [94, 200], [106, 400], [106, 545], [0, 545]]},
-      {"name": "left orbit lane, lower: rail and side art", "put": "sky", "soft": 3, "outline": [[0, 536], [68, 540], [70, 690], [72, 880], [106, 872], [106, 920], [66, 966], [0, 966]]},
-      {"name": "house and stairs", "put": "teal", "outline": [[160, 0], [645, 0], [638, 60], [635, 176], [604, 180], [600, 240], [562, 250], [474, 252], [476, 400], [482, 456], [380, 462], [370, 400], [354, 250], [200, 262], [204, 340], [190, 340], [166, 200]]},
-      {"name": "garage: targets, signs, clear plastic", "put": "teal", "outline": [[196, 245], [336, 245], [336, 300], [320, 354], [252, 358], [262, 402], [260, 440], [213, 412], [200, 330]]},
-      {"name": "gargoyle and target, left of the stairs", "put": "teal", "outline": [[304, 272], [374, 250], [378, 400], [390, 450], [384, 466], [336, 468], [330, 402], [308, 320]]},
-      {"name": "gargoyle and target, right of the stairs", "put": "teal", "outline": [[462, 240], [518, 268], [522, 330], [518, 402], [524, 446], [510, 456], [472, 456], [468, 330]]},
-      {"name": "FOR SALE sign", "put": "teal", "outline": [[472, 240], [562, 206], [566, 300], [540, 308], [472, 308]]},
-      {"name": "bottom-left pop bumper cap", "put": "teal", "outline": [[600, 176], [642, 168], [668, 190], [668, 240], [640, 262], [604, 326], [562, 306], [560, 240]]},
+      {
+        "name": "left orbit lane, lower: rail and side art",
+        "put": "sky",
+        "outline": [[0, 536], [68, 540], [70, 690], [72, 880], [106, 872], [106, 920], [66, 966], [0, 966]],
+        "soft": 4
+      },
+      {
+        "name": "house and stairs",
+        "put": "teal",
+        "outline": [
+          [160, 0],
+          [645, 0],
+          [638, 60],
+          [635, 176],
+          [604, 180],
+          [600, 240],
+          [562, 250],
+          [474, 252],
+          [476, 400],
+          [482, 456],
+          [380, 462],
+          [370, 400],
+          [354, 250],
+          [200, 262],
+          [204, 340],
+          [190, 340],
+          [166, 200]
+        ]
+      },
+      {
+        "name": "garage: targets, signs, clear plastic",
+        "put": "teal",
+        "outline": [[196, 245], [336, 245], [336, 300], [320, 354], [252, 358], [262, 402], [260, 440], [213, 412], [200, 330]],
+        "soft": 4
+      },
+      {
+        "name": "gargoyle and target, left of the stairs",
+        "put": "teal",
+        "outline": [[304, 272], [374, 250], [378, 400], [390, 450], [384, 466], [336, 468], [330, 402], [308, 320]],
+        "soft": 4
+      },
+      {
+        "name": "gargoyle and target, right of the stairs",
+        "put": "teal",
+        "outline": [[462, 240], [518, 268], [522, 330], [518, 402], [524, 446], [510, 456], [472, 456], [468, 330]],
+        "soft": 4
+      },
+      {"name": "FOR SALE sign", "put": "teal", "outline": [[472, 240], [562, 206], [566, 300], [540, 308], [472, 308]], "soft": 4},
+      {
+        "name": "bottom-left pop bumper cap",
+        "put": "teal",
+        "outline": [[600, 176], [642, 168], [668, 190], [668, 240], [640, 262], [604, 326], [562, 306], [560, 240]],
+        "soft": 4
+      },
       {"name": "left ramp, upper part", "put": "teal", "outline": [[82, 0], [170, 0], [174, 200], [200, 330], [234, 410], [258, 520], [104, 520], [102, 400], [90, 200]]},
-      {"name": "left ramp, entry", "put": "sky", "soft": 5, "outline": [[100, 500], [252, 500], [256, 512], [270, 520], [278, 646], [262, 662], [160, 686], [134, 672], [132, 650], [120, 642], [104, 560]]},
-      {"name": "trunk and its targets", "put": "violet", "outline": [[0, 960], [64, 960], [86, 982], [124, 1008], [134, 1060], [132, 1196], [116, 1202], [84, 1148], [0, 1148]]},
+      {
+        "name": "left ramp, entry",
+        "put": "near",
+        "outline": [[100, 500], [252, 500], [256, 512], [270, 520], [278, 646], [262, 662], [160, 686], [134, 672], [132, 650], [120, 642], [104, 560]]
+      },
+      {
+        "name": "trunk and its targets",
+        "put": "violet",
+        "outline": [[0, 960], [64, 960], [86, 982], [124, 1008], [134, 1060], [132, 1196], [116, 1202], [84, 1148], [0, 1148]]
+      },
       {"name": "right orbit, top: metal guide and side art", "put": "grass", "outline": [[862, 0], [952, 0], [952, 168], [896, 168], [922, 120], [904, 60]]},
-      {"name": "right ramp and crypt", "put": "teal", "outline": [[552, 440], [575, 395], [600, 320], [640, 240], [700, 200], [790, 185], [860, 163], [936, 163], [952, 160], [952, 640], [884, 640], [866, 600], [846, 620], [832, 660], [812, 662], [812, 702], [780, 702], [706, 676], [694, 706], [650, 690], [654, 640], [552, 640], [546, 622], [548, 556], [560, 530]]},
-      {"name": "right ramp, entry", "put": "sky", "soft": 4, "outline": [[552, 606], [664, 606], [660, 640], [646, 704], [546, 690], [546, 640]]},
-      {"name": "gargoyle and target, left of the crypt", "put": "stones", "outline": [[620, 672], [640, 660], [688, 688], [682, 728], [662, 780], [654, 838], [602, 820], [610, 780], [624, 720]]},
-      {"name": "gargoyle and target, right of the crypt", "put": "stones", "outline": [[746, 716], [806, 724], [808, 750], [796, 792], [784, 816], [774, 868], [726, 848], [734, 792], [752, 760]]},
-      {"name": "BEAST BOOSTER sign", "put": "stones", "outline": [[760, 822], [784, 808], [856, 846], [842, 900], [816, 908], [768, 888], [776, 850]]},
-      {"name": "red dome plastic, right middle", "put": "stones", "outline": [[874, 806], [882, 986], [862, 970], [814, 926], [806, 902], [818, 872]]},
-      {"name": "shooter lane wall and rails", "put": "wood", "outline": [[882, 636], [952, 636], [952, 1240], [926, 1240], [904, 1168], [894, 1176], [890, 1260], [882, 1200]]},
-      {"name": "left sling", "put": "drops", "outline": [[146, 1420], [176, 1404], [212, 1440], [232, 1500], [262, 1614], [246, 1638], [216, 1628], [152, 1562], [144, 1500]]},
-      {"name": "right sling", "put": "drops", "outline": [[722, 1420], [692, 1404], [650, 1440], [634, 1500], [606, 1614], [622, 1638], [654, 1628], [716, 1562], [724, 1500]]},
-      {"name": "left flipper", "put": "red", "outline": [[246, 1756], [262, 1744], [302, 1760], [390, 1822], [390, 1840], [374, 1846], [300, 1812], [250, 1782]]},
-      {"name": "right flipper", "put": "red", "outline": [[482, 1840], [482, 1822], [560, 1766], [602, 1744], [622, 1754], [620, 1780], [572, 1808], [498, 1846]]},
-      {"name": "apron", "put": "#33363b", "outline": [[0, 1684], [290, 1890], [302, 1904], [385, 1938], [480, 1938], [566, 1898], [580, 1884], [850, 1682], [886, 1680], [888, 2107], [0, 2107]]},
-      {"name": "crypt kicker and right targets", "put": "photo", "until": "L2", "outline": [[812, 960], [874, 986], [874, 1240], [820, 1240], [792, 1044]]},
-      {"name": "red dome plastic, lower left", "put": "photo", "until": "L2", "outline": [[0, 1290], [12, 1290], [84, 1440], [84, 1449], [0, 1449]]},
-      {"name": "red dome plastic, lower right", "put": "photo", "until": "L2", "outline": [[890, 1300], [890, 1460], [780, 1452], [830, 1380]]},
-      {"name": "lane guide plastic, left", "put": "photo", "until": "L2", "outline": [[78, 1600], [96, 1604], [262, 1740], [250, 1764], [232, 1768], [92, 1680], [76, 1650]]},
-      {"name": "lane guide plastic, right", "put": "photo", "until": "L2", "outline": [[790, 1600], [772, 1604], [606, 1740], [618, 1764], [636, 1768], [776, 1680], [792, 1650]]}
+      {
+        "name": "right ramp and crypt",
+        "put": "teal",
+        "outline": [
+          [552, 440],
+          [575, 395],
+          [600, 320],
+          [640, 240],
+          [700, 200],
+          [790, 185],
+          [860, 163],
+          [936, 163],
+          [952, 160],
+          [952, 640],
+          [884, 640],
+          [866, 600],
+          [846, 620],
+          [832, 660],
+          [812, 662],
+          [812, 702],
+          [780, 702],
+          [706, 676],
+          [694, 706],
+          [650, 690],
+          [654, 640],
+          [552, 640],
+          [546, 622],
+          [548, 556],
+          [560, 530]
+        ]
+      },
+      {"name": "right ramp, entry", "put": "near", "outline": [[552, 606], [664, 606], [660, 640], [646, 704], [546, 690], [546, 640]]},
+      {
+        "name": "gargoyle and target, left of the crypt",
+        "put": "stones",
+        "outline": [[620, 672], [640, 660], [688, 688], [682, 728], [662, 780], [654, 838], [602, 820], [610, 780], [624, 720]],
+        "soft": 4
+      },
+      {
+        "name": "gargoyle and target, right of the crypt",
+        "put": "stones",
+        "outline": [[746, 716], [806, 724], [808, 750], [796, 792], [784, 816], [774, 868], [726, 848], [734, 792], [752, 760]],
+        "soft": 4
+      },
+      {"name": "BEAST BOOSTER sign", "put": "near", "outline": [[760, 822], [784, 808], [856, 846], [842, 900], [816, 908], [768, 888], [776, 850]]},
+      {
+        "name": "shooter lane wall and rails",
+        "put": "wood",
+        "outline": [[882, 636], [952, 636], [952, 1240], [926, 1240], [904, 1168], [894, 1176], [890, 1260], [882, 1200]]
+      },
+      {"name": "metal bracket, top right", "put": "grass", "outline": [[796, 58], [822, 86], [848, 70], [890, 30], [904, 0], [848, 0]], "soft": 2},
+      {"name": "steel guide, trunk side", "put": "near", "outline": [[58, 872], [98, 860], [108, 900], [104, 924], [66, 968], [54, 960]]},
+      {"name": "plate and screw in the shooter lane", "put": "wood", "outline": [[908, 1236], [952, 1236], [952, 1352], [914, 1352]], "soft": 2},
+      {"name": "auto plunger and shooter housing", "put": "wood", "outline": [[928, 1500], [952, 1500], [952, 2107], [884, 2107], [884, 1880], [926, 1880]]},
+      {
+        "name": "left flipper",
+        "put": "red",
+        "outline": [[246, 1756], [262, 1744], [302, 1760], [390, 1822], [390, 1840], [374, 1846], [300, 1812], [250, 1782]],
+        "soft": 2
+      },
+      {
+        "name": "right flipper",
+        "put": "red",
+        "outline": [[482, 1840], [482, 1822], [560, 1766], [602, 1744], [622, 1754], [620, 1780], [572, 1808], [498, 1846]],
+        "soft": 2
+      },
+      {
+        "name": "left sling",
+        "put": "drops",
+        "outline": [[146, 1420], [176, 1404], [212, 1440], [232, 1500], [262, 1614], [246, 1638], [216, 1628], [152, 1562], [144, 1500]],
+        "soft": 2
+      },
+      {
+        "name": "right sling",
+        "put": "drops",
+        "outline": [[722, 1420], [692, 1404], [650, 1440], [634, 1500], [606, 1614], [622, 1638], [654, 1628], [716, 1562], [724, 1500]],
+        "soft": 2
+      },
+      {
+        "name": "apron",
+        "put": "#33363b",
+        "outline": [[0, 1684], [290, 1890], [302, 1904], [385, 1938], [480, 1938], [566, 1898], [580, 1884], [850, 1682], [886, 1680], [888, 2107], [0, 2107]]
+      }
     ],
     "copies": [
       {
@@ -123,6 +261,31 @@
         "r": 38,
         "turn": 3.2
       }
+    ],
+    "other": "premium",
+    "reach": 80,
+    "masks": {"parts": true, "plastics": "looks-plastics.json", "grow": 2, "other_grow": 9, "skip": []},
+    "not_from": [
+      {"what": "pipes, left", "outline": [[186, 1366], [262, 1366], [262, 1436], [186, 1436]]},
+      {"what": "pipes, right", "outline": [[606, 1366], [686, 1366], [686, 1436], [606, 1436]]},
+      {"what": "machinery, left", "outline": [[250, 1498], [294, 1498], [294, 1590], [250, 1590]]},
+      {"what": "machinery, right", "outline": [[580, 1498], [622, 1498], [622, 1590], [580, 1590]]},
+      {"what": "hands of fate", "outline": [[694, 1096], [790, 1096], [790, 1300], [694, 1300]]},
+      {"what": "hand, left", "outline": [[56, 1236], [166, 1236], [150, 1350], [56, 1350]]},
+      {"what": "zombie hand", "outline": [[655, 790], [722, 790], [722, 880], [655, 880]]},
+      {"what": "cars", "outline": [[44, 540], [136, 540], [136, 720], [44, 720]]},
+      {"what": "cars, right", "outline": [[820, 600], [884, 600], [884, 760], [820, 760]]},
+      {"what": "cauldrons, left", "outline": [[84, 1316], [186, 1316], [186, 1440], [84, 1440]]},
+      {"what": "cauldrons, right", "outline": [[682, 1316], [790, 1316], [790, 1440], [682, 1440]]},
+      {"what": "figures by the outlanes", "outline": [[16, 1530], [104, 1530], [104, 1720], [16, 1720]]},
+      {"what": "figures by the outlanes, right", "outline": [[772, 1530], [856, 1530], [856, 1720], [772, 1720]]},
+      {"what": "skulls and duck", "outline": [[284, 1650], [392, 1650], [392, 1750], [284, 1750]]},
+      {"what": "swan", "outline": [[494, 1630], [596, 1630], [596, 1735], [494, 1735]]},
+      {"what": "monsters by the drain", "outline": [[250, 1800], [372, 1800], [372, 1920], [250, 1920]]},
+      {"what": "monsters by the drain, right", "outline": [[496, 1800], [624, 1800], [624, 1920], [496, 1920]]},
+      {"what": "rollover slots, top", "outline": [[640, 60], [780, 60], [780, 220], [640, 220]]},
+      {"what": "rollover slots, left", "outline": [[36, 1440], [70, 1440], [70, 1560], [36, 1560]]},
+      {"what": "rollover slots, right", "outline": [[796, 1440], [830, 1440], [830, 1560], [796, 1560]]}
     ]
   }
 }
