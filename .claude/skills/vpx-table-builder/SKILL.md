@@ -62,6 +62,11 @@ cabinet load check (#39); Gary's play pending. Details and receipts: `titles/eho
      `<set>.csv` (the `--devices` flag in VPMU's README is not in 1.2.16's help; the variable works).
    - Geometry: `scripts/render_figure.py`-style render of the manual's top-view switch figure at **1 px = 1 VPX unit**
      (frame in PDF points goes in the spec), then read positions off zoomed, gridded crops.
+   **Rules first, before modelling** (Gary, 2026-12-21): write `titles/<set>/rules.md` like `titles/ehoh/rules.md`: every shot
+   with its flipper, its switches in order, what must be hit first and where the ball returns; the same for each plunge
+   strength; what qualifies each device; every gate, post and small rail on the manual's figures. Start with Stern's own
+   readme inside the ROM zip (`data/*README*`), then a rulesheet and two videos. How: `references/how-pinball-plays.md`
+   section 9. The spec, the shot `expect` lists and the suite's `made`/`end` come from this file, never from memory.
 2. **Spec** - `titles/<set>/spec.json`: parts in VPX units, `src` for where each value came from, `approx` for
    hand-read ones. Switch/coil numbers only from the manual + device CSV, never from vpmu-patcher maps. Lamps come
    from a figure file (`lights_file`: readings + the fit to VPX units).
@@ -87,6 +92,9 @@ cabinet load check (#39); Gary's play pending. Details and receipts: `titles/eho
    `scripts/Save-ProcessWindows.ps1` saves the playfield and LCD windows by handle.
    More copies at once: `-CabinetRuns N` runs N more on the cabinet (see "Cabinet test runs").
    **Fixing one thing: test that exact situation, not the list** (Gary, 2026-12-21; lesson 65). About 5 minutes, 1 copy:
+   First look the symptom up in `references/how-pinball-plays.md` (section 1): likely causes in order, and the test that tells
+   them apart. Check the expected path in the title's `rules.md`: some failures were wrong expectations. Then test that exact
+   scenario with `Play-Test.ps1 -Scenario`, at a speed and roll from its section 2.2:
    1. From the logged path of the failure, take the spot just before it goes wrong: position, speed, how much the ball rolls.
    2. Run only that, 3-5 times, no rebuild needed to change it:
       `Play-Test.ps1 -Title ehoh -Rev rN -Copies 1 -Seconds 300 -Tag s1 -Scenario 'lane corner: 61,480 2,-27 roll 1 x5 expect 32 83'`
@@ -332,6 +340,9 @@ copies per play test. Re-measure after a VPX, VPMU or table change that adds loa
 | File | Read when |
 |:--|:--|
 | `references/assets.md` | Starting a title: every asset, its source, how to get it, where it goes, the one question |
+| `references/how-pinball-plays.md` | **A ball does something wrong** (symptom table at the top), or before building or testing an element: what a real orbit, ramp, gate, pop, scoop does, real speeds and sizes in VPX units, a test per element, how to find the cause |
+| `references/sources.md` | The numbered sources behind `how-pinball-plays.md`, and what each one gave |
+| `titles/<set>/rules.md` | Before writing or judging any shot test of that title: expected switch order, returns, qualifiers, open disagreements |
 | `references/retro.md` | After each milestone (add a section); before a new title (the open fixes) |
 | `../vpx-table-author/shared/references/craft.md` | (shared) Before physics (M6), looks (M7), ramps, inserts, targets: VPW standards, nFozzy/Roth/Fleep, materials, lighting, images, cited |
 | `../vpx-table-author/shared/references/` | (shared) `pack-format.md`, `testing.md`, `gary-touchpoints.md`, `assets.md`; `scripts/Cabinet-Lock.ps1` for cabinet hand-off |
