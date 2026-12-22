@@ -29,6 +29,7 @@ AT = re.compile(r"AT ([\d,]+\.\d+)s (.*?)'?\s*$")   # 1,033.52 past 999 s (lesso
 TRY = re.compile(r'AIM (.+?) try (\d+) (\w+) pct ([\d.]+) fired (-?\d+) ms (-?\d+)(?: balls (\d+))? -> (\w+) first (\S+) path (\S+) (\d+)(?: \(([^)]*)\))?( drained)?')
 WIN = re.compile(r'AIM (.+?) window ([\d.]+)-([\d.]+) % \((-?\d+)-(-?\d+) ms[^)]*\), width ([\d.]+) %, centre ([\d.]+) %, holes ([^,]*), (\d+) tries off the pattern(.*)')
 REP = re.compile(r'AIM (.+?) repeats (\d+)/(\d+) at ([\d.]+) %')
+STUCK = re.compile(r'STUCK (\w+) (-?\d+),(-?\d+) after (.+)')
 BAD = re.compile(r'AIM (.+?) (NO WINDOW|ABORTED)(.*)')
 DROP_OK = re.compile(r'DROP OK (\d+),(\d+) -> (.+?)(?: at (-?\d+),(-?\d+))? in ([\d.,]+) s')
 DROP_FAIL = re.compile(r'DROP FAIL (\d+),(\d+) last (-?\d+),(-?\d+) after (\d+) s')
@@ -80,6 +81,10 @@ def parse(log, R):
             elif BAD.match(msg):
                 b = BAD.match(msg)
                 R['bad'][b.group(1)] = b.group(2) + b.group(3)
+        elif msg.startswith('STUCK '):   # a kicker the game never let its ball out of; the harness freed it
+            k = STUCK.match(msg)
+            if k:
+                R['stuck'].append({'kicker': k.group(1), 'at': (int(k.group(2)), int(k.group(3))), 'after': k.group(4)})
         elif msg.startswith('DROP OK'):
             d = DROP_OK.match(msg)
             if d:
@@ -161,7 +166,7 @@ def main(logs, bg, out, spec_path, build):
     su = spec.get('suite', {})
     set_flippers(spec)
     os.makedirs(out, exist_ok=True)
-    R = {'tracks': {}, 'tries': {}, 'window': {}, 'repeats': {}, 'bad': {}, 'drops': {}, 'done': 0, 'errors': {}}
+    R = {'tracks': {}, 'tries': {}, 'window': {}, 'repeats': {}, 'bad': {}, 'drops': {}, 'done': 0, 'errors': {}, 'stuck': []}
     nlogs = 0
     for log in logs.split(';'):
         if os.path.exists(log):
@@ -243,6 +248,8 @@ def main(logs, bg, out, spec_path, build):
         if d['ok']:
             k = d['where'].split(' (')[0]
             wheres[k] = wheres.get(k, 0) + 1
+    if R['stuck']:
+        fails.append('%d balls stuck in %s' % (len(R['stuck']), ', '.join(sorted({k['kicker'] for k in R['stuck']}))))
     if R['errors']:
         fails.append('%d script errors' % sum(R['errors'].values()))
     if R['done'] < nlogs:
@@ -263,6 +270,9 @@ def main(logs, bg, out, spec_path, build):
         md += ['| Dropped at | Last seen |', '|:--|:--|'] + ['| %d,%d | %d,%d after %d s |' % (p + d['last'] + (d['t'],)) for p, d in dfail]
     if dmiss:
         md += ['', 'Never ran: ' + ' '.join('%d,%d' % p for p in dmiss)]
+    if R['stuck']:
+        md += ['', '## Balls the game never let out (freed by the test after 10 s)', '', '| Kicker | At | Item |', '|:--|:--|:--|'] + [
+            '| %s | %d,%d | %s |' % ((k['kicker'],) + tuple(k['at']) + (k['after'],)) for k in R['stuck']]
     if R['errors']:
         md += ['', '## Script errors', ''] + ['- %d x %s' % (n, e) for e, n in sorted(R['errors'].items(), key=lambda kv: -kv[1])]
     md += ['', 'Images: `aim_<shot>.png` (each try\'s path: green hit, blue early, red late, grey not judged; thick = the repeats; '
@@ -270,7 +280,8 @@ def main(logs, bg, out, spec_path, build):
     open(os.path.join(out, 'report.md'), 'w', encoding='utf-8').write('\n'.join(md) + '\n')
     rep = {'pass': not fails, 'fails': fails, 'build': os.path.basename(build.rstrip('\\/')), 'created': datetime.datetime.now().isoformat(timespec='seconds'),
            'spec_sha256': info.get('spec_sha256'), 'generator_sha256': info.get('generator_sha256'), 'shots': shot_res,
-           'drops': {'planned': len(planned_drops), 'failed': [{'at': p, 'last': d['last']} for p, d in dfail], 'not_run': dmiss}}
+           'drops': {'planned': len(planned_drops), 'failed': [{'at': p, 'last': d['last']} for p, d in dfail], 'not_run': dmiss},
+           'stuck': R['stuck']}
     json.dump(rep, open(os.path.join(out, 'report.json'), 'w', encoding='utf-8'), indent=1)
     print('\n'.join(md))
     return 1 if fails else 0

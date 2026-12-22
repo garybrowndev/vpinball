@@ -52,7 +52,7 @@ If atShards < 1 Then atShards = 1 : atShard = 0
 ' After the last item: "suite done" (Play-Test.ps1 -Suite then closes that copy).
 Dim atAimName, atAimPhase, atAimTry, atAimPct, atAimMissLo, atAimMissHi, atAimHitMin, atAimHitMax, atAimRep, atAimRepHits
 Dim atAimArmed, atAimFired, atAimFirstSw, atAimFire, atAimFireT, atAimP1, atAimP2, atAimMs, atAimFiredPct, atAimMsLo, atAimMsHi
-Dim atAimRes, atAimU, atAimLast, atBackSince, atAimBalls, atCrowdSince : atBackSince = 0 : atCrowdSince = 0
+Dim atAimRes, atAimU, atAimLast, atBackSince, atAimBalls, atCrowdSince, atFreed : atBackSince = 0 : atCrowdSince = 0 : atFreed = False
 Dim atAimOdd, atAimSkips, atAimTries, atAimCentre, atTrackRescued, atDropOn, atDropT0, atDropWhere, atDropY0, atDropSkipBack, atSuiteDone
 atAimName = "" : atAimArmed = False : atAimFired = False : atAimFirstSw = -1 : atTrackRescued = False
 atDropOn = False : atDropSkipBack = False : atSuiteDone = False : atDropWhere = ""
@@ -320,11 +320,25 @@ End Function
 ' the ball to place is held in a kicker (the game is still holding it, e.g. the crypt): a held ball ignores a new
 ' position (lesson 15), so the next item would silently not happen (r48: every garage shot after a crypt shot). Wait for
 ' the game to kick it out, up to 10 s, then place anyway
+' a ball the game has kept for 10 s: out of its kicker and back mid-table, so the suite can go on. At a kicker that is a
+' finding ("STUCK <kicker> x,y after <item>", a suite failure); at a lock held by a post it is only noted ("HELD")
+Sub ATFreeBall(bl)
+	Dim k : k = BldFreeKick(bl.X, bl.Y)   ' kicks it loose: a ball held in a kicker ignores a new position (lesson 15)
+	If atTrackUntil > 0 Then atTrackUntil = 0 : ATLog "track off " & atTrackName
+	If k = "" Then
+		ATLog "HELD " & CInt(bl.X) & "," & CInt(bl.Y) & " after " & atLastItem
+	Else
+		ATLog "STUCK " & k & " " & CInt(bl.X) & "," & CInt(bl.Y) & " after " & atLastItem
+	End If
+	bl.X = atRescue(0) : bl.Y = atRescue(1) : bl.Z = bl.Radius : bl.VelX = 0 : bl.VelY = 0 : bl.VelZ = 0
+	atFreed = True
+End Sub
 Function ATHeldWait(bl, s)
 	ATHeldWait = False
 	If Sqr(bl.VelX ^ 2 + bl.VelY ^ 2) < 0.3 And ATRestSpot(bl) And bl.Y < 1650 Then   ' kickers only: not a ball cradled on a flipper or on the plunger (r49)
 		If atHeldSince = 0 Then atHeldSince = s : ATLog "waiting for a held ball at " & CInt(bl.X) & "," & CInt(bl.Y)
 		If s - atHeldSince < 10 Then ATHeldWait = True : Exit Function
+		If atSuite Then ATFreeBall bl   ' the game never let it go: report it, free it, carry on (rs4-trial: one stuck crypt ball stopped the whole run)
 	End If
 	atHeldSince = 0
 End Function
@@ -587,7 +601,7 @@ Sub AutoTestTimer_Timer
 				' back before it reached inlane switch 5, its proof)
 				Dim backNow : backNow = False
 				If s - atBallSince > 3 And Not (b(a).X >= 850 And b(a).Y > 1900) And Not atFlip And Not atDropOn And Not atSuiteDone Then
-					If atSuite And atTrackRescued Then   ' its ball reached a drain: the try is over. With no flips the rescued ball just falls
+					If atSuite And (atTrackRescued Or atFreed) Then   ' its ball reached a drain: the try is over. With no flips the rescued ball just falls
 						backNow = True                     ' between the flippers again and again, never back for 1.5 s (rs3-trial: 25 s lost on every try)
 					ElseIf Not ATHeldWait(b(a), s) Then
 						backNow = (atDropSkipBack Or ATBack(b(a), s))
@@ -598,8 +612,8 @@ Sub AutoTestTimer_Timer
 				ElseIf atBackSince = 0 Then
 					atBackSince = s
 				End If
-				If backNow And (atAimName = "" Or atTrackRescued Or s - atBackSince >= 1.5) And Not ATCrowded(b, a, s) Then
-					atBackSince = 0
+				If backNow And (atAimName = "" Or atTrackRescued Or atFreed Or s - atBackSince >= 1.5) And Not ATCrowded(b, a, s) Then
+					atBackSince = 0 : atFreed = False
 					atDropSkipBack = False
 					If atTrackUntil > 0 Then atTrackUntil = 0 : ATLog "track off " & atTrackName   ' the last item's path ends once its ball is back
 					' the copy's list is done (every item once, with its repeats): end VPX so the test slot frees for someone else (Gary

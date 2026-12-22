@@ -149,6 +149,8 @@ pwsh -File scripts/Suite-Test.ps1 -Title ehoh -Rev r77                # run_in_b
   Trials: `suite.only` and a lower `repeat`, a few minutes on 2-3 copies.
 - `avoid` on a shot: switches that must not close after it (right loop: not the left inlane, 2).
 - Script errors anywhere in a run's log (load time too) head the report as RUN BROKEN and fail it.
+- A kicker that keeps its ball 10 s (a lock that never lets go) is a trap spot: the harness logs `STUCK <kicker>`, frees the
+  ball and goes on, so one broken lock can't stop the suite (rs4-trial: the crypt).
 
 ## VPW physics (opt-in)
 

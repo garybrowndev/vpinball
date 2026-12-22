@@ -1170,6 +1170,13 @@ def build_script(spec, autotest=False):
         say('Function BldGateTimes')
         say('\tBldGateTimes = Array(%d, %d)' % (rg.get('delay_ms', 80), rg.get('hold_ms', 3100)))
         say('End Function')
+        say("' the kicker holding a ball at x,y, kicked loose (Kick on an empty kicker does nothing); its name, or nothing")
+        say('Function BldFreeKick(x, y)')
+        say('\tBldFreeKick = ""')
+        for p in spec['parts']:
+            if p['type'] == 'kicker':
+                say('\tIf Abs(x - %d) < 40 And Abs(y - %d) < 40 Then %s.Kick 0, 1, 0 : BldFreeKick = "%s"' % (p['x'], p['y'], p['name'], p['name']))
+        say('End Function')
         say('Function BldRestSpots')
         say('\tBldRestSpots = Array(%s)' % ', '.join('Array(%d, %d)' % r for r in rest))
         say('End Function')
