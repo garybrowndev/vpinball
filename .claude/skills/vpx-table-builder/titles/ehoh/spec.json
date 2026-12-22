@@ -717,14 +717,15 @@
               "motor 1": "DOWN"
             },
             "made": [
-              43
+              43,
+              32
             ],
             "end": [
               "flippers"
             ]
           }
         ],
-        "_end": "rules.md D7: lit = the diverter is UP and the lock keeps the ball (54)"
+        "_end": "rules.md D7: lit = the diverter is UP and the lock keeps the ball (54), then coil 15 lets it out on the right. D3: not lit = off the top to the left, 32, down the left orbit to the left flipper; 43 alone = it stopped at the top"
       },
       {
         "name": "left 3-bank",
