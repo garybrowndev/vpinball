@@ -113,16 +113,18 @@ speed limits, dampener collections (each ring's own `_Hit` calls VPW's `dPosts_H
 
 **Physics tests** (plan section 3; spec `test.physics`): `Build-Table -AutoTest -Physics` builds a test copy whose items
 are only the `phys:` items (`templates/autotest-physics.vbs`) plus the flipper shots: bounce (COR) per part class at
-4/6/16/30, empty-bat swing time, key-to-coil delay through the ROM, cradle bounces, live catch at bat-up offsets, tap
-passes, and every flipper shot's exit angle and speed. `Play-Test -Vpw on|off` forces the F12 option in every copy
-(`AT_VPW`), so one build gives both sides; `scripts/physics_report.py <build> <tag on> <tag off>` writes
-`physics-report.md` and exits 1 on a failed check. Run both sides on the same machine (`-Machine server`): the numbers
-are compared side by side.
+4/6/16/30, empty-bat swing time, key-to-coil delay through the ROM, a ball down the inlane onto a held bat, cradle
+bounces, live catch at bat-up offsets, tap passes, and every flipper shot's exit angle and speed. The generator picks
+each bounce item's approach (no other part in the way) and stops if a part has none: that part may be walled in
+(lesson 59). `Play-Test -Vpw on|off` forces the F12 option in every copy (`AT_VPW`), so one build gives both sides;
+`scripts/physics_report.py <build> <tag on> <tag off>` writes `physics-report.md`, summary table first, and exits 1 on a
+failed check. Run both sides on the same machine (`-Machine server`): the numbers are compared side by side. Two copies
+need about 9 minutes per side. Reports are kept in `titles/<set>/physics-report.md`.
 ```powershell
-pwsh -File scripts/Build-Table.ps1 -Title ehoh -Rev r84ph -AutoTest -Physics
-pwsh -File scripts/Play-Test.ps1 -Title ehoh -Rev r84ph -Copies 3 -Machine server -Seconds 420 -Vpw on -Tag physon
-pwsh -File scripts/Play-Test.ps1 -Title ehoh -Rev r84ph -Copies 3 -Machine server -Seconds 420 -Vpw off -Tag physoff
-python -X utf8 scripts/physics_report.py F:\Spike2\builder\elvira\build\r84ph physon physoff
+pwsh -File scripts/Build-Table.ps1 -Title ehoh -Rev <rN>ph -AutoTest -Physics
+pwsh -File scripts/Play-Test.ps1 -Title ehoh -Rev <rN>ph -Copies 2 -Machine server -Seconds 540 -Vpw on -Tag physon1
+pwsh -File scripts/Play-Test.ps1 -Title ehoh -Rev <rN>ph -Copies 2 -Machine server -Seconds 540 -Vpw off -Tag physoff1
+python -X utf8 scripts/physics_report.py F:\Spike2\builder\elvira\build\<rN>ph physon1 physoff1
 ```
 
 ## Rules

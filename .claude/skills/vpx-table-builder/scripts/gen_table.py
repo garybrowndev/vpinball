@@ -634,7 +634,17 @@ def physics_class(p):
     raise SystemExit('test.physics.cor: %s is a %s; bounce items take rubbers, walls and targets' % (p['name'], p['type']))
 
 
-def physics_items(spec, flips):
+def bat_point(f, along, above):
+    """A point over a raised flipper: `along` its length (0 pivot, 1 tip), `above` its centreline on the upper side."""
+    a = math.radians(float(f['end']))        # raised angle; VPX: 0 = up, clockwise positive
+    nx, ny = math.cos(a), math.sin(a)        # a normal of the bat; take the one on its upper side (y < 0)
+    if ny > 0:
+        nx, ny = -nx, -ny
+    d = float(f['length']) * along
+    return f['x'] + math.sin(a) * d + nx * above, f['y'] - math.cos(a) * d + ny * above
+
+
+def physics_items(spec):
     """The "phys:" test items of a -Physics test build (m7-physics-plan.md section 3; templates/autotest-physics.vbs runs
     them). Spec test.physics: cor (part names), speeds, repeat, inlane {L: [x, y], R: [x, y]}, cradle_vy, catch_offsets,
     catch_speed, tap_ms, lat_items, swing_repeat. Each bounce item starts the ball up to 60 units before its expected
@@ -653,21 +663,29 @@ def physics_items(spec, flips):
         t = 0 if L == 0 else max(0, min(1, ((x - ax) * (bx - ax) + (y - ay) * (by - ay)) / L))
         return math.hypot(x - ax - t * (bx - ax), y - ay - t * (by - ay))
 
-    def touches_part(others, x, y):   # a target or a rubber that is not a wall: r87ph's "wall" bounces off TrunkBlock and
-        for q in others['parts']:     # RightBankBlock were bounces off the standups in front of them (0.625, a target's)
+    def touches_part(others, x, y, m=2):   # another part a ball at x, y comes within m units of. r87ph's "wall" bounces off
+        # TrunkBlock and RightBankBlock were bounces off the standups in front of them (0.625, a target's); r88ph's off
+        # RightOrbitGuide were off the band on its face, and a ball under a ramp never got to CryptBox
+        for q in others['parts']:
             if q['type'] in ('target', 'droptarget'):
                 r, w = math.radians(q.get('rot', 0)), float(q.get('size_x', 32)) * 0.8
-                if seg_dist(x, y, q['x'] - math.cos(r) * w, q['y'] - math.sin(r) * w, q['x'] + math.cos(r) * w, q['y'] + math.sin(r) * w) < 36:
+                if seg_dist(x, y, q['x'] - math.cos(r) * w, q['y'] - math.sin(r) * w, q['x'] + math.cos(r) * w, q['y'] + math.sin(r) * w) < 34 + m:
                     return True
             elif q['type'] == 'rubber':
                 ps = q['posts'] if 'posts' in q else [[q['x'], q['y']]]
-                R = float(q.get('post_r', q.get('radius', 0))) + float(q.get('thickness', 0)) + 27
+                R = float(q.get('post_r', q.get('radius', 0))) + float(q.get('thickness', 0)) + 25 + m
                 if any(seg_dist(x, y, *ps[i - 1][:2], *ps[i][:2]) < R for i in range(len(ps))):
+                    return True
+            elif q['type'] == 'ramp' and q.get('collidable', True) and min([q.get('height_bottom', 0), q.get('height_top', 0)]) < 60:
+                ps = q['points']
+                if any(seg_dist(x, y, *ps[i][:2], *ps[i + 1][:2]) < max(q.get('width_bottom', 80), q.get('width_top', 80)) / 2 + 25 + m for i in range(len(ps) - 1)):
                     return True
         return False
 
     def clear(others, cx, cy, nx, ny, d0):
         # how far back from the contact (up to 60 units) every ball centre is in open space and on the table
+        if touches_part(others, cx + nx * d0, cy + ny * d0, 0):
+            return -1
         for k in range(0, 61, 4):
             x, y = cx + nx * (d0 + 4 + k), cy + ny * (d0 + 4 + k)
             if not (30 < x < W - 30 and 30 < y < H - 30) or inside_any_wall(others, x, y, 27) or touches_part(others, x, y):
@@ -725,23 +743,18 @@ def physics_items(spec, flips):
         ix, iy = cfg['inlane'][side]
         items += [('phys:inlane:' + side, ix, iy, 0, 2)] * rep
         f = parts['LeftFlipper' if side == 'L' else 'RightFlipper']
-        # cradle and tap pass: the ball dropped onto the raised bat half way along it (the flipper shots' cradle point). A
-        # ball down the inlane runs over the raised bat into the drain, VPW on or off (r87ph: no cradle in 28 of 28), so
-        # that is its own item (phys:inlane)
-        hx, hy = next((i[1], i[2]) for i in flips if i[0].startswith('flip:%s:' % side))
+        # cradle and tap pass: the ball dropped onto the raised bat half way along it, from 70 units above its centreline (it
+        # touches at about 41). A ball down the inlane runs over the raised bat into the drain (r87ph: no cradle in 26
+        # tries), so that is its own item (phys:inlane)
+        hx, hy = bat_point(f, 0.5, 70)
         for vy in cfg.get('cradle_vy', [2, 8]):
             items += [('phys:cradle:%s:%d' % (side, vy), hx, hy, 0, vy)] * rep
         for ms in cfg.get('tap_ms', [40, 60, 80, 100, 120]):
             items += [('phys:tap:%s:%d' % (side, ms), hx, hy, 0, 0)] * rep
         # live catch: the ball sent onto the raised bat 60 % along it, from 150 units above
         cv = float(cfg.get('catch_speed', 15))
-        a = math.radians(float(f['end']))
-        dx, dy = math.sin(a), -math.cos(a)
-        nx, ny = math.cos(a), math.sin(a)
-        if ny > 0:
-            nx, ny = -nx, -ny
-        along = float(f['length']) * 0.6
-        sx, sy = f['x'] + dx * along + nx * 150, f['y'] + dy * along + ny * 150
+        sx, sy = bat_point(f, 0.6, 150)
+        nx, ny = (sx - bat_point(f, 0.6, 0)[0]) / 150, (sy - bat_point(f, 0.6, 0)[1]) / 150
         if inside_any_wall(spec, sx, sy, 27):
             raise SystemExit('test.physics: the live-catch start %d,%d for %s is inside a wall' % (sx, sy, side))
         for off in cfg.get('catch_offsets', [-8, -4, 0, 4, 8, 12, 16, 24]):
@@ -1098,13 +1111,9 @@ def build_script(spec, autotest=False):
             if p['type'] != 'flipper' or p['name'] not in ('LeftFlipper', 'RightFlipper'):
                 continue
             side = 'L' if p['name'] == 'LeftFlipper' else 'R'
-            a = math.radians(float(p['end']))                    # raised angle; VPX: 0 = up, clockwise positive
-            dx, dy = math.sin(a), -math.cos(a)
-            nx, ny = -dy, dx                                     # a normal of the bat; take the one on its upper side (y < 0)
-            if ny > 0:
-                nx, ny = -nx, -ny
-            along = float(p['length']) * 0.5
-            x, y = p['x'] + dx * along + nx * 35, p['y'] + dy * along + ny * 35
+            # 50 above the centreline: a ball touches the bat there at about 41. From 35 it started inside the bat and was
+            # thrown off it now and then ("cradle L failed", r88ph)
+            x, y = bat_point(p, 0.5, 50)
             # fired when the ball, rolling down the dropped bat, reaches this far along it (% from pivot to tip): Gary
             # makes the same shot by hand from "ball about 2/3 down the bat" (r30: timed refires only covered the base third)
             for pct in fs.get('at_pct', [10, 20, 30, 40, 50, 60, 70, 80, 90]):
@@ -1131,14 +1140,13 @@ def build_script(spec, autotest=False):
                       if not inside_any_wall(spec, gx, gy, 27)]
             items = gitems if test.get('only') == 'grid' else items + gitems
         if spec.get('_physics'):   # a -Physics test build: the physics items and the flipper shots, nothing else
-            flips = [i for i in items if i[0].startswith('flip:')]
-            items = physics_items(spec, flips) + flips
+            items = physics_items(spec) + [i for i in items if i[0].startswith('flip:')]
         only = test.get('only')
         if isinstance(only, list):   # a quick check while working: only the items whose name starts with one of these (Gary 2026-12-21: test what you change, at that moment)
             items = [i for i in items if any(i[0].startswith(p) for p in only)]
             if not items:
                 raise SystemExit('test.only %s matches no test item' % only)
-        items.sort(key=lambda i: (0 if i[0].startswith(('shot:', 'flip:', 'plunge:', 'dwell:')) else 2 if i[0] in vuks else 3 if i[0] in ('sw1', 'sw6') else 1))
+        items.sort(key=lambda i: (-1 if i[0].startswith('phys:') else 0 if i[0].startswith(('shot:', 'flip:', 'plunge:', 'dwell:')) else 2 if i[0] in vuks else 3 if i[0] in ('sw1', 'sw6') else 1))
         say(', _\n'.join('\t\tArray("%s", %d, %d, %g, %g)' % (n, x, y, vx, vy) for n, x, y, vx, vy in items) + ')')
         # one plain sentence per item, for the caption window over a running test (Show-TestCaption.ps1, Gary 2026-12-21)
         global TEST_ITEMS

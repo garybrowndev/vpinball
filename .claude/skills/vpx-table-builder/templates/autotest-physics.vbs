@@ -301,7 +301,7 @@ Sub ATPhysCradle(bl, t)
 	Else
 		atPhysD("still") = -1
 	End If
-	If atPhys <> "" And t > 6000 Then
+	If atPhys <> "" And t > 8000 Then
 		ATPhysLog "cradle " & atPhysSide & " vy=" & atPhysArg & " bounces=" & atPhysD("b") & " rebound_max=" & ATR(atPhysD("reb")) & _
 			" still_ms=none at=" & CInt(bl.X) & "," & CInt(bl.Y)
 		ATPhysEnd
@@ -360,7 +360,7 @@ Sub ATPhysCatch(bl, t)
 End Sub
 
 ' tap pass: both bats up, the ball dropped into this side's cradle; the bat let down for <ms> and raised again;
-' 3 s later the ball is in the other cradle (pass), still in this one (stay), or elsewhere (lost)
+' pass = the ball got to the other bat, stay = still on this one after 3 s, lost = below the flippers or away up the table
 Sub ATPhysTap(bl, t)
 	Dim fl, fo, r : fl = ATFl(atPhysSide) : fo = ATFl(ATOther(atPhysSide))
 	Select Case atPhysStage
@@ -380,14 +380,15 @@ Sub ATPhysTap(bl, t)
 		Case 2
 			If t >= atPhysArg Then ATBat atPhysSide, True : atPhysT0 = GameTime : atPhysStage = 3
 		Case 3
-			If t >= 3000 Then
-				If ATDist(bl, fo(2), fo(3)) < fo(4) + 20 Then
-					r = "pass"
-				ElseIf ATDist(bl, fl(2), fl(3)) < fl(4) + 20 Then
-					r = "stay"
-				Else
-					r = "lost"
-				End If
+			r = ""
+			If ATDist(bl, fo(2), fo(3)) < fo(4) And bl.Y < fo(3) + 20 Then
+				r = "pass"
+			ElseIf bl.Y > fl(3) + 60 Then
+				r = "lost"
+			ElseIf t >= 3000 Then
+				If ATDist(bl, fl(2), fl(3)) < fl(4) + 20 Then r = "stay" Else r = "lost"
+			End If
+			If r <> "" Then
 				ATPhysLog "tap " & atPhysSide & " ms=" & atPhysArg & " result=" & r & " at=" & CInt(bl.X) & "," & CInt(bl.Y) & " cradle=" & CInt(atPhysD("cx")) & "," & CInt(atPhysD("cy"))
 				ATPhysEnd
 			End If
