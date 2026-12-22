@@ -31,8 +31,10 @@ from PIL import Image, ImageDraw
 
 import physics_report
 import shot_ways as W
+import table_places as places
 
-AT = re.compile(r"AT ([\d,]+\.\d+)s (.*?)'?\s*$")   # 1,033.52 past 999 s (lesson 47)
+BASIC = re.compile(r'BASIC (try|ok|FAIL) ((?:flipper|drain):\w+|\w+): (.*)')   # templates/autotest-basic.vbs
+AT =re.compile(r"AT ([\d,]+\.\d+)s (.*?)'?\s*$")   # 1,033.52 past 999 s (lesson 47)
 TRY = re.compile(r'AIM (.+?) try (\d+) (\w+) pct (-?[\d.]+) fired (-?\d+) ms (-?\d+)(?: balls (\d+))? -> (\w+) first (\S+) path (\S+) (\d+)(?: \(([^)]*)\))?( drained)?')
 WIN = re.compile(r'AIM (.+?) window (-?[\d.]+)-(-?[\d.]+) % \((-?\d+)-(-?\d+) ms[^)]*\), width ([\d.]+) %, centre (-?[\d.]+) %, holes ([^,]*), (\d+) tries off the pattern(.*)')
 COIL_OUT = re.compile(r'coil (\d+) \S+ out, balls \d+')
@@ -47,6 +49,7 @@ CUP_MAX = {'s': 2.0}   # spec test.cup_max_s, set by main
 REP = re.compile(r'AIM (.+?) repeats (\d+)/(\d+) at (-?[\d.]+) %')
 TR = re.compile(r'TR (-?\d+),(-?\d+)(?:,(-?[\d.]+))?(?:,(-?[\d.]+),(-?[\d.]+)(?:,(-?[\d.]+))?)?')
 STUCK = re.compile(r'STUCK (\w+) (-?\d+),(-?\d+) after (.+)')
+NOWIN = re.compile(r'AIM (.+?) (found no window: .*)')
 BAD = re.compile(r'AIM (.+?) (NO WINDOW|ABORTED)(.*)')
 DROP_OK = re.compile(r'DROP OK (\d+),(\d+) -> (.+?)(?: at (-?\d+),(-?\d+))? in ([\d.,]+) s')
 DROP_FAIL = re.compile(r'DROP FAIL (\d+),(\d+) last (-?\d+),(-?\d+) after (\d+) s')
@@ -158,6 +161,8 @@ def parse(log, R):
             cur = None
         elif msg.startswith('suite done'):
             R['done'] += 1
+        elif msg.startswith(('BASIC ', 'drained in ')):
+            basic_line(msg, R['basic'])
         elif msg.startswith('RESCUE') and cur:
             cur['rescued'] = True
         elif msg.startswith('AIM '):
@@ -191,6 +196,8 @@ def parse(log, R):
             elif REP.match(msg):
                 r = REP.match(msg)
                 R['repeats'][r.group(1)] = (int(r.group(2)), int(r.group(3)), float(r.group(4)))
+            elif NOWIN.match(msg):   # judged at the spec's own aim instead
+                R['nowin'][NOWIN.match(msg).group(1)] = NOWIN.match(msg).group(2)
             elif BAD.match(msg):
                 b = BAD.match(msg)
                 R['bad'][b.group(1)] = b.group(2) + b.group(3)
@@ -225,6 +232,34 @@ def parse(log, R):
                 if s and int(s.group(1)) != FLIP.get('lane'):
                     cur['sw'].append(int(s.group(1)))
                     cur['ev'].append(['s', at, int(s.group(1))])
+
+
+def basic_line(msg, B):
+    """The basic check of a table without a shot list (templates/autotest-basic.vbs). A drain counts only when its own part took the ball."""
+    if msg.startswith('drained in '):
+        B.setdefault('_drained', []).append(msg.split()[2])
+        return
+    m = BASIC.match(msg)
+    if not m:
+        return
+    word, item, seen = m.groups()
+    if word == 'try':
+        B['_drained'] = []
+        return
+    ok = word == 'ok'
+    if ok and item.startswith('drain:') and item[6:] not in B.get('_drained', []):
+        ok, seen = False, seen + ', but not in this drain (%s)' % (', '.join(B.get('_drained', [])) or 'no drain saw it')
+    if item not in B or not ok:   # one failure stays, whatever comes after it
+        B[item] = {'ok': ok, 'seen': seen}
+
+
+def basic_table(planned, B):
+    """(markdown, list for report.json, names of the failed items). An item the log says nothing about failed."""
+    res = [{'item': n, 'what': planned[n], 'pass': B.get(n, {}).get('ok', False), 'seen': B.get(n, {}).get('seen', 'never got that far')} for n in planned]
+    md = ['', '## Basic check: %d of %d' % (sum(r['pass'] for r in res), len(res)), '',
+          'This table has no shot list yet. Before an install every line here has to pass, and the run may have no script errors (SKILL.md, "Pre-install suite").', '',
+          '| Item | What it must do | Result | Seen |', '|:--|:--|:--|:--|'] + ['| %s | %s | %s | %s |' % (r['item'], r['what'], 'PASS' if r['pass'] else '**FAIL**', r['seen']) for r in res]
+    return md, res, [r['item'] for r in res if not r['pass']]
 
 
 def start_spot(track, made):
@@ -317,10 +352,11 @@ FLIP = {}   # flipper geometry for end_where(): set by main() from the spec
 def set_flippers(spec):
     """Where a ball passes between the bats without either one able to touch it: tip to tip less a ball radius (25) on each
     side, at the raised tips' height and just above the resting tips (the harness catches the ball right below them)."""
-    FLIP['lane_x'] = next((p['x'] - 47 for p in spec['parts'] if p.get('role') == 'impulse_plunger'), 850)   # the shooter lane's left wall, from the plunger in it (Elvira: 897 - 47)
-    FLIP['lane'] = spec.get('suite', {}).get('lane_switch')   # the shooter lane's switch: a served ball, not the shot
-    f = {p['name']: p for p in spec['parts'] if p['type'] == 'flipper'}
-    l, r = f['LeftFlipper'], f['RightFlipper']
+    at = places.places(spec)   # the same places the harness of this title has
+    FLIP['lane_x'], FLIP['back_y'], FLIP['off_y'], FLIP['bats_y'] = at['LANE_X'], at['BACK_Y'], at['LINE1_Y'], at['BATS_Y']   # Elvira: 850, 1450, 1400, 1660
+    FLIP['lane'] = places.lane_switch(spec)   # the shooter lane's switch: a served ball, not the shot
+    FLIP['words'] = {k: places.flipper_word(spec, k) for k in places.flippers(spec)}
+    l, r = places.main_pair(spec)
 
     def tip(p, a):
         a = math.radians(float(p[a]))
@@ -344,7 +380,7 @@ def arrival(pts):
     down over one, 'down the middle' = between them, None = it never got there. The test doesn't flip, so what a ball does after it
     bounced off a resting bat says nothing (rs17-ready: right orbits landed on the left bat, bounced to the sling, then drained).
     Returns that and the x where it was seen."""
-    i = next((k for k, p in enumerate(pts) if p[1] < 1400), None)   # it left the bat it was shot from
+    i = next((k for k, p in enumerate(pts) if p[1] < FLIP['off_y']), None)   # it left the bat it was shot from
     if i is None:
         return None, None
     up = None   # where it came down through the raised tips' height
@@ -353,9 +389,9 @@ def arrival(pts):
         return up is not None and FLIP['up'][1] <= up <= FLIP['up'][2] and FLIP['down'][1] <= x <= FLIP['down'][2]
     for (x0, y0), (x1, y1) in zip(pts[i:], pts[i + 1:]):
         inside = FLIP['outer'][0] < x0 < FLIP['outer'][1]
-        if y0 > 1660 and y0 - y1 > 200:   # not a bounce: the test caught it at the drain and put it back up the table
+        if y0 > FLIP['bats_y'] and y0 - y1 > 200:   # not a bounce: the test caught it at the drain and put it back up the table
             return (None if not inside else 'down the middle' if between(x0) else 'flippers'), x0
-        if y0 > 1660 and y1 <= y0 and inside:   # turned on a bat (the slings end above that)
+        if y0 > FLIP['bats_y'] and y1 <= y0 and inside:   # turned on a bat (the slings end above that)
             return 'flippers', x0
         if y0 < FLIP['up'][0] <= y1:
             up = x0 + (x1 - x0) * (FLIP['up'][0] - y0) / (y1 - y0)
@@ -374,7 +410,7 @@ def carried_on(pts):
     """A scenario's path stops at y 1450, above the bats (autotest.vbs ATBack); the suite's goes on to the bats. This carries such a path on:
     the last speed sideways, the last speed and gain downwards (samples are 20 ms apart). r155m610: 4 of 12 left orbits came out of the pops
     at the right and rolled between the bats, but their cut paths were counted as back at the flippers."""
-    if len(pts) < 7 or not 1430 <= pts[-1][1] < FLIP['up'][0]:
+    if len(pts) < 7 or not FLIP['back_y'] - 20 <= pts[-1][1] < FLIP['up'][0]:
         return pts
     last = pts[-6:]
     dx = (last[-1][0] - last[0][0]) / 5
@@ -396,7 +432,7 @@ def end_where(track):
     if not track['pts']:
         return 'no path'
     x, y = track['pts'][-1]
-    if x >= FLIP.get('lane_x', 850) and y > 1450:
+    if x >= FLIP['lane_x'] and y > FLIP['back_y']:
         return 'shooter lane'
     first = first_arrival(track['pts'] if track['rescued'] else carried_on(track['pts']))
     if first:
@@ -408,15 +444,15 @@ def end_where(track):
         if all(g is not None and a <= g <= b for g, a, b in gaps):
             return 'down the middle'
         return 'flippers'
-    return 'flippers' if y > 1400 else 'stopped at %d,%d' % (x, y)   # back = y > 1450; the last 20 ms sample can be ~20 short
+    return 'flippers' if y > FLIP['off_y'] else 'stopped at %d,%d' % (x, y)   # 50 above back_y: the last 20 ms sample can be ~20 short
 
 
 def end_ok(track, made_at, end):
     return any(e in track['sw'][made_at:] if e != 'flippers' else end_where(track) == 'flippers' for e in end)
 
 def new_run():
-    return {'tracks': {}, 'tries': {}, 'window': {}, 'repeats': {}, 'bad': {}, 'drops': {}, 'done': 0, 'errors': {}, 'stuck': [],
-            'plays': [], 'stream': {}, 'lamps': {}, 'holes': [], 'lost': [], 'logs_of': {}, 'moved': {}, 'second': {}, 'bumped': {}, 'unready': {}, 'use': {}, 'cups': [], 'hangs': []}
+    return {'basic': {}, 'tracks': {}, 'tries': {}, 'window': {}, 'repeats': {}, 'bad': {}, 'drops': {}, 'done': 0, 'errors': {}, 'stuck': [],
+            'plays': [], 'stream': {}, 'lamps': {}, 'holes': [], 'lost': [], 'nowin': {}, 'logs_of': {}, 'moved': {}, 'second': {}, 'bumped': {}, 'unready': {}, 'use': {}, 'cups': [], 'hangs': []}
 
 
 def judged(tr, shot, way=None):
@@ -511,7 +547,7 @@ def ready_table(su, R, build, more):
             note = it['missing']
         elif it.get('shot'):
             s = shots[it['shot']]
-            how = '%s flipper, a test stroke' % ('left' if s['flipper'] == 'L' else 'right')
+            how = '%s flipper, a test stroke' % FLIP['words'][s['flipper']]
             how += ', the test opens the gate' if s.get('gate') else ', switches %s closed first' % ' '.join(map(str, s['first'])) if s.get('first') else ''
             at = s.get('at')
             w = R['window'].get(s['name'])
@@ -522,7 +558,7 @@ def ready_table(su, R, build, more):
             band = (aim - 1, aim + 1) if aim is not None else None
             series = {}   # (log, aim) -> its tries: a lane's -Scenario 'flip:R:48 x5' on this build
             for p in more['plays']:
-                m = re.match(r'flip:([LR]):(-?[\d.]+)$', p['name'])
+                m = re.match(r'flip:([A-Z]):(-?[\d.]+)$', p['name'])
                 if m and m.group(1) == s['flipper'] and not s.get('gate') and not s.get('targets_up') and p['after'] == s.get('first', []):   # not where the suite sets the gate or the targets itself: a lane's plain stroke may meet them the other way
                     series.setdefault((p['log'], float(m.group(2))), []).append(p)
                     if band and band[0] <= float(m.group(2)) <= band[1]:
@@ -530,7 +566,7 @@ def ready_table(su, R, build, more):
             off = sum(1 for x in tr if x and not x['vpw'])
             got = [g for g in (judged(x, s, it.get('way')) for x in tr if x and x['vpw']) if g]
             note = '%d tries without VPW physics left out' % off if off else ''
-            if not w and at is None:
+            if not w and at is None and s['name'] not in R['nowin']:
                 note = 'its window was not found'
             if len(got) < need or sum(g[1] for g in got) < rate_min * len(got):
                 # the suite aimed badly: the newest series at one aim, long enough to be a proof by itself, counts instead; the note keeps the suite's own result
@@ -674,11 +710,12 @@ def main(logs, bg, out, spec_path, build):
     shots = {s['name']: s for s in su.get('shots', [])}
     fails, rows, shot_res, starts = [], [], [], []
     min_rate = float(su.get('min_rate', 0.5))
-    blen = {p['name']: float(p['length']) for p in spec['parts'] if p['type'] == 'flipper'}
+    planned_basic = {k[6:]: v for k, v in items.items() if k.startswith('basic:')}
+    bats = places.flippers(spec)
     for name in planned_aims:
         s = shots[name]
         side = s['flipper']
-        L = blen['LeftFlipper' if side == 'L' else 'RightFlipper']
+        L = float(bats[side]['length'])
         w = R['window'].get(name)
         tries = R['tries'].get(name, [])
         need = int(su.get('repeat', 5))
@@ -703,12 +740,14 @@ def main(logs, bg, out, spec_path, build):
             why.append('whole shot completed at %s' % (' '.join('%g' % p for p in full) + ' %' if full else 'no contact point tried'))
         if name in R['bad']:
             why.insert(0, R['bad'][name])
+        elif name in R['nowin']:
+            why.insert(0, R['nowin'][name])
         elif not w and s.get('at') is None:
             why.insert(0, 'search did not finish (%d tries logged)' % len(tries))
         elif n < need:
             why.insert(0, 'only %d of %d repeats ran' % (n, need))
         rate = end_ok_n / n if n else 0.0   # made AND ended right
-        fixed = s.get('at') is not None   # no search: repeats at a given % (shots that change the game)
+        fixed = s.get('at') is not None or name in R['nowin']   # no search: repeats at a given % (shots that change the game)
         ok = (bool(w) or fixed) and n >= need and rate >= min_rate and name not in R['bad']
         word = 'PASS' if ok and rate == 1 else 'PASS, scatters' if ok else 'FAIL' if s.get('required', True) else 'not made (not required)'
         start = None
@@ -746,7 +785,7 @@ def main(logs, bg, out, spec_path, build):
         if w and w['odd']:
             why.append('%d tries off the early/late pattern' % w['odd'])
         rows.append('| %s | %s | %s | %s | %d/%d | %d/%d | %s | %s |' % (
-            name, 'left' if side == 'L' else 'right', win, width, made_ok, n, end_ok_n, n, word, '; '.join(why) or '-'))
+            name, FLIP['words'][side], win, width, made_ok, n, end_ok_n, n, word, '; '.join(why) or '-'))
         shot_res.append({'name': name, 'flipper': side, 'pass': ok, 'required': need_it, 'window': w, 'made': made_ok, 'ended': end_ok_n, 'repeats': n, 'rate': round(rate, 2),
                          'tries': len(tries), 'why': why, 'start': start, 'second': R['second'].get(name)})
         draw_aim(bg, os.path.join(out, 'aim_%s.png' % re.sub(r'\W+', '_', name)), s, tries, R['tracks'], name)
@@ -758,6 +797,9 @@ def main(logs, bg, out, spec_path, build):
             dmiss.append(p)
         elif not d['ok']:
             dfail.append((p, d))
+    bmd, basic, bbad = basic_table(planned_basic, R['basic']) if planned_basic else ([], [], [])
+    if bbad:
+        fails.append('basic check: ' + ' '.join(bbad))
     if dfail or dmiss:
         fails.append('drops')
     draw_drops(bg, os.path.join(out, 'drops.png'), planned_drops, R['drops'])
@@ -793,8 +835,8 @@ def main(logs, bg, out, spec_path, build):
     md = ['# Pre-install suite: %s %s' % (spec['table'].get('file_stem', ''), os.path.basename(build.rstrip('\\/'))), '']
     if R['errors']:   # loud: a broken script means the results below are not the table's (r81: the harness never started)
         md += ['**RUN BROKEN: %d script errors** (listed at the end). The shot and drop results do not mean what they say.' % sum(R['errors'].values()), '']
-    md += [
-          '**%s**%s' % ('PASS' if not fails else 'FAIL', (': ' + ', '.join(fails)) if fails else ''), '',
+    md += ['**%s**%s' % ('PASS' if not fails else 'FAIL', (': ' + ', '.join(fails)) if fails else '')] + bmd
+    md += ['', 'No shots in the spec yet.'] if not rows else ['',
           '## Shots (window = %% down the bat, pivot 0 %%, and ms after the bat dropped; then %d shots at its centre and 0.5 %% either side, twice as many if one misses, and once more at the best other aim if half or fewer were made; PASS = at least %g %% of them made and ended right)' % (int(su.get('repeat', 5)), 100 * min_rate), '',
           '| Shot | Flipper | Window | Width | Made | Ends where expected | Result | Fails |', '|:--|:--|:--|:--|:--|:--|:--|:--|'] + rows
     if starts:
@@ -837,7 +879,7 @@ def main(logs, bg, out, spec_path, build):
         rmd, ready = ready_table(su, R, build, more)
         md += rmd
     open(os.path.join(out, 'report.md'), 'w', encoding='utf-8').write('\n'.join(md) + '\n')
-    rep = {'pass': not fails, 'fails': fails, 'build': os.path.basename(build.rstrip('\\/')), 'created': datetime.datetime.now().isoformat(timespec='seconds'),
+    rep = {'pass': not fails, 'fails': fails, 'basic': basic, 'script_errors': sum(R['errors'].values()), 'build': os.path.basename(build.rstrip('\\/')), 'created': datetime.datetime.now().isoformat(timespec='seconds'),
            'spec_sha256': info.get('spec_sha256'), 'generator_sha256': info.get('generator_sha256'), 'shots': shot_res,
            'drops': {'planned': len(planned_drops), 'failed': [{'at': p, 'last': d['last']} for p, d in dfail], 'not_run': dmiss},
            'stuck': R['stuck'], 'ready': ready, 'feeds': feeds, 'cups': R['cups'], 'hangs': [h[:2] for h in R['hangs'] if hung(h)], 'wobbles': [h[:2] for h in R['hangs'] if not hung(h)], 'cup_max_s': cup_max,

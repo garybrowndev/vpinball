@@ -1,8 +1,7 @@
 # The spec: what gen_table.py needs, and the smallest one that plays
 
-Until now the only description was Elvira's own spec. This one was written for the second title, from `scripts/gen_table.py` and a
-32-part test spec that went through the generator, the script check, `-Convert` and `-Audit` with another game's numbers
-(2026-12-22, `F:\Spike2\builder\munsters\dryrun`; it was not started in VPX).
+Until 2026-12-22 the only description was Elvira's own spec. This one was written for the second title, from `scripts/gen_table.py` and
+test specs with other games' numbers (last section).
 
 Start with `scripts/new_title.py new`: it writes the numbers. This page is for the parts it leaves in `unplaced`.
 
@@ -16,14 +15,16 @@ aspect makes it (`manual_index.py` prints both).
 
 | Key | Needed | Holds |
 |:--|:--|:--|
-| `table` | yes | `file_stem` (the .vpx name, with the build's own name), `table_name`, `author`, `version`, `rom`, `work_folder`, `width`, `height`, `playfield_image` (below the work folder, 1 px per unit) |
+| `table` | yes | `file_stem` (the .vpx name, with the build's own name), `table_name`, `author`, `version`, `rom`, `work_folder`, `width`, `height`, `playfield_image` (below the work folder, 1 px per unit). `display`: the game's own display, `[1360, 768]` when absent; `new_title.py` writes `[800, 480]` for Bond 60th and the Home Editions |
 | `parts` | yes | every part, one per line, each with `type`, `name`, `src`, and `approx: true` when read by eye |
 | `trough` | yes | `switches` (Trough 1 first), `jam`, `balls`, `coil` |
 | `coils` | yes | `auto_plunger` is read; the others are for reading and coverage: the boards fire flippers, slings and pops themselves |
-| `flipper_eos` | yes | `left`, `right` |
+| `flipper_eos` | yes | `left`, `right`, for the lower pair |
 | `unplaced` | no | devices without a position (`new_title.py`); not built, counted as MISSING |
-| `shots`, `test`, `flipper_shots`, `suite`, `plunge_tests` | no | tests: SKILL.md |
-| `mechs`, `locks`, `motors`, `flaps` | no | from M5 on. `mechs` kinds: `post`, `drop_reset`, `gate`. **No magnet kind yet** |
+| `shots`, `test`, `flipper_shots`, `suite`, `plunge_tests` | no | tests: SKILL.md. Without `suite.shots` the suite starts with the basic check |
+| `mechs`, `locks`, `motors`, `flaps` | no | from M5 on. `mechs` kinds: `post`, `drop_reset`, `gate`, `magnet` |
+
+One coil moves one thing: the build stops when a coil number appears twice in `mechs`, `locks`, the flippers and `log_coils`.
 
 ## Parts of milestone 1
 
@@ -35,29 +36,68 @@ A table plays a whole game with these. Names in **bold** are fixed: the generato
 | LeftSlingShot, RightSlingShot | `wall` | 3 `points`, `sling: [0,1]` = the two points of the rubber face, `switch` |
 | pops | `bumper` | `x`, `y`, `switch`, `radius` = drawn cap radius / 2. Never leave the radius out: the default is 45 (lesson 39) |
 | outer walls, top arch, lane guides, apron | `wall` | `points` (closed outline) or `guide` (a line) with `thick`; `height`, `material` ("Metal" bounces as metal) |
-| outlanes, return lanes, top lanes | `trigger` | `x`, `y`, `switch`, at the drawn slot and not at the label. Call the outlanes **sw1** and **sw6** even if their numbers differ: the test sweep plays parts with these names last |
-| shooter lane switch | `trigger` | where the ball rests on the plunger tip, not where the figure draws it |
+| outlanes, return lanes, top lanes | `trigger` | `x`, `y`, `switch`, at the drawn slot and not at the label. The tests play the outlanes last. They know them by the word "outlane" in the `label`, or by the side drain within 300 below; `role: outlane` settles it by hand |
+| shooter lane switch | `trigger` | where the ball rests on the plunger tip, not where the figure draws it. The tests take the switch within 60 of swPlunger as the lane's (`suite.lane_switch` overrides) |
 | shooter lane walls | `wall` | 64 to 72 units apart. A wider lane lets the ball rest beside the plunger (lessons 6, 47) |
 | Plunger | `plunger` | `x`, `y` (its lower end, the table's edge), `stroke` 80, `speed_fire`. Without it the plunger key works as the Launch button |
 | swPlunger | `trigger` | `role: impulse_plunger`, same spot as the shooter lane switch; `power`, `time` |
 | BallRelease | `kicker` | `role: trough_exit`, `enabled: false`, about 55 above the ball's resting spot, `kick_angle` 180, `kick_force` 1: the ball has to roll onto swPlunger (lesson 55) |
-| **Drain** | `kicker` | `role: drain` in the tip of the apron, with `fit_ok: "<why>"`: it lies between the apron's walls and the geometry check stops there otherwise |
+| Drain | `kicker` | `role: drain` in the tip of the apron, with `fit_ok: "<why>"`: it lies between the apron's walls and the geometry check stops there otherwise |
 | LeftOutDrain, RightOutDrain | `kicker` | `role: drain`, under the outlanes |
 | **PinMAMETimer**, **PulseTimer** | `timer` | `interval` 1, `enabled` false. Without them the game stops or gets no switch (VPMU README) |
 
 Before the first build: every wall that hands the ball to a flipper ends where the flipper's own top edge starts (computed, not traced:
 retro M3), and no pocket is narrower than a ball.
 
-## Numbers in the code that are Elvira's
+## A third flipper
 
-A title whose table differs here gets wrong tests, not an error. The generator and the templates have to change; until then compare first.
+A `flipper` part with any other name, `coil` (its number in the device list) and `eos`. The coil moves it; its button is the second leaf of
+the lower one's, which the flipper keys close by themselves (spike2.vbs). In the tests it is `U`, the next ones `V`, `W` ... in the spec's
+order (or its own `key`): `flip:U:50`, `suite.shots` `"flipper": "U"`. Left or right comes from its `start` angle (`side` overrides).
+It needs a guide that ends at its pivot, as the lower ones have: without one the ball rolls off behind the raised bat and its test shots are
+skipped ("cradle U failed").
 
-| Where | Assumes | Holds for a title when |
-|:--|:--|:--|
-| `gen_table.py`, test sweep | the shooter lane switch is 22 (left out of the sweep) | its number is 22 (Deadpool Pro: 27, and there 22 is a trough switch) |
-| `gen_table.py`, test sweep | outlanes are the parts named `sw1` and `sw6` (played last) | the parts have those names |
-| `gen_table.py`, test sweep | the slings lie left and right of x 434 | the flippers' middle is near 434 |
-| `gen_table.py` | two flippers, LeftFlipper and RightFlipper; any other one overwrites the right one's test data | no upper or lower flippers |
-| `templates/autotest*.vbs` | shooter lane = x 850 and more, y over 1900; a ball is back at y 1450; cradles below y 1650 | the frame is about 952 x 2107 with the flippers near y 1776 |
-| `scripts/suite_report.py` | the same heights (the lane comes from the spec) | same |
-| `templates/spike2-lcd.nix` | a 1360 x 768 display | all but Bond 60th and the Home Editions (800 x 480) |
+Not there yet: with `"physics": "vpw"` it gets VPW's strength, elasticity and mass, but not VPW's aim correction and flipper tricks.
+VPW's code names the lower pair, and its correction starts at their height; copy `LeftFlipper1` from their example table when a title needs it.
+The computed ball state of plain `flip:` items (`flipper_shots.roll`) is the lower pair's too: other flippers keep the natural roll.
+
+## A magnet
+
+Two entries: a `trigger` with `role: "magnet"`, whose `radius` is how far it pulls, and a mech
+`{"coil": 16, "kind": "magnet", "part": "HermanMagnet", "strength": 20, "grab": true}`. The switch that sees the held ball is a
+trigger of its own at the same spot. It is core.vbs's `cvpmMagnet`, on while the game holds the coil.
+
+What the numbers do, calculated from its formula (10 ms steps; not measured in VPX):
+- `grab` true (the default): a ball within 20 units of the middle stops dead, **whatever the strength**, up to about 38 units per 10 ms.
+  That is nearly every ball that rolls over it. `grab` false only bends its path.
+- `strength` (default 20, a guess) decides how far out a slow ball is still pulled in: at radius 45 and speed 10, 26 units to the side with
+  20, 44 with 50. At speed 20 it hardly matters: 18 to 20 units.
+
+So set `radius` and `grab` from what the real magnet does on video, and the strength last. To try one without the game:
+`Play-Test.ps1 -Scenario 'hold: x,y 0,-8.6 x3 coil 16'` with the magnet's own x and y. The coil comes on 1 s after the ball starts, for 1.6 s;
+thrown up the table at 8.6, the ball is back after 1.3 s.
+
+## What the tests work out from the spec
+
+`scripts/table_places.py`: the shooter lane and the resting ball from swPlunger; the height at which a ball is back, the cradles and the lanes
+from the flipper pivots; the slings' sides from the middle between the flippers. `templates/autotest*.vbs` have names for them (`%LANE_X%`),
+`gen_table.py` fills them in, and `suite_report.py`, `plot_tracks.py` and `flip_contact.py` use the same ones. On Elvira each formula gives the
+number that was fixed there before.
+
+Checked 2026-12-22:
+- **Elvira unchanged:** her pack made before and after, 463 files for a real build and 468 for each kind of test build (AUTOTEST, real
+  randomness, physics): 0 differ. Her suite and path reports from five old runs: the same text.
+- **Other numbers,** through generator, script check, `-Convert` and `-Audit`, on Elvira's M1 geometry: The Munsters Pro; Deadpool Pro (trough 20 to
+  25, lane 27, lanes without "outlane" in their names); a third flipper with a magnet, plain and VPW; the whole table moved by 24 and 60 units.
+- **In VPX,** The Munsters Pro's real ROM on that borrowed geometry, one cabinet slot (`F:\Spike2\builder\munsters\dryrun\build`): basic check 10
+  of 10 and 56 of 56 drops (`d1`); the game's own magnet coil held the ball (`d3`, `d5`); three shots from the third flipper at 50 % left the bat
+  at the same speed and angle within 0.1 and 0.2 degrees (`d5`). A third flipper's **button** is not proven: this game has none.
+
+## Still Elvira's, or per title
+
+| Where | What |
+|:--|:--|
+| comments in `templates/autotest*.vbs` | they still say "y 1450" and name her runs; only the code has the title's numbers |
+| `flipper_shots.roll`, `test.physics` | measured on her: leave them out until measured on the title |
+| `scripts/check_wall_steps.py`, `light_model.py` | fixed boxes of her playfield |
+| the harness's coins | it needs `swCoin1` and a START button: the Home Editions have no coin switches (set them to free play) |

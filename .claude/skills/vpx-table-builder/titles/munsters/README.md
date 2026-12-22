@@ -29,7 +29,7 @@ M1 needs only the first. **No code card and no licence tick:** the ROM set is he
 | ROM set, Pro 1.28.0 | `F:\Spike2\roms-A\munsters_128.zip` (2,645,374,100 bytes); the same size on the cabinet |
 | Device list | `F:\Spike2\builder\munsters\devices\munsters_128.csv`, and the cabinet's numbers in `munsters_128.cabinet.txt` |
 | Test ROM folder | `F:\Spike2\builder\munsters\pinmame-test`: see "Guided Setup" below |
-| Dry run | `F:\Spike2\builder\munsters\dryrun`: Elvira's M1 geometry with this game's numbers. **Not this playfield, not for playing** |
+| Dry run | `F:\Spike2\builder\munsters\dryrun`: Elvira's M1 geometry with this game's numbers. **Not this playfield, not for playing.** `build\d1` ran with the real ROM on the cabinet (2026-12-22): a ball served, plunged, flipped, drained and served again, basic check 10 of 10, 56 of 56 drops, no script errors |
 
 ## The game's numbers (device list)
 
@@ -56,7 +56,7 @@ What the game wants of the table, from VPMU's notes (`src/spike2/README.md` in i
 |:--|:--|
 | Trap door, coil 15 (held) | Spot pops up and opens the way to the Spot opto (68). Up at game start for a few seconds and when a ball is plunged |
 | Up post, coil 13 | Held about 3 s as a ball leaves the shooter lane |
-| Magnet, coil 16, with the Herman opto (45) | The game switches the magnet on after shots at Herman. A ball held there (45 stays closed) starts Herman Multiball; without one it lets go after about 8 s |
+| Magnet, coil 16, with the Herman opto (45) | The game switches the magnet on after shots at Herman. A ball held there (45 stays closed) starts Herman Multiball; without one it lets go after about 8 s. Measured 2026-12-22 with the real code on borrowed geometry (`dryrun\build\d3\m3`): the coil comes on 0.03 to 0.05 s after 45 closes. With the ball held it stayed on 3.1 s, and 5 s later the game began to serve two more balls; when the ball had rolled on, three pulses of 0.05 s, 0.3 s apart |
 | Dragula kicker, switch 29, coil 17 | A ball in the cup closes 29 and is kicked out later (about 20 s in their test) |
 | Grandpa eject, switch 59, coil 14 | A plain scoop |
 | Dragula target (28), Lily target (31) | Two targets on one switch each |
@@ -95,7 +95,7 @@ Top-view figures by page: drivers p13, **switches p16**, **lights p19**, rubbers
 | M2 | Targets 28, 31, 37 to 41, spinner 34, orbits 64 and 65, upper shooter lane 32, Dragula kicker, Grandpa eject, all lamps (numbers to 171) |
 | M3 | Orbits, lane guides, posts and rubbers |
 | M4 | Left and right ramp with their wire rails, 69 and 70 |
-| M5 | Trap door with Spot, magnet with the Herman opto, up post. **gen_table.py has no magnet part yet** |
+| M5 | Trap door with Spot, magnet with the Herman opto (a trigger with role `magnet` and a mech of kind `magnet`: `references/spec-format.md`), up post |
 | M6, M7 | Physics, looks |
 
 ## Guided Setup

@@ -21,6 +21,18 @@ $reports = @(Get-ChildItem $builds -Filter report.json -Recurse -Depth 3 | Where
 if (-not $reports) { throw "suite check: no suite report for this spec and generator. Run Suite-Test.ps1 on an AUTOTEST build of the same spec, or install with -SkipSuite -SkipSuiteReason '<why>'" }
 $r = $reports[0]
 $md = Join-Path (Split-Path $r.path) 'report.md'
+# A table without a shot list yet (milestone 1, a first playable): there is no shot that could pass or fail, so the basic check decides
+# (templates/autotest-basic.vbs): trough, plunger, every flipper, every drain, no ball lost, no script errors. A failure there blocks the
+# install, unlike a missed shot: with it nobody can play the table. The drop sweep's trap spots stay a known-bad list
+$built = Get-Content -LiteralPath (Join-Path $builds "$Rev\spec.json") -Raw | ConvertFrom-Json
+if (-not $built.suite.shots) {
+   $b = @($r.basic | Where-Object { $_ })
+   $no = @($b | Where-Object { -not $_.pass } | ForEach-Object { "$($_.item) ($($_.seen))" })
+   if (-not $b) { throw "suite check: $Rev has no shot list and the report has no basic check: rebuild the AUTOTEST build and run Suite-Test.ps1 again. Report: $md" }
+   if ($r.script_errors) { $no += "$($r.script_errors) script errors" }
+   if ($no) { throw "suite check: $Rev has no shot list, so the basic check has to pass, and it does not: $($no -join '; '). Report: $md" }
+   if ($r.pass) { "suite PASS, basic check only (no shot list yet): $($b.Count) of $($b.Count). Report: $md"; return }
+}
 if ($r.pass) { "suite PASS: $md"; return }
 $bad = @($r.shots | Where-Object { -not $_.pass -and $_.required -ne $false } | ForEach-Object { "$($_.name) ($($_.made)/$($_.repeats) made$(if ($_.window) { ", window $($_.window.lo)-$($_.window.hi) %" } else { ', no window' }))" })
 $traps = @($r.drops.failed | ForEach-Object { "$($_.at -join ',')" }) + @($r.stuck | Where-Object { $_ } | Group-Object kicker | ForEach-Object { "$($_.Name) (kept the ball $($_.Count)x)" })

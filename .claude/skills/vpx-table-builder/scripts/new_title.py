@@ -23,8 +23,13 @@ from spec_fmt import dump_spec   # noqa: E402
 
 WIDTH = 952   # 20.25 in, Stern's usual playfield width (def.h: 47.06 units per inch); the figure's frame has to confirm it
 
+# the games with a small main display, from VPMU's src/spike2/README.md (read 2026-12-22): Bond 60th and the two Home Editions have an
+# 800 x 480 LCD, every other set the 1360 x 768 one (gen_table.py's and Build-Table.ps1's default)
+SMALL_LCD = re.compile(r'(jb60_\w+|(swars|jpark)_\d+e)$')
+
 # (name pattern, part type or section, milestone, note): the first match wins. M1 is the flat table that plays a whole game.
 SWITCH_RULES = [
+    (r'flipper eos', 'flipper', 'M5', 'the "eos" of its flipper part, not a part of its own'),
     (r'outlane|return lane|inlane', 'trigger', 'M1', ''),
     (r'top lane', 'trigger', 'M1', ''),
     (r'^shooter lane$', 'trigger', 'M1', 'where the ball rests on the plunger'),
@@ -42,12 +47,12 @@ SWITCH_RULES = [
     (r'orbit|loop|lane|rollover', 'trigger', 'M2', 'reached once the orbits are traced (M3)'),
 ]
 COIL_RULES = [
-    (r'flipper', 'flipper', 'M5', 'an upper or lower extra flipper: gen_table.py only drives LeftFlipper and RightFlipper'),
+    (r'flipper', 'flipper', 'M5', 'an upper or lower extra flipper: its part takes this number as "coil" and its end-of-stroke switch as "eos"'),
     (r'eject|vuk|kicker|scoop', 'kicker (vuk)', 'M2', 'kicks the ball out of its hole'),
     (r'reset|trip', 'mech (drop_reset)', 'M5', ''),
     (r'gate', 'mech (gate)', 'M5', ''),
     (r'post', 'mech (post)', 'M5', ''),
-    (r'magnet', 'magnet', 'M5', 'no magnet part in gen_table.py yet'),
+    (r'magnet', 'mech (magnet)', 'M5', 'a trigger with role "magnet" and a mech of kind "magnet"'),
     (r'', 'mech', 'M5', 'read what it moves from its assembly page'),
 ]
 
@@ -92,6 +97,7 @@ def new(a):
             'width': WIDTH, 'height': round(WIDTH * fig['aspect']) if frame else None,
             'playfield_image': 'manual/pf_switches.png',
             'figure': {'pdf_page': fig.get('page'), 'frame_pt': frame},
+            **({'display': [800, 480]} if SMALL_LCD.match(rom) else {}),
         },
         'parts': [
             {'type': 'timer', 'name': 'PinMAMETimer', 'interval': 1, 'enabled': False},
