@@ -377,7 +377,77 @@
     "launch_expect": [
       32
     ],
-    "_launch_note": "M6.7: a ball the game serves and launches gets the control gate (coil 19) and must go all the way round to the left orbit (32), as a full plunge does on the real game (Gary; #47 sent it into the house). Hand-placed plunges get no gate (r73), so they cannot test this"
+    "_launch_note": "M6.7: a ball the game serves and launches gets the control gate (coil 19) and must go all the way round to the left orbit (32), as a full plunge does on the real game (Gary; #47 sent it into the house). Hand-placed plunges get no gate (r73), so they cannot test this",
+    "physics": {
+      "cor": [
+        "Post_HouseRight_R_ring",
+        "Post_LOutlaneAdj_ring",
+        "Post_LInlaneTop_ring",
+        "Post_ROutlaneAdj_ring",
+        "Post_RInlaneTop_ring",
+        "Band_RightLoopBand",
+        "Band_RightOrbitBand",
+        "LeftLaneGuide",
+        "RightLaneGuide",
+        "LeftOrbitRampWall",
+        "HouseBaseRight",
+        "sw25",
+        "sw89",
+        "sw45",
+        "sw74"
+      ],
+      "speeds": [
+        4,
+        6,
+        16,
+        30
+      ],
+      "repeat": 3,
+      "inlane": {
+        "L": [
+          125,
+          1500
+        ],
+        "R": [
+          743,
+          1500
+        ]
+      },
+      "cradle_vy": [
+        2,
+        8
+      ],
+      "catch_offsets": [
+        -4,
+        0,
+        2,
+        4,
+        5,
+        6,
+        7,
+        8,
+        10,
+        12,
+        14,
+        18,
+        24
+      ],
+      "tap_ms": [
+        40,
+        50,
+        60,
+        70,
+        80,
+        90,
+        100,
+        110,
+        120
+      ],
+      "lat_items": 4,
+      "swing_repeat": 3,
+      "src": "M7 step 5 (m7-physics-plan.md section 3): bounce per part class (the one post ring a ball can reach, 4 sleeves, 2 bands, 3 metal guides, a plastic wall, 4 standups; gen_table physics_items picks a clear approach; the other 7 post rings sit inside or right against a wall, so a ball never touches them, lesson 69), swing, key-to-coil, inlane onto a held bat, cradle, live catch, tap pass. inlane = the left/right inlane roll shots. Build-Table -Physics, Play-Test -Vpw on|off, physics_report.py",
+      "catch_speed": 15
+    }
   },
   "flipper_shots": {
     "at_pct": [10, 20, 30, 40, 50, 55, 60, 65, 70, 72, 74, 75, 76, 78, 80, 82, 84, 90],
