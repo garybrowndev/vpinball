@@ -95,7 +95,7 @@ The draft puts in what a flat table can have. All other devices are in `unplaced
 |:--|:--|
 | `no <set>.zip` | the ROM set isn't in any `F:\Spike2\roms-*`: `spike-tables` |
 | `no list` in `devices.txt` | SERVER is full: run `Get-DeviceList.ps1` with more `-Seconds` |
-| `no switch figure found` | the manual names it in other words: look in `manual\text.txt`, then add the words to `TOP_VIEWS` in `manual_index.py` |
+| `no switch figure found` | the manual names it in other words: look in `manual\text.txt`, then add the words to `TOP_VIEWS` in `manual_index.py`, or give the page: `manual_index.py ... --page switches=7 lights=9` |
 | the switch figure is a picture | give its wood frame by hand to `read_figures.py --frame <page> <x0> <y0> <x1> <y1>` and `render_figure.py`. Much less is read then (`figures.md`, "With less to go on") |
 | `no room for a ball above the flippers` | a wall outline covers the middle of the table: look at `walls.png`; the frame or the fit of the rubber page is wrong |
 | mend, exit 1 | the report names what is still closed or where a ball still rests. It is built and played all the same |

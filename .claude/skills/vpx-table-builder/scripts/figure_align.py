@@ -35,6 +35,12 @@ def pictures(page, scale):
         if max(i['width'], i['height']) < 300 or not i['xref']:
             continue
         pm = fitz.Pixmap(page.parent, i['xref'])
+        if pm.colorspace is None:                         # a stencil: only the page says in what colour it is laid on
+            box = fitz.Rect(i['bbox']) & page.rect
+            pm = page.get_pixmap(matrix=fitz.Matrix(scale, scale), clip=box, colorspace=fitz.csGRAY)
+            out.paste(Image.frombuffer('L', (pm.width, pm.height), pm.samples, 'raw', 'L', pm.stride, 1), (pm.x, pm.y))
+            n += 1
+            continue
         if pm.alpha or pm.colorspace is None or pm.colorspace.n != 1:
             pm = fitz.Pixmap(fitz.csGRAY, fitz.Pixmap(pm, 0) if pm.alpha else pm)
         im = Image.frombytes('L', (pm.width, pm.height), pm.samples)

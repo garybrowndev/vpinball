@@ -515,7 +515,7 @@ def picture(f, fig, out):
         d.ellipse((p['x'] - 22, p['y'] - 22, p['x'] + 22, p['y'] + 22), outline=(220, 0, 0), width=5)
     for x, y, n, kind, _ in f.rests():
         d.ellipse((x - 25, y - 25, x + 25, y + 25), outline=(200, 0, 200), width=4)
-    for m in f.spec.get('mended', []):
+    for m in f.spec.get('opened', []) + f.spec.get('mended', []):         # opened: what read_figures.py and draft_spec.py did
         if m['kind'] != 'sloped':
             d.rectangle((m['x'] - 32, m['y'] - 32, m['x'] + 32, m['y'] + 32), outline=(0, 60, 255), width=4)
     im.save(out)

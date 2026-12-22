@@ -3,14 +3,14 @@
 figure_solid.py takes every line it sees for a wall. This lays a ball on the finished outlines together with the read posts, bands, slings,
 targets and pops, and opens what can't be meant:
   joined     two floors with TOUCH units of wall between them or less, when a switch or a large floor lies behind: only a line of the
-             drawing keeps the ball out. The line goes along its whole length
+             drawing keeps the ball out. It goes straight across the ball's way, 14 units to each side
   plate      the closed end of a rollover lane with another floor behind PLATE units or less: usually a one-way gate drawn from above. It is
              opened both ways and listed in "gates": which way it lets a ball through is on the assembly page
-  face       a target whose face lies FACE units or less behind a wall's edge: the face is read off a line, the wall off a rougher picture
-  pocket     a pocket with a lower floor behind PLATE units or less, often hidden by a number box
-  sloped     a floor without slope: a ball would lie there for ever. Its far end goes 4 degrees up
+  mouth      an outlane or a return lane closed at its upper end by MOUTH units or less: the lower end of a wire ramp is often drawn just
+             there, or a leader line runs across
 Every opened wall says so in its "how". Heights are unknown here: a way under a toy or up a ramp stays a closed wall.
-The rules and limits are check_floor.py's, which looks at a finished spec the same way. Used by read_figures.py.
+Only the ways are opened here. Pockets, level floors and walls just before a target are check_floor.py's: draft_spec.py has it mend the
+whole draft, so that there is one set of rules for where a ball lies still. Used by read_figures.py.
 """
 import heapq
 import math
@@ -24,18 +24,17 @@ from figure_lines import resample
 
 BALL = 25.0
 FITS = BALL - 1.5       # room round a ball's middle that counts as enough: outlines are good to 1 or 2 units
-TOUCH, FACE, PLATE = 13, 20, 48
-FLAT, RISE = 0.04, 0.07        # a slope below 2.3 degrees holds a ball; it gets 4
+TOUCH, PLATE, MOUTH = 13, 48, 90        # 90: the ring at a wire ramp's lower end is 75 across, and a line on each side of it
+LANES = re.compile(r'outlane|inlane|\breturn\b', re.I)
 
 
 class Floor:
     """walls: read outlines ({'pts', 'how', ...}); hard: what is never cut, [('poly', points) or ('bar', a, b, radius)]; marks: switches a ball has
-    to reach, [(x, y, how near, 'number name')]; lanes: rollovers among them, [(x, y, 'number name')]; faces: [(x, y, rot, 'number name')];
-    pops: [(x, y, body radius)]; exits: where a ball leaves, [(x, y)]; bats: the lower flippers' pivots; start: a place above them."""
-    def __init__(self, width, height, walls, hard, marks, lanes, faces, pops, exits, bats, start):
-        self.W, self.H, self.start, self.bats, self.exits = width, height, start, bats, exits
+    to reach, [(x, y, how near, 'number name')]; lanes: rollovers among them, [(x, y, 'number name')]; faces: targets among them, [(x, y)];
+    pops: [(x, y, body radius)]; exits: where a ball leaves, [(x, y)]; start: a place above the lower flippers."""
+    def __init__(self, width, height, walls, hard, marks, lanes, faces, pops, exits, start):
+        self.W, self.H, self.start, self.exits = width, height, start, exits
         self.marks, self.lanes, self.faces = marks, lanes, faces
-        self.pops = [(x, y, r + BALL + 8) for x, y, r in pops]          # nothing rests on a pop
         self.walls = [dict(w, pts=self.tidy(w['pts'])) for w in walls]
         self.hard = self.paint(hard + [('bar', (x, y), (x, y), r) for x, y, r in pops])
         self.notes, self.gates = [], []
@@ -192,6 +191,30 @@ class Floor:
             if n != home and not any(self.near(q, *e, 45) for e in self.exits):
                 yield q, [p for p in lanes if self.near(q, p[0], p[1], 34)]
 
+    def mouths(self):
+        """An outlane or a return lane is open above: that is how a ball gets into it."""
+        yy, xx = np.ogrid[:self.H, :self.W]
+        out = lambda q: bool(re.search('outlane', q[2], re.I))
+        lanes = sorted((q for q in self.lanes if LANES.search(q[2])), key=out)           # an outlane's mouth lies beside it, a return lane's right above it
+        for x, y, name in lanes:
+            if self.start[1] > y + 40:
+                continue
+            lab, _ = FS.pieces(self.fits & (yy < y + 45), 60)
+            at = lambda u, v, r: int(np.bincount(lab[max(0, int(v) - r):int(v) + r + 1, max(0, int(u) - r):int(u) + r + 1].ravel(), minlength=2)[1:].argmax()) + 1
+            here, home = at(x, y, 18), at(*self.start, 20)
+            if here == home or not (lab == here).any() or not (lab == home).any():
+                continue
+            to = (lab == home) & (yy < y - 100)
+            if not out((x, y, name)):                    # not through its guide into the next lane
+                for q in lanes:
+                    if q[2] != name and abs(q[1] - y) < 120 and abs(q[0] - x) < 150:
+                        to &= np.abs(xx - x) < np.abs(xx - q[0])
+            got = self.way(lab == here, to, MOUTH) if to.any() else None
+            if got and got[1] <= MOUTH:
+                p, wall = got
+                self.carve(p, 'the upper end of %s was closed: opened' % name)
+                self.note('mouth', *p[len(p) // 2], 'upper end of %s, closed by %.0f units of wall' % (name, max(wall, 0)))
+
     def plates(self):
         again = True
         while again:
@@ -199,8 +222,8 @@ class Floor:
             for room, lanes in self.ends():
                 rest = self.fits & ~room
                 yy, xx = np.ogrid[:self.H, :self.W]
-                if any(re.search(r'outlane|inlane|\breturn\b', q[2], re.I) for q in lanes):
-                    continue                            # the lanes by the flippers are open above: the thinnest wall there is their own guide
+                if any(LANES.search(q[2]) for q in lanes):
+                    continue                            # mouths() has opened those by the flippers; the thinnest wall there is their own guide
                 for x, y, _ in lanes:                   # not back through the lane itself or beside it
                     rest &= (xx - x) ** 2 + (yy - y) ** 2 > 110 ** 2
                 got = self.way(room, rest, PLATE) if lanes and rest.any() else None
@@ -214,88 +237,12 @@ class Floor:
                     again = True
                     break
 
-    def fronts(self):
-        """A target's face just behind a wall's edge: the face wins."""
-        yy, xx = np.ogrid[:self.H, :self.W]
-        for x, y, rot, name in self.faces:
-            m = self.lab == self.main
-            if self.near(m, x, y, BALL + 14):
-                continue
-            a = math.radians(rot)
-            for s in (1, -1):
-                u, v = x - s * math.sin(a) * (BALL + 4), y + s * math.cos(a) * (BALL + 4)
-                got = self.way(m, (xx - u) ** 2 + (yy - v) ** 2 <= 5, FACE) if self.near(m, u, v, FACE) else None
-                if got:
-                    self.carve(got[0], 'taken away before the target at %.0f, %.0f' % (x, y))
-                    self.note('face', x, y, '%s lay just behind a wall' % name)
-                    break
-
-    # ---- where a ball would lie ----
-    def rests(self):
-        """[(x, y, pocket or flat)]: places on the main floor without a way down."""
-        m = np.pad(self.lab == self.main, 1)
-        low = m[1:-1, 1:-1] & ~m[2:, 1:-1]
-        out = []
-        for y in np.flatnonzero(low.any(1)):
-            if y >= self.H - BALL - 3:
-                break
-            d = np.diff(np.concatenate([[0], low[y].astype(np.int8), [0]]))
-            for a, b in zip(np.flatnonzero(d == 1), np.flatnonzero(d == -1)):
-                pocket = not (m[y + 2, a] and m[y + 1, a] or m[y + 2, b + 1] and m[y + 1, b + 1])       # the cell beside each end, one lower
-                x = (a + b - 1) / 2
-                if not pocket and b - a < 1 / FLAT:
-                    continue
-                if any(math.hypot(x - q[0], y - q[1]) < q[2] for q in self.pops) or any(math.hypot(x - q[0], y - q[1]) < 60 for q in self.exits) or any(math.hypot(x - q[0], y - q[1]) < 130 for q in self.bats):
-                    continue
-                out.append((float(x), int(y), 'pocket' if pocket else 'flat'))
-        return out
-
-    def slope(self):
-        """Every level piece a ball can lie on goes up at the end it can't leave by."""
-        at, n = [q for q in self.rests() if q[2] == 'flat'], 0
-        for w in self.walls if at else ():
-            q = [list(p) for p in w['pts']]
-            for i in range(len(q)):
-                j = (i + 1) % len(q)
-                (ax, ay), (bx, by) = q[i], q[j]
-                if abs(bx - ax) < 8 or abs(by - ay) > FLAT * abs(bx - ax) or not any(min(ax, bx) - 25 < x < max(ax, bx) + 25 and abs(y + BALL - (ay + by) / 2) < 5 for x, y, _ in at):
-                    continue
-                falls = [q[i - 1][1] > ay + 1, q[(j + 1) % len(q)][1] > by + 1]
-                if falls[0] == falls[1]:
-                    continue                                          # a pocket, or a hump: not for this rule
-                k = j if falls[0] else i
-                q[k][1] = round(min(ay, by) - RISE * abs(bx - ax), 1)
-                w['how'] += '; raised at %.0f, %.0f, the floor there had no slope' % tuple(q[k])
-                n += 1
-            w['pts'] = [tuple(p) for p in q]
-        if n:
-            self.note('sloped', 0, 0, '%d floors without slope' % n)
-            self.update()
-
-    def pockets(self):
-        """A way down out of every pocket, if a lower floor is near."""
-        tried = set()
-        while True:
-            at = [(x, y) for x, y, kind in self.rests() if kind == 'pocket' and (round(x), y) not in tried]
-            if not at:
-                return self.slope()
-            x, y = at[0]
-            tried.add((round(x), y))
-            yy, xx = np.ogrid[:self.H, :self.W]
-            got = self.way((self.lab == self.main) & ((xx - x) ** 2 + (yy - y) ** 2 <= 100), self.fits & (yy > y + 12), PLATE)
-            if got and got[1] <= PLATE:
-                self.carve(got[0], 'a pocket at %d, %d: opened' % (x, y))
-                self.note('pocket', x, y, 'a ball lay here, %.0f units of wall above the next floor' % max(got[1], 0))
-
     def mend(self):
         if self.main:
             self.join()
             self.alone()
+            self.mouths()
             self.plates()
-            self.slope()
-            self.pockets()
-            self.fronts()
-            self.pockets()
 
     def reach(self):
         """What a ball on the main floor covers."""

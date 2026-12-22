@@ -22,21 +22,30 @@ Everything in `manual-read` shows Stern's drawings: it stays in the work folder.
 |:--|:--|:--|
 | Rollover | The slot in the wood, 8.8 x 78.8 units on every Stern game. With one end under a plastic: placed from the other end, then checked on the rubber figure | 0.95 whole or checked, 0.7 on the rubber figure only, 0.6 one end only |
 | Stand-up target | The face, a thin double line; its direction gives `rot`. On a picture: a straight dark edge with bare wood before it, drop targets too | 0.9; on a picture 0.7 at most |
-| Pop bumper | The round cap, also when half hidden | 0.95; 0.6 when less than half of it shows |
+| Pop bumper | The round cap, also when half hidden; on a drawing of the bare playfield the bumper's holes and screws | 0.95; 0.6 when less than half of it shows |
 | Insert | Round, triangle, arrow or square outline on the switch figure, seen again in the wood on the rubber figure | 0.95; 0.8 when only one figure shows it |
 | Flipper | The bat's outline: pivot, length, rest angle | 0.9 |
-| Post, band | The far end of each leader line of the rubber figure, then the circle there; bands: two circles as far apart as that ring allows, with the band between them | 0.9 circle on the drawing, 0.8 on the picture |
+| Post, band | The far end of each leader line of the rubber figure, then the circle there; bands: two circles as far apart as that ring allows, with the band between them. On a line drawing the posts are the only filled round things | 0.9 circle on the drawing, 0.8 on the picture; a band on a line drawing 0.7 at most |
 | Wall | A ball is rolled over the rubber figure (no ramps, no plastics on it), under a pop's cap up to its body. What it can't cover is solid. The outline then moves onto the switch figure's lines | 0.45 to 0.85: how much of it lies on a drawn line |
 | Light beam, hole, spinner, drop target, lock, coil | Only where the number stands | 0.35; 0.2 when one box holds several numbers |
 
 One nearly as good second choice takes off 0.1 or 0.2, a hard to read number 0.15. Below 0.75 a part is on the page to look at; below 0.5 it isn't
 built and stays in `unplaced` with `near`.
 
-**What is only a drawn line is opened** (`figure_floor.py`, 2026-12-22). A ball is laid on the finished walls together with the posts, bands, slings,
-targets and pops, and what can't be meant goes: a line between two floors; a plate across the end of a rollover lane (usually a one-way gate:
-it is open both ways in the draft, and `unplaced` has it with its place); a wall just before a target's face; a pocket or a level floor where a ball
-would lie for ever. The spec's `opened` lists all of it, and every wall's `src` says what was done to it. `check_floor.py` looks at a finished
-spec by the same rules.
+An insert is doubted for three more reasons (2026-12-22, from five on two manuals that were wrong and rated sure):
+
+- **its number stands more than 14 units outside the outline** (0.25 less): so did four of the five; of 199 right ones 195 stood nearer. A lane's insert
+  that is the mirror image of the other side's keeps its rating;
+- `FLASH` is printed under the number (0.6 at most): the hole below a flasher can be anything;
+- one lamp's colours, each with a number box of its own (`-R`, `-G`), were read at different places (0.4 at most).
+
+**What is only a drawn line is opened** (2026-12-22), in two steps. `figure_floor.py` lays a ball on the finished walls together with the posts, bands,
+slings, targets and pops, and opens the ways that can't be meant to be shut: a line between two floors; the upper end of an outlane or a return lane
+(a wire ramp's lower end is often drawn just there, and its ring reads as a wall); a plate across the end of a rollover lane (usually a one-way
+gate: it is open both ways in the draft, and `unplaced` has it with its place). Then `draft_spec.py` has `check_floor.py` mend the draft: pockets, level
+floors, walls just before a target. So there is one set of rules for where a ball lies still, for a draft and for a finished spec. The spec's `opened`
+lists all of it, and every wall's `src` says what was done to it. **A part no ball gets to after that is on the page to look at, however sure its place
+looked:** of the five on two manuals two are at the wrong place; the other three look closed in by walls read off ramps and plates.
 
 The numbers are read from the pixels against the device list: a number the game doesn't have can't be read. Pages that are pictures are lined
 up with the switch figure by themselves (Elvira: median miss 0.4 to 0.5 units on all of them, where the map made by hand was up to 28 off).
@@ -57,18 +66,32 @@ up with the switch figure by themselves (Elvira: median miss 0.4 to 0.5 units on
   so their middle is 1496. The spec has 1530, read by eye from the half that shows. The return lanes are 13 lower than drawn.
 - The walls' numbers were 51, 67 and 78 % before the floors were opened, but 2,804 units of the outlines then were cuts through whole walls that
   happened to lie on real ones. Without those cuts: 49, 64 and 76 %.
-- **A ball gets to every switch of milestone 1 and lies nowhere for ever**: `check_floor.py` on the fresh draft, 2026-12-22, nothing to mend. The draft
-  before had no way to both top lanes, all three pops, the pop target and the right loop.
+- **A ball gets to every switch of milestones 1 and 2 that has a place, and lies nowhere for ever**: `check_floor.py` on the fresh draft, 2026-12-22. The
+  first draft had no way to both top lanes, all three pops, the pop target and the right loop.
+- On a later state of the spec (commit 3e7d9a7a1, 14,790 units of outline) the walls are 53, 66 and 78 %, before and after the last repairs.
 - The one post that is 30 off (`Post_TopLaneR_Bot`): the leader line ends at one screw, the spec has the next one. Not settled.
 - **The tool was made on this manual.** The inserts' places in the spec came from the same drawing, so 0.1 means "the same circle", not
   a second measurement. Run `check_figures.py` on the next title too, once its spec is done.
 - The draft itself: all 17 lines of milestone 1 filled in and 13 of the 19 devices of milestone 2; script check and `-Convert` pass without a
   change by hand. Played on SERVER the same day (`new-title-runbook.md`, last section).
 
-## Two more manuals (2026-12-22)
+## What to expect of a manual the tool has not seen (2026-12-22)
 
-Stern's Avengers Infinity Quest Pro (Spike 2) and Ghostbusters Pro (Spike 1). Neither has a ROM set or a spec here, so right and wrong were
-**judged by eye** on the figures, not measured. Kept in `F:\Spike2\builder\manual-test`.
+| Manual, first run | Flippers | Switches right | Inserts right | Draft |
+|:--|:--|:--|:--|:--|
+| Avengers Infinity Quest Pro (Spike 2, 2020), tool made on Elvira alone | 0 of 3 | 2 of 30 | 18 of 73 | made, nothing to play on |
+| Ghostbusters Pro (Spike 1, 2016), after the repairs on Avengers | 2 of 2 | 16 of 44 | 55 of 74 | made |
+| Batman, The Dark Knight (S.A.M. system, 2008), after the repairs on both | 0 of 2 | 0 of 50 | 2 of 79 | none: it stops |
+
+Avengers' and Batman's rows are with pages, frame and device list given by hand: untouched, the chain stopped at its first step. The two Spike manuals are
+laid out alike: what was learned on one helped on the next. **Batman's is an older layout and the tool can't read it.** Its headings
+and numbers are no text, so `manual_index.py` finds nothing by itself. The numbers
+are white on black in another typeface and the figures 75 dpi; the driver figure shows the playfield from below; its device tables are grids. Since
+then a page can be given with `--page`, and a figure that no other one lies over is no longer taken for the reference. The number boxes are not read yet.
+
+## The two Spike manuals
+
+Neither has a ROM set or a spec here, so right and wrong were **judged by eye** on the figures. Kept in `F:\Spike2\builder\manual-test`.
 
 **In both of them every playfield figure is a 150 dpi picture.** Elvira's switch figure, a drawing with every line in it, is the exception. The
 reader as it was made on Elvira stopped at once on both. Since then a picture is the normal case: the switch, light and driver figures are laid
@@ -81,13 +104,34 @@ over each other without their number boxes, and the areas between the lines are 
 | wrong, all of them marked to look at | 0 | 1 | 0 | 4 | 5 |
 | only the number's place, or not read | 28 | 12 | 44 | 24 | 17 |
 | Inserts, by number box (73 and 74): right | 18 | 64 | 0 | 55 | 64 |
-| wrong (of these rated sure) | 6 (5) | 1 (1) | 0 | 7 (6) | 7 (4) |
+| wrong (of these rated sure) | 6 (5) | 1 (0) | 0 | 7 (6) | 7 (0) |
+| rated sure in all | 20 | 47 | 0 | - | 53 |
 | half an outline, only the number's place, or not read | 49 | 8 | 74 | 12 | 3 |
 | Slings | 1 | 2 | 0 | 2 | 2 |
-| Posts read (not judged one by one) | 10 | 10 | 0 | 36 | 36 |
+| Posts read (not judged one by one) | 10 | 10 | 0 | 36 | 37 |
 
 "Before" had the frame and the device list given by hand. "First try" is the repaired reader's first look at Ghostbusters; Avengers and Elvira's
-pages as pictures were what it was repaired on. Afterwards Ghostbusters' own faults were repaired too.
+pages as pictures were what it was repaired on. Afterwards Ghostbusters' own faults were repaired too. One of the 16 switches counted right in the
+first try is probably wrong as well: the right pop, noticed later (below).
+
+**Ghostbusters against a table somebody else made** (2026-12-22): another author's LE table names its parts by switch and lamp number. It was used
+only to count, never as a source: its places are that author's estimates, and where the two disagree the drawing decides. The two tables were first
+laid over each other (scale 0.993, 4.8 units aside, by 53 inserts).
+
+| | Compared | Within 10 units | 10 to 25 | Farther | Median, worst |
+|:--|--:|--:|--:|--:|:--|
+| Inserts rated sure: before the repairs, now | 54, 53 | 53, 53 | 0, 0 | 1, 0 | 1.6, 59; now 1.5, 9.0 |
+| Inserts to look at: before, now | 8, 9 | 8, 8 | 0, 0 | 0, 1 | now 1.4, 59 |
+| Switches rated sure: before, now | 9, 12 | 9, 12 | 0, 0 | 0, 0 | 2.6, 5.7; now 2.8, 7.0 |
+| Switches to look at: before, now | 14, 11 | 7, 5 | 4, 4 | 3, 2 | 9.0, 77; now 10.4, 77 |
+| Only the number's place: switches | 14 | 0 | 0 | 14 | 66, 150 |
+| Flippers | 2 | 2 | 0 | 0 | 1.9, 2.2 |
+| Posts, to that table's nearest peg: before, now | 36, 37 | 23, 27 | 2, 2 | 11, 8 | 7.4, 116; now 6.2, 83 |
+
+- It found one mistake the eye had missed: the right pop was 64 off. The drawing shows it too, by the bumper's holes, and that is how it is read now.
+- Posts are the weakest part on a line drawing: of 16 rated sure 12 lie within 10 units of a peg there (before: 8 of 14).
+- Left out, because one side doesn't have them under that number: inserts 54, 91, 92, 107, 122, 128, 131, 133, 134, 137 (flashers and house lamps there) and
+  103 to 105, 138, 139; switches 7, 8 (the LE has magnets for slingshots), 11, 12, 15 to 21, 41, 42, 65, 66, 68 to 70 and 59.
 
 What the manuals do differently, and what the reader does now:
 
@@ -100,7 +144,7 @@ What the manuals do differently, and what the reader does now:
 
 **What a person still has to do there:** light beams, spinners, holes, locks, ramp switches and star rollovers (only their number's place is known);
 targets half under a plate; lamps in toys and flashers; one box for several lamps; three posts in one band (only two are read), and the bands on
-a line drawing (at least four of Ghostbusters' ten join the wrong posts, all but one marked); and everything the page to look at lists.
+a line drawing (five of Ghostbusters' ten join the wrong posts, all marked); and everything the page to look at lists.
 
 ## With less to go on
 
@@ -113,8 +157,7 @@ a line drawing (at least four of Ghostbusters' ten join the wrong posts, all but
 
 - **Heights, ramps, toys, gates, holes** are not on these figures. Assembly pages and photos: `assets.md`.
 - A ramp's flap or a toy drawn across a way closes it. The page lists every floor a ball could lie on and doesn't get to. What else was drawn over a
-  floor (a pop's cap, a line, a plate, the wall before a target) `figure_floor.py` opens while reading; `check_floor.py` looks once more at the finished
-  draft, with the ball's real size, and `--mend` clears what is left. Each opening is a guess with its reason in `src`.
+  floor (a pop's cap, a line, a plate, the wall before a target) is opened while reading and drafting. Each opening is a guess with its reason in `src`.
 - Under a pop's cap the figure shows nothing: a wall that runs on under it is missing in the draft.
 - The slings' corners sit at screws near the plastic's corners, which are not always the rubber's posts: on Elvira 9 to 23 units from the spec's.
   Most of that was the spec: its slings ran through the posts' middles (lesson 110).

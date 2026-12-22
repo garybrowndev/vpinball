@@ -41,6 +41,8 @@ from new_title import COIL_RULES, SWITCH_RULES, WIDTH, rule                     
 M = 90            # margin round the table in the pictures
 INCH = 47.0588    # VPX units
 LOOK = 0.75       # below this a place needs a look
+BESIDE = 14       # a number this far outside its insert's outline can as well mean something else (three manuals, 2026-12-22: nearer at 195 of 199 right
+                  # inserts; 16 to 59 away at 4 of the 5 wrong ones that had looked sure)
 BEHIND = 6.3      # a stand-up target's place lies this far behind its face (Elvira's targets, drawn faces against VPX's model)
 
 
@@ -93,10 +95,18 @@ class Manual:
             self.ref = {'page': int(n), 'frame_pt': [x0, y0, x1, y1]}
         else:
             order = [self.views[k] for k in ('switches', 'rubbers', 'drivers', 'lights', 'assemblies_top') if self.views.get(k, {}).get('frame_pt')]
-            self.ref = next((v for v in order if v['vector']), order[0] if order else None)      # a drawing if there is one
-            if not self.ref:
+            order.sort(key=lambda v: not v['vector'])                    # a drawing if there is one
+            if not order:
                 raise SystemExit('manual_index.py found no figure''s frame: give one with --frame <page> <x0> <y0> <x1> <y1> (points)')
-        f = self.ref['frame_pt']
+            self.ref = order[0]
+        self.first = self.ref['page']
+        for v in [self.ref] if a.frame or len(order) < 2 else order + order[:1]:         # the first again when none will do
+            self.size_up(v)
+            if any(self.onto(n) for n in ('switches', 'lights', 'drivers', 'rubbers') if n in self.views and self.views[n]['page'] != v['page']):
+                break                      # one that no other figure lies over is no reference: the playfield from below, for example
+
+    def size_up(self, ref):
+        self.ref, f = ref, ref['frame_pt']
         self.width, self.height = WIDTH, round(WIDTH * (f[3] - f[1]) / (f[2] - f[0]))
         self.drawn = len(self.doc[self.ref['page'] - 1].get_drawings()) > 2000      # else a picture: figure_trace.py
 
@@ -136,7 +146,8 @@ class Manual:
                 print('  %s: %s' % (name, e))
                 return None
             return r if r['tiles'][0] >= 0.4 * r['tiles'][1] else None
-        return self.keep('align-' + name, make)
+        r = self.keep('align-' + name + ('' if self.ref['page'] == self.first else '-p%d' % self.ref['page']), make)
+        return r if r and r['miss'] < 3 else None            # good ones miss by 0.4 to 0.8
 
     def ink(self, name):
         if self.views[name]['page'] == self.ref['page']:
@@ -248,6 +259,22 @@ def pair(labels, things, cost, limit):
         rest = np.sort(np.delete(c[i, :len(things)], j) if j < len(things) else c[i, :len(things)])
         out.append((int(j) if j < len(things) and c[i, j] < limit else None, float(c[i, j]), float(rest[0] - c[i, j]) if len(rest) else 99.0))
     return out
+
+
+def beside(l, s):
+    """How far a number's middle lies outside an outline (0: on it)."""
+    x, y = l['x'], l['y']
+    if s['form'] == 'circle' or 'pts' not in s:
+        if s['form'] == 'circle':
+            return max(0.0, dist((x, y), (s['x'], s['y'])) - s['r'])
+        return math.hypot(max(0.0, abs(x - s['x']) - s['w'] / 2), max(0.0, abs(y - s['y']) - s['h'] / 2))
+    a = np.asarray(s['pts'], float)
+    b = np.roll(a, -1, 0)
+    d = b - a
+    k = np.clip((([x, y] - a) * d).sum(1) / np.maximum((d * d).sum(1), 1e-9), 0, 1)
+    over = (a[:, 1] > y) != (b[:, 1] > y)
+    cross = a[:, 0] + (y - a[:, 1]) * d[:, 0] / np.where(over, d[:, 1], 1)
+    return 0.0 if (over & (x < cross)).sum() % 2 else float(np.hypot(*(a + k[:, None] * d - [x, y]).T).min())
 
 
 def sure(base, margin, score=1.0):
@@ -467,6 +494,30 @@ def fronts(sheet, labels, mid, reach=80):
     return out
 
 
+def brackets(rub):
+    """Pops on a drawing of the bare playfield: Stern's bumper leaves two round holes 65 apart, its middle between them, and two screws 97
+    apart 20 to one side. [(x, y)], the plainest first. (Sizes measured on the figure of Ghostbusters Pro, 2026-12-22.)"""
+    maps = FS.rounds(rub.gray, range(7, 12))
+    top = np.asarray(Image.fromarray(np.max(list(maps.values()), 0)).filter(FS.ImageFilter.MaxFilter(5)))
+    holes = [(s, x + rub.off, y + rub.off) for s, x, y, r in FS.peaks({r: maps[r] for r in (8, 9, 10, 11)}, 0.4, 7)]
+    found = []
+    for i, (s, x, y) in enumerate(holes):
+        for t, u, v in holes[i + 1:]:
+            d = dist((x, y), (u, v))
+            if abs(d - 65) > 3:
+                continue
+            m, e = np.array([(x + u) / 2, (y + v) / 2]), np.array([(u - x) / d, (v - y) / d])
+            n = np.array([-e[1], e[0]])
+            screws = max(float(rub.at(top, [m + 48.5 * e + k * n, m - 48.5 * e + k * n]).min()) for k in (20, -20))
+            if screws > 0.3:
+                found.append((s + t + 2 * screws, float(m[0]), float(m[1])))
+    out = []
+    for _, x, y in sorted(found, reverse=True):
+        if all(dist((x, y), q) > 60 for q in out):
+            out.append((x, y))
+    return out
+
+
 # ---- switches ----
 
 def switches(man, rows, labels, shapes, rub, sheet, report):
@@ -551,6 +602,10 @@ def switches(man, rows, labels, shapes, rub, sheet, report):
         add(l, l['numbers'][0], 'target', f['x'] - nx * back, f['y'] - ny * back, sure(0.9, more, l['score']), 'face, a thin double line', rot=round(math.degrees(math.atan2(-nx, ny)), 1), face=round(f['w'], 1))
     # pop bumpers: the cap
     ls = of('bumper')
+    if ls and rub.ok and rub.style == 'lines':
+        for x, y in brackets(rub):
+            if any(dist((l['x'], l['y']), (x, y)) < 75 for l in ls) and all(dist((x, y), (c['x'], c['y'])) > 60 for c in caps):
+                caps.append({'x': x, 'y': y, 'r': 57.0, 'span': 360, 'src': 'by its bracket\'s four holes on the rubber figure'})
     for fig, what in ((sheet, 'switch figure'), (rub, 'rubber figure')) if ls else ():         # one that is half under a plate: the best round thing near its number
         if fig.ok:
             size = [round(c['r']) for c in caps if c['span'] > 200]
@@ -661,6 +716,12 @@ def lamps(man, rows, labels, inserts, sw):
             e['r'] = round(s['r'], 1)
         elif 'pts' in s:
             e['outline'] = [[round(float(v), 1) for v in q] for q in FS.simplify(np.asarray(s['pts'])[:-1], 0.6)]
+        k = beside(l, s)
+        if k > BESIDE:
+            e['doubt'] = 0.25                                     # mirrored() takes it back when the other side is its mirror image
+            e['conf'], e['how'] = round(max(0.05, e['conf'] - 0.25), 2), e['how'] + '; its number stands %.0f beside it' % k
+        if id(l) in flash and e['conf'] > 0.6:
+            e['conf'], e['how'] = 0.6, e['how'] + '; FLASH under its number: the lamp may stand on a plate above it'
         out.append(e)
         used |= {id(l)}
     for l in labels:
@@ -673,6 +734,16 @@ def lamps(man, rows, labels, inserts, sw):
         s = next((s for s in sw if s['part'] == 'bumper' and s['name'].lower() == e['name'].lower() and s['conf'] > e['conf']), None)
         if s and e['part'] == 'flash':
             e.update(x=s['x'], y=s['y'], conf=s['conf'], how='the bumper of switch %d, same name' % s['switch'])
+    one = {}                           # one lamp in three colours has one place, also when each colour has a number box of its own
+    for e in out:
+        m = COLOUR.match(names[e['lamps'][0]])
+        if m and len(e['lamps']) == 1:
+            one.setdefault(m[1], []).append(e)
+    for v in one.values():
+        if max(dist((a['x'], a['y']), (b['x'], b['y'])) for a in v for b in v) > 20:
+            for e in v:
+                if e['conf'] > 0.4:
+                    e['conf'], e['how'] = 0.4, e['how'] + '; the same lamp\'s other colour was read elsewhere'
     seen = {n for l in labels for n in l['numbers']}
     return out, [r for r in rows if r['number'] not in seen]
 
@@ -693,6 +764,9 @@ def mirrored(man, places, mid, choices):
         a, b = pair_['LEFT'], pair_['RIGHT']
         off = dist((2 * mid - a['x'], a['y']), (b['x'], b['y']))
         if off < 14:
+            for p in (a, b):
+                if p.get('doubt'):
+                    p['conf'], p['how'] = round(p['conf'] + p.pop('doubt'), 2), p['how'] + ', but it is the mirror image of the other side\'s'
             continue
         way = lambda p, c: dist(p['label'], (c['x'], c['y']))       # from its number
         best = None
@@ -737,6 +811,24 @@ def coils(rows, labels, sw):
 
 # ---- posts and rubbers ----
 
+def discs(rub, least=6.3):
+    """Posts on a line drawing: the only filled round things there, with their sleeves. Their middles, the darkest and thickest first: [(how thick, x, y)]."""
+    g = np.where(rub.hidden, 255, rub.gray).astype(np.uint8)
+    im = Image.fromarray(((g < 232) * 255).astype(np.uint8))
+    d = FS.distance(np.asarray(im.filter(FS.ImageFilter.MaxFilter(5)).filter(FS.ImageFilter.MinFilter(5))) > 0, 22)       # the screw's cross and hole filled
+    b = (255.0 - np.asarray(Image.fromarray(g).filter(FS.ImageFilter.GaussianBlur(4)))) / 130 + d / 12
+    at = lambda x, y: d[np.clip(np.rint(y).astype(int), 0, d.shape[0] - 1), np.clip(np.rint(x).astype(int), 0, d.shape[1] - 1)]
+    ys, xs = np.nonzero((d >= least) & (d <= 19))
+    out = []
+    turn = np.stack([np.cos(np.arange(0, math.pi, math.pi / 12)), np.sin(np.arange(0, math.pi, math.pi / 12))]) * 10
+    for i in np.argsort(-b[ys, xs], kind='stable'):
+        x, y = int(xs[i]), int(ys[i])
+        if all(dist((x, y), (u, v)) > max(r, 8) + 8 for r, u, v in out) and (np.minimum(at(x + turn[0], y + turn[1]), at(x - turn[0], y - turn[1])) < d[y, x] - 2).all():
+            # not beside a post, where its band's two lines run together, nor on a rail: that one goes on as thick to both sides
+            out.append((float(d[max(0, y - 2):y + 3, max(0, x - 2):x + 3].max()), x, y))
+    return [(r, x + rub.off, y + rub.off) for r, x, y in out]
+
+
 def rubbers(man, rub, shapes):
     """Posts at the ends of the leader lines: single rings, and bands round two posts."""
     size = rings(man.page('rubbers'))
@@ -759,6 +851,8 @@ def rubbers(man, rub, shapes):
         x, y = float(x + rub.off), float(y + rub.off)
         if all(dist((x, y), (c['x'], c['y'])) > 5 for c in cand):
             cand.append({'x': x, 'y': y, 'exact': False, 'score': s + black(x, y), 'r': r, 'from': 'round on the rubber figure'})
+    if rub.style == 'lines':
+        cand = [{'x': float(x), 'y': float(y), 'exact': False, 'score': min(1.0, r / 11), 'r': int(round(r)), 'from': 'filled disc on the rubber figure'} for r, x, y in discs(rub)]
     posts, bands, lost = [], [], []
     for l in rub.lead:
         if l['text'] not in size:
@@ -789,6 +883,9 @@ def rubbers(man, rub, shapes):
                 w = np.array([b['x'] - a['x'], b['y'] - a['y']]) / D
                 v = e - [a['x'], a['y']]
                 along, side = float(v @ w), abs(float(v[0] * w[1] - v[1] * w[0]))
+                if rub.style == 'lines':                    # the line may end at the band's round end: the posts are few and certain here
+                    side = math.hypot(side, max(0.0, -along, along - D))
+                    along = min(max(along, 0.0), D)
                 if not -4 < along < D + 4 or side > 19:
                     continue
                 # the band itself: a black line along one side at least (the other may lie under a plate)
@@ -801,10 +898,14 @@ def rubbers(man, rub, shapes):
         best.sort(key=lambda t: -t[0])
         s, a, b = best[0]
         other = next((t[0] for t in best[1:] if max(dist((p['x'], p['y']), (q['x'], q['y'])) for p, q in ((t[1], a), (t[2], b))) > 9), -9)
-        conf = sure(0.85, 99 if s - other > 0.25 else 10 if s - other > 0.1 else 0)
+        conf = sure(0.7 if rub.style == 'lines' else 0.85, 99 if s - other > 0.25 else 10 if s - other > 0.1 else 0)
         for q in (a, b):
             posts.append({'ring': l['text'], 'x': round(q['x'], 1), 'y': round(q['y'], 1), 'radius': round(max(5.5, min(q['r'], 13) - 4.0), 1), 'conf': conf, 'how': 'one of two posts in band %s, %s' % (l['text'], q['from'])})
         bands.append({'ring': l['text'], 'posts': [[round(q['x'], 1), round(q['y'], 1)] for q in (a, b)], 'conf': conf, 'how': 'leader line %s' % l['text']})
+    for i, b in enumerate(bands):                # a post carries one band: where two meet, one of them is on the wrong post
+        if any(dist(p, q) < 9 for k, o in enumerate(bands) if k != i for p in b['posts'] for q in o['posts']):
+            for q in [b] + [p for p in posts if 'band' in p['how'] and any(dist((p['x'], p['y']), e) < 1 for e in b['posts'])]:
+                q['conf'] = min(q['conf'], 0.6)
     keep = []
     for p in sorted(posts, key=lambda p: -p['conf']):
         if all(dist((p['x'], p['y']), (k['x'], k['y'])) > 4 for k in keep):
@@ -964,8 +1065,8 @@ def floor(man, outl, sw, posts, bands, sl, flips, ln, drains):
         exits += [(x, y), (x, y - 55)]
     a, b = flips[0], flips[-1]
     return FF.Floor(man.width, man.height, outl, hard, marks, [(s['x'], s['y'], name(s)) for s in sw if s['part'] == 'trigger'],
-                    [(s['x'], s['y'], s['rot'], name(s)) for s in sw if s['part'] == 'target'], [(s['x'], s['y'], s.get('radius', 28.5)) for s in sw if s['part'] == 'bumper'],
-                    exits, [(f['x'], f['y']) for f in (a, b)], ((a['x'] + b['x']) / 2, a['y'] - 276))
+                    [(s['x'], s['y']) for s in sw if s['part'] == 'target'], [(s['x'], s['y'], s.get('radius', 28.5)) for s in sw if s['part'] == 'bumper'],
+                    exits, ((a['x'] + b['x']) / 2, a['y'] - 276))
 
 
 def plate_at(sheet, l):
@@ -1090,6 +1191,8 @@ def read(a):
         mid = (low[0]['x'] + low[-1]['x']) / 2
         mirrored(man, sw, mid, [s for s in slots if s['base'] > 0.5])
         mirrored(man, la, mid, [s for s in ins if s['base'] > 0.4])
+    for p in la:
+        p.pop('doubt', None)
     co, lost_co = coils(of('coil'), lab['drivers'], sw)
     posts, bands, lost_po, outl, sl, cut, drains, opened, gates = [], [], [], [], [], [], {}, [], []
     if rub.ok:
