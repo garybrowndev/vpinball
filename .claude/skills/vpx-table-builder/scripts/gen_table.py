@@ -1079,7 +1079,7 @@ def build_script(spec, autotest=False):
         say('\tEnd Select')
         say('End Function')
         # the skill shot: the first ball the game serves on the last copy is plunged and, as it leaves the lane, put above
-        # this top lane, so the lane is its first switch (ehoh: the ROM flashes lamp 183 only then, m6-rom-probe lp1/lp2)
+        # this top lane, so the lane is its first switch (ehoh: the ROM strobes lamp 183 then, m6-rom-probe lp1/lp2)
         say("' the skill shot (spec test.skill_switch): Array(switch, x, y) above that lane, or Array(0, 0, 0): none")
         sk = next((p for p in spec['parts'] if p['type'] == 'trigger' and p.get('switch') == test.get('skill_switch')), None) if test.get('skill_switch') else None
         if test.get('skill_switch') and not sk:
