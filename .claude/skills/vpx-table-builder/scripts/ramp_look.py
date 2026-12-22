@@ -361,8 +361,10 @@ def channel(L, m, it):
     for j, a in enumerate(ang[1:], 1):              # rim: a quarter turn outward
         half.append((tp + lip * (1 - np.cos(a)), H - lip + lip * np.sin(a), BEND if j == 2 else SHEET))
     half.append((g, H, SHEET))
-    sides = it.get('sides', [1, 1])                 # [left, right]: 0 leaves that side's wall out
+    sides = it.get('sides', [1, 1])                 # [left, right]: 0 leaves that side's wall out, null the floor's half too
     for sg, on in ((-1, sides[0]), (1, sides[1])):
+        if on is None:
+            continue
         q = half if on else half[:2]
         P = np.dstack([np.stack([c[:, 0] + sg * d * nr[:, 0] for d, _, _ in q], 1), np.stack([c[:, 1] + sg * d * nr[:, 1] for d, _, _ in q], 1),
                        np.stack([h + z for _, z, _ in q], 1)])
