@@ -102,6 +102,8 @@ def parse(log, R):
         v = VPW.match(m.group(2)) if m else None
         if v:
             vpw = v.group(1) == 'on'
+    if any('Application path: ' in l and '\\vpx-pinned' in l for l in lines[:400]):   # Play-Test.ps1's own copy of VPX = SERVER
+        R['server'].add(log)
     lamps = R['lamps'].setdefault(log, [])   # the same with the lamps the scenario item 'lamps 183 187' watches: ('flash', 183), ('first', '25,26,27'), ('play', name)
     stream = R['stream'].setdefault(log, [])   # (time, switch number or 'coil N' or ('item', name)) of the whole run, in order
 
@@ -458,7 +460,7 @@ def end_ok(track, made_at, end):
 
 def new_run():
     return {'basic': {}, 'tracks': {}, 'tries': {}, 'window': {}, 'repeats': {}, 'bad': {}, 'drops': {}, 'done': 0, 'errors': {}, 'stuck': [],
-            'plays': [], 'stream': {}, 'lamps': {}, 'holes': [], 'lost': [], 'nowin': {}, 'logs_of': {}, 'moved': {}, 'second': {}, 'bumped': {}, 'unready': {}, 'use': {}, 'cups': [], 'hangs': []}
+            'plays': [], 'stream': {}, 'lamps': {}, 'holes': [], 'lost': [], 'nowin': {}, 'logs_of': {}, 'moved': {}, 'second': {}, 'bumped': {}, 'unready': {}, 'use': {}, 'cups': [], 'hangs': [], 'server': set()}
 
 
 def judged(tr, shot, way=None):
@@ -543,6 +545,16 @@ def other_runs(build, used):
     return more
 
 
+def own_aim(s, R):
+    """The % down the bat the suite judged this shot at: the spec's fixed one, else that of the series that counts."""
+    n = s['name']
+    if s.get('at') is not None:
+        return s['at']
+    if n in R['repeats'] and R['use'].get(n, 'rep') == 'rep':
+        return R['repeats'][n][2]
+    return R['second'][n][0] if n in R['second'] else None
+
+
 def ready_table(su, R, build, more):
     """Every item Gary will be asked to try, with its proof on this build folder. Counts real flipper strokes and plunges
     only (aim:, flip:, plunge:), never a placed ball (shot:), with VPW physics on. Other runs under build/<Rev>/ count too."""
@@ -565,14 +577,17 @@ def ready_table(su, R, build, more):
             tr = [R['tracks'].get((s['name'], t['try'])) for t in R['tries'].get(s['name'], []) if t['phase'] == R['use'].get(s['name'], 'rep')]
             # more tries of the same = within 1 % of the aim the suite's own series had, not the whole window: the crypt's reaches 85 % with holes
             # in it, and right orbits shot at 81.9 % counted as crypt misses (r155m610)
-            aim = at if at is not None else R['repeats'][s['name']][2] if s['name'] in R['repeats'] and R['use'].get(s['name'], 'rep') == 'rep' else R['second'][s['name']][0] if s['name'] in R['second'] else None
+            aim = own_aim(s, R)
             band = (aim - 1, aim + 1) if aim is not None else None
+            # and nearer to it than to another shot's aim from the same bat: ten shots at 86 % for target 26 counted as target 25's, whose aim was 87 % (r206m72)
+            near = [a for a in (own_aim(o, R) for o in su['shots'] if o['flipper'] == s['flipper'] and not o.get('gate') and not o.get('targets_up') and o.get('first', []) == s.get('first', [])) if a is not None]
             series = {}   # (log, aim) -> its tries: a lane's -Scenario 'flip:R:48 x5' on this build
             for p in more['plays']:
                 m = re.match(r'flip:([A-Z]):(-?[\d.]+)$', p['name'])
                 if m and m.group(1) == s['flipper'] and not s.get('gate') and not s.get('targets_up') and p['after'] == s.get('first', []):   # not where the suite sets the gate or the targets itself: a lane's plain stroke may meet them the other way
                     series.setdefault((p['log'], float(m.group(2))), []).append(p)
-                    if band and band[0] <= float(m.group(2)) <= band[1]:
+                    pct = float(m.group(2))
+                    if band and band[0] <= pct <= band[1] and abs(pct - aim) <= min(abs(pct - a) for a in near + [aim]):
                         tr.append(p)
             off = sum(1 for x in tr if x and not x['vpw'])
             got = [g for g in (judged(x, s, it.get('way')) for x in tr if x and x['vpw']) if g]
@@ -604,9 +619,13 @@ def ready_table(su, R, build, more):
         elif it.get('lamps'):   # a lamp the ROM lights for something the ball did (Play-Test -Scenario 'skill d51 x4', ..., 'lamps 183 187')
             how, note = 'lamps, watched while the game plays', []
             for lp in it['lamps']:
-                hits = [h for seq in list(R['lamps'].values()) + list(more['lamps'].values()) for h in lamp_after(seq, lp)]
+                # judged on the cabinet only: a SERVER with a full processor misses short flashes the cabinet shows (lamp 187 over eight runs: cabinet 20 of 20,
+                # SERVER 16 of 20; r206m72 the same hour 4 of 4 and 1 of 4). SERVER's tries are named, not counted
+                runs = [(log in x['server'], lamp_after(seq, lp)) for x in (R, more) for log, seq in x['lamps'].items()]
+                hits = [h for server, hs in runs if not server for h in hs]
+                left = [h for server, hs in runs if server for h in hs]
                 got += [(h, h) for h in hits]
-                note.append('lamp %d %d/%d' % (lp['lamp'], sum(hits), len(hits)))
+                note.append('lamp %d %d/%d' % (lp['lamp'], sum(hits), len(hits)) + (' (on SERVER %d/%d, not counted)' % (sum(left), len(left)) if left else ''))
                 lamps_bad = lamps_bad or len(hits) < need or not all(hits)   # each lamp needs its own proof, and a lamp never misses by chance
             note = ', '.join(note)
         elif it.get('event'):   # what the game does by itself once the balls are in: each time it fires that coil
