@@ -147,6 +147,9 @@ pwsh -File scripts/Suite-Test.ps1 -Title ehoh -Rev r77                # run_in_b
   first (3 at most, all sessions counted), then the cabinet (3), with the global slot claims, so windows never stack.
   Copies split the items by name (a shot and all its tries on one copy) and quit when their list is done ("suite done").
   Trials: `suite.only` and a lower `repeat`, a few minutes on 2-3 copies.
+- **Start spots**: for every failed shot, kicker that kept a ball and trap, the report gives the ball's place and speed just
+  before it went wrong as `x,y vx,vy`, with the last switches, so the next fix is tested on exactly that scenario (Gary,
+  2026-12-21) and not with another suite run. Also in `report.json` (`shots[].start`, `stuck[].start`).
 - `avoid` on a shot: switches that must not close after it (right loop: not the left inlane, 2).
 - Script errors anywhere in a run's log (load time too) head the report as RUN BROKEN and fail it.
 - A kicker that keeps its ball 10 s (a lock that never lets go) is a trap spot: the harness logs `STUCK <kicker>`, frees the

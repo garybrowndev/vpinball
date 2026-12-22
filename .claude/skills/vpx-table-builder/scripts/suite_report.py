@@ -29,6 +29,7 @@ AT = re.compile(r"AT ([\d,]+\.\d+)s (.*?)'?\s*$")   # 1,033.52 past 999 s (lesso
 TRY = re.compile(r'AIM (.+?) try (\d+) (\w+) pct ([\d.]+) fired (-?\d+) ms (-?\d+)(?: balls (\d+))? -> (\w+) first (\S+) path (\S+) (\d+)(?: \(([^)]*)\))?( drained)?')
 WIN = re.compile(r'AIM (.+?) window ([\d.]+)-([\d.]+) % \((-?\d+)-(-?\d+) ms[^)]*\), width ([\d.]+) %, centre ([\d.]+) %, holes ([^,]*), (\d+) tries off the pattern(.*)')
 REP = re.compile(r'AIM (.+?) repeats (\d+)/(\d+) at ([\d.]+) %')
+TR = re.compile(r'TR (-?\d+),(-?\d+)(?:,(-?[\d.]+))?(?:,(-?[\d.]+),(-?[\d.]+))?')
 STUCK = re.compile(r'STUCK (\w+) (-?\d+),(-?\d+) after (.+)')
 BAD = re.compile(r'AIM (.+?) (NO WINDOW|ABORTED)(.*)')
 DROP_OK = re.compile(r'DROP OK (\d+),(\d+) -> (.+?)(?: at (-?\d+),(-?\d+))? in ([\d.,]+) s')
@@ -44,20 +45,20 @@ def parse(log, R):
             if kind in l:
                 e = (kind + l.split(kind, 1)[1]).strip()
                 R['errors'][e] = R['errors'].get(e, 0) + 1
-    cur = None
+    cur = last = None
     for l in lines[start:]:
         m = AT.search(l)
         if not m:
             continue
-        msg = m.group(2)
+        msg, at = m.group(2), float(m.group(1).replace(',', ''))
         if msg.startswith('track on '):
-            cur = {'name': msg[9:], 'pts': [], 'sw': [], 'rescued': False} if msg[9:].startswith('aim:') else None
+            cur = {'name': msg[9:], 'pts': [], 'sw': [], 'ev': [], 'rescued': False} if msg[9:].startswith('aim:') else None
         elif msg.startswith('track off'):
             if cur:
                 if 'caught at the drain' in msg:
                     cur['rescued'] = True
                 shot, n, _pct, _phase = cur['name'][4:].rsplit(':', 3)   # aim:<shot>:<try>:<pct>:<phase>
-                R['tracks'][(shot, int(n))] = cur
+                R['tracks'][(shot, int(n))] = last = cur
             cur = None
         elif msg.startswith('suite done'):
             R['done'] += 1
@@ -84,7 +85,8 @@ def parse(log, R):
         elif msg.startswith('STUCK '):   # a kicker the game never let its ball out of; the harness freed it
             k = STUCK.match(msg)
             if k:
-                R['stuck'].append({'kicker': k.group(1), 'at': (int(k.group(2)), int(k.group(3))), 'after': k.group(4)})
+                R['stuck'].append({'kicker': k.group(1), 'at': (int(k.group(2)), int(k.group(3))), 'after': k.group(4),
+                                   'start': start_spot(last, None) if last else None})
         elif msg.startswith('DROP OK'):
             d = DROP_OK.match(msg)
             if d:
@@ -94,13 +96,75 @@ def parse(log, R):
             if d:
                 R['drops'][(int(d.group(1)), int(d.group(2)))] = {'ok': False, 'last': (int(d.group(3)), int(d.group(4))), 't': int(d.group(5))}
         elif cur is not None:
-            t = re.match(r'TR (-?\d+),(-?\d+)', msg)
+            t = TR.match(msg)
             if t:
                 cur['pts'].append((int(t.group(1)), int(t.group(2))))
+                cur['ev'].append(['p', at, int(t.group(1)), int(t.group(2)), float(t.group(3) or 0), t.group(4) and float(t.group(4)), t.group(5) and float(t.group(5))])
             else:
                 s = re.match(r'sw (\d+)', msg)
                 if s:
                     cur['sw'].append(int(s.group(1)))
+                    cur['ev'].append(['s', at, int(s.group(1))])
+
+
+def start_spot(track, made):
+    """Where to put a ball to replay a failure (Gary, 2026-12-21: test exactly that scenario, with the ball in the right place):
+    60 ms before the last switch that was still right (made[0..], in order), or, when the first one never closed, before the
+    ball's first hard bounce; made None = before the last switch of all (a ball its kicker kept). Then back to the last moment
+    the ball was flat on the playfield, since a replay starts there (a ball on a ramp has a height). Speeds are VPX's own
+    (units per 10 ms), logged with each 20 ms sample; from the positions in older logs."""
+    ev = [list(e) for e in track['ev']]
+    prev = None
+    for e in ev:
+        if e[0] == 'p':
+            if e[5] is None:
+                dt = (e[1] - prev[1]) * 100 if prev else 0
+                e[5], e[6] = (round((e[2] - prev[2]) / dt, 1), round((e[3] - prev[3]) / dt, 1)) if dt > 0 else (0.0, 0.0)
+            prev = e
+    speed = lambda e: math.hypot(e[5], e[6])
+    fly = next((i for i, e in enumerate(ev) if e[0] == 'p' and speed(e) >= 10), None)   # off the bat
+    if fly is None:
+        return None
+
+    def bounce(i0):
+        # the first sample after i0 where the ball turned more than 20 degrees or lost 40 % of its speed
+        a = None
+        for i in range(i0, len(ev)):
+            b = ev[i]
+            if b[0] != 'p':
+                continue
+            if a and speed(a) > 3:
+                c = (a[5] * b[5] + a[6] * b[6]) / (speed(a) * speed(b)) if speed(b) > 0 else -1
+                if c < math.cos(math.radians(20)) or speed(b) < 0.6 * speed(a):
+                    return i
+            a = b
+        return None
+    good, at = [], None
+    if made is None:
+        at = next((i for i in range(len(ev) - 1, fly, -1) if ev[i][0] == 's'), None)
+    else:
+        i = fly
+        for m in made:
+            j = next((k for k in range(i, len(ev)) if ev[k][0] == 's' and ev[k][2] == m), None)
+            if j is None:
+                break
+            good.append(m)
+            at, i = j, j + 1
+    after = bounce(fly if at is None else at + 1)
+    if at is None:
+        at = after if after is not None else len(ev)
+    ps = [i for i in range(fly, at) if ev[i][0] == 'p'] or [fly]
+    i = ps[max(0, len(ps) - 4)]
+    while i > fly and (ev[i][0] != 'p' or ev[i][4] > 3):
+        i -= 1
+    e = ev[i]
+    b = ev[after] if after is not None else None
+    return {'x': e[2], 'y': e[3], 'vx': e[5], 'vy': e[6], 'switches': [q[2] for q in ev[:at + 1] if q[0] == 's'][-4:], 'right': good,
+            'then': 'turned at %d,%d' % (b[2], b[3]) if b else 'no hard bounce'}
+
+
+def spot_text(s):
+    return '%d,%d %g,%g' % (s['x'], s['y'], s['vx'], s['vy'])
 
 
 def in_order(sw, made):
@@ -176,7 +240,7 @@ def main(logs, bg, out, spec_path, build):
     planned_aims = [k[4:] for k in items if k.startswith('aim:')]
     planned_drops = [tuple(int(v) for v in k[5:].split(',')) for k in items if k.startswith('drop:')]
     shots = {s['name']: s for s in su.get('shots', [])}
-    fails, rows, shot_res = [], [], []
+    fails, rows, shot_res, starts = [], [], [], []
     blen = {p['name']: float(p['length']) for p in spec['parts'] if p['type'] == 'flipper'}
     for name in planned_aims:
         s = shots[name]
@@ -186,27 +250,34 @@ def main(logs, bg, out, spec_path, build):
         tries = R['tries'].get(name, [])
         reps = [t for t in tries if t['phase'] == 'rep']
         made_ok = end_ok_n = 0
-        why = []
+        why, wrong = [], []   # wrong: (what went wrong, try) of each failed repeat
         for t in reps:
             tr = R['tracks'].get((name, t['try']))
             if not tr:
                 why.append('try %d: no path logged' % t['try'])
                 continue
             at, miss = in_order(tr['sw'], s['made'])
+            if t['result'] != 'HIT' and tr['sw']:   # a bounce into the shot is not the shot: the proof switch must come first
+                why.append('try %d: hit %s first, not %s' % (t['try'], t['first'], s['made'][0]))
+                wrong.append(('hit %s first' % t['first'], t))
+                continue
             if at is None:
                 why.append('try %d: switch %s never closed in order (closed %s)' % (t['try'], miss, ' '.join(map(str, tr['sw'])) or '-'))
+                wrong.append(('never closed %s' % miss, t))
                 continue
             made_ok += 1
             bad = [a for a in s.get('avoid', []) if a in tr['sw'][at + 1:]]   # switches that must not close after the shot (right loop: not the inlane)
             if bad:
                 why.append('try %d: closed %s after the shot' % (t['try'], ' '.join(map(str, bad))))
+                wrong.append(('closed %s after the shot' % ' '.join(map(str, bad)), t))
             elif end_ok(tr, at, s.get('end', ['flippers'])):
                 end_ok_n += 1
             else:
                 why.append('try %d: ended %s, not %s' % (t['try'], end_where(tr), ' or '.join(map(str, s.get('end', ['flippers'])))))
+                wrong.append(('ended ' + end_where(tr).split(' at ')[0], t))
         n = len(reps)
         # search tries that completed the whole shot, not only its first switch
-        full = sorted({t['pct'] for t in tries if (name, t['try']) in R['tracks'] and in_order(R['tracks'][(name, t['try'])]['sw'], s['made'])[0] is not None})
+        full = sorted({t['pct'] for t in tries if t['result'] == 'HIT' and (name, t['try']) in R['tracks'] and in_order(R['tracks'][(name, t['try'])]['sw'], s['made'])[0] is not None})
         if len(s['made']) > 1:
             why.append('whole shot completed at %s' % (' '.join('%g' % p for p in full) + ' %' if full else 'no contact point tried'))
         need = int(su.get('repeat', 5))
@@ -217,8 +288,23 @@ def main(logs, bg, out, spec_path, build):
         elif n < need:
             why.insert(0, 'only %d of %d repeats ran' % (n, need))
         ok = bool(w) and n >= need and made_ok == n and end_ok_n == n and name not in R['bad']
+        start = None
         if not ok:
             fails.append('shot ' + name)
+            # where to start the next fix from: the most common failure of the repeats; with none, the search's nearest miss
+            if wrong:
+                kinds = [k for k, _ in wrong]
+                kind = max(kinds, key=kinds.count)
+                t = next(t for k, t in wrong if k == kind)
+                kind = '%s (%d of %d repeats)' % (kind, kinds.count(kind), n)
+            else:
+                near = sorted((t for t in tries if t['result'] != 'HIT' and (name, t['try']) in R['tracks']), key=lambda t: t['miss'])
+                t, kind = (near[0], 'nearest miss of the search') if near else (None, None)
+            sp = start_spot(R['tracks'][(name, t['try'])], s['made'] if t['result'] == 'HIT' else []) if t else None   # a miss: before its first bounce
+            if sp:
+                start = dict(sp, what=kind, **{'try': t['try'], 'pct': t['pct']})
+                starts.append('| %s | `%s` | %s | %s | try %d at %g %%: %s | %s |' % (
+                    name, spot_text(sp), ' '.join(map(str, sp['switches'])) or '-', ' '.join(map(str, sp['right'])) or '-', t['try'], t['pct'], kind, sp['then']))
         win = ('%g-%g %% (%d-%d ms), centre %g' % (w['lo'], w['hi'], w['ms_lo'], w['ms_hi'], w['centre'])) if w else '-'
         width = ('%g %% = %.1f units' % (w['width'], w['width'] * L / 100)) if w else '-'
         if w and w['note']:
@@ -230,7 +316,7 @@ def main(logs, bg, out, spec_path, build):
         rows.append('| %s | %s | %s | %s | %d/%d | %d/%d | %s | %s |' % (
             name, 'left' if side == 'L' else 'right', win, width, made_ok, n, end_ok_n, n, 'PASS' if ok else 'FAIL', '; '.join(why) or '-'))
         shot_res.append({'name': name, 'flipper': side, 'pass': ok, 'window': w, 'made': made_ok, 'ended': end_ok_n, 'repeats': n,
-                         'tries': len(tries), 'why': why})
+                         'tries': len(tries), 'why': why, 'start': start})
         draw_aim(bg, os.path.join(out, 'aim_%s.png' % re.sub(r'\W+', '_', name)), s, tries, R['tracks'], name)
     # drops
     dfail, dmiss = [], []
@@ -248,6 +334,14 @@ def main(logs, bg, out, spec_path, build):
         if d['ok']:
             k = d['where'].split(' (')[0]
             wheres[k] = wheres.get(k, 0) + 1
+    seen = set()   # one start spot per kicker that kept a ball
+    for k in R['stuck']:
+        if k['start'] and k['kicker'] not in seen:
+            seen.add(k['kicker'])
+            starts.append('| %s kept the ball | `%s` | %s | - | during %s | %s |' % (
+                k['kicker'], spot_text(k['start']), ' '.join(map(str, k['start']['switches'])) or '-', k['after'], k['start']['then']))
+    for p, d in dfail:
+        starts.append('| drop %d,%d | `%d,%d 0,0` | - | - | let go at rest | last seen %d,%d |' % (p + p + d['last']))
     if R['stuck']:
         fails.append('%d balls stuck in %s' % (len(R['stuck']), ', '.join(sorted({k['kicker'] for k in R['stuck']}))))
     if R['errors']:
@@ -263,6 +357,11 @@ def main(logs, bg, out, spec_path, build):
           '**%s**%s' % ('PASS' if not fails else 'FAIL', (': ' + ', '.join(fails)) if fails else ''), '',
           '## Shots (window = %% down the bat, pivot 0 %%, and ms after the bat dropped; then %d shots at its centre)' % int(su.get('repeat', 5)), '',
           '| Shot | Flipper | Window | Width | Made | Ends where expected | Result | Fails |', '|:--|:--|:--|:--|:--|:--|:--|:--|'] + rows
+    if starts:
+        md += ['', '## Start spots: replay just the part that went wrong', '',
+               'Ball position `x,y` and speed `vx,vy` (VPX units per 10 ms) on the playfield, 60 ms before the last switch that was still right, '
+               'or before the first bounce.', '',
+               '| Failure | Start x,y vx,vy | Last switches | Right so far | From | Then |', '|:--|:--|:--|:--|:--|:--|'] + starts
     md += ['', '## Drop sweep: %d points, %d reached a way out, %d did not, %d never ran' % (
         len(planned_drops), sum(1 for p in planned_drops if R['drops'].get(p, {}).get('ok')), len(dfail), len(dmiss)), '',
         'Ways out: ' + (', '.join('%s %d' % kv for kv in sorted(wheres.items(), key=lambda kv: -kv[1])) or '-'), '']

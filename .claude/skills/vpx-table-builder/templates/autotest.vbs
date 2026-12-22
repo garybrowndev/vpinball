@@ -461,7 +461,11 @@ Sub TrackTimer_Timer
 			atTrackUntil = 0 : ATLog "track off " & atTrackName : If Not atFlip Then atTrackID = -1
 		ElseIf UBound(b) >= 0 Then
 			Dim p : p = CInt(b(a).X) & "," & CInt(b(a).Y) & "," & FormatNumber(b(a).Z - b(a).Radius, 1)   ' x, y, height above the playfield
-			If p <> atLastTR Then atLastTR = p : ATLog "TR " & p
+			If p <> atLastTR Then
+				atLastTR = p
+				If atSuite Then p = p & "," & Round(b(a).VelX, 1) & "," & Round(b(a).VelY, 1)   ' the suite report gives a failed shot's start spot as x,y vx,vy
+				ATLog "TR " & p
+			End If
 		End If
 	End If
 End Sub
