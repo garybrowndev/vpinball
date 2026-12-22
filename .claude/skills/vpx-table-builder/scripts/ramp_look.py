@@ -639,8 +639,9 @@ def brushed_image(L, work, im):
 def screw_top(n, washer=0., recess=.36, colours=None):
     """a chromed screw or nut from above as an n x n array (0..255), our own drawing. Chrome shows its surroundings, and VPX's are dark: so the white glints,
     the dark groove and the blue-green recess are in the picture. `washer`: how much of the radius lies outside the head (0 = no washer);
-    `recess`: half length of the cross, 0 = a nut with its bolt"""
-    c = {k: np.array(v, float) for k, v in {**{'washer': (214, 226, 228), 'head': (128, 156, 164), 'dark': (40, 62, 70), 'recess': (22, 84, 100), 'glint': (255, 255, 255)}, **(colours or {})}.items()}
+    `recess`: half length of the cross, 0 = a nut with its bolt. Head and washer dark, only the glints white: with a white washer every screw was a white
+    button from the player's place (measured, 26 screws: 0.42 in linear light, the photo 0.24)"""
+    c = {k: np.array(v, float) for k, v in {**{'washer': (112, 128, 138), 'head': (72, 98, 110), 'dark': (18, 36, 44), 'recess': (22, 84, 100), 'glint': (255, 255, 255)}, **(colours or {})}.items()}
     k = 4 * n                                                 # drawn four times larger, then made smaller: soft edges
     Y, X = np.mgrid[0:k, 0:k]
     x, y = (X + .5) / k * 2 - 1, (Y + .5) / k * 2 - 1
