@@ -22,6 +22,7 @@ aspect makes it (`manual_index.py` prints both).
 | `coils` | yes | `auto_plunger` is read; the others are for reading and coverage: the boards fire flippers, slings and pops themselves |
 | `flipper_eos` | yes | `left`, `right`, for the lower pair |
 | `unplaced` | no | devices without a position (`new_title.py`); not built, counted as MISSING |
+| `opened` | no | what `read_figures.py` took out of the read walls, and where; a record, nothing reads it |
 | `shots`, `test`, `flipper_shots`, `suite`, `plunge_tests` | no | tests: SKILL.md. Without `suite.shots` the suite starts with the basic check |
 | `mechs`, `locks`, `motors`, `flaps` | no | from M5 on. `mechs` kinds: `post`, `drop_reset`, `gate`, `magnet` |
 
@@ -33,14 +34,14 @@ A table plays a whole game with these. Names in **bold** are fixed: the generato
 
 | Part | Type | Keys, and what goes wrong without them |
 |:--|:--|:--|
-| **LeftFlipper**, **RightFlipper** | `flipper` | `x`, `y` (pivot), `length` (pivot to the centre of the end circle: the whole bat is about 32 longer), `start`, `end`. Raised angle 72 on Elvira, measured on video |
+| **LeftFlipper**, **RightFlipper** | `flipper` | `x`, `y` (pivot), `length` (pivot to the centre of the end circle: the whole bat is about 32 longer), `start`, `end`. Raised angle: measure it on video, then test the backhand (Elvira: README, "After M7.1: softer flippers") |
 | LeftSlingShot, RightSlingShot | `wall` | 3 `points`, `sling: [0,1]` = the two points of the rubber face, `switch` |
 | pops | `bumper` | `x`, `y`, `switch`, `radius` = drawn cap radius / 2. Never leave the radius out: the default is 45 (lesson 39) |
 | outer walls, top arch, lane guides, apron | `wall` | `points` (closed outline) or `guide` (a line) with `thick`; `height`, `material` ("Metal" bounces as metal) |
 | outlanes, return lanes, top lanes | `trigger` | `x`, `y`, `switch`, at the drawn slot and not at the label. The tests play the outlanes last. They know them by the word "outlane" in the `label`, or by the side drain within 300 below; `role: outlane` settles it by hand |
 | shooter lane switch | `trigger` | where the ball rests on the plunger tip, not where the figure draws it. The tests take the switch within 60 of swPlunger as the lane's (`suite.lane_switch` overrides) |
 | shooter lane walls | `wall` | 64 to 72 units apart. A wider lane lets the ball rest beside the plunger (lessons 6, 47) |
-| Plunger | `plunger` | `x`, `y` (its lower end, the table's edge), `stroke` 80, `speed_fire`. Without it the plunger key works as the Launch button |
+| Plunger | `plunger` | `x`, `y` (its lower end: the tip at rest stands 0.8333 x `stroke` above it, and the ball's middle 25 above the tip), `stroke` 80, `speed_fire`. Measure where the real tip ends (photo, manual): the ball waits in front of the cover, and 120 units of lane change every plunge. Without it the plunger key works as the Launch button |
 | swPlunger | `trigger` | `role: impulse_plunger`, same spot as the shooter lane switch; `power`, `time` |
 | BallRelease | `kicker` | `role: trough_exit`, `enabled: false`, about 55 above the ball's resting spot, `kick_angle` 180, `kick_force` 1: the ball has to roll onto swPlunger (lesson 55) |
 | Drain | `kicker` | `role: drain` in the tip of the apron, with `fit_ok: "<why>"`: it lies between the apron's walls and the geometry check stops there otherwise |
@@ -77,6 +78,23 @@ What the numbers do, calculated from its formula (10 ms steps; not measured in V
 So set `radius` and `grab` from what the real magnet does on video, and the strength last. To try one without the game:
 `Play-Test.ps1 -Scenario 'hold: x,y 0,-8.6 x3 coil 16'` with the magnet's own x and y. The coil comes on 1 s after the ball starts, for 1.6 s;
 thrown up the table at 8.6, the ball is back after 1.3 s.
+
+## A wire ramp
+
+A `ramp` with a `ramp_type`: 1 = four wires, 2 = two, 3 = three with the side rail on the left in driving order, 4 = three with it on the right,
+5 = one wire (a ball guide). `points`, `height_bottom` and `height_top` as on every ramp. What VPX does differently (read in `ramp.cpp`):
+
+- **One width.** VPX doesn't read `width_bottom` and `width_top` of a wire ramp: it collides as wide as its wires are apart plus 20. `gen_table.py` sets
+  that from `width_bottom`, so the spec's width holds, and stops when `width_top` differs. Take 52 to 56. Measured with real balls on a ramp 55
+  wide, 2026-12-22: the ball's middle runs at most 2.6 off the ramp's, 25.0 to 25.2 over its floor. Before that fix the same ramp was 58 wide.
+- **Its own side walls.** `wall` is not read: 62 high with four wires, 31 with two; with three 62 on the side rail's side and 18.5 on the other.
+- A single wire is a wall 31 high and `width_bottom` thick (6 to 8).
+
+Ramps that join (6 units or less apart) are drawn as one piece. The look is `scripts/wire_look.py`: `{"by": "wire_look"}` in the looks file's "add" draws
+every wire ramp of the spec; a looks file without "playfield" is allowed, so this works before there is a photo. Run `wire_look.py <spec> --check` when a
+wire ramp is new or moved. It says when a ball would stand in a wire and which width is right, and lists the uprights with what each stands on.
+
+Not there: turns that lean, rails that spread or end early (a hole in the floor at the end, a stop loop), upright loops.
 
 ## What the tests work out from the spec
 

@@ -363,6 +363,7 @@ def set_flippers(spec):
         return p['x'] + float(p['length']) * math.sin(a), p['y'] - float(p['length']) * math.cos(a)
     FLIP['up'] = (min(tip(l, 'end')[1], tip(r, 'end')[1]), tip(l, 'end')[0] + 25, tip(r, 'end')[0] - 25)
     FLIP['down'] = (min(tip(l, 'start')[1], tip(r, 'start')[1]) - 40, tip(l, 'start')[0] + 25, tip(r, 'start')[0] - 25)
+    FLIP['switch_at'] = {p['switch']: (p['x'], p['y']) for p in spec['parts'] if isinstance(p.get('switch'), int) and 'x' in p and 'y' in p}
     FLIP['outer'] = (l['x'] - 130, r['x'] + 130)   # beyond the inlanes at flipper height: the outlanes
 
 
@@ -379,26 +380,31 @@ def arrival(pts):
     """The first time the ball comes back down to the bats, which is when a player plays it: 'flippers' = it touched a bat or came
     down over one, 'down the middle' = between them, None = it never got there. The test doesn't flip, so what a ball does after it
     bounced off a resting bat says nothing (rs17-ready: right orbits landed on the left bat, bounced to the sling, then drained).
-    Returns that and the x where it was seen."""
+    Returns that and the x where it first touched a bat, else where it was seen. The touch counts for the side: r192m71's balls out of the pops
+    met the right bat near its middle, slid off it and turned on the left one, and were counted as the left flipper's."""
     i = next((k for k, p in enumerate(pts) if p[1] < FLIP['off_y']), None)   # it left the bat it was shot from
     if i is None:
         return None, None
     up = None   # where it came down through the raised tips' height
+    touch, fall = None, 0   # x at the first touch: at the bats' height the ball loses more than half of its speed downwards
 
     def between(x):
         return up is not None and FLIP['up'][1] <= up <= FLIP['up'][2] and FLIP['down'][1] <= x <= FLIP['down'][2]
     for (x0, y0), (x1, y1) in zip(pts[i:], pts[i + 1:]):
         inside = FLIP['outer'][0] < x0 < FLIP['outer'][1]
+        if touch is None and inside and y0 > FLIP['bats_y'] and fall > 8 and y1 - y0 < fall / 2:
+            touch = x0
+        fall = y1 - y0
         if y0 > FLIP['bats_y'] and y0 - y1 > 200:   # not a bounce: the test caught it at the drain and put it back up the table
-            return (None if not inside else 'down the middle' if between(x0) else 'flippers'), x0
+            return (None if not inside else 'down the middle' if between(x0) else 'flippers'), x0 if touch is None else touch
         if y0 > FLIP['bats_y'] and y1 <= y0 and inside:   # turned on a bat (the slings end above that)
-            return 'flippers', x0
+            return 'flippers', x0 if touch is None else touch
         if y0 < FLIP['up'][0] <= y1:
             up = x0 + (x1 - x0) * (FLIP['up'][0] - y0) / (y1 - y0)
         h = FLIP['down'][0]
         if y0 < h <= y1:
             x = x0 + (x1 - x0) * (h - y0) / (y1 - y0)
-            return (None if not FLIP['outer'][0] < x < FLIP['outer'][1] else 'down the middle' if between(x) else 'flippers'), x
+            return (None if not FLIP['outer'][0] < x < FLIP['outer'][1] else 'down the middle' if between(x) else 'flippers'), x if touch is None else touch
     return None, None
 
 
@@ -483,7 +489,12 @@ def feeds_table(su, R, more):
             k = max((i for i, s in enumerate(sw) if s in f['from']), default=None)
             if k is None or f['by'] not in sw[k + 1:] or not tr['pts'] or tr['name'].startswith('shot:'):
                 continue
-            where, x = arrival(tr['pts'] if tr['rescued'] else carried_on(tr['pts']))
+            at = max((i for i, e in enumerate(tr['ev']) if e[0] == 's' and e[2] in f['from']), default=0)   # before that the ball lay on a bat to be shot
+            pts = [(e[2], e[3]) for e in tr['ev'][at:] if e[0] == 'p']
+            sw_at = FLIP['switch_at'].get(f['by'])   # the ball itself must come by: a spinner goes on turning after the ball that went up (r194m71: two right orbits)
+            if sw_at and not any(math.hypot(x - sw_at[0], y - sw_at[1]) < 60 for x, y in pts):
+                continue
+            where, x = arrival(pts if tr['rescued'] else carried_on(pts))
             where = 'path cut short' if x is None else 'outlane' if where is None else where if where != 'flippers' else 'left flipper' if x < mid else 'right flipper'
             n[where] = n.get(where, 0) + 1
             kind = tr['name'].split(':')[1] if tr['name'].startswith('aim:') else tr['name']

@@ -8,7 +8,7 @@
  ],
  "_rule": "What is seen stands where the ball hits: a rail's face is the wall's own outline, a post has the spec's radius, a rubber's outside is the spec's radius + thickness, a bracket's front is the front of VPX's target. Where the real part differs it is said below.",
  "root": "F:/Spike2/builder/elvira",
- "out": "models/hardware2d",
+ "out": "models/hardware2g",
  "blender": "F:/Spike2/builder/tools/blender-5.3.1/Blender Foundation/Blender 5.3/blender.exe",
  "image": "Hw2Atlas",
  "mirror": {
@@ -51,9 +51,14 @@
   "brushed": {"size": [128, 96], "draw": "brushed", "color": "#747276", "spread": 6},
   "steel": {"size": [32, 32], "draw": "brushed", "color": "#7f8286", "spread": 5},
   "edge": {"size": [16, 16], "color": "#a4a6aa"},
+  "shine": {"size": [16, 16], "color": "#f0f0ea"},
+  "plateTop": {"_src": "LE 63,52,62 to 83,60,69 (it mirrors something red), Premium 88,102,105 to 107,122,123", "size": [64, 64], "draw": "brushed", "color": "#66656a", "spread": 8},
   "chrome": {"size": [32, 32], "color": "#a9afb6"},
   "alu": {"size": [48, 32], "draw": "round", "color": "#a3a1ad", "color2": "#d3d1dc", "n": 3},
-  "cross": {"size": [64, 64], "draw": "cross", "map": "top", "color": "#aeb5bc", "color2": "#46545e"},
+  "_screw_src": "cf9b4a57 and d0617d71, 46 screws of this table side by side: washer 214,226,228 with white glints, dark groove, head with two white glints, cross 22,84,100. Drawn by ramp_look.py, which draws the ramps' screws too",
+  "screwTop": {"size": [64, 64], "draw": "screw", "map": "top", "washer": 0.26},
+  "flatTop": {"size": [64, 64], "draw": "screw", "map": "top", "recess": 0.52},
+  "nutTop": {"size": [64, 64], "draw": "screw", "map": "top", "washer": 0.2, "recess": 0},
   "rubber": {"size": [16, 16], "color": "#1c1d22"},
   "sleeve": {"size": [16, 16], "color": "#121318"},
   "back": {"size": [16, 16], "color": "#101013"},
@@ -89,13 +94,10 @@
   "peg": [{"lathe": [[8.6, 0, "glass"], [8.6, 6], [7.4, 7]], "seg": 6, "flat": true}, {"lathe": [[7.4, 6.5, "glass"], [5.2, 23], [5.2, 30], [3.4, 33], [3, 37], [1.8, 39.4], [0, 40]], "seg": 14}],
   "_ring_src": "height of the real ones 28 (measured, two posts), 11 thick, standing 6 to 7 off the post; ours stand 4 off it, where the spec has the ball meet them",
   "ring": [{"ring": {"out": "r+t", "tube": 5.2, "h": 28}}],
-  "screw": [{"lathe": [[8.9, 0, "chrome"], [8.9, 1.3], [6.4, 1.3]], "seg": 20}, {"lathe": [[6.8, 1.2, "chrome"], [6.7, 2.8], [6, 4, "cross"], [3.4, 5.2], [0, 5.6]], "seg": 16}],
-  "flat": [{"lathe": [[6.2, 0, "chrome"], [6, 0.8, "cross"], [0, 1.3]], "seg": 16}],
-  "nut": [
-   {"lathe": [[8.9, 0, "chrome"], [8.9, 1.3], [6, 1.3]], "seg": 20},
-   {"lathe": [[7.4, 1.2, "chrome"], [7.4, 6.6], [6.2, 7.4]], "seg": 6, "flat": true},
-   {"lathe": [[5, 7.2, "steel"], [4.4, 8.6], [0, 9]], "seg": 12}
-  ],
+  "screw": [{"lathe": [[8.9, 0, "screwTop"], [8.9, 1.3], [6.8, 1.3], [6.6, 2.8], [6, 4], [3.4, 5.2], [0, 5.6]], "seg": 20}],
+  "flat": [{"lathe": [[6.2, 0, "flatTop"], [6, 0.8], [0, 1.3]], "seg": 20}],
+  "small": [{"lathe": [[6, 0, "screwTop"], [6, 1], [4.6, 1], [4.4, 2.2], [2.6, 3.2], [0, 3.5]], "seg": 16}],
+  "nut": [{"lathe": [[8.9, 0, "nutTop"], [8.9, 1.3], [7.2, 1.3], [7.1, 6.6], [4.6, 7.4], [4.4, 8.6], [0, 9]], "seg": 18}],
   "_cap_src": "six photos (0109e8ae, b81c37e7, cfec19ed, c635fa5a, cf9b4a57, 8188e163), cameras of looks-crypt.json and looks-plates.json: 31.5 wide, front from 20 to 66.7 high, measured; 24 corners in three photos: 2.4 off on average, worst 4.8. Top 66.7: looks-models.json. No print on them: the green in the photos is the lit insert mirrored in the steel. Hinge pin and side tabs seen in c635fa5a, cfec19ed",
   "cap": [
    {"sheet": [[-66, 64.7], [-1, 64.7], [1.8, 64.2], [3.6, 62.8], [4.5, 60.4], [4.5, 20]], "wide": 31.5, "thick": 2, "cell": "hoodHouse"},
@@ -140,7 +142,7 @@
     {"shape": {"rail": "wall:TopLaneGuideL", "thick": 3, "h": [0, 46], "cell": "brushed", "top": "edge"}, "_h": "estimated: under the hood"},
     {"shape": {"rail": "wall:TopLaneGuideR", "thick": 3, "h": [0, 50], "cell": "brushed", "top": "edge"}, "_h": "spec"},
     {
-     "shape": {"rail": "wall:TrunkBackGuide", "from": [84, 838], "to": [99, 922], "thick": 3, "h": [0, 46.5], "cell": "brushed", "top": "edge"},
+     "shape": {"rail": "wall:TrunkBackGuide", "from": [84, 838], "to": [101, 924.5], "thick": 3, "h": [0, 46.5], "cell": "brushed", "top": "edge"},
      "_h": "estimated: just under the plate that stands over it (LeftStrip99 51)"
     },
     {
@@ -166,6 +168,47 @@
     {"kit": "foot", "fit": "Post_TrunkTop,Post_RightBankTop"},
     {"shape": {"lathe": [[6, 46, "steel"], [6, 54.2]], "seg": 12}, "at": [[118.3, 1220.4, 0], [59, 1305, 0]]},
     {
+     "shape": {"sheet": [[-70, 53], [-31.5, 53], [-27.5, 59], [-25, 60], [25, 60], [27.5, 59.2], [30.5, 56.2], [59, 56]], "wide": 21, "thick": 2, "cell": "steelTop"},
+     "at": [[830.6, 81.5, 0, 42.6]],
+     "_what": "the steel strap over the right orbit that carries the one-way gate (TopRightGate, p17 rod 800,125 -> 867,55)",
+     "_src": "its four corners and two screws in both overhead photos: 21 wide, 52.5 long, measured; height 62: best fit of both photos (58 to 66 fit nearly as well), a ball passes below it"
+    }
+   ]
+  },
+  {
+   "name": "Hw2Plates",
+   "material": "Hw2Bright",
+   "static_rendering": true,
+   "disable_lighting_top": 0.25,
+   "smooth": 40,
+   "_what": "steel that shines in the photos: the plate above the trunk and the guide's end beside it. Hw2Steel's base grey takes half of the picture's light",
+   "items": [
+    {
+     "shape": {"rail": "wall:TrunkBackGuide", "from": [101, 924.5], "to": [78.6, 951], "thick": 3, "h": [11, 52.5], "base": "#646464", "strength": 0.5, "cell": "brushed", "top": "shine"},
+     "_h": "measured: the plate's free end beside the sleeve post, top 52.2 and lower corner 10.8 (three to four photos together, 1 to 4 px off). Colours: LE photo 91,137,175 by the post, 120,149,182 in the middle, 85,87,96 by the trunk"
+    },
+    {
+     "shape": {"rail": "wall:TrunkBackGuide", "from": [78.6, 951], "to": [54, 1012], "thick": 3, "h": [0, 52.5], "base": "#626c7c", "strength": 0.35, "cell": "brushed", "top": "shine"},
+     "_h": "measured: from its notch on the plate stands on the wood. The real one runs flatter: (101,924.5), (78.6,951), (62,974) at its top, measured in four photos; the spec's wall has these points since then"
+    },
+    {
+     "shape": {"sheet": [[-47.5, 115.4], [-4, 115.4], [-1.9, 114.7], [-0.6, 113.3], [0, 111], [0, 96]], "wide": 44, "thick": 2.4, "cell": "plateTop"},
+     "at": [[58, 1021, 0]],
+     "_what": "brushed steel plate under the return's floor, above the trunk; its front edge is bent down",
+     "_src": "corners in both overhead photos on height 118: x 36 to 80.5, y 973 to 1020; height from cf9b4a57, d0617d71 and da023d5c together 118.6, from 89847500 117.9. The bracket below it (da023d5c) is hidden by plate and trunk and is left out"
+    },
+    {"shape": {"tube": [[36.3, 1019.2, 115.6], [79.7, 1019.2, 115.6]], "r": 2.2, "seg": 8, "cell": "shine"}, "_what": "the light on that bend: a bright bar in both overhead photos"}
+   ]
+  },
+  {
+   "name": "Hw2Screws",
+   "material": "Hw2Chrome",
+   "static_rendering": true,
+   "disable_lighting_top": 0.35,
+   "smooth": 40,
+   "_what": "screws and nuts, with their own light: chrome glints also where nothing shines on it",
+   "items": [
+    {
      "kit": "screw",
      "at": [
       [117.7, 1029, "plate:TrunkTargets"],
@@ -187,18 +230,14 @@
      ],
      "_src": "printed in the plastics' picture (looks-plastics.json), moved to where a head 4.5 over the plate stands: within 1.2 of the spec's posts where there is one, measured; 813.8,1291 from 39774039"
     },
-    {
-     "shape": {"sheet": [[-70, 53], [-31.5, 53], [-27.5, 59], [-25, 60], [25, 60], [27.5, 59.2], [30.5, 56.2], [59, 56]], "wide": 21, "thick": 2, "cell": "steelTop"},
-     "at": [[830.6, 81.5, 0, 42.6]],
-     "_what": "the steel strap over the right orbit that carries the one-way gate (TopRightGate, p17 rod 800,125 -> 867,55)",
-     "_src": "its four corners and two screws in both overhead photos: 21 wide, 52.5 long, measured; height 62: best fit of both photos (58 to 66 fit nearly as well), a ball passes below it"
-    },
     {"kit": "nut", "at": [[867.6, 30.9, 55], [59, 1298.5, "plate:TrunkTargets"], [799.3, 215, "plate:LaneRight26"]], "_src": "89847500, cf9b4a57"},
     {
      "kit": "flat",
      "at": [[116.6, 1660.7, "plate:LaneGuideLeft01"], [241.6, 1747.2, "plate:LaneGuideLeft01"], [755.2, 1660.7, "plate:LaneGuideRight03"], [630.8, 1746.5, "plate:LaneGuideRight03"]],
      "_src": "as the screws"
-    }
+    },
+    {"kit": "screw", "at": [[237.6, 460.6, 57]], "_src": "foot of the left ramp's light barrier (looks-hardware3.json): three photos, +-2"},
+    {"kit": "small", "at": [[46, 993.3, 124.2], [71.9, 993.3, 124.2]], "_src": "p17 (two circles at y 993.3); height: head 127.4 to 128 in four photos (left-return-height.md). They hold the plate above the trunk"}
    ]
   },
   {
@@ -256,6 +295,8 @@
    "clearcoat_color": 2105376,
    "edge": 0.6
   },
+  "Hw2Bright": {"_why": "the colours are in the picture: white base, hardly any shine of its own", "base_color": 16777215, "roughness": 0.5, "glossy_color": 1579032, "glossy_image_lerp": 1.0, "edge": 0.4},
+  "Hw2Chrome": {"_why": "the glints are in the picture; white base so that they stay white", "base_color": 16777215, "roughness": 0.8, "glossy_color": 8421504, "glossy_image_lerp": 1.0, "clearcoat_color": 2105376, "edge": 0.8},
   "Hw2Rubber": {"roughness": 0.4, "glossy_color": 2105376, "edge": 0.4},
   "Hw2Gloss": {"_why": "hard clear plastic, drawn solid", "roughness": 0.85, "glossy_color": 3158064, "clearcoat_color": 1052688},
   "Hw2Clear": {

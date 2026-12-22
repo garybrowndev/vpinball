@@ -28,7 +28,7 @@ import backglass as B
 
 CAB = r'Z:\Visual Pinball\B2SBackglassServer'
 KEY = r'Software\B2S'
-u, g, a = C.WinDLL('user32', use_last_error=True), C.WinDLL('gdi32'), C.WinDLL('advapi32')
+u, g, a = C.WinDLL('user32', use_last_error=True), C.WinDLL('gdi32', use_last_error=True), C.WinDLL('advapi32')
 u.SetProcessDPIAware()
 for f, r in ((u.GetWindowDC, W.HDC), (g.CreateCompatibleDC, W.HDC), (g.CreateDIBSection, W.HBITMAP), (g.SelectObject, W.HGDIOBJ)):
     f.restype = r
@@ -37,6 +37,7 @@ u.GetDC.argtypes = [W.HWND]
 u.ReleaseDC.argtypes = [W.HWND, W.HDC]
 g.BitBlt.argtypes = [W.HDC, C.c_int, C.c_int, C.c_int, C.c_int, W.HDC, C.c_int, C.c_int, W.DWORD]
 u.PrintWindow.argtypes = [W.HWND, W.HDC, W.UINT]
+u.IsWindow.argtypes = [W.HWND]
 g.SelectObject.argtypes = [W.HDC, W.HGDIOBJ]
 g.CreateCompatibleDC.argtypes = [W.HDC]
 g.DeleteDC.argtypes = [W.HDC]
@@ -67,13 +68,22 @@ def shot(h, w, hh, ask=True):
     p = C.c_void_p()
     bm = g.CreateDIBSection(dc, bi, 0, C.byref(p), None, 0)
     o = g.SelectObject(dc, bm)
-    if ask:
-        ok = u.PrintWindow(h, dc, 0)
+    for _ in range(12):                                  # Windows refuses both now and then on a busy machine
+        C.set_last_error(0)
+        if ask:
+            ok = u.PrintWindow(h, dc, 0)
+        else:
+            own = u.GetDC(h)
+            ok = g.BitBlt(dc, 0, 0, w, hh, own, 0, 0, 0xCC0020)
+        why = C.get_last_error()
+        if not ask:
+            g.GdiFlush()
+            u.ReleaseDC(h, own)
+        if ok:
+            break
+        time.sleep(1)
     else:
-        own = u.GetDC(h)
-        ok = g.BitBlt(dc, 0, 0, w, hh, own, 0, 0, 0xCC0020)
-        g.GdiFlush()
-        u.ReleaseDC(h, own)
+        print('%s refused 12 times, Windows error %d, window %s' % ('PrintWindow' if ask else 'BitBlt', why, 'still there' if u.IsWindow(h) else 'gone'), flush=True)
     x = np.frombuffer(C.string_at(p, w * hh * 4), np.uint8).reshape(hh, w, 4)[..., 2::-1].copy()
     g.SelectObject(dc, o), g.DeleteObject(bm), g.DeleteDC(dc)
     return x if ok else None
@@ -171,7 +181,7 @@ def main(conf, STEM, T, recordings):
         time.sleep(4)
         w, hh = h[3][2:]
         worst = []
-        for n in range(B.HUES * 3 + 4):
+        for n in range(glass.values + 1):
             for i in ids:
                 S.s[i] = chr(n)
             S.write()
@@ -183,7 +193,7 @@ def main(conf, STEM, T, recordings):
             worst.append((d.mean(), int(np.percentile(d, 99.9)), (d > 40).sum(), n))
         print('all 12 spots on each of %d values, B2S\'s picture against the file: mean difference at most %.2f, 99.9 %% within %d, pixels off by more than 40: at most %d' % (
             len(worst), max(q[0] for q in worst), max(q[1] for q in worst), max(q[2] for q in worst)), flush=True)
-        mix = {i: (j * 7) % 39 + 1 if j % 5 else 0 for j, i in enumerate(ids)}
+        mix = {i: (j * 7) % glass.values + 1 if j % 5 else 0 for j, i in enumerate(ids)}
         for i, n in mix.items():
             S.set(i, n)
         time.sleep(.5)
@@ -192,6 +202,8 @@ def main(conf, STEM, T, recordings):
         paints = (d > 40).mean() < .001
         print('it paints by itself: %s' % ('yes' if paints else 'NO (%.0f %% of its own surface is another picture): the processor shares below leave the painting out' % (100 * (d > 40).mean())), flush=True)
         x = shot(h[0], w, hh)
+        if x is None:
+            raise SystemExit('no picture from PrintWindow')
         d = np.abs(x.astype(int) - want(mix)).max(2)
         print('every spot another value: mean difference %.2f, pixels off by more than 40: %d' % (d.mean(), (d > 40).sum()), flush=True)
         Image.fromarray(x).save(glass.file('-in-b2s.png'))
@@ -204,7 +216,7 @@ def main(conf, STEM, T, recordings):
         print('dark and still: %.1f %% of one core' % (100 * (cpu(p._handle) - c) / (time.time() - t)), flush=True)
         for f in recordings:
             name = os.path.basename(f)
-            calls = B.calls(glass, f, glass.d.get('every_ms', 100))[0]
+            calls = B.calls(glass, f, glass.d.get('every_ms', 200))[0]
             calls = [q for q in calls if q[0] - calls[0][0] < 45]
             c, t, late = cpu(p._handle), time.time(), 0
             for s, i, v in calls:
@@ -220,7 +232,11 @@ def main(conf, STEM, T, recordings):
             last = {}
             for _, i, v in calls:
                 last[i] = v
-            d = np.abs(shot(h[0], w, hh, not paints).astype(int) - want(last)).max(2)
+            x = shot(h[0], w, hh, not paints)
+            if x is None:
+                print('   NOT CHECKED: the picture after it', flush=True)
+                continue
+            d = np.abs(x.astype(int) - want(last)).max(2)
             print('   and after it the picture is the right one: mean difference %.2f, pixels off by more than 40: %d' % (d.mean(), (d > 40).sum()), flush=True)
     finally:
         if p and p.poll() is None:

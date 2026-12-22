@@ -1,0 +1,141 @@
+{
+ "_about": "Elvira's small hardware, fourth part: the spring flap between shooter lane and right orbit, which moves. Numbers only: results stay under 'root', never in git. VPX units (47.06 = 1 inch), h = height above the playfield.",
+ "_gen_table": [
+  "looks-ehoh.json, 'add': {\"file\": \"looks-hardware4.json\", \"by\": \"hardware\"} and 'hide' ShooterFlap: this mesh takes the place of the wall's own drawing.",
+  "After a change here: hardware_look.py build <this file>."
+ ],
+ "root": "F:/Spike2/builder/elvira",
+ "out": "models/hardware4",
+ "blender": "F:/Spike2/builder/tools/blender-5.3.1/Blender Foundation/Blender 5.3/blender.exe",
+ "image": "Hw4Atlas",
+ "cells": {
+  "_src": "steel as looks-hardware2.json",
+  "brushed": {
+   "size": [
+    128,
+    96
+   ],
+   "draw": "brushed",
+   "color": "#747276",
+   "spread": 6
+  },
+  "edge": {
+   "size": [
+    32,
+    32
+   ],
+   "color": "#a9afb6"
+  }
+ },
+ "kit": {},
+ "meshes": [
+  {
+   "name": "HwFlap",
+   "material": "Hw4Steel",
+   "static_rendering": false,
+   "smooth": 40,
+   "pivot": [
+    868.5,
+    903,
+    0
+   ],
+   "items": [
+    {
+     "shape": {
+      "slab": [
+       [
+        864,
+        880
+       ],
+       [
+        914,
+        677
+       ],
+       [
+        921,
+        630
+       ],
+       [
+        925.5,
+        592
+       ],
+       [
+        926,
+        592
+       ],
+       [
+        925,
+        640
+       ],
+       [
+        919,
+        682
+       ],
+       [
+        871,
+        905
+       ],
+       [
+        866,
+        905
+       ]
+      ],
+      "h": [
+       0.5,
+       60
+      ],
+      "cell": "brushed",
+      "top": "edge"
+     },
+     "at": [
+      [
+       0,
+       0,
+       0
+      ]
+     ],
+     "_src": "the outline of the spec's wall ShooterFlap (p38), so what is seen is what the ball meets"
+    }
+   ]
+  }
+ ],
+ "moves": [
+  {
+   "flap": "ShooterFlap",
+   "mesh": "HwFlap",
+   "hinge": [
+    868.5,
+    903
+   ],
+   "long": 316,
+   "rest": [
+    [
+     227,
+     13
+    ],
+    [
+     316,
+     10.5
+    ]
+   ],
+   "most": 13,
+   "back": 4,
+   "_src": "held at the lower end, where it runs on into the lane's divider, tip free against the right wall: overhead photos cf9b4a57 and d0617d71. A ball coming up the lane pushes it to the left. Back in about 60 ms: estimated"
+  }
+ ],
+ "targets": {},
+ "materials": {
+  "Hw4Steel": {
+   "_why": "the values of Hw2Steel (looks-hardware2.json)",
+   "base_color": 11842740,
+   "roughness": 0.55,
+   "glossy_color": 5263440,
+   "glossy_image_lerp": 1.0,
+   "clearcoat_color": 2105376,
+   "edge": 0.6
+  }
+ },
+ "parts": {},
+ "photos": {},
+ "views": {}
+}

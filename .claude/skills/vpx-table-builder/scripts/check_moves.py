@@ -31,6 +31,9 @@ class Block:
         if not m:
             raise SystemExit('the script moves no looks part')
         self.runs, self.names, cur = [], set(), None
+        for q in re.finditer(r'(?m)^\tIf a > (\S+) Then a = \S+\s*$(?:\s*^.*$){1,2}?\s*^\tHwFlapA_\w+ = a : (\w+)\.RotZ = -a', text):     # a spring flap, up to its widest
+            self.runs.append({'by': 'spinner flap ' + q[2], 'part': (q[2], AXIS['rotz']), 'times': -float(q[1]) / 360})
+            self.names.add(q[2])
         for line in (x.strip() for x in m[1].splitlines()):
             if q := re.match(r'v = BldMechPos\((\d+)\) : If IsEmpty\(v\) Then v = (\S+)', line):
                 cur = {'by': 'motor ' + q[1], 'rest': float(q[2]), 'rows': []}
@@ -44,6 +47,9 @@ class Block:
                 cur['rows'].append((math.inf, True, []))
             elif q := re.match(r'(\w+)\.(\w+) = BldLooksPos\(\d+\)$', line):
                 cur['part'] = (q[1], AXIS[q[2].lower()])
+                self.names.add(q[1])
+            elif q := re.match(r'(\w+)\.(\w+) = BldTurnA(\d+)$', line):     # a motor that only turns one way: any angle
+                self.runs.append({'by': 'turn %s' % q[3], 'part': (q[1], AXIS[q[2].lower()]), 'times': 1.})
                 self.names.add(q[1])
             elif q := re.match(r'(\w+)\.(\w+) = (\w+)\.CurrentAngle \* (\S+)', line):
                 self.runs.append({'by': 'spinner ' + q[3], 'part': (q[1], AXIS[q[2].lower()]), 'times': float(q[4])})
@@ -60,7 +66,7 @@ class Block:
         k = [r for r in self.runs if r['by'] == by]
         if by.startswith('coil'):
             return [0., 1.]
-        if by.startswith('spinner'):
+        if by.startswith(('spinner', 'turn')):
             return [0., 360.]
         lim = sorted({x for r in k for x, _, _ in r['rows'] if x < math.inf})
         return [lim[0], lim[-1]]

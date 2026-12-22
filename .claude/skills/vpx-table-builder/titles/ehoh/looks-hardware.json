@@ -7,20 +7,21 @@
   "Lamps under a dome or bumper cap: looks-plastics.json 'lamps' says where the light parts go. The lit faces here follow the light by its name (lightmap), wherever it stands."
  ],
  "root": "F:/Spike2/builder/elvira",
- "out": "models/hardware",
+ "out": "models/hardware1b-bat1165",
  "blender": "F:/Spike2/builder/tools/blender-5.3.1/Blender Foundation/Blender 5.3/blender.exe",
  "image": "HwAtlas",
  "cells": {
   "_src": "our own drawings; colours read off Stern's photos cf9b4a57 (LE), 89847500 and 39774039 with a median over a few pixels, then judged by eye",
   "dome": {"size": [128, 128], "draw": "ribs", "map": "top", "color": "#a40808", "color2": "#3c0204", "n": 40},
   "domeRim": {"size": [32, 8], "color": "#5e0507"},
-  "domeLit": {"size": [128, 128], "draw": "ribs", "map": "top", "color": "#e01404", "color2": "#7a0600", "color3": "#ffb020", "spot": 0.62, "n": 40},
+  "_domeLit_src": "both overhead photos, the five lit domes: deep red 150 to 180,5 to 15,5 to 15 between dark ribs, in the middle a yellow star 245 to 255,200 to 225,0 to 40 with orange ends (color3 is greener than that: it is added to the dome's own red, #ffd400 came out orange, 235,143,25 in the still pl1); it reaches 0.55 to 0.6 of the radius toward the player and to the sides, and has a gap at the back",
+  "domeLit": {"size": [128, 128], "draw": "star", "map": "top", "color": "#a00606", "color2": "#4a0000", "color3": "#e8ec00", "color4": "#ee5400", "spot": 0.72, "low": 0.24, "n": 40},
   "white": {"size": [16, 16], "color": "#e4e4de"},
   "whiteLit": {"size": [16, 16], "color": "#fff2c8"},
   "clearRim": {"size": [32, 16], "draw": "round", "color": "#a48d68", "color2": "#dccfb4", "n": 4},
   "steel": {"size": [64, 16], "draw": "brushed", "color": "#848f97"},
   "chrome": {"size": [64, 16], "draw": "round", "color": "#7d8790", "color2": "#f4f7f8", "n": 4},
-  "screw": {"size": [48, 48], "draw": "cross", "map": "top", "color": "#d3dbdf", "color2": "#35606e"},
+  "screw": {"size": [64, 64], "draw": "screw", "map": "top", "washer": 0.24},
   "rubber": {"size": [16, 16], "color": "#2e3032"},
   "purple": {"size": [64, 16], "draw": "round", "color": "#280a45", "color2": "#8a48c8", "n": 3},
   "railTop": {"size": [64, 64], "draw": "speckle", "color": "#383f45", "spread": 4},
@@ -49,16 +50,16 @@
   "popRing": [{"seg": 28, "lathe": [[32, 46, "steel"], [34, 46.2], [45, 54.6], [45.6, 55.4], [44.6, 55.6], [32, 47.4]]}],
   "popGlow": [{"seg": 24, "lathe": [[42.6, 8.2, "whiteLit"], [30, 10.4], [27.9, 11.9], [27.9, 57.4]]}],
   "_bat_src": "outline: VPX's own flipper (base_radius, end_radius, flipper_radius_max of the pack), so what is seen is what the ball hits; put() checks it. Heights in both close-ups, +-2: rubber 20.5 to 43, top 50, bevelled edge. Colour in the LE photo 223,196,31",
-  "bat": [{"bat": [20.589, 11.765, 118], "rings": [[7, 5, "batLow"], [6.2, 6], [6.2, 20.5, "batRubber"], [0.8, 20.5], [0, 21.4], [0, 42.1], [0.8, 43], [6.2, 43, "bat"], [6.2, 48.4, "batEdge"], [7.6, 50, "bat"], [7.7, 50]]}],
+  "bat": [{"bat": [20.589, 11.765, 116.5], "rings": [[7, 5, "batLow"], [6.2, 6], [6.2, 20.5, "batRubber"], [0.8, 20.5], [0, 21.4], [0, 42.1], [0.8, 43], [6.2, 43, "bat"], [6.2, 48.4, "batEdge"], [7.6, 50, "bat"], [7.7, 50]]}],
   "_slingPost_src": "seen from the side in Stern's close-ups 69aa712f and 6210d175; their cameras come from about 320 places of the print each (views, below). Measured there: washer on top at 86, steel disc under the plate at 48 to 50 with r 20, foot r 9.5, purple; rubber's middle at 25.5",
   "slingPost": [
     {"seg": 16, "lathe": [[9.5, 0, "purple"], [9.5, 1.6], [8.6, 2.4], [8.6, 19, "rubber"], [8, 46]]},
     {"seg": 24, "lathe": [[8, 46.6, "steel"], [19.8, 47], [20, 48.6], [8, 49.2]]}
   ],
   "slingPillar": [
-    {"seg": 14, "lathe": [[8.2, 52.3, "chrome"], [8.2, 55], [7.2, 56], [7.2, 83], [9.6, 84.6], [9.6, 86.2], [8, 86.6]]},
-    {"seg": 14, "lathe": [[8, 86.6, "screw"], [7.6, 88.6], [5, 90.6], [0, 91.4]]}
-  ]
+    {"seg": 14, "lathe": [[8.2, 52.3, "chrome"], [8.2, 55], [7.2, 56], [7.2, 83], [9.6, 84.6], [9.6, 85]]}
+  ],
+  "slingScrew": [{"seg": 20, "lathe": [[9.6, 85, "screw"], [9.6, 86.2], [7.5, 86.5], [7.2, 88.6], [5, 90.6], [0, 91.4]]}]
  },
  "meshes": [
   {
@@ -81,6 +82,11 @@
     {"kit": "slingPost", "at": [[175, 1432.6], [242.4, 1624], [694.6, 1432.7], [627.1, 1624]]},
     {"kit": "slingPillar", "_not": "the fourth, at 175,1432.6, is LookRampPosts' (it carries the left return)", "at": [[242.4, 1624], [694.6, 1432.7], [627.1, 1624]]}
    ]
+  },
+  {
+   "name": "HwScrews", "material": "HwPart", "static_rendering": true, "disable_lighting_top": 0.35, "smooth": 40,
+   "_what": "the heads of the slingshots' screws, with light of their own as Hw2Screws",
+   "items": [{"kit": "slingScrew", "at": [[242.4, 1624], [694.6, 1432.7], [627.1, 1624]]}]
   },
   {
    "name": "HwLane", "material": "HwPart", "static_rendering": true, "disable_lighting_top": 0.05, "smooth": 40,
@@ -204,7 +210,7 @@
   "sw38": {"image": "@HwTarget38", "material": "HwPrint"},
   "LeftPop,RightPop,BottomPop": {"_why": "VPX's body and skirt are too thin or blue, its ring sticks up through the caps: HwStill and HwPopRing stand in", "base_visible": false, "skirt_visible": false, "ring_visible": false, "cap_visible": false},
   "LeftFlipper,RightFlipper": {
-   "_why": "HwBat1 and HwBat2 stand in, in the same outline and turned by the flipper's own angle; hidden, it still flips. Plain yellow, no logo, in every Stern photo. The outline against the yellow top in four photos: 0 to 2 units at the pivot end, 1 to 2.5 across, but the real bats end 3 to 7 units sooner at the tip",
+   "_why": "HwBat1 and HwBat2 stand in, in the same outline and turned by the flipper's own angle; hidden, it still flips. Plain yellow, no logo, in every Stern photo. Length 116.5 (was 118): the rubber of three real bats ends 127.3 to 128.8 from the pivot in the overhead photos, fitted with their own pivots and the yellow top at height 45; ours 128.3. An earlier reading here said 3 to 7 too long: it had the bats at our pivots and the top at 50",
    "visible": false
   },
   "ShooterLaneWall,ShooterLaneRight": {"_why": "plain blocks 60 high: the left one lay over the red strip (50). HwLane stands in, its faces are the walls' own", "visible": false, "side_visible": false},

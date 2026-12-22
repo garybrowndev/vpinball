@@ -114,7 +114,7 @@ def body(p):
     if p['type'] == 'post':
         return [ring(p['x'], p['y'], p['radius'] + p.get('ring', 0))]
     if p['type'] == 'bumper':
-        return [ring(p['x'], p['y'], 2 * p.get('radius', 28.5))]
+        return [ring(p['x'], p['y'], p.get('radius', 28.5))]          # the body: a ball rolls under the cap, twice as wide
     if p['type'] == 'rubber' and 'posts' in p:
         (a, b), r = np.array(p['posts'], float)[:2], p.get('post_r', 9) + p.get('thickness', 4)
         u = (b - a) / math.hypot(*(b - a))

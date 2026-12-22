@@ -384,6 +384,10 @@ def make_part(tpl_dir, p):
         part['width_bottom'] = float(p.get('width_bottom', 80))
         part['width_top'] = float(p.get('width_top', p.get('width_bottom', 80)))
         part['type'] = int(p.get('ramp_type', 0))          # 0 flat (plastic), 1 4-wire, 2 2-wire, 3/4 3-wire, 5 1-wire
+        if part['type']:                                   # a wire ramp's own width is not read: VPX collides it as wide as its wires are apart + 20, a
+            if p.get('width_top', part['width_bottom']) != part['width_bottom']:                                    # single wire as wide as it is thick ("radius" in the file)
+                raise SystemExit('ramp %s: VPX gives a wire ramp one width from end to end' % p['name'])            # (ramp.cpp GetRampVertex)
+            part['radius' if part['type'] == 5 else 'wire_distance_x'] = part['width_bottom'] - (0 if part['type'] == 5 else 20)
         part['left_wall_height'] = float(p.get('wall', 62))
         part['right_wall_height'] = float(p.get('wall', 62))
         part['left_wall_height_visible'] = float(p.get('wall_visible', 40))
@@ -1362,7 +1366,7 @@ def build_script(spec, autotest=False, real_random=False):
         say('\tFor Each bl In GetBalls')
         for lk, e in still:
             q = pp[e['part']]
-            say('\t\tIf (bl.X - %d) ^ 2 + (bl.Y - %d) ^ 2 < %d And Sqr(bl.VelX ^ 2 + bl.VelY ^ 2) < 0.5 Then' % (q['x'], q['y'], int(q.get('radius', 25)) ** 2))
+            say('\t\tIf (bl.X - %d) ^ 2 + (bl.Y - %d) ^ 2 < %d And Sqr(bl.VelX ^ 2 + bl.VelY ^ 2) < %g Then' % (q['x'], q['y'], int(q.get('radius', 25)) ** 2, e.get('catch_speed', 0.5)))
             say('\t\t\tIf Not BldTakeBall(%s, bl, %d) Then Exit Sub' % (e['part'], 0 if covered(spec, q['x'], q['y']) else 60))
             for sw in e.get('pulse', []):
                 say('\t\t\tvpmTimer.PulseSw %d' % sw)
@@ -1719,9 +1723,9 @@ def build_script(spec, autotest=False, real_random=False):
         say('Function BldRestSpots')
         say('\tBldRestSpots = Array(%s)' % ', '.join('Array(%d, %d)' % r for r in rest))
         say('End Function')
-        lw = test.get('lock_watch')   # a lock behind a post: its box and the box its balls leave through (ATLockWatch)
+        lw = test.get('lock_watch')   # a lock behind a post: its box, the box its balls leave through, and how high a ball in it can be (ATLockWatch)
         say('Function BldLockWatch')
-        say('\tBldLockWatch = Array(%s)' % (', '.join(['"%s"' % lw['name']] + ['%g' % x for x in lw['in'] + lw['out'] + [lw['balls'], lw['coil']]]) if lw else ''))
+        say('\tBldLockWatch = Array(%s)' % (', '.join(['"%s"' % lw['name']] + ['%g' % x for x in lw['in'] + lw['out'] + [lw['balls'], lw['coil'], lw.get('max_height', 30)]]) if lw else ''))
         say('End Function')
         cups = test.get('ramp_cups', [])   # the cup at a ramp's end: how long each ball stays there (ATCupWatch)
         for c in cups:
@@ -2060,11 +2064,13 @@ def main(spec_path, tpl_dir, out_dir, work_dir, *flags):
     if spec['table'].get('lights_file'):   # inserts, GI and flashers from a figure (titles/<set>/lights-*.json)
         spec['parts'] += lights_from_figure(os.path.join(os.path.dirname(spec_path), spec['table']['lights_file']))
     looks = load(os.path.join(os.path.dirname(spec_path), spec['table']['looks_file'])) if spec['table'].get('looks_file') else None
-    if looks:   # an insert shows the playfield's own image: unlit VPX leaves it to the playfield, lit it brightens the art and
+    art = looks and looks.get('playfield')   # a looks file without it: the drawn figure stays the playfield, so ramps or toys can be tried before the photo is there
+    if art:   # an insert shows the playfield's own image: unlit VPX leaves it to the playfield, lit it brightens the art and
         # leaves dark lettering dark (light.cpp Render, fs_classic_light). It must be the same image as the table's
         for p in spec['parts']:
             if p['type'] == 'light' and not p.get('bulb'):
-                p.update(looks['playfield'].get('inserts', {}).get('light', {}), image='Playfield')
+                p.update(art.get('inserts', {}).get('light', {}), image='Playfield')
+    if looks:
         looks_build.move_lamps(spec['parts'], spec_path)   # lamps under a plate go where it lets them show
     lx = looks_build.Looks(spec_path, work_dir, os.path.dirname(os.path.abspath(out_dir)))   # plates and toys: kept apart from spec['parts'], so no check, no test and no shot sees them
     spec['parts'] += lx.timers()
@@ -2132,7 +2138,7 @@ def main(spec_path, tpl_dir, out_dir, work_dir, *flags):
     for f in os.listdir(os.path.join(tpl_dir, 'images')):
         if os.path.splitext(f)[0] in KEEP_IMAGES:
             shutil.copy2(os.path.join(tpl_dir, 'images', f), os.path.join(out_dir, 'images', f))
-    if looks:   # the playfield's art, made here from the photo the looks file names (scripts/playfield_image.py)
+    if art:   # the playfield's art, made here from the photo the looks file names (scripts/playfield_image.py)
         import playfield_image
         pf_src = 'Playfield.webp'
         img, info = playfield_image.make(spec_path, work_dir, os.path.join(os.path.dirname(os.path.abspath(out_dir)), 'playfield-sources.png'))
@@ -2187,7 +2193,7 @@ def main(spec_path, tpl_dir, out_dir, work_dir, *flags):
     spec['_tpl_dir'] = tpl_dir
     script = build_script(spec, autotest, real_random)
     if snd:
-        script = gen_sounds.script(spec, snd, script)
+        script = gen_sounds.script(spec, snd, script, out_dir)
     script = lx.script(script)
     bgl = os.path.join(os.path.dirname(os.path.abspath(spec_path)), 'backglass.json')
     if looks and os.path.exists(bgl):   # the backbox speaker lights on the backglass screen ("lights": false in that file leaves them out)

@@ -32,7 +32,7 @@ parts of known height, from the manual's scale drawing (format: head of `looks_c
             "levels": {"left flap": [12, 4], "left plate": [113, 2, "left flap"]},
             "raised": [["flap rivet, left", [767.3, 1228.3], [144.6, 580.5], "left flap"], ...]}},
  "playfield": {"photo": "top", "px_per_unit": 2, "masks": {"parts": true}, "covers": []},
- "add": [], "hide": [], "no_top": []}
+ "insert_print": {}, "add": [], "hide": [], "no_top": []}
 ```
 
 Tried on the first title's data, 2026-12-22: this file alone gives the camera (within 1 % of the final one, 40 s) and a playfield image (10 minutes on a full SERVER). The open
@@ -61,8 +61,10 @@ One person, before anybody draws. The first title skipped most of this, and poin
 | # | Step | Needs | Script, and what comes out | Good when | The check can't see |
 |:--|:--|:--|:--|:--|:--|
 | 1 | Playfield image | 2.1, 2.2, 2.9 | `playfield_image.py`: one flat image, raised parts cut out and filled | `check_looks.py`: every insert within 6 units. `playfield-sources.png` looked at: large plain areas are drawn, not smeared | whether a filled place looks right |
+| 1b | The real print between, beside and under the parts | a build with ramps and toys (3, 4), the slanted photos | `floor_views.py --register`, then the outlines "free", "through", "not", "only" in the views file, then `playfield_image.py` again | squares agree within 0.5 units; `--share` goes up; each photo's outlines looked at, enlarged | steel that mirrors the print, a ramp's edge that bends it, printed plastic that looks like print: they pass every mask. Name them in "not" |
 | 2 | Printed plates, apron | 2.2, 2.3 | outlines by `trace_outline.py` or `unfold_part.py`; `plastics_image.py --check --compare`: sheets and walls | corners within 8 units; no lamp hidden that the photo shows | glare in the photo |
 | 3 | Ramps | 2.2, 2.3 | `ramp_look.py`: clear walls, strips, flaps, domes, screws. `ramp_view.py`: picture beside the photo | `ramp_look.py --check`: 8 units, exit 1 above it; a ball on the ramp stays visible | how milky the clear parts are in VPX |
+| 3b | Wire ramps | 2.3, the spec's `ramp_type` | `wire_look.py`: rails, cross wires, uprights, end ring, all wire ramps in one still mesh. `--side <png>`: picture from the side and from above, with balls | `--check`: a ball at most 2 units deep in a wire, every upright on something solid | the machine's own wire: distances, side rail height and steel start as general values. Measure them in the photo, read the feet off the top view |
 | 4 | Toys with flat printed faces: buildings, boxes, signs | 2.2, 2.5 | `plates.py build`, then `render`, `corners`, `clear`; missing prints by `flat_art.py`, `tint_art.py`, `paint_wall.py` | corners within 8 units; `clear` names no face in a ball's way | a blank face: `looks_lint.py` |
 | 5 | Back panel, cabinet sides | 2.2, 2.4, 2.5 | `flat_art.py`, then `plates.py` | its lamps sit in their holes; `check_play_same.py`: view within 5 px | colours where no photo looks |
 | 6 | Figures | 2.2 | `toy_cam.py`, `toy_mesh.py`, `toy_render.py`, `place_models.py` (`toys-3d.md`) | outline within 2 units in two photos, one of them from above | the face: look at it close up, also from the player's height |
@@ -111,11 +113,14 @@ looks part seen moving; `Measure-Speed.ps1` in play and with all lamps; `Test-Sa
 | What you see | Why | Do |
 |:--|:--|:--|
 | Steel is black | Material type 1 is a mirror, and it mirrors VPX's dark surroundings | Type 0 with a brushed picture at the photo's brightness. A tall rail shows the playfield before it: `hardware_look.py` "mirror" |
+| Steel is one flat grey, however good the material | Polished steel looks like the room round it, and VPX has none | `ramp_look.py` "seen": the part shows what the photo's camera saw there. Only with a photo from nearly the player's own direction (within some 3 degrees here). A face that looks up needs 1.5 times the light of an upright one |
 | The whole table is smaller on the screen | A looks wall is taller than the table's tallest | Build it as a mesh (`looks_build.py` does); check: the view in `check_play_same.py` |
 | A print is gone, plain steel lies there | A collision block's flat top is as high as the plate or higher | `looks_lint.py` names the pairs; then "hide", "no_top" or thin steel by `hardware_look.py` |
 | The still shows another part of the table than the player sees | VPX's lens angle spans the screen's height: a still taken upright needs another angle and swapped scales | `legacy_view.py --still-ini` |
 | Black dots in lamp light | Normals of length 0 in a mesh | `looks_build.py` mends them; `looks_lint.py` finds them |
 | Lamps under a clear part don't glow | The clear mesh writes depth, so what lies under it is not drawn | `use_depth_mask` off for every clear part |
+| Letters on a lit insert are grey | VPX draws insert lights before GI, and GI makes the lit ground about 3 times brighter: far above white it wins over the black in every pixel that has a bit of both | `"insert_print": {}` in the looks file (`insert_print.py`: the lights come after GI, the print gets more ink). Check: `insert_print.py ... --still`, ground against print beside the photo. Weaker lamps only cost colour |
+| An insert light on a wall ("surface"), and VPX's Cupped Inserts miss it | They look only at lights that stand on no wall | A stand-in of the same outline that never shines (`insert_print.py` makes it, `check_play_same.py` asks for it) |
 | A grey veil over all art | Tone mapper, lamps that add light, the playfield's sheen, reflection, bloom: each a little (measured one by one) | The light plan: neutral tone mapper, `modulate_vs_add` 1, little sheen, reflection and bloom |
 | Milky ramps | Clear plastic adds white only to what lies under it; the white discs of the bulbs in front of it add more | Grey `clearcoat_color`, `edge` 0.4, bulbs under the plate |
 | Blank signs, no error | "take" copied a toy while its worker was building it | Wait for his "done"; the log prints a hash per toy; `looks_lint.py`: blank print |
@@ -125,6 +130,7 @@ looks part seen moving; `Measure-Speed.ps1` in play and with all lamps; `Test-Sa
 | A toy stands or leans wrong | Its height came from two photos with nearly the same direction | A third photo from another side, or the manual's scale drawing |
 | A hidden part comes back in play | The table script sets its `.Visible` | `looks_build.py` takes those lines out and stops when one is left |
 | Wires standing on prints | Triggers for light beams are drawn as rollover wires | Section 2, point 7; `looks_lint.py`: beam as a wire |
+| A ball runs through a rail of a wire ramp | The ramp is wider than a ball needs; VPX sets a wire ramp's width by itself | 52 to 56 wide; `spec-format.md`, "A wire ramp" |
 | "Lamps are missing" | A play run lights only what the ROM needed in it | Compare the packs, not two runs |
 | Colours differ between two groups | Each took its colour from another photo in other light | One photo is the reference; the others get a "gain" measured on a print both show |
 
@@ -157,11 +163,11 @@ About 8 sessions at the same time, 3 h 46 min from the first branch to the first
 | 1 | Build, checks, still, picture, comparison: typed one by one for every step | do it in one | **Built:** `Looks-Step.ps1`, with the still's ini out of `legacy_view.py` |
 | 2 | Looking for faults we know in every picture | find them in the pack, in less than a minute | **Built:** `looks_lint.py`. Tried on seven old builds: it finds the blocks over prints, wires, blank signs and black dots that people had found by eye, and none where they were mended |
 | 3 | Reading each toy corner in each photo (some 300 readings on the first title) | place the corners by the known cameras, find the nearest edge, ask only where there is none | open; the largest piece |
-| 4 | Outlines on the photo of everything that hides the playfield ("covers") | draw the finished toys from the photo's camera and use that as the mask | open; `table_view.py` draws them already. Only works once the toys exist, so the playfield is made twice |
+| 4 | Outlines on the photo of everything that hides the playfield ("covers") | draw the finished toys from the photo's camera and use that as the mask | **Built:** `floor_views.py`, for every photo. It needs the finished parts, so the playfield is made twice. Hand work that stays: some ten outlines a photo where our part is wider than the real one, or where steel mirrors the print |
 | 5 | Brightness of each material, by trying | compare a VPX still with the photo, part by part, and propose the factor | open; `table_view.py` does it without VPX's light |
 | 6 | The layout under the parts ("ground"), traced from the bare playfield | trace areas of one colour | open |
 | 7 | Which part follows which motor, and its curve ("follow") | read the motor's range from a test log | open |
-| 8 | Wire ramps: no script gives them a look | VPX has its own wire ramps (`ramp_type` 1 to 5 in the spec), with a steel material | open; not tried |
+| 8 | Wire ramps: VPX draws bare pipes, half black | draw them from the spec | **Built:** `wire_look.py`. Tried on made-up ramps of every kind, with real balls; not yet held against a photo of a real one (there is none on disk) |
 
 ## 8. Is a title ready? The check for the next one
 

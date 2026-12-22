@@ -27,6 +27,8 @@ The JSON (titles/<title>/looks-plates.json): "root", "points", "levels", "photos
               "windows": {"prefix": "HouseWin", "lift": 0.5, "dim": 0.4, "lamps": {"138": {"on": "wall face", "outline": [[s,t,h], ...]}}}
                  lit windows: each becomes its own mesh (prefix + lamp number) just in front of its wall, with the picture as
                  photographed; the wall behind keeps the window dimmed, as with the lamp off. Without "outline": the whole face
+                 "through": 3 with "tex": a hole in the sheet behind a print, lit from behind: the drawing is the hole (white on black, from
+                 the outline's own corner), the picture is the wall's print that many times as bright; the wall itself stays as it is
                  "faces": ["eye_front.to", ...] instead of "on": a lamp inside a moving mesh. Its lit faces are one mesh with that mesh's
                  pivot; the looks file gives it both, the lamp and the motor: "HouseWin148": [{"lamp": 148}, {"mech": 3, ...}]
 Shapes (all numbers in s, t, h; "src" says where they come from, "tex" what is on them, "ppu" another sharpness):
@@ -303,7 +305,12 @@ class Toy:
             self.meshes[m] = {'pivot': [round(float(v), 2) for v in P.mean(0)], 'follows': 'lamp ' + n, 'home': home}
             self.mesh[m] = [f]
             self.face[f.name] = f
-            wall.windows = getattr(wall, 'windows', []) + [P]
+            if self.T['meshes'][home].get('follows'):
+                self.meshes[m].update(pivot=self.T['meshes'][home]['pivot'], follows='lamp %s, moves with %s' % (n, home))
+            if 'through' in d:              # light through holes behind a print: the holes are the drawing, the picture is the print
+                f.tex, f.origin, f.through = d['tex'], (0, 0), (wall, d['through'])
+            else:
+                wall.windows = getattr(wall, 'windows', []) + [P]
         self._photo = {}
 
     def table(self, P):
@@ -601,6 +608,11 @@ def picture(toy, f):
     if not hasattr(f, 'img'):
         m = next(m for m, F in toy.mesh.items() if f in F)
         f.img, f.how = bake(toy, m, f)
+        if getattr(f, 'through', None):         # lit from behind through its drawing's holes
+            wall, k = f.through
+            P = f.world()
+            uv = np.stack([P @ wall.e1 - wall.o[0], P @ wall.e2 - wall.o[1]], -1) * wall.ppu
+            f.img = np.clip(f.img / 255 * sample(np.asarray(picture(toy, wall), np.float32), uv) * k, 0, 255)
         if getattr(f, 'windows', None):         # the wall with its lamps off
             a = Image.new('L', tuple(int(v) for v in f.size), 0)
             for P in f.windows:
