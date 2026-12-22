@@ -69,6 +69,7 @@ Dim atAimName, atAimPhase, atAimTry, atAimPct, atAimMissLo, atAimMissHi, atAimHi
 Dim atAimArmed, atAimFired, atAimFirstSw, atAimFire, atAimFireT, atAimP1, atAimP2, atAimMs, atAimFiredPct, atAimMsLo, atAimMsHi
 Dim atFireState : atFireState = ""
 Dim atAimRes, atAimU, atAimLast, atBackSince, atAimBalls, atCrowdSince, atFreed : atBackSince = 0 : atCrowdSince = 0 : atFreed = False
+Dim atLastSw : atLastSw = 0
 Dim atAimOdd, atAimSkips, atAimTries, atAimCentre, atTrackRescued, atDropOn, atDropT0, atDropWhere, atDropY0, atDropSkipBack, atSuiteDone, atAimNear, atAimSet, atAimReady : atAimSet = False : atAimReady = False
 atAimName = "" : atAimArmed = False : atAimFired = False : atAimFirstSw = -1 : atTrackRescued = False
 atDropOn = False : atDropSkipBack = False : atSuiteDone = False : atDropWhere = ""
@@ -168,6 +169,7 @@ End Sub
 Sub ATLog(m)
 	Debug.Print "AT " & FormatNumber((GameTime - atT0) / 1000, 2) & "s " & m
 	If Left(m, 3) = "sw " Then   ' the suite listens to switch closures: an aim try's first switch, a drop that ends in a lock
+	atLastSw = GameTime   ' the game starts its ball search 10.5 s after the last switch (ATKeepAwake)
 		If atAimArmed And atAimFirstSw < 0 Then atAimFirstSw = CInt(Split(m, " ")(1))
 		If atDropOn And atDropWhere = "" And InStr(m, " in (") > 0 Then atDropWhere = "lock (sw " & Split(m, " ")(1) & ")"
 	End If
@@ -470,6 +472,19 @@ Function ATTrackedBack(s)
 		If b(i).ID = atTrackID And b(i).Y < 1450 Then ATTrackedBack = ATRestSpot(b(i)) And Sqr(b(i).VelX ^ 2 + b(i).VelY ^ 2) < 0.3
 	Next
 End Function
+Function ATTrackedGone(b)
+	Dim i : ATTrackedGone = True
+	For i = 0 To UBound(b)
+		If b(i).ID = atTrackID Then ATTrackedGone = False
+	Next
+End Function
+' a suite shot holds its ball on the bat without the flipper button, so the game thinks the ball is lost: 10.5 s after the last
+' switch it fires every coil, opens the control gate and drops the garage post (rs17-ready: a lit house ball let go with that gate
+' open rolled into the back door). A real game doesn't search while the button holds the bat up. So: a slingshot switch, not logged
+Sub ATKeepAwake
+	If Not atSuite Or atAimName = "" Or BldKeepAwake = 0 Then Exit Sub
+	If GameTime - atLastSw > 6000 Then atLastSw = GameTime : vpmTimer.PulseSw BldKeepAwake
+End Sub
 ' the spin of a ball rolling at a fraction f of its speed (0 = none). Rolling: spin = speed / radius about the axis across the
 ' path; angular momentum = 0.4 x mass 1 x radius 25 ^ 2 x that = 10 x speed
 Sub ATSpin(bl, f)
@@ -587,8 +602,11 @@ Sub TrackTimer_Timer
 		If atSuite And UBound(b) >= 1 And bl.ID <> atTrackID Then Exit For
 			If (bl.X - dr(0)) ^ 2 + (bl.Y - dr(1)) ^ 2 < dr(2) ^ 2 Then
 				ATLog "RESCUE from " & CInt(bl.X) & "," & CInt(bl.Y)
-				If bl.ID = atTrackID Then atTrackRescued = True   ' a suite try or drop ended in a drain
-				If bl.ID = atTrackID And atTrackUntil > 0 Then atTrackUntil = 0 : ATLog "track off " & atTrackName & " (caught at the drain)"
+				Dim mine : mine = (bl.ID = atTrackID)
+				' a lock keeps the ball and lets out a new one with another ID: its drain ends the try too (rs17-ready: 25 s lost after each lit house)
+				If atSuite And atAimName <> "" And Not mine Then mine = ATTrackedGone(b)
+				If mine Then atTrackRescued = True   ' a suite try or drop ended in a drain
+				If mine And atTrackUntil > 0 Then atTrackUntil = 0 : ATLog "track off " & atTrackName & " (caught at the drain)"
 				bl.X = atRescue(0) : bl.Y = atRescue(1) : bl.Z = bl.Radius : bl.VelX = 0 : bl.VelY = 0 : bl.VelZ = 0   ' on the playfield (r27: a false HOP 50 at the rescue point)
 				If atHop.Exists(bl.ID) Then atHop.Remove bl.ID
 				Exit For
@@ -802,6 +820,7 @@ End Sub
 Sub AutoTestTimer_Timer
 	Dim s : s = (GameTime - atT0) / 1000
 	ATLampShowStep s
+	ATKeepAwake
 	Select Case atStep
 		Case 0
 			If s > 12 Then

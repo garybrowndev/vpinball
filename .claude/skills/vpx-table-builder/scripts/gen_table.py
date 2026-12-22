@@ -979,6 +979,7 @@ def suite_items(spec, say, flippers):
     say('Function BldEveryCopy(n)')
     say('\tBldEveryCopy = %s' % (' Or '.join('n = "aim:%s"' % s['name'] for s in su.get('shots', []) if s.get('every_copy')) or 'False'))
     say('End Function')
+    say('Const BldKeepAwake = %d   \' a switch the harness closes when a suite shot has had none for 6 s (spec test.keep_awake; 0 = none)' % int(spec.get('test', {}).get('keep_awake', 0)))
     say('Function BldDropLimit : BldDropLimit = %d : End Function' % int(su.get('drop', {}).get('limit_s', 20)))
     if TEST_ITEMS is not None:
         for n, x, y, _, _ in items:

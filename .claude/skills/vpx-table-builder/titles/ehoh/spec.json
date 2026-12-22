@@ -227,6 +227,7 @@
     {"name": "backdoor", "x": 430, "y": 85, "vx": -4, "vy": 0, "expect": [48], "note": "M6b: a slow ball rolling left behind the house drops through the back door into the cellar (48; the lock pulses 47 itself). r62: from y 45 it rolled above the hole into the left orbit"}
   ],
   "test": {
+    "keep_awake": 7,
     "skill_switch": 63,
     "lock_watch": {"name": "garage", "coil": 13, "balls": 3, "in": [120, 240, 192, 412], "out": [20, 560, 140, 700], "_note": "the garage lock behind the up-down post, and the left orbit lane its balls leave through: which shot locked each ball, and do all of them come out when the post drops"},
     "_skill_note": "The first ball served on the last copy is plunged and dropped through top lane 63 first: the ROM strobes lamp 183 (pop bumper flash) on a skill shot, a top lane as the first lane after a plunge (m6-rom-probe lp1/lp2), not on pop hits.",
@@ -717,7 +718,7 @@
         "name": "house at game start",
         "every_copy": true,
         "flipper": "R",
-        "at": 48.5,
+        "at": 51.5,
         "made": [
           43
         ],
@@ -764,7 +765,7 @@
             ]
           }
         ],
-        "_src": "the house is lit once per game, at its start, so every copy of the suite shoots it first: 6 copies, 6 lit tries. 48.5 % from rs11-back; take the middle of the house window"
+        "_src": "the house is lit once per game, at its start, so every copy of the suite shoots it first: 6 copies, 6 lit tries. rs17-ready: at 48-49 % the ball passed 19-52 to the right (7 of 20 reached 43 first, most hit 46), so about 3 % later; take the middle of the house window once it is measured"
       },
       {
         "name": "left orbit",
