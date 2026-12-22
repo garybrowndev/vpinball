@@ -136,6 +136,9 @@ def main(log, bg, stem, spec=None):
         expect.update({'plunge:' + ms: [str(x) for x in sw] for ms, sw in pexp.items()})
         for ms, sw in json.load(open(spec, encoding='utf-8')).get('plunge_tests', {}).get('expect_any', {}).items():   # the top lanes: 63 or 64
             expect.setdefault('plunge:' + ms, []); ANY['plunge:' + ms] = [str(x) for x in sw]
+        sks = json.load(open(spec, encoding='utf-8')).get('test', {}).get('skill_switch')
+        if sks:   # the skill shot: the plunged ball's first switch is that top lane
+            expect['skill:%d' % sks] = [str(sks)]
         le = json.load(open(spec, encoding='utf-8')).get('test', {}).get('launch_expect')
         if le:   # every ball the game launched itself must reach these (the skill-shot gate path)
             expect['launch'] = [str(x) for x in le]

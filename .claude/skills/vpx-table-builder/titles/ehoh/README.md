@@ -55,7 +55,7 @@ candidate; r9 is it with the switch sweep harness.
 - **Switches added:** standups 25-27, 89-91 (3-banks), 45/46 (house), 68 (pop target), 74/75 (crypt); spinner 81;
   rollovers 32 (left loop), 83 (right loop); cellar VUK 48 (enter opto 44, coil 18) and crypt VUK 86 (crypt opto
   76, coil 17) as holes the game kicks out of.
-- **Lights:** every playfield lamp from page 22 (`lights-p22.json`, 156 light parts): inserts, RGB arrows as three
+- **Lights** (replaced 2026-12-21, see "Lamps and LEDs"): every playfield lamp from page 22 (`lights-p22.json`, 156 light parts): inserts, RGB arrows as three
   pure-colour lights, GI strings 171-174, pop lamps 180-182, flashers 183-192/195. `Lights(n)` arrays, driven by
   core.vbs (`UseLamps = 1`) with the game's fades.
 - **Receipts:** r9 on SERVER, 260 s, three games: VPMU's switch closures include all 30 switches the spec places
@@ -376,11 +376,33 @@ small ball model) and the manual's drawings (`m6-mechs-notes.md`), not from gues
 
 ## M6.9 (2026-12-21): both orbits, the garage lane and the plunges, in test (not installed)
 
-- **Where the walls come from now:** the manual's rubber figure (p38), which is drawn without the ramps. Many lines of the switch figure (p17) that M6.5 to M6.8 built as walls are ramp flanges or the raised stair landing (lesson 67).
+- **Where the walls come from now:** the manual's rubber figure (p38), which is drawn without the ramps. Many lines of the switch figure (p17) that M6.5 to M6.8 built as walls are ramp flanges or the raised stair landing (lesson 68).
 - **Right orbit:** the lane, spinner 81, the crypt side and the top right arc are redrawn, so a ball goes round without a hit. The shooter lane opens into it through a one-way flap (`flaps` in the spec): a launched ball pushes past, an orbit ball rolls along it.
 - **Left orbit:** the outer wall runs down behind the house as one curve, the divider has a round end, and the false corner behind the house is gone. Rollover 32 sits in its drawn slot at the top of the bend.
 - **One-way gate at the top right** (`TopRightGate`, p38 and p17): balls moving left pass, a ball from the left orbit is stopped. So a left orbit goes 32, then a top lane (63 or 64), then the pops, as in the manual and on video (rules.md D1; Gary: "you go with manual and video").
 - **Garage:** the steel loop round its top (`GarageLoop`) and the wedge beside the lock (`GarageLockRight`) turn a garage shot left and down into the lock. With three balls in it, coil 13 lets all three out into the left lane before the post comes back up (r90te).
 - **Top lanes:** the five lane rubbers have their drawn size, and the dividers stop at them, so a ball meets rubber there.
 - **Plunges:** plunger `speed_fire` 180 (was 240). By how far the ball goes back with the plunger (full is about 67): up to 50 it falls back through the spinner, 50.5-52 a top lane, 53-55 the back door, 57 and more round to the left orbit (r90te on the cabinet). At 240 no pull reached the top lanes. The setting also scales the cabinet's real plunger, whose feel only Gary can judge.
-- **Test harness:** real flipper shots are checked for getting in, going round and hits on the way (`flipper_shots.checks`); placed balls carry spin; plunges pull to a depth (lessons 68, 69).
+- **Test harness:** real flipper shots are checked for getting in, going round and hits on the way (`flipper_shots.checks`); placed balls carry spin; plunges pull to a depth (lessons 69, 70).
+
+## Lamps and LEDs (2026-12-21), in test (not installed)
+
+Every playfield lamp is placed, coloured and lit by the ROM: 120 lamp numbers. `lights-p22.json` holds the data.
+
+- **Places:** inserts sit on their outlines as p17 draws them, at the drawn size. The seven arrows, DIRECTOR'S CUT and the lower 99 have their real shape. The p22 labels used before are up to 24 units off. Only the first 99 is still on its label (no outline drawn).
+- **Colours:** read by eye from the LE photo, ring and centre apart (SHOOT AGAIN: red ring, orange face). An unlit insert shows its plastic.
+- **Lamps that change colour:** nine RGB LEDs (seven arrows, two floods) have three lamp numbers each. Each is one light, and the script mixes its colour from the three levels the ROM sends. Red + green gives yellow (picture `62-63`); all three give white.
+- **House windows 138-148:** read at their lit openings in the photo and put on the front face of each wing, so each has its own height. 141 / 142 are the LOCKED 1 / 2 panels (the manual calls them Lock 1 / Lock 2). Boards by side come from the manual's part numbers. **Approx:** which window within a board is which number has no source; 146 (round window) and 147 are guesses. They float until the house itself is built (M7).
+- **What fires 183 and 187** (both are LED channels; this ROM has no flasher coils). The events measured one at a time in the headless probe:
+
+  | Lamp | ROM event | In the test |
+  |:--|:--|:--|
+  | 183 pop bumper flash | a **skill shot**: a top lane (63 or 64) as the first lane after a plunge; about 16 strobes of 67 ms. 90 pop hits in the probe never lit it | the last copy plunges its first served ball and drops it through 63 |
+  | 187 trunk flash | the **trunk lid opens** (targets 25-27 complete, coil 10), and again on a trunk lock; strobes of 33 ms | targets 25-27 and the ramp stay on one copy, in order |
+
+  Both also flash in the lock light shows: about 1 s after a ball reaches the cellar, and as a garage ball locks (r91lp, r92lp logs).
+  The probe is `F:\Spike2\builder\elvira\manual\m6-rom-probe\harness\lamp_probe.py` (`lp1.log`, `lp2.log`).
+- **Not placed:** 175 (backpanel GI), 193 (Moon), 194 (Skill Shot): on the back panel, which is not built. 220-288: speaker lights in the backbox. 1-5 drive motors.
+- **Receipts:** r92lp on SERVER, 2026-12-21, two full 420 s copies (a third was closed from inside VPX 10 s in, not by the test): 156 of 156 light parts lit by the ROM (120 of 120 lamp numbers), 0 out of place or wrong colour, no script errors. The same on the cabinet with r91lp (2 copies, 300 s). Pictures: `F:\Spike2\builder\elvira\review\lamps\r92lp_lamps_review.png` and `r92lp_all_lamps_on.png` beside it.
+- **The short lamp test** (one copy, 68 s, merged harness, r97lp): `Play-Test.ps1 -Title ehoh -Rev r97lp -Copies 1 -Tag l1 -Scenario 'shot:trunk ramp x3 after 25 26 27 wait 4','skill x3','lamps 183 187'`. Exit 0: 183 flashed 0.37 s and 0.25 s after switch 63 on both skill shots, 187 within 0.02 s of all three trunk openings (coil 10), 156 of 156 parts lit, no script errors.
+- **Shots that failed in that run,** none of them lamp work (light parts have no colliders in play): left orbit (hard bounce at 591,90) and right orbit round (ends at 418,388) fail the same way in r88's full test. The first left ramp shot stops at the ramp's crest (130,80) and rolls back. Crypt exit blocked at 824,1067, also seen in r90oa and r90ob.
