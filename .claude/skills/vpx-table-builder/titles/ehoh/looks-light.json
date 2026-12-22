@@ -285,6 +285,14 @@
    "gpu_p99_ms": 6.1,
    "late_frames": 0
   },
+  "hidden_inserts": {
+   "_about": "Parts cover the middle of these, on the real machine too: the LE photo has them as hidden (looks-ehoh.json, photos.le.hidden). check_light.py leaves them out of the count of weak inserts. Seen in the stills of r187m71.",
+   "L11": "left outlane plastic and its red dome",
+   "L14": "right outlane plastic and its red dome",
+   "L99": "FOR SALE sign and the right gargoyle of the house",
+   "L99_1": "right ramp: a plate over the right half, the left half lights",
+   "L132": "BEAST BOOSTER sign and a dome plastic, the ring around lights"
+  },
   "dark_level": 0.45,
   "view": {
    "_about": "Where four inserts are in a still, as shares of its width and height, per view: only the start of check_light.py's fit, which then finds every insert itself and takes the view that fits. server: server-test.ini, read off r97lp. cabinet: Play-Test -LampShow -Machine cabinet with ViewCabRotation 0 (not what Gary sees: other field of view), read off l1b's still. gary: his own view, landscape and turned upright (Measure-Speed.ps1 stills), worked out from a still with his ini.",
