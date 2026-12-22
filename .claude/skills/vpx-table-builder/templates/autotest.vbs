@@ -664,7 +664,7 @@ Sub FlipTimer_Timer
 	Dim i, a : a = 0
 	If UBound(b) >= 0 Then a = ATActive(b)
 	For i = 0 To UBound(b)
-		If b(i).ID = atTrackID Then a = i
+		If b(i).ID = atTrackID And atFlipStage <> -1 Then a = i   ' a new shot takes the ball in play, not the one followed last (r112go: that one sat in the garage lock)
 	Next
 	If atPhysBuild And atFlipStage >= 0 And atTrackID >= 0 Then ATPhysParkOthers atTrackID   ' r89pj: shots of one contact point 17 degrees apart, another ball in the way
 	' a flipper shot in progress: 0 settle in the cradle, 1 dropped, 2 fired, 3 released, then tracked to the end
