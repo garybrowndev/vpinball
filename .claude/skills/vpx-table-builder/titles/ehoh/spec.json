@@ -615,7 +615,8 @@
       "entries": [
         {
           "part": "TrunkMouth",
-          "max_speed": 6,
+          "max_speed": 1,
+          "_max_speed": "M6.11: only a ball that comes to rest in the pocket locks, as on the real table, where it has to lie on micro switch 28; catch_still takes it 0.1 s later. At 6 the lock also swallowed balls that had already bounced off the guide and were on their way out at 4 to 5: game launches (83, 32, down the left orbit, right slingshot) at 11.6 per 10 ms, 6 of the 7 launch balls in the M6.9 and M6.10 logs. The opening itself stays: it is as drawn (p38) and as Stern's photo 89847500 shows it",
           "catch_still": true
         },
         {
