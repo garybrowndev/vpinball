@@ -76,7 +76,9 @@ cabinet load check (#39); Gary's play pending. Details and receipts: `titles/eho
    name-clash check (also: no script-level name may hide a VBScript built-in, e.g. `atN` = `Atn`), `-Convert` with the
    pinned cabinet exe, round trip (no keys dropped), `-Audit`, sidecars (`.ini`, `.nix`), and for `-AutoTest` a 45 s
    load check (one Play-Test copy, `-Tag loadcheck`) that fails on any script error in the log (`-SkipLoadCheck` skips
-   it). New folder per revision, never reused.
+   it). New folder per revision, never reused. The build fails when the audit says a part reaches into the ball,
+   unless that spec part has `audit_ok: "<reason>"`; a gate whose bracket stands in a lane takes `bracket: false`
+   (lessons 57).
 5. **Test on SERVER** (VPMU runs here: see `references/lessons.md`) - an `-AutoTest` build with
    `F:\Spike2\builder\test\server-test.ini` (`-Ini`, never the shared ini) and a PinMAME folder of its own
    (`F:\Spike2\builder\pinmame-test`: `roms` junction, `nvram` restored from the post-Guided-Setup copy before
@@ -85,7 +87,7 @@ cabinet load check (#39); Gary's play pending. Details and receipts: `titles/eho
    `scripts/Save-ProcessWindows.ps1` saves the playfield and LCD windows by handle.
    More copies at once: `-CabinetRuns N` runs N more on the cabinet (see "Cabinet test runs").
    **Read the log review after every test** (Gary, 2026-12-21: "you should be looking at the logs after you run a
-   test"; lesson 53). Play-Test ends with `scripts/Review-RunLogs.ps1` over its runs: one row per distinct problem line
+   test"; lesson 60). Play-Test ends with `scripts/Review-RunLogs.ps1` over its runs: one row per distinct problem line
    (dialog, script error, missing file/ROM/setting, plugin, missing sound, other ERROR/WARN), with count, first time and
    which runs. Exit 3 = the shots passed but the review found script errors or a dialog: not a clean test. A script
    `MsgBox` is never in vpinball.log; Play-Test reads each SERVER copy's dialog windows every 2 s into
