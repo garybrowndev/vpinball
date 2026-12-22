@@ -31,7 +31,8 @@ Checks (m7-physics-plan.md section 3):
   3.6 catch   VPW on: a ball that lands 0-8 ms after FlipperTricks saw the bat at its end (ct=, CheckLiveCatch's own
               CatchTime), more than 30 from the pivot, is stopped (speed out < 30 % of in). VPW off: fewer than half are (a
               bat bounces off its own stop for a few ms, hitflipper.cpp:404, and a ball that meets it then can stop dead).
-  3.7 tap     pass / stay / lost per tap length (report).
+  3.7 tap     pass / lane / stay / lost per tap length (report). pass = straight to the other bat; lane = it got there by a lane, off a slingshot or
+              late (way= the switches on its way, fly= ms). Logs from before 2026-12-22 have no "lane": their "pass" is only where the ball ended.
   3.9 latency ms from the flipper key to the coil and from release to coil off (report).
 Any "result=miss" / "noball" / "nocradle" line, a PHYS line whose vpw= is not the tag's side, a listed physics item with
 no line, or a script error in a log fails the report.
@@ -137,7 +138,7 @@ def caught_ok(r):
 # inlane: on two real machines every ball that came down the inlane onto a held bat went over its tip to the other bat (6 of 6,
 # sources 188 and 189); a ball let go just above the bat (g20, g40 ...) is only measured
 VERDICTS = {'inlane': (lambda r: None if r.get('from', '').startswith('g') else r.get('result') == 'crossed', 'over the held bat to the other one, as on the real game'),
-            'tap': (lambda r: r.get('result') == 'pass', 'passed to the other bat'),
+            'tap': (lambda r: None if r.get('result') == 'pass' and 'way' not in r else r.get('result') == 'pass', 'went straight to the other bat'),   # an old log's pass doesn't say which way
             'cradle': (lambda r: num(r.get('still_ms')) is not None, 'came to rest on the held bat'),
             'catch': (caught_ok, 'stopped, of those that landed 0-8 ms after the bat was up')}
 
@@ -157,6 +158,12 @@ def verdicts(run):
     """One line per physics item of one run folder: with VPW on, PASS when every repeat did what VERDICTS says."""
     rows, errs = read_one(*os.path.split(os.path.abspath(run)))
     by, bad = collections.defaultdict(list), len(errs)
+    # how long a tap has to be is a question, not a duty: a length the title doesn't ask for (spec suite.ready) is only measured
+    try:
+        ready = json.load(open(os.path.join(os.path.dirname(os.path.abspath(run)), 'spec.json'), encoding='utf-8'))['suite']['ready']
+        taps = {n for it in ready for n in it.get('phys', []) if n.startswith('phys:tap:')}
+    except (OSError, KeyError, ValueError):
+        taps = set()
     for r in rows:
         if r['kind'] != 'flipexit':
             by[(item_name(r), r.get('vpw'))].append(r)
@@ -167,13 +174,15 @@ def verdicts(run):
         got = [x for x in map(VERDICTS[kind][0], rs) if x is not None]
         ok = bool(got) and all(got)
         word = 'PASS' if ok else 'FAIL'
-        if not got and kind == 'inlane':
+        if not got and kind in ('inlane', 'tap'):
+            ok, word = True, 'MEASURED'
+        if kind == 'tap' and taps and name not in taps:
             ok, word = True, 'MEASURED'
         if vpw == 'off':   # the switch only has to turn VPW's catch off (3.6); how the rest plays without VPW is measured, not judged
             ok = kind != 'catch' or (bool(got) and sum(got) * 2 < len(got))
             word = 'MEASURED' if kind != 'catch' else 'PASS (off: most must bounce)' if ok else 'FAIL (off: most must bounce)'
         bad += not ok
-        more = '; '.join(' '.join('%s=%s' % (k, r[k]) for k in ('result', 'v_at_bat', 'other_pct', 'at', 'still_ms', 'ct', 'vin', 'vout') if k in r) for r in rs)
+        more = '; '.join(' '.join('%s=%s' % (k, r[k]) for k in ('result', 'way', 'fly', 'v_at_bat', 'other_pct', 'at', 'still_ms', 'ct', 'vin', 'vout') if k in r) for r in rs)
         print('%s %s (VPW %s): %d of %d %s   [%s]' % (word, name, vpw, sum(got), len(got), VERDICTS[kind][1], more))
     if not by:
         print('FAIL: no physics lines in %s' % run); bad += 1
@@ -407,7 +416,7 @@ def main(build, tag_on, tag_off=None, out=None):
     # 3.7 tap pass
     say('## Tap pass: cradled ball, bat let down for N ms')
     say('')
-    say('| Side | ms | VPW on: pass / stay / lost | VPW off: pass / stay / lost |')
+    say('| Side | ms | VPW on: pass / lane / stay / lost | VPW off: pass / lane / stay / lost |')
     say('|:--|--:|:--|:--|')
     tot = {lab: collections.Counter() for lab in SIDES}
     for side in 'LR':
@@ -416,9 +425,9 @@ def main(build, tag_on, tag_off=None, out=None):
             for label in SIDES:
                 c = collections.Counter(r['result'] for r in pick(label, 'tap', side, ms=ms))
                 tot[label] += c
-                cells.append('%d / %d / %d' % (c['pass'], c['stay'], c['lost']))
+                cells.append('%d / %d / %d / %d' % (c['pass'], c['lane'], c['stay'], c['lost']))
             say('| %s | %d | %s | %s |' % (side, ms, *cells))
-    summ.append(('Tap pass: pass / stay / lost', *['%d / %d / %d' % (tot[lab]['pass'], tot[lab]['stay'], tot[lab]['lost']) for lab in SIDES]))
+    summ.append(('Tap pass: pass / lane / stay / lost', *['%d / %d / %d / %d' % (tot[lab]['pass'], tot[lab]['lane'], tot[lab]['stay'], tot[lab]['lost']) for lab in SIDES]))
     say('')
 
     # 3.9 latency

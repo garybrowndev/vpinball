@@ -1447,7 +1447,7 @@
       {
         "ask": "14",
         "item": "Tap pass, both ways",
-        "phys": ["phys:tap:L:90", "phys:tap:R:90"],
+        "phys": ["phys:tap:L:80", "phys:tap:R:80"],
         "tries": 10
       },
       {

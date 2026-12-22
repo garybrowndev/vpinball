@@ -13,7 +13,8 @@
 ' ":u2" = the other bat held up too
 '   phys:cradle:<L|R>:<vy>     a ball dropped onto the held bat, half way along it: bounces off it and ms until it is still
 '   phys:catch:<L|R>:<ms>      a ball sent onto the bat, the bat fired so it is up <ms> before the ball arrives
-'   phys:tap:<L|R>:<ms>        a cradled ball, the bat let down for <ms> and raised again: does it pass to the other bat
+'   phys:tap:<L|R>:<ms>        a cradled ball, the bat let down for <ms> and raised again: does it pass straight to the other bat (result=pass),
+'                              or get there the long way (result=lane: by a lane, off a slingshot, or too late)
 '   phys:path:<name>           a ball put down with a place, speed and roll of its own (spec test.physics.path, usually out of a log) and left
 '                              alone until it is in one of path_ends: every knock (speed changed by 2 or more in 1 ms) as HIT ms x,y,z before -> after
 '   phys:repeat:...            the same flipper shot many times, one script value changed at a time (autotest-repeat.vbs)
@@ -486,17 +487,30 @@ Sub ATPhysCatch(bl, t)
 	End Select
 End Sub
 
+' the lane and slingshot switches closed since the test second t0: a ball that passes from bat to bat closes none of them
+Function ATTapWay(t0)
+	Dim n : ATTapWay = ""
+	For Each n In Split("%TAP_WAY%", " ")
+		If atSwAt.Exists(n) Then
+			If atSwAt(n) >= t0 Then ATTapWay = ATTapWay & "," & n
+		End If
+	Next
+	ATTapWay = Mid(ATTapWay, 2)
+End Function
+
 ' tap pass: both bats up, the ball dropped into this side's cradle; the bat let down for <ms> and raised again;
-' pass = the ball got to the other bat, stay = still on this one after 3 s, lost = below the flippers or away up the table
+' pass = the ball went straight to the other bat, lane = it got there the long way: it closed a lane's or a slingshot's switch (way=) or took
+' longer than %TAP_FLY_MS% ms (fly= from the bat raised to the ball on the other one), stay = still on this one after 3 s, lost = below the flippers or away
+' up the table. Until 2026-12-22 every ball that ended on the other bat was a pass: 34 of M7.2's 38 at 90 ms had come down the far inlane (lesson 119)
 Sub ATPhysTap(bl, t)
-	Dim fl, fo, r : fl = ATFl(atPhysSide) : fo = ATFl(ATOther(atPhysSide))
+	Dim fl, fo, r, way : fl = ATFl(atPhysSide) : fo = ATFl(ATOther(atPhysSide))
 	Select Case atPhysStage
 		Case 0
 			If t >= 300 Then ATPlace bl, atPhysX, atPhysY, atPhysVX, atPhysVY : atPhysT0 = GameTime : atPhysStage = 1 : atPhysD("still") = -1
 		Case 1
 			If ATSpeed(bl) < 0.2 And ATDist(bl, fl(2), fl(3)) < fl(4) Then
 				If atPhysD("still") < 0 Then atPhysD("still") = t
-				If t - atPhysD("still") >= 300 Then ATBat atPhysSide, False : atPhysT0 = GameTime : atPhysStage = 2 : atPhysD("cx") = bl.X : atPhysD("cy") = bl.Y
+				If t - atPhysD("still") >= 300 Then ATBat atPhysSide, False : atPhysT0 = GameTime : atPhysStage = 2 : atPhysD("cx") = bl.X : atPhysD("cy") = bl.Y : atPhysD("t0") = (GameTime - atT0) / 1000 : ATTrackStart atPhys, 10
 			Else
 				atPhysD("still") = -1
 			End If
@@ -507,16 +521,18 @@ Sub ATPhysTap(bl, t)
 		Case 2
 			If t >= atPhysArg Then ATBat atPhysSide, True : atPhysT0 = GameTime : atPhysStage = 3
 		Case 3
-			r = ""
+			r = "" : way = ATTapWay(atPhysD("t0"))
 			If ATDist(bl, fo(2), fo(3)) < fo(4) And bl.Y < fo(3) + 20 Then
-				r = "pass"
+				r = "pass" : If way <> "" Or t > %TAP_FLY_MS% Then r = "lane"
 			ElseIf bl.Y > fl(3) + 35 Then   ' before the harness takes it off the drain (ATDrains, about 50 below the pivots)
 				r = "lost"
 			ElseIf t >= 3000 Then
 				If ATDist(bl, fl(2), fl(3)) < fl(4) + 20 Then r = "stay" Else r = "lost"
 			End If
 			If r <> "" Then
-				ATPhysLog "tap " & atPhysSide & " ms=" & atPhysArg & " result=" & r & " at=" & CInt(bl.X) & "," & CInt(bl.Y) & " cradle=" & CInt(atPhysD("cx")) & "," & CInt(atPhysD("cy"))
+				atTrackUntil = 0 : ATLog "track off " & atPhys
+				If way = "" Then way = "none"
+				ATPhysLog "tap " & atPhysSide & " ms=" & atPhysArg & " result=" & r & " way=" & way & " fly=" & t & " at=" & CInt(bl.X) & "," & CInt(bl.Y) & " cradle=" & CInt(atPhysD("cx")) & "," & CInt(atPhysD("cy"))
 				ATPhysEnd
 			End If
 	End Select

@@ -427,8 +427,8 @@ each bounce item's approach (no other part in the way) and stops if a part has n
 failed check. Run both sides on the cabinet (3 copies, about 7 minutes a side): on a busy SERVER game time runs ahead of the
 physics, so key to coil read 41 ms against 2.8 and bats fired late (r93pp; the report leaves such shots out and counts them).
 **One physics item on any test build**, the normal AUTOTEST one included: `Play-Test -Vpw on -Scenario 'phys:tap:L:70 x5',
-'phys:catch:R:6 x5'`. The report ends with PASS or FAIL per item (`physics_report.py --items <build>/<tag>`): tap = reached the
-other bat, catch = stopped, inlane = went over the held bat to the other one, as on the real game, cradle = came to rest. Inlane balls start `slow` (top of the inlane),
+'phys:catch:R:6 x5'`. The report ends with PASS or FAIL per item (`physics_report.py --items <build>/<tag>`): tap = went straight to the
+other bat (`lane` = it got there by a lane, off a slingshot or too late, and is no pass; only the lengths in the spec's `suite.ready` are judged, others are measured), catch = stopped, inlane = went over the held bat to the other one, as on the real game, cradle = came to rest. Inlane balls start `slow` (top of the inlane),
 `ramp` (off the ramp) or `g80` (let go 80 units before the bat). **The same real balls on two builds:** `test.physics.path`
 (`name: [x, y, z, vx, vy, vz, roll]`, taken from the TR lines of suite logs) gives `phys:path:<name>` items: the ball is put down in that state and left alone, every knock is
 logged with its speed before and after (`HIT`), and the way ends in one of `path_ends` (`[name, x0, y0, x1, y1]`) or after `path_seconds`. Several hundred balls take about 20 minutes. `:e66`, `:b60` or `:f30` after an item's name tries another

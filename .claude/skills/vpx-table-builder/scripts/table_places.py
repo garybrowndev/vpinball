@@ -66,6 +66,7 @@ def places(spec):
         'RIGHT_BAT_A': r['x'] - 54, 'RIGHT_BAT_B': r['x'] + 96,    # (538, 688)
         'LEFT_LANES_X': l['x'] - 76, 'RIGHT_LANES_X': r['x'] + 76,   # (200, 668) outside these a ball that came down is in a lane
         'INPATH_Y': y - 276, 'AWAY_Y': y - 476,        # (1500, 1300) the inlane item: log the path from here, gone back up above that
+        'TAP_FLY_MS': spec.get('test', {}).get('physics', {}).get('tap_fly_ms', 1200),   # a tap pass that takes longer didn't go straight over
         'LINE1_Y': y - 376, 'LINE2_Y': y - 726,        # (1400, 1050) the repeat item: where a shot's spread is measured
     }
     return {k: int(round(n)) for k, n in v.items()}
@@ -73,7 +74,7 @@ def places(spec):
 
 def fill(text, spec, where):
     """A template with its %NAMES% filled in. One left over is a mistake in the template."""
-    for k, n in places(spec).items():
+    for k, n in dict(places(spec), TAP_WAY=' '.join(map(str, tap_way(spec)))).items():
         text = text.replace('%' + k + '%', str(n))
     left = sorted(set(re.findall(r'%[A-Z][A-Z0-9_]+%', text)))
     if left:
@@ -111,6 +112,12 @@ def is_outlane(spec, p):
     if p.get('role') == 'outlane' or 'outlane' in p.get('label', '').lower():
         return True
     return any(q.get('role') == 'drain' and not middle_drain(spec, q) and abs(p['x'] - q['x']) <= 40 and 0 < q['y'] - p['y'] <= 300 for q in spec['parts'])
+
+
+def tap_way(spec):
+    """The switches a ball closes only when it goes the long way from one flipper to the other: the lanes beside the slingshots, and the slingshots."""
+    lanes = {p['switch'] for p in spec['parts'] if p['type'] == 'trigger' and 'switch' in p and (is_outlane(spec, p) or re.search(r'\breturn lane|inlane', p.get('label', ''), re.I))}
+    return sorted(lanes | {p['switch'] for p in spec['parts'] if p.get('sling') and 'switch' in p})
 
 
 def display(spec):
