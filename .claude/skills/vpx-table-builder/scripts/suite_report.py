@@ -258,6 +258,32 @@ def x_at(pts, y):
     return x
 
 
+def first_arrival(pts):
+    """The first time the ball comes back down to the bats, which is when a player plays it: 'flippers' = it touched a bat or came
+    down over one, 'down the middle' = between them, None = it never got there. The test doesn't flip, so what a ball does after it
+    bounced off a resting bat says nothing (rs17-ready: right orbits landed on the left bat, bounced to the sling, then drained)."""
+    i = next((k for k, p in enumerate(pts) if p[1] < 1400), None)   # it left the bat it was shot from
+    if i is None:
+        return None
+    up = None   # where it came down through the raised tips' height
+
+    def between(x):
+        return up is not None and FLIP['up'][1] <= up <= FLIP['up'][2] and FLIP['down'][1] <= x <= FLIP['down'][2]
+    for (x0, y0), (x1, y1) in zip(pts[i:], pts[i + 1:]):
+        inside = FLIP['outer'][0] < x0 < FLIP['outer'][1]
+        if y0 > 1660 and y0 - y1 > 200:   # not a bounce: the test caught it at the drain and put it back up the table
+            return None if not inside else 'down the middle' if between(x0) else 'flippers'
+        if y0 > 1660 and y1 <= y0 and inside:   # turned on a bat (the slings end above that)
+            return 'flippers'
+        if y0 < FLIP['up'][0] <= y1:
+            up = x0 + (x1 - x0) * (FLIP['up'][0] - y0) / (y1 - y0)
+        h = FLIP['down'][0]
+        if y0 < h <= y1:
+            x = x0 + (x1 - x0) * (h - y0) / (y1 - y0)
+            return None if not FLIP['outer'][0] < x < FLIP['outer'][1] else 'down the middle' if between(x) else 'flippers'
+    return None
+
+
 def end_where(track):
     """Where a try's ball ended. The flippers stay down between tries, so a ball that comes back always drains in the end:
     'flippers' = it came down where a player can flip it; 'down the middle' = between the bats, out of reach of both."""
@@ -266,6 +292,9 @@ def end_where(track):
     x, y = track['pts'][-1]
     if x >= 850 and y > 1450:
         return 'shooter lane'
+    first = first_arrival(track['pts'])
+    if first:
+        return first
     if track['rescued']:
         if not FLIP['outer'][0] < x < FLIP['outer'][1]:
             return 'outlane'
