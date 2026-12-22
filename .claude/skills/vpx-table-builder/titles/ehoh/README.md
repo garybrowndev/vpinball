@@ -459,7 +459,11 @@ Known bad in #49: both orbits, as above. Also open from rules.md section 4: no p
 - **Estimates:** landing 75 high (5.30 side view), roof 140 (no source).
 - **Bottom of the left orbit:** the wall now ends on the drawn edge of the guide (p38), and the trunk's sleeve post is a round rubber post. Every ball that comes down the lane reaches the left flipper (x 307-324 at y 1690 in the r108hs games).
 - **Trunk eject spread:** 43 degrees plus or minus 3, speed 40 plus or minus 3 (spec `kick_angle_spread`, `kick_force_spread`), because the two balls on video ran 20-25 units apart. Set both to 0 for the same path every time.
-- **How long the house holds the ball:** until the haunt's intro ends, 11.6 s or more (r111hs, five games). Pressing both flippers skips the intro, and coil 15 fires 0.10-0.17 s later (r110hs, 3 of 3).
+- **How long the house holds the ball:** until the haunt's intro ends, 11.6 to 28.7 s (r111hs, r125m69). Pressing both flippers skips the intro, and coil 15 fires 0.10-0.17 s later (r110hs, 3 of 3).
+- **Proof on the final build r125m69 (real flipper strokes, cabinet, VPW physics on, no script errors):**
+  - Lit house, R 50 %: 43, 54, held 11.6-24.9 s, coil 15, 63, pops in 6 of 6 games (house-final2, house-final3). A seventh shot also locked, but the test closed the table before the house let it go.
+  - Trunk lock, R 69 % with 25-27 closed first: 34, 35, then 28 or 29 in 10 of 10. Both balls kicked out in 5 of 5 games, all up and right; 3 of the 10 went on into the pops, 7 came back off the post at 577,515 (trunk-final2).
+  - The suite's own shots: every ball that reached the stairs went the right way, 11 lit and 40 not lit. In 5 of 6 copies the ROM lit the house a second time in the same game, and that ball was held and let go right too.
 - **Proof with the video-matched kicks:**
   - Lit house by real flipper shots (R 50 % down the bat, one game each): 43, 54, held, coil 15, 63, pops: 5 of 5 (r111hs lit2).
   - Trunk, two balls a game, placed at the mouth with the lid shut: 28, 29, then coil 11 twice, 1.15 s apart. All 6 balls in three games went up and right: 1 into the pops, 1 left along the house front, 4 back off the post at 577,515 (r111hs tk3).
@@ -473,7 +477,6 @@ Known bad in #49: both orbits, as above. Also open from rules.md section 4: no p
   - Next to it, on r107hs: left ramp 2 of 2, back door 2 of 2, garage 2 of 2, lit trunk by the left ramp 1 of 1.
   - Left orbit past the new wall end: 7 of 7 real right-flipper shots (74-78 %) go 32, 64 and into the pops.
   - Stairs lifted by the ROM (48 closed first): 4 of 4 balls roll under them into the cellar hole and come back out on coil 18.
-- **Not checked:** the diverter when the ROM lights the house again later in a game.
 
 ## Lamps and LEDs (2026-12-21), in test (not installed)
 
