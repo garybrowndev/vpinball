@@ -263,7 +263,8 @@ none of it optional:
   lines per wall-clock second, per minute (VPX's clock); and VPMU's emulated/wall ratio (the Stern CPU). A copy needs
   both at about 1.00.
 
-SERVER cap (Gary, 2026-12-21): at most 3 VPX on SERVER at once, counted across all sessions (4 froze his RDP).
+SERVER cap (Gary, 2026-12-21): at most 3 VPX on SERVER at once, counted across all sessions (4 froze his RDP). The copies run at
+below-normal priority, so his own windows come first; if he says SERVER is hard to use, go to 2.
 `-MaxServerCopies` (default 3): a SERVER copy waits for a free slot ("waiting for a VPX slot"), it never fails for it.
 It counts every VPX process on SERVER as well as the slot files, so copies started outside Play-Test count too.
 Every kill in these scripts is by PID or by the run's own command line, never by process name.
