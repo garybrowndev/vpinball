@@ -352,8 +352,8 @@ copies per play test. Re-measure after a VPX, VPMU or table change that adds loa
 | `scripts/physics_report.py` | The physics tests' report (`Build-Table -Physics`): VPW on vs off per test, the bounce checks against VPX's formula and VPW's rubber curve, exit 1 on a failed check |
 | `scripts/check_lamps.py` | Lamp check (Play-Test runs it): every light part lit by the ROM at least once (the harness's lamp watch logs each), at its lights-file place, with its colours (from the round-trip pack). Writes `build\<Rev>\<Tag>\lamps.txt` |
 | `scripts/lamp_colors.py` | Close-up sheets of every lamp on the rectified photo, to read insert colours by eye (`color` = ring, `color2` = centre: one lamp can show two colours), and a swatch to review what the lights file holds |
-| `scripts/video_ball.js` | Follow the real ball in a YouTube video, in the page: finds mode intros, draws time-slice and path pictures. **When sources disagree about a path** (`how-pinball-plays.md`, "Settle it on video"); one job at a time |
-| `scripts/video_to_vpx.py` | Ball positions read off a video -> VPX units, speed, heading, from 8 or more lamps |
+| `scripts/video_ball.js` | Follow the real ball in a YouTube video, in the page: finds mode intros, draws time-slice and path pictures, measures the bats. **When sources disagree about a path** (`how-pinball-plays.md`, "Settle it on video"); one job at a time |
+| `scripts/video_to_vpx.py` | Ball positions and flipper bats read off a video -> VPX units, speed, heading, bat angles, from 8 or more lamps |
 | `scripts/find_circles.py` | Find circles (posts, rings, inserts) in a vector playfield figure page; writes a JSON list |
 | `scripts/register_figure.py` | Align a raster manual figure (e.g. the rubber-location page) onto the reference figure: scale and offset from edge cross-correlation |
 | `references/story-deck.md` | **When Gary asks for the slides / presentation / "what have you done"**: a picture-led deck of the work so far, with how each thing was worked out, republished to the same artifact |
