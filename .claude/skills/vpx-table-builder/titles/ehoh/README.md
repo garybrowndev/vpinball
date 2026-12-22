@@ -511,7 +511,6 @@ The best-tracked real ball (ramp return, right bat held) lands on the left bat a
    ones are in `suite.shots` (`at`) and `flipper_shots` (`at_pct`) in `spec.json`.
 4. Gary plays it: the raised flippers will look a little flatter.
 
-The generator follows the end angle by itself for the VPW flipper triggers and the test's bat positions. Not checked: both bats held up.
-Ours
-then drains 12 of 12, with this side's bat at 70 or at 74 (the other stayed at 70); the video wasn't read for that case.
+The generator follows the end angle by itself for the VPW flipper triggers and the test's bat positions. With
+both bats held up, ours drains 12 of 12 with this side's bat at 70 and at 74 (the other at 70). What the real game does then isn't known.
 
