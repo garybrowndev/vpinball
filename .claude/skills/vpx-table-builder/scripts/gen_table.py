@@ -931,7 +931,7 @@ def build_script(spec, autotest=False):
         say('End Sub')
         if autotest:
             ex = {p['name']: p for p in spec['parts']}[lk['exit']]
-            say('Sub BldExitCheck%s(x)' % lk['name'])   # x: the argument vpmTimer appends (the timer string has no trailing ', check_callbacks)
+            say('Sub BldExitCheck%s' % lk['name'])   # no argument (check_callbacks): with (x) it never ran, r76-r82 "Wrong number of arguments"
             say('\tDim bl')
             say('\tFor Each bl In GetBalls')
             say('\t\tIf (bl.X - %d) ^ 2 + (bl.Y - %d) ^ 2 < 1600 And Sqr(bl.VelX ^ 2 + bl.VelY ^ 2) < 1 Then ATLog "EXIT BLOCKED %s: a ball still at %s (" & CInt(bl.X) & "," & CInt(bl.Y) & ") 3 s after the kick"' % (
