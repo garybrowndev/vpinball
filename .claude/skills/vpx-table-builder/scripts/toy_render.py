@@ -1,9 +1,9 @@
-"""Preview a .glb from a photo's own camera (photo_cam.py), beside the photo, and measure how well the outlines agree.
+"""Preview a .glb from a photo's own camera (toy_cam.py), beside the photo, and measure how well the outlines agree.
 A small z-buffer renderer in numpy. The pictures show the photo, so they go to the work folder, never into the repo.
 
     python -I toy_render.py <job.json>
 
-job: {"photos": "<folder>", "cameras": "<photo_cam out.json>", "out": "<folder>",
+job: {"photos": "<folder>", "cameras": "<toy_cam out.json>", "out": "<folder>",
       "toys": {"<name>": {"glb": path, "texture": path or null, "at": [x, y, z], "turn": deg, "scale": 1}},
       "views": [{"name": "...", "photo": "<file name start>", "camera": "<camera name>", "box": [x0, y0, x1, y1], "zoom": 4,
                  "toys": ["..."], "outline": [[u, v], ...] traced on the photo, or none}]}
@@ -20,15 +20,15 @@ import numpy as np
 from PIL import Image, ImageDraw
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import photo_cam
+import toy_cam
 import toy_mesh
 
 
 def placed(toy):
     V, T, UV, N = toy_mesh.read_glb(toy['glb'])
     k = toy.get('scale', 1)
-    V = photo_cam.turned(V * k, toy.get('turn', 0)) + np.asarray(toy['at'], float)
-    N = photo_cam.turned(N, toy.get('turn', 0))
+    V = toy_cam.turned(V * k, toy.get('turn', 0)) + np.asarray(toy['at'], float)
+    N = toy_cam.turned(N, toy.get('turn', 0))
     tex = np.asarray(Image.open(toy['texture']).convert('RGB'), float) / 255 if toy.get('texture') else None
     return V, T, UV, N, tex
 
@@ -173,7 +173,7 @@ def view(job, v, cams, toys):
     k = v['zoom']
     w, h = int((x1 - x0) * k), int((y1 - y0) * k)
     ph = photo(job['photos'], v['photo']).crop((x0, y0, x1, y1)).resize((w, h), Image.LANCZOS)
-    cam = photo_cam.Cam(cams[v['camera']]['q']).crop(x0, y0, k)
+    cam = toy_cam.Cam(cams[v['camera']]['q']).crop(x0, y0, k)
     img, mask, _ = render(cam, w, h, [toys[t] for t in v['toys']], tint=v.get('tint'), gloss=v.get('gloss', .10))
     mix = np.asarray(ph, float) * .55
     mix[mask] = mix[mask] * .45 + img[mask] * .55

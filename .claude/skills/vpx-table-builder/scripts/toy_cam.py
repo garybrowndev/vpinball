@@ -1,6 +1,6 @@
 """Where a photo's camera stood, and the 3D places of parts that several photos show. numpy only.
 
-    python -I photo_cam.py <points.json> <out.json>
+    python -I toy_cam.py <points.json> <out.json>
 
 points.json, VPX units (x right, y toward the player, h up; 47.06 = 1 inch), photo positions in pixels:
 

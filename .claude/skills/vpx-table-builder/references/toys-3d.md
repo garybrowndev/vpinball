@@ -1,0 +1,74 @@
+# Toys as 3D models: how, and what Elvira's first two taught
+
+For a figure that no flat plate can stand in for (a gargoyle, a skull). Written 2026-12-22, looks step L7 of Elvira. No pictures here: photos,
+comparison pictures and the finished models stay on SERVER in the title's work folder (`models\`), because they show or copy the maker's toys.
+
+## What VPX takes (read in the source, 2026-12-22)
+
+- A mesh is `meshes/<part>.glb` in the pack: meters, Y up, player side toward +Z. `gltf(x, y, z) = vpx(x, z, y) / 1852.7` (50 units = 1.0625 inch).
+- `Mesh::LoadGLB` (`src/math/MeshGLTF.cpp`) reads **only** the first triangle primitive: POSITION, NORMAL, TEXCOORD_0, indices (8, 16 or 32 bit).
+  Colours, materials, textures, nodes and their moves in the file are ignored without a word: apply every transform before writing.
+- Colour comes from the image the part names, times the material's `base_color` (`fs_basic.sc`): keep that white.
+- One `.glb` per part, even when four parts share a shape.
+- `rot_z` of a primitive turns the same way as a target's `rot` (both use `MatrixRotateZ`). JSON name: `prim_rot1_z`. Slide: `prim_trans_z` (`TransZ`).
+- No play: `toy` true, `collidable` false, `hitEvent` false.
+
+## The way that worked
+
+1. **Cameras first** (`scripts/toy_cam.py`). Round inserts have a known place on p17, so each photo gives its camera. One figure that stands
+   four times has one shape: all photos and all four copies are solved together. That gives landmarks to about +-1 unit, and each copy's place.
+   Check: draw the known insert outlines over the photo. Read an insert at the edge the figure draws (the black rim, not the clear plastic).
+2. **Shape from numbers** (`scripts/toy_mesh.py`). The recipe describes the toy as a distance field: ellipsoids, limbs, cuts, a bent sheet for a wing,
+   placed at the measured landmarks. A change is one number, and the mesh is always closed.
+3. **Compare every round** from the photo's own camera (`toy_render.splat`, seconds, no graphics card), with an outline traced on the photo.
+   It reports the outline's mean distance in VPX units. Then look at close-ups of the face: a good outline says nothing about a face.
+4. **Blender for the end** (`scripts/toy_blender.py`, headless): reduce the triangles with more kept on face, hands and feet, and render the finished
+   `.glb` with its texture. The texture is computed place by place from the shape (folds dark, edges light), so no photo is in it.
+5. **Place** (`scripts/place_models.py` + `titles/<set>/looks-models.json`), convert offline, convert back, compare the numbers.
+
+## Traps
+
+| What happened | Why | Now |
+|:--|:--|:--|
+| One figure came out 5 units higher than its three brothers | Its two photos looked at it from similar directions | One straight front view fixed it: all four within 1.4. Two similar views don't fix a height |
+| Two photos pulled the whole solve off (one camera ran away to infinity) | Little floor in view, nearly no perspective | Leave them out; fit their camera afterwards to the solved landmarks |
+| The face looked wrong while the outline was 1.5 units off | Outlines don't see brows, eyes, mouth | Face close-ups from four sides each round |
+| Blender stopped at 24,000 triangles instead of 3,000 | A vertex weight of 0 means "never touch" | Weights never reach 0 (`reduced`) |
+| Smart UV Project cut a small rough figure into hundreds of pieces | Its angle limit breaks at every fold | `toy_mesh.atlas`: 165 pieces and a third fewer vertices |
+| Python took minutes for one mesh | Every point tested every part | `within` skips parts that are far away; `field` works only near the surface |
+| Blender at low priority never finished | Game tests fill all cores | Normal priority, 3 threads. The helper uses the graphics card only while no VPinballX runs |
+
+## Elvira: which pictures show the gargoyles and the skull
+
+All 58 files of `source\stern-site` were looked at on contact sheets (4 are tiny icons). In the cabinet photos (whole machine from outside) both toys are too small to use.
+
+| Picture | Gargoyles | Skull |
+|:--|:--|:--|
+| `8188e163` (LE; a 1600 px copy is in web-ref) | both crypt ones from the front, sharp; right house one, small | whole face from the front, top hidden by the gate |
+| `fececb95` | both house ones, front and **their left side** | - |
+| `cfec19ed` | both crypt ones from front right and above, very sharp; both house ones, one cut off | from above and its right |
+| `0109e8ae` | both house ones, **their right side**, above | - |
+| `cf9b4a57`, `ff1cb4de` (same camera) | all four from above | from above, forehead partly hidden |
+| `d0617d71` (Premium), `be72b5bc` (other edition) | all four from above | hidden: the gate plate is up |
+| `c635fa5a`, `b81c37e7` (other edition, dark metal paint) | crypt pair; house pair, front right and front | hidden |
+| Manual p56, drawings 5.33 and 5.35; p55, 5.32 | - | **the whole skull as a wire mesh**, from the front right and from behind |
+| `web-ref\gargoyle` (references only) | straight front, exact side view, left side, inside of the wings | - |
+
+- **"Four alike" is right**, and measured: one shape fits all four with a misfit of 1.13 (1 = the reading error alone). None is mirrored: every one leans on
+  its own left hand, and its right hand hangs over the right knee.
+- **"The manual shows only a part number" is right for the gargoyle, wrong for the skull**: 5.35 is a true projection (seven points fit within 3 units).
+- Each gargoyle is turned 4 to 6 degrees to its left against its bracket, all four the same way.
+- **Two paints exist.** Stern's photos show lilac grey. An LE sold as no. 358 and an LE filmed out of its box are dark pewter. Both textures are made.
+
+## Elvira: measured sizes (VPX units, 47.06 = 1 inch)
+
+| What | Value | How sure |
+|:--|:--|:--|
+| Gargoyle: sole to horn tip | 64 (1.36 in) | measured, +-1 |
+| Gargoyle: wing tips above the soles, apart | 63; 24.5 | measured, +-1 |
+| Gargoyle: feet, outer toe to outer toe | 24 | measured, +-0.6 |
+| Bracket tops (where they stand) | 66.7 above the playfield | measured, +-1.5: four soles 66.0 to 67.4, front edges 64.1 to 69.3 |
+| Skull: height, width, depth | 58, 40, 62 | measured: face from photos, back from 5.35, +-3 |
+| Skull: between the pupils | 17.9 | measured, +-1.5 |
+| Skull: chin above the playfield when shown | about 3.5 | measured, +-1.8 |
+| Gargoyle's back, underside | - | estimated from the side view; no picture shows them straight on |

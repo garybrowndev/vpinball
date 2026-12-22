@@ -15,7 +15,7 @@ import bpy
 import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import photo_cam
+import toy_cam
 import toy_mesh
 
 FLIP = np.array([1., -1., 1.])
@@ -91,7 +91,7 @@ def from_object(ob, uv=None):
 
 
 def camera(cam, w, h):
-    """stand where the photo was taken: cam is a photo_cam.Cam for a picture of w x h pixels"""
+    """stand where the photo was taken: cam is a toy_cam.Cam for a picture of w x h pixels"""
     s = bpy.context.scene
     ob = s.camera
     if ob is None:
@@ -220,12 +220,12 @@ def for_glb(ob, uv):
 def from_glb(path, image=None, turn=0., at=(0, 0, 0), scale=1., rough=.55):
     """the finished model as VPX will place it: its own normals and texture, turned like rot_z, moved to `at`"""
     V, T, UV, N = toy_mesh.read_glb(path)
-    ob = to_object(photo_cam.turned(V * scale, turn) + np.asarray(at, float), T, os.path.basename(path))
+    ob = to_object(toy_cam.turned(V * scale, turn) + np.asarray(at, float), T, os.path.basename(path))
     me = ob.data
     layer = me.uv_layers.new(name='uv')
     order = T[:, ::-1].ravel()
     layer.uv.foreach_set('vector', np.stack([UV[order, 0], 1 - UV[order, 1]], 1).astype(np.float32).ravel())
-    me.normals_split_custom_set_from_vertices((photo_cam.turned(N, turn) * FLIP).tolist())
+    me.normals_split_custom_set_from_vertices((toy_cam.turned(N, turn) * FLIP).tolist())
     im = bpy.data.images.load(image) if image else None
     me.materials.append(material(ob.name, rough=rough, image=im))
     return ob
