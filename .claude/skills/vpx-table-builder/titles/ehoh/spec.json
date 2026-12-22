@@ -1414,9 +1414,29 @@
         "shot": "right ramp"
       },
       {
-        "ask": "13-16",
-        "item": "Held flipper, tap pass, live catch, VPW on/off",
-        "missing": "only the physics build tests these (physics_report.py)"
+        "ask": "13",
+        "item": "Inlane ball onto a held flipper",
+        "missing": "a slow inlane ball runs over the held bat (README, VPW physics measured); waiting for video of the real one"
+      },
+      {
+        "ask": "14",
+        "item": "Tap pass, both ways",
+        "phys": ["phys:tap:L:70", "phys:tap:R:70"],
+        "tries": 10
+      },
+      {
+        "ask": "15",
+        "item": "Live catch, both flippers",
+        "phys": ["phys:catch:L:6", "phys:catch:R:6"],
+        "tries": 10
+      },
+      {
+        "ask": "16",
+        "item": "VPW physics off: no live catch",
+        "phys": ["phys:catch:L:6", "phys:catch:R:6"],
+        "vpw": "off",
+        "must_fail": true,
+        "tries": 5
       },
       {
         "ask": "19",

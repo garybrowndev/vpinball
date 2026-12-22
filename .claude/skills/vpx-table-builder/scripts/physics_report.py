@@ -140,6 +140,17 @@ VERDICTS = {'inlane': (lambda r: r.get('result') == 'kept', 'kept on the held ba
             'catch': (caught_ok, 'stopped, of those that landed 0-8 ms after the bat was up')}
 
 
+def proof(build, names, vpw):
+    """(good, judged) repeats of these physics items over every run of this build folder: the suite's "Ready for Gary" table."""
+    good = n = 0
+    for tag in sorted({os.path.dirname(os.path.dirname(p)) for p in glob.glob(os.path.join(build, '*', 'run*', 'at.log'))}):
+        for r in read_one(*os.path.split(tag))[0]:
+            if r['kind'] in VERDICTS and r.get('vpw') == vpw and item_name(r) in names:
+                got = VERDICTS[r['kind']][0](r)
+                n, good = n + (got is not None), good + bool(got)
+    return good, n
+
+
 def verdicts(run):
     """One line per physics item of one run folder: with VPW on, PASS when every repeat did what VERDICTS says."""
     rows, errs = read_one(*os.path.split(os.path.abspath(run)))
