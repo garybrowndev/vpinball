@@ -122,7 +122,8 @@ It builds, runs `check_play_same.py`, `check_looks.py` and `looks_lint.py`, take
 8 minutes on a busy SERVER, waiting for a slot included). Look at the picture (made small first) before the next step. One group per build: when something breaks, you know what it was.
 
 **Before it is installed:** `check_play_same.py --against <the build that passed the suite>`; one play run with `check_lamps.py`; every motor and coil that moves a
-looks part seen moving; `Measure-Speed.ps1` in play and with all lamps; `Test-SamePlay.ps1` (about 12 minutes) in place of the full suite.
+looks part seen moving, and `check_moves.py <build>\pack` at exit 0 (no moving part cuts through another one; a cut that stays, because no player sees it, goes
+with its place and reason into `titles/<set>/moves-known.json`); `Measure-Speed.ps1` in play and with all lamps; `Test-SamePlay.ps1` (about 12 minutes) in place of the full suite.
 
 ## 4. What can run at the same time
 

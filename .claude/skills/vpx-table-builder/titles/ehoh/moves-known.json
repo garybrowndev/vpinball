@@ -1,0 +1,11 @@
+{
+ "_what": "cuts of moving looks parts that were looked at and left (check_moves.py). within = the box [x, y, h] the cut may lie in, deep = the most it may be; both measured on r214m73 at 73 motor positions, every cut place",
+ "cuts": [
+  {"pair": ["CryptScoop", "CryptBody"], "within": [[703, 566, 0], [821, 700, 1]], "deep": 97,
+   "why": "The scoop's horn swings down through the hole in the wood. Here the hole is a dark picture on the floor of the crypt, so the black horn goes through that picture: black on black in Gary's view"},
+  {"pair": ["CryptScoop", "CryptSkull"], "within": [[733, 673, 4], [758, 688, 11]], "deep": 27,
+   "why": "The skull's chin hangs over the scoop's front edge, as in Stern's photos; how the chin is hollowed out below no picture shows. 3 of 80 places are in sight, all on the chin's edge"},
+  {"pair": ["HouseStairs", "HouseTopRight"], "within": [[429, 147, 78], [432, 150, 83]], "deep": 20.5,
+   "why": "The stairs' far end against the roof's foot inside the house, 18.2 deep at rest already; under the roof, no place in sight"}
+ ]
+}

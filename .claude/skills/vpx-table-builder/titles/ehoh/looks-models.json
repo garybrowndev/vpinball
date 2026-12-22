@@ -7,6 +7,9 @@
    "image": "models/gargoyle_dark-726294e203f2.png",
    "other_image": "models/gargoyle-d79f5341488f.png",
    "other_image_is": "same layout, the lilac grey of Stern's own photos and film (184,180,213 in the light, 55,55,68 in the folds)",
+   "reshape": [
+    {"what": "the figure's left wing 2.3 further out", "box": [[14, null, null], [null, -16, null]], "soft": [6, 8, 1], "by": [2.3, 0, 0],
+     "src": "the LE's overhead photo (cf9b4a57), camera of looks-ramps.json: all four figures' left wings stand 2 to 3 further out than the mesh, their right ones where it has them (house right: see there)"}],
    "triangles": 4500,
    "size": [54.8, 64.0, 64.0],
    "size_src": "measured: soles to horn tips 64, wing tips 63 high, feet 24 wide and 31 in front of the zero point, wings to 32 behind it (+- 1 to 2)",
@@ -38,8 +41,12 @@
  "parts": [
   {"name": "GargoyleHouseL", "model": "gargoyle", "x": 353.7, "y": 409.5, "z": 66.7, "rot_z": -15.4, "stands_on": "HouseBracketL, behind target sw45",
    "error": {"x": 0.4, "y": 0.7, "z": 1, "rot_z": 0.6}, "src": "measured (six pictures). Turned 4 more to the left than its bracket (p17: -11)"},
-  {"name": "GargoyleHouseR", "model": "gargoyle", "x": 490.0, "y": 400.5, "z": 66.7, "rot_z": -9.1, "stands_on": "HouseBracketR, behind target sw46",
-   "error": {"x": 0.5, "y": 1, "z": 1, "rot_z": 0.6}, "src": "measured (six pictures). Turned 5 more to the left than its bracket (p17: -4.1)"},
+  {"name": "GargoyleHouseR", "model": "gargoyle", "x": 491.0, "y": 400.5, "z": 66.7, "rot_z": -9.1, "stands_on": "HouseBracketR, behind target sw46",
+   "error": {"x": 0.5, "y": 1, "z": 1, "rot_z": 0.6}, "src": "measured (six pictures: x 490.0, error 0.5; 1 further right since the overhead photo has both its feet 0 to 2 further right). Turned 5 more to the left than its bracket (p17: -4.1)",
+   "reshape": [
+    {"what": "its right wing, over the stairs, 1 further in", "box": [[null, null, null], [-14, -16, null]], "soft": [6, 8, 1], "by": [1.0, 0, 0], "src": "the overhead photo, as above: 2 with the 1 in x"},
+    {"what": "and its lower tip bent in", "box": [[null, null, 7], [-16, -16, 10.5]], "soft": [3, 6, [10.3, 6]], "by": [4.8, 0, 0],
+     "src": "the overhead photo has the tip at x 465.2 (at 68 high; +-1), the mesh had it at 462.3 there and at 460.3 where it is widest, and the lifted stairs, whose edge is at 466.0, cut 5.8 into it. Now 466.8 there, 1.6 beyond the photo, and never nearer to the lifted stairs than 0.2: free of them, as in Stern's stairs-up photo. The bent shape itself is estimated"}]},
   {"name": "GargoyleCryptL", "model": "gargoyle", "x": 641.9, "y": 775.5, "z": 66.7, "rot_z": 16.6, "stands_on": "GargoyleBracketL, behind target sw74",
    "error": {"x": 0.6, "y": 0.9, "z": 1, "rot_z": 0.6}, "src": "measured (five pictures). Turned 4 less to the right than its bracket (p38: 20.9)"},
   {"name": "GargoyleCryptR", "model": "gargoyle", "x": 759.7, "y": 818.5, "z": 66.7, "rot_z": 14.9, "stands_on": "GargoyleBracketR, behind target sw75",
