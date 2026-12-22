@@ -18,5 +18,6 @@
  ],
  "strips_src": "lamps 220 to 288 are SPEAKER 1 to 23, red, green, blue each (node 7, BACKBOX SPEAKER LIGHTS, ws2812node; the ROM's own device list). LEDs 1 to 12 are shown. Which LED sits where round the speakers is in no source: 1 to 6 left and 7 to 12 right, top to bottom, is chosen",
  "first_id": 101,
- "every_ms": 100
+ "every_ms": 100,
+ "lights": true
 }
