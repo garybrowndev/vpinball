@@ -195,7 +195,7 @@ def read(ink, numbers, groups=(), good=0.62):
     out = [{'text': t, 'numbers': {**single, **ranges}[t], 'x': (q[0] + q[2]) / 2, 'y': (q[1] + q[3]) / 2, 'box': q, 'score': round(s, 3), 'next': nx} for s, t, nx, q in found]
     keep = []
     for l in sorted(out, key=lambda l: -l['score'] - 0.06 * len(l['text'])):
-        if all(min(l['box'][2], k['box'][2]) - max(l['box'][0], k['box'][0]) < 3 or min(l['box'][3], k['box'][3]) - max(l['box'][1], k['box'][1]) < 3 for k in keep):
+        if all(apart(l['box'], k['box']) for k in keep):
             keep.append(l)
     # part numbers and board names are smaller than the labels; only ranges are set as small
     size = [l['box'][3] - l['box'][1] for l in keep if l['score'] > 0.8]
@@ -203,8 +203,40 @@ def read(ink, numbers, groups=(), good=0.62):
     return [l for l in stacked(keep, ink) if len(l['numbers']) > 1 or l['box'][3] - l['box'][1] >= least]
 
 
+def dash_after(ink, box):
+    """Does a dash follow this number, with nothing above and below it?"""
+    x0, y0, x1, y1 = box
+    h = y1 - y0
+    g = ink[y0:y1, x1 + 1:x1 + 1 + round(0.6 * h)]
+    if g.shape[1] < 3:
+        return False
+    m = g[round(0.35 * h):round(0.8 * h)].max(0) > 0.45
+    m &= (g[:round(0.25 * h)].max(0) < 0.3) & (g[round(0.88 * h):].max(0) < 0.3)          # a box's upright edge goes on above and below
+    return bool(m.sum() >= 0.2 * h)
+
+
+def no_dash(labels, ink, numbers):
+    """Two numbers over each other in one box and nothing between them: a range when the numbers between are nowhere else."""
+    have = {n for l in labels for n in l['numbers']}
+    out, gone = [], set()
+    for i, a in enumerate(labels):
+        for j, b in enumerate(labels):
+            if i == j or {i, j} & gone or len(a['numbers']) > 1 or len(b['numbers']) > 1:
+                continue
+            h, g = a['box'][3] - a['box'][1], b['box'][1] - a['box'][3]
+            n, m = sorted((a['numbers'][0], b['numbers'][0]))
+            between = set(range(n + 1, m))
+            if abs(a['x'] - b['x']) < 0.25 * h and 0.1 * h < g < 1.6 * h and between and m - n <= 12 and between <= set(numbers) and not between & have:
+                w = a['box'][2] - a['box'][0]                              # its middle: the box's own lines may touch the digits
+                if (ink[a['box'][3] + 2:b['box'][1] - 2, a['box'][0] + w // 6:a['box'][2] - w // 6] > 0.3).mean() < 0.02:
+                    gone |= {i, j}
+                    q = [min(a['box'][0], b['box'][0]), a['box'][1], max(a['box'][2], b['box'][2]), b['box'][3]]
+                    out.append({'text': '%d-%d' % (n, m), 'numbers': list(range(n, m + 1)), 'x': (q[0] + q[2]) / 2, 'y': (q[1] + q[3]) / 2, 'box': q, 'score': min(a['score'], b['score']), 'next': [], 'high': h})
+    return [l for i, l in enumerate(labels) if i not in gone] + out
+
+
 def stacked(labels, ink):
-    """A range written in three lines ("41", "-", "39") is one label."""
+    """A range written in three lines ("41", "-", "39") or in two ("66-", "64") is one label."""
     out, gone = [], set()
     for i, a in enumerate(labels):
         for j, b in enumerate(labels):
@@ -213,14 +245,16 @@ def stacked(labels, ink):
             h = a['box'][3] - a['box'][1]
             g = b['box'][1] - a['box'][3]
             n, m = sorted((a['numbers'][0], b['numbers'][0]))
-            if abs(a['x'] - b['x']) < 0.25 * h and 0.3 * h < g < 1.4 * h and 0 < m - n <= 12:
+            after = abs(a['x'] - b['x']) < 0.25 * h and 0.1 * h < g < 0.9 * h and 0 < m - n <= 12 and dash_after(ink, a['box'])
+            if after or abs(a['x'] - b['x']) < 0.25 * h and 0.3 * h < g < 1.4 * h and 0 < m - n <= 12:
                 x, e = int((a['x'] + b['x']) / 2), round(0.35 * h)
                 dark = np.sort(ink[a['box'][3] + 2:b['box'][1] - 2, max(0, x - e):x + e + 1], axis=1)[:, -round(0.22 * h):].min(1) > 0.6
-                if max(0.12 * h, 2) <= dark.sum() < 0.5 * len(dark) and np.diff(np.flatnonzero(dark)).max() == 1:   # one dash between them: thicker than a line, nothing else as dark
+                dark &= (ink[a['box'][3] + 2:b['box'][1] - 2, max(0, x - round(0.8 * h)):x + round(0.8 * h)] > 0.4).mean(1) < 0.6      # a box's edge is longer than a dash
+                if after or max(0.12 * h, 2) <= dark.sum() < 0.5 * len(dark) and np.diff(np.flatnonzero(dark)).max() == 1:   # one dash between them: thicker than a line, nothing else as dark
                     gone |= {i, j}
                     q = [min(a['box'][0], b['box'][0]), a['box'][1], max(a['box'][2], b['box'][2]), b['box'][3]]
                     out.append({'text': '%d-%d' % (n, m), 'numbers': list(range(n, m + 1)), 'x': (q[0] + q[2]) / 2, 'y': (q[1] + q[3]) / 2, 'box': q,
-                                'score': min(a['score'], b['score']), 'next': []})
+                                'score': min(a['score'], b['score']), 'next': [], 'high': h})
     return [l for i, l in enumerate(labels) if i not in gone] + out
 
 
@@ -248,29 +282,57 @@ def sized(text, font, h, edge=3):
     return np.pad(np.asarray(im, np.float32) / 255, edge)
 
 
+def apart(p, q):
+    return min(p[2], q[2]) - max(p[0], q[0]) < 3 or min(p[3], q[3]) - max(p[1], q[1]) < 3
+
+
+def spots(page, text, heights, good, most=8):
+    """The best places for one word on the page: [(score, box)], best first."""
+    out = []
+    for font in FONTS:
+        for h in heights:
+            w = sized(text, font, h)
+            m = page.match(w)
+            for _ in range(most):
+                y, x = np.unravel_index(int(np.argmax(m)), m.shape)
+                s = float(m[y, x])
+                if s < good:
+                    break
+                out.append((s, [int(x) + 3, int(y) + 3, int(x) + w.shape[1] - 3, int(y) + w.shape[0] - 3]))
+                m[max(0, y - 8):y + 9, max(0, x - 8):x + 9] = -1
+    return sorted(out, reverse=True)
+
+
 def seek(ink, texts, heights, taken, good=0.72):
-    """Looks for labels that must be there but were not read ({text: numbers}): the best place for each word. Never on a label that was read."""
-    out, page = [], Page(ink)
-    for text, numbers in texts.items():
-        best = None
-        for font in FONTS:
-            for h in heights:
-                w = sized(text, font, h)
-                m = page.match(w)
-                for _ in range(6):
-                    y, x = np.unravel_index(int(np.argmax(m)), m.shape)
-                    s = float(m[y, x])
-                    if s < good or best and s <= best[0]:
-                        break
-                    q = [int(x) + 3, int(y) + 3, int(x) + w.shape[1] - 3, int(y) + w.shape[0] - 3]
-                    if all(min(q[2], k['box'][2]) - max(q[0], k['box'][0]) < 3 or min(q[3], k['box'][3]) - max(q[1], k['box'][1]) < 3 for k in taken + out):
-                        best = (s, q)
-                        break
-                    m[max(0, y - 8):y + 9, max(0, x - 8):x + 9] = -1
-        if best:
-            s, q = best
-            out.append({'text': text, 'numbers': numbers, 'x': (q[0] + q[2]) / 2, 'y': (q[1] + q[3]) / 2, 'box': q, 'score': round(s, 3), 'next': [], 'sought': True})
+    """Looks for labels that must be there but were not read ({text: numbers}): the best place for each word. Never on a label that was read.
+    Where two words want one place the longer or better one gets it, and the other one takes its next best."""
+    page = Page(ink)
+    where = {t: spots(page, t, heights, good) for t in texts}
+    out, todo = [], list(texts)
+    while todo:
+        got = []
+        for t in todo:
+            s = next(((s, q) for s, q in where[t] if all(apart(q, k['box']) for k in taken + out)), None)
+            if s:
+                got.append((s[0] + 0.06 * len(t), t, *s))
+        if not got:
+            break
+        _, t, s, q = max(got)
+        todo.remove(t)
+        out.append({'text': t, 'numbers': texts[t], 'x': (q[0] + q[2]) / 2, 'y': (q[1] + q[3]) / 2, 'box': q, 'score': round(s, 3), 'next': [], 'sought': True})
     return out
+
+def below(ink, box, text, good=0.6):
+    """Is this word printed right under a number?"""
+    x0, y0, x1, y1 = [int(v) for v in box]
+    h = y1 - y0
+    cut = ink[y1:y1 + round(1.1 * h), max(0, x0 - h // 2):x1 + h // 2]
+    for font in FONTS:
+        for k in (0.31, 0.35, 0.4, 0.46):
+            w = sized(text, font, max(8, round(k * h)), 0)
+            if cut.shape[0] >= w.shape[0] and cut.shape[1] >= w.shape[1] and float(Page(cut, w.shape).match(w).max()) > good:
+                return True
+    return False
 
 
 def longer(ink, labels, numbers):
@@ -291,6 +353,10 @@ def longer(ink, labels, numbers):
                 a = max(0, a)
                 cut = ink[max(0, y0 - 2):y1 + 2, a:a + w.shape[1] + 4]
                 s = float(Page(cut, w.shape).match(w).max()) if cut.shape[0] >= w.shape[0] and cut.shape[1] >= w.shape[1] else 0
+                more = max(3, w.shape[1] - (x1 - x0))                       # the added digit has to be there, not white paper
+                here, digit = (cut[:, -more:], w[:, -more:]) if t[:-1] == l['text'] else (cut[:, :more], w[:, :more])
+                if here.mean() < 0.4 * digit.mean():
+                    continue
                 if best is None or s > best[0]:
                     best = (s, t, n, w.shape[1], a)
         if best and best[0] > 0.68:
@@ -333,18 +399,18 @@ def joined(labels, ink):
     return [l for i, l in enumerate(labels) if i not in gone] + out
 
 
-def labels(ink, numbers, groups=(), many=()):
+def labels(ink, numbers, groups=(), many=(), absent=()):
     """Every label on the page. groups: numbers that share one label. many: numbers that may stand on the page more than once
-    (a lamp circuit with several bulbs); any other number read twice is a misreading of a missing one."""
+    (a lamp circuit with several bulbs); any other number read twice is a misreading of a missing one. absent: not looked for when not read."""
     single, _ = vocabulary(numbers, groups)
     inside = {n for g in groups for n in g}
     ls = settle(longer(ink, read(ink, numbers, groups), [int(t) for t in single]), set(numbers) - set(many))
     have = {n for l in ls for n in l['numbers']}
     want = {'%d-%d' % (g[0], g[-1]): list(g) for g in groups if not set(g) & have}
-    want.update({str(n): [n] for n in numbers if n not in have and n not in inside})
-    one, more = ([l['box'][3] - l['box'][1] for l in ls if (len(l['numbers']) > 1) == m] for m in (False, True))
+    want.update({str(n): [n] for n in numbers if n not in have and n not in inside and n not in set(absent)})
+    one, more = ([l.get('high', l['box'][3] - l['box'][1]) for l in ls if (len(l['numbers']) > 1) == m] for m in (False, True))
     hs = [int(np.median(v)) for v in (one, more) if v]
-    ls = joined(ls + seek(ink, want, sorted(set(hs)), ls, 0.6), ink) if hs else ls
+    ls = stacked(joined(ls + seek(ink, want, sorted(set(hs)), ls, 0.6), ink), ink) if hs else ls
     # a number that was only guessed at beside a range that holds it is part of the drawing
     held = {n for l in ls if len(l['numbers']) > 1 for n in l['numbers']}
-    return [l for l in ls if not (l.get('sought') and len(l['numbers']) == 1 and l['numbers'][0] in held)]
+    return no_dash([l for l in ls if not (l.get('sought') and len(l['numbers']) == 1 and l['numbers'][0] in held)], ink, numbers)

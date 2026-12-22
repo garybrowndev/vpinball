@@ -399,6 +399,9 @@ sleeve dampeners, TargetBouncer; VPW's code verbatim from a pinned commit, chang
 option **VPW physics** (On/Off, starts On) is the A/B lever: Off restores EOS torque 0.75/6 and skips all the script corrections.
 `"coil_rampup": 0|1|2` in the same block picks VPW's coil ramp-up (0 fast, the default; 2 slow, which VPW's comment ties to
 tap passes): a feel choice for Gary, one line to compare.
+`"stroke_elasticity": 0.6` there is the bat's bounce while it swings up; left out = VPW's own 0.88, at which it knocks the ball about 11 times on the way
+and each knock throws it a little elsewhere. At 0.6 five equal shots leave 0.3 degrees apart instead of 1.5 (lessons 83, 90). It moves every aim
+(measure them again: `suite_aims.py`) and lets the raised bat stand steeper before backhands fail.
 Test flipper shots (`ATBat`) go through the same path as a player's press. Not yet in it: SlingshotCorrection, inlane
 speed limits, dampener collections (each ring's own `_Hit` calls VPW's `dPosts_Hit` / `dSleeves_Hit`).
 
@@ -580,9 +583,9 @@ copies per play test. Re-measure after a VPX, VPMU or table change that adds loa
 |:--|:--|
 | `scripts/stern_sources.py` | A title's manuals, code cards and game-page photos at Stern, with bytes and pixel sizes; downloads nothing |
 | `scripts/Get-DeviceList.ps1` | VPMU's device list of a set (every switch, coil, motor, lamp) and its cabinet numbers, offline |
-| `scripts/manual_index.py` | A manual's figures by name with page and frame, its parts pages, and all its numbers checked against the device list; exit 1 on a difference |
+| `scripts/manual_index.py` | A manual's figures by name with page and frame, its parts pages, and all its numbers checked against the device list; exit 1 on a difference. `--write-devices`: a device list out of the manual's own tables, when there is no ROM set |
 | `scripts/new_title.py` | `new`: a spec skeleton with every number from the device list; `left`: the devices without a place, per milestone |
-| `scripts/read_figures.py` | Part places from the manual's figures, drawings and pictures alike: switches, inserts, posts, bands, flippers, slings, walls, drains, each with a confidence and how it was found (`references/figures.md`). Uses `figure_lines.py` (the drawing's lines as shapes), `figure_labels.py` (the numbers), `figure_align.py` (pages lined up), `figure_parts.py` (what a shape can be), `figure_solid.py` (walls: where a ball can't go) |
+| `scripts/read_figures.py` | Part places from the manual's figures, drawings and pictures alike: switches, inserts, posts, bands, flippers, slings, walls, drains, each with a confidence and how it was found (`references/figures.md`). Uses `figure_lines.py` (the drawing's lines as shapes), `figure_trace.py` (the same out of a picture), `figure_labels.py` (the numbers), `figure_align.py` (pages lined up), `figure_parts.py` (what a shape can be), `figure_solid.py` (walls: where a ball can't go), `figure_floor.py` (what of them is only a drawn line). Also writes `pf_rubbers.png`, `pf_lights.png` and `pf_drivers.png`, lined up at 1 px per unit, beside the index |
 | `scripts/draft_spec.py` | The first draft of a spec from those places, its lights file, and `look.html` with a picture of everything to look at |
 | `scripts/check_figures.py` | How well the reading did against a finished spec: hit rate and distance per kind, walls by what a ball touches |
 | `scripts/New-TestRom.ps1` | A title's own ROM folder for tests, with Stern's Guided Setup done, and a picture to check that |

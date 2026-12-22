@@ -28,8 +28,7 @@ import new_title                                      # noqa: E402
 import read_figures as RF                             # noqa: E402
 from spec_fmt import dump_spec                        # noqa: E402
 
-BUILD = 0.5       # from this confidence on a part goes into the draft
-REST = 92         # a ball on the plunger tip lies this far above the table's lower edge (stroke 80, gen_table.py's plunger; Elvira M6)
+from read_figures import BUILD, REST                  # noqa: E402
 
 
 def camel(name):
@@ -61,6 +60,13 @@ def fill(spec, pl):
         names.setdefault(id(f), n)
         put(f, {'type': 'flipper', 'name': n, 'x': f['x'], 'y': f['y'], 'length': f['length'], 'start': f['angle'], 'end': 72 if f['angle'] > 0 else -72})
         parts[-1]['src'] += '; raised angle 72 as on Elvira, not read'
+    extra = [f for f in parts if f['type'] == 'flipper' and f['name'].startswith('Upper')]
+    for key, word in (('coil', r'\bflip(per)?\b'), ('switch', r'\bflip(per)? eos')):       # one bat more and one coil more belong together
+        e = [e for e in spec['unplaced'] if key in e and re.search(word, e['label'], re.I)]
+        if len(extra) == 1 and len(e) == 1:
+            extra[0]['coil' if key == 'coil' else 'eos'] = e[0][key]
+            extra[0]['src'] += '; %s %d %s' % (key, e[0][key], e[0]['label'])
+            spec['unplaced'].remove(e[0])
     mid = (low[0]['x'] + low[-1]['x']) / 2 if len(low) >= 2 else W / 2
     placed, lane_x = set(), None
     if pl['lane']:
@@ -127,6 +133,9 @@ def fill(spec, pl):
             if s['how'] != 'label':
                 e['near_src'] = s['how']
         un.append(e)
+    un += [{**g, 'milestone': 'M3', 'from': 'the assembly page: which way does it let a ball through?'} for g in pl.get('gates', [])]
+    if pl.get('opened'):
+        spec['opened'] = pl['opened']        # walls read_figures.py took for a mere line, and where
     spec['unplaced'] = un
     spec['_about'] = spec['_about'].replace('skeleton made by scripts/new_title.py', 'first draft made by scripts/draft_spec.py (skeleton: new_title.py, places: read_figures.py)')
     return spec
@@ -163,8 +172,9 @@ WHY = [
 ]
 
 
-def looks(man, pl, folder):
-    """look.html: one small picture per thing below the confidence that needs no look."""
+def looks(man, pl, folder, spec):
+    """look.html: one small picture per thing below the confidence that needs no look, by milestone. On top what milestone 1 still lacks."""
+    when = {(k, e[k]): e['milestone'] for e in spec['parts'] + spec['unplaced'] for k in ('switch', 'coil') if isinstance(e.get(k), int) and 'milestone' in e}
     items = []
     for kind, page, name in (('switches', 'switches', lambda p: 'switch %d %s' % (p['switch'], p['name'])), ('slings', 'rubbers', lambda p: 'switch %d, %s sling' % (p['switch'], p['side'])),
                              ('coils', 'drivers', lambda p: 'coil %d %s' % (p['coil'], p['name'])), ('posts', 'rubbers', lambda p: 'post, ring %s' % p['ring']),
@@ -173,6 +183,8 @@ def looks(man, pl, folder):
         for p in pl[kind]:
             if p['conf'] >= RF.LOOK or kind == 'coils' and p['how'] != 'label' or p.get('part') == 'gi':
                 continue                      # a bulb under a plastic: its number stands about where it is, and nothing plays against it
+            if kind == 'switches' and (p['part'] in ('flipper', 'wall') or re.match('trough', p['name'], re.I)):
+                continue                      # no place of its own: the flipper, the sling and the trough have it
             if 'shared' in p['how']:          # one box, one picture
                 b = tuple(p['label'])
                 if b in boxes:
@@ -221,15 +233,19 @@ def looks(man, pl, folder):
         f = '%03d.png' % i
         c.save(os.path.join(pics, f))
         rows.append((kind, name, p, why, f))
-    title = {'switches': 'Switches', 'slings': 'Slings', 'coils': 'Coils', 'posts': 'Posts', 'lamps': 'Lamps', 'floor': 'Floor no ball gets to'}
+    stage = lambda kind, p: {'posts': 'M3', 'floor': 'M3', 'lamps': 'lamps', 'slings': 'M1'}.get(kind) or when.get((kind[:-1] if kind == 'coils' else 'switch', p.get('coil', p.get('switch'))), 'M2')
+    rows = [(stage(kind, p), *r) for r in rows for kind, p in [(r[0], r[2])]]
+    lack = [e.get('label', e.get('what')) for e in spec['unplaced'] if e['milestone'] == 'M1'] + ['%s.%s' % (s, k) for s in ('trough', 'coils', 'flipper_eos') for k, v in spec[s].items() if v is None]
+    title = {'M1': 'Milestone 1: the flat table', 'M2': 'Milestone 2: switches', 'M3': 'Milestone 3: posts and lanes', 'M4': 'Milestone 4: ramps', 'M5': 'Milestone 5: mechs', 'lamps': 'Lamps: nothing plays against them'}
     out = ['<!DOCTYPE html><html lang="en"><meta charset="utf-8"><title>What needs a look</title><style>body{font:15px system-ui;margin:24px;background:#fff;color:#111}'
            '.g{display:flex;flex-wrap:wrap;gap:14px}.c{width:320px}.c img{display:block;border:1px solid #bbb}.c b{display:block;margin-top:6px}.w{color:#555}</style>',
-           '<h1>What needs a look: %d</h1><p>The red cross is the place that was read. The small numbers are table units; 47 are an inch.</p>' % len(rows)]
+           '<h1>What needs a look: %d</h1><p><b>%s</b> The red cross is the place that was read. The small numbers are table units; 47 are an inch.</p>'
+           % (len(rows), 'Milestone 1 still lacks: %s.' % html.escape('; '.join(lack)) if lack else 'Nothing here stands in the way of milestone 1: build it now, look through this list afterwards.')]
     for k, t in title.items():
         v = [r for r in rows if r[0] == k]
         if v:
             out.append('<h2>%s (%d)</h2><div class="g">' % (t, len(v)))
-            for _, name, p, why, f in sorted(v, key=lambda r: r[2]['conf']):
+            for _, _, name, p, why, f in sorted(v, key=lambda r: r[3]['conf']):
                 out.append('<div class="c"><img src="look/%s" width="320" height="320" alt=""><b>%s</b><div>%s</div><div class="w">%.0f, %.0f, confidence %.2f, %s</div></div>'
                            % (f, html.escape(name), html.escape(why), p.get('x', 0), p.get('y', 0), p['conf'], html.escape(p['how'])))
             out.append('</div>')
@@ -249,7 +265,7 @@ def main():
     folder = os.path.dirname(os.path.abspath(a.places))
     if os.path.exists(a.out):
         raise SystemExit('%s exists: a draft never overwrites a spec' % a.out)
-    new_title.new(SimpleNamespace(devices=a.devices, index=a.index, title=a.title, work=a.work, out=a.out))
+    new_title.new(SimpleNamespace(devices=a.devices, index=a.index, title=a.title, work=a.work, out=a.out, quiet=True))
     spec = json.load(open(a.out, encoding='utf-8'))
     if not spec['table'].get('height'):
         spec['table']['height'] = pl['size'][1]
@@ -262,10 +278,10 @@ def main():
     print('\ndraft: %s' % a.out)
     new_title.left(a.out)
     man = RF.Manual(SimpleNamespace(pdf=a.pdf, index=a.index, out=folder, fresh=None, frame=a.frame))
-    rows = looks(man, pl, folder)
+    rows = looks(man, pl, folder, spec)
     by = {}
     for r in rows:
-        by[r[0]] = by.get(r[0], 0) + 1
+        by[r[1]] = by.get(r[1], 0) + 1
     print('to look at: %s\n  %s' % (', '.join('%s %d' % kv for kv in by.items()), os.path.join(folder, 'look.html')))
 
 

@@ -272,6 +272,13 @@
       {"name": "thin line of the clear ramp's lip over the right lane (the Premium's photo has it elsewhere)", "put": "near", "outline": [[868.8, 545], [873, 545], [873, 800], [868.8, 800]]}
     ],
     "copies": [
+      {"insert": "hands of fate, up to the right bank's slot", "why": "the photo shows the print right up to the slot; the filled-in art had a second face there and a strip of bare wood", "from": [776.5, 1162.0], "to": [776.5, 1162.0], "r": 103, "all": true, "outline": [[748, 1062], [793, 1062], [790, 1080], [787, 1090], [794, 1150], [800, 1200], [805, 1240], [803, 1262], [748, 1262]]},
+      {"insert": "beside the trunk's targets", "why": "the same on the left: OPEN THE TRUNK was cut, with purple smears below it", "from": [151.75, 1109.0], "to": [151.75, 1109.0], "r": 100, "all": true, "outline": [[135.5, 1012], [168, 1012], [168, 1196], [150, 1196], [138, 1206], [135.5, 1206]]},
+      {"insert": "round the right lane guide", "why": "the photo as it is, clear guide and all: in place of stripes of bare wood", "from": [767.5, 1549.0], "to": [767.5, 1549.0], "r": 96, "all": true, "outline": [[756, 1456], [790, 1456], [790, 1590], [772, 1622], [752, 1642], [745, 1634], [757, 1600]]},
+      {"insert": "round the left lane guide, upper half", "why": "the same on the left", "from": [85.5, 1502.5], "to": [85.5, 1502.5], "r": 65, "all": true, "outline": [[68, 1440], [103, 1440], [103.0, 1565.0], [69.2, 1565.0]]},
+      {"insert": "round the left lane guide, lower half", "why": "the same on the left", "from": [97.6, 1625.5], "to": [97.6, 1625.5], "r": 65, "all": true, "outline": [[103.0, 1563.0], [103, 1570], [110, 1608], [126, 1636], [112, 1650], [100, 1688], [84, 1680], [70, 1650], [69.2, 1563.0]]},
+      {"insert": "right edge of the right outlane, upper half", "why": "print and plastic up to the shooter lane, was bare wood", "from": [847.0, 1518.5], "to": [847.0, 1518.5], "r": 61, "all": true, "outline": [[834, 1460], [860, 1460], [860, 1577.0], [834.0, 1577.0]]},
+      {"insert": "right edge of the right outlane, lower half", "why": "print and plastic up to the shooter lane, was bare wood", "from": [847.0, 1633.5], "to": [847.0, 1633.5], "r": 61, "all": true, "outline": [[860, 1575.0], [860, 1692], [834, 1692], [834.0, 1575.0]]},
       {
         "insert": "four women on the garage road",
         "why": "printed on the playfield, and this photo shows them below the arch of the house (found by the models worker). The garage cover round them stays",
@@ -347,7 +354,7 @@
           {"file": "looks-ramps.json", "by": "ramp_look", "skip": ["LookRampDomes"], "skip_why": "looks-hardware.json draws the red domes, lit and unlit"},
           {"file": "looks-plates.json", "by": "plates", "take": true, "toys": ["house"],
            "follow": {
-             "HouseTurret": {"mech": 3, "axis": "RotZ", "stops": [[0, 0], [90, 270], [180, 180], [270, 90]], "speed": 140, "why": "which picture is in front at which opto is the game's own numbering (ehoh_113h, file game): its turret awards are number 0 EYEBALL, 1 SPIDER, 2 BATS, 3 ELVIRA (0x47194, 0x47810, 0x46bf4, 0x46ec4), and the same number picks the opto the motor runs to, 0 to 3 = TURRET OPTO 1 to 4 (Attic Attack 0x4281c with 0x3c924, House Party 0xd80e4 with 0xd5e90); opto 4, Elvira, is home. RotZ 0 Elvira, 90 eye, 180 spider, 270 bats in front. The machine passes 1, 2, 3, 4; VPMU's library has them the other way round (60 at 0, 59 at 90, 58 at 180, 57 at 270). Direction and speed: Stern's film (youtube WdzHFTi47kg, 144 to 146 s), clockwise from above, the next picture every 0.65 s"},
+             "HouseTurret": {"mech": 3, "axis": "RotZ", "stops": [[0, 0], [90, 270], [180, 180], [270, 90]], "speed": 140, "why": "which picture is in front at which opto is the game's own numbering (ehoh_113h, file game): its turret awards are number 0 EYEBALL, 1 SPIDER, 2 BATS, 3 ELVIRA (0x47194, 0x47810, 0x46bf4, 0x46ec4), and the same number picks the opto the motor runs to, 0 to 3 = TURRET OPTO 1 to 4 (Attic Attack 0x4281c with 0x3c924, House Party 0xd80e4 with 0xd5e90); opto 4, Elvira, is home. RotZ 0 Elvira, 90 eye, 180 spider, 270 bats in front. The machine passes 1, 2, 3, 4; VPMU's library has them the other way round (60 at 0, 59 at 90, 58 at 180, 57 at 270). If a later VPMU puts them right (60, 57, 58, 59), the positions here become [0, 0], [90, 90], [180, 180], [270, 270]. In both multiballs the game lets it spin: one opto after another without a stop; for an award it stands 0.8 s at that opto, then goes home. Direction and speed: Stern's film (youtube WdzHFTi47kg, 144 to 146 s), clockwise from above, the next picture every 0.65 s"},
              "HouseWin148": [{"lamp": 148}, {"mech": 3, "axis": "RotZ", "stops": [[0, 0], [90, 270], [180, 180], [270, 90]], "speed": 140, "why": "the lamp in the turret: its lit pictures turn with it"}],
              "HouseWin192": [{"lamp": 192}, {"mech": 2, "axis": "RotX", "at": [[0, 0], [45, 2], [90, 7], [135, 12], [180, 14], [225, 12], [270, 7], [315, 2], [360, 0]], "why": "the lit skull lies in the stairs and lifts with them"}],
              "HouseStairs": {"mech": 2, "axis": "RotX", "at": [[0, 0], [45, 2], [90, 7], [135, 12], [180, 14], [225, 12], [270, 7], [315, 2], [360, 0]], "why": "a cam: down at 0, up at 180. The ROM rests it at 340 to 360 and at 150 to 180 (logs of r170m611). 14 degrees: measured in Stern's film (youtube WdzHFTi47kg, 133.0 s), its camera solved from both hoods and the G, O and jackpot inserts: 13.8 to 14.2 whatever the focal length, flap's front edge 78 high; the curve between is estimated"}}},
@@ -361,10 +368,11 @@
           {"file": "looks-hardware.json", "by": "hardware"},
           {"file": "looks-hardware2.json", "by": "hardware"},
           {"file": "looks-hardware3.json", "by": "plates", "take": true, "toys": ["ramp34"]},
-          {"file": "looks-hardware3.json", "by": "hardware"}],
+          {"file": "looks-hardware3.json", "by": "hardware"},
+          {"file": "looks-hardware4.json", "by": "hardware"}],
   "insert_print": {},
   "no_top": ["ShooterLaneWall"],
-  "hide": ["sw34", "sw35", "sw39", "sw40", "sw41", "sw43", "sw71", "sw76", "CryptEnter", "TrunkEnter", "TrunkMouth", "HouseTop", "Backdoor", "LeftSlingShot", "RightSlingShot", "CryptKickerHoodN", "RightBankBlock", "Post_HouseRight_L", "Post_HouseRight_R", "Post_RightLoopBand_Top", "Post_RightLoopBand_Bot",
+  "hide": ["ShooterFlap", "sw34", "sw35", "sw39", "sw40", "sw41", "sw43", "sw71", "sw76", "CryptEnter", "TrunkEnter", "TrunkMouth", "HouseTop", "Backdoor", "LeftSlingShot", "RightSlingShot", "CryptKickerHoodN", "RightBankBlock", "Post_HouseRight_L", "Post_HouseRight_R", "Post_RightLoopBand_Top", "Post_RightLoopBand_Bot",
            "HouseBaseLeft", "HouseBaseRight", "HouseRampStairs", "HouseRampStairsUp", "HouseRampLip", "HouseRampTop", "HouseRampFlat", "L138", "L139", "L140", "L141", "L142", "L143", "L144", "L145", "L146", "L147", "L148",
            "CryptBox", "CryptDoor", "CryptKickerFloor", "CryptKickerHoodS", "CryptKickerHoodTop", "sw81",
            "L175", "L175_1", "L175_2", "L175_3", "L175_4", "L175_5", "L193", "L194"],

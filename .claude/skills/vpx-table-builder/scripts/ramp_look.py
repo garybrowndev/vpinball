@@ -321,9 +321,11 @@ def cut_u(ny, light=1.):
     return u + (EDGE - u) * np.clip((ny - .6) / .25, 0, 1)
 
 
-def band(L, m, line, h0, h1, u=(EDGE, EDGE), out=None, closed=False, tile=None, outer=None, light=1.):
+def band(L, m, line, h0, h1, u=(EDGE, EDGE), out=None, closed=False, tile=None, outer=None, light=1., rim=0.):
     """an upright sheet along a plan line from h0 to h1 (each a number, a rule or one per point). A cut edge of clear plastic is dark where it faces
-    the player (y grows toward him) and light elsewhere, as far as "light" (0..1) says; outer: the side its outside is on, when that is not "out\""""
+    the player (y grows toward him) and light elsewhere, as far as "light" (0..1) says; outer: the side its outside is on, when that is not "out".
+    rim: the cut edge as seen from above, this wide, on top of the sheet. From above the upright sheet is thinner than a pixel and would break into dashes,
+    so with a rim it is left out where it does not face the player"""
     p = np.asarray(line, float)[:, :2]
     if closed:
         p = np.vstack([p, p[:1]])
@@ -336,7 +338,14 @@ def band(L, m, line, h0, h1, u=(EDGE, EDGE), out=None, closed=False, tile=None, 
         UV[..., 0] = cut_u(n[:, 1] * (outer or out or 1), light)[:, None]
     if tile:
         UV = np.dstack([np.repeat((s / tile)[:, None], 2, 1), P[..., 2] / tile])
-    m.grid(P, UV, np.dstack([np.repeat(n[:, None], 2, 1), np.zeros((len(p), 2))]) * (out or 1))
+    up = np.dstack([np.repeat(n[:, None], 2, 1), np.zeros((len(p), 2))]) * (out or 1)
+    f = n[:, 1] * (outer or out or 1)
+    seen = np.r_[False, np.maximum(f[:-1], f[1:]) > .6 if rim else np.ones(len(p) - 1, bool), False].astype(int)   # per stretch between two points
+    for i, j in zip(np.where(np.diff(seen) == 1)[0], np.where(np.diff(seen) == -1)[0]):
+        m.grid(P[i:j + 1], UV[i:j + 1], up[i:j + 1])
+    if rim:
+        q = np.stack([p, p - n * (outer or out or 1) * rim], 1)
+        m.grid(np.dstack([q, np.repeat(b[:, None], 2, 1)]), UV, (0, 0, 1))   # at the sheet's own height: clear parts write no depth, so the later one lies on top
 
 
 def wall(L, m, it):
@@ -359,7 +368,7 @@ def channel(L, m, it):
     """a formed clear channel along a centre line. "shape" = stations [[place, floor, foot, top, height, flange, fillet, lip], ...]:
     half widths of the flat floor, of the wall's foot and of its top, wall height, half width to the flange's outer edge, and the
     radii of the bend at the floor and at the rim. place: 0..1 along the line, or [x, y]: the nearest place on it.
-    "rim": [[place, 0..1], ...] how white the bent rim is there (0: like every bend)"""
+    "rim": [[place, 0..1], ...] how white the bent rim is there (0: like every bend). "cut_rim": how wide the flange's cut edge is from above"""
     c = np.asarray(L.line(it['line']), float)
     n = it.get('n', max(12, int(run(c)[-1] / 14)))
     c = resample(c[:, :2], n)
@@ -396,7 +405,7 @@ def channel(L, m, it):
         m.grid(P, U, (0, 0, 1))
         if on:                                      # the cut edge of the flange, one sheet thick
             t = it.get('thick', 5.9)
-            band(L, m, P[:, -1, :2], P[:, -1, 2] - t, P[:, -1, 2], out=sg, light=.3)       # beside the white rim it is only a faint line
+            band(L, m, P[:, -1, :2], P[:, -1, 2] - t, P[:, -1, 2], out=sg, light=it.get('cut_light', .3), rim=it.get('cut_rim', 0.))   # beside the white rim it is only a faint line
         for end, i in zip(it.get('cut', [0, 0]), (0, -1)):   # an open end shows the sheet's cut face all along its shape
             if end:
                 d = np.gradient(P[i], axis=0)
@@ -450,7 +459,7 @@ def cup(L, m, it):
     P = np.dstack([np.stack([x + d * c for d, _, _ in q], 1), np.stack([y + d * s for d, _, _ in q], 1), np.tile([z for _, z, _ in q], (len(a), 1))])
     m.grid(P, np.dstack([np.tile([u for *_, u in q], (len(a), 1)), np.repeat((a * r / 50)[:, None], len(q), 1)]), (0, 0, 1))
     t = it.get('thick', 5.9)
-    band(L, m, np.c_[x + g * c, y + g * s], h + H - t, h + H, out=1, outer=-1, light=.3)
+    band(L, m, np.c_[x + g * c, y + g * s], h + H - t, h + H, out=1, outer=-1, light=it.get('cut_light', .3), rim=it.get('cut_rim', 0.))
     b = np.linspace(0, 2 * np.pi, 29)
     band(L, m, np.c_[x + it['hole'] * np.cos(b), y + it['hole'] * np.sin(b)], h - it.get('collar', t), h, out=1)
 
@@ -498,7 +507,7 @@ def box(L, m, it):
 
 
 ITEMS = {'between': between, 'wall': wall, 'channel': channel, 'plate': plate, 'cup': cup, 'dome': dome, 'screw': screw, 'post': post, 'box': box,
-         'band': lambda L, m, it: band(L, m, L.line(it['line']), it['h0'], it['h1'], closed=it.get('closed', False))}
+         'band': lambda L, m, it: band(L, m, L.line(it['line']), it['h0'], it['h1'], closed=it.get('closed', False), light=it.get('cut_light', 1.), rim=it.get('cut_rim', 0.))}
 
 
 def build(L, me):

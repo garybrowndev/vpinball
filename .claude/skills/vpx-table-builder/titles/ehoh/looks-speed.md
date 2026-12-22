@@ -159,6 +159,19 @@ Raw data: `F:\Spike2\builder\elvira\build\sp187\speed-go11\`.
 **r194m71, 5:52 AM, the final check before M7.1's install:** in play mean 2.88, 99 % 3.98, highest 5.06 (12283 frames); lamp show mean 2.92, 99 % 4.91, highest 5.23 (1201 frames); none over 6.1 in either. Between
 the two, while the game still boots, one frame of 830 took 7.89 and came late. Raw data: `F:\Spike2\builder\elvira\build\msr194m71\speed-final\`.
 
+**What the spare time could buy** (r194m71 = M7.1, 6:22 to 6:35 AM, only the table's own `.ini` changed; the limit is 6.1 at 99 %):
+
+| Setting | In play: mean | 99 % | Late | Lamp show: mean | 99 % | Late | Fits |
+|:--|--:|--:|--:|--:|--:|--:|:--|
+| Today | 2.89 | 4.26 | 0 | 2.94 | 5.08 | 0 | yes |
+| Smoother edges (`MSAASamples = 1`, 4x) | 4.03 | 5.01 | 0 | 4.13 | **6.29** | 1 | no: 29 of 1200 frames over in the lamp show |
+| Contact shadows (`DynamicAO = 1`) | 3.71 | 4.72 | 1 | 3.74 | 5.85 | 0 | yes |
+| Both | 4.92 | **6.35** | 2 | 5.02 | **7.22** | 19 | no |
+| MSAA 8x (`MSAASamples = 3`; only 4 s of play) | 5.42 | **6.56** | 3 | 5.47 | **8.42** | 55 | no |
+
+In play about 7700 frames each, in the lamp show about 1200. Today's lamp show again in the second round: 2.94 and 4.97. Not measured: 4x without the playfield reflection, about 5.9 in the lamp show (estimated:
+6.29 less the 0.4 that step saved at 99 % with r187m71). What each one does to the picture: looks-light.md, section 8. Raw data: `F:\Spike2\builder\elvira\build\msr194m71\speed-edges1\` and `speed-edges2\`.
+
 **What r187m71 still pays for,** one part at a time (4:13 AM, all lamps lit, one ball; the base came back 11 times at 2.88 to 2.94, 99 % 4.29 over 3651 frames): playfield reflection 0.27, small parts 0.19,
 fill lights 0.18, all bulbs with the fills 0.15, bloom 0.11, light from below 0.05, inserts 0.04, ball 0.03, clear parts 0.02, lamp faces and ball shadows nothing measurable. With all of that off 2.47 is left.
 Steps of 2 s: good to about 0.03. Raw data: `speed-go12\`.

@@ -23,11 +23,13 @@
         686.52
       ]
     },
-    "physics": "vpw"
+    "physics": "vpw",
+    "stroke_elasticity": 0.6,
+    "_stroke_note": "The bat's bounce while it swings up; 0 or left out = VPW's own 0.88. At 0.88 it knocks the ball about 11 times on the way up and each knock throws it a little elsewhere; at 0.6 it stays on the bat. Five equal shots: 0.3 degrees apart instead of 1.5 (r175se88, r175se6). Lessons 83 and 90"
   },
   "parts": [
-    {"type": "flipper", "name": "LeftFlipper", "x": 276, "y": 1776, "length": 118, "start": 121.5, "end": 72, "src": "fig p17 bat outline (manual p38: flipper rubber). End angle (was 70): video of two real machines puts the raised bat 14.2-17.2 deg above the pivot line = 72.8-75.8, error about 2 (sources 188, 189). 72 is the angle nearest to that at which the left ramp backhand still works about half the time (28 of 49 at 5-11 % of the bat, real randomness; 73: 17 of 47, 74: 16 of 49) and a ramp ball still rolls over a held bat to the other one. VPW's Iron Maiden uses 73, Medieval Madness 75, both from a start of 124"},
-    {"type": "flipper", "name": "RightFlipper", "x": 592, "y": 1776, "length": 118, "start": -121.5, "end": -72, "src": "mirror of left about x=434"},
+    {"type": "flipper", "name": "LeftFlipper", "x": 276, "y": 1776, "length": 116.5, "start": 121.5, "end": 73, "src": "p17 bat outline (manual p38: flipper rubber). Length 116.5 (was 118; p17 says 118.1): the rubber of three real bats ends 127.3, 127.6 and 128.8 from the pivot in the overhead photos (ours 128.3, p17 129.6). Rest angle 121.5: photos 121.1 to 122.4, p17 120.5. End angle 73 (72 in M6.10 to M7.1, 70 before): video of two real machines puts the raised bat 14.2-17.2 deg above the pivot line = 72.8-75.8, error about 2 (sources 188, 189). With table.stroke_elasticity 0.6 the left ramp backhand at 5-11 % of the bat, real randomness: 72 39 of 49, 73 32 of 49, 74 27 of 49 (at 0.88: 28 of 49, 17 of 47, 16 of 49). A ramp ball still rolls over a held bat to the other one (10 of 10 at each). VPW's Iron Maiden uses 73, Medieval Madness 75, both from a start of 124"},
+    {"type": "flipper", "name": "RightFlipper", "x": 592, "y": 1776, "length": 116.5, "start": -121.5, "end": -73, "src": "mirror of left about x=434"},
     {"type": "wall", "name": "LeftSlingShot", "points": [[172, 1440], [242, 1622], [168, 1600]], "sling": [0, 1], "height": 50, "visible": true, "material": "Plastic White", "switch": 7, "src": "fig p17 sling plastic + posts", "approx": true},
     {"type": "wall", "name": "RightSlingShot", "points": [[696, 1440], [626, 1622], [700, 1600]], "sling": [0, 1], "height": 50, "visible": true, "material": "Plastic White", "switch": 8, "src": "mirror", "approx": true},
     {"type": "wall", "name": "LeftLaneGuide", "points": [[83, 1485], [100, 1485], [100, 1595], [137, 1650], [218, 1709], [281, 1754], [209, 1721], [128, 1662], [83, 1647]], "height": 50, "visible": true, "material": "Metal", "src": "fig p17 outlane/inlane divider; inlane-to-flipper part re-traced 2026-12-20 so its inner edge runs straight into the flipper's top edge (35.8 deg, from start angle 121.5, base 20.59 / end 11.77 radii, length 118) and ends 7 units short of it, tip tapered: Gary saw a ball hop at the inlane-to-flipper transfer (old last segment 48 deg vs the bat 35.8)", "approx": true},
@@ -55,13 +57,13 @@
     {"type": "trigger", "name": "sw6", "x": 818, "y": 1530, "switch": 6, "label": "Right Outlane", "src": "mirror"},
     {"type": "trigger", "name": "sw63", "x": 663, "y": 153, "switch": 63, "label": "Top Lane Left", "src": "centre of lane 63 (634.4..692.1), fig p17; m32-guides.json", "approx": true},
     {"type": "trigger", "name": "sw64", "x": 754.6, "y": 153, "switch": 64, "label": "Top Lane Right", "src": "centre of lane 64 (725.7..783.4), fig p17; m32-guides.json", "approx": true},
-    {"type": "trigger", "name": "sw22", "x": 897, "y": 2015, "switch": 22, "label": "Shooter Lane", "src": "moved to the ball's rest spot (the machine's is at y~1840, by the plunger tip). M6: at the ball resting on the manual plunger tip (y ~2015)"},
+    {"type": "trigger", "name": "sw22", "x": 897, "y": 1895, "switch": 22, "label": "Shooter Lane", "src": "at the ball resting on the plunger (2015 until M7.1). The real switch wire peaks at y 1878 (LE and Premium overhead photos)"},
     {"type": "kicker", "name": "Drain", "x": 434, "y": 1930, "role": "drain", "src": "bottom of the apron funnel", "fit_ok": "the drain sits in the apron funnel tip by design"},
     {"type": "kicker", "name": "LeftOutDrain", "x": 50, "y": 1690, "role": "drain", "src": "outlanes go to the trough under the apron, as on the machine"},
     {"type": "kicker", "name": "RightOutDrain", "x": 818, "y": 1690, "role": "drain", "src": "mirror"},
-    {"type": "kicker", "name": "BallRelease", "x": 898, "y": 1960, "role": "trough_exit", "kick_angle": 180, "kick_force": 1, "enabled": false, "milestone": "M6.8c", "src": "M6.8c: the trough feed, made in the shooter lane just above the plunger tip and dropped onto it, so it crosses swPlunger/sw22 (their Hit registers it with the auto plunger). Off (enabled false) so a weak plunge rolling back is not caught; a disabled kicker still makes and kicks balls (src/parts/kicker.cpp CreateSizedBallWithMass calls DoCollide directly). Was at 828,2000 kicking right through a lane-wall notch: r77q balls bounced off the elastic lane walls and rolled back out through the notch (and through TroughExitGate) to x 830-849"},
-    {"type": "trigger", "name": "swPlunger", "x": 897, "y": 2015, "role": "impulse_plunger", "power": 55, "time": 0.4, "src": "Auto Plunger coil 2. M6: at the ball resting on the manual plunger tip (y ~2015)"},
-    {"type": "plunger", "name": "Plunger", "x": 898, "y": 2107, "stroke": 80, "milestone": "M6", "src": "M6: the manual shooter (manual 5.8 Shooter Assembly p43; the ROM fires control gate 19 after a manual plunge, m6-rom-probe.md; Gary: plunge strength picks the skill shot). VPX frame y-stroke..y with the tip at rest 0.1667 of the stroke down (src/parts/plunger.cpp:144, hitplunger.cpp:40): tip at y 2040, ball resting at ~2015. Replaces M1 ShooterStop. speed_fire 150: at 100 a full pull peaked at y 841 every time (r58), 1.3x short of the top; release speed is speed_fire/100 x stroke (hitplunger.cpp:258)", "speed_fire": 180, "speed_fire_src": "M6.8c (VPW physics on): at 150 a full pull left the lane at ~34 (VPU/10 ms) against the auto launch's ~54, crossed the top at ~8 and fell into the back door (r80lj, 8 of 8); at 240 the full pull crosses at 13-17 and 600g/450g reach the left orbit 32 (r80lk, 14 of 14); M6.9: 180. The rebuilt lanes lose far less speed, so at 240 a pull of 43 of the 67 units already went all the way round and the top-lane and back-door pulls were squeezed into 5 units (r90tb). It also scales a real plunger's hit (hitplunger.cpp:645), which the cabinet has"},
+    {"type": "kicker", "name": "BallRelease", "x": 898, "y": 1840, "role": "trough_exit", "kick_angle": 180, "kick_force": 1, "enabled": false, "milestone": "M6.8c", "src": "M6.8c: the trough feed, made in the shooter lane just above the plunger tip and dropped onto it, so it crosses swPlunger/sw22 (their Hit registers it with the auto plunger). Off (enabled false) so a weak plunge rolling back is not caught; a disabled kicker still makes and kicks balls (src/parts/kicker.cpp CreateSizedBallWithMass calls DoCollide directly). Was at 828,2000 kicking right through a lane-wall notch: r77q balls bounced off the elastic lane walls and rolled back out through the notch (and through TroughExitGate) to x 830-849"},
+    {"type": "trigger", "name": "swPlunger", "x": 897, "y": 1895, "role": "impulse_plunger", "power": 55, "time": 0.4, "src": "Auto Plunger coil 2. At the ball resting on the plunger, y 1895 +-5 (2015 until M7.1): the plunger's washer stands at y 1960 and 1958 in the overhead photos, its rubber tip reaches about 40 further (manual p43 drawing 41, photo 1ec7b9e8 37 to where it rounds off), so it ends at y 1920, one ball radius below the ball's middle"},
+    {"type": "plunger", "name": "Plunger", "x": 898, "y": 1987, "stroke": 80, "milestone": "M6", "src": "M6: the manual shooter (manual 5.8 Shooter Assembly p43; the ROM fires control gate 19 after a manual plunge, m6-rom-probe.md; Gary: plunge strength picks the skill shot). VPX frame y-stroke..y with the tip at rest 0.1667 of the stroke down (src/parts/plunger.cpp:144, hitplunger.cpp:40): tip at y 1920, ball resting at 1895 (2040 and 2015 until M7.1, see swPlunger). Replaces M1 ShooterStop. speed_fire 150: at 100 a full pull peaked at y 841 every time (r58), 1.3x short of the top; release speed is speed_fire/100 x stroke (hitplunger.cpp:258)", "speed_fire": 174, "speed_fire_src": "M6.8c (VPW physics on): at 150 a full pull left the lane at ~34 (VPU/10 ms) against the auto launch's ~54, crossed the top at ~8 and fell into the back door (r80lj, 8 of 8); at 240 the full pull crosses at 13-17 and 600g/450g reach the left orbit 32 (r80lk, 14 of 14); M6.9: 180. The rebuilt lanes lose far less speed, so at 240 a pull of 43 of the 67 units already went all the way round and the top-lane and back-door pulls were squeezed into 5 units (r90tb). It also scales a real plunger's hit (hitplunger.cpp:645), which the cabinet has"},
     {"type": "target", "name": "sw25", "x": 125.8, "y": 1174.9, "rot": -90, "switch": 25, "label": "Left 3-Bank Bot.", "src": "After M6.9: as drawn on p17: front x 132.1, y 1152.3-1198.8, a plain 1-inch target 47 wide (41 flat between its rounded ends), 5.8 between neighbours. The LE photo, projected at target height, agrees. The centre sits 6.3 behind the front; size_x 34.8 makes the VPX face 47 wide; was 122,1170 rot -90, 43 wide. Before: M2 fig p17 bank face x~130", "size_x": 34.8},
     {"type": "target", "name": "sw26", "x": 125.8, "y": 1122.6, "rot": -90, "switch": 26, "label": "Left 3-Bank Mid.", "src": "After M6.9: as drawn on p17: front x 132.1, y 1100.0-1146.5, a plain 1-inch target 47 wide (41 flat between its rounded ends), 5.8 between neighbours. The LE photo, projected at target height, agrees. The centre sits 6.3 behind the front; size_x 34.8 makes the VPX face 47 wide; was 122,1115 rot -90, 43 wide. Before: M2 fig p17", "size_x": 34.8},
     {"type": "target", "name": "sw27", "x": 125.8, "y": 1070.0, "rot": -90, "switch": 27, "label": "Left 3-Bank Top", "src": "After M6.9: as drawn on p17: front x 132.1, y 1047.0-1094.2, a plain 1-inch target 47 wide (41 flat between its rounded ends), 5.8 between neighbours. The LE photo, projected at target height, agrees. The centre sits 6.3 behind the front; size_x 34.8 makes the VPX face 47 wide; was 122,1065 rot -90, 43 wide. Before: M2 fig p17", "size_x": 34.8},
@@ -680,7 +682,7 @@
   "plunge_tests": {
     "rest": [
       898,
-      1960
+      1840
     ],
     "_rest_note": "M6.8c: placed above the plunger and dropped onto it, so the ball crosses the swPlunger trigger's edge; a ball put straight on 898,2015 never fired swPlunger_Hit, so the auto launch (cvpmImpulseP kicks only balls its trigger reported) left it there (r77q)",
     "pull_ms": [
@@ -738,7 +740,7 @@
         "name": "house at game start",
         "every_copy": true,
         "flipper": "R",
-        "at": 50, "at_like": "house",
+        "at": 52, "at_like": "house",
         "made": [
           43
         ],
@@ -809,7 +811,7 @@
           100,
           850
         ],
-        "guess": 76.5,
+        "guess": 78.5,
         "_end": "rules.md D1 (video V1): a normal left orbit goes through a top lane into the pops. Before 2026-12-21 this was 32, 83, 81"
       },
       {
@@ -827,7 +829,7 @@
           225,
           860
         ],
-        "guess": 68,
+        "guess": 70,
         "ways": [
           {
             "made": [
@@ -874,7 +876,7 @@
           424,
           800
         ],
-        "guess": 50,
+        "guess": 52,
         "ways": [
           {
             "name": "lit",
@@ -929,7 +931,7 @@
           126,
           1123
         ],
-        "guess": 83.5
+        "guess": 85.5
       },
       {
         "name": "right ramp",
@@ -945,7 +947,7 @@
           612,
           760
         ],
-        "guess": 66
+        "guess": 67
       },
       {
         "name": "crypt",
@@ -961,7 +963,7 @@
           707,
           790
         ],
-        "guess": 73,
+        "guess": 76,
         "_end": "86 = into the crypt; with the door shut (the ROM moves it) the ball comes back to the flippers (r76-suite-a: 2 of 2 repeats)",
         "_aim": "the middle of the alley between targets 74 and 75 at their new places, on the line to the opto"
       },
@@ -979,7 +981,7 @@
           790,
           950
         ],
-        "guess": 82, "best": 82,
+        "guess": 83.5, "best": 83.5,
         "_end": "rules.md D6: round to 32 only when the game opens the control gate (coil 19), and then onto the playfield above the left flipper, not into the inlane (2, Gary); else a top lane and the pops",
         "ways": [
           {
@@ -1036,7 +1038,7 @@
           799,
           1166
         ],
-        "guess": 88.5
+        "guess": 89.5
       },
       {
         "name": "crypt backhand",
@@ -1073,7 +1075,7 @@
           532,
           408
         ],
-        "guess": 59,
+        "guess": 60,
         "_src": "rules.md D12: target 68, the last shot of the final mode. Not required (the builder, 2026-12-22): the manual draws its gap this small. The install still names it when it misses (r194m71: 6 of 32 between 55 and 58.5 %)"
       },
       {
@@ -1119,7 +1121,7 @@
           225,
           860
         ],
-        "guess": 9, "best": 9,
+        "guess": 7, "best": 7,
         "range": [
           -14,
           30
@@ -1151,7 +1153,7 @@
       {
         "name": "right orbit gate open",
         "flipper": "L",
-        "at": 82, "at_like": "right loop",
+        "at": 83.5, "at_like": "right loop",
         "gate": true,
         "made": [
           81,
@@ -1183,12 +1185,12 @@
           279,
           336
         ],
-        "guess": 60.5
+        "guess": 61.5
       },
       {
         "name": "garage lock",
         "flipper": "R",
-        "at": 60.5, "at_like": "garage target",
+        "at": 61.5, "at_like": "garage target",
         "first": [
           38
         ],
@@ -1217,7 +1219,7 @@
           126,
           1175
         ],
-        "guess": 85.5
+        "guess": 88.5
       },
       {
         "name": "trunk target 27",
@@ -1232,12 +1234,12 @@
           126,
           1070
         ],
-        "guess": 81
+        "guess": 83.5
       },
       {
         "name": "trunk lock",
         "flipper": "R",
-        "at": 68, "at_like": "left ramp",
+        "at": 70, "at_like": "left ramp",
         "first": [
           25,
           26,
