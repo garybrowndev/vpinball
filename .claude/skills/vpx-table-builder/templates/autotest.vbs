@@ -354,10 +354,15 @@ End Sub
 Function ATCrowded(b, a, s)
 	ATCrowded = False
 	If Not atSuite Or UBound(b) < 1 Then atCrowdSince = 0 : Exit Function
-	If Left(atTargets(atTarget Mod (UBound(atTargets) + 1))(0), 4) <> "aim:" Then atCrowdSince = 0 : Exit Function
+	Dim nx : nx = atTargets(atTarget Mod (UBound(atTargets) + 1))(0)
+	If Left(nx, 4) <> "aim:" And Left(nx, 7) <> "plunge:" Then atCrowdSince = 0 : Exit Function
 	Dim i, n : n = 0
 	For i = 0 To UBound(b)
-		If i <> a And Not ATRestSpot(b(i)) Then n = n + 1
+		If i <> a And Not ATRestSpot(b(i)) Then
+			n = n + 1
+		ElseIf i <> a And Left(nx, 7) = "plunge:" And b(i).X >= 850 And b(i).Y > 1900 Then
+			n = n + 1   ' a served ball already on the plunger: the placed one would sit on top of it (rs19-ready: let go 50 short)
+		End If
 	Next
 	If n = 0 Then atCrowdSince = 0 : Exit Function
 	If atCrowdSince = 0 Then atCrowdSince = s
@@ -473,17 +478,19 @@ Function ATTrackedBack(s)
 		If b(i).ID = atTrackID And b(i).Y < 1450 Then ATTrackedBack = ATRestSpot(b(i)) And Sqr(b(i).VelX ^ 2 + b(i).VelY ^ 2) < 0.3
 	Next
 End Function
-Function ATTrackedGone(b)
-	Dim i : ATTrackedGone = True
+' the followed ball is out of play: gone into a lock, or at rest in one (the garage). Then the ball the game served for it is the one in
+' play: rs19-ready let that one drain, the only other ball was the locked one, and the game was over
+Function ATTrackedOut(b)
+	Dim i : ATTrackedOut = True
 	For i = 0 To UBound(b)
-		If b(i).ID = atTrackID Then ATTrackedGone = False
+		If b(i).ID = atTrackID Then ATTrackedOut = (b(i).Y < 1650 And ATRestSpot(b(i)) And Sqr(b(i).VelX ^ 2 + b(i).VelY ^ 2) < 0.3)
 	Next
 End Function
 ' a suite shot holds its ball on the bat without the flipper button, so the game thinks the ball is lost: 10.5 s after the last
 ' switch it fires every coil, opens the control gate and drops the garage post (rs17-ready: a lit house ball let go with that gate
 ' open rolled into the back door). A real game doesn't search while the button holds the bat up. So: a slingshot switch, not logged
 Sub ATKeepAwake
-	If Not atSuite Or atAimName = "" Or BldKeepAwake = 0 Then Exit Sub
+	If Not atSuite Or BldKeepAwake = 0 Or (atAimName = "" And Left(atLastItem, 7) <> "plunge:") Then Exit Sub
 	If GameTime - atLastSw > 6000 Then atLastSw = GameTime : vpmTimer.PulseSw BldKeepAwake
 End Sub
 ' the spin of a ball rolling at a fraction f of its speed (0 = none). Rolling: spin = speed / radius about the axis across the
@@ -600,12 +607,12 @@ Sub TrackTimer_Timer
 		End If
 		Dim dr : For Each dr In atDrains   ' about to drain: back into play (suite: only the tracked ball or the last one; extra
 		' multiball balls drain, or they stay in play for the rest of the run and crowd the flippers: r76-suite-c)
-		If atSuite And UBound(b) >= 1 And bl.ID <> atTrackID Then Exit For
+		If atSuite And UBound(b) >= 1 And bl.ID <> atTrackID And Not ATTrackedOut(b) Then Exit For
 			If (bl.X - dr(0)) ^ 2 + (bl.Y - dr(1)) ^ 2 < dr(2) ^ 2 Then
 				ATLog "RESCUE from " & CInt(bl.X) & "," & CInt(bl.Y)
 				Dim mine : mine = (bl.ID = atTrackID)
 				' a lock keeps the ball and lets out a new one with another ID: its drain ends the try too (rs17-ready: 25 s lost after each lit house)
-				If atSuite And atAimName <> "" And Not mine Then mine = ATTrackedGone(b)
+				If atSuite And atAimName <> "" And Not mine Then mine = ATTrackedOut(b)
 				If mine Then atTrackRescued = True   ' a suite try or drop ended in a drain
 				If mine And atTrackUntil > 0 Then atTrackUntil = 0 : ATLog "track off " & atTrackName & " (caught at the drain)"
 				bl.X = atRescue(0) : bl.Y = atRescue(1) : bl.Z = bl.Radius : bl.VelX = 0 : bl.VelY = 0 : bl.VelZ = 0   ' on the playfield (r27: a false HOP 50 at the rescue point)

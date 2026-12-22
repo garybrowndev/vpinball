@@ -719,7 +719,7 @@
         "name": "house at game start",
         "every_copy": true,
         "flipper": "R",
-        "at": 51.5,
+        "at": 50.5,
         "made": [
           43
         ],
@@ -766,7 +766,7 @@
             ]
           }
         ],
-        "_src": "the house is lit once per game, at its start, so every copy of the suite shoots it first: 6 copies, 6 lit tries. rs17-ready: at 48-49 % the ball passed 19-52 to the right (7 of 20 reached 43 first, most hit 46), so about 3 % later; take the middle of the house window once it is measured"
+        "_src": "the house is lit once per game, at its start, so every copy of the suite shoots it first: 6 copies, 6 lit tries. rs17-ready: at 48-49 % the ball passed 19-52 to the right (7 of 20 reached 43 first, most hit 46), so later; rs19-ready: 51 %: 4 of 6, 51.5 %: 2 of 8, 52 %: 1 of 6, the hits 8-14 to the right, so a little earlier again; take the middle of the house window once it is measured"
       },
       {
         "name": "left orbit",
