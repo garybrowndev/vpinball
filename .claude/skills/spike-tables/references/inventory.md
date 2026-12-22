@@ -70,7 +70,7 @@ Map sources: setup-log, TEST-GUIDE and the tables session's handoff. "assumed" =
 |:--|:--|:--|:--|:--|
 | 1 | S + editor recipe | yes | pass | pass (jitter fixed on D3D12; editor fixes passed 2026-12-20) |
 | 2 | S + editor recipe | yes | pass | pass (2026-12-20, editor fixes) |
-| 3 | S T F + action button + editor recipe (**script error on every tick**, found 2026-12-22, not repaired: `vpx-table-editor/references/godzilla.md`, "Known bug") | yes | fps only, no load check (attract 144.0, was 136.5) | pass (2026-12-20: arrows like the LE, smooth) |
+| 3 | S T F + action button + editor recipe (second version, 2026-12-22) | yes | pass (0 script errors, attract 143.9 fps, was 136.5) | pass (2026-12-22: arrows, GI and bones right) |
 | 4 | S B | yes | Gary played | pass |
 | 5 | S T F A | yes | pass | not yet |
 | 6 | none (native start) | yes | Gary played | pass |

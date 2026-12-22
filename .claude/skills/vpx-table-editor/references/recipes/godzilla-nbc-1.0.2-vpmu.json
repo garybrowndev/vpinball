@@ -1,15 +1,15 @@
 {
   "table": "Godzilla Pro (Stern 2021) Nightmare Before Christmas 1.0.2 VPMU",
   "game": "godzilla_117 (Stern Godzilla Pro, real code through VPMU)",
-  "date": "2026-12-20",
-  "status": "KNOWN BUG (2026-12-22): PadInsertMaterials (the last script entry) reads .ColorFull, which VBScript cannot hold: a script error on every 13 ms tick, and the rest of GameTimer_Timer never runs. Repair it before using this recipe again: ../godzilla.md, Known bug.",
-  "base": "the cabinet's live sidecar .vbs (already has the 2026-12-20 action-button fix, backup .vbs.pre-actionbtn); script-only, the EDIT .vpx is a byte copy of the original",
+  "date": "2026-12-22 (first version 2026-12-20, replaced: it compared a light's .ColorFull without CLng(), a script error on every tick)",
+  "status": "live on the cabinet since 2026-12-22, passed by Gary, 0 script errors",
+  "base": "the pre-edit sidecar .vbs (Spike2\\retired\\, SHA-256 = F:\\Spike2\\editor\\godzilla-nbc\\src\\), which already has the 2026-12-20 action-button fix; script-only, the EDIT .vpx is a byte copy of the original",
   "parts": [],
   "script": [
     {
-      "why": "(1) Arrow inserts flash: the table's own game (never started, stuck in its attract show) still ran Insertupdate every 13 ms, writing its own state (often 2 = blink, pattern 111011101110111111 every 60 ms) to all 82 InsertsAll lights over the ROM's lamps; the converter only re-asserts the ROM every 500 ms. Its Update_RGB_inserts also recoloured the 17 arrow lights and their InsertPurpleOnN materials. The ROM now drives the lights alone; the insert materials follow the light colour the ROM sets.",
+      "why": "(1) Arrow inserts flash: the table's own game (never started, stuck in its attract show) still ran Insertupdate every 13 ms, writing its own state (often 2 = blink) to all 82 InsertsAll lights over the ROM's lamps; the converter only re-asserts the ROM every 500 ms. Its Update_RGB_inserts also recoloured the 17 arrow lights and their InsertPurpleOnN materials. The ROM now drives the lights alone; the materials are coloured in PadShow and PadInsertsInit (below).",
       "find": "\tInsertupdate\r\n",
-      "replace": "\tPadInsertMaterials ' EDIT 2026-12-20 (vpx-table-editor): was Insertupdate, the table's own blink engine, which fought the ROM's lamps\r\n"
+      "replace": "\t' EDIT 2026-12-22 (vpx-table-editor): Insertupdate removed: the table's own blink engine, which fought the ROM's lamps\r\n"
     },
     {
       "why": "(2) Frame time: each of the 230 Christmas bulbs that is off got its image and brightness rewritten every 13 ms (~17,700 writes a second). Write the off look once, when it changes.",
@@ -23,8 +23,30 @@
       "count": 5
     },
     {
-      "append": "' EDIT 2026-12-20 (vpx-table-editor): the arrow inserts' materials follow the colour the ROM's lamps set on their lights,\n' and only when it changes (UpdateMaterial is costly; the old code called it 17 times every 13 ms)\nDim PadInsCol(17), PadXOff(240)\nSub PadInsertMaterials\n\tDim i, c\n\tFor i = 1 To 17\n\t\tc = InsertsRGB(i-1).ColorFull\n\t\tIf c <> PadInsCol(i) Then\n\t\t\tUpdateMaterial \"InsertPurpleOn\" & i,0,0,1,1,1,0,0.999,c,rgb(0,0,0),rgb(0,0,0),False,True,0,0,0,0\n\t\t\tPadInsCol(i) = c\n\t\tEnd If\n\tNext\nEnd Sub"
+      "why": "(3) The arrows' insert materials (InsertPurpleOn1-17) get the colour of their light: once at start from the light itself (CLng: VBScript can't compare the raw OLE_COLOR), then for the 4 RGB arrows (li023, li031, li036, li037) in PadShow, where the ROM's colour is computed.",
+      "find": "\t\t\to.Color = RGB(r * 18 \\ top, g * 18 \\ top, b * 18 \\ top)\r\n",
+      "replace": "\t\t\to.Color = RGB(r * 18 \\ top, g * 18 \\ top, b * 18 \\ top)\r\n\t\t\tIf PadInsNo.Exists(o.Name) Then PadInsertColor PadInsNo(o.Name), RGB(r * 255 \\ top, g * 255 \\ top, b * 255 \\ top) ' EDIT 2026-12-22\r\n"
+    },
+    {
+      "find": "\tPadLampsInit\r\n",
+      "replace": "\tPadInsertsInit ' EDIT 2026-12-22: before the first lamp arrives\r\n\tPadLampsInit\r\n"
+    },
+    {
+      "why": "(4) Frame time: the rest of GameTimer_Timer wrote 53 GI lights' two colours and 36+ bones' brightness every 13 ms, although the GI fades once at start (ChangeGi white) and a bone moves only when a ball rolls over it. Same values, written only when they change.",
+      "find": "\t\tIf bonearray(x).transy < 0 Then bonearray(x).transy = bonearray(x).transy + 0.2 \r\n\t\tbonearray(x).blenddisablelighting = (( tmp / 2 ) + (bonearray(x).transy)) / 133\r\n",
+      "replace": "\t\tIf bonearray(x).transy < 0 Or Not PadBonesSet Then ' EDIT 2026-12-22: only bones that move\r\n\t\t\tIf bonearray(x).transy < 0 Then bonearray(x).transy = bonearray(x).transy + 0.2 \r\n\t\t\tbonearray(x).blenddisablelighting = (( tmp / 2 ) + (bonearray(x).transy)) / 133\r\n\t\tEnd If\r\n"
+    },
+    {
+      "find": "\tFor x = 0 to 5\r\n\t\tIf BonesDown(x) > -1 Then",
+      "replace": "\tPadBonesSet = True ' EDIT 2026-12-22\r\n\tFor x = 0 to 5\r\n\t\tIf BonesDown(x) > -1 Then"
+    },
+    {
+      "find": "    Dim bulb\r\n\tFor each bulb in aGILights\r\n        bulb.color\t\t= rgb( rl(7) , rl(8) , rl(9) )\r\n        bulb.colorfull\t= rgb( rl(10) , rl(11) , rl(12) ) \r\n    Next\r\n",
+      "replace": "    Dim bulb, gic\r\n\tgic = rl(7) & \",\" & rl(8) & \",\" & rl(9) & \",\" & rl(10) & \",\" & rl(11) & \",\" & rl(12)\r\n\tIf gic <> PadGiCol Then ' EDIT 2026-12-22: only while the GI fades\r\n\tPadGiCol = gic\r\n\tFor each bulb in aGILights\r\n        bulb.color\t\t= rgb( rl(7) , rl(8) , rl(9) )\r\n        bulb.colorfull\t= rgb( rl(10) , rl(11) , rl(12) ) \r\n    Next\r\n\tEnd If\r\n"
+    },
+    {
+      "append": "' EDIT 2026-12-22 (vpx-table-editor): the arrow inserts' materials take their light's colour, written only when it changes.\n' A light's .Color/.ColorFull needs CLng(): VBScript can't compare or calculate with the raw type (OLE_COLOR), the Sub stops there.\nDim PadInsCol(17), PadXOff(240), PadInsNo, PadBonesSet, PadGiCol\nPadBonesSet = False : PadGiCol = \"\"\nSub PadInsertsInit\n\tDim o, n\n\tSet PadInsNo = CreateObject(\"Scripting.Dictionary\")\n\tn = 0\n\tFor Each o In InsertsRGB\n\t\tn = n + 1\n\t\tPadInsNo(o.Name) = n\n\t\tPadInsertColor n, CLng(o.ColorFull)\n\tNext\nEnd Sub\nSub PadInsertColor(n, c)\n\tIf c = PadInsCol(n) Then Exit Sub\n\tPadInsCol(n) = c\n\tUpdateMaterial \"InsertPurpleOn\" & n,0,0,1,1,1,0,0.999,c,rgb(0,0,0),rgb(0,0,0),False,True,0,0,0,0\nEnd Sub"
     }
   ],
-  "measure": "pm-audit.ps1 attract-mode runs on the cabinet, before and after; see references/godzilla.md"
+  "measure": "SERVER self-play (godzilla-nbc-1.0.2-vpmu.tests.json), then pm-audit.ps1 attract-mode runs on the cabinet, before and after; see references/godzilla.md"
 }

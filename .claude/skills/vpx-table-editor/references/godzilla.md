@@ -76,34 +76,32 @@ to the real Pro ROM, but `Table1_Init_orig` still starts the old game's 13 ms `G
 - **`updateXlights`** rewrites the image and brightness of every Christmas bulb that is off (230 bulbs in five collections),
   every tick: about 17,700 COM writes a second.
 
-**Fix (recipe `recipes/godzilla-nbc-1.0.2-vpmu.json`, script-only; the EDIT `.vpx` is a byte copy):** `GameTimer` calls
-`PadInsertMaterials` instead of `Insertupdate`. It was meant to recolour the arrow materials from the ROM-set light colour,
-only on change; it fails instead ("Known bug" below). The bulbs' off look is written once (`PadXOff`). The live `.vbs`'s action-button fix is kept, since the recipe
-was applied to the live `.vbs`.
+**Fix (recipe `recipes/godzilla-nbc-1.0.2-vpmu.json`, second version 2026-12-22, script-only; the `.vpx` is a byte copy):**
+- `Insertupdate` is gone from `GameTimer`: the ROM alone drives the inserts.
+- The 17 arrow materials take their light's colour once at start (`PadInsertsInit`, `CLng(o.ColorFull)`); the 4 RGB arrows
+  (li023, li031, li036, li037) then follow the ROM's colour in `PadShow`, where it is computed.
+- Written only when they change: the off look of 230 bulbs (`PadXOff`), 36 bones' brightness, 53 GI lights' two colours.
+- Input: the pre-edit `.vbs` in `Spike2\retired\`, which already has the action-button fix.
 
-### Known bug: the shipped NBC script fails on every tick (found 2026-12-22, not repaired)
+### The first version's bug (live 2026-12-20 to 12-22)
 
-`PadInsertMaterials` reads `InsertsRGB(i-1).ColorFull`; VBScript can't hold that type (lessons 20-21). Evidence: the
-cabinet's `vpinball.log` holds 12,288 × `Runtime error on line 13495, col 2: Variable uses an Automation type not supported in
-VBScript` from 13:41:59 to 13:44:39 on 2026-12-20, the end of Gary's play test (the log had been erased at 5 MB just before,
-so there were more).
+Its `PadInsertMaterials` compared `InsertsRGB(i-1).ColorFull` with a stored value. VBScript can't compare an `OLE_COLOR`
+without `CLng()` (lessons 20-21), so `GameTimer_Timer` stopped there on every tick: 12,288 errors in 160 s of Gary's play
+test, 3,317 in one attract fps run. Dead since then: the arrow colours (all 17 stayed at the file's purple), the bones, Jack's
+head turn, the follower, the GI colours. Its 144 fps was measured in that state. The old game's GI colours (`rl()`,
+`aGILights`) turned out not to fight the ROM: `ChangeGi white` runs once at start, and the map has no GI lamps.
 
-| | |
+### Proof of the second version (2026-12-22)
+
+| Check | Result |
 |:--|:--|
-| Works | The ROM's lamps drive the arrows alone (`Insertupdate` is gone); `updateXlights` comes before the failing line, so the bulb fix still runs |
-| Doesn't run | The arrow material colours, and all of `GameTimer_Timer` after line 705: the bones' movement, Jack's head turning, the follower, the GI colour fade (`aGILights`), `Primitive154`'s jump |
-| Not known | The real fps of a correct build. All three NBC EDIT runs below had this part of the timer dead or stubbed |
-| Undo | The pre-edit table is in `Spike2\retired\` (flashing arrows, 136.5 fps, no script error from this) |
+| SERVER self-play, repaired (`godzilla-nbc-1.0.2-vpmu.tests.json`, runs 2 and 3) | 0 script errors; `GameTimer_Timer` reaches its end 1,000 times per 13.0 s (every tick); all 17 materials set, the 4 RGB ones change with the ROM |
+| SERVER control: the original script, same placements | 0 script errors, same timer rate, same GI on/off pattern; in the pictures every arrow flashes the old show's colour together, in the repaired one only the ROM's lamps are lit |
+| Cabinet load check | pass: Direct3D 12, startup, ROM running, 0 script errors |
+| fps, attract, 30 s | repaired 143.9 (display p99 7.04 ms, GPU 2.26 ms busy, 0 errors); first version 144.0 (3,317 errors) |
+| Gary's play (table open 41 min) | arrows right, GI and bones good; 0 script errors; 37 ×51, 51 ×11, 58 ×3, 59 ×5, 60 ×44, coil 16 ×3 |
 
-Repair to try (**not tested**): don't read the colour back. `PadShow` computes it when it writes `o.ColorFull = RGB(...)`: call
-`UpdateMaterial "InsertPurpleOn" & n` there for the 17 `InsertsRGB` lights, when the value changes, and drop
-`PadInsertMaterials` from `GameTimer_Timer`. `PadShow` runs under `On Error Resume Next`, so an error there stays silent:
-prove the material call with a trace line. `GameTimer_Timer` then runs to its end again, so look at the bones, Jack and the GI, and
-compare with the old table: its GI colours come from the old game (`rl()`), and may turn out to be another writer to stop.
-Then: 0 errors on SERVER (copy the `godzilla_117` set to `F:\Spike2\roms-F` first; only `godzilla_117h` was there on
-2026-12-22), a load check, fps again, and Gary's eye on the arrows.
-
-**Measured** (`spike-tables/scripts/pm-audit.ps1`, attract mode, 30 s each, 2026-12-20 13:03; the EDIT sidecar is
+**Measured 2026-12-20, first version** (`spike-tables/scripts/pm-audit.ps1`, attract mode, 30 s each, 13:03; the EDIT sidecar is
 swapped between runs; the runner is `references/nbc-ab-runner.example.ps1`, a copy of `F:\Spike2\editor\godzilla-nbc\variants\run-ab.ps1`):
 
 | Run | fps | frame p99 / max ms | anim err p1/p99 ms | GPU busy p50 ms |
@@ -114,9 +112,8 @@ swapped between runs; the runner is `references/nbc-ab-runner.example.ps1`, a co
 | NBC EDIT, insert + bulb fix (shipped) | 144.0 | 7.05 / 7.14 | -0.82 / 0.94 | 2.27 |
 | NBC EDIT, all script timers stubbed (diagnostic only) | 143.9 | 7.06 / 7.14 | -1.24 / 1.10 | 2.28 |
 
-The GPU never came close to the 6.94 ms budget, so lights, flashers and reflections were not the cost. The shipped EDIT
-equals the no-script ceiling, partly because its timer stops half way ("Known bug"). Gary played it: arrows like the LE, smooth,
-nothing he saw was broken. No load check and no log check were done on it. TEST-GUIDE #37.
+The GPU never came close to the 6.94 ms budget, so lights, flashers and reflections were not the cost. The three NBC EDIT runs
+all had the timer failing or stubbed; the clean number is in the table above.
 
 ## Cabinet runs
 

@@ -1,7 +1,7 @@
 # Testing a table edit or build
 
-**A build with script errors has not passed, whatever else looks right** (2026-12-22: a table went live with an error every
-13 ms because only its fps and Gary's impression were checked). Count them at every stage below.
+**A build with script errors has not passed, whatever else looks right** (2026-12-20: a table went live with an error every
+13 ms, and stayed so for two days, because only its fps and Gary's impression were checked). Count them at every stage below.
 
 Order: offline checks -> SERVER self-playing test -> cabinet load check -> Gary plays. Everything a tool can prove is
 proved on SERVER, so the cabinet and Gary see only a table that already works.
