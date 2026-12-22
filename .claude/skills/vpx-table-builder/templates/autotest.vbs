@@ -343,7 +343,7 @@ Sub AutoTestTimer_Timer
 					' the copy's list is done (every item once, with its repeats): end VPX so the test slot frees for someone else (Gary
 					' 2026-12-21: copies kept repeating their list until their time was up, holding a slot)
 					If atTarget > UBound(atTargets) Then
-						If Not atListDone Then atListDone = True : ATLog "list done: all " & (UBound(atTargets) + 1) & " items run, quitting to free the slot" : vpmTimer.AddTimer 3000, "QuitPlayer'"
+						If Not atListDone Then atListDone = True : ATLog "list done: all " & (UBound(atTargets) + 1) & " items run, quitting to free the slot" : vpmTimer.AddTimer 3000, "QuitPlayer 2'"
 						Exit Sub
 					End If
 					Dim tg : tg = atTargets(atTarget Mod (UBound(atTargets) + 1))
