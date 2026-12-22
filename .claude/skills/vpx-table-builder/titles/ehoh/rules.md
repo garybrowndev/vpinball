@@ -40,7 +40,7 @@ Switches are in the order the ball should close them. `→` is "then". Return = 
 | Cellar | same line as the house | 44 → 48 → coil 18 | Stairs UP (49), only when the mode lights the cellar | Out under the raised stairs, down the middle | A [R2 v0.90, v1.00], ROM probe |
 | Trunk kick-out (coil 11, twice) | - | - | Second ball locked | Thrown **up and right**, about 50 degrees from straight up, across the front of the house to its right side: into the pops, or back down the middle | **Counted on video: 5 of 5, three machines (V7). D11, settled**; A [R4] |
 | Garage, target up (`garage`) | Right; the left flipper makes it too | 38 | - | Straight back toward the flippers | B [R5, R6, R7] |
-| Garage, target down | same | 39, then 40, then 41 | 38 hit | Ball stays; a new ball is served. Third ball: coil 13, all three come out the left orbit | A [R2, R3], ROM probe, Gary |
+| Garage, target down | same | 39, then 40, then 41 | 38 hit | Ball stays; a new ball is served. Third ball: coil 13 fires once per ball, first about 8 s after the lock, then 2.6 s apart (r114gz); all three come out the left orbit | A [R2, R3], ROM probe, Gary |
 | Right ramp (`right ramp`) | Left; the right flipper can backhand it | 71 → 5 | - | Right inlane, right flipper | B [R5], Gary (right flipper about 1 in 10) |
 | Crypt, door shut (`crypt`) | Left forehand, or **right flipper backhand (safer)** | 76, no 86 | - | Bounces back. The hit counts | B [R5, R12], A [R3] |
 | Crypt, door open | same | 76 → 86 → coil 17 → one of 25, 26, 27 | Enough door hits | Thrown across at the trunk targets | A [R3, R4], B [R5, R6] |
