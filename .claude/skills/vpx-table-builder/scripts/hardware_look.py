@@ -20,7 +20,8 @@ The JSON (titles/<title>/looks-hardware.json):
                          where that differs);
                          {"rail": "wall:<name>", "from": [x, y], "to": [x, y], "thick": 3, "h": [0, 47]} sheet steel whose face is the wall's
                          outline from corner to corner in the spec's order (without: all round), lying inside the wall: what is seen
-                         is exactly what the ball hits
+                         is exactly what the ball hits.
+                         {"spring": [x, y0, y1, h], "R": 8.7, "r": 1.6, "pitch": 13.4, "tight": 5} a coil spring along the table
   targets                pictures for VPX's own target meshes: the face cut out of a photo by its four corners (top left, top right, bottom
                          right, bottom left as seen from the front), the rest of the mesh in plain colours
   materials, parts       as in the pack files; names may end in *, a colour may be #rrggbb. "image": "@name" = made here
@@ -80,6 +81,8 @@ def cell(c, rnd):
     if k == 'brushed':                                   # brushed steel: fine lines along u
         a = a + (rnd.normal(0, c.get('spread', 7), (h, 1)) + rnd.normal(0, 2, (h, w)))[..., None]
     elif k == 'round':                                   # a turned part of glass or plastic: light and dark streaks round it
+        if c.get('across'):                              # on a wire or tube: there the picture's height runs round it
+            u, v = v, 1 - u
         s = .5 + .5 * np.cos(2 * np.pi * (u * c.get('n', 3)))
         a = a * (1 - s ** 3)[..., None] + rgb(c['color2']) * (s ** 3)[..., None]
         a = a * (.75 + .5 * (1 - v))[..., None]
@@ -100,6 +103,10 @@ def cell(c, rnd):
         p = np.maximum(abs((u * n) % 1 - .5), abs((v * m) % 1 - .5)) * 2
         side = np.where(abs((u * n) % 1 - .5) > abs((v * m) % 1 - .5), np.where((u * n) % 1 > .5, .55, .9), np.where((v * m) % 1 > .5, 1.5, 1.05))
         a = a * side[..., None] + (rgb(c['color2']) - a) * (np.clip(.35 - p, 0, 1) * 1.6)[..., None]
+    elif k == 'speckle':                                 # textured vinyl or crackle paint
+        s = rnd.normal(0, 1, (h, w))
+        s = (s + np.roll(s, 1, 0) + np.roll(s, 1, 1) + np.roll(s, (1, 1), (0, 1))) / 2
+        a = a + (s * c.get('spread', 14))[..., None]
     elif k == 'grain':                                   # wood
         s = np.cumsum(rnd.normal(0, 1, (h, 1)), 0)
         s = (s - s.mean()) / (s.std() + 1e-6)
@@ -253,6 +260,15 @@ class Places:
             g = s.pop('ring')
             c = g['out'] - g['tube']
             s.update(lathe=[[round(c + g['tube'] * math.cos(math.radians(a)), 2), round(g['h'] + g.get('high', g['tube']) * math.sin(math.radians(a)), 2)] for a in range(-125, 126, 25)], cell=g.get('cell', 'rubber'), seg=g.get('seg', 24))
+        if 'spring' in s:                                      # [x, y0, y1, h] along the table: `tight` turns together, then `pitch` from turn to turn
+            x, y0, y1, h = s.pop('spring')
+            R, p, q, n = s.pop('R'), s.pop('pitch'), [], s.pop('tight', 0) * 12
+            y = y0
+            while y <= y1:
+                a = 2 * math.pi * len(q) / 12
+                q.append([round(x + R * math.cos(a), 2), round(y, 2), round(h + R * math.sin(a), 2)])
+                y += (2.05 * s['r'] if len(q) < n else p) / 12
+            s['tube'] = q
         if isinstance(s.get('band'), str):
             k, _, n = s['band'].partition(':')
             s['band'] = [list(q) for q in (self.spec[n]['posts'] if k == 'band' else self.spec[n]['points'])]
