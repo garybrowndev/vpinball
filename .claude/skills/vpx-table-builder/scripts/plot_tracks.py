@@ -84,6 +84,18 @@ def parse(log):
     return tracks, hops, rescues
 
 
+def path_speeds(t, limit=70):
+    """'x,y:speed' along one path; a step that loses over 15% of the speed is marked '!' (the ball hit something there)."""
+    out, last = [], 0
+    for a, b in zip(t.get('tp', []), t.get('tp', [])[1:]):
+        if b[0] <= a[0]:
+            continue
+        v = math.hypot(b[1] - a[1], b[2] - a[2]) / (b[0] - a[0]) / 100
+        out.append('%d,%d:%.0f%s' % (a[1], a[2], v, '!' if last > 5 and v < 0.85 * last else ''))
+        last = v
+    return out[:limit] + (['... %d more' % (len(out) - limit)] if len(out) > limit else [])
+
+
 def draw(tracks, bg, path):
     im = Image.open(bg).convert('RGB')
     im = Image.blend(im, Image.new('RGB', im.size, 'white'), 0.45)
@@ -124,6 +136,8 @@ def main(log, bg, stem, spec=None):
         le = json.load(open(spec, encoding='utf-8')).get('test', {}).get('launch_expect')
         if le:   # every ball the game launched itself must reach these (the skill-shot gate path)
             expect['launch'] = [str(x) for x in le]
+        cases = json.load(open(spec, encoding='utf-8')).get('scenario', {})   # Play-Test -Scenario: item name -> its switches ([] = just run it)
+        expect.update({k: [str(x) for x in v] for k, v in cases.items()})
     groups = {'shots': [t for t in tracks if t['name'].startswith('shot:')],
               'flipL': [t for t in tracks if t['name'].startswith('flip:L')],
               'flipR': [t for t in tracks if t['name'].startswith('flip:R')]}
@@ -141,6 +155,8 @@ def main(log, bg, stem, spec=None):
             t['name'], p[0][0], p[0][1], p[-1][0], p[-1][1], top[0], top[1], ' '.join(t['sw']) or '-',
             ('  max height %.1f at %d,%d' % hm) if hm and hm[0] > 0.5 else '',
             ('   (cradle: %s)' % t['cradle']) if t['cradle'] else ''))
+        if spec and t['name'] in cases:   # the path of a scenario, with the speed (VPX units per 10 ms) between points
+            print('    ' + ' '.join(path_speeds(t)))
     if spec:
         # a ball riding a ramp is high, not hopping: drop hops that take off within a ramp's footprint (its centreline
         # plus half its widest width and 30 units, so the climb onto the flap counts too)

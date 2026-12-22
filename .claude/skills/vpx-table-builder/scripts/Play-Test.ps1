@@ -13,6 +13,11 @@
 # a table). They are numbered after the SERVER runs and share the sweep (AT_SHARDS = Runs + CabinetRuns); their logs land in
 # the same run<k>\at.log layout, so one plot_tracks call reads both machines. -Runs 0 -CabinetRuns N = cabinet only.
 #   pwsh -File Play-Test.ps1 -Title ehoh -Rev r76 -Runs 2 -CabinetRuns 3 -Tag both1
+# -Scenario runs only the situations you name, without a rebuild (Gary, 2026-12-21: put the ball in the right place, run just
+# that a few times, track the path). One string each; the report prints every path with speeds and marks the hits:
+#   -Scenario 'lane corner: 61,480 2,-27 roll 1 x5 expect 32 83', 'flip:R:75 x3 expect 32'   (add 'gate' to open the control gate)
+#   'trunk open: 225,860 -2,-34 roll 0.5 x3 after 25 26 27 wait 4 expect 34'   (after = switches closed first, as if hit: what the
+#   game needs before the shot counts; wait = seconds for its motor, default 2)
 # -Tag puts this play test's runs in build\<Rev>\<Tag>\ (a new folder), so repeated tests of one build never mix logs.
 param(
    [Parameter(Mandatory)][string]$Title,
@@ -23,6 +28,7 @@ param(
    [int]$Fps = 60,
    [int]$CabinetRuns = 0,
    [string]$Tag = '',
+   [string[]]$Scenario = @(),    # only these situations: 'name: x,y vx,vy [roll 0..1] [xN] [gate] [after 25 26 27 [wait 2]] [expect 32 83]' or '<item> [xN] [after ...] [expect ...]'
    [int]$Copies = 0,             # with -On: how many copies in all (instead of -Runs / -CabinetRuns)
    [Alias('Machine')][ValidateSet('auto', 'server', 'cabinet')][string]$On = 'auto',   # -Machine works too ($Host is reserved)
    [int]$CabinetMax = 3,         # measured 2026-12-21 (SKILL.md "Cabinet test runs"): 3 copies hold real time, 4 don't
@@ -95,10 +101,36 @@ if (-not ($PSBoundParameters.ContainsKey('Runs') -or $PSBoundParameters.Contains
 $total = $Runs + $CabinetRuns
 if ($total -lt 1) { throw 'nothing to run' }
 $items = Join-Path $out 'test-items.json'
+$env:AT_SCENARIO = ''
+$cases = [ordered]@{}
+if ($Scenario) {
+   $n = '-?\d+(?:\.\d+)?'
+   $rows = foreach ($c in $Scenario) {
+      $rep = if ($c -match '\sx(\d+)\b') { [int]$Matches[1] } else { 3 }
+      $exp = if ($c -match '\sexpect\s+([\d ,]+)') { @($Matches[1] -split '[ ,]+' | Where-Object { $_ }) } else { @() }
+      $gate = if ($c -match '\sgate\b') { 1 } else { 0 }
+      $first = if ($c -match '\safter\s+([\d ,]+)') { @($Matches[1] -split '[ ,]+' | Where-Object { $_ }) -join ',' } else { '' }
+      $wait = if ($c -match "\swait\s+($n)") { $Matches[1] } else { '2' }
+      if ($c -match "^\s*([^:;|]+):\s*($n),($n)\s+($n),($n)") {
+         $m = $Matches; $name = $m[1].Trim(); $roll = if ($c -match "\sroll\s+($n)") { $Matches[1] } else { '0' }
+         $cases["shot:$name"] = $exp; "$name;$($m[2]);$($m[3]);$($m[4]);$($m[5]);$roll;$rep;$gate;$first;$wait"
+      } elseif ($c -match '^\s*((?:flip|shot|plunge|dwell):.+?)(?=\s+(?:x\d+|gate|expect|after|wait|roll)\b|\s*$)') {
+         $name = $Matches[1]; $cases[$name] = $exp; "$name;;;;;;$rep;$gate;$first;$wait"
+      } else { throw "cannot read the scenario '$c' (name: x,y vx,vy [roll 0..1] [xN] [gate] [expect 32 83])" }
+   }
+   $env:AT_SCENARIO = $rows -join '|'
+   "scenario: $env:AT_SCENARIO"
+   if (-not $Tag) { throw '-Scenario needs a -Tag (a new folder per try, so paths can be compared)' }
+}
 if ($Tag) { $out = Join-Path $out $Tag }   # the runs, shots, load and plots of this play test; the build stays one up
 foreach ($k in 0..($total - 1)) { if (($k -ge $Runs -or $CabinetRuns) -and (Test-Path (Join-Path $out "run$k\at.log"))) { throw "run$k\at.log exists in $out (a new -Tag keeps tests apart)" } }
 $shots = Join-Path $out 'shots'
 New-Item -ItemType Directory -Force $shots | Out-Null
+$checks = $spec
+if ($cases.Count) {   # the report checks only these situations; the table's parts stay (ramps, for the hop filter)
+   $checks = Join-Path $out 'scenario.json'
+   [ordered]@{ scenario = $cases; parts = $s.parts } | ConvertTo-Json -Depth 30 | Set-Content -LiteralPath $checks -Encoding utf8
+}
 $invoke = Join-Path $skill '..\vpx-table-author\shared\scripts\Invoke-Vpx.ps1'
 $baseIni = Get-Content $Ini -Raw
 $t0 = Get-Date
@@ -312,7 +344,7 @@ foreach ($k in ($logSrc.Keys | Sort-Object)) {
 }
 $bg = Join-Path $Work "$($s.table.work_folder)\review\photo\le.png"
 if (-not (Test-Path $bg)) { $bg = Join-Path $Work "$($s.table.work_folder)\$($s.table.playfield_image)" }
-python -X utf8 (Join-Path $PSScriptRoot 'plot_tracks.py') ($logs -join ';') $bg (Join-Path $out 'tracks') $spec
+python -X utf8 (Join-Path $PSScriptRoot 'plot_tracks.py') ($logs -join ';') $bg (Join-Path $out 'tracks') $checks
 $plotCode = $LASTEXITCODE
 # every run's log, reviewed: script errors, dialogs, missing files and sounds, plugin errors (Gary, 2026-12-21: "you
 # should be looking at the logs after you run a test"). Only this test's runs, not older tags beside them
