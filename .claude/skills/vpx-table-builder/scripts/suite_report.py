@@ -322,6 +322,26 @@ def first_arrival(pts):
     return None
 
 
+def carried_on(pts):
+    """A scenario's path stops at y 1450, above the bats (autotest.vbs ATBack); the suite's goes on to the bats. This carries such a path on:
+    the last speed sideways, the last speed and gain downwards (samples are 20 ms apart). r155m610: 4 of 12 left orbits came out of the pops
+    at the right and rolled between the bats, but their cut paths were counted as back at the flippers."""
+    if len(pts) < 7 or not 1430 <= pts[-1][1] < FLIP['up'][0]:
+        return pts
+    last = pts[-6:]
+    dx = (last[-1][0] - last[0][0]) / 5
+    dys = [b[1] - a[1] for a, b in zip(last, last[1:])]
+    dy, gain = dys[-1], max(0, (dys[-1] - dys[0]) / 4)
+    if min(dys) <= 0:
+        return pts
+    pts, (x, y) = list(pts), last[-1]
+    while y < FLIP['down'][0] + 10:
+        dy += gain
+        x, y = x + dx, y + dy
+        pts.append((x, y))
+    return pts
+
+
 def end_where(track):
     """Where a try's ball ended. The flippers stay down between tries, so a ball that comes back always drains in the end:
     'flippers' = it came down where a player can flip it; 'down the middle' = between the bats, out of reach of both."""
@@ -330,7 +350,7 @@ def end_where(track):
     x, y = track['pts'][-1]
     if x >= 850 and y > 1450:
         return 'shooter lane'
-    first = first_arrival(track['pts'])
+    first = first_arrival(track['pts'] if track['rescued'] else carried_on(track['pts']))
     if first:
         return first
     if track['rescued']:
@@ -390,13 +410,16 @@ def ready_table(su, R, build, used):
             at = s.get('at')
             w = R['window'].get(s['name'])
             tr = [R['tracks'].get((s['name'], t['try'])) for t in R['tries'].get(s['name'], []) if t['phase'] == R['use'].get(s['name'], 'rep')]
-            band = (at - 1, at + 1) if at is not None else (w['lo'] - 0.5, w['hi'] + 0.5) if w else None
+            # more tries of the same = within 1 % of the aim the suite's own series had, not the whole window: the crypt's reaches 85 % with holes
+            # in it, and right orbits shot at 81.9 % counted as crypt misses (r155m610)
+            aim = at if at is not None else R['repeats'][s['name']][2] if s['name'] in R['repeats'] and R['use'].get(s['name'], 'rep') == 'rep' else R['second'][s['name']][0] if s['name'] in R['second'] else None
+            band = (aim - 1, aim + 1) if aim is not None else None
             series = {}   # (log, aim) -> its tries: a lane's -Scenario 'flip:R:48 x5' on this build
             for p in more['plays']:
                 m = re.match(r'flip:([LR]):(-?[\d.]+)$', p['name'])
                 if m and m.group(1) == s['flipper'] and not s.get('gate') and not s.get('targets_up') and p['after'] == s.get('first', []):   # not where the suite sets the gate or the targets itself: a lane's plain stroke may meet them the other way
                     series.setdefault((p['log'], float(m.group(2))), []).append(p)
-                    if band and band[0] <= float(m.group(2)) <= band[1]:   # inside the shot's window: more tries of the same
+                    if band and band[0] <= float(m.group(2)) <= band[1]:
                         tr.append(p)
             off = sum(1 for x in tr if x and not x['vpw'])
             got = [g for g in (judged(x, s, it.get('way')) for x in tr if x and x['vpw']) if g]
@@ -407,7 +430,7 @@ def ready_table(su, R, build, used):
                 # the suite aimed badly: the newest series at one aim, long enough to be a proof by itself, counts instead; the note keeps the suite's own result
                 for (log, pct), xs in sorted(series.items(), key=lambda kv: os.path.getmtime(kv[0][0]), reverse=True):
                     own = [g for g in (judged(x, s, it.get('way')) for x in xs if x['vpw']) if g]
-                    if len(own) >= need:
+                    if len(own) >= need and sum(g[1] for g in own) >= rate_min * len(own):
                         if got:
                             note = '; '.join(x for x in (note, "the suite's own aim gave %d/%d" % (sum(g[1] for g in got), len(got))) if x)
                         got, how = own, how + ' at %g %%' % pct

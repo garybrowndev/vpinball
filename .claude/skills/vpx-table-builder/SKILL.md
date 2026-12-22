@@ -209,12 +209,14 @@ pwsh -File scripts/Suite-Test.ps1 -Title ehoh -Rev r77                # run_in_b
 - **Ready for Gary** (Gary, 2026-12-21: "there should really never be a time when you tell me to test something and it doesn't
   work because you should have already tested it"): `suite.ready` lists every item he will be asked to try (`ask` = the question),
   each with its proof: a `shot` (and which `way`), a `play` (a plunge), an `event` (a coil the game fires once the balls in `after`
-  are locked), or `missing` = no test yet. The report ends with that table. It counts real flipper strokes and plunges on this build
-  folder with VPW physics on, also from other runs there (`Play-Test.ps1 -Scenario 'flip:R:48 x5'` inside the shot's window), and
-  never a placed ball. Too few tries, under `min_rate`, or not run = no. **Ask him only what says yes.**
+  are locked), `phys` (physics items: tap pass, live catch, inlane, cradle), or `missing` = no test yet. The report ends with that table. It counts real flipper strokes and plunges on this build
+  folder with VPW physics on, also from other runs there (`Play-Test.ps1 -Scenario 'flip:R:48 x5'` within 1 % of the suite's own
+  aim), and never a placed ball. A scenario's path stops at y 1450; the report carries it on to the bats (right in 855 of 868 balls,
+  r125m69 and r155m610), so a ball that rolls between them doesn't count as back at the flippers. Too few tries, under `min_rate`, or not run = no. **Ask him only what says yes.**
   When the suite aimed a shot badly, shoot it again on the same build at the better aim, at least `repeat` tries at one %
-  (`'flip:L:81.9 x10'`; with `after 25 26 27` when the shot has `first`): the newest such series then counts, and the row still
-  names the suite's own result. Shots with `gate` or `targets_up` can't be proven that way. **A plain `flip:` at one of the
+  (`'flip:L:81.9 x10'`; with `after 25 26 27` when the shot has `first`): the newest such series that makes `min_rate`
+  then counts, and the row still names the suite's own result. A lock the game keeps shut in a multiball (Elvira's trunk) needs
+  `newgame`: `'flip:R:68 x10 newgame after 25 26 27 wait 1 expect 34 35 28'`, about 60 s a try. Shots with `gate` or `targets_up` can't be proven that way. **A plain `flip:` at one of the
   `at_pct` of a check with `gate_open` opens the control gate** (Elvira: `flip:L:80`, `82`, `84`): for the gate-shut route take
   81.9, not 82 (r125m69: 82 % gave ten shots at an open gate).
 - **The search** (`templates/autotest.vbs`, `aim:` items): the ball is cradled on the flipper, the bat drops and fires
