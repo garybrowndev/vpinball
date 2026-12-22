@@ -142,24 +142,36 @@ def vpw_era(spec):
     return era
 
 
-def vpw_parts(spec, end_radius):
-    """The parts VPW's flipper code needs: TriggerLF / TriggerRF (the area the bat sweeps, from its rest angle to 3
-    degrees past its end angle, out to 27 units beyond the tip [VPWS:2403-2404]; VPW's own drawn trigger has the pivot as
-    a vertex and its far arc ~150 from it for a 147 bat) and CorTimer (10 ms, the ball speeds the dampeners read
-    [VPWS:190-192])."""
+def vpw_parts(spec, base_radius, end_radius):
+    """The parts VPW's flipper code needs: TriggerLF / TriggerRF and CorTimer (10 ms, the ball speeds the dampeners read
+    [VPWS:190-192]). The trigger is the area within 27 units of the bat, all round it, from its rest angle to 3 degrees past
+    its end angle [VPWS:2403-2404]. Until 2026-12-21 it was a pie slice with its point on the pivot, which a ball resting
+    on the first quarter of the bat is never in: shots from there missed VPW's aim correction. Measured on Elvira, old -> fixed (degrees
+    right of straight up): 10 % of the bat -2 -> -5, 25 % 4 -> -3, 42 % 4 -> 0, 55 % 6 -> 5, 67 % and more the same. VPW's Iron Maiden
+    and Medieval Madness, and 8 of the 9 other tables read that have this trigger, hold a resting ball at every place on the bat."""
     out = []
     for p in spec['parts']:
         side = dict(VPW_FLIPPERS).get(p['name'])
         if p['type'] != 'flipper' or not side:
             continue
-        s, e = float(p['start']), float(p['end'])
+        s, e, L = float(p['start']), float(p['end']), float(p['length'])
         e2 = e + (3 if e > s else -3)
-        R = float(p['length']) + end_radius + 27
-        n = max(2, int(math.ceil(abs(e2 - s) / 5)))          # an arc point every 5 degrees or less
-        arc = [[round(p['x'] + R * math.sin(math.radians(s + (e2 - s) * k / n)), 1),
-                round(p['y'] - R * math.cos(math.radians(s + (e2 - s) * k / n)), 1)] for k in range(n + 1)]   # VPX: 0 = up, clockwise
-        out.append({'type': 'trigger', 'name': 'Trigger' + side, 'x': p['x'], 'y': p['y'], 'vpw_outline': [[p['x'], p['y']]] + arc,
-                    'src': 'VPW flipper trigger for %s (VPW script.vbs:2403-2404)' % p['name']})
+        n = max(2, int(math.ceil(abs(e2 - s) / 5)))          # the tip every 5 degrees or less
+        tip = lambda a, d=L: (p['x'] + d * math.sin(math.radians(a)), p['y'] - d * math.cos(math.radians(a)))   # VPX: 0 = up, clockwise
+        disks = [(p['x'], p['y'], base_radius + 27)] + [(*tip(s + (e2 - s) * k / n), end_radius + 27) for k in range(n + 1)]
+        # 24-sided disks drawn around the circles, so no side cuts inside the 27
+        hull = convex_hull([(x + r / math.cos(math.pi / 24) * math.cos(k * math.pi / 12), y + r / math.cos(math.pi / 24) * math.sin(k * math.pi / 12))
+                            for x, y, r in disks for k in range(24)])
+        hull = [[round(x, 1), round(y, 1)] for x, y in hull]
+        for a in (s, e):                                     # a ball resting on the bat, down or up, must be in it, at any place
+            up = 90 if e > s else -90
+            for d in range(0, int(L) + 1, 6):
+                (bx, by), h = tip(a, d), base_radius + (end_radius - base_radius) * d / L + 25
+                q = (bx + h * math.sin(math.radians(a + up)), by - h * math.cos(math.radians(a + up)))
+                if not all((x2 - x1) * (q[1] - y1) - (y2 - y1) * (q[0] - x1) >= 0 for (x1, y1), (x2, y2) in zip(hull, hull[1:] + hull[:1])):
+                    raise SystemExit(f"Trigger{side}: a ball resting {d} down the bat at {a} degrees is outside it")
+        out.append({'type': 'trigger', 'name': 'Trigger' + side, 'x': p['x'], 'y': p['y'], 'vpw_outline': hull,
+                    'src': 'VPW flipper trigger for %s: 27 units all round the bat (VPW script.vbs:2403-2404)' % p['name']})
     out.append({'type': 'timer', 'name': 'CorTimer', 'interval': 10, 'enabled': True})
     return out
 
@@ -1820,7 +1832,8 @@ def main(spec_path, tpl_dir, out_dir, work_dir, *flags):
         spec['parts'].append({'type': 'timer', 'name': 'BldMechTimer', 'interval': 50, 'enabled': True})
     era = vpw_era(spec)   # opt-in VPW physics (spec table.physics = "vpw"): flipper triggers and the CorTimer
     if era:
-        spec['parts'] += vpw_parts(spec, float(load(os.path.join(tpl_dir, 'parts', TEMPLATES['flipper'] + '.json'))['end_radius']))
+        fj = load(os.path.join(tpl_dir, 'parts', TEMPLATES['flipper'] + '.json'))
+        spec['parts'] += vpw_parts(spec, float(fj['base_radius']), float(fj['end_radius']))
     problems = check_geometry(spec)   # before anything is written: a ball would find these on the first play
     # test balls must start in open space: M6.8 moved TrunkBlock over the "rest trunk" start (130,1019), and the test then
     # reported a ball trapped inside the wall as a table trap (r82)
