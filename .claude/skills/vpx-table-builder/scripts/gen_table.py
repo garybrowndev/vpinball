@@ -1813,7 +1813,11 @@ def vpw_hooks(spec, say, autotest):
         mode = spec['table'].get('coil_rampup', 0)   # FlipperTricks' coil ramp-up from rest: a feel choice (tap passes)
         if mode not in (0, 1, 2):
             raise SystemExit('table.coil_rampup %r: 0 (fast, VPW\'s default), 1 (medium) or 2 (slow)' % mode)
-        say(f.read().replace('%VPW_LIVE_MAX%', str(int(min(lengths)) - 1)).replace('%VPW_RAMPUP%', str(mode)))
+        stroke = float(spec['table'].get('stroke_elasticity', 0))   # the bat's elasticity while it swings up; 0 = VPW's own (0.88)
+        if not 0 <= stroke <= 1:
+            raise SystemExit('table.stroke_elasticity %r: 0 (VPW\'s own) to 1' % stroke)
+        say(f.read().replace('%VPW_LIVE_MAX%', str(int(min(lengths)) - 1)).replace('%VPW_RAMPUP%', str(mode))
+            .replace('%VPW_STROKE_EL%', '%g' % stroke))
 
 
 def main(spec_path, tpl_dir, out_dir, work_dir, *flags):

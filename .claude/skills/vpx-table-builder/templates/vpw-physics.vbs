@@ -625,9 +625,14 @@ Const EOSReturn = 0.025  'mid 90's and later
 LFEndAngle = Leftflipper.endangle
 RFEndAngle = RightFlipper.endangle
 
+' ADAPTED (vpx-table-builder), only when the spec sets table.stroke_elasticity (0 = VPW's code as it is): the bat's elasticity while
+' it swings up. VPX knocks the ball every 2 to 3 ms during a stroke; at 0.88 one knock more or less turns the shot 3 to 5 degrees.
+' A resting bat, a held bat, catches and the way down keep VPW's values
+Dim BldStrokeEl : BldStrokeEl = %VPW_STROKE_EL%
 Sub FlipperActivate(Flipper, FlipperPress)
 	FlipperPress = 1
 	Flipper.Elasticity = FElasticity
+	If BldStrokeEl > 0 Then Flipper.Elasticity = BldStrokeEl   ' ADAPTED
 	
 	Flipper.eostorque = EOST
 	Flipper.eostorqueangle = EOSA
@@ -635,6 +640,7 @@ End Sub
 
 Sub FlipperDeactivate(Flipper, FlipperPress)
 	FlipperPress = 0
+	If BldStrokeEl > 0 Then Flipper.Elasticity = FElasticity   ' ADAPTED
 	Flipper.eostorqueangle = EOSA
 	Flipper.eostorque = EOST * EOSReturn / FReturn
 	
@@ -671,6 +677,7 @@ Sub FlipperTricks (Flipper, FlipperPress, FCount, FEndAngle, FState)
 			Flipper.eostorque = EOSTnew
 			Flipper.rampup = EOSRampup
 			Flipper.endangle = FEndAngle
+			If BldStrokeEl > 0 Then Flipper.Elasticity = FElasticity   ' ADAPTED: the swing is over
 			FState = 2
 		End If
 	ElseIf Abs(Flipper.currentangle) > Abs(Flipper.endangle) + 0.01 And FlipperPress = 1 Then
@@ -679,6 +686,7 @@ Sub FlipperTricks (Flipper, FlipperPress, FCount, FEndAngle, FState)
 			Flipper.eostorqueangle = EOSA
 			Flipper.rampup = Frampup
 			Flipper.Elasticity = FElasticity
+			If BldStrokeEl > 0 And FCount = 0 Then Flipper.Elasticity = BldStrokeEl   ' ADAPTED: still on its first way up
 			FState = 3
 		End If
 	End If
