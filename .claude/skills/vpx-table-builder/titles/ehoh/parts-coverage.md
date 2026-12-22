@@ -159,7 +159,7 @@ Each part with what ties it to the real machine: a device number from the device
 | LeftRampGuide | wall | drawing only | the steel guide right of the left ramp with the blue foam pad on its end (p38, p17 16671/16672, LE photo) |
 | LeftRampEndDrop | ramp | VPX stand-in | VPX stand-in, not a real part: the real ball drops through the hole in the cup floor (5.21) at ~137,1445 on... |
 | HouseRampEndStop | ramp | VPX stand-in | VPX stand-in for the back panel at the top of the house stairs: a steep invisible rise so a ball at the top... |
-| RightRampEndDrop | ramp | VPX stand-in | VPX stand-in, not a real part (as LeftRampEndDrop): puts the ball at the top of the right inlane (switch 5 ... |
+| RightRampCup | wall | drawing only | the ring round the hole at the end of the right ramp (p48 cup, p17 arc 7327); replaces the invisible slide RightRampEndDrop |
 | GargoyleBracketL | wall | drawing only | p17 lines (660,664)-(637,751), (664,663)-(699,676), (701,679)-(668,762), (638,754)-(665,764): steel bracket... |
 | GargoyleBracketR | wall | drawing only | p17 lines (782,706)-(806,714), (779,707)-(750,792), (752,795)-(785,807), wall 3246 on the right: bracket un... |
 | GarageLockLeft | wall | drawing only | m5-garage-trunk.json (p17 + manual p12/p14 + 5.16 up-down post): the lock lane's left wall = the left orbit... |
@@ -278,7 +278,9 @@ Each part with what ties it to the real machine: a device number from the device
 | RightRampUTurnOver | ramp | - | 5.17-1 | assembly |
 | RightRampReturn | ramp | - | 5.17-1 | assembly |
 | RightRampReturnEnd | ramp | - | 5.17-1 | assembly |
-| RightRampEndDrop | ramp | - | - | VPX stand-in |
+| RightRampCup | wall | - | 5.17-1 | assembly |
+| RightRampReturnLow | ramp | - | 5.17-1 | assembly |
+| RightRampCover | wall | - | 5.17-4 | assembly |
 | sw71 | trigger | switch 71 | 5.17-13 | device |
 | GargoyleBracketL | wall | - | - | drawing only |
 | GargoyleBracketR | wall | - | - | drawing only |
@@ -320,7 +322,7 @@ From `titles/ehoh/assemblies.json`. Status: built / not built / not a ball-path 
 | 5.12 | 45 | 5.12 Flipper assembly, left / assembly | 500-6543-12-ND | Left flipper | LeftFlipper | coil 090-5032-ND = driver 3; EOS 180-5149-00 = switch 11 (pp12, 14). |
 | 5.13 | 45 | 5.13 Flipper assembly, right / assembly | 500-6543-02-ND | Right flipper | RightFlipper | coil 090-5032-ND = driver 4; EOS 180-5149-00 = switch 12 (pp12, 14). |
 | 5.14 | 46 | 5.14 Pop bumper assembly / assembly | 516-6784-XX | Pop bumper (x3) | LeftPop, RightPop, BottomPop | coil 26-1200 = drivers 21-23 (p12). |
-| 5.17-1 | 48 | 5.17 Right ramp assembly / 1 | 510-7720-00 | Rivet assy: Elvira, right ramp | RightRampFlap, RightRampChute, RightRampUTurnUp, RightRampUTurnOver, RightRampReturn, RightRampReturnEnd | heights are estimates (spec src). RightRampEndDrop is a VPX stand-in, not this part. |
+| 5.17-1 | 48 | 5.17 Right ramp assembly / 1 | 510-7720-00 | Rivet assy: Elvira, right ramp | RightRampFlap, RightRampChute, RightRampChuteTop, RightRampUTurnUp, RightRampUTurnOver, RightRampReturn, RightRampReturnLow, RightRampReturnEnd, RightRampCup | heights measured on p48 and two photos in M6.10 (spec src) |
 | 5.17-13 | 48 | 5.17 Right ramp assembly / 13 | 511-2935-00 | Opto assy, ramps | sw71 | the only right-ramp switch in the switch table (p15). |
 | 5.18-1 | 48 | 5.18 Left ramp assembly / 1 | 510-7719-00 | Left ramp assembly: Elvira (steel flap, chute, U-turn) | LeftRampFlap, LeftRampChute, LeftRampUTurn | heights are estimates (spec src). |
 | 5.18-2 | 48 | 5.18 Left ramp assembly / 2, 3 | 515-0215-00 / 515-0215-01 | Long range opto emitter and receiver | sw34 | 515-0215-00 tx is switch 34's part (p14). |

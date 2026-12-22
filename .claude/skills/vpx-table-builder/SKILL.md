@@ -244,9 +244,23 @@ pwsh -File scripts/Suite-Test.ps1 -Title ehoh -Rev r77                # run_in_b
 - **A known best aim**: `best` on a searched shot. The search still measures the window; the repeats go to `best`. For a shot whose
   path jumps between two lanes at the same % (Elvira's right orbit from 82.5 % up: 20 to 30 units apart, one goes in), one try per
   % can't find the solid spot.
-- **Bumped tries**: another ball on the table can knock the ball on the bat, so it is fired too early or too late. The stroke's time
-  gives it away (more than 25 ms off the middle of this flipper's tries within 4 %), whatever the shot did. Such a try is
-  logged as `bumped`, not judged, and shot again; the report counts them.
+- **A ball off a ramp** counts as back only after 1 s on the playfield, in the suite and in every scenario: it drops through the cup at the
+  ramp's end and still has to roll to its inlane switch (r146nx: 0.25 s after it was last above height 20). A ball that stays within
+  40 units above height 20 for 5 s hangs there: `STUCK height_<h> x,y after <item>`, a failure in both reports; the test then frees it.
+- **Cups at the ramps' ends** (`test.ramp_cups`: `name`, `at`, `r`, the `switch` behind it): every ball's stay is timed and printed in both
+  reports, from getting into the cup to falling below height 20 and to its switch (`CUP right ramp cup: 0.10 s in the cup, 0.33 s to
+  switch 5`). Longer than `test.cup_max_s` to the switch = the table's fault, by name (`HANGS in the right ramp cup, 2.3 s`), and the
+  shot fails for that, not for a missed switch. 2 s is a guess until the real ball is timed on video. Add the left cup when it is built.
+- **A full lock lets its balls go one by one** (the garage: 8 to 15 s after it is full, then 2.6 s apart). The next item waits until they are
+  out (`ATReleasing`), and a ball still counted as locked is never parked (r146nx s2: two of three were lifted as they came free).
+- **Other balls** are held in the air over the shooter lane while a shot is aimed and followed (`ATKeepClear`), in every test build; a ball
+  sitting in the shooter lane is launched first. Measured on 930 tries of 2026-12-21 against one-ball tries of the same shot and %:
+  a loose second ball took the hits from 50 to 24 % (n 33), one in the shooter lane from 46 to 29 % (n 17); one locked in the
+  garage did no harm (n 55) and stays. After the shot the held balls go down the drain, where extra balls end anyway; with the
+  shot's own ball locked, one goes back into play. The try's log line ends with where the others were (`others held lock`).
+- **Bumped tries**, the safety net: a ball knocked on the bat is fired too early or too late. The stroke's time gives it away (more than
+  25 ms off the middle of this flipper's tries within 4 %), whatever the shot did. Such a try is logged as `bumped`, not judged,
+  and shot again; the report counts them.
 - **The drop sweep** (`drop:` items): a grid (`suite.drop`: `box`, `step` 70, `limit_s` 20) over every point a ball can
   reach (flood fill from `seed` through the walls, posts and bumpers, so pockets outside the outer walls are skipped;
   `skip` boxes for anything else). Each ball must reach a drain, a kicker or lock, the shooter lane, or the bottom
@@ -288,7 +302,7 @@ since build M6.8. The plan is `F:\Spike2\builder\elvira\manual\m7-physics-plan.m
 here, whatever the file name says). It sets playfield friction 0.22, element scatter 2 (test builds keep 0) and slope 6.5
 (override with `table.friction` / `default_scatter` / `slope`); flipper values for `table.era` (only `"90s+"` so far,
 the default: strength 3250, ramp-up 2.5, EOS torque 0.375 over 6); adds `TriggerLF`/`TriggerRF` (27 units all round the
-bat, the pivot too: lesson 88) and `CorTimer`; and
+bat, the pivot too: lesson 90) and `CorTimer`; and
 appends `templates/vpw-physics.vbs` (nFozzy FlipperPolarity, FlipperTricks/EOS, live catch, cradle collision, post and
 sleeve dampeners, TargetBouncer; VPW's code verbatim from a pinned commit, changes marked `ADAPTED`). In F12 the table
 option **VPW physics** (On/Off, starts On) is the A/B lever: Off restores EOS torque 0.75/6 and skips all the script corrections.
@@ -333,7 +347,7 @@ numbers and `Table1.Friction` play no part (lesson 83 has every number and what 
   more before and after, and compare which end points come up, not the average.
 - **A placed ball** (`shot:` items) skips the stroke and repeats best: five left orbits stayed within 1 unit for 0.5 s (from the
   lane to the top middle), were 6 apart at 0.7 s and went their own ways in the pops (rp8 g2).
-- **The suite keeps the natural roll**: it counts a hit rate over scattered repeats, which is what a player meets.
+- **The suite keeps the natural roll**: it counts a hit rate over scattered repeats, which is what a player meets. Other balls it holds in the air too.
 - **`Build-Table.ps1 -AutoTest -RealRandom`** keeps what Gary's build has: difficulty 0.2, the parts' scatter, `Randomize`, plunger
   random 0.3, natural roll. Use it for the last proof before an install. Real builds always have all of it (the switch refuses one).
 - **To find out what a value does to the spread**, one build, any number of settings in turn, about 1.5 s a shot:

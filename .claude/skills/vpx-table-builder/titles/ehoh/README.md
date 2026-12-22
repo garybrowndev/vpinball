@@ -736,3 +736,37 @@ The "blue target near 120,630" of older notes is the left foam pad.
 **Still open:** measure again after the bat's scatter and flipper angle work (M7): one setting spreads shots over about 40 units at the mouth, as wide as the opening. A softer pad would change where a missed ball goes, not the width.
 
 **Question for Gary:** the garage opening is tight on purpose: about 1.9 degrees of aim as the manual draws it (2.9 in M6.9). Does that match the real machine?
+
+## M6.10: right ramp at its measured height and place (2026-12-21, in test, builds r140rr-r145rr)
+
+Our right ramp was about 35 too high, and its U stood too far up the table. Both are measured now: the scale drawing p48, and the photos cf9b4a57 and 0109e8ae solved together (the records session's cameras, `left-ramp-height.md` in the shared notes folder).
+
+| Part | Up to M6.9 | Now | Source |
+|:--|:--|:--|:--|
+| Floor at y 567, y 457 | 27, about 69 | 34, 83 | Film-strip holes on the floor in both photos: 34 at y 581, 61 at y 520, 84 at y 457 |
+| Top of the U | 125, at y 319 | 91, at y 391 | p48 floor line 88 to 92; photos 93 at y 420 |
+| Return | 123 to 115 | 91 at y 568, 88 at 866, 85 at 1209 | p48 |
+| End piece | Dives from 115 to 70, then an invisible slide | Level at 85 to 82, then a cup with a hole | p48; cup from p17 arc 7327 |
+| Width before the U | Narrows to 64 | About 103, then narrows to 56 round the bend | Both rims in the photos, 158 high; the outer one is one arc (centre 755.5,526, radius 178.6) and meets p17's wall line within 1.5 |
+| Walls on the return | 62 | 62 beside the U, 30 from y 640 down | p48 |
+| Cover plate over the U (`RightRampCover`) | None | Underside at 156 | Its screws read 160 to 161 |
+| Lower pop | 90 high | 75 | It stands under the U, whose floor is 83 to 86 there |
+
+**Estimates:** the inner rim right of x 772 (hidden by the crypt roof, drawn smoothly), the cover's underside, the cup's bounce (0.1), and the last piece narrowed to 51 to centre the ball. The real channel has a rounded floor that does that; ours is flat.
+
+**Tests (SERVER, raised flippers at 74, no script errors):**
+
+| Check | Result | Build |
+|:--|:--|:--|
+| Left flips, 63 % | 8 of 10, 6 of 6, 5 of 6. Every ball that got onto the ramp went over; the misses passed left of it or were hit in mid-table | r142rr, r144rr, r145rr |
+| Right flipper backhand, 10 % | 3 of 15 (Gary: about 1 in 10 on the real one). At 0 and 15 % none of 6 | r144rr, r145rr; r142rr |
+| Drop through the cup | 5 of 5 placed balls fall straight through and close 5 | r145rr |
+| Ramp ball onto the held right flipper | 6 of 6 cross to the left flipper | r145rp |
+| Right orbit under the return, 82 %, gate opened by the test | 10 of 10: 81, 83, 32 | r145rr |
+| Left orbit into the pops, 76.5 % | 5 of 5; the lower pop fires under the ramp | r145rr |
+| Balls started under the U, the chute and the return | 8 of 8 roll out | r145rr |
+
+- **Backhand:** the four tries on r142rr all went over, the next fifteen only three times. At the same 10 % the ball leaves the bat at 43.5 (over) or 39.6 (passes left), so the bat decides, not the ramp.
+- **Switch 5 comes about a second later than before**, because the ball stops in the cup. A test that lifts the ball off soon after 71 misses it.
+- **Collision picture** (`colliders/final`): no open wedge between the ramp pieces, and nothing pokes through where a ball can touch. The crypt box stands 7 above the floor at 685,535, 5 inside the ramp's edge; a ball there keeps 20 away and would need 18.
+- `shot:by the crypt` (660,520) fails by design: no ball fits into that pocket.
