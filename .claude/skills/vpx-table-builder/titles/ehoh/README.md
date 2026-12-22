@@ -882,7 +882,8 @@ The left bracket and the left wing reached 2 to 3 into the wider stairs; their e
 | Right orbit under the landing, left flips 82 %, gate opened by the test | 6 of 6: 81, 83, 32 | 10 of 10 |
 | Left orbit under the landing, right flips 76.5 % | 5 of 6 on to 64; a weak one (speed 10) rolled into the back door | 5 of 5 |
 
-- **Aim:** 43 % down the right bat is the middle of the stairs at 74 degrees. At 42 % the ball rubs the right rail, at 45.6 % it hits target 45.
+- **Aim at 72 degrees, with the corrected flipper trigger (lesson 90): 50 %** (49 to 51 % went in 15 of 15, `rs40-aims`). The rest of this section was measured at 74 with the
+  old trigger: 43 % down the right bat was the middle of the stairs. At 42 % the ball rubs the right rail, at 45.6 % it hits target 45.
 - **Speed is not the limit.** A centred flip is still at 32 to 35 half way up and about 16 on the landing. A placed ball needs about 30 at y 800 to get over; the flips pass there at 47 to 48.
 - **Why the width mattered:** r151hs had the new height with the old width. A 42 % flip hit the end of the right rail there and lost half its speed: 8 of 10 over.
 - **One 42 % flip came back from the top:** it ran up along the right rail and met the end of the diverter blade (415,72) head on. The blade is where it was in M6.9.
@@ -915,3 +916,29 @@ right ramp's mouth (`RightRampPad`). "Room" is how far its centre may be off, me
   flippers at 70) and 0 of 10 (r155m610, which aimed at 57 to 58.5 %).
 - **Most hits on 68 are not aimed.** In the r155m610 runs it closed 48 times, 39 of them right after a pop bumper: balls on their way out of the pops.
 - **Not measured:** the foam. Real foam gives a little, ours doesn't, and each unit it gives adds one unit of room.
+
+## M6.11: the lane under the spinner (2026-12-22, in test, build r157ln)
+
+A ball that left the pops on the right, past switch 81, ran between the bats every time: 16 of 16 on M6.9 and M6.10. A step in our own wall did that.
+
+- **Cause:** the top corner of `RightBankBlockTop` (862,879) stood 2.2 into the lane, past the face of `ShooterFlap`. A slow ball rolls along the flap; when its
+  middle was 25.0 from that corner, its path jumped from 14 to 45 degrees left.
+- **Drawn:** one smooth line from the flap into the plate and on down to the sleeve post (p38; p17 16836: 803.8,1007.1 -> 785.6,1045.6; the LE photo
+  shows the same slant). Ours also ended 20 short, at 797,1027.
+- **Now:** corner flush with the flap (864.6,877.6), edge to 783,1049, within about 1 of p17.
+
+| Ball down the lane at its real speed (9 per 10 ms at y 800) | x at y 1400 | x at y 1700 | x at y 1750 |
+|:--|:--|:--|:--|
+| Old wall (r152hs), 10 placed balls | 539 | 425 to 439 | 413 to 431: between the bats |
+| New wall (r157ln), 10 placed balls | 603 to 606 | 509 to 510 | 488 to 489: at the tip of the right bat |
+| New wall, real left orbits, right flipper 76.4 and 76.5 % | 602 to 610 (14 of 16 took this lane) | not logged | not logged |
+
+All on the cabinet at full game speed (`ln157c`, `ln152c`), no script errors. Right orbits up the same lane, left flipper 82 %: 5 of 5 (81, 83, 32).
+
+- **It is a chance to save the ball, not a safe return.** The raised right bat's tip reaches about 480,1740. The ball now passes right at it; before, it passed about
+  50 to 65 away. A ball nobody flips at rolls off the tip and drains.
+- **How many balls come this way:** 36 of 104 on r125m69 and 41 of 95 on r155m610 (35 and 43 %), the others right of the house. On video 6 of the 11 followed
+  house balls went down the right side (rules.md V5). So the pops are not the problem.
+- **Open:** where a real ball from this lane reaches the bats. The records session has been asked to look on video.
+- **Other steps of this kind:** `check_wall_steps.py` finds 7 more on the table. In the logs of r125m69 and r155m610 real balls turn at three of them. The garage lane (249,425; 1.3
+  units) turned 17 of 44, but the six fast balls that came with target 38 down on r155m610 all locked, so it stays. The other two (292,167 and 85,840) turned 3 balls between them.
