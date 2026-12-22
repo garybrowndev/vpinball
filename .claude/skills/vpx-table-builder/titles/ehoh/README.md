@@ -452,11 +452,11 @@ Known bad in #49: both orbits, as above. Also open from rules.md section 4: no p
 ### House and trunk (M6.9, from rules.md D2, D3, D7, D10, D11)
 
 - **Stairs:** their line comes from the drawn rails (p17, p38) and leans left at the top. The old line was the house roof's.
-- **Landing and diverter:** the stairs end on a raised steel landing (p38), 75 high; orbit balls pass under it. Diverter DOWN: a curved blade turns the ball left, it drops off the landing's left edge into the left orbit, over 32, and comes down to the left flipper. Diverter UP: the ball runs on through the back panel into the lock (54).
+- **Landing and diverter:** the stairs end on a raised steel landing (p38), 75 high (95 since M6.10, see "house stairs at their measured height"); orbit balls pass under it. Diverter DOWN: a curved blade turns the ball left, it drops off the landing's left edge into the left orbit, over 32, and comes down to the left flipper. Diverter UP: the ball runs on through the back panel into the lock (54).
 - **Released ball (coil 15):** the lock ramp (5.36 item 26) runs right behind the back panel and ends at x ~590. The ball comes out there, rolls off the closed control gate into top lane 63 and the pops. Videos: 16 of 16 held balls on four machines go right, over 63 and into the pops, as a slow roll (about 0.6 s to 63). A ball the house does not hold goes left (3 of 3), which is the diverter DOWN path. Gary said to go with the video. Direction and speed are the lock's `kick_angle` and `kick_force` in the spec.
 - **Trunk mouth:** at floor level the trunk's back end is open to the playfield, between the end of the left orbit's wall and the sleeve post by target 27 (p38; Stern photos da023d5c, 89847500, b03fc639). A lucky ball that rolls in and stays locks there with the lid shut.
 - **Trunk eject (coil 11):** out of that mouth, up and right along the drawn slot, toward the pops. The designers say the same on the reveal stream (R4, 22:13), and 5 of 5 balls on video do it: 47-48 degrees right of straight up, 30-40 units per 10 ms. Far end on video: into the pops, off the part right of the stairs' front, or back down the middle.
-- **Estimates:** landing 75 high (5.30 side view), roof 140 (no source).
+- **Estimates:** landing 75 high, roof 140. Both were too low; M6.10 has them measured (95 and 152).
 - **Bottom of the left orbit:** the wall now ends on the drawn edge of the guide (p38), and the trunk's sleeve post is a round rubber post. Every ball that comes down the lane reaches the left flipper (x 307-324 at y 1690 in the r108hs games).
 - **Trunk eject spread:** 43 degrees plus or minus 3, speed 40 plus or minus 3 (spec `kick_angle_spread`, `kick_force_spread`), because the two balls on video ran 20-25 units apart. Set both to 0 for the same path every time.
 - **How long the house holds the ball:** until the haunt's intro ends, 11.6 to 28.7 s (r111hs, r125m69). Pressing both flippers skips the intro, and coil 15 fires 0.10-0.17 s later (r110hs, 3 of 3).
@@ -741,3 +741,45 @@ Our right ramp was about 35 too high, and its U stood too far up the table. Both
 - **Switch 5 comes about a second later than before**, because the ball stops in the cup. A test that lifts the ball off soon after 71 misses it.
 - **Collision picture** (`colliders/final`): no open wedge between the ramp pieces, and nothing pokes through where a ball can touch. The crypt box stands 7 above the floor at 685,535, 5 inside the ramp's edge; a ball there keeps 20 away and would need 18.
 - `shot:by the crypt` (660,520) fails by design: no ball fits into that pocket.
+
+## M6.10: house stairs at their measured height (2026-12-21, in test, build r152hs)
+
+The house stairs were 20 too low and 8 too narrow. The heights come from the scale drawing 5.30 (p54; `estimated-heights.md` in the shared notes folder, plus or minus 3), the width from the drawn rails (p17 16568).
+
+| Part | Up to M6.9 | Now | Source |
+|:--|:--|:--|:--|
+| Foot | Starts at y 415 | A bare steel flap from y 447 (`HouseRampLip`), side walls from y 431 | 5.30 side view; p17 |
+| Floor | 0 to 75 | 9 at y 415, 83 at y 145, 95 from about y 100 | 5.30 side view |
+| Width, foot and top | 88, 68 | 96, 70 | p17: 370.2 to 454.9 at y 302-312, 377.5 to 473.9 at y 423-433 |
+| Side walls | 50 | 56 | 5.30 |
+| Landing (`HouseTopPlate`) | One plate, 75 high | Flat part 95 high, x 372 to 437 | 5.30 end view |
+| Landing's left side (`HouseTopWing`) | Part of that plate | Bent down from 95 to 71, y 29 to 80 | 5.30 end view |
+| Plate left of it (`HouseLowPlate`) | Taken for the landing | Its own plate, 66 high | p38 draws it, but it is not in 5.30. Height estimated |
+| Ceiling (`HouseRoof`) | 140 | 152 | 5.30: 56 above the landing |
+| Diverter blade | On 75 | On 95 | Stands on the landing |
+| Stairs lifted | Tip 55 | Tip 55, turned about the shaft at y 147; the flap goes with them | The real lift is not measurable; one ball fits under |
+
+The left bracket and the left wing reached 2 to 3 into the wider stairs; their edges are on the drawn rail line again.
+
+**Tests (SERVER, raised flippers at 74, no script errors). "Over" = the ball got past the top of the stairs.**
+
+| Check | New stairs (r152hs) | Old stairs (r145rr) |
+|:--|:--|:--|
+| Right flips through the middle, 42.6 to 44 % | 18 of 18 over | 10 of 10 |
+| Right flips along a rail, 42 and 44.8 % | 10 of 11 over | 12 of 12 |
+| Right flips at 41.4 % | 2 of 3 over; one hit target 46 first | Not tried |
+| Left flips, 38 to 42 % | 12 of 15 over; the three misses hit target 45 before the stairs | 14 of 15; same miss |
+| Lit house, real flips | 12 of 12 locked (54), let go by coil 15, over 63 into the pops | 13 of 13 |
+| House not lit, real flips | 30 of 30 left over 32 and down the left orbit | 19 of 23; four fast ones never closed 32 |
+| Weak shot, placed | 2 of 2 roll back down | |
+| Slow balls that just reach the landing, placed | 11 of 11 cross it, none stays | |
+| Back door, placed | 3 of 3 into the cellar and out | |
+| Stairs lifted by the ROM (48 closed first), placed, 7 of them at flipper speed | 15 of 15 under them into the cellar and out | |
+| Right orbit under the landing, left flips 82 %, gate opened by the test | 6 of 6: 81, 83, 32 | 10 of 10 |
+| Left orbit under the landing, right flips 76.5 % | 5 of 6 on to 64; a weak one (speed 10) rolled into the back door | 5 of 5 |
+
+- **Aim:** 43 % down the right bat is the middle of the stairs at 74 degrees. At 42 % the ball rubs the right rail, at 45.6 % it hits target 45.
+- **Speed is not the limit.** A centred flip is still at 32 to 35 half way up and about 16 on the landing. A placed ball needs about 30 at y 800 to get over; the flips pass there at 47 to 48.
+- **Why the width mattered:** r151hs had the new height with the old width. A 42 % flip hit the end of the right rail there and lost half its speed: 8 of 10 over.
+- **One 42 % flip came back from the top:** it ran up along the right rail and met the end of the diverter blade (415,72) head on. The blade is where it was in M6.9.
+- **Early coil 15 in a test:** when the test holds the ball in the cradle too long, the ROM starts its ball search and fires all the lock coils, the house's too. It is not the stairs.
