@@ -139,7 +139,7 @@ def read_lights(pack):
         if d.get('$type') == 'light' and (d['intensity'] or not d['bulb_light']):   # not the stand-ins of insert_print.py: they never shine
             q = np.array([[k['center']['x'], k['center']['y']] for k in d['dragpoints']]); c = np.array([d['center']['x'], d['center']['y']])
             x, y = q[:, 0], q[:, 1]
-            out.append(dict(name=os.path.basename(f)[:-5], bulb=d['bulb_light'], x=c[0], y=c[1], radius=float(np.hypot(*(q - c).T).max()), falloff=d['radius'], power=d['falloff_power'],
+            out.append(dict(name=os.path.basename(f)[:-5], outline=q, bulb=d['bulb_light'], x=c[0], y=c[1], radius=float(np.hypot(*(q - c).T).max()), falloff=d['radius'], power=d['falloff_power'],
                             intensity=d['intensity'], color=d['color'], after_gi=bool(d.get('surface')) and d.get('depth_bias', 0) < 0, height=d['height'], halo=d['bulb_halo_height'], mva=d['modulate_vs_add'],
                             area=abs(float(np.dot(x, np.roll(y, 1)) - np.dot(y, np.roll(x, 1)))) / 2))
     return out

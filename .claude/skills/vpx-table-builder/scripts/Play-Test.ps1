@@ -41,6 +41,7 @@ param(
    [int]$CabinetMax = 3,         # cabinet slots, all sessions counted. Measured 2026-12-21 (SKILL.md "Cabinet test runs"): 3 copies hold real time, 4 don't
    [string]$SlotDir = 'F:\Spike2\builder\slots',
    [string]$LampShow = '',      # not a play test: pictures of the lamps in place. One run per range of lamp numbers, on SERVER or with -Machine cabinet there, e.g. '1-999,138-148': the script lights the range while the ROM boots (autotest.vbs ATLampShowStep) and VPX saves one off-screen still (-CaptureAttract: works with the RDP session disconnected), run<k>\lamps_<range>.webp and .png
+   [switch]$GaryView,           # with -LampShow on SERVER: the stills as Gary sees them, without taking the cabinet: his view and picture settings (read from his live ini), 3840 x 2160, turned upright
    [int]$MaxServerCopies = 3,   # Gary, 2026-12-21 5:50 PM: 3, all sessions counted (4 froze his RDP; 2 for a while that day, before the restart and the below-normal priority)
    [string]$Work = 'F:\Spike2\builder',
    [string]$Ini = 'F:\Spike2\builder\test\server-test.ini',
@@ -140,6 +141,13 @@ if ($Scenario) {   # the report checks only these situations (none when they are
 }
 $invoke = Join-Path $skill '..\vpx-table-author\shared\scripts\Invoke-Vpx.ps1'
 $baseIni = Get-Content $Ini -Raw
+if ($GaryView) {   # a window can't be larger than SERVER's screen, so half his size, drawn twice as fine (AAFactor 2)
+   if (-not $ranges -or $CabinetRuns) { throw '-GaryView goes with -LampShow on SERVER; on the cabinet Measure-Speed.ps1 -Plan ("still": true) takes them' }
+   foreach ($l in Get-Content -LiteralPath 'Z:\Users\Owner\AppData\Roaming\VPinballX\10.9\VPinballX.ini') {
+      if ($l -match '^(ViewCab\w+|BGSet|CabinetAutofitMode|MSAASamples|FXAA|Sharpen|SSRefl)\s*=\s*(\S+)\s*$') { $gk, $gv = $Matches[1], $Matches[2]; if ($baseIni -notmatch "(?m)^$gk\s*=") { throw "$gk is not in $Ini" }; $baseIni = $baseIni -replace "(?m)^$gk\s*=.*$", "$gk = $gv" }
+   }
+   $baseIni = $baseIni -replace '(?m)^AAFactor\s*=.*$', 'AAFactor = 2.0'
+}
 $t0 = Get-Date
 $logSrc = @{}
 $saver = Join-Path $PSScriptRoot 'Save-ProcessWindows.ps1'
@@ -361,14 +369,14 @@ while ($true) {
                    -replace '(?m)^ScoreViewWndY = .*$', 'ScoreViewWndY = 700' `
                    -replace '(?m)^ScoreViewWidth = .*$', 'ScoreViewWidth = 340' `
                    -replace '(?m)^ScoreViewHeight = .*$', 'ScoreViewHeight = 192'
-   if ($ranges) { $txt = $txt -replace '(?m)^PlayfieldWidth = .*$', 'PlayfieldWidth = 1080' -replace '(?m)^PlayfieldHeight = .*$', 'PlayfieldHeight = 1920' }   # a still is drawn at the window's size and then enlarged
+   if ($ranges) { $txt = $txt -replace '(?m)^PlayfieldWidth = .*$', "PlayfieldWidth = $($GaryView ? 1920 : 1080)" -replace '(?m)^PlayfieldHeight = .*$', "PlayfieldHeight = $($GaryView ? 1080 : 1920)" }   # a still is drawn at the window's size and then enlarged
    $runIni = Join-Path $rd 'test.ini'
    Set-Content -Path $runIni -Value $txt -Encoding utf8
    $before = @(Get-Process VPinballX* -ErrorAction SilentlyContinue | ForEach-Object Id)
    if ($ranges) {   # a still of the playfield 6 s in: the script lights the lamps from 3 s to 12 s
       $capSpec = Join-Path $rd 'capture.json'
       [ordered]@{ version = 1; table = $runVpx; mode = 'still'; hide = $true; startupWaitSeconds = 5
-         displays = @(@{ id = 'playfield'; width = 1080; height = 1920; file = (Join-Path $rd "lamps_$($ranges[$k]).webp") }) } | ConvertTo-Json -Depth 4 | Set-Content $capSpec -Encoding utf8
+         displays = @(@{ id = 'playfield'; width = $($GaryView ? 3840 : 1080); height = $($GaryView ? 2160 : 1920); file = (Join-Path $rd "lamps_$($ranges[$k]).webp") }) } | ConvertTo-Json -Depth 4 | Set-Content $capSpec -Encoding utf8
       $jobs[$k] = Start-Job -ScriptBlock {
          param($i, $spec, $n, $p, $show)
          $env:AT_LAMPSHOW = $show
@@ -422,7 +430,7 @@ if ($ranges) {
       $script:Cab.Report | ForEach-Object { "cabinet: $_" }
    }
    $webp = @(Get-ChildItem $out -Recurse -Filter 'lamps_*.webp')
-   foreach ($w in $webp) { python -I -c "import sys; from PIL import Image; Image.open(sys.argv[1]).convert('RGB').save(sys.argv[2])" $w.FullName ([IO.Path]::ChangeExtension($w.FullName, '.png')); "picture: $([IO.Path]::ChangeExtension($w.FullName, '.png'))" }
+   foreach ($w in $webp) { python -I -c "import sys; from PIL import Image; im = Image.open(sys.argv[1]).convert('RGB'); (im.rotate(-90, expand=True) if sys.argv[3] == '1' else im).save(sys.argv[2])" $w.FullName ([IO.Path]::ChangeExtension($w.FullName, '.png')) $($GaryView ? 1 : 0); "picture: $([IO.Path]::ChangeExtension($w.FullName, '.png'))" }
    if ($webp.Count -ne $ranges.Count) { "FAIL: $($webp.Count) of $($ranges.Count) pictures (see run<k>\pref\vpinball.log)"; exit 1 }
    exit 0
 }

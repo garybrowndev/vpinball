@@ -112,15 +112,19 @@
    ]
   },
   "insert": {
-   "_about": "Inserts, RGB arrows too. They show the playfield's own image (L1), so an unlit insert is not drawn at all (light.cpp:605-612). With \"insert_print\" in looks-ehoh.json they are drawn after GI (insert_print.py): GI no longer brightens a lit insert, and the reasons below for a low intensity are from before that. Tried after GI, 4K stills: 1.0 in place of 0.5 makes the plates a tenth brighter (0.72 against 0.65, the photo 0.85) and the letters 12 to 1 against their plate in place of 14 (both without more ink).",
-   "intensity": {"value": 0.5, "why": "Lower than today: GI is drawn after the inserts and brightens them again. At 1.6 the letters on a lit insert are 0.48 as bright as its face, at 1.0 0.40, and the colour is a little stronger (71.9 against 69.6; 74 inserts in the stills, looks-light.md 7). The strength matters less than it looks: VPX shows art + lamp, so any level above 0 already gives the full art (fs_classic_light.sc OverlayHDR, ScreenHDR); a dim lamp level cannot look dim.", "was": 2.5},
+   "_about": "Inserts, RGB arrows too. They show the playfield's own image (L1), so an unlit insert is not drawn at all (light.cpp:605-612). They are drawn after GI (\"insert_print\" in looks-ehoh.json), so GI does not brighten a lit one. Its strength, its white and the ink in the letters belong together: looks-light.md, section 9.",
+   "intensity": {"value": 2.5, "why": "So that a lit insert is 3 times as bright as an unlit one with GI on (test.limits.insert_lit_to_gi). 0.5 in M7.1 and M7.2: right while GI was drawn over it and made it 3 times brighter; after GI it left 2.3 times. 4.0 and 6.0 give more, but thin letters turn grey.", "was": 2.5},
+   "lamp_white": {"value": 0.65, "why": "How far the lamp's two colours (lights-p22.json) are moved to white_is. The LEDs under the playfield are white (Stern's light table), and the plate's colour is in the picture already, photographed lit. The colours in lights-p22.json are often the printed ring's: at 2.5 without white JUNK IN THE TRUNK, white in the LE photo, turned blue. Distance to the photo's plate colours (Lab a, b, middle of 68, stills): 4.0, without white 11.9, M7.2 4.5. Not for the RGB arrows: the ROM mixes their colours."},
+   "white_is": {"value": "#fff5e6", "why": "The white of the other lamps in lights-p22.json."},
    "art_dim_linear": {"value": 0.35, "why": "How bright the insert's own area is in the playfield image, in linear light. An unlit insert is dark on the machine. With 1.0 a white insert reads 212 unlit and 253 lit under GI: hardly a difference. With 0.35: 129 and 251 (model). In looks-ehoh.json this is playfield.inserts.dim = 0.62: that one multiplies the sRGB values."},
    "falloff_factor": {"value": 1.3, "why": "Unchanged: falloff = 1.3 x the insert's radius (outline inserts: 1.1 x the farthest corner).", "was": 1.3},
    "falloff_power": {"value": 0.5, "why": "Unchanged: bright to the rim.", "was": 0.5},
    "fader": {"value": 0, "why": "As for gi.", "was": 1}
   },
   "flash_insert": {
-   "intensity": {"value": 3.2, "why": "Twice an insert, as today.", "was": 5.0}
+   "intensity": {"value": 3.2, "why": "GAPPA ANGRY and GAR-GOILS GONE WILD. Unchanged since M7.1: with the whiter lamp they pass as they are.", "was": 5.0},
+   "lamp_white": {"value": 0.65, "why": "As for the inserts."},
+   "white_is": {"value": "#fff5e6", "why": "As for the inserts."}
   },
   "flash_dome": {
    "intensity": {"value": 4.0, "why": "Lower than today: against the darker table it is as strong.", "was": 5.0},
@@ -272,6 +276,7 @@
    }
   ],
   "_limits": "art_shift_ab and art_strength (how far the art's colours move to red/green and yellow/blue, and how strong they stay) replace the mean colour error of 4: that one is mostly fine print and tiny misalignment. A still with all lamps off, where no light can tint anything, scores 9.8 and the same table with GI on 8.8. The old light (0.79) and the first plan (0.85, shift -2.0) fail the new limits, veil-lp and veil-end pass.",
+  "_insert_lit_to_gi": "3.0 (1.6 until 2026-12-22, without a source). Four frames of real LEs with the general lighting on show lit and unlit twins side by side; brightness on the screen, bright part of the face (whole face): white 5.5 and 3.6 (7.2 and 5.0; 24 and 36 against the dial's 36, 384 and 385 s; at 390 s all three are unlit and within 3 %), green 3.7 (4.7; G against O), red 25 (20; HAND against OF). The lit side is clipped in all of them, so the real ones are higher. A phone's contrast curve can add a little (3.6 would be 2.9 with an assumed exponent of 1.2), so 3.0 is the safe floor. It holds for the middle of all inserts, as the four pairs are a sample. insert_lit_to_gi_each is the floor for a single one (weak_inserts may miss it): 9 of 10 unlit twins on our own table differ by less than 2.1 times. r187m71 passes it, 0 of 68 weaker. Section 9 of looks-light.md.",
   "limits": {
    "gi_level": [0.9, 1.6],
    "level_5pct_to_median": 0.6,
@@ -281,18 +286,21 @@
    "art_strength": [0.9, 1.1],
    "clipped_pct": 1,
    "insert_lit_to_dark": 2.0,
-   "insert_lit_to_gi": 1.6,
+   "insert_lit_to_gi": 3.0,
+   "insert_lit_to_gi_each": 2.1,
    "weak_inserts": 3,
    "gpu_p99_ms": 6.1,
    "late_frames": 0
   },
   "hidden_inserts": {
-   "_about": "Parts cover the middle of these, on the real machine too: the LE photo has them as hidden (looks-ehoh.json, photos.le.hidden). check_light.py leaves them out of the count of weak inserts. Seen in the stills of r187m71.",
+   "_about": "Parts cover the middle of these, on the real machine too: the LE photo has them as hidden (looks-ehoh.json, photos.le.hidden). check_light.py leaves them out of the count of weak inserts. Seen in the stills of r187m71, and again in Gary's own view (r206m72, light-gary). It holds for his view only: the play test's cabinet camera also has L129 and L105 behind parts, his view has both free.",
    "L11": "left outlane plastic and its red dome",
    "L14": "right outlane plastic and its red dome",
+   "L12": "clear end of the left ramp (LookRampLeftEndLight), over 57 % of it",
    "L99": "FOR SALE sign and the right gargoyle of the house",
    "L99_1": "right ramp: a plate over the right half, the left half lights",
-   "L132": "BEAST BOOSTER sign and a dome plastic, the ring around lights"
+   "L132": "BEAST BOOSTER sign and a dome plastic, the ring around lights",
+   "L13": "clear end of the right ramp with its post and rail: it is seen through them, lit 1.5 times"
   },
   "dark_level": 0.45,
   "view": {

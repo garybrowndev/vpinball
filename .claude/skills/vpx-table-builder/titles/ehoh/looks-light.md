@@ -129,7 +129,7 @@ must expect them. Everything else is a changed value.
    ```
    Look at each still too, and at `138-148` (windows) and `180-195` (flashers). The stills show Stern's photo: they stay on F:.
 2. **Numbers that must pass** (`test.limits`): brightness of the art under GI 0.9 to 1.6 (1 = its own colour) · darkest 5 % at least 0.6 of the median, brightest at most
-   1.8 · under 2 % of the points without light · colour error at most 4 · under 1 % clipped · at most 3 inserts weaker than 2.0 times dark or 1.6 times GI.
+   1.8 · under 2 % of the points without light · colour error at most 4 · under 1 % clipped · at most 3 inserts weaker than 2.0 times dark or 3.0 times GI (section 9).
 3. **Speed** (cabinet, about 6 min):
    ```powershell
    pwsh -File scripts/Measure-Speed.ps1 -Title ehoh -Rev <rN> -PlayRev <rNtest> -Tag light1
@@ -151,7 +151,7 @@ passes 17 of 17. Without the fills, with the old colour table, and with undimmed
 | Colours moved | at most 2 | 0.63 / 0.46 | 0.78 / 0.76 |
 | Colour strength | 0.9 to 1.1 | 0.97 / 0.97 | 0.99 / 0.99 |
 | Points without light, % | at most 2 | 0.00 / 0.16 | 0.49 / 0.49 |
-| Weak inserts, against dark / against GI | at most 3 | 0 / 0 | 2 / 1 |
+| Weak inserts, against dark / against GI (by the old spot in the middle, limits 2.0 and 1.6) | at most 3 | 0 / 0 | 2 / 1 |
 
 On SERVER it was 17 of 19 at first: 5 and 4 weak inserts. All of them (L11, L14, L99, L99_1, L132) lie under parts that cover them on the real machine too, so `test.hidden_inserts` takes them out of the
 count. The two weak ones on the cabinet are L133 (1.3) and L37 (1.9).
@@ -252,3 +252,70 @@ Pictures (SERVER only, they show Stern's photo): `review\looks\veil-*.jpg`. Copi
   To get the cabinet's number of pixels: landscape, 1920 x 1080, rotation 270, `AAFactor = 2.0` (drawn at 3840 x 2160, then halved).
 - In those upright stills the same lines are rows of black dots. They may be the "black speckles" of looks-review.md; not proven, those sat higher up at the sign.
 - Seen in passing: a tiny black spot low on the ball on the open playfield, in some stills of every setting. Cause not looked for.
+
+## 9. How much brighter a lit insert must be (2026-12-22, for question 37)
+
+**The limit is 3.0 times, for the middle of all inserts** (`insert_lit_to_gi`), and 2.1 times for each single one but three (`insert_lit_to_gi_each`). It was 1.6, a number without a source.
+**The build ins1 (M7.3 with the change below) passes all 20 checks, on stills from the cabinet in Gary's view:** middle 3.5 times, weakest 2.1. M7.2 (r206m72) fails both: 2.3, and 16 below 2.1. M7.1 (r187m71) had 4.7.
+
+**Real machines.** Stern's own photos don't help: every insert is lit in them. Four frames of owners' videos show twins side by side, one lit and one not, with the general lighting on
+(`source\web-ref`, SERVER only). Brightness on the screen, lit against unlit:
+
+| Frame | Pair | Bright part of the face | Whole face |
+|:--|:--|--:|--:|
+| `sides\left-side_le_basement...384s` | White: 24 and 36 against the dial's 36 | 5.5, 5.5 | 7.3, 7.2 |
+| `trunk\trunk_open_le_385s` | The same | 3.6, 3.6 | 5.1, 5.0 |
+| `gargoyle\house-pair_from-high...39s` | Green: G against O | 3.7 | 4.7 |
+| `signs\beast-booster_from-above...436s` | Red: HAND against OF | 25 | 20 |
+
+- **The pairs are fair:** at 390 s the three white ones are all unlit, and within 3 % of each other.
+- **They are lower bounds:** 40 to 70 % of each lit face is clipped in at least one colour. The other way round, a phone's contrast curve can add a little; with an assumed exponent of 1.2, 3.6 would be 2.9. So 3.0 is the safe floor.
+- **The floor for a single insert** comes from our own stills: unlit twins differ among themselves, because the general lighting isn't even: 1.2 times in the middle of 16 groups, 2.1 at the 90 % mark, 2.6 at most (the arrows). A lit
+  insert that is less than that above its own unlit self can't be told from a twin without comparing.
+
+**Why M7.2 lost it.** Until M7.1 the general lighting was drawn over the lit insert and multiplied it by about 3. That greyed the letters, so since M7.2 the insert is drawn last (`insert_print.py`), without that gain. The picture inside the
+inserts is the same in both (0.97).
+
+**Are our unlit inserts too bright? No, so none was darkened.** On the frames with only the general lighting on (384, 385, 436 s) ours have 0.78 of the real ones' brightness against the print round them, and none is above 1.0. On LE #358
+(`sides\both_le358*`, every insert off, shop light) it is 0.5, but a ceiling light shines on the plastic there. Too bright beside #358 are the five jewels without letters (L36 to L40: 1.2 to 8 times, green and blue most) and the dark plates of LEVEL 1 to 4 (L20 to L23: about 2 times; their white
+print is darker than the real one). That is a matter of the picture, not of the ratio: a lit insert is the picture times the lamp, so darkening makes the lit one darker too.
+
+**The change: three values that belong together.**
+
+| What | M7.2 | Now | Why |
+|:--|--:|--:|:--|
+| Strength (`lights.insert.intensity`) | 0.5 | 2.5 | The brightness |
+| Lamp moved to white (`lamp_white`, also for L189 and L190) | 0 | 0.65 | The LEDs are white, and the plate's colour is in the picture already. The colours in `lights-p22.json` are often the printed ring's: JUNK IN THE TRUNK, white in the LE photo, turned blue at 2.5. White also gives more light than a red or blue lamp. RGB arrows keep their colours, the ROM mixes them |
+| Ink in the letters (`looks-ehoh.json`, `insert_print`) | 0.6 | 0.9 | A strong lamp makes dark grey letters light grey |
+
+**What was tried.** Stills at 3840 x 2160 in Gary's view, taken on SERVER (`Play-Test -LampShow -GaryView`). Letters: how much brighter the plate is than its letters, all lamps lit. Colour: distance of the lit plate from the LE photo (Lab a, b, middle).
+
+| Build | Strength | White | Ink | Lit against unlit, middle | Weaker than 3.0 | Letters | Colour |
+|:--|--:|--:|--:|--:|--:|--:|--:|
+| r206m72 (M7.2) | 0.5 | 0 | 0.6 | 2.3 | 61 of 67 (cabinet) | 22 | 4.7 |
+| is8 | 4.0 | 0 | 0.6 | - | - | 9 | - |
+| is5b | 2.5 | 0 | 0.9 | 3.2 | 25 | 18 | 11.9 |
+| is8b | 4.0 | 0 | 0.9 | 3.6 | 13 | 14 | 12.3 |
+| is12b | 6.0 | 0 | 0.9 | 4.0 | 7 | 11 | 12.9 |
+| **ins1** | **2.5** | **0.65** | **0.9** | **3.7** | **14** | **19** | **4.2** |
+
+The is copies are for trying only, never install them. SERVER's stills are softer than the cabinet's, so the final numbers are from there:
+
+| Cabinet stills | M7.2 | ins1 | Real |
+|:--|--:|--:|--:|
+| Lit against unlit, middle | 2.3 | 3.5 | at least 3.6 to 7.2 |
+| 24 lit against the dial's 36 unlit | | 4.7 | 5.0 to 7.2 |
+| HAND lit against OF unlit | | 3.6 | 20 |
+| Letters, all lamps lit | 44 | 36 | 35 (LE photo) |
+| Colour of the lit plates, distance from the LE photo | 4.5 | 4.0 | 0 |
+| Brightness of the art | 0.96 | 0.96 | |
+
+Red stays far behind the real one: a screen's red is only a fifth as bright as its white, and the camera shows HAND as yellow-white. Pictures: `review\looks\round2\lit-inserts-beside-le.jpg` and `lit-inserts-all.jpg` (SERVER only).
+
+**17 of 67 are still below 3.0 on their own:** 4X 2.1, PHASE 3 2.2, FATE, SHOOT AGAIN, PHASE 2, DIRECTOR'S CUT, LEVEL 3 and 4 2.6, 100K and G 2.7, LEVEL 2 and 250K 2.8, 1M, EXTRA BALL, GAR-GOILS, HAND 2.9, 500K just under 3.0.
+4X, PHASE and LEVEL lie where the general lighting is strongest, so they are bright when unlit. More strength lifts them only slowly (4X at 6.0: 2.3) and costs letters.
+
+**Covered in the player's view, so not counted** (`test.hidden_inserts`): L11, L14, L99, L99_1, L132, L13 (clear end of the right ramp) and new L12 (DOUBLE TROUBLE, left: `LookRampLeftEndLight`, the clear end of the left ramp, lies over 57 %
+of it). L129 and L105 are free there. Only the play test's cabinet camera has them behind parts. **So judge inserts on stills from the player's view:** a plan for `Measure-Speed.ps1` with four runs, `"still": true`, lamps `0-0`, `171-174`,
+`1-137`, `1-999`; copy each `still.png` to `lamps_<range>.png` in one folder. For twins, one lit and one not: `33-174` (24 and 36 lit, the dial's 36 not) and `59-174` (HAND lit, OF and FATE not).
+The check measures the mean over the whole face, as shown on the screen. The old spot of 7 x 7 pixels in the middle could sit on a letter.

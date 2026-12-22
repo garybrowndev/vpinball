@@ -823,9 +823,9 @@ New flippers, closed outlanes, and the first version whose suite passes complete
 **Known bad or open in #54**
 - **Both slingshots are too thin, by a third of an inch**, since M1: the ball sinks 14 to 20 into the drawn rubber, and the lanes beside them are 12 to 17 too wide. A measured shape is ready (`openings-check.md`,
   shared notes folder); the fix for the next version is in work on `claude/elvira-launch-7aa195`.
-- **Lit inserts stand out less than they did in the last build that passed the light test.** With the general lighting on, a lit insert is 2.0 times as bright as an unlit one (middle of 69, whole face); 3.7 times
-  on r187m71, where the inserts had twice today's strength (0.5 now). `check_light.py` counts 8 inserts under 1.6 times, its limit is 3. It reads only a small spot in each middle: L129 and L105 are covered by other
-  parts there, L13 partly. #53 has the same 0.5 and was not measured.
+- **Lit inserts stand out too little.** With the general lighting on, a lit insert is 2.3 times as bright as an unlit one in Gary's view (middle of 68). On frames of real machines it is at least 3.6 times, and r187m71 had 4.7.
+  The limit is 3.0 now, and 62 of 68 miss it. Cause: since this version the insert is drawn after the general lighting, which keeps its letters black but no longer brightens it. `looks-light.md`, section 9, has the reason
+  for the limit. **Changed for the next version** (stronger, whiter insert lamps, more ink in the letters): the test build ins1 has 3.5 times on the cabinet, with letters as clear as in the LE photo.
 - Garage target: a narrow spot. 5 of 10 at 61 %, 5 of 5 at 60.5 and at 62.5 %.
 - Right ramp backhand: 6 of 10 at the right spot. Gary says about 1 in 10 on the real machine; if he finds it too easy, start there.
 - Ramp balls reach the inlanes a little sooner than on the real machine (above).

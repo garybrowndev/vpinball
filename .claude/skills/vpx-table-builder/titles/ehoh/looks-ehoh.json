@@ -377,7 +377,7 @@
           {"file": "looks-hardware3.json", "by": "plates", "toys": ["ramp34"]},
           {"file": "looks-hardware3.json", "by": "hardware"},
           {"file": "looks-hardware4.json", "by": "hardware"}],
-  "insert_print": {},
+  "insert_print": {"ink": 0.9, "hi": 0.55, "why": "a lit insert is 5 times as strong as in M7.2 (looks-light.json, lights.insert): with the ink of 0.6 its letters would turn grey (9 to 1 at 8 times, with this ink 14)"},
   "no_top": ["ShooterLaneWall"],
   "hide": ["ShooterFlap", "sw34", "sw35", "sw39", "sw40", "sw41", "sw43", "sw71", "sw76", "CryptEnter", "TrunkEnter", "TrunkMouth", "HouseTop", "Backdoor", "LeftSlingShot", "RightSlingShot", "CryptKickerHoodN", "RightBankBlock", "Post_HouseRight_L", "Post_HouseRight_R", "Post_RightLoopBand_Top", "Post_RightLoopBand_Bot",
            "HouseBaseLeft", "HouseBaseRight", "HouseRampStairs", "HouseRampStairsUp", "HouseRampLip", "HouseRampTop", "HouseRampFlat", "L138", "L139", "L140", "L141", "L142", "L143", "L144", "L145", "L146", "L147", "L148",
