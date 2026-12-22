@@ -626,6 +626,64 @@ flippers together, the right one mirrored.
 
 Proof 3's shot map (the suite) and proof 4 are open.
 
+**All of this was measured with a faulty flipper trigger (lesson 90) and the old left ramp. The next section replaces 74 and its aims.**
+
+### M7, first physics step, result: 72, with the trigger fixed and the left ramp measured (2026-12-21, M6.10, in test)
+
+**Changed:** `LeftFlipper` / `RightFlipper` end 70 -> 72, the left ramp at its measured height, its end cup, and `TriggerLF` / `TriggerRF` (`271f10d05`).
+
+**What held the left ramp backhand back:** our flipper trigger, not the angle, the ramp or the strength. A ball on the first quarter of the bat never got
+VPW's aim correction. "Over the top" = switch 34, then 35. Strength 3250 throughout.
+
+| End angle | Old trigger, measured ramp, 1-11 % | Fixed, 1-11 % | Fixed, real randomness, 5-11 % |
+|--:|--:|--:|--:|
+| 71 | 5 of 33 | - | - |
+| 72 | 2 of 33 | 11 of 33 | **28 of 49** |
+| 73 | 0 of 33 | 6 of 33 | 17 of 47 |
+| 74 | 0 of 33 | 4 of 33 | 16 of 49 |
+
+**Why 72:** the video says 72.8-75.8, error about 2. The rule was: nearest to the video with the backhand at about half. 73 got one more run at its best
+stretch (6-8 %) with the line set beforehand at half: 19 of 40. So it is close, and 73 stays a fair second choice. The final build at 72 made 13 of 24 at 7-10 %.
+
+**What still limits it:** the speed near the pivot. The ball needs about 38 off the bat. It stays on the bat for about 28 ms, to the very end of the stroke; one
+more push in the last ms adds 3-5 speed and turns it about 3 degrees left. A shorter stroke misses that push more often.
+
+**Left ramp:** floor 8 at y 561, 48 at 445, 84 at 335, 114 at 235, 125 at the top (was 150); return 118 to 114 (was 146 to 135), end piece down to 102, side walls
+30. The ball drops through a ring with a hole (`LeftRampCup`, as on the right) and is on switch 2 after 0.40-0.47 s; three real machines take 0.44-0.75 s.
+
+**Proof** (cabinet, game speed 1.00, no script errors; r147rre72 = this spec with real randomness, r14xe72 = the same bats, test build):
+
+| Item | Result at 72 |
+|:--|:--|
+| Left ramp ball onto the held left bat | crosses 15 of 15 (r147rre72) |
+| Right ramp ball onto the held right bat | crosses 5 of 5 |
+| Slow ball, left / right | cross 3 of 3 / 3 of 3 |
+| Live catch, 6 ms | 10 of 10 |
+| Tap pass | 20 of 20 at 80 and 90 ms |
+| Garage lock, three-ball release | 3 of 3 balls out in 6.0 s (r141rre72) |
+
+**The tap pass needs a longer tap now:** 80-100 ms. At 70 ms, right with the old trigger, the ball falls between the bats (10 of 10).
+
+**Aims at 72** (% down the bat):
+
+| Shot | Aim | Made |
+|:--|:--|:--|
+| Left ramp | R 68 | 8 of 8 (at 67: 12 of 14) |
+| Trunk lock, lid open | R 68 | 10 of 10 |
+| Garage lock | R 60.5 | 7 of 8 (r140e72), 6 of 12 with real randomness |
+| House | R 50 | 8 of 9 into 43 |
+| Left orbit | R 76.5 | 10 of 10 into 32 |
+| Trunk targets 25 / 26 / 27 | R 85.5 / 82.5 / 81 | 6 of 8 / 6 of 8 / 7 of 8 |
+| Crypt backhand | R 0 | 3 of 3 into 76 (at -2 it hits 75, at 2 it hits 74 first) |
+| Right ramp (new, measured) | L 66 | 20 of 20 at 65.5-66.5 |
+| Crypt | L 73 | 16 of 19 into 76 at 72-74 |
+| Right orbit | L 82 | 4 of 4 round to 32 |
+| Right 3-bank | L 88.5 | 4 of 4 into 90 |
+| For Sale | L 59 | 3 of 4 into 68 (57: 2 of 4; 58, 58.5 and 60: 1 of 16; 61: 1 of 4; at 74 with the old trigger 1 of 23) |
+| Left ramp backhand | L 8 | 5 of 6 (at 7-10: 13 of 24) |
+
+Open: the suite with these aims, and Gary's play.
+
 The generator follows the end angle by itself for the VPW flipper triggers and the test's bat positions. With
 both bats held up, ours drains 12 of 12 with this side's bat at 70 and at 74 (the other at 70). What the real game does then isn't known.
 

@@ -94,7 +94,7 @@
     {"id": "5.20-3", "section": "5.20 Right ball lock opto assembly", "page": 49, "item": "3", "part_number": "535-1429-30", "description": "Ball guide: Elvira (carries the lock opto board)", "qty": 1, "kind": "guide",
      "spec_part": null, "candidates": ["GarageLockLeft", "GarageLockTop", "GarageLockRight", "GarageLockFloor"], "status": "unsure", "note": "the guide that carries the garage lock optos, but the manual does not draw where it sits, so which spec lock wall it is cannot be told."},
     {"id": "5.21", "section": "5.21 Left plastic ramp end assembly", "page": 49, "item": "1", "part_number": "500-1095-01 / 545-9969-01", "description": "Ramp: Elvira, left (end cup)", "qty": 1, "kind": "ramp",
-     "spec_part": "LeftRampReturnEnd", "status": "built", "note": "LeftRampEndDrop is a VPX stand-in for the drop through the cup floor."},
+     "spec_part": ["LeftRampReturnEnd", "LeftRampCup"], "status": "built", "note": "The cup's hole is open: the ball drops about 100 into the left inlane."},
     {"id": "5.22", "section": "5.22 Ball guide 24 assembly", "page": 50, "item": "assembly (items 1-6)", "part_number": "511-7910-24", "description": "Ball guide -24 on a 2-1/4 in spacer, with PF plastic -23", "kind": "guide",
      "spec_part": null, "status": "unsure", "note": "no figure places it (m4-right-ramp-notes.md question 5)."},
     {"id": "5.23", "section": "5.23 Ramp lift assembly", "page": 50, "item": "assembly (items 1-10)", "part_number": "511-9984-00", "description": "Ramp lift: coil 23-800, push plunger, 'OLD BOX LINK'", "kind": "mech",
