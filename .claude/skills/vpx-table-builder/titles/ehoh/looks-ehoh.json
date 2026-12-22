@@ -288,7 +288,9 @@
       {"what": "rollover slots, right", "outline": [[796, 1440], [830, 1440], [830, 1560], [796, 1560]]}
     ]
   },
-  "add": [{"file": "looks-plastics.json", "by": "plastics_image"}],
+  "add": [{"file": "looks-plastics.json", "by": "plastics_image",
+           "skip": ["LeftWing34", "LeftWing35", "RightWing36", "RightWing37", "LeftUCover11", "RightUCover19", "RightSplat59"], "skip_why": "looks-ramps.json draws them with their domes and prints"},
+          {"file": "looks-ramps.json", "by": "ramp_look"}],
   "hide": ["CryptKickerHoodN", "RightBankBlock", "Post_HouseRight_L", "Post_HouseRight_R", "Post_RightLoopBand_Top", "Post_RightLoopBand_Bot"],
   "hide_why": "they lie wholly under a printed plate and stick through it (plastics_image.py --check); not drawn, still solid",
   "material": {"Apron": "ApronSide"}

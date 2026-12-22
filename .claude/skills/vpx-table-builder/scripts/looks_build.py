@@ -1,14 +1,17 @@
 """Looks parts in the build: plates, toys, their pictures and materials, from the files the looks workers make. gen_table.py calls this.
 
 The title's looks file (spec table.looks_file) names them:
-  "add": [{"file": "looks-plastics.json", "by": "plastics_image"},                       walls with a top image (plastics_image.make)
-          {"file": "looks-plates.json", "by": "plates", "toys": ["house"],                .glb meshes with an atlas (plates.py build)
-           "material": "PlasticPrint",
-           "follow": {"HouseTurret": {"mech": 3, "axis": "RotZ", "from": [0, 360], "to": [0, 360]}}}]
+  "add": [{"file": "looks-plastics.json", "by": "plastics_image", "skip": ["LeftWing34"]},    walls with a top image; skip: plates another file draws
+          {"file": "looks-ramps.json", "by": "ramp_look"},                                    clear ramps, strips, domes, screws (ramp_look.make)
+          {"file": "looks-plates.json", "by": "plates", "toys": ["house"],                    .glb meshes with an atlas (plates.py build)
+           "material": "PlasticPrint", "follow": {"HouseTurret": {"mech": 3, "axis": "RotZ", "at": [[0, 0], [360, 360]]}}}]
   "hide": ["RightBankBlock", ...]      parts of the spec that a plate covers: not drawn, still solid
   "material": {"Apron": "ApronSide"}   another material for a part of the spec (looks only: its physics stay)
-"follow": the part turns or moves with a motor of the game: Controller.GetMech(mech) between "from" gives the axis a value between "to".
-Axis: RotX, RotY, RotZ, ObjRotZ, TransX, TransY, TransZ, X, Y, Z (a primitive's script properties).
+"follow": what moves or lights a part. Axis: a primitive's script property (RotX, RotZ, TransZ ...).
+  {"mech": 3, "axis": "RotZ", "at": [[position, value], ...]}     a motor of the game, straight lines between the points
+  {"coil": 10, "axis": "RotX", "off": 0, "on": -21.2, "ms": 100}  a coil the game holds, "ms" for the way
+  {"spinner": "sw81", "axis": "RotX", "times": -1}                the angle of a spinner
+  {"lamp": 138}                                                   a face that glows with a lamp: drawn on top of what is there, as bright as the lamp is
 
 Looks never touch play, by construction:
 - these parts are not in spec["parts"]: the geometry checks, the drop sweep, the test script and the shots never see them;
@@ -16,7 +19,7 @@ Looks never touch play, by construction:
 - the player's view stays: in the Legacy view the camera backs off until the tallest wall fits (legacy_view.py), so a looks wall that is
   taller than every wall of the spec is built as a mesh of the same shape. Meshes don't count there;
 - hiding a part or changing its material is done on the finished part, after its physics are set;
-- the script part only reads a motor's position, on a timer of its own, and only if something follows a motor.
+- the script part only reads what the game did (BldMechPos, BldCoil<n>, a spinner's angle), on a timer of its own, and only if something moves.
 """
 import copy
 import importlib
@@ -29,6 +32,7 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 LIT = .25                                                  # how much of a print's own colour shows without light: a plate is over the lamps, not under them
 TIMER = 'BldLooksTimer'
+EVERY = 20                                                 # its interval, ms
 
 
 def load(p):
@@ -44,10 +48,11 @@ class Looks:
         here = os.path.dirname(os.path.abspath(spec_path))
         name = load(spec_path)['table'].get('looks_file')
         self.doc = load(os.path.join(here, name)) if name else {}
-        self.walls, self.meshes, self.images, self.materials, self.lamps = [], [], {}, {}, moves(spec_path)
+        self.walls, self.meshes, self.images, self.materials, self.late, self.more = [], [], {}, {}, [], []
+        self.spec_path, self.work = spec_path, work
         for a in self.doc.get('add', []):
             path = os.path.join(here, a['file'])
-            {'plastics_image': self.plastics, 'plates': self.plates}[a['by']](a, path, work, out)
+            {'plastics_image': self.plastics, 'plates': self.plates, 'ramp_look': self.ramps}[a['by']](a, path, work, out)
         if name:
             self.low_enough(load(spec_path), out)
         names = [p['name'] for p in self.walls + self.meshes]
@@ -67,9 +72,17 @@ class Looks:
     def plastics(self, a, path, work, out):
         L, _, files, parts = importlib.import_module('plastics_image').make(path, work, os.path.join(out, 'looks'))
         self.materials.update(L.d['materials'])
+        skip = {'Pl_' + n for n in a.get('skip', [])}
+        if skip - {p['name'] for p in parts}:
+            raise SystemExit('looks: no such plate to skip: %s' % sorted(skip - {p['name'] for p in parts}))
+        parts = [p for p in parts if p['name'] not in skip]
         self.walls += parts
         for image, f in files.items():   # opaque, unless a see-through plate is printed on this sheet
             self.images[image] = (f, not any(self.materials[p['material']].get('is_opacity_active') for p in parts if p.get('image') == image))
+
+    def ramps(self, a, path, work, out):
+        """ramp_look.py writes into the finished pack itself"""
+        self.late.append(os.path.basename(path))
 
     def plates(self, a, path, work, out):
         """toys of flat printed faces. plates.py writes into its own folder in the work folder"""
@@ -81,11 +94,13 @@ class Looks:
             image = 'Toy_' + toy
             for name, p in load(os.path.join(d['root'], d['toys'][toy]['out'], toy + '-parts.json')).items():
                 self.images[image] = (p['image'], True)
-                self.meshes.append(dict(name=name, mesh=p['mesh'], image=image, position=p['position'], turn=p['prim_rot2_z'],
-                                        material=a.get('material', 'PlasticPrint'), follow=a.get('follow', {}).get(name)))
-            unknown = set(a.get('follow', {})) - {m['name'] for m in self.meshes}
-            if unknown:
-                raise SystemExit('looks: "follow" names no mesh of %s: %s' % (toy, sorted(unknown)))
+                f = a.get('follow', {}).get(name)
+                if p.get('follows') and not f:
+                    raise SystemExit('looks: %s follows "%s", but %s gives it no "follow"' % (name, p['follows'], self.doc and 'the looks file'))
+                self.meshes.append(dict(name=name, mesh=p['mesh'], image=image, position=p['position'], turn=p['prim_rot2_z'], material=a.get('material', 'PlasticPrint'), follow=f))
+        unknown = set(a.get('follow', {})) - {m['name'] for m in self.meshes}
+        if unknown:
+            raise SystemExit('looks: "follow" names no mesh of %s: %s' % (', '.join(a['toys']), sorted(unknown)))
 
     # ---- what gen_table.py asks for
     def dress(self, name, part):
@@ -106,10 +121,11 @@ class Looks:
         return bad + ['looks part %s has the name of a part of the spec' % n for n in self.names() if n in names]
 
     def names(self):
-        return [p['name'] for p in self.walls + self.meshes]
+        return [p['name'] for p in self.walls + self.meshes] + self.more
 
     def followers(self):
-        return [m for m in self.meshes if m.get('follow')]
+        """the parts the script moves"""
+        return [m for m in self.meshes if m.get('follow') and 'lamp' not in m['follow']]
 
     def write(self, tpl, group, dragpoints, save, out):
         """parts, images, meshes and materials into the pack folder `out`"""
@@ -128,6 +144,8 @@ class Looks:
             w.update(part_group=group, named_layer=group, ui_locked=False, collidable=False, toy=True, hitEvent=False, image=p['image'], material=p['material'],
                      mesh='meshes/%s.glb' % p['name'], static_rendering=not p.get('follow'), prim_rot2_z=float(p['turn']), disable_lighting_top=float(p.get('lit', LIT)),
                      position={'x': float(x), 'y': float(y), 'z': float(z), 'w': 0.0})
+            if 'lamp' in (p.get('follow') or {}):          # VPX scales it with the lamp's brightness (primitive.cpp, lightmap); it needs no script
+                w.update(add_blend=True, lightmap='L%d' % p['follow']['lamp'], use_depth_mask=False)
             save(os.path.join(out, 'parts', p['name'] + '.json'), w)
             os.makedirs(os.path.join(out, 'meshes'), exist_ok=True)
             shutil.copy2(p['mesh'], os.path.join(out, 'meshes', p['name'] + '.glb'))
@@ -139,20 +157,55 @@ class Looks:
             save(os.path.join(out, 'images', name + '.json'), {'$type': 'image', 'import_path': name + ext, 'width': w, 'height': h, 'alpha_test': -1.0, 'opaque': opaque})
         for name, m in self.materials.items():
             save(os.path.join(out, 'materials', name + '.json'), {'$type': 'material', **m})
+        for f in self.late:
+            spec = load(self.spec_path)
+            spec['table']['ramps_file'] = f
+            r = importlib.import_module('ramp_look').make(self.spec_path, self.work, out, group, spec)
+            clash = set(r['parts']) & set(self.names())
+            if clash:
+                raise SystemExit('looks: two parts with one name: %s' % sorted(clash))
+            self.more += r['parts']
 
     def timers(self):
         """the timer part for gen_table's make_part, if something follows a motor"""
-        return [{'type': 'timer', 'name': TIMER, 'interval': 20, 'enabled': True}] if self.followers() else []
+        return [{'type': 'timer', 'name': TIMER, 'interval': EVERY, 'enabled': True}] if self.followers() else []
 
     def script(self, text):
         f = self.followers()
         if not f:
             return text
-        say = ['', "' looks: parts that follow a motor of the game. Reads its position, changes nothing in play", 'Sub %s_Timer' % TIMER]
+        say = ['', "' looks: parts that move with the game. Reads what the game did, changes nothing in play"]
+        coils = [m for m in f if 'coil' in m['follow']]
+        if coils:
+            say.append('Dim BldLooksPos(%d)' % (len(coils) - 1))
+        say += ['Sub %s_Timer' % TIMER, '\tDim v']
         for m in f:
-            w = m['follow']
-            (a, b), (c, d) = w['from'], w['to']
-            say.append('\t%s.%s = %g + (Controller.GetMech(%d) - %g) * %g' % (m['name'], w['axis'], c, w['mech'], a, (d - c) / (b - a)))
+            w, n = m['follow'], m['name']
+            if 'mech' in w:
+                q = sorted(w['at'])
+                say.append('\tv = BldMechPos(%d) : If IsEmpty(v) Then v = %g' % (w['mech'], w.get('rest', q[0][0])))
+                say.append('\tIf v <= %g Then' % q[0][0])
+                say.append('\t\t%s.%s = %g' % (n, w['axis'], q[0][1]))
+                for (a, c), (b, d) in zip(q, q[1:]):
+                    say.append('\tElseIf v <= %g Then' % b)
+                    say.append('\t\t%s.%s = %g + (v - %g) * %.6g' % (n, w['axis'], c, a, (d - c) / (b - a)))
+                say += ['\tElse', '\t\t%s.%s = %g' % (n, w['axis'], q[-1][1]), '\tEnd If']
+            elif 'coil' in w:
+                k, lo, hi = coils.index(m), min(w['off'], w['on']), max(w['off'], w['on'])
+                step = (hi - lo) * EVERY / float(w.get('ms', EVERY))
+                say.append('\tIf BldCoil%d Then v = %g Else v = %g' % (w['coil'], w['on'], w['off']))
+                say.append('\tIf Abs(v - BldLooksPos(%d)) <= %g Then' % (k, step))
+                say.append('\t\tBldLooksPos(%d) = v' % k)
+                say.append('\tElse')
+                say.append('\t\tBldLooksPos(%d) = BldLooksPos(%d) + Sgn(v - BldLooksPos(%d)) * %g' % (k, k, k, step))
+                say.append('\tEnd If')
+                say.append('\t%s.%s = BldLooksPos(%d)' % (n, w['axis'], k))
+                if 'Dim BldCoil%d ' % w['coil'] not in text:
+                    raise SystemExit('looks: %s follows coil %d, but the script does not keep its state' % (n, w['coil']))
+            elif 'spinner' in w:
+                say.append('\t%s.%s = %s.CurrentAngle * %g' % (n, w['axis'], w['spinner'], w.get('times', 1)))
+            else:
+                raise SystemExit('looks: %s: follow what? %s' % (n, w))
         return text.rstrip('\n') + '\n' + '\n'.join(say + ['End Sub', ''])
 
 
@@ -188,8 +241,11 @@ def moves(spec_path):
     name = load(spec_path)['table'].get('looks_file')
     out = {}
     for a in (load(os.path.join(here, name)).get('add', []) if name else []):
-        for v in load(os.path.join(here, a['file'])).get('lamps', []):
-            out[v['lamp']] = (float(v['at'][0]), float(v['at'][1]), float(v['height']))
+        v = load(os.path.join(here, a['file'])).get('lamps', [])
+        if isinstance(v, dict):                            # ramp_look.py: {"191": [x, y, height]}
+            out.update({int(n): tuple(float(q) for q in p) for n, p in v.items() if n.isdigit()})
+        else:                                              # plastics_image.py: [{"lamp", "at", "height"}]
+            out.update({p['lamp']: (float(p['at'][0]), float(p['at'][1]), float(p['height'])) for p in v if 'lamp' in p and 'at' in p})
     return out
 
 
