@@ -41,7 +41,7 @@ One cabinet slot, one copy, game speed 0.95 or better, else throw the run away. 
 
 | # | Question | Run | Time | Decide |
 |:--|:--|:--|:--|:--|
-| 1 | Raised angle | A `-RealRandom` build per angle. A ramp that can be backhanded: `flip:L:5 x7` to `flip:L:11 x7`, and `phys:inlane:L:ramp x5`, `phys:inlane:R:ramp x5`, `phys:tap:L:90 x3`, `phys:tap:R:90 x3` | 7 min an angle | The angle nearest to the real one at which the backhand still works about half the time and the held bat lets a ramp ball cross. On Elvira 72: 39 of 49, 73: 32, 74: 27 |
+| 1 | Raised angle | A `-RealRandom` build per angle. A ramp that can be backhanded: `flip:L:5 x7` to `flip:L:11 x7`, and `phys:inlane:L:ramp x5`, `phys:inlane:R:ramp x5`, `phys:tap:L:<ms> x3` and `R` at 70, 80, 90 and 100 ms (the length that passes from both sides goes into `suite.ready` and `proofs.json`) | 7 min an angle | The angle nearest to the real one at which the backhand still works about half the time and the held bat lets a ramp ball cross. On Elvira 72: 39 of 49, 73: 32, 74: 27 |
 | 2 | Plunger strength | `plunge:d45g x4`, then 47, 49, 50, 51, 52, 54, 56, 62 | 8 min | Which pull reaches which skill shot. Release speed goes with `speed_fire` x pull: **new strength = old x the pull that did it / the pull that should**. Elvira: 180 x 49.5 / 51.4 = 173 |
 | 3 | Skill shot | `skill d<pull> x5`, `flip:L:50 x4 newgame`, `lamps <n>` | 3 min | Every first ball of a game there, its lamp each time. The fifth plunge isn't a first ball and may be let go too early |
 | 4 | Every aim | `aim_scan.py --plan`, twice (next part) | 11 to 17 min a round, a slot per flipper | The middle of the stretch that works |

@@ -823,6 +823,19 @@ and rolled down to the other flipper, and the test counted that as a pass (lesso
 | 120 ms | none | none | none | 1 of 4, only off a slingshot |
 
 - **The thicker slingshots did it.** 90 ms from the right: with the old ones 25 of 25 got across, one way or the other (r206m72, r208sa3), with the new ones 1 of 47 (r208sb3, r212b, r214m73, r216m73).
+- **Seen in the ball's path** (`tapw73`): at 90 ms from the right the ball turns back at 298,1627, on the lower corner of the left slingshot's rubber, and rolls off the bat it came from. On M7.2 the same ball flew on to 124,1595, into the inlane.
+- **The test is corrected** (`templates/autotest-physics.vbs`): it logs the lane and slingshot switches on the way (`way=`) and the time from the bat up to the ball on the other one (`fly=`), and calls the long way "lane", which is no pass.
+  Two test builds of the same day, SERVER, one slot each, 1.00 of real time:
+
+| Tap | M7.3's spec (`tapw73`) | M7.2's spec (`tapw72`) |
+|:--|:--|:--|
+| 80 ms | **10 of 10 pass**, 5 from each side, 0.46 to 0.49 s | 8 of 8 pass, 0.50 s |
+| 90 ms, left | 3 of 3 pass | **1 of 5 pass, 4 "lane"** by switch 5, 1.65 s |
+| 90 ms, right | none, all lost | **0 of 5 pass, 5 "lane"** by switch 2, 1.64 to 1.65 s |
+| 70 ms, right | 2 of 3 pass, over the tip of the other bat, 1.07 and 1.09 s | - |
+| 110 ms, right | none; one "lane" off both slingshots, 1.63 s | - |
+
+- The limit for a straight pass is 1.2 s (`test.physics.tap_fly_ms`). The proof run asks 80 ms from both sides; 70 and 90 are only measured.
 - So a short tap works from both sides, and there is less room for a longer one than on M7.2. **How wide the window is on the real machine is not known.**
 
 **Changed without being meant: the ball out of the crypt.** Coil 17 throws it at trunk target 26 as before, and it comes back across to the right. On M7.2 it then passed over the right slingshot into the right inlane, 19 of 21. Now it touches
@@ -831,7 +844,7 @@ are where the manual draws them, but the kick is always the same here and is not
 
 **Known bad or open in #55**
 - The right bank's middle target (90) and For Sale: half a per cent of the bat each.
-- Tap pass: only a short tap, as above. The test for it is being corrected.
+- Tap pass: only a short tap, as above.
 - Right ramp backhand: 7 of 10 at 22.5 %, 2 of 10 one per cent lower. Gary says about 1 in 10 on the real machine.
 - From #54, unchanged: the motors' sounds are calculated and nobody has listened to them; flipper down, plunger pull and rolling are quiet; the top of the house is cut off in his view (his choice); with the general lighting off the
   playfield gets darker than the toys.
