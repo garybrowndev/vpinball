@@ -14,6 +14,7 @@ Formulas, all read in the source (paths from the repo root):
                 (material.sh DoPointLight). Seen in a render too. So light_emission_scale changes nothing on the playfield
   bulb light    src/shaders/bgfx/fs_light.sc with the blend of src/parts/light.cpp: under = under * (1 + m*A) + (1-m)*A,
                 A = colour * intensity * (1 - d/falloff)^power, m = modulate_vs_add, d = distance to the bulb in 3D
+  insert light  fs_classic_light.sc, added onto the art; GI then multiplies both, unless the lights come after GI (insert_print.py)
   bloom         fs_pp_bloom.sc (soft knee from 0, threshold 2.5), taken as its own colour: right for large even areas only
   tone mapping  fs_pp_tonemap.sc: 0 Reinhard, 3 Neutral; then sRGB; then the colour table (image_color_grade)
 Left out: ambient occlusion, reflections, ball, anything that shades the playfield. Checked against a real render (see
@@ -135,11 +136,11 @@ def read_lights(pack):
     out = []
     for f in glob.glob(os.path.join(pack, 'parts', '*.json')):
         d = json.load(open(f, encoding='utf-8'))
-        if d.get('$type') == 'light':
+        if d.get('$type') == 'light' and (d['intensity'] or not d['bulb_light']):   # not the stand-ins of insert_print.py: they never shine
             q = np.array([[k['center']['x'], k['center']['y']] for k in d['dragpoints']]); c = np.array([d['center']['x'], d['center']['y']])
             x, y = q[:, 0], q[:, 1]
             out.append(dict(name=os.path.basename(f)[:-5], bulb=d['bulb_light'], x=c[0], y=c[1], radius=float(np.hypot(*(q - c).T).max()), falloff=d['radius'], power=d['falloff_power'],
-                            intensity=d['intensity'], color=d['color'], height=d['height'], halo=d['bulb_halo_height'], mva=d['modulate_vs_add'],
+                            intensity=d['intensity'], color=d['color'], after_gi=bool(d.get('surface')) and d.get('depth_bias', 0) < 0, height=d['height'], halo=d['bulb_halo_height'], mva=d['modulate_vs_add'],
                             area=abs(float(np.dot(x, np.roll(y, 1)) - np.dot(y, np.roll(x, 1)))) / 2))
     return out
 
@@ -147,14 +148,15 @@ def read_lights(pack):
 INSERTS = (('yellow', (205, 175, 60), (255, 220, 32)), ('red', (150, 35, 30), (255, 32, 16)), ('green', (60, 140, 55), (40, 255, 40)), ('blue', (50, 75, 170), (40, 90, 255)), ('white', (215, 210, 200), (255, 245, 230)), ('black letter on it', (28, 24, 22), (255, 245, 230)))
 
 
-def report_inserts(sc, k, lit, add):
+def report_inserts(sc, k, lit, add, after_gi=False):
     """example insert colours (estimates, not measured): unlit, lit at its middle and its rim, without and with GI"""
     print('insert (example)    unlit, GI on  |  lit middle, GI off  |  lit rim, GI off  |  lit middle, GI on  |  lit rim, GI on')
     f = lambda v: ' '.join('%3.0f' % x for x in v)
     for n, art, lamp in INSERTS:
         a, l = lin(np.array(art) / 255) * k.get('art_dim_linear', 1), lin(np.array(lamp) / 255); rim = max(0., 1 - 1 / k['falloff_factor']) ** k['falloff_power'] * k['intensity']
         m, r = sc.insert(a, l, k['intensity']), sc.insert(a, l, rim)
-        print(f'{n:18s}  {f(sc.screen(sc.surface(a) * lit + add))}   |  {f(sc.screen(m))}   |  {f(sc.screen(r))}   |  {f(sc.screen(m * lit + add))}   |  {f(sc.screen(r * lit + add))}')
+        both = lambda v: v + sc.surface(a) * (lit - 1) + add if after_gi else v * lit + add
+        print(f'{n:18s}  {f(sc.screen(sc.surface(a) * lit + add))}   |  {f(sc.screen(m))}   |  {f(sc.screen(r))}   |  {f(sc.screen(both(m)))}   |  {f(sc.screen(both(r)))}')
 
 
 def report(name, sc, gi, all_lights, w, h, box, png=None):
@@ -192,9 +194,10 @@ def main():
     gi_names = lambda p: p['bulb'] and p['name'].split('_')[0] in ('L171', 'L172', 'L173', 'L174')
     gi = [p for p in L if gi_names(p)]
     sc = Scene(t, mat, env, lut)
+    late = any(p['after_gi'] for p in L if not p['bulb'])
     print('irradiance from straight up:', sc.irr.round(3), ' GI bulbs:', len(gi))
     m = report('as built', sc, gi, L, w, h, box, a.png)
-    report_inserts(sc, dict(intensity=2.5, falloff_factor=1.3, falloff_power=.5), *m)
+    report_inserts(sc, dict(intensity=2.5, falloff_factor=1.3, falloff_power=.5), *m, late)
     if kind:
         t2 = dict(t); t2.update({k: v['value'] for k, v in kind['table'].items()})
         m2 = dict(mat); m2.update({k: v['value'] for k, v in kind.get('materials', {}).get(t['playfield_material'], {}).items()})
@@ -213,7 +216,7 @@ def main():
                               area=abs(float(np.dot(x, np.roll(y, 1)) - np.dot(y, np.roll(x, 1)))) / 2))
         s2 = Scene(t2, m2, env, lut if t2['image_color_grade'] else None)
         m = report('proposal', s2, [p for p in L2 if gi_names(p)] + fills, L2 + fills, w, h, box, a.png and a.png.replace('.png', '-new.png'))
-        report_inserts(s2, {n: v['value'] for n, v in kind['lights']['insert'].items() if isinstance(v, dict)}, *m)
+        report_inserts(s2, {n: v['value'] for n, v in kind['lights']['insert'].items() if isinstance(v, dict)}, *m, late)
 
 
 if __name__ == '__main__':

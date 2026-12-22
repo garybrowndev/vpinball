@@ -4,7 +4,8 @@
 
 1. The table is generated once more from the build's own spec without "looks_file" (into a temporary folder), then compared part by part:
    - a part both have may differ only in how it looks (visible, materials, image; a light also in place, size and colour: lights have no
-     collider in play, light.cpp PhysicSetup);
+     collider in play, light.cpp PhysicSetup. An insert light may stand on another wall if it leaves a stand-in with its outline on the
+     playfield, because VPX's Cupped Inserts look for lights there: insert_print.py);
    - a part only the looks build has must be a wall or mesh without collision and hit event, a light, or the looks timer;
    - the scripts must be the same but for the looks block at the end, and that block may only move or light looks parts. Set aside: the lines
      that play the sound of a moving looks part (MOVE_SOUNDS). One call more
@@ -30,6 +31,7 @@ import tempfile
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import gen_table as gt   # noqa: E402
+import insert_print   # noqa: E402
 import looks_build   # noqa: E402
 
 LOOK = {'visible', 'side_visible', 'top_material', 'side_material', 'material', 'image', 'show_bracket'}
@@ -38,7 +40,7 @@ LOOK = {'visible', 'side_visible', 'top_material', 'side_material', 'material', 
 OF_TYPE = {'flipper': {'rubber_material', 'rubber_height', 'rubber_height_legacy', 'rubber_width', 'rubber_width_legacy'},
            'bumper': {'cap_visible', 'base_visible', 'ring_visible', 'skirt_visible', 'cap_material', 'base_material', 'ring_material', 'skirt_material'}}
 LIGHT = LOOK | {'center', 'dragpoints', 'radius', 'color', 'color2', 'height', 'bulb_halo_height', 'intensity', 'falloff_power', 'modulate_vs_add', 'transmission_scale', 'shadows',
-                'show_reflection_on_ball', 'bulb_light', 'fader', 'light_radius'}
+                'show_reflection_on_ball', 'bulb_light', 'fader', 'light_radius', 'surface', 'depth_bias'}
 TABLE = {'parts', 'materials', 'global_emission_scale', 'env_emission_scale', 'tonemapper', 'image_color_grade', 'exposure', 'bloom_strength', 'enable_SSR', 'enable_AO', 'AO_scale',
          'SSR_scale', 'playfield_reflection_strength', 'ball_playfield_reflection_strength', 'env_image'}
 
@@ -46,6 +48,29 @@ TABLE = {'parts', 'materials', 'global_emission_scale', 'env_emission_scale', 't
 CHANCE = {'scatter', 'elasticity_scatter', 'overwrite_global_difficulty', 'global_difficulty', 'default_scatter', 'difficulty'}
 TEST_LINE = re.compile(r'^\s*If n = "(?:aim|plunge|drop|flip|shot|phys):')   # the suite's aims and items: test data that sits outside the harness block
 CHANCE_LINE = re.compile(r'Randomize|\bRnd\b|\.Random\b|BldRealRandom|[Ss]catter')
+
+
+def left_playfield(f, was, now, parts):
+    """a light that stands on another wall than before, without a stand-in where it was: Cupped Inserts would lose that insert"""
+    if was['$type'] != 'light' or was.get('surface') or not now.get('surface'):
+        return False
+    s = os.path.join(parts, insert_print.STAND_IN + f)
+    s = gt.load(s) if os.path.exists(s) else {}
+    return any(s.get(k) != v for k, v in (('surface', was.get('surface')), ('dragpoints', now['dragpoints']), ('center', now['center']), ('visible', False)))
+
+
+# gen_table.py for the table without looks. Motors and lids that a looks part shows have sounds too (sounds.json, "moves"): the same ones here, so that
+# the scripts can be compared. Where they are and what moves them comes from the looks file and the looks build's pack
+PLAIN = '''import runpy, sys
+here, looks, pack = sys.argv[1:4]
+sys.path.insert(0, here)
+import gen_sounds as g
+follows, place = g.follows, g.place
+g.follows = lambda spec, snd: follows(dict(spec, table=dict(spec['table'], looks_file=looks)), snd)
+g.place = lambda spec, n, p=None: place(spec, n, pack)
+sys.argv = [here + '/gen_table.py'] + sys.argv[4:]
+runpy.run_path(sys.argv[0], run_name='__main__')
+'''
 
 
 def play_script(path):
@@ -77,13 +102,15 @@ def against(build, tested, bad, say):
         say.append('looks parts of %s that are gone, none could touch a ball: %s' % (name, ', '.join(gone)))
     for f in sorted(new - old):
         p = gt.load(os.path.join(B, 'parts', f))
-        if not (f[:-5] == looks_build.TIMER or (p['$type'] in ('surface', 'primitive') and not p.get('collidable') and not p.get('hitEvent'))):
+        if not (f[:-5] == looks_build.TIMER or p['$type'] == 'light' or (p['$type'] in ('surface', 'primitive') and not p.get('collidable') and not p.get('hitEvent'))):
             bad.append('%s (%s) is not in %s and can touch a ball' % (f[:-5], p['$type'], name))
     chance = set()
     for f in sorted(old & new):
         x, y = gt.load(os.path.join(A, 'parts', f)), gt.load(os.path.join(B, 'parts', f))
         d = {k for k in set(x) | set(y) if x.get(k) != y.get(k)} - (LIGHT if x['$type'] == 'light' else LOOK | OF_TYPE.get(x['$type'], set()))
         chance |= {f[:-5] for k in d & CHANCE}
+        if left_playfield(f, x, y, os.path.join(B, 'parts')):
+            bad.append('%s stands on "%s" and left no stand-in on the playfield' % (f[:-5], y.get('surface')))
         if d - CHANCE:
             bad.append('%s (%s) differs from %s in %s' % (f[:-5], x['$type'], name, ', '.join('%s (%s, now %s)' % (k, str(x.get(k))[:60], str(y.get(k))[:60]) for k in sorted(d - CHANCE))))
     x, y = (gt.load(os.path.join(p, 'table.json')) for p in (A, B))
@@ -120,7 +147,7 @@ def main():
         s = gt.load(os.path.join(build, 'spec.json'))             # the spec this build was made from
         if s != gt.load(spec_path):
             bad.append('the spec changed since this build: build again')
-        s['table'].pop('looks_file', None)
+        looks = s['table'].pop('looks_file', '')
         snd = os.path.join(title, 'sounds.json')                  # a sound of a looks part that moves needs that part: not in this table
         if os.path.exists(snd):
             d = gt.load(snd)
@@ -129,7 +156,7 @@ def main():
         gt.save(os.path.join(title, 'spec.json'), s)
         flags = (['--autotest'] if info['autotest'] else []) + (['--real-random'] if info.get('real_random') else [])
         tpl = os.path.join(HERE, *['..'] * 4, 'src', 'assets', 'exampleTable.vpz')
-        r = subprocess.run([sys.executable, '-I', '-X', 'utf8', os.path.join(HERE, 'gen_table.py'), os.path.join(title, 'spec.json'), tpl, os.path.join(tmp, 'pack'), work] + flags,
+        r = subprocess.run([sys.executable, '-I', '-X', 'utf8', '-c', PLAIN, HERE, looks, os.path.join(build, 'pack'), os.path.join(title, 'spec.json'), tpl, os.path.join(tmp, 'pack'), work] + flags,
                            capture_output=True, text=True, encoding='utf-8')
         if r.returncode:
             raise SystemExit('the table without looks could not be generated:\n' + (r.stdout + r.stderr)[-1500:])
@@ -149,6 +176,8 @@ def main():
             d = {k for k in set(x) | set(y) if x.get(k) != y.get(k)}
             if d - (LIGHT if x['$type'] == 'light' else LOOK | OF_TYPE.get(x['$type'], set())):
                 bad.append('%s (%s) differs in %s' % (f[:-5], x['$type'], ', '.join(sorted(d - (LIGHT if x['$type'] == 'light' else LOOK | OF_TYPE.get(x['$type'], set()))))))
+            elif left_playfield(f, x, y, B):
+                bad.append('%s stands on "%s" and left no stand-in on the playfield' % (f[:-5], y.get('surface')))
             elif d and x['$type'] != 'light':
                 dressed.append(f[:-5])
         x, y = gt.load(os.path.join(tmp, 'pack', 'table.json')), gt.load(os.path.join(build, 'pack', 'table.json'))
@@ -203,7 +232,7 @@ def main():
             ok = gt.reachable(l, seed)
         low = {}
         for w in walls:
-            if w['height_bottom'] >= 50:
+            if w['height_bottom'] >= 50 or w['height'] <= 0:       # over the ball, or never above the playfield
                 continue
             q = np.array(w['points'])
             for x in range(int(q[:, 0].min()) // 12 * 12, int(q[:, 0].max()) + 12, 12):
