@@ -63,7 +63,7 @@
   "playfield": {
     "photo": "le",
     "px_per_unit": 2,
-    "inserts": {"dim": 1},
+    "inserts": {"dim": 0.62, "dim_why": "an unlit insert is dark on the machine: 0.35 of the light (looks-light.json, art_dim_linear) is 0.62 of the picture's values"},
     "patch": 32,
     "textures": {
       "teal": [262, 360, 316, 410],
@@ -331,7 +331,10 @@
              "CryptScoop": {"mech": 0, "axis": "RotX", "at": [[45, 22.4], [455, 0], [545, 0], [955, -12.3]]},
              "TrunkLid": {"coil": 10, "axis": "RotX", "off": 0, "on": -21.2, "ms": 100},
              "BeastBoosterPlate": {"spinner": "sw81", "axis": "RotX", "times": -1}}},
-          {"file": "looks-backpanel.json", "by": "plates", "take": true, "toys": ["backpanel", "sides", "backpanel_lit"]}],
+          {"file": "looks-backpanel.json", "by": "plates", "take": true, "toys": ["backpanel", "sides", "backpanel_lit"]},
+          {"file": "looks-models.json", "by": "models"}],
+  "raise": {"HouseBracketL": 66.7, "HouseBracketR": 66.7, "GargoyleBracketL": [66.7, [[628, 768], [665, 770], [645, 813], [617, 803]]], "GargoyleBracketR": [66.7, [[749, 797], [787, 805], [780, 809], [762, 856], [734, 846]]]},
+  "raise_why": "the soles of the gargoyles stand 66.7 high (looks-models.json, bracket_top); the solid brackets stay as they are",
   "hide": ["LeftSlingShot", "RightSlingShot", "CryptKickerHoodN", "RightBankBlock", "Post_HouseRight_L", "Post_HouseRight_R", "Post_RightLoopBand_Top", "Post_RightLoopBand_Bot",
            "HouseBaseLeft", "HouseBaseRight", "HouseRampStairs", "HouseRampStairsUp", "HouseRampLip", "HouseRampTop", "HouseRampFlat", "L138", "L139", "L140", "L141", "L142", "L143", "L144", "L145", "L146", "L147", "L148",
            "CryptBox", "CryptDoor", "CryptKickerFloor", "CryptKickerHoodS", "CryptKickerHoodTop", "sw81",
