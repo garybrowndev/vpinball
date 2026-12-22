@@ -12,7 +12,7 @@ What is cut out, "masks":
 - "covers": what no file knows (toys, side art, brackets, screws). "outline" (or "circle": [x, y, r]) in VPX units as the flat photo
   shows it, its lean included.
 What comes back, in this order:
-0. "views": the print itself, where any photo shows it past the parts or through clear plastic (floor_views.py, run it first);
+0. "views": the print itself, where any photo shows it past the parts or through clear plastic (floor_views.py);
 1. "other": the same spot in another photo, where that one shows playfield, with its light matched to this one's (not needed with "views");
 2. the neighbouring art continued into the gap (continue_art.py): the parts, and covers with "put": "near". "not_from": art
    that must not be copied (figures, inserts are left out anyway): twice the same hand looks wrong;
@@ -26,6 +26,7 @@ What comes back, in this order:
    Outlines and colours may be read off any photo; the pictures come only from the photos named in the looks file and from here.
    "gaps_from_ground": outlines in which the small gaps of the first list (posts, guides) take the ground too, not the art beside them.
 "copies" then put an insert back that the photo shows only in part, from its twin or from another photo ("turn", "mirror", "photo").
+"ours": true takes it from the finished picture itself, as far as it is by then; "put": "#rrggbb" is plain colour.
 "inserts.dim": how bright an unlit insert is against the photo (1 = as the photo has it).
 --map paints what came from where: photo grey, other photo blue (through plastic light blue), continued yellow, plain red, copied green.
 
@@ -340,17 +341,14 @@ def make(spec_path, work, map_path=None, fresh=False):
             print('playfield image: WARNING: no %s: plastics, domes and ramp walls stay printed on the playfield' % mk['plastics'])
     shapes = [s for s in standing(spec, looks, here) if s[0] not in mk.get('skip', [])] if mk.get('parts') else []
     code = b''.join(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), f), 'rb').read() for f in ('playfield_image.py', 'continue_art.py', 'looks_camera.py'))
-    names, folder = [], ''
-    if pf.get('views'):                                                   # made beforehand: they need the finished parts of a build
+    names = []
+    if pf.get('views'):
         import floor_views as seen
         vd = lc.load(os.path.join(here, pf['views']))
-        views, folder = [dict(vd.get('first', {}), name=pf['photo'])] + [v for v in vd['photos'] if not v.get('off')], os.path.join(work, vd['out'])
-        old = seen.usable(folder, [dict(ph, **views[0])] + views[1:], (0., 0., float(tb['width']), float(tb['height'])))
-        if old:
-            raise SystemExit('playfield image: %s: no flat picture, or one of other numbers, for %s. Run: python -X utf8 scripts/floor_views.py <spec> <work> <pack of a finished build>' % (pf['views'], ', '.join(old)))
+        views, at = seen.sets(work, vd, dict(ph, name=pf['photo']), (0., 0., float(tb['width']), float(tb['height'])))
         names = [v['name'] for v in views]
-        code += open(seen.__file__, 'rb').read() + b''.join(open(os.path.join(folder, '%s-%s.png' % (a, n)), 'rb').read() for n in names for a in ('flat', 'seen'))
-    key = hashlib.sha256(code + json.dumps([pf, names and vd, looks['photos'], [i[2].tolist() for i in lc.inserts(lights)], shapes, pdoc and [pdoc.get(n) for n in ('plates', 'occluders', 'thickness')],
+        code += open(seen.__file__, 'rb').read() + json.dumps([os.path.basename(at[n]) for n in names]).encode()
+    key = hashlib.sha256(code + json.dumps([pf, looks['photos'], [i[2].tolist() for i in lc.inserts(lights)], shapes, pdoc and [pdoc.get(n) for n in ('plates', 'occluders', 'thickness')],
                                             tb['width'], tb['height']], sort_keys=True).encode()).hexdigest()[:20]
     keep = os.path.join(work, 'looks-cache', 'playfield-' + key)
     if not fresh and os.path.exists(keep + '.json'):
@@ -387,7 +385,7 @@ def make(spec_path, work, map_path=None, fresh=False):
     taken, how = np.zeros_like(gap), np.zeros(gap.shape, 'u1')
     if names:
         need = gap | under | small
-        real, how = seen.compose(src, need, ~need & (np.asarray(Image.open(os.path.join(folder, 'seen-%s.png' % names[0]))) == seen.FREE), folder, views, k)
+        real, how = seen.compose(src, need, ~need & (np.asarray(Image.open(os.path.join(at[names[0]], 'seen.png'))) == seen.FREE), at, views, k)
         img = np.where((how > 0)[..., None], real, img)
         r = round(pf.get('narrow', 6) * k)                                # a strip up to twice as wide between two pieces of print is continued, not drawn
         slit = ~ca.grow(~ca.grow(how > 0, r), r) & need & (how == 0)
@@ -411,7 +409,7 @@ def make(spec_path, work, map_path=None, fresh=False):
     else:
         img = ca.fill(img, hole, avoid, k, reach=reach)
         os.makedirs(os.path.dirname(f), exist_ok=True)
-        Image.fromarray(np.clip(img + .5, 0, 255).astype('u1')).save(f)
+        whole(Image.fromarray(np.clip(img + .5, 0, 255).astype('u1')), f)
     done = img.copy()
     rng = np.random.default_rng(1)
     if any(c['put'] == 'ground' for c in plain) or small.any():
@@ -439,17 +437,19 @@ def make(spec_path, work, map_path=None, fresh=False):
     copied = np.zeros((size[1], size[0]))
     missing = np.asarray(Image.fromarray(((gap | under) * 255).astype('u1')).filter(ImageFilter.GaussianBlur(k / 2)), float) / 255
     for c in pf.get('copies', []):
-        s = flat(looks['photos'][c['photo']]) if 'photo' in c else src
+        s = img.copy() if c.get('ours') else flat(looks['photos'][c['photo']]) if 'photo' in c else src
         a, r = math.radians(c.get('turn', 0)), c['r']
         R = np.array([[math.cos(a), -math.sin(a)], [math.sin(a), math.cos(a)]]) @ np.diag([-1 if c.get('mirror') else 1, 1])
         yy, xx = np.mgrid[int((c['to'][1] - r) * sy):int((c['to'][1] + r) * sy) + 1, int((c['to'][0] - r) * sx):int((c['to'][0] + r) * sx) + 1]
         p = np.stack([(xx + .5) / sx - c['to'][0], (yy + .5) / sy - c['to'][1]], -1)
         far = np.hypot(p[..., 0], p[..., 1])
-        q = p @ R + np.array(c['from'])                                   # R turns and mirrors, so its transpose goes back
+        q = p @ R + np.array(c.get('from', c['to']))                                   # R turns and mirrors, so its transpose goes back
         u, v = np.clip(q[..., 0] * sx - .5, 0, size[0] - 2), np.clip(q[..., 1] * sy - .5, 0, size[1] - 2)
         i, j = u.astype(int), v.astype(int)
         fu, fv = (u - i)[..., None], (v - j)[..., None]
         got = (s[j, i] * (1 - fu) + s[j, i + 1] * fu) * (1 - fv) + (s[j + 1, i] * (1 - fu) + s[j + 1, i + 1] * fu) * fv
+        if 'put' in c:
+            got = color(c['put'])
         w = np.clip((r - far) * k / 4, 0, 1)
         if 'outline' in c:                                                # a shaped insert: with its printed rim
             w = polygon(size, sx, sy, c['outline'], soft=k / 2)[yy, xx]
@@ -470,14 +470,24 @@ def make(spec_path, work, map_path=None, fresh=False):
     pct = {n: round(100 * float(m.mean()), 1) for n, m in (('photo', ~(gap | under) & (how == 0)), ('other_photo', taken | (how == 1)), ('through_plastic', how == 2), ('continued', gap & ~taken), ('plain', under), ('copied', copied > .5))}
     info = {'px': list(size), 'photo': pf['photo'], 'pct': pct, 'plastics': bool(pdoc)}
     os.makedirs(os.path.dirname(keep), exist_ok=True)
-    out.save(keep + '.png')
-    show.save(keep + '-map.png')
-    Image.fromarray(np.where(copied > .5, 5, np.where(under, 4, np.where(gap & ~taken, 3, np.where(how == 2, 2, np.where(taken | (how == 1), 1, 0))))).astype('u1')).save(keep + '-kind.png')   # for floor_views.py --share
+    whole(out, keep + '.png')
+    whole(show, keep + '-map.png')
+    whole(Image.fromarray(np.where(copied > .5, 5, np.where(under, 4, np.where(gap & ~taken, 3, np.where(how == 2, 2, np.where(taken | (how == 1), 1, 0))))).astype('u1')), keep + '-kind.png')   # for floor_views.py --share
     with open(keep + '.json', 'w', encoding='utf-8') as f:
         json.dump(info, f)
     if map_path:
         show.save(map_path)
     return out, info
+
+
+def whole(im, path):
+    """a picture other builds may be reading: into its place in one step"""
+    new = path + '.%d' % os.getpid()
+    im.save(new, format='PNG')
+    try:
+        os.replace(new, path)
+    except PermissionError:                                # somebody reads it now: it has the same key, so the same content
+        os.remove(new)
 
 
 def main():

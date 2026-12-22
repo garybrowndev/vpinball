@@ -3,11 +3,11 @@
  "_gen_table": [
   "looks-ehoh.json 'add': {\"file\": \"looks-hardware.json\", \"by\": \"hardware\"} and the same for looks-hardware2.json, after looks-models.json (looks_build.py finish() calls hardware_look.put).",
   "looks_build.py script() lets hardware_look.script() write the bumper rings, the sling rubbers and the bats ('moves') into the table script.",
-  "After a change of the spec, looks-plastics.json or this file: hardware_look.py build <this file> first (Blender, seconds); put() says so in 'missing' if it was forgotten.",
+  "After a change of the spec, looks-plastics.json or this file a build makes the meshes anew by itself (Blender, seconds).",
   "Lamps under a dome or bumper cap: looks-plastics.json 'lamps' says where the light parts go. The lit faces here follow the light by its name (lightmap), wherever it stands."
  ],
  "root": "F:/Spike2/builder/elvira",
- "out": "models/hardware1b-bat1165",
+ "out": "models/hardware",
  "blender": "F:/Spike2/builder/tools/blender-5.3.1/Blender Foundation/Blender 5.3/blender.exe",
  "image": "HwAtlas",
  "cells": {

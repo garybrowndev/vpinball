@@ -21,8 +21,8 @@ Writes
 looks-review.json
   "builds", "out", "blender", "work"    folders and files; "pack": a fixed build in place of the newest
   "photo": {"file", "cam": [f, turn x3, shift x3, optical centre x2]}     the photo's camera, as photo_cam.py / looks_camera.py give it
-  "add":  [{"parts": "models/x/x-parts.json", "hide": ["Name*"], "material": "PlasticPrint", "by": "<branch>", "turn": {"Part": [axis, degrees]},
-            "fresh": true},                          fresh: the models folder counts, also when the build holds an older one
+  "add":  [{"toy": ["looks-x.json", "x"], "hide": ["Name*"], "material": "PlasticPrint", "by": "<branch>", "turn": {"Part": [axis, degrees]},
+            "fresh": true},                          fresh: this folder's numbers count, also when the build holds an older one
            {"models": "looks-models.json", "from": "<branch>"},         figures: place_models.py's list; read from that branch if not here
            {"hardware": "looks-hardware.json"}]                         hardware_look.py put
   "hide": parts of the pack that must not be drawn, whatever is added; "materials": {"Playfield": {"base_color": 16777215}} other values, to try
@@ -50,6 +50,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import legacy_view   # noqa: E402
 import pack_view as pv   # noqa: E402
+import plates   # noqa: E402
+import ready   # noqa: E402
 
 LIT = .25
 
@@ -120,8 +122,8 @@ class Table:
         hide, by = list(C.get('hide', [])), []
         for a in C['add']:
             new = {}
-            if 'parts' in a:
-                for n, p in load(os.path.join(self.root, a['parts'])).items():
+            if 'toy' in a:
+                for n, p in ready.parts(plates.ready_parts(os.path.join(self.here, a['toy'][0]), a['toy'][1])).items():
                     if str(p.get('follows', '')).startswith(('light', 'lamp')):
                         continue                           # a lit copy: drawn only while its lamp burns
                     new[n] = (p['mesh'], p['image'], a.get('material', 'PlasticPrint'), p['position'], p.get('prim_rot2_z', 0), a.get('turn', {}).get(n), 1.)
@@ -135,7 +137,7 @@ class Table:
                 continue
             here = [n for n in new if n in own]
             if new and len(here) == len(new) and not a.get('fresh'):
-                self.notes.append('in the build itself: %s' % (a.get('parts') or a.get('models')))
+                self.notes.append('in the build itself: %s' % (a['toy'][1] if 'toy' in a else a.get('models')))
                 continue
             for n, (mesh, im, mat, at, rz, turn, k) in new.items():
                 if n in own and not a.get('fresh'):
@@ -149,7 +151,7 @@ class Table:
                 P['parts'][n] = o
                 by.append((n, a.get('by', '?')))
             hide += a.get('hide', [])
-            self.notes.append('added: %s: %s' % (a.get('parts') or a.get('models'), ', '.join(sorted(set(new) if a.get('fresh') else set(new) - own))))
+            self.notes.append('added: %s: %s' % (a['toy'][1] if 'toy' in a else a.get('models'), ', '.join(sorted(set(new) if a.get('fresh') else set(new) - own))))
         self.by = dict(by)
         self.items = []
         for n in sorted(P['parts']):

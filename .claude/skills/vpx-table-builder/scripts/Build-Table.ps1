@@ -97,9 +97,8 @@ $dw, $dh = $s.table.display ?? (1360, 768)   # the game's own display in pixels:
 $bgHash = ''
 $bg = Join-Path (Split-Path $spec) 'backglass.json'
 if ($s.table.looks_file -and (Test-Path -LiteralPath $bg)) {   # B2S Server shows <stem>.directb2s on the backglass screen (backglass.py). The test tools copy only .ini and .nix: no backglass in tests
-   $b = Get-Content -LiteralPath $bg -Raw | ConvertFrom-Json
-   $bf = Join-Path $b.root "$($b.out).directb2s"
-   if (-not (Test-Path -LiteralPath $bf)) { throw "backglass.json: $bf is not there. Make it: python -X utf8 scripts/backglass.py build $bg" }
+   $bf = python -I -X utf8 (Join-Path $PSScriptRoot 'backglass.py') build $bg | Select-Object -Last 1
+   if ($LASTEXITCODE -or -not (Test-Path -LiteralPath "$bf")) { throw 'backglass.py failed' }
    Copy-Item -LiteralPath $bf -Destination (Join-Path $out "$stem.directb2s")
    $bgHash = (Get-FileHash -LiteralPath $bf).Hash
    "backglass: $bf"
@@ -116,7 +115,7 @@ if ($s.table.sounds) {   # the sounds are part of the build too: their script, t
 }
 if ($s.table.looks_file) {   # and the looks: every script that draws, the title's looks file and the files it adds
    $lj = Join-Path (Split-Path $spec) $s.table.looks_file
-   $genFiles += @('looks_build.py', 'playfield_image.py', 'floor_views.py', 'continue_art.py', 'looks_camera.py', 'plastics_image.py', 'plates.py', 'ramp_look.py', 'wire_look.py', 'place_models.py', 'toy_mesh.py', 'toy_cam.py', 'hardware_look.py', 'pack_view.py', 'hardware_mesh.py', 'apply_light.py' | ForEach-Object { Get-Item (Join-Path $PSScriptRoot $_) }) + @(Get-Item $lj)
+   $genFiles += @('looks_build.py', 'ready.py', 'playfield_image.py', 'floor_views.py', 'continue_art.py', 'looks_camera.py', 'plastics_image.py', 'plates.py', 'photo_cam.py', 'flat_art.py', 'paint_wall.py', 'tint_art.py', 'ramp_look.py', 'wire_look.py', 'place_models.py', 'toy_mesh.py', 'toy_cam.py', 'hardware_look.py', 'pack_view.py', 'hardware_mesh.py', 'apply_light.py' | ForEach-Object { Get-Item (Join-Path $PSScriptRoot $_) }) + @(Get-Item $lj)
    $lk = Get-Content $lj -Raw | ConvertFrom-Json
    $genFiles += @(@($lk.add.file) + $lk.light + $lk.playfield.views | Where-Object { $_ } | Sort-Object -Unique | ForEach-Object { Get-Item (Join-Path (Split-Path $spec) $_) })
 }

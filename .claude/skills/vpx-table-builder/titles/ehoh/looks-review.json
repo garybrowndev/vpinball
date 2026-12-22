@@ -12,17 +12,17 @@
   },
   "add": [
     {
-      "parts": "models/house/house-parts.json",
+      "toy": ["looks-plates.json", "house"],
       "by": "claude/elvira-house3d",
       "hide": ["HouseRamp*", "HouseBase*", "HouseRoof", "HouseTop*", "HouseLowPlate", "HouseDiverter", "HouseLeftWing"]
     },
-    {"parts": "models/crypt/crypt-parts.json", "by": "claude/elvira-crypt3d-55aaf4", "hide": ["CryptBox", "CryptDoor"], "turn": {"CryptScoop": ["x", -12.3]}},
-    {"parts": "models/crypt/kickerhood-parts.json", "by": "claude/elvira-crypt3d-55aaf4", "hide": ["CryptKicker*"]},
-    {"parts": "models/trunk/trunk-parts.json", "by": "claude/elvira-crypt3d-55aaf4", "hide": ["LeftRampReturnTrunk"]},
-    {"parts": "models/signs/forsale-parts.json", "by": "claude/elvira-crypt3d-55aaf4"},
-    {"parts": "models/signs/beastbooster-parts.json", "by": "claude/elvira-crypt3d-55aaf4", "hide": ["sw81"]},
-    {"parts": "models/backpanel/backpanel-parts.json", "by": "claude/elvira-backpanel", "fresh": true},
-    {"parts": "models/backpanel/sides-parts.json", "by": "claude/elvira-backpanel", "fresh": true},
+    {"toy": ["looks-crypt.json", "crypt"], "by": "claude/elvira-crypt3d-55aaf4", "hide": ["CryptBox", "CryptDoor"], "turn": {"CryptScoop": ["x", -12.3]}},
+    {"toy": ["looks-crypt.json", "kickerhood"], "by": "claude/elvira-crypt3d-55aaf4", "hide": ["CryptKicker*"]},
+    {"toy": ["looks-crypt.json", "trunk"], "by": "claude/elvira-crypt3d-55aaf4", "hide": ["LeftRampReturnTrunk"]},
+    {"toy": ["looks-crypt.json", "forsale"], "by": "claude/elvira-crypt3d-55aaf4"},
+    {"toy": ["looks-crypt.json", "beastbooster"], "by": "claude/elvira-crypt3d-55aaf4", "hide": ["sw81"]},
+    {"toy": ["looks-backpanel.json", "backpanel"], "by": "claude/elvira-backpanel", "fresh": true},
+    {"toy": ["looks-backpanel.json", "sides"], "by": "claude/elvira-backpanel", "fresh": true},
     {"models": "looks-models.json", "from": "claude/elvira-models", "by": "claude/elvira-models"},
     {"hardware": "looks-hardware.json"}
   ],

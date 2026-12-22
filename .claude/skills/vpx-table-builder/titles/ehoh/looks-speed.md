@@ -141,6 +141,7 @@ Raw data: `F:\Spike2\builder\elvira\build\sp4li\speed-go3\` and `speed-go4\`. Al
 
 | L1 to L8: all the art, the light plan, steps 1 and 2 | r187m71 (M7.1) | - | **4.10** | **5.02** | 0 | **2.0 in play, 1.1 in the lamp show** | 2026-12-22 |
 | M7.1 as installed (AUTOTEST file of the same build) | r194m71 | - | **3.98** | **4.91** | 1 while booting | **2.1 in play, 1.2 in the lamp show** | 2026-12-22 |
+| M7.2: insert lights after GI, ramp steel, motor sounds, solid ramp edges (AUTOTEST file of the same build) | r206m72 | - | **4.10** | **4.97** | 1 while booting | **2.0 in play, 1.1 in the lamp show** | 2026-12-22 |
 
 **r187m71, 3:59 AM: it passes, no further saving is needed.** Measured at 3840 x 2160, milliseconds per frame:
 
@@ -155,6 +156,10 @@ Raw data: `F:\Spike2\builder\elvira\build\sp4li\speed-go3\` and `speed-go4\`. Al
 No late frame in any run. Against l6a (same art, old light) the mean in play fell by 1.28 and the 99 % value by 1.19. In the 6 s between the lamp show and the game 2 of 831 frames were over 6.1
 (highest 6.63): the ROM is still booting then. If a saving is ever needed, take the playfield reflection off altogether: 0.27 to 0.33 on the mean, and it shows less than step 5 (looks-light.md, section 4).
 Raw data: `F:\Spike2\builder\elvira\build\sp187\speed-go11\`.
+
+**r206m72, 8:31 AM, the final check before M7.2's install:** in play mean 2.88, 99 % 4.10, highest 5.34 (12392 frames); lamp show mean 2.95, 99 % 4.97, highest 5.18 (1202 frames); none over 6.1 in either. While
+the game boots 2 of 830 frames were over, highest 7.63, one late. Not in the AUTOTEST file: the backglass's speaker lights, 0.04 ms (figure of the builder session). Raw data:
+`F:\Spike2\builder\elvira\build\msr206m72\speed-final\`.
 
 **r194m71, 5:52 AM, the final check before M7.1's install:** in play mean 2.88, 99 % 3.98, highest 5.06 (12283 frames); lamp show mean 2.92, 99 % 4.91, highest 5.23 (1201 frames); none over 6.1 in either. Between
 the two, while the game still boots, one frame of 830 took 7.89 and came late. Raw data: `F:\Spike2\builder\elvira\build\msr194m71\speed-final\`.

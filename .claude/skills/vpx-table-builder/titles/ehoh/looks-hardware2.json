@@ -2,13 +2,13 @@
  "_about": "Elvira's metal guides, gargoyle brackets, posts, rubbers and screws (m7-looks-plan.md, L10, second half). Numbers only: photos and results stay under 'root', never in git. Read by scripts/hardware_look.py, like looks-hardware.json. VPX units (47.06 = 1 inch), h = height above the playfield.",
  "_gen_table": [
   "looks_build.py: one more kind in looks-ehoh.json's 'add' list, by hardware_look: r = hardware_look.make(spec_path, work_dir, out_dir, GROUP) after the pack's parts are written; names += r['parts']; stop when r['missing'] is not empty. One call does every looks-hardware*.json of the title.",
-  "Before it, when the spec, looks-plastics.json or this file changed: hardware_look.py build <this file> (Blender, about 5 seconds). make() says so in r['missing'] if it was forgotten: rails and posts are cut from the spec.",
+  "When the spec, looks-plastics.json or this file changed, a build makes the meshes anew by itself (Blender, about 5 seconds): rails and posts are cut from the spec.",
   "Build-Table.ps1: hardware_look.py, hardware_mesh.py, pack_view.py and the looks-hardware*.json files belong into the generator hash.",
   "'parts' only changes what is drawn. Every wall, post and rubber keeps its collision; no name, place or physics value is touched."
  ],
  "_rule": "What is seen stands where the ball hits: a rail's face is the wall's own outline, a post has the spec's radius, a rubber's outside is the spec's radius + thickness, a bracket's front is the front of VPX's target. Where the real part differs it is said below.",
  "root": "F:/Spike2/builder/elvira",
- "out": "models/hardware2g",
+ "out": "models/hardware2",
  "blender": "F:/Spike2/builder/tools/blender-5.3.1/Blender Foundation/Blender 5.3/blender.exe",
  "image": "Hw2Atlas",
  "mirror": {
@@ -54,7 +54,7 @@
   "shine": {"size": [16, 16], "color": "#f0f0ea"},
   "plateTop": {"_src": "LE 63,52,62 to 83,60,69 (it mirrors something red), Premium 88,102,105 to 107,122,123", "size": [64, 64], "draw": "brushed", "color": "#66656a", "spread": 8},
   "chrome": {"size": [32, 32], "color": "#a9afb6"},
-  "alu": {"size": [48, 32], "draw": "round", "color": "#a3a1ad", "color2": "#d3d1dc", "n": 3},
+  "alu": {"_src": "the spacers in both overhead photos: middle 90 to 110, 75 to 95, 105 to 125 with bright edges; they are clear plastic, not aluminium", "size": [48, 32], "draw": "round", "color": "#564f66", "color2": "#a9a5b8", "n": 3},
   "_screw_src": "cf9b4a57 and d0617d71, 46 screws of this table side by side: washer 214,226,228 with white glints, dark groove, head with two white glints, cross 22,84,100. Drawn by ramp_look.py, which draws the ramps' screws too",
   "screwTop": {"size": [64, 64], "draw": "screw", "map": "top", "washer": 0.26},
   "flatTop": {"size": [64, 64], "draw": "screw", "map": "top", "recess": 0.52},
@@ -62,9 +62,9 @@
   "rubber": {"size": [16, 16], "color": "#1c1d22"},
   "sleeve": {"size": [16, 16], "color": "#121318"},
   "back": {"size": [16, 16], "color": "#101013"},
-  "purple": {"size": [96, 64], "draw": "round", "color": "#2c0660", "color2": "#7a35c4", "n": 4},
-  "glass": {"size": [64, 32], "draw": "round", "color": "#7f8498", "color2": "#dfe3ee", "n": 4},
-  "teal": {"size": [96, 64], "draw": "round", "color": "#07343c", "color2": "#2a8f98", "n": 4}
+  "purple": {"size": [96, 64], "draw": "round", "color": "#1f0848", "color2": "#5e2a9e", "n": 4},
+  "glass": {"size": [64, 32], "draw": "round", "color": "#4c5064", "color2": "#a8aebf", "n": 4},
+  "teal": {"size": [96, 64], "draw": "round", "color": "#032e36", "color2": "#17868f", "n": 4}
  },
  "kit": {
   "_purple_src": "89847500, da023d5c, 39774039: a clear purple post with a steel foot. Radius: spec (p17). Drawn solid: dark with bright streaks, as the photos show it, and free in frame time",
@@ -298,16 +298,19 @@
   "Hw2Bright": {"_why": "the colours are in the picture: white base, hardly any shine of its own", "base_color": 16777215, "roughness": 0.5, "glossy_color": 1579032, "glossy_image_lerp": 1.0, "edge": 0.4},
   "Hw2Chrome": {"_why": "the glints are in the picture; white base so that they stay white", "base_color": 16777215, "roughness": 0.8, "glossy_color": 8421504, "glossy_image_lerp": 1.0, "clearcoat_color": 2105376, "edge": 0.8},
   "Hw2Rubber": {"roughness": 0.4, "glossy_color": 2105376, "edge": 0.4},
-  "Hw2Gloss": {"_why": "hard clear plastic, drawn solid", "roughness": 0.85, "glossy_color": 3158064, "clearcoat_color": 1052688},
+  "Hw2Gloss": {"_why": "hard clear plastic, drawn solid. edge 0.15: with 1 (the default) an upright face seen from above mirrors the sky up to 40 %, a grey veil that made the posts twice too bright", "roughness": 0.85, "glossy_color": 1579032, "clearcoat_color": 1052688, "edge": 0.15},
   "Hw2Clear": {
    "_why": "the clear moulded lane guides (69aa712f shows their edge under the print)",
    "roughness": 0.9,
    "opacity": 0.12,
    "base_color": 9474192,
    "glossy_color": 3158064,
-   "clearcoat_color": 3158064,
+   "clearcoat_color": 1579032,
+   "edge": 0.15,
    "is_opacity_active": true
-  }
+  },
+  "Hw2ClearDim": {"_why": "the right guide stands in the dark: 88,62,86 in the photo, 106,93,110 with Hw2Clear", "roughness": 0.9, "opacity": 0.04, "base_color": 3158064, "glossy_color": 1579032, "clearcoat_color": 0, "edge": 0.1, "is_opacity_active": true},
+  "Hw2SteelDark": {"_why": "the lock's floor lies deep under the house: 47,38,50 in the photo, 96,96,98 with Hw2SteelWall", "base_color": 1381653, "roughness": 0.55, "glossy_color": 1579032, "clearcoat_color": 1052688, "edge": 0.3}
  },
  "parts": {
   "TopLeftArc,TopRightArc,LeftOrbitDivider,GarageLoop,GarageLockRight,LeftOrbitLowerGuide,LeftRampGuide,RightOrbitGuide,TopLaneGuideL,TopLaneGuideR,TrunkBackGuide,CryptRightWall,RightBankBlockTop": {"_why": "drawn as thin steel (Hw2Metal); a solid block hid the art", "visible": false, "side_visible": false},
@@ -321,8 +324,10 @@
   "Post_*_ring,Band_*": {"visible": false},
   "sw45,sw46,sw74,sw75": {"_why": "the steel caps stand in for them. A hidden standup only loses its little nod", "visible": false},
   "ControlGate,TopRightGate": {"_why": "the wire in the same steel", "material": "Hw2SteelWall"},
-  "LeftLaneGuide,RightLaneGuide": {"_why": "clear plastic under the print", "visible": false, "side_visible": true, "side_material": "Hw2Clear"},
-  "ShooterFlap,GarageLockFloor,GarageLockPost,HouseDiverter,HouseTopGuide,HouseTopRight,HouseTopPlate,HouseLowPlate": {"_why": "thin already, or they move: VPX's own wall in the same steel", "side_material": "Hw2SteelWall", "top_material": "Hw2SteelWall"}
+  "LeftLaneGuide": {"_why": "clear plastic under the print", "visible": false, "side_visible": true, "side_material": "Hw2Clear"},
+  "RightLaneGuide": {"_why": "the same", "visible": false, "side_visible": true, "side_material": "Hw2ClearDim"},
+  "GarageLockFloor": {"_why": "as the next line, but in the dark", "side_material": "Hw2SteelDark", "top_material": "Hw2SteelDark"},
+  "ShooterFlap,GarageLockPost,HouseDiverter,HouseTopGuide,HouseTopRight,HouseTopPlate,HouseLowPlate": {"_why": "thin already, or they move: VPX's own wall in the same steel", "side_material": "Hw2SteelWall", "top_material": "Hw2SteelWall"}
  },
  "views": {
   "_hide": "House*,LookRamp*,LeftRamp*,RightRamp*,CryptBox,CryptDoor,CryptKicker*,ShooterLane*",

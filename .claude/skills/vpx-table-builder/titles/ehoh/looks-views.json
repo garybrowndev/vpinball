@@ -1,6 +1,8 @@
 {
   "_about": "Photos of Elvira that show the playfield past or through her parts, for scripts/floor_views.py and playfield_image.py. Numbers only: the photos and all that is made from them stay in the work folder.",
-  "out": "models/playfield-views2",
+  "out": "models/print",
+  "pack": "build/r194m71/pack",
+  "_pack": "the installed M7.1 table: its parts hide the playfield from each camera",
   "first": {
     "side": "above",
     "free": [

@@ -245,8 +245,10 @@ Pictures (SERVER only, they show Stern's photo): `review\looks\veil-*.jpg`. Copi
 
 - **Why MSAA does so little:** VPX draws everything that stands still 128 times with tiny offsets and averages it (`bluenoise.h` STATIC_PRERENDER_ITERATIONS, `RenderView.cpp` RenderStatics). MSAA only reaches
   what is drawn every frame: moving and clear parts.
-- **The dashed lines can be mended in the parts, at no cost per frame.** Hidden one at a time on SERVER: one line is `LookRampRightCoverEdge`, the other `LookRampRightClear` (looks-ramps.json). They are clear walls
-  seen end-on, thinner than a pixel, and VPX makes clear material opaque there (`material.sh` GeometricOpacity). To try: leave out the faces that are only seen end-on, or make the rim a solid still part, which
-  VPX then smooths 128 times. A lower `edge_alpha` (0.5, 0.2) is not enough: about 10 % weaker.
-- On SERVER at 1080 x 1920 the same lines are rows of black dots. They may be the "black speckles" of looks-review.md; not proven, those sat higher up at the sign.
+- **The dashed lines are mended in the parts, at no cost per frame** (`cut_rim` in looks-ramps.json, in M7.2). Hidden one at a time on SERVER: one line is `LookRampRightCoverEdge`, the other `LookRampRightClear` (looks-ramps.json). They are clear walls
+  seen end-on, thinner than a pixel, and VPX makes clear material opaque there (`material.sh` GeometricOpacity). Now the cut edge has a top 1.2 units wide, at least 2 px at 4K, and the upright sheet stays
+  only where it faces the player. Sampled offline at the cabinet's pixels: 46 gaps before, none now. The cabinet still of r206m72 shows them solid. A lower `edge_alpha` (0.5, 0.2) was not enough: about 10 % weaker.
+- **Upright SERVER stills are drawn at 675 x 1200** and enlarged: the screen there is 1920 x 1200 and VPX shrinks the window to fit (vpinball.log, "Window #0"). Thin lines and dots in them can be false alarms.
+  To get the cabinet's number of pixels: landscape, 1920 x 1080, rotation 270, `AAFactor = 2.0` (drawn at 3840 x 2160, then halved).
+- In those upright stills the same lines are rows of black dots. They may be the "black speckles" of looks-review.md; not proven, those sat higher up at the sign.
 - Seen in passing: a tiny black spot low on the ball on the open playfield, in some stills of every setting. Cause not looked for.
