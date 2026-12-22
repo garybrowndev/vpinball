@@ -19,7 +19,7 @@
         "tiles": {
           "arcLeft": {
             "px": [584, 596, 768, 1350],
-            "gain": 1.15,
+            "gain": 1.35,
             "copy": [
               {"what": "the clear ramp's purple rim, left half, from its left", "in": [[671, 596], [686, 596], [686, 740], [664, 760], [664, 700]], "from": [-16, 16], "soft": 1.5},
               {"what": "its right half and the thin line beside it, from the right", "in": [[686, 596], [699, 596], [699, 740], [686, 740]], "from": [13, -8], "soft": 1.5},
@@ -30,7 +30,7 @@
           },
           "arcRight": {
             "px": [1536, 466, 1940, 800],
-            "gain": 1.0,
+            "gain": 1.2,
             "copy": [
               {"what": "the back panel's lower edge", "in": [[1530, 460], [1729, 460], [1729, 510], [1530, 510]], "from": [0, 24], "soft": 1},
               {"what": "the gate's strap, its left half", "in": [[1786, 526], [1801, 538], [1750, 592], [1736, 578]], "from": [-52, -18], "soft": 2},
