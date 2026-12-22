@@ -6,13 +6,16 @@ soft one in the right colours. Takes the fine lines from the first and the colou
 job: {"out": "<png, outside the repo>", "size": [w, h],
       "sharp":  {"file": "<photo>", "corners": [[u, v] x4]},       top left, top right, bottom right, bottom left of the print
       "colour": {"file": "<photo>", "corners": [[u, v] x4]},
-      "hold": 1.0}                                                 how much of the sharp photo's detail to use (0 = colour photo only)
+      "hold": 1.0,                                                 how much of the sharp photo's detail to use (0 = colour photo only)
+      "agree": 24}                                                 only where the two look alike within so many pixels: editions that
+                                                                   differ in places (another dress, a stamp) keep the colour photo there
 Both prints are laid flat. The colour photo's corners are then moved a little (up to 6 % of the size) until its light and dark
 parts lie on those of the sharp one; the script prints the match before and after (1 = the same) and the final corners.
 It only works when both editions are the same drawing with the same light and dark parts: a match under 0.6 is a warning.
 """
 import glob
 import json
+import math
 import sys
 
 import numpy as np
@@ -38,17 +41,35 @@ def flat(im, corners, w, h):
 
 
 def blur(a, s):
-    """Gaussian, s pixels"""
+    """Gaussian of s pixels, as three running means (fast on big pictures)"""
     if s < .3:
         return a
-    n = int(3 * s) + 1
-    k = np.exp(-.5 * (np.arange(-n, n + 1) / s) ** 2)
-    k /= k.sum()
-    for ax in (0, 1):
-        p = [(0, 0)] * a.ndim
-        p[ax] = (n, n)
-        a = np.apply_along_axis(lambda r: np.convolve(r, k, 'valid'), ax, np.pad(a, p, 'edge'))
+    n = max(1, round((math.sqrt(4 * s * s + 1) - 1) / 2))
+    if s < 2.5:                                        # small: the true weights
+        m = int(3 * s) + 1
+        k = np.exp(-.5 * (np.arange(-m, m + 1) / s) ** 2)
+        k /= k.sum()
+        for ax in (0, 1):
+            p = [(0, 0)] * a.ndim
+            p[ax] = (m, m)
+            q = np.pad(a, p, 'edge')
+            a = sum(w * np.take(q, range(i, i + a.shape[ax]), ax) for i, w in enumerate(k))
+        return a
+    for _ in range(3):
+        for ax in (0, 1):
+            p = [(0, 0)] * a.ndim
+            p[ax] = (n + 1, n)
+            c = np.cumsum(np.pad(a, p, 'edge'), ax)
+            m = a.shape[ax]
+            a = (np.take(c, range(2 * n + 1, 2 * n + 1 + m), ax) - np.take(c, range(m), ax)) / (2 * n + 1)
     return a
+
+
+def alike(a, b, s):
+    """how much two grey pictures look alike around each pixel, -1 .. 1"""
+    ma, mb = blur(a, s), blur(b, s)
+    va, vb = blur(a * a, s) - ma * ma, blur(b * b, s) - mb * mb
+    return (blur(a * b, s) - ma * mb) / np.sqrt(np.maximum(va, 4) * np.maximum(vb, 4))
 
 
 def match(a, b):
@@ -92,6 +113,11 @@ def main():
     c = flat(C, cc, w, h)
     g = grey(s)
     ratio = np.clip((g + 12) / (blur(g, soft) + 12), .35, 2.4) ** job.get('hold', 1.)
+    if job.get('agree'):
+        k = np.clip((alike(blur(g, soft), grey(c), job['agree'] / 3) - .35) / .3, 0, 1)
+        k = blur(k, job['agree'] / 4)
+        ratio = 1 + (ratio - 1) * k
+        print('the two look alike on %.0f %% of the picture; the rest keeps the colour photo as it is' % (100 * k.mean()))
     Image.fromarray(np.clip(c * ratio[..., None], 0, 255).astype(np.uint8)).save(job['out'])
     print('wrote', job['out'])
 
