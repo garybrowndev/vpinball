@@ -496,6 +496,25 @@ End Sub
 Function ATState(bl)
 	ATState = " at " & Round(bl.X, 2) & "," & Round(bl.Y, 2) & " v " & Round(bl.VelX, 3) & "," & Round(bl.VelY, 3) & " spin " & Round(bl.AngMomX, 1) & "," & Round(bl.AngMomY, 1) & "," & Round(bl.AngMomZ, 1)
 End Function
+' a lock behind a post (spec test.lock_watch: a box where a ball rests, and the box it leaves through): which shot locked each
+' ball, and whether every one of them comes out: "LOCK garage in", "LOCK garage out"
+Dim atLocked : Set atLocked = CreateObject("Scripting.Dictionary")
+Sub ATLockWatch(bl, s)
+	Dim w : w = BldLockWatch
+	If UBound(w) < 0 Then Exit Sub
+	If bl.X > w(1) And bl.Y > w(2) And bl.X < w(3) And bl.Y < w(4) Then
+		If Not atLocked.Exists(bl.ID) And Sqr(bl.VelX ^ 2 + bl.VelY ^ 2) < 0.5 Then
+			atLocked(bl.ID) = s
+			ATLog "LOCK " & w(0) & " in: ball " & bl.ID & " at " & CInt(bl.X) & "," & CInt(bl.Y) & " after " & atLastItem & " (" & atLocked.Count & " locked)"
+		End If
+	ElseIf atLocked.Exists(bl.ID) Then
+		If bl.X > w(5) And bl.Y > w(6) And bl.X < w(7) And bl.Y < w(8) Then
+			atLocked.Remove bl.ID : ATLog "LOCK " & w(0) & " out: ball " & bl.ID & " at " & CInt(bl.X) & "," & CInt(bl.Y) & " (" & atLocked.Count & " locked)"
+		ElseIf bl.Y > w(8) Then
+			atLocked.Remove bl.ID : ATLog "LOCK " & w(0) & " left another way: ball " & bl.ID & " at " & CInt(bl.X) & "," & CInt(bl.Y) & " (" & atLocked.Count & " locked)"
+		End If
+	End If
+End Sub
 ' how much a ball rolls along its own path: 0 slides, 1 rolls, below 0 spins backwards (the scenario's "roll", the other way round)
 Function ATRoll(bl)
 	Dim v2 : v2 = bl.VelX ^ 2 + bl.VelY ^ 2 : ATRoll = 0
@@ -528,6 +547,7 @@ Sub TrackTimer_Timer
 		ElseIf atStill.Exists(bl.ID) Then
 			atStill.Remove bl.ID
 		End If
+		ATLockWatch bl, s
 		' TRAPPED: moving, but inside a 120-unit circle for 8 s (a ball bouncing between pops forever, lesson 39); a ball at a
 		' place it rests by design (locks, kickers, the plunger) is not trapped
 		If ATRestSpot(bl) Then
@@ -874,7 +894,7 @@ Sub AutoTestTimer_Timer
 						If Left(tg(0), 4) = "aim:" Then
 							atFlipSide = am(0) : atFlipDelay = atAimPct
 						Else
-							atFlipSide = Mid(tg(0), 6, 1) : atFlipDelay = CInt(Mid(tg(0), 8))
+							atFlipSide = Mid(tg(0), 6, 1) : atFlipDelay = CDbl(Mid(tg(0), 8))
 						End If
 						atFlipX = tg(1) : atFlipY = tg(2)
 						ATBat atFlipSide, True : atFlip = True : atFlipStage = -1 : atFlipT = s
