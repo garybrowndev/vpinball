@@ -363,6 +363,7 @@ def set_flippers(spec):
         return p['x'] + float(p['length']) * math.sin(a), p['y'] - float(p['length']) * math.cos(a)
     FLIP['up'] = (min(tip(l, 'end')[1], tip(r, 'end')[1]), tip(l, 'end')[0] + 25, tip(r, 'end')[0] - 25)
     FLIP['down'] = (min(tip(l, 'start')[1], tip(r, 'start')[1]) - 40, tip(l, 'start')[0] + 25, tip(r, 'start')[0] - 25)
+    FLIP['switch_at'] = {p['switch']: (p['x'], p['y']) for p in spec['parts'] if isinstance(p.get('switch'), int) and 'x' in p and 'y' in p}
     FLIP['outer'] = (l['x'] - 130, r['x'] + 130)   # beyond the inlanes at flipper height: the outlanes
 
 
@@ -488,7 +489,12 @@ def feeds_table(su, R, more):
             k = max((i for i, s in enumerate(sw) if s in f['from']), default=None)
             if k is None or f['by'] not in sw[k + 1:] or not tr['pts'] or tr['name'].startswith('shot:'):
                 continue
-            where, x = arrival(tr['pts'] if tr['rescued'] else carried_on(tr['pts']))
+            at = max((i for i, e in enumerate(tr['ev']) if e[0] == 's' and e[2] in f['from']), default=0)   # before that the ball lay on a bat to be shot
+            pts = [(e[2], e[3]) for e in tr['ev'][at:] if e[0] == 'p']
+            sw_at = FLIP['switch_at'].get(f['by'])   # the ball itself must come by: a spinner goes on turning after the ball that went up (r194m71: two right orbits)
+            if sw_at and not any(math.hypot(x - sw_at[0], y - sw_at[1]) < 60 for x, y in pts):
+                continue
+            where, x = arrival(pts if tr['rescued'] else carried_on(pts))
             where = 'path cut short' if x is None else 'outlane' if where is None else where if where != 'flippers' else 'left flipper' if x < mid else 'right flipper'
             n[where] = n.get(where, 0) + 1
             kind = tr['name'].split(':')[1] if tr['name'].startswith('aim:') else tr['name']
