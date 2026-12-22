@@ -60,6 +60,14 @@ Step 6 'audit'
 $a = pwsh -NoProfile -File $invokeVpx -Command Audit -Source $vpx -PrefPath "$out\pref"
 $a
 if ($a -match 'Errors while loading part|Unsupported part type') { throw 'audit found load errors' }
+# a part VPX says stands in the ball's way fails the build, unless its spec part says why it may ("audit_ok": "<reason>").
+# The ControlGate bracket warning was printed and unread for several milestones while it turned every full plunge
+# behind the house (r80le; lessons.md)
+$inBall = @($a | Select-String "'([^']+)'[^\r\n]*reach(es)? into the ball" | ForEach-Object {
+   $n = $_.Matches[0].Groups[1].Value
+   $part = $s.parts | Where-Object name -eq $n | Select-Object -First 1
+   if (-not ($part -and $part.audit_ok)) { $_.Line.Trim() } })
+if ($inBall) { $inBall; throw "audit: $($inBall.Count) part(s) reach into the ball path (fix them, or give the spec part ""audit_ok"": ""<reason>"")" }
 
 Step 7 'sidecars'
 $tp = Join-Path $skill 'templates'
