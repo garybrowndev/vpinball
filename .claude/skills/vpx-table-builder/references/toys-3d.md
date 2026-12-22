@@ -37,6 +37,7 @@ comparison pictures and the finished models stay on SERVER in the title's work f
 | One figure came out 5 units higher than its three brothers | Its two photos looked at it from similar directions | One straight front view fixed it: all four within 1.4. Two similar views don't fix a height |
 | Two photos pulled the whole solve off (one camera ran away to infinity) | Little floor in view, nearly no perspective | Leave them out; fit their camera afterwards to the solved landmarks |
 | The face looked wrong while the outline was 1.5 units off | Outlines don't see brows, eyes, mouth | Face close-ups from four sides each round |
+| The finished gargoyle's forehead looked like a bare bottom to the player, though every close-up of the face fitted | The close-ups were at the figure's eye level. The cabinet view looks down on them at 51 to 57 degrees, and there the brow is most of the head | Two of the views of every round come from above: Stern's overhead photo from its own camera (52 to 60 degrees, nearly the player's), and `player_picture.py` |
 | Blender stopped at 24,000 triangles instead of 3,000 | A vertex weight of 0 means "never touch" | Weights never reach 0 (`reduced`) |
 | Smart UV Project cut a small rough figure into hundreds of pieces | Its angle limit breaks at every fold | `toy_mesh.atlas`: patches grow while they stay nearly flat; what would lie over itself becomes a patch of its own |
 | A jagged line along the arms | The shadow estimate looked farther (8 units) than `within` reaches | Set `toy_mesh.WIDE` before colouring |

@@ -183,7 +183,7 @@ three ramps, VPW physics, and the crypt, house, trunk and garage driven by the R
    Shots that only work in a row on one copy take the same `"group"` in the spec (lesson 62).
 6. **Pre-install suite** (below) on an AUTOTEST build of the same spec. Every install names its report;
    failures don't block it, they go out as known-bad.
-7. **Cabinet** (standing OK, no ask; tell Gary after) - `scripts/Install-Cabinet.ps1` does it all: `<stem>.vpx`, `.ini`, `.nix`
+7. **Cabinet** (standing OK, no ask; tell Gary after) - `scripts/Install-Cabinet.ps1` does it all: `<stem>.vpx`, `.ini`, `.nix` (and `.directb2s` when the build has one)
    (no `.vbs`: the pack's script is the only script source), launcher `Play <label> VPMU.bat`, TEST-GUIDE row, load
    check, setup-log entry. By hand after it: the spike-tables inventory row and the title README's section. First boot of a set with no NVRAM opens Stern's Guided Setup: copy
    the SERVER post-setup `.nv` instead (with Gary's OK) or let Gary do it once.
@@ -613,6 +613,7 @@ copies per play test. Re-measure after a VPX, VPMU or table change that adds loa
 | `scripts/tint_art.py` | One piece of artwork from two photos: fine lines from a sharp photo of another edition, colours from a small one of the right edition. The result stays outside the repo |
 | `scripts/paint_wall.py` | Paints a brick wall with brush lettering, or prism film, for a side no usable photo shows. Tones, brick size and letter places are numbers in the looks JSON ("painted"), read off a reference; no pixel of it gets in |
 | `scripts/backglass.py` | A `.directb2s` for B2S Server from a translite picture, with the backbox speaker LEDs as coloured spots, and the VBScript that feeds them from core.vbs' lamp levels. `preview` and `rate` play a ROM recording through it; `check` reads the file back. The result stays outside the repo (artwork) |
+| `scripts/b2s_check.py` | Shows that `.directb2s` in a copy of the cabinet's own B2S program on SERVER, no table and no cabinet needed: every lamp picture compared with the file, ROM recordings at real speed with the processor share. Run it before a backglass goes to the cabinet |
 | `scripts/flip_contact.py` | Where the ball met the bat in each flipper shot of a run (% from pivot to tip) and what it then hit: the numbers for Gary's shot sheets |
 | `scripts/register_figure.py` | Align a raster manual figure (e.g. the rubber-location page) onto the reference figure: scale and offset from edge cross-correlation |
 | `scripts/trace_outline.py` | A plate's exact outline from a manual figure: rough waypoints in, the drawn vector lines between them out, in VPX units |

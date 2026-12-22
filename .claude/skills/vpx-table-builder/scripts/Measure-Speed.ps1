@@ -9,7 +9,8 @@
 #             installed yet), at most -MaxSeconds together: {"runs": [{"name": "no lcd", "build": "sp1", "seconds": 40,
 #             "lamps": "", "table_ini": ["ScoreView|ScoreViewOutput = 0"], "nix": ["Style: LCD", "Style: CRT"]}]}
 #             table_ini goes into the copy's own .ini (never into Gary's settings), nix = replace the first by the second
-#             in the copy's .nix. -Rev then only names the folder for the results. Report: speed_report.py --phases
+#             in the copy's .nix. "backglass": true = with the build's .directb2s, so B2S Server shows it during the run (the
+#             same build with and without it: what the backglass costs). -Rev then only names the folder for the results. Report: speed_report.py --phases
 #             "still": true = no measurement but one off-screen picture in Gary's own view (landscape
 #             as his screen, rotation 270, then turned upright: 2160x3840) with "lamps" lit (an AUTOTEST build; as
 #             Play-Test -LampShow takes it), about 17 s; compare them with still_diff.py. PNG, not WebP: VPX packs
@@ -102,7 +103,7 @@ $todo = if ($Plan) {
       $v = Get-ChildItem -LiteralPath (Join-Path $build $r.build) -Filter '*.vpx' -File | Select-Object -First 1
       if (-not $v) { throw "no .vpx in $($r.build)" }
       if (-not (Test-Path -LiteralPath ([IO.Path]::ChangeExtension($v.FullName, '.ini')))) { throw "$($r.build): no .ini beside $($v.Name). VPX deletes it when it saves a table there: convert first, then copy the .ini and .nix" }
-      @{ Name = $r.name; Vpx = $v; Seconds = $(if ($r.still) { 40 } else { [int]$r.seconds }); Lamps = "$($r.lamps)"; Uncapped = [bool]$r.uncapped; Still = [bool]$r.still; TableIni = @($r.table_ini | Where-Object { $_ }); Nix = @($r.nix | Where-Object { $_ }) }
+      @{ Name = $r.name; Vpx = $v; Seconds = $(if ($r.still) { 40 } else { [int]$r.seconds }); Lamps = "$($r.lamps)"; Uncapped = [bool]$r.uncapped; Still = [bool]$r.still; Backglass = [bool]$r.backglass; TableIni = @($r.table_ini | Where-Object { $_ }); Nix = @($r.nix | Where-Object { $_ }) }
    }
 } else { @(
    @{ Name = 'attract'; Vpx = $inst; Seconds = 80; Lamps = ''; Uncapped = $false }
@@ -167,7 +168,7 @@ try {
    for ($i = 0; $i -lt $todo.Count; $i++) {
       $p = $todo[$i]; $r = $c.Runs[$i]; $rd = $r.Dir; $crd = $r.CabDir
       New-Item -ItemType Directory (Join-Path $rd 'pref'), (Join-Path $rd 'pinmame\nvram'), (Join-Path $rd 'pinmame\cfg') | Out-Null
-      foreach ($f in @($p.Vpx) + @(Get-ChildItem -LiteralPath $p.Vpx.DirectoryName -File | Where-Object { $_.BaseName -eq $p.Vpx.BaseName -and $_.Extension -in '.ini', '.nix' })) {
+      foreach ($f in @($p.Vpx) + @(Get-ChildItem -LiteralPath $p.Vpx.DirectoryName -File | Where-Object { $_.BaseName -eq $p.Vpx.BaseName -and $_.Extension -in (@('.ini', '.nix') + @(if ($p.Backglass) { '.directb2s' })) })) {
          Copy-Item -LiteralPath $f.FullName -Destination (Join-Path $rd $f.Name)
          if ((Get-FileHash -LiteralPath (Join-Path $rd $f.Name)).Hash -ne (Get-FileHash -LiteralPath $f.FullName).Hash) { throw "hash mismatch after copy: $($f.Name)" }
       }
