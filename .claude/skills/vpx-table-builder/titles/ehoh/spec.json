@@ -58,7 +58,7 @@
     {"type": "kicker", "name": "RightOutDrain", "x": 818, "y": 1690, "role": "drain", "src": "mirror"},
     {"type": "kicker", "name": "BallRelease", "x": 898, "y": 1960, "role": "trough_exit", "kick_angle": 180, "kick_force": 1, "enabled": false, "milestone": "M6.8c", "src": "M6.8c: the trough feed, made in the shooter lane just above the plunger tip and dropped onto it, so it crosses swPlunger/sw22 (their Hit registers it with the auto plunger). Off (enabled false) so a weak plunge rolling back is not caught; a disabled kicker still makes and kicks balls (src/parts/kicker.cpp CreateSizedBallWithMass calls DoCollide directly). Was at 828,2000 kicking right through a lane-wall notch: r77q balls bounced off the elastic lane walls and rolled back out through the notch (and through TroughExitGate) to x 830-849"},
     {"type": "trigger", "name": "swPlunger", "x": 897, "y": 2015, "role": "impulse_plunger", "power": 55, "time": 0.4, "src": "Auto Plunger coil 2. M6: at the ball resting on the manual plunger tip (y ~2015)"},
-    {"type": "plunger", "name": "Plunger", "x": 898, "y": 2107, "stroke": 80, "milestone": "M6", "src": "M6: the manual shooter (manual 5.8 Shooter Assembly p43; the ROM fires control gate 19 after a manual plunge, m6-rom-probe.md; Gary: plunge strength picks the skill shot). VPX frame y-stroke..y with the tip at rest 0.1667 of the stroke down (src/parts/plunger.cpp:144, hitplunger.cpp:40): tip at y 2040, ball resting at ~2015. Replaces M1 ShooterStop. speed_fire 150: at 100 a full pull peaked at y 841 every time (r58), 1.3x short of the top; release speed is speed_fire/100 x stroke (hitplunger.cpp:258)", "speed_fire": 150},
+    {"type": "plunger", "name": "Plunger", "x": 898, "y": 2107, "stroke": 80, "milestone": "M6", "src": "M6: the manual shooter (manual 5.8 Shooter Assembly p43; the ROM fires control gate 19 after a manual plunge, m6-rom-probe.md; Gary: plunge strength picks the skill shot). VPX frame y-stroke..y with the tip at rest 0.1667 of the stroke down (src/parts/plunger.cpp:144, hitplunger.cpp:40): tip at y 2040, ball resting at ~2015. Replaces M1 ShooterStop. speed_fire 150: at 100 a full pull peaked at y 841 every time (r58), 1.3x short of the top; release speed is speed_fire/100 x stroke (hitplunger.cpp:258)", "speed_fire": 240, "speed_fire_src": "M6.8c (VPW physics on): at 150 a full pull left the lane at ~34 (VPU/10 ms) against the auto launch's ~54, crossed the top at ~8 and fell into the back door (r80lj, 8 of 8); at 240 the full pull crosses at 13-17 and 600g/450g reach the left orbit 32 (r80lk, 14 of 14)"},
     {"type": "target", "name": "sw25", "x": 122, "y": 1170, "rot": -90, "switch": 25, "label": "Left 3-Bank Bot.", "src": "M2 fig p17 bank face x~130"},
     {"type": "target", "name": "sw26", "x": 122, "y": 1115, "rot": -90, "switch": 26, "label": "Left 3-Bank Mid.", "src": "M2 fig p17"},
     {"type": "target", "name": "sw27", "x": 122, "y": 1065, "rot": -90, "switch": 27, "label": "Left 3-Bank Top", "src": "M2 fig p17"},
@@ -526,6 +526,7 @@
       898,
       1960
     ],
+    "_rest_note": "M6.8c: placed above the plunger and dropped onto it, so the ball crosses the swPlunger trigger's edge; a ball put straight on 898,2015 never fired swPlunger_Hit, so the auto launch (cvpmImpulseP kicks only balls its trigger reported) left it there (r77q)",
     "pull_ms": [
       150,
       250,
@@ -539,15 +540,23 @@
       "delay_ms": 80,
       "hold_ms": 3100,
       "pull_ms": [
+        375,
         450,
         600
       ],
       "_note": "M6.8: hand-placed balls get no gate from the ROM, so these plunges open it the way the ROM does after a real plunge"
     },
     "expect": {
+      "375g": [
+        48
+      ],
+      "450g": [
+        32
+      ],
       "600g": [
         32
       ]
-    }
+    },
+    "_expect_note": "M6.8c, speed_fire 240, VPW on, gate open: 375 ms -> back door 9/9 (r80lm), 400 ms 32 in 7/10, 450 and 600 ms -> left orbit 32 8/8 and 6/6 (r80lk); 350 ms back down through the spinner 81 (4/8)"
   }
 }
