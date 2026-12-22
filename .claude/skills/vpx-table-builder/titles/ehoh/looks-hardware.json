@@ -22,13 +22,17 @@
   "whiteLit": {"size": [16, 16], "color": "#fff2c8"},
   "clearRim": {"size": [32, 16], "draw": "round", "color": "#a48d68", "color2": "#dccfb4", "n": 4},
   "steel": {"size": [64, 16], "draw": "brushed", "color": "#848f97"},
+  "_ringSteel_src": "the steel discs under the lower sling posts, front half, LE photo: 142,182,194 on the left one, 245,251,252 on the right one where a lamp of the photographer's shines in it (measured, tools of the third round). Drawn as chrome with two streaks, nearer to the left one",
+  "ringSteel": {"size": [64, 16], "draw": "round", "color": "#a8d2de", "color2": "#f4fbfd", "n": 2},
   "chrome": {"size": [64, 16], "draw": "round", "color": "#7d8790", "color2": "#f4f7f8", "n": 4},
   "screw": {"size": [64, 64], "draw": "screw", "map": "top", "washer": 0.16, "colours": {"washer": [170, 186, 192], "head": [112, 140, 150], "dark": [24, 42, 50]}, "_why": "the slings' screws stand in full light: lighter than the others, in the photo too"},
   "rubber": {"size": [16, 16], "color": "#2e3032"},
   "purple": {"size": [64, 16], "draw": "round", "color": "#280a45", "color2": "#8a48c8", "n": 3},
-  "railTop": {"size": [64, 64], "draw": "speckle", "color": "#383f45", "spread": 4},
-  "railSide": {"size": [64, 32], "draw": "grain", "color": "#6f5a42", "spread": 5},
-  "alu": {"size": [64, 64], "draw": "brushed", "color": "#868f8f", "spread": 4},
+  "railTop": {"size": [64, 64], "draw": "speckle", "color": "#77828c", "spread": 4},
+  "railSide": {"size": [64, 32], "draw": "grain", "color": "#7b6249", "spread": 5},
+  "_sleeve_src": "the rail and its steel sleeve in the LE photo, player's view, measured: rail top 78,87,95, its side 100,82,68; sleeve top 127,138,138 behind the level, in front of it 129,138,139 and then white (254) toward the player, which is the photographer's lamp: ours ends lighter, not white; its side 121,102,85, the wood mirrored",
+  "alu": {"size": [64, 64], "draw": "brushed", "color": "#8c9797", "spread": 4},
+  "aluLow": {"size": [64, 64], "draw": "bands", "stops": [[0, "#8c9797"], [0.45, "#98a4a5"], [0.72, "#dfe7e7"], [1, "#f6f9f9"]], "spread": 3},
   "aluEdge": {"size": [16, 16], "color": "#a08d76"},
   "black": {"size": [16, 16], "color": "#1f2327"},
   "darkScrew": {"size": [32, 32], "draw": "cross", "map": "top", "color": "#41484e", "color2": "#101214"},
@@ -56,7 +60,7 @@
   "_slingPost_src": "seen from the side in Stern's close-ups 69aa712f and 6210d175; their cameras come from about 320 places of the print each (views, below). Measured there: washer on top at 86, steel disc under the plate at 48 to 50 with r 20, foot r 9.5, purple; rubber's middle at 25.5",
   "slingPost": [
     {"seg": 16, "lathe": [[9.5, 0, "purple"], [9.5, 1.6], [8.6, 2.4], [8.6, 19, "rubber"], [8, 46]]},
-    {"seg": 24, "lathe": [[8, 46.6, "steel"], [19.8, 47], [20, 48.6], [8, 49.2]]}
+    {"seg": 24, "lathe": [[8, 46.6, "ringSteel"], [19.8, 47], [20, 48.6], [8, 49.2]]}
   ],
   "slingPillar": [
     {"seg": 14, "lathe": [[8.2, 52.3, "chrome"], [8.2, 55], [7.2, 56], [7.2, 83], [9.6, 84.6], [9.6, 85]]}
@@ -91,13 +95,20 @@
    "items": [{"kit": "slingScrew", "at": [[242.4, 1624], [694.6, 1432.7], [627.1, 1624]]}]
   },
   {
-   "name": "HwLane", "material": "HwPart", "static_rendering": true, "disable_lighting_top": 0.05, "smooth": 40,
+   "name": "HwLaneSteel", "material": "HwLane", "static_rendering": true, "disable_lighting_top": 0.25, "smooth": 40,
+   "_what": "the steel sleeve on the shooter lane's rail, places as in HwLane: bright metal, so it gets more of its own light. Two pieces, because only the front one shines",
+   "items": [
+    {"shape": {"slab": [[923.9, 1639.5], [948.8, 1639.5], [948.8, 1735], [923.9, 1735]], "h": [30, 63.2], "bevel": 1, "cell": "aluEdge", "top": "alu"}},
+    {"shape": {"slab": [[923.9, 1735], [948.8, 1735], [948.8, 1830.5], [923.9, 1830.5]], "h": [30, 63.2], "bevel": 1, "cell": "aluEdge", "top": "aluLow"}}
+   ]
+  },
+  {
+   "name": "HwLane", "material": "HwLane", "static_rendering": true, "disable_lighting_top": 0.05, "smooth": 40,
    "_what": "the shooter lane: rail with its steel sleeve and bubble level, the low guide under the red strip, rod and spring of the plunger under its cover. Nothing of it moves: the slot lies at the lower edge of the player's picture",
    "_high": "all of the rail stands 10.2 higher than measured: SideRight (looks-backpanel.json) lays its own black rail over the solid wall, top at 60.6, and would hide it. Once RailTopR and RailSideR are gone there, take 10.2 off every height here",
    "_src": "measured (+-2) in both overhead photos and 6210d175 together: rail x 925.8 to 946, h 51; sleeve y 1639.5 to 1830.5, h 53; clamps h 58, their screws (935.7, 1677) and (936.5, 1750.8) at 60; vial r 7.6, bubble at 78. Spring: right edge x 913 (LE) and 910 (Premium) for h 25, starts at y 1962, 13.4 from turn to turn. Estimated: h 25 (the ball's middle), rod r 5.2, where the rod ends under the cover. The knob is outside the cabinet",
    "items": [
     {"shape": {"slab": [[924.9, 592], [948.9, 592], [948.9, 1905], [924.9, 1905]], "h": [0, 61.2], "bevel": 1.5, "cell": "railSide", "top": "railTop"}},
-    {"shape": {"slab": [[923.9, 1639.5], [948.8, 1639.5], [948.8, 1830.5], [923.9, 1830.5]], "h": [30, 63.2], "bevel": 1, "cell": "aluEdge", "top": "alu"}},
     {"shape": {"slab": [[921.2, 1669.3], [948.7, 1669.3], [948.7, 1692], [921.2, 1692]], "h": [38, 68.2], "bevel": 0.8, "cell": "black"}},
     {"shape": {"slab": [[921.2, 1732.5], [948.7, 1732.5], [948.7, 1762], [921.2, 1762]], "h": [38, 68.2], "bevel": 0.8, "cell": "black"}},
     {"shape": {"slab": [[928.5, 1688.6], [948.5, 1688.6], [948.5, 1691.6], [928.5, 1691.6]], "h": [68, 84.2], "cell": "black"}},
@@ -196,6 +207,7 @@
  "materials": {
   "HwPrint": {"_why": "a printed face behind clear film", "roughness": 0.7, "glossy_color": 8421504},
   "HwPart": {"_why": "white and purple plastic, chromed posts: the colours are in the picture", "roughness": 0.6, "glossy_color": "#606060", "clearcoat_color": "#303030"},
+  "HwLane": {"_why": "as HwPart, but with a low edge: at the default 1.0 the rail's and the sleeve's upright sides mirror the sky and their brown comes out grey", "roughness": 0.6, "glossy_color": "#606060", "clearcoat_color": "#303030", "edge": 0.3},
   "HwSteel": {"_why": "Hw2Steel of looks-hardware2.json, value for value: a VPX metal (type 1) is a mirror with only the dark sky in it and came out black", "base_color": 11842740, "roughness": 0.55, "glossy_color": 5263440, "glossy_image_lerp": 1.0, "clearcoat_color": 2105376, "edge": 0.6},
   "HwBat": {"_why": "smooth plastic with black rubber round it (rubber #38393a to #4a4b4a in the photos); the colours are in the picture", "roughness": 0.7, "glossy_color": "#303030"},
   "HwRubber": {"_why": "black rubber: dull", "roughness": 0.3, "glossy_color": "#2a2a2a"},
