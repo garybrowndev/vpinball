@@ -1,6 +1,6 @@
 # The runs after the pre-install suite, side by side in one go: what a suite can't ask (titles\<id>\proofs.json, each entry a -Scenario list of
 # Play-Test.ps1). A file of its own: a change there leaves the spec's hash alone, and with it the match of the tested build and the installed one.
-#   pwsh -File Proof-Test.ps1 -Title ehoh -Rev r200m71 -SuiteTag suite1            (run_in_background; about 9 minutes with 4 free slots: a new game per skill shot)
+#   pwsh -File Proof-Test.ps1 -Title ehoh -Rev r200m71 -SuiteTag suite1            (run_in_background; about 12 minutes: r206m72, 3 cabinet slots and 2 on a busy SERVER; a new game per skill shot)
 # One entry: "tag", "scenario" (list), "seconds" (cap), "vpw" ("on" | "off", else as the table has it), "machine" ("cabinet" | "server" | "auto",
 # else -Machine), "why". {left ramp} in a scenario = the aim of that shot in the build's own shot list (best, else at, else guess), {right loop-0.1} =
 # 0.1 below it: a build with new aims needs no change here.
