@@ -60,12 +60,12 @@
     {"type": "kicker", "name": "BallRelease", "x": 898, "y": 1960, "role": "trough_exit", "kick_angle": 180, "kick_force": 1, "enabled": false, "milestone": "M6.8c", "src": "M6.8c: the trough feed, made in the shooter lane just above the plunger tip and dropped onto it, so it crosses swPlunger/sw22 (their Hit registers it with the auto plunger). Off (enabled false) so a weak plunge rolling back is not caught; a disabled kicker still makes and kicks balls (src/parts/kicker.cpp CreateSizedBallWithMass calls DoCollide directly). Was at 828,2000 kicking right through a lane-wall notch: r77q balls bounced off the elastic lane walls and rolled back out through the notch (and through TroughExitGate) to x 830-849"},
     {"type": "trigger", "name": "swPlunger", "x": 897, "y": 2015, "role": "impulse_plunger", "power": 55, "time": 0.4, "src": "Auto Plunger coil 2. M6: at the ball resting on the manual plunger tip (y ~2015)"},
     {"type": "plunger", "name": "Plunger", "x": 898, "y": 2107, "stroke": 80, "milestone": "M6", "src": "M6: the manual shooter (manual 5.8 Shooter Assembly p43; the ROM fires control gate 19 after a manual plunge, m6-rom-probe.md; Gary: plunge strength picks the skill shot). VPX frame y-stroke..y with the tip at rest 0.1667 of the stroke down (src/parts/plunger.cpp:144, hitplunger.cpp:40): tip at y 2040, ball resting at ~2015. Replaces M1 ShooterStop. speed_fire 150: at 100 a full pull peaked at y 841 every time (r58), 1.3x short of the top; release speed is speed_fire/100 x stroke (hitplunger.cpp:258)", "speed_fire": 180, "speed_fire_src": "M6.8c (VPW physics on): at 150 a full pull left the lane at ~34 (VPU/10 ms) against the auto launch's ~54, crossed the top at ~8 and fell into the back door (r80lj, 8 of 8); at 240 the full pull crosses at 13-17 and 600g/450g reach the left orbit 32 (r80lk, 14 of 14); M6.9: 180. The rebuilt lanes lose far less speed, so at 240 a pull of 43 of the 67 units already went all the way round and the top-lane and back-door pulls were squeezed into 5 units (r90tb). It also scales a real plunger's hit (hitplunger.cpp:645), which the cabinet has"},
-    {"type": "target", "name": "sw25", "x": 122, "y": 1170, "rot": -90, "switch": 25, "label": "Left 3-Bank Bot.", "src": "M2 fig p17 bank face x~130"},
-    {"type": "target", "name": "sw26", "x": 122, "y": 1115, "rot": -90, "switch": 26, "label": "Left 3-Bank Mid.", "src": "M2 fig p17"},
-    {"type": "target", "name": "sw27", "x": 122, "y": 1065, "rot": -90, "switch": 27, "label": "Left 3-Bank Top", "src": "M2 fig p17"},
-    {"type": "target", "name": "sw89", "x": 802, "y": 1218, "rot": 81.5, "switch": 89, "label": "Right 3-Bank Bot.", "src": "M2 fig p17 bank face x~790; M6.8d: moved from 800,1210 rot 85 to its drawn face on p17 (8-14 units lower). M6.8d: r86a-c showed the kick works but the ball hit target 91 in the mouth and rolled back (EXIT BLOCKED every kick; Gary: the crypt ball never comes out)."},
-    {"type": "target", "name": "sw90", "x": 796, "y": 1166, "rot": 81.5, "switch": 90, "label": "Right 3-Bank Mid.", "src": "M2 fig p17; M6.8d: moved from 798,1158 rot 85 to its drawn face on p17 (8-14 units lower). M6.8d: r86a-c showed the kick works but the ball hit target 91 in the mouth and rolled back (EXIT BLOCKED every kick; Gary: the crypt ball never comes out)."},
-    {"type": "target", "name": "sw91", "x": 789, "y": 1113.5, "rot": 81.5, "switch": 91, "label": "Right 3-Bank Top", "src": "M2 fig p17; M6.8d: moved from 795,1100 rot 85 to its drawn face on p17 (8-14 units lower). M6.8d: r86a-c showed the kick works but the ball hit target 91 in the mouth and rolled back (EXIT BLOCKED every kick; Gary: the crypt ball never comes out)."},
+    {"type": "target", "name": "sw25", "x": 125.8, "y": 1174.9, "rot": -90, "switch": 25, "label": "Left 3-Bank Bot.", "src": "After M6.9: as drawn on p17: front x 132.1, y 1152.3-1198.8, a plain 1-inch target 47 wide (41 flat between its rounded ends), 5.8 between neighbours. The LE photo, projected at target height, agrees. The centre sits 6.3 behind the front; size_x 34.8 makes the VPX face 47 wide; was 122,1170 rot -90, 43 wide. Before: M2 fig p17 bank face x~130", "size_x": 34.8},
+    {"type": "target", "name": "sw26", "x": 125.8, "y": 1122.6, "rot": -90, "switch": 26, "label": "Left 3-Bank Mid.", "src": "After M6.9: as drawn on p17: front x 132.1, y 1100.0-1146.5, a plain 1-inch target 47 wide (41 flat between its rounded ends), 5.8 between neighbours. The LE photo, projected at target height, agrees. The centre sits 6.3 behind the front; size_x 34.8 makes the VPX face 47 wide; was 122,1115 rot -90, 43 wide. Before: M2 fig p17", "size_x": 34.8},
+    {"type": "target", "name": "sw27", "x": 125.8, "y": 1070.0, "rot": -90, "switch": 27, "label": "Left 3-Bank Top", "src": "After M6.9: as drawn on p17: front x 132.1, y 1047.0-1094.2, a plain 1-inch target 47 wide (41 flat between its rounded ends), 5.8 between neighbours. The LE photo, projected at target height, agrees. The centre sits 6.3 behind the front; size_x 34.8 makes the VPX face 47 wide; was 122,1065 rot -90, 43 wide. Before: M2 fig p17", "size_x": 34.8},
+    {"type": "target", "name": "sw89", "x": 805.4, "y": 1218.2, "rot": 82.9, "switch": 89, "label": "Right 3-Bank Bot.", "src": "After M6.9: as drawn on p17: front 796.5,1198.0 -> 801.6,1238.7 (ends y 1194.4-1241.6), a plain 1-inch target 47 wide (41 flat between its rounded ends), 5.8 between neighbours. The LE photo, projected at target height, agrees. The centre sits 6.3 behind the front; size_x 34.8 makes the VPX face 47 wide; was 802,1218 rot 81.5, 43 wide. Before: M2 fig p17 bank face x~790; M6.8d: moved from 800,1210 rot 85 to its drawn face on p17 (8-14 units lower). M6.8d: r86a-c showed the kick works but the ball hit target 91 in the mouth and rolled back (EXIT BLOCKED every kick; Gary: the crypt ball never comes out).", "size_x": 34.8},
+    {"type": "target", "name": "sw90", "x": 798.8, "y": 1166.0, "rot": 82.9, "switch": 90, "label": "Right 3-Bank Mid.", "src": "After M6.9: as drawn on p17: front 789.9,1145.8 -> 795.0,1186.4 (ends y 1142.1-1189.3), a plain 1-inch target 47 wide (41 flat between its rounded ends), 5.8 between neighbours. The LE photo, projected at target height, agrees. The centre sits 6.3 behind the front; size_x 34.8 makes the VPX face 47 wide; was 796,1166 rot 81.5, 43 wide. Before: M2 fig p17; M6.8d: moved from 798,1158 rot 85 to its drawn face on p17 (8-14 units lower). M6.8d: r86a-c showed the kick works but the ball hit target 91 in the mouth and rolled back (EXIT BLOCKED every kick; Gary: the crypt ball never comes out).", "size_x": 34.8},
+    {"type": "target", "name": "sw91", "x": 792.3, "y": 1113.7, "rot": 82.9, "switch": 91, "label": "Right 3-Bank Top", "src": "After M6.9: as drawn on p17: front 783.4,1093.5 -> 788.5,1134.2 (ends y 1089.9-1137.1), a plain 1-inch target 47 wide (41 flat between its rounded ends), 5.8 between neighbours. The LE photo, projected at target height, agrees. The centre sits 6.3 behind the front; size_x 34.8 makes the VPX face 47 wide; was 789,1113.5 rot 81.5, 43 wide. Before: M2 fig p17; M6.8d: moved from 795,1100 rot 85 to its drawn face on p17 (8-14 units lower). M6.8d: r86a-c showed the kick works but the ball hit target 91 in the mouth and rolled back (EXIT BLOCKED every kick; Gary: the crypt ball never comes out).", "size_x": 34.8},
     {"type": "wall", "name": "HouseRightBlock", "points": [[460.0, 226.0], [598.0, 209.5], [606.7, 214.9], [618.0, 223.8], [613.6, 261.6], [598.6, 267.8], [590.6, 279.3], [589.4, 293.2], [596.9, 307.6], [567.3, 345.8], [557.0, 384.0], [559.3, 384.5], [551.1, 393.9], [544.3, 388.0], [514.7, 422.2], [521.5, 428.1], [513.3, 437.5], [513.0, 448.0], [510.3, 448.0], [509.7, 439.0], [479.1, 441.2], [479.7, 450.2], [476.0, 385.6], [469.0, 376.0], [464.0, 300.0], [460.5, 240.0]], "height": 60, "visible": false, "milestone": "M6.5", "approx": true, "src": "M6.5: one solid outline at playfield level for everything right of the stairs. It covers the gargoyle 46 bracket, the area under the raised glitter plastic and the For Sale sign (-52, -41), the area behind target 68, and post L. In p17 (and in the photos b81c37e7 and le.png) this area is closed: the bracket stands against the stairs' right rail, target 68 runs from the bracket's foot to post R, post R almost touches the left pop, and the pop almost touches the house base and TopLaneGuideL. No ball can enter it on the machine, and it held every trap here (r70 575,305; 491,378; 490,298; 494,275; 536,390; 457,291). Edges: top = HouseBaseRight's bottom edge (462,232 -> 597,216), overlapped by 4-6; then TopLaneGuideL's lower point and face (606.7,214.9 -> 618,223.8); round the left pop's upper-left side at r 27, inside its 28.5 circle; to post R's centre (567.3,345.8; p17 15265/7474 hex post, purple post with a black ring in le.png); to target 68's upper end (p17 559.3,384.5). The front runs along target 68's face line (p17 513.3,437.5 -> 559.3,384.5), recessed 9 under the 43-wide target (551.1,393.9 / 544.3,388.0 / 514.7,422.2 / 521.5,428.1). Then p17 4652's tab at the target's foot (513,448). Bracket 46's front (p17 4633/4648, 479.7,450.2 -> 510.3,448) is recessed 9 under target 46 (509.7,439 / 479.1,441.2). The bracket's left side (p17 4640, 476,385.6) follows the stairs' right rail (p17 16578/16568) 2-4 outside the stairs' footprint (edge 458.4 at y 240, 461.7 at y 300, 465.3 at y 376), so a ball under the lifted stairs cannot roll out to the right. Invisible: on the machine the bracket, target, plastics and sign are what you see"},
     {"type": "wall", "name": "HouseBracketR", "points": [[476.0, 385.6], [506.7, 384.1], [509.7, 439.0], [479.1, 441.2]], "height": 60, "visible": true, "material": "Metal", "milestone": "M6.5", "approx": true, "src": "M6.5: the stainless bracket under the right gargoyle (visible part; HouseRightBlock already holds it for the physics). p17 4640 (left side 476,385.6 -> 479.7,450.2), 4637 (right side 506.7,384.1 -> 510.3,448), top 4671/4673 (y 378-382). The front is recessed 9 behind the drawn front (479.7,450.2 -> 510.3,448) so target 46's face is the surface a ball hits. p38 (rubber figure, drawn without the ramps) shows the same bracket at ~475-505 x 382-447. Photo le.png: a stainless bracket under the gargoyle with the green target face at its foot"},
     {"type": "wall", "name": "HouseBracketL", "points": [[336.0, 397.0], [378.0, 390.0], [379.0, 433.0], [375.7, 450.8], [345.8, 456.6]], "height": 60, "visible": true, "material": "Metal", "milestone": "M6.5", "approx": true, "src": "M6.5: the stainless bracket under the left gargoyle, joined to the end of the stairs' left rail. p17 4557 (sides 335.1,402.3 -> 347.5,465.4 and 365,396.5 -> 377.4,459.6; the bracket leans ~11 deg, the right one ~3 deg, as drawn), top 3411/4559 (y 392-399), left rail end 16568/16570 (377.4,432.8). The right edge is x 378-379, the stairs' rail line. The front is recessed 9 behind the drawn front (p17 4552/4564, 347.5,465.4 -> 377.4,459.6) for target 45. It overlaps HouseLeftWing's front corner (342,416 lies inside it), so the two make one outline. p38 shows the same leaning bracket at ~335-375 x 392-467"},
@@ -907,8 +907,8 @@
           "flippers"
         ],
         "aim": [
-          122,
-          1115
+          126,
+          1123
         ],
         "guess": 88
       },
@@ -1014,8 +1014,8 @@
           "flippers"
         ],
         "aim": [
-          798,
-          1158
+          799,
+          1166
         ],
         "guess": 52
       },
@@ -1194,8 +1194,8 @@
           "flippers"
         ],
         "aim": [
-          122,
-          1170
+          126,
+          1175
         ],
         "guess": 90
       },
@@ -1209,8 +1209,8 @@
           "flippers"
         ],
         "aim": [
-          122,
-          1065
+          126,
+          1070
         ],
         "guess": 86
       },
