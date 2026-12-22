@@ -209,12 +209,14 @@ pwsh -File scripts/Suite-Test.ps1 -Title ehoh -Rev r77                # run_in_b
 - **Ready for Gary** (Gary, 2026-12-21: "there should really never be a time when you tell me to test something and it doesn't
   work because you should have already tested it"): `suite.ready` lists every item he will be asked to try (`ask` = the question),
   each with its proof: a `shot` (and which `way`), a `play` (a plunge), an `event` (a coil the game fires once the balls in `after`
-  are locked), or `missing` = no test yet. The report ends with that table. It counts real flipper strokes and plunges on this build
-  folder with VPW physics on, also from other runs there (`Play-Test.ps1 -Scenario 'flip:R:48 x5'` inside the shot's window), and
-  never a placed ball. Too few tries, under `min_rate`, or not run = no. **Ask him only what says yes.**
+  are locked), `phys` (physics items: tap pass, live catch, inlane, cradle), or `missing` = no test yet. The report ends with that table. It counts real flipper strokes and plunges on this build
+  folder with VPW physics on, also from other runs there (`Play-Test.ps1 -Scenario 'flip:R:48 x5'` within 1 % of the suite's own
+  aim), and never a placed ball. A scenario's path stops at y 1450; the report carries it on to the bats (right in 855 of 868 balls,
+  r125m69 and r155m610), so a ball that rolls between them doesn't count as back at the flippers. Too few tries, under `min_rate`, or not run = no. **Ask him only what says yes.**
   When the suite aimed a shot badly, shoot it again on the same build at the better aim, at least `repeat` tries at one %
-  (`'flip:L:81.9 x10'`; with `after 25 26 27` when the shot has `first`): the newest such series then counts, and the row still
-  names the suite's own result. Shots with `gate` or `targets_up` can't be proven that way. **A plain `flip:` at one of the
+  (`'flip:L:81.9 x10'`; with `after 25 26 27` when the shot has `first`): the newest such series that makes `min_rate`
+  then counts, and the row still names the suite's own result. A lock the game keeps shut in a multiball (Elvira's trunk) needs
+  `newgame`: `'flip:R:68 x10 newgame after 25 26 27 wait 1 expect 34 35 28'`, about 60 s a try. Shots with `gate` or `targets_up` can't be proven that way. **A plain `flip:` at one of the
   `at_pct` of a check with `gate_open` opens the control gate** (Elvira: `flip:L:80`, `82`, `84`): for the gate-shut route take
   81.9, not 82 (r125m69: 82 % gave ten shots at an open gate).
 - **The search** (`templates/autotest.vbs`, `aim:` items): the ball is cradled on the flipper, the bat drops and fires
@@ -249,8 +251,10 @@ pwsh -File scripts/Suite-Test.ps1 -Title ehoh -Rev r77                # run_in_b
   40 units above height 20 for 5 s hangs there: `STUCK height_<h> x,y after <item>`, a failure in both reports; the test then frees it.
 - **Cups at the ramps' ends** (`test.ramp_cups`: `name`, `at`, `r`, the `switch` behind it): every ball's stay is timed and printed in both
   reports, from getting into the cup to falling below height 20 and to its switch (`CUP right ramp cup: 0.10 s in the cup, 0.33 s to
-  switch 5`). Longer than `test.cup_max_s` to the switch = the table's fault, by name (`HANGS in the right ramp cup, 2.3 s`), and the
-  shot fails for that, not for a missed switch. 2 s is a guess until the real ball is timed on video. Add the left cup when it is built.
+  switch 5`). Longer than `test.cup_max_s` to the switch is logged as `HANGS in the right ramp cup, 2.3 s`. The suite report calls it a
+  wobble when the ball came out by itself within twice that limit (r155m610: 2 of 47, 1.01 and 1.05 s, moving all the time). Later than
+  that, or still there after 5 s, is a hang: the table's fault, by name, and the shot fails for that, not for a missed switch. The limit
+  comes from the real ball on video (Elvira: 0.44-0.75 s on three machines, limit 1.0).
 - **A full lock lets its balls go one by one** (the garage: 8 to 15 s after it is full, then 2.6 s apart). The next item waits until they are
   out (`ATReleasing`), and a ball still counted as locked is never parked (r146nx s2: two of three were lifted as they came free).
 - **Other balls** are held in the air over the shooter lane while a shot is aimed and followed (`ATKeepClear`), in every test build; a ball
