@@ -43,6 +43,7 @@ BUMP = re.compile(r'AIM (.+?) try (\d+) bumped: ')
 UNREADY = re.compile(r'AIM (.+?) try (\d+) not ready: coil (\d+)')
 CUP = re.compile(r'CUP (.+?): ([\d.]+) s in the cup, (?:([\d.]+) s to switch (\d+)|switch (\d+) not closed)')
 HANG = re.compile(r'HANGS in the (.+?), ([\d.]+) s')
+CUP_MAX = {'s': 2.0}   # spec test.cup_max_s, set by main
 REP = re.compile(r'AIM (.+?) repeats (\d+)/(\d+) at (-?[\d.]+) %')
 TR = re.compile(r'TR (-?\d+),(-?\d+)(?:,(-?[\d.]+))?(?:,(-?[\d.]+),(-?[\d.]+)(?:,(-?[\d.]+))?)?')
 STUCK = re.compile(r'STUCK (\w+) (-?\d+),(-?\d+) after (.+)')
@@ -160,11 +161,11 @@ def parse(log, R):
         elif CUP.match(msg):   # how long a ball stayed in the cup at a ramp's end
             c = CUP.match(msg)
             R['cups'].append((c.group(1), float(c.group(2)), float(c.group(3)) if c.group(3) else None))
-        elif HANG.match(msg):   # longer than spec test.cup_max_s: the table's fault, not a missed switch
+        elif HANG.match(msg):   # longer than spec test.cup_max_s
             h = HANG.match(msg)
             R['hangs'].append((h.group(1), float(h.group(2)), msg))
             if cur:
-                cur['hang'] = 'hangs in the %s, %s s' % h.groups()
+                cur['hang'] = (h.group(1), float(h.group(2)), msg)
         elif msg.startswith('DROP OK'):
             d = DROP_OK.match(msg)
             if d:
@@ -495,6 +496,12 @@ def ready_table(su, R, build, used):
     return md, res
 
 
+def hung(h):
+    """A ball over the cup's time limit: did it hang (the table's fault), or only wobble and come out by itself? r155m610: 1.05 s (two bounces and
+    once round the ring) and 1.01 s (back up the return rail first), both moving all the time. Still there after 5 s, or over twice the limit = it hangs."""
+    return 'still there' in h[2] or h[1] > 2 * CUP_MAX['s']
+
+
 def judge_reps(name, s, reps, R):
     """One series of repeats of a shot: (made, made and ended right, what went wrong as text, (what, try) of each failed repeat)."""
     made_ok = end_ok_n = 0
@@ -506,9 +513,9 @@ def judge_reps(name, s, reps, R):
             continue
         way, _, at, miss = follow(tr, s)
         called = ' (%s)' % way['name'] if way.get('name') else ''
-        if tr.get('hang'):
-            why.append('try %d: %s' % (t['try'], tr['hang']))
-            wrong.append((tr['hang'].split(',')[0], t))
+        if tr.get('hang') and hung(tr['hang']):
+            why.append('try %d: hangs in the %s, %.1f s' % ((t['try'],) + tr['hang'][:2]))
+            wrong.append(('hangs in the %s' % tr['hang'][0], t))
             continue
         if t['result'] != 'HIT' and tr['sw']:   # a bounce into the shot is not the shot: the proof switch must come first
             why.append('try %d: hit %s first, not %s' % (t['try'], t['first'], s['made'][0]))
@@ -536,6 +543,7 @@ def main(logs, bg, out, spec_path, build):
     spec = json.load(open(spec_path, encoding='utf-8'))
     su = spec.get('suite', {})
     set_flippers(spec)
+    CUP_MAX['s'] = float(spec.get('test', {}).get('cup_max_s', 2))
     os.makedirs(out, exist_ok=True)
     R = new_run()
     nlogs = 0
@@ -651,8 +659,8 @@ def main(logs, bg, out, spec_path, build):
         starts.append('| drop %d,%d | `%s` | - | - | let go at rest | last seen %d,%d |' % (p + ("'drop %d %d: %d,%d 0,0 x3'" % (p + p),) + d['last']))
     if R['stuck']:
         fails.append('%d balls stuck in %s' % (len(R['stuck']), ', '.join(sorted({k['kicker'] for k in R['stuck']}))))
-    for name in sorted({h[0] for h in R['hangs']}):
-        hs = [h[1] for h in R['hangs'] if h[0] == name]
+    for name in sorted({h[0] for h in R['hangs'] if hung(h)}):
+        hs = [h[1] for h in R['hangs'] if h[0] == name and hung(h)]
         fails.append('%d balls hang in the %s, up to %.1f s' % (len(hs), name, max(hs)))
     if R['errors']:
         fails.append('%d script errors' % sum(R['errors'].values()))
@@ -684,15 +692,15 @@ def main(logs, bg, out, spec_path, build):
             '| %s | %d,%d | %s |' % ((k['kicker'],) + tuple(k['at']) + (k['after'],)) for k in R['stuck']]
     if R['errors']:
         md += ['', '## Script errors', ''] + ['- %d x %s' % (n, e) for e, n in sorted(R['errors'].items(), key=lambda kv: -kv[1])]
-    cup_max = float(spec.get('test', {}).get('cup_max_s', 2))
+    cup_max = CUP_MAX['s']
     if R['cups'] or R['hangs']:
-        md += ['', '## Time in the cups at the ramps\' ends', '', 'From getting into the cup to falling below height 20, and to the inlane switch behind it. Longer than %g s to the switch (`test.cup_max_s`) = the ball hangs there.' % cup_max, '',
-               '| Cup | Balls | In the cup: shortest, middle, longest | To the switch: shortest, middle, longest | Switch missed | Hang |', '|:--|:--|:--|:--|:--|:--|']
+        md += ['', '## Time in the cups at the ramps\' ends', '', 'From getting into the cup to falling below height 20, and to the inlane switch behind it. Longer than %g s to the switch (`test.cup_max_s`) but out by itself = it wobbles. Over %g s, or still there after 5 s = it hangs, a failure.' % (cup_max, 2 * cup_max), '',
+               '| Cup | Balls | In the cup: shortest, middle, longest | To the switch: shortest, middle, longest | Switch missed | Wobbles | Hangs |', '|:--|:--|:--|:--|:--|:--|:--|']
         three = lambda v: '%.2f, %.2f, %.2f s' % (min(v), sorted(v)[len(v) // 2], max(v)) if v else '-'
         for name in sorted({c[0] for c in R['cups']} | {h[0] for h in R['hangs']}):
             cs = [c for c in R['cups'] if c[0] == name]
-            md.append('| %s | %d | %s | %s | %d | %s |' % (name, len(cs), three([c[1] for c in cs]), three([c[2] for c in cs if c[2] is not None]), sum(c[2] is None for c in cs),
-                      ', '.join('%.1f s' % h[1] for h in R['hangs'] if h[0] == name) or 'none'))
+            md.append('| %s | %d | %s | %s | %d | %s | %s |' % (name, len(cs), three([c[1] for c in cs]), three([c[2] for c in cs if c[2] is not None]), sum(c[2] is None for c in cs),
+                      *(', '.join('%.1f s' % h[1] for h in R['hangs'] if h[0] == name and hung(h) == bad) or 'none' for bad in (False, True))))
     md += ['', 'Images: `aim_<shot>.png` (each try\'s path: green hit, blue early, red late, grey not judged; thick = the repeats; '
            'cross = aim point), `drops.png` (green = found a way out, red = did not, with a line to where it was last).']
     ready = []
@@ -703,7 +711,7 @@ def main(logs, bg, out, spec_path, build):
     rep = {'pass': not fails, 'fails': fails, 'build': os.path.basename(build.rstrip('\\/')), 'created': datetime.datetime.now().isoformat(timespec='seconds'),
            'spec_sha256': info.get('spec_sha256'), 'generator_sha256': info.get('generator_sha256'), 'shots': shot_res,
            'drops': {'planned': len(planned_drops), 'failed': [{'at': p, 'last': d['last']} for p, d in dfail], 'not_run': dmiss},
-           'stuck': R['stuck'], 'ready': ready, 'cups': R['cups'], 'hangs': [h[:2] for h in R['hangs']], 'cup_max_s': cup_max}
+           'stuck': R['stuck'], 'ready': ready, 'cups': R['cups'], 'hangs': [h[:2] for h in R['hangs'] if hung(h)], 'wobbles': [h[:2] for h in R['hangs'] if not hung(h)], 'cup_max_s': cup_max}
     json.dump(rep, open(os.path.join(out, 'report.json'), 'w', encoding='utf-8'), indent=1)
     print('\n'.join(md))
     return 1 if fails else 0

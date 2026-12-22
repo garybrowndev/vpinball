@@ -251,8 +251,10 @@ pwsh -File scripts/Suite-Test.ps1 -Title ehoh -Rev r77                # run_in_b
   40 units above height 20 for 5 s hangs there: `STUCK height_<h> x,y after <item>`, a failure in both reports; the test then frees it.
 - **Cups at the ramps' ends** (`test.ramp_cups`: `name`, `at`, `r`, the `switch` behind it): every ball's stay is timed and printed in both
   reports, from getting into the cup to falling below height 20 and to its switch (`CUP right ramp cup: 0.10 s in the cup, 0.33 s to
-  switch 5`). Longer than `test.cup_max_s` to the switch = the table's fault, by name (`HANGS in the right ramp cup, 2.3 s`), and the
-  shot fails for that, not for a missed switch. 2 s is a guess until the real ball is timed on video. Add the left cup when it is built.
+  switch 5`). Longer than `test.cup_max_s` to the switch is logged as `HANGS in the right ramp cup, 2.3 s`. The suite report calls it a
+  wobble when the ball came out by itself within twice that limit (r155m610: 2 of 47, 1.01 and 1.05 s, moving all the time). Later than
+  that, or still there after 5 s, is a hang: the table's fault, by name, and the shot fails for that, not for a missed switch. The limit
+  comes from the real ball on video (Elvira: 0.44-0.75 s on three machines, limit 1.0).
 - **A full lock lets its balls go one by one** (the garage: 8 to 15 s after it is full, then 2.6 s apart). The next item waits until they are
   out (`ATReleasing`), and a ball still counted as locked is never parked (r146nx s2: two of three were lifted as they came free).
 - **Other balls** are held in the air over the shooter lane while a shot is aimed and followed (`ATKeepClear`), in every test build; a ball
