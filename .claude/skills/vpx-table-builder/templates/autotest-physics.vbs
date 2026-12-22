@@ -14,6 +14,7 @@
 '   phys:cradle:<L|R>:<vy>     a ball dropped onto the held bat, half way along it: bounces off it and ms until it is still
 '   phys:catch:<L|R>:<ms>      a ball sent onto the bat, the bat fired so it is up <ms> before the ball arrives
 '   phys:tap:<L|R>:<ms>        a cradled ball, the bat let down for <ms> and raised again: does it pass to the other bat
+'   phys:repeat:...            the same flipper shot many times, one script value changed at a time (autotest-repeat.vbs)
 ' Flipper shots (flip:<side>:<pct>) also log "PHYS flipexit": the ball's speed and direction as it leaves the bat.
 Dim atPhys : atPhys = ""             ' the physics item running ("" = none)
 Dim atPhysSkip : atPhysSkip = False  ' the item finished: the next item may take the ball at once (no ATBack wait)
@@ -149,6 +150,8 @@ Sub ATPhysBegin(tg, bl, s)
 			If InStr(tg(0) & ":", ":u2:") > 0 Then ATBat ATOther(atPhysSide), True
 		Case "tap"
 			ATBat "L", True : ATBat "R", True
+		Case "repeat"
+			ATRepeatBegin tg
 	End Select
 End Sub
 
@@ -210,7 +213,7 @@ End Sub
 Sub ATPhysParkOthers(id)
 	Dim b, i, r, held, n, pk : b = GetBalls : pk = BldRescue : n = 0
 	For i = 0 To UBound(b)
-		held = (b(i).ID = id) Or (b(i).X >= 850 And b(i).Y > 1900)
+		held = (b(i).ID = id) Or (b(i).X >= %LANE_X% And b(i).Y > %LANE_Y%)
 		For Each r In atRest
 			If Abs(b(i).X - r(0)) < 40 And Abs(b(i).Y - r(1)) < 40 Then held = True
 		Next
@@ -234,6 +237,7 @@ Sub ATPhysTick
 		Case "cradle" : ATPhysCradle bl, t
 		Case "catch" : ATPhysCatch bl, t
 		Case "tap" : ATPhysTap bl, t
+		Case "repeat" : ATPhysRepeat bl, t
 	End Select
 End Sub
 
@@ -336,7 +340,7 @@ Sub ATPhysInlane(bl, t)
 	End If
 	If atPhysD("v") < 0 And bl.Y > fl(3) - 60 Then atPhysD("v") = ATSpeed(bl)   ' its speed as it reaches the bat
 	If atPhysD("v") >= 0 And ATDist(bl, fl(2), fl(3)) > atPhysD("top") Then atPhysD("top") = ATDist(bl, fl(2), fl(3))
-	If bl.Y > 1500 And t >= atPhysD("p") Then
+	If bl.Y > %INPATH_Y% And t >= atPhysD("p") Then
 		atPhysD("p") = t + 5
 		ATLog "INPATH " & t & " " & Round(bl.X, 1) & "," & Round(bl.Y, 1) & "," & Round(bl.Z, 1) & " v " & Round(bl.VelX, 2) & "," & Round(bl.VelY, 2) & "," & Round(bl.VelZ, 2) & _
 			" spin " & Round(bl.AngMomX, 1) & "," & Round(bl.AngMomY, 1) & "," & Round(bl.AngMomZ, 1) & " bat " & Round(ATFlObj(atPhysSide).CurrentAngle, 1)
@@ -352,7 +356,7 @@ Sub ATPhysInlane(bl, t)
 		If tb >= 0 And tb < 0.97 Then r = "crossed"
 		If bl.Y > fl(3) + 100 Then r = "drain"
 	End If
-	If r = "" And (t > 8000 Or (atPhysD("v") >= 0 And bl.Y < 1300)) Then r = "away"
+	If r = "" And (t > 8000 Or (atPhysD("v") >= 0 And bl.Y < %AWAY_Y%)) Then r = "away"
 	If r <> "" Then
 		ATPhysLog "inlane " & atPhysSide & " from=" & Mid(atPhys, 15) & " result=" & r & " v_at_bat=" & ATR(atPhysD("v")) & " top=" & CInt(atPhysD("top")) & _
 			" length=" & CInt(fl(4)) & " other_pct=" & CInt(tb * 100) & " ms=" & t & " at=" & CInt(bl.X) & "," & CInt(bl.Y)

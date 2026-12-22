@@ -1,0 +1,117 @@
+{
+ "_about": "Elvira's small hardware, third part (looks-review.md points 10 to 12): the ribbed guides between the top lanes, the printed cover and board of the left ramp's light barrier, the control gate's plate. Numbers only: photos and results stay under 'root', never in git. Two tools read this file: hardware_look.py ('cells' to 'parts') and plates.py ('photos', 'toys'). VPX units (47.06 = 1 inch), h = height above the playfield.",
+ "_gen_table": [
+  "looks-ehoh.json, 'add': {\"file\": \"looks-hardware3.json\", \"by\": \"hardware\"} and {\"file\": \"looks-hardware3.json\", \"by\": \"plates\", \"take\": true, \"toys\": [\"ramp34\"]}; and 'skip' LaneHood1, LaneHood2, LaneHood3 at looks-plastics.json: these guides take their place.",
+  "After a change here: hardware_look.py build <this file> and plates.py build <this file> ramp34."
+ ],
+ "_corrections": {
+  "poster with four figures": "there is none. The women are printed on the playfield (web-ref/house/place-without-house_whole_281s.jpg): it belongs to the playfield's art, about x 226 to 311, y 249 to 311 there (height 0 in cf9b4a57, +-3)",
+  "blue GARAGE tile": "no garage part: Stern's plastic 830-5066-28, the cover of the receiver of switch 34 (5.18 item 3; p17 draws its bracket at x 233 to 270, y 400 to 470). It stands 56 to 138 high, so it is 45 units nearer the player than it looks at height 50",
+  "top right gate's bracket": "in looks-hardware2.json already"
+ },
+ "root": "F:/Spike2/builder/elvira",
+ "out": "models/hardware3b",
+ "blender": "F:/Spike2/builder/tools/blender-5.3.1/Blender Foundation/Blender 5.3/blender.exe",
+ "image": "Hw3Atlas",
+ "cells": {
+  "_src": "own drawings. Teal read off cf9b4a57 (lit from below: 10,90,100 between the points, 80,220,215 on them) and an owner's picture (40,95,95; points 110,200,190); steel as looks-hardware2.json",
+  "pyramids": {"size": [160, 256], "draw": "dimples", "n": [10, 16], "color": "#12686e", "color2": "#86e6e0", "map": "top"},
+  "teal": {"size": [32, 32], "color": "#0c4a55"},
+  "boss": {"size": [64, 64], "draw": "round", "color": "#0f5661", "color2": "#2f9aa2", "n": 2},
+  "bossTop": {"size": [32, 32], "color": "#17707a", "map": "top"},
+  "brushed": {"size": [128, 96], "draw": "brushed", "color": "#747276", "spread": 6},
+  "steelTop": {"size": [32, 32], "draw": "brushed", "color": "#9e9ca6", "spread": 5},
+  "chrome": {"size": [32, 32], "color": "#a9afb6"},
+  "steel": {"size": [32, 32], "draw": "brushed", "color": "#7f8286", "spread": 5},
+  "cross": {"size": [64, 64], "draw": "cross", "map": "top", "color": "#aeb5bc", "color2": "#46545e"}
+ },
+ "kit": {
+  "_guide_src": "550-7401-05 (5.3, p39). Measured in both overhead photos (cf9b4a57, d0617d71): top 51 to 52 high, 32.9 wide, 130 to 182; the side walls hang down to about 35; a smooth round boss of 12 round each screw (looks-hardware2.json draws the screws, at 51, and the one on the light barrier's foot). 10 pyramids across, 16 to 17 along, counted in an owner's picture. Drawn solid: see-through it would cost a draw call every frame, and in the photos hardly anything shows through",
+  "guide": [{"slab": [[-16.4, -26], [16.4, -26], [16.4, 26], [-16.4, 26]], "h": [36, 51], "bevel": 1.2, "cell": "teal", "top": "pyramids"}],
+  "boss": [{"lathe": [[12, 37, "boss"], [12, 50.9], [11.4, 51.4, "bossTop"], [0, 51.4]], "seg": 24}],
+  "rivet": [{"lathe": [[5.2, 0, "chrome"], [4.8, 1.4, "cross"], [0, 1.8]], "seg": 16}]
+ },
+ "meshes": [
+  {
+   "name": "Hw3Guides",
+   "material": "Hw3Plastic",
+   "static_rendering": true,
+   "smooth": 40,
+   "items": [
+    {"kit": "guide", "at": [[709.3, 156, 0]], "_src": "p17 (692.8 to 725.7), posts at y 127.9 and 184.3"},
+    {"kit": "guide", "at": [[617.6, 155.2, 0]], "_src": "posts at y 127.5 and 183; the house hides most of it"},
+    {"kit": "guide", "at": [[799.6, 154, 0]], "_src": "estimated the same part: only its left side shows beside plate -26; upper post at y 125.5"},
+    {"kit": "boss", "at": [[708.9, 127.9, 0], [708.9, 184.3, 0], [617.6, 127.5, 0], [617.6, 183, 0], [799.8, 125.5, 0], [799.8, 182, 0]], "_src": "the posts of the spec"}
+   ]
+  },
+  {
+   "name": "Hw3Metal",
+   "material": "Hw3Steel",
+   "static_rendering": true,
+   "smooth": 40,
+   "items": [
+    {
+     "shape": {"slab": [[479.6, 61], [523.3, 77.8], [517.3, 95.2], [469.1, 84.7], [470.9, 72.2]], "h": [48, 50], "cell": "brushed", "top": "steelTop"},
+     "at": [[0, 0, 0]],
+     "_what": "the control gate's plate",
+     "_src": "web-ref/house/place-without-house_whole_281s.jpg, its camera from 10 known places (2 to 6 px off, one 11): corners at height 50 (estimated: the level of the plates round it; 10 higher moves it 8 toward the player). p17 draws the bracket at 458 to 562, 50 to 128"
+    },
+    {"kit": "rivet", "at": [[477.4, 81.6, 50], [511.7, 84.7, 50]]}
+   ]
+  }
+ ],
+ "targets": {},
+ "materials": {
+  "Hw3Plastic": {"_why": "hard clear plastic, drawn solid", "roughness": 0.85, "glossy_color": 8421504, "clearcoat_color": 4210752},
+  "Hw3Steel": {"_why": "the values of Hw2Steel (looks-hardware2.json): not a VPX metal, that comes out black", "base_color": 11842740, "roughness": 0.55, "glossy_color": 5263440, "glossy_image_lerp": 1.0, "clearcoat_color": 2105376, "edge": 0.6}
+ },
+ "parts": {},
+ "photos": {
+  "cf9b4a57": {"file": "source/stern-site/cf9b4a57*", "cam": [3436.0168273, -0.3147523, -0.0030705, -0.0030685, -532.432172, -1176.1757687, 2463.1805747, 1348.3905488, 2178.3246863]},
+  "0109e8ae": {
+   "file": "source/stern-site/0109e8ae*",
+   "cam": [2522.8544165, -0.8628786, -0.0915485, -0.8040874, -507.0883865, 220.4957696, 1033.0173949, 1292.0377048, 844.1232965],
+   "hide": [[[930, 1395], [1010, 1437], [1085, 1484], [1160, 1530], [1160, 1580], [900, 1580]]]
+  }
+ },
+ "toys": {
+  "ramp34": {
+   "out": "models/hardware3/ramp34",
+   "frame": {"at": [248.7, 446.5, 0], "turn": 29.7},
+   "atlas": 420,
+   "ppu": 4,
+   "margin": 6,
+   "frame_src": "four corners in five photos (cf9b4a57, d0617d71, 0109e8ae, fececb95 and one of the feature film): place +-2, turn +-2, height +-3",
+   "meshes": {
+    "Hw3Ramp34": {
+     "pivot": [0, 0, 0],
+     "follows": "",
+     "shapes": [
+      {
+       "name": "cover",
+       "poly": [[-22.3, 0, 138.0], [22.3, 0, 138.0], [22.3, 0, 56.0], [-22.3, 0, 56.0]],
+       "out": [0, 1, 0],
+       "thick": 2.4,
+       "edge": "#1b1d24",
+       "back": "#14151a",
+       "tex": {
+        "photos": ["0109e8ae", "cf9b4a57"],
+        "fill": "#16203c",
+        "corners": {"0109e8ae": [[1000.1, 1357.6], [1135.3, 1321.4], [1219.9, 1461.4], [1087.8, 1505.5]], "cf9b4a57": [[877.9, 921.3], [934.3, 941.0], [947.2, 1027.5], [894.7, 1006.3]]}
+       },
+       "src": "830-5066-28: 44.6 wide, 79 to 87 high (82 taken)"
+      },
+      {
+       "name": "board",
+       "loft": [[-26.4, 10.8, -17.4, -15.6, 54], [-26.4, 10.8, -17.4, -15.6, 129]],
+       "tex": {"f": "#3d423e", "b": "#20352a", "top": "#cbb65c", "l": "#cbb65c", "r": "#cbb65c"},
+       "ppu": 1,
+       "src": "the receiver board: yellow edges seen in three photos, 15.8 behind the cover, +-3"
+      },
+      {"name": "foot", "loft": [[-18, 22.3, -2.4, 24.7, 54.6], [-18, 22.3, -2.4, 24.7, 57]], "tex": "#24262c", "ppu": 1, "src": "its near corners at height 57 in both overhead photos, +-3"}
+     ]
+    }
+   }
+  }
+ }
+}

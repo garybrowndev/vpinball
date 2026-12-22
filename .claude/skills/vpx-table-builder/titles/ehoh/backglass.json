@@ -1,0 +1,27 @@
+{
+ "_about": "Elvira's backglass (m7-looks-plan.md L11) for scripts/backglass.py: numbers only. The picture and the .directb2s stay under 'root': the artwork is Stern's (Gary: on SERVER and his own cabinet only).",
+ "root": "F:/Spike2/builder/elvira",
+ "out": "models/backglass/elvira-le",
+ "name": "Elvira's House of Horrors LE (Stern 2019)",
+ "artwork": "Stern Pinball",
+ "screen": [1920, 1080],
+ "screen_src": "VPinballX.ini on the cabinet, 2026-12-22: BackglassDisplay = LG 32 FHD [3840, 0], 1920 x 1080; B2SBackglassServer/ScreenRes.txt says the same place (@3840)",
+ "translite": {
+  "file": "models/backglass/translite-le.png",
+  "box": [96, 0, 1728, 1080],
+  "src": "the LE's glass is 1.6 wide to 1 high (6374734d, 799 x 500; aa250fa7, 2400 x 1500). At full height that is 1728 of the screen's 1920. Not stretched, nothing cut off",
+  "made_by": "scripts/tint_art.py: colours from 6374734d (the LE's print, small), fine lines from aa250fa7 (another edition, the same drawing, 2400 wide) where both agree (87 %); the logo's letters from 65f17845"
+ },
+ "strips": [
+  {"box": [0, 0, 96, 1080], "lamps": [220, 223, 226, 229, 232, 235]},
+  {"box": [1824, 0, 96, 1080], "lamps": [238, 241, 244, 247, 250, 253]}
+ ],
+ "strips_src": "lamps 220 to 288 are SPEAKER 1 to 23, red, green, blue each (node 7, BACKBOX SPEAKER LIGHTS, ws2812node; the ROM's own device list). LEDs 1 to 12 are shown. Which LED sits where round the speakers is in no source: 1 to 6 left and 7 to 12 right, top to bottom, is chosen",
+ "first_id": 101,
+ "look": {"hues": 12, "starts": [0.15, 0.55], "shown": [0.37, 0.94], "white": 0.35},
+ "every_ms": 200,
+ "groups": 2,
+ "look_src": "18 choices of colours tried on two recordings of the real ROM (attract 75 s, game 140 s). 12 hues have the ROM's own purple, green, magenta, blue and amber among them (8 turned magenta pink), two brightness steps are enough; the 'shown' values are the medians of the recorded levels in each step. One strip every 100 ms: 8.4 repaints a second in attract mode, 6.8 in a game; the first version (3 steps, 4 groups every 100 ms) had 24.8 and 18.5",
+ "lights": false,
+ "lights_why": "off for M7.1: measured on the cabinet 2026-12-22 (build bgl1, attract mode, 2 x 25 s each), the backglass with its lights put the 99 % mark of the GPU time per frame up by 0.26 ms (4.26 to 4.52 on average; the same thing twice differed by 0.15), and the limit was 0.1"
+}

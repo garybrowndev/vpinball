@@ -8,11 +8,12 @@
 #   a table's Sub SolAutoPlunger(e) was replaced by core.vbs's SolAutoPlunger(p, e) (2026-12-20, "Wrong number of
 #   arguments or invalid property assignment: 'SolAutoPlunger'").
 #   And every script-level name that hides a VBScript built-in (Dim atN hides Atn), which the compile cannot see.
-#   Exit 2 for either.
+#   Exit 2 for either. Exit 3 = there is no such file.
 param(
    [Parameter(Mandatory)][string]$Path,
    [string[]]$SystemScripts = @('F:\Spike2\builder\vpx-pinned\scripts\core.vbs', 'F:\Spike2\builder\vpx-pinned\scripts\controller.vbs', 'F:\Spike2\builder\elvira\vpmu\spike2.vbs')
 )
+if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) { "SYNTAX NOT CHECKED: no such file: $Path"; exit 3 }   # it used to say "syntax ok" (2026-12-21)
 function Get-TopLevelProcs([string]$file) {
    $inClass = $false
    foreach ($line in Get-Content $file) {

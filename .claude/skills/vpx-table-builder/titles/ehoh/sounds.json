@@ -1,0 +1,85 @@
+{
+  "_about": [
+    "Which part of Elvira makes which sound. scripts/gen_sounds.py reads it; 'python -I scripts/gen_sounds.py --coverage titles/ehoh' lists every part with its sound.",
+    "set: the sound set (sound-sets/<set>.json). Another set = another word here.",
+    "hits: parts whose own event makes the sound. walls: what a wall is made of, for the ball's knocks. roll: what a ball rolls on above the playfield. coils: what a coil sounds like and where. moves: parts a motor or a coil moves, by the kind of drive; the hum follows the part itself.",
+    "no_sound: why a part has none, and what moves on the real machine but is silent here.",
+    "What a wall is made of is read off the photos and the spec's materials, not measured.",
+    "Which motor: manual p53 (5.27 turret: 5 V mini gear motor; 5.28 house stairs: 24 V, 12 turns a minute, clutched) and p56 (5.34 crypt: the same 24 V motor). The house diverter's motor is not named there: taken as the 24 V one."
+  ],
+  "set": "vpx-example",
+  "hits": {
+    "bumper": ["LeftPop", "RightPop", "BottomPop"],
+    "slingshot_left": ["LeftSlingShot"],
+    "slingshot_right": ["RightSlingShot"],
+    "target": ["sw25", "sw26", "sw27", "sw89", "sw90", "sw91", "sw45", "sw46", "sw68", "sw74", "sw75", "sw38"],
+    "drop_target_down": ["sw38"],
+    "spinner": ["sw81"],
+    "gate": ["ControlGate", "TopRightGate"],
+    "rubber": [
+      "Band_RightOrbitBand", "Band_RightLoopBand", "Band_CryptLinkBand", "Band_TrunkPlateBand",
+      "Post_TopLaneL_Top_ring", "Post_TopLaneL_Bot_ring", "Post_TopLaneM_Top_ring", "Post_TopLaneM_Bot_ring", "Post_TopLaneR_Top_ring", "Post_TopLaneR_Bot_ring",
+      "Post_HouseRight_L_ring", "Post_HouseRight_R_ring", "Post_LOutlaneAdj_ring", "Post_LInlaneTop_ring", "Post_ROutlaneAdj_ring", "Post_RInlaneTop_ring", "Post_TrunkTop_ring",
+      "Post_TopLaneL_Top", "Post_TopLaneL_Bot", "Post_TopLaneM_Top", "Post_TopLaneM_Bot", "Post_TopLaneR_Top", "Post_TopLaneR_Bot",
+      "Post_HouseRight_L", "Post_HouseRight_R", "Post_LOutlaneAdj", "Post_LInlaneTop", "Post_ROutlaneAdj", "Post_RInlaneTop", "Post_TrunkTop",
+      "Post_RightOrbitBand_Top", "Post_RightOrbitBand_Bot", "Post_RightBankTop", "Post_RightLoopBand_Top", "Post_RightLoopBand_Bot",
+      "Post_CryptLinkBand_L", "Post_CryptLinkBand_R", "Post_TrunkPlateBand_Top", "Post_TrunkPlateBand_Bot"
+    ],
+    "rollover": ["sw1", "sw2", "sw5", "sw6", "sw22", "sw32", "sw35", "sw63", "sw64", "sw83"],
+    "drain": ["Drain", "LeftOutDrain", "RightOutDrain"]
+  },
+  "walls": {
+    "metal": [
+      "LeftLaneGuide", "RightLaneGuide", "ShooterLaneWall", "ShooterLaneRight", "ShooterFlap", "TopRightArc", "TopLeftArc", "LeftOrbitDivider", "LeftOrbitLowerGuide",
+      "RightOrbitGuide", "TopLaneGuideL", "TopLaneGuideR", "GarageLoop", "GarageLockRight", "GarageLockFloor", "GarageLockPost", "UnderLeftChute", "LeftRampGuide",
+      "TrunkBlock", "TrunkBackGuide", "HouseBracketL", "HouseBracketR", "HouseBaseUnderStairs", "HouseTopPlate", "HouseLowPlate", "HouseTopGuide", "HouseTopRight", "HouseDiverter",
+      "GargoyleBracketL", "GargoyleBracketR", "CryptRightWall", "CryptKickerFloor", "CryptKickerHoodN", "CryptKickerHoodS", "RightBankBlockTop"
+    ],
+    "plastic": [
+      "CryptBox", "CryptDoor", "RightBankBlock", "TopLaneDivider", "PopBottomLeftGuide", "HouseLeftWing", "HouseRightBlock", "HouseBaseLeft", "HouseBaseRight", "HouseRoof",
+      "RightRampPad", "LeftRampCup", "RightRampCup", "RightRampCover", "LeftOrbitTopRim"
+    ],
+    "wood": ["LeftOuterWall"],
+    "apron": ["Apron"]
+  },
+  "roll": {
+    "metal": [
+      "LeftRampFlap", "LeftRampChute", "LeftRampChuteMid", "LeftRampChuteUp", "LeftRampChuteBend", "LeftRampChuteTop", "LeftRampUTurn", "RightRampFlap",
+      "HouseRampLip", "HouseRampStairs", "HouseRampStairsUp", "HouseRampTop", "HouseRampFlat", "HouseTopWing", "HouseTopPlate", "HouseLowPlate", "CryptKickerFloor"
+    ],
+    "plastic": [
+      "LeftRampReturn", "LeftRampReturnTrunk", "LeftRampReturnEnd",
+      "RightRampChute", "RightRampChuteTop", "RightRampUTurnUp", "RightRampUTurnOver", "RightRampReturn", "RightRampReturnLow", "RightRampReturnEnd"
+    ]
+  },
+  "coils": {
+    "1":  {"on": "trough", "at": "BallRelease", "label": "trough: a ball into the shooter lane"},
+    "2":  {"on": "autoplunger", "at": "swPlunger", "label": "auto plunger"},
+    "11": {"on": "kick", "at": "TrunkExit", "label": "trunk eject"},
+    "13": {"on": "coil_on", "off": "coil_off", "at": "GarageLockPost", "label": "garage lock post"},
+    "14": {"on": "drop_target_up", "at": "sw38", "label": "garage drop target reset"},
+    "15": {"on": "coil_on", "off": "coil_off", "at": "HouseLockExit", "label": "house lock post (a post that drops, rules.md: no kicker)"},
+    "17": {"on": "kick", "at": "CryptVUK", "label": "crypt kicker"},
+    "18": {"on": "kick", "at": "CellarExit", "label": "cellar kicker"},
+    "19": {"on": "coil_on", "off": "coil_off", "at": "ControlGate", "label": "control gate"}
+  },
+  "moves": {
+    "motor": ["CryptScoop", "HouseStairs", "HouseDiverter"],
+    "motor_small": ["HouseTurret"],
+    "clunk": ["TrunkLid"]
+  },
+  "no_sound": {
+    "sw34": "opto (left ramp entrance): a light beam",
+    "sw43": "opto (house ramp): a light beam",
+    "sw71": "opto (right ramp exit): a light beam",
+    "sw76": "opto (crypt): a light beam",
+    "sw39": "opto (garage lock 1): a light beam",
+    "sw40": "opto (garage lock 2): a light beam",
+    "sw41": "opto (garage lock 3): a light beam",
+    "ShooterFlapIn": "a script helper, not a part of the machine",
+    "shaker motor (coil 7)": "in the cabinet, not on the playfield; the table does nothing with it",
+    "ball under the playfield": "between a hole and its kicker the ball is not on the table: no rolling there",
+    "balls in the trough": "they are only counted, not on the table: no clatter under the apron",
+    "nudge, tilt bob, coin door": "no recording in the set"
+  }
+}

@@ -1,0 +1,95 @@
+{
+  "_about": "The Munsters Pro (Stern 2019), skeleton made by scripts/new_title.py from VPMU's device list of munsters_128. Coordinates are VPX units read off the manual's switch figure rendered at 1 px per unit. \"src\" says where a value came from; \"approx\" marks hand-read values. \"unplaced\" = devices with a number but no position yet: they are not built.",
+  "table": {
+    "file_stem": "The Munsters Pro (Stern 2019) Claude M1",
+    "table_name": "The Munsters Pro (Claude build)",
+    "author": "Claude (vpx-table-builder)",
+    "version": "0.1.0-m1",
+    "rom": "munsters_128",
+    "work_folder": "munsters",
+    "b2s_name": "munsters_128",
+    "width": 952,
+    "height": null,
+    "playfield_image": "manual/pf_switches.png",
+    "figure": {
+      "pdf_page": null,
+      "frame_pt": null
+    }
+  },
+  "parts": [
+    {"type": "timer", "name": "PinMAMETimer", "interval": 1, "enabled": false},
+    {"type": "timer", "name": "PulseTimer", "interval": 1, "enabled": false}
+  ],
+  "trough": {
+    "switches": [
+      20,
+      19,
+      18,
+      17,
+      16,
+      15
+    ],
+    "jam": 21,
+    "balls": 6,
+    "coil": 1,
+    "src": "device list munsters_128.csv: Trough 1 first; balls = the trough switches closed at rest"
+  },
+  "coils": {
+    "auto_plunger": 2,
+    "left_flipper": 3,
+    "right_flipper": 4,
+    "left_sling": 5,
+    "right_sling": 6,
+    "pops": [
+      11,
+      12,
+      19
+    ]
+  },
+  "flipper_eos": {
+    "left": 11,
+    "right": 12
+  },
+  "unplaced": [
+    {"what": "flippers LeftFlipper and RightFlipper: pivots, length, start and end angle", "milestone": "M1", "from": "the switch figure's bat outlines"},
+    {"what": "outer walls, top arch, apron", "milestone": "M1", "from": "the rubber figure (drawn without ramps) first"},
+    {"what": "lane guides: outlane / return lane dividers, return lane to flipper", "milestone": "M1", "from": "the rubber figure; the guide's end is computed from the flipper (retro M3)"},
+    {"what": "shooter lane walls; plunger, swPlunger (impulse_plunger), BallRelease (trough_exit)", "milestone": "M1", "from": "the switch figure; the ball drops onto the plunger from above (lesson 55)"},
+    {"what": "Drain, LeftOutDrain, RightOutDrain (role drain)", "milestone": "M1", "from": "under the apron"},
+    {"switch": 1, "label": "LEFT OUTLANE", "address": "8-SW-17", "guess": "trigger", "milestone": "M1"},
+    {"switch": 2, "label": "LEFT RETURN LANE-LEFT", "address": "8-SW-18", "guess": "trigger", "milestone": "M1"},
+    {"switch": 3, "label": "LEFT RETURN LANE-RIGHT", "address": "8-SW-21", "guess": "trigger", "milestone": "M1"},
+    {"switch": 5, "label": "RIGHT RETURN LANE", "address": "8-SW-19", "guess": "trigger", "milestone": "M1"},
+    {"switch": 6, "label": "RIGHT OUTLANE", "address": "8-SW-20", "guess": "trigger", "milestone": "M1"},
+    {"switch": 7, "label": "LEFT SLINGSHOT", "address": "8-SW-30", "guess": "wall (sling)", "milestone": "M1"},
+    {"switch": 8, "label": "RIGHT SLINGSHOT", "address": "8-SW-29", "guess": "wall (sling)", "milestone": "M1"},
+    {"switch": 22, "label": "SHOOTER LANE", "address": "8-SW-28", "guess": "trigger", "milestone": "M1", "note": "where the ball rests on the plunger"},
+    {"switch": 28, "label": "DRAGULA TARGET (X2)", "address": "8-SW-22", "guess": "target", "milestone": "M2"},
+    {"switch": 29, "label": "DRAGULA KICKER", "address": "8-SW-23", "guess": "kicker (vuk)", "milestone": "M2", "note": "a hole or a kicker: read how the ball gets in and out from its assembly page"},
+    {"switch": 31, "label": "LILY TARGET (X2)", "address": "8-SW-12", "guess": "target", "milestone": "M2"},
+    {"switch": 32, "label": "SHOOTER LANE-UPPER", "address": "8-SW-8", "guess": "trigger", "milestone": "M2", "note": "a second switch in the shooter lane"},
+    {"switch": 34, "label": "LEFT SPINNER", "address": "9-SW-18", "guess": "spinner", "milestone": "M2"},
+    {"switch": 37, "label": "TARGET 1", "address": "9-SW-19", "guess": "target", "milestone": "M2"},
+    {"switch": 38, "label": "TARGET 2", "address": "9-SW-20", "guess": "target", "milestone": "M2"},
+    {"switch": 39, "label": "KITTY TARGET", "address": "9-SW-8", "guess": "target", "milestone": "M2"},
+    {"switch": 40, "label": "TARGET 3", "address": "8-SW-10", "guess": "target", "milestone": "M2"},
+    {"switch": 41, "label": "TARGET 4", "address": "8-SW-11", "guess": "target", "milestone": "M2"},
+    {"switch": 45, "label": "HERMAN OPTO", "address": "9-SW-21", "guess": "trigger (opto)", "milestone": "M5", "note": "which toy or lane it watches: read the figure"},
+    {"switch": 50, "label": "LEFT POP BUMPER", "address": "9-SW-28", "guess": "bumper", "milestone": "M1"},
+    {"switch": 51, "label": "RIGHT POP BUMPER", "address": "9-SW-29", "guess": "bumper", "milestone": "M1"},
+    {"switch": 52, "label": "BOTTOM POP BUMPER", "address": "9-SW-30", "guess": "bumper", "milestone": "M1"},
+    {"switch": 53, "label": "LEFT TOP LANE", "address": "9-SW-31", "guess": "trigger", "milestone": "M1"},
+    {"switch": 54, "label": "RIGHT TOP LANE", "address": "9-SW-16", "guess": "trigger", "milestone": "M1"},
+    {"switch": 59, "label": "GRANDPA EJECT", "address": "9-SW-10", "guess": "kicker (vuk)", "milestone": "M2", "note": "a hole or a kicker: read how the ball gets in and out from its assembly page"},
+    {"switch": 64, "label": "LEFT ORBIT", "address": "9-SW-22", "guess": "trigger", "milestone": "M2", "note": "reached once the orbits are traced (M3)"},
+    {"switch": 65, "label": "RIGHT ORBIT", "address": "9-SW-23", "guess": "trigger", "milestone": "M2", "note": "reached once the orbits are traced (M3)"},
+    {"switch": 68, "label": "SPOT OPTO", "address": "9-SW-11", "guess": "trigger (opto)", "milestone": "M5", "note": "which toy or lane it watches: read the figure"},
+    {"switch": 69, "label": "LEFT RAMP MADE", "address": "9-SW-12", "guess": "trigger on a ramp", "milestone": "M4", "note": "goes in with its ramp"},
+    {"switch": 70, "label": "RIGHT RAMP MADE", "address": "9-SW-9", "guess": "trigger on a ramp", "milestone": "M4", "note": "goes in with its ramp"},
+    {"coil": 13, "label": "UP POST", "address": "9-DR-0", "guess": "mech (post)", "milestone": "M5"},
+    {"coil": 14, "label": "GRANDPA EJECT", "address": "9-DR-1", "guess": "kicker (vuk)", "milestone": "M2", "note": "kicks the ball out of its hole"},
+    {"coil": 15, "label": "TRAP DOOR-SPOT", "address": "9-DR-6", "guess": "mech", "milestone": "M5", "note": "read what it moves from its assembly page"},
+    {"coil": 16, "label": "MAGNET", "address": "9-DR-7", "guess": "mech (magnet)", "milestone": "M5", "note": "a trigger with role \"magnet\" and a mech of kind \"magnet\""},
+    {"coil": 17, "label": "DRAGULA KICKER", "address": "8-DR-8", "guess": "kicker (vuk)", "milestone": "M2", "note": "kicks the ball out of its hole"}
+  ]
+}

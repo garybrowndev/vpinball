@@ -10,8 +10,8 @@ next table closer to one shot; mark a row **done** (with the commit) when the sk
 | Asked Gary: title, manual, playfield (3 questions) | Plan said to | One batched question: title + EULA + SERVER test OK; manual and figures are found, not asked (`assets.md`) | done (this file, assets.md) |
 | Asked Gary separately for the EULA tick | Found the card after the first question | Same batched question | done (assets.md order) |
 | Review gate before the cabinet | Gary asked for it | Keep: it is the second and last planned touchpoint before play | kept |
-| Read part positions by eye off gridded zooms | Page 17's numbers are vector glyphs, not text; no OCR used | Try Windows' built-in OCR (WinRT `Windows.Media.Ocr`) on the rendered figure to get label boxes automatically; or PAD's `devicexy.py` (switch X/Y from the game data, research-builder) | open |
-| Traced walls, slings, lane guides by hand | No geometry source but the figure | Vectorise the figure's paths (`get_drawings()`) into wall candidates, choose by hand | open |
+| Read part positions by eye off gridded zooms | Page 17's numbers are vector glyphs, not text; no OCR used | Try Windows' built-in OCR (WinRT `Windows.Media.Ocr`) on the rendered figure to get label boxes automatically; or PAD's `devicexy.py` (switch X/Y from the game data, research-builder) | done 2026-12-22: `read_figures.py` reads the numbers from the pixels against the device list (`figures.md`) |
+| Traced walls, slings, lane guides by hand | No geometry source but the figure | Vectorise the figure's paths (`get_drawings()`) into wall candidates, choose by hand | done 2026-12-22, another way: a ball rolled over the rubber figure (`read_figures.py`); behind the ramps still by hand |
 | Ten build/runtime traps (lessons.md 1-10) | First time through | Each fixed in the generator or scripts | done |
 | Cabinet collision with the table editor's run | Two sessions, one cabinet | Check `Win32_Process` AND ask the main session who holds the cabinet; wait for an explicit "done" | done (SKILL.md cabinet rules) |
 | Popups on SERVER from a broken -Convert call | Wrapper bug | `Invoke-Vpx.ps1` named parameters, timeout, kill | done |
@@ -21,7 +21,7 @@ next table closer to one shot; mark a row **done** (with the commit) when the sk
 | Touchpoint / manual step | Why it was needed | Fix for next time | State |
 |:--|:--|:--|:--|
 | Gary asked "what about the mechs?" | The plan's milestone list wasn't shown to him with the game's own mech list | Show the mech inventory (device CSV coils + motors) with the M1 review, mapped to milestones | open |
-| Read ~110 lamp labels by eye on a raster figure | Raster, no text | Same OCR fix as M1; fit the raster on 2 features automatically (template match of the flipper outlines) | open |
+| Read ~110 lamp labels by eye on a raster figure | Raster, no text | Same OCR fix as M1; fit the raster on 2 features automatically (template match of the flipper outlines) | done 2026-12-22: read and lined up by `read_figures.py`; the hand-made map was up to 28 units off at the top |
 | Target facing and spinner angles guessed | The figure shows them only roughly | Read them from the figure's outline direction; Gary's play confirms | open |
 | Harness ran out of balls before the sweep finished | 3-ball game | Harness restarts a game | done (378ceeacb) |
 | Chose which switches to leave out (ramps, locks) | A flat table would fake ramp shots / locked balls | Rule in SKILL.md: a switch goes in only when its mech or ramp exists | done (SKILL.md) |
@@ -46,3 +46,28 @@ next table closer to one shot; mark a row **done** (with the commit) when the sk
 | Gary: "treat your play of the game as the major way" | I was leaning on his play to find problems | SKILL.md: Claude's own play tests are the main evidence; screenshots every 15 s for looks | done |
 | Gary: say exactly which shot to make, and where on the flipper | My flipper tests fired by time, which covered only the base third of the bat and meant nothing he could reproduce | Position-fired flipper shots (`flip:<side>:<pct>`), `flip_contact.py`; every play-test ask names flipper + point on the bat + expected result (SKILL.md) | done |
 | Gary asked about posts, rubbers, rails and top-lane guides | The milestone list came from the plan, not from the manual: posts, rubbers and the right ramp had no milestone, M8 called looks optional, M7 was missing | Coverage rule in SKILL.md: map every page of the manual's parts section to a milestone before a title starts (Elvira's map in its README); milestones renumbered M1-M8, looks required | done |
+
+## M8, preparation: The Munsters Pro (2026-12-22)
+
+The skill read step by step for a second game, before its manual was downloaded. "Elvira only" = the step as written worked for her alone.
+
+| Step | What stood in the way | Fix | State |
+|:--|:--|:--|:--|
+| 1 Gather: which title | No list of candidates, and nothing said how to compare them | `next-titles.md` | done |
+| 1 Gather: Stern's files | Browser, one entry at a time; photos picked "by aspect ratio and look" after downloading | `stern_sources.py`: names, sizes and pixel sizes first | done, tried on 5 titles |
+| 1 Device list | A command by hand in an environment variable; Elvira's folder of ROM sets | `Get-DeviceList.ps1` | done, 9 games |
+| 1 Manual: figures | Elvira only: p17, p22, p38 all over the skill. Munsters: p16, p19, p34 | `manual_index.py` finds them; frame and table height too | done. On Elvira's manual: the same pages and the same frame as used. **Not tried on a second manual** |
+| 1 Manual: numbers | "Cross-checked" had no tool; done by reading | `manual_index.py --devices` | done. Elvira: 249 addresses agree, 0 differ |
+| 1 Rubber figure on the table's scale | The picture the collision check needs (`p38_vpx.png`) was made by hand | `register_figure.py` writes it | done. Elvira: the same picture (correlation 0.99999) |
+| 1 Guided Setup | A command by hand with timings for one machine load | `New-TestRom.ps1` with a picture to check | done: worked at the 4th try on Munsters. The first three "succeeded" by exit code; only the picture showed they had not |
+| 1 Rules first | Written for the whole playfield: readme, rulesheet and videos before modelling | Not needed for M1; the ROM's own readme and VPMU's notes cover the devices | open for M2 |
+| 2 Spec | Its format was written down nowhere but in Elvira's spec; all numbers typed | `new_title.py`, `spec-format.md` | done. Elvira's numbers come out the same as the typed ones |
+| 2 Spec: positions | Read by eye off gridded crops (M1, M2 above) | `read_figures.py`, `draft_spec.py`; `figures.md` has the numbers | done on Elvira's manual, the only one here: M1's 17 lines filled in, 22 of 34 switches, 70 of 71 inserts, 20 of 22 posts. **Not tried on a second manual**, draft not played |
+| 4 Build | Runs with other numbers | Dry runs with The Munsters Pro's and Deadpool Pro's numbers: generator, script check, `-Convert`, `-Audit`; then one with Munsters' real ROM on the cabinet (2026-12-22, `d1`) | done: basic check 10 of 10, 56 of 56 drops, no script errors, at real speed. Still Elvira's geometry, not Munsters' |
+| 4 Build: Drain | The geometry check stops a new spec at the drain and an old-style trough kicker | Said in `spec-format.md` | done |
+| 5 Test: ROM folder | Elvira only: the shared test folder links `roms-F`; any other game would not have started | Play-Test takes the title's own folder and stops with a clear message if the set isn't there | done, message not seen live |
+| 5 Test: generator and templates | Fixed numbers: switch 22, `sw1`/`sw6`, x 434, x 850, y 1450/1650/1900, two flippers only, the 1360 x 768 display | Taken from the spec (`table_places.py`, `table.display`); a third flipper by its coil | done. Elvira's packs before and after: the same in every file. VPW's aim correction covers the lower pair only |
+| 5 Test: magnet | No magnet part in the generator | A `mechs` kind `magnet` (VPX: `cvpmMagnet` in core.vbs) | done as code; its radius, strength and grab are guesses until M5 compares them with a video |
+| 6 Suite | Its shot list needs lanes and ramps; an M1 table has none, and the install gate asked for a report all the same | A basic check instead (`autotest-basic.vbs`): trough, plunger, flippers, drains, next ball, ball count. The gate demands all of it | done |
+| 7 Cabinet | Nothing Elvira only. The set's NVRAM on the cabinet is shared with the three Munsters tables there | Install-Cabinet backs it up as before | no change |
+| Questions to Gary | Title, licence tick, OK for SERVER runs | With a set that is here only the title is left | one question |
