@@ -3,7 +3,7 @@
  "ini": "F:/Spike2/builder/test/server-cabview2.ini",
  "kicker": "CryptVUK",
  "at_once": 2,
- "watch": ["HouseTurret", "HouseWin148", "HouseWin192", "HouseStairs", "HouseRampStairs", "HouseRampStairsUp", "HouseDiverter", "CryptScoop", "CryptSkull", "CryptDoor", "TrunkLid", "sw38", "GarageLockPost", "ControlGate", "TopRightGate", "sw81", "BeastBoosterPlate"],
+ "watch": ["HouseTurret", "HouseWin148", "HouseWin192", "HouseStairs", "HouseRampStairs", "HouseRampStairsUp", "HouseDiverter", "CryptScoop", "CryptSkull", "CryptDoor", "TrunkLid", "sw38", "GarageLockPost", "ControlGate", "TopRightGate", "sw81", "BeastBoosterPlate", "HwSlingL", "HwSlingHitL", "HwSlingR", "HwSlingHitR", "HwPopRing1", "HwPopRing2", "HwPopRing3", "HwBat1", "HwBat2", "HwFlap"],
  "damping": {"sw81": 0.99999},
  "views": {
   "turret": {"look": [406, 240, 320], "far": 950, "up": 35},
@@ -16,7 +16,12 @@
   "gateControl": {"look": [560, 60, 60], "far": 1000, "up": 86},
   "spinner": {"look": [798, 915, 60], "far": 600, "up": 40},
   "diverter": {"look": [380, 60, 120], "far": 1000, "up": 86},
-  "post": {"look": [125, 380, 30], "far": 600, "up": 60}
+  "post": {"look": [125, 380, 30], "far": 600, "up": 60},
+  "slingLeft": {"look": [205, 1535, 20], "far": 750, "up": 60},
+  "slingRight": {"look": [664, 1535, 20], "far": 750, "up": 60},
+  "pops": {"look": [616, 290, 25], "far": 520, "up": 40},
+  "flippers": {"look": [434, 1800, 30], "far": 1100, "up": 50},
+  "lane": {"look": [880, 760, 30], "far": 900, "up": 60}
  },
  "poses": {
   "turret-0": {"mech": {"3": 0}, "view": "turret", "show": ["HouseTurret"], "why": "opto 4 (sw60), where it rests: Elvira"},
@@ -49,6 +54,16 @@
   "diverter-up": {"mech": {"1": 180}, "view": "diverter", "show": ["HouseDiverter"], "why": "sw52 UP: into the house lock"},
   "diverter-down": {"mech": {"1": 0}, "view": "diverter", "show": ["HouseDiverter"], "why": "sw53 DOWN"},
   "post-up": {"coil": {"13": 0}, "view": "post", "show": ["GarageLockPost"]},
-  "post-down": {"coil": {"13": 1}, "view": "post", "show": ["GarageLockPost"], "why": "the ROM holds coil 13 for 1.567 s"}
+  "post-down": {"coil": {"13": 1}, "view": "post", "show": ["GarageLockPost"], "why": "the ROM holds coil 13 for 1.567 s"},
+  "sling-left-rest": {"view": "slingLeft", "show": ["HwSlingL", "HwSlingHitL"]},
+  "sling-left-kick": {"do": "HwSling_LeftSlingShot : HwBack_LeftSlingShot = 99999999", "view": "slingLeft", "show": ["HwSlingL", "HwSlingHitL"], "why": "the picture a kick shows for 90 ms, held"},
+  "sling-right-rest": {"view": "slingRight", "show": ["HwSlingR", "HwSlingHitR"]},
+  "sling-right-kick": {"do": "HwSling_RightSlingShot : HwBack_RightSlingShot = 99999999", "view": "slingRight", "show": ["HwSlingR", "HwSlingHitR"]},
+  "pops-rest": {"view": "pops", "show": ["HwPopRing1", "HwPopRing2", "HwPopRing3"]},
+  "pops-hit": {"again": "LeftPop.PlayHit : RightPop.PlayHit : BottomPop.PlayHit", "view": "pops", "show": ["HwPopRing1", "HwPopRing2", "HwPopRing3"], "why": "hit again and again, so the rings stay near their lowest"},
+  "flippers-rest": {"view": "flippers", "show": ["HwBat1", "HwBat2"]},
+  "flippers-up": {"again": "LeftFlipper.RotateToEnd : RightFlipper.RotateToEnd", "view": "flippers", "show": ["HwBat1", "HwBat2"]},
+  "flap-rest": {"view": "lane", "show": ["HwFlap"]},
+  "flap-ball": {"ball": [899, 700, 25, 0, 0], "again": "ShooterFlap.Collidable = False : For Each atPoseV In GetBalls : atPoseV.X = 899 : atPoseV.Y = 700 : atPoseV.VelX = 0 : atPoseV.VelY = 0 : Next", "view": "lane", "show": ["HwFlap"], "why": "a launched ball on its way up the lane, held at y 700"}
  }
 }

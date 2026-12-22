@@ -33,21 +33,20 @@ def wood(gray, inner):
     return int(np.argmax(h))
 
 
-def distance(free):
-    """For every pixel the distance to the nearest pixel that isn't free (exact, by columns and rows)."""
+def distance(free, most=80):
+    """For every pixel the distance to the nearest pixel that isn't free (exact, by columns and rows), up to `most`."""
     h, w = free.shape
-    big = 1e6
-    g = np.where(free, big, 0.0)
+    g = np.where(free, most, 0).astype(np.int32)
     for y in range(1, h):
-        g[y] = np.minimum(g[y], g[y - 1] + 1)
+        np.minimum(g[y], g[y - 1] + 1, out=g[y])
     for y in range(h - 2, -1, -1):
-        g[y] = np.minimum(g[y], g[y + 1] + 1)
-    g = np.minimum(g, 80.0)
-    g2 = g * g
-    out = g2.copy()
-    for d in range(1, 80):
-        out[:, d:] = np.minimum(out[:, d:], g2[:, :-d] + d * d)
-        out[:, :-d] = np.minimum(out[:, :-d], g2[:, d:] + d * d)
+        np.minimum(g[y], g[y + 1] + 1, out=g[y])
+    g *= g
+    out = g.copy()
+    for d in range(1, min(most, w)):
+        far = g + d * d
+        np.minimum(out[:, d:], far[:, :-d], out=out[:, d:])
+        np.minimum(out[:, :-d], far[:, d:], out=out[:, :-d])
     return np.sqrt(out)
 
 
@@ -157,7 +156,7 @@ def simplify(p, tol):
     return np.concatenate([run(p[:a + 1])[:-1], run(np.concatenate([p[a:], p[:1]]))[:-1]])
 
 
-def standing(gray, grey, line=55, lighter=8, darker=14):
+def standing(gray, grey, line=55, lighter=6, darker=14):
     """Pixels that aren't bare wood: patches of another shade, and lines dark enough to be an edge (print and cut-outs in the wood are
     drawn fainter)."""
     d = gray.astype(np.float32) - grey
@@ -182,7 +181,7 @@ def flat_things(gray, solid):
         hl, hs = pieces(~rim, 1)
         full = (hl != hl[0, 0])[1:-1, 1:-1]          # the part with its inside
         a = int(full.sum())
-        if a > 9000 or a < 0.3 * w * h:
+        if a > 9000 or a < 0.3 * w * h or max(w, h) > 95 and a < 0.2 * max(w, h) ** 2:      # longer than a slot and as thin: a lane guide
             continue
         g = gray[y0:y1, x0:x1]
         inner = distance(np.pad(full, 1))[1:-1, 1:-1] > 4
@@ -280,9 +279,27 @@ def beside(solid, hidden):
     return out
 
 
+def slit(q, hole, outside):
+    """Opens a hole (mask) of a part (mask q) to the outside (mask) the shortest way, two pixels wide."""
+    ys, xs = np.nonzero(hole)
+    for most in (24, 80, 240, 720, 2160):
+        y0, x0 = max(0, ys.min() - most), max(0, xs.min() - most)
+        c = (slice(y0, ys.max() + most + 1), slice(x0, xs.max() + most + 1))
+        if outside[c].any():
+            d = np.where(hole[c], distance(~outside[c], most), 1e9)
+            y, x = np.unravel_index(np.argmin(d), d.shape)
+            if d[y, x] < most:
+                break
+    v, u = np.nonzero(outside[c])
+    k = int(np.argmin((v - y) ** 2 + (u - x) ** 2))
+    n = 2 * max(abs(v[k] - y), abs(u[k] - x)) + 1
+    for a, b in {(int(round(s)), int(round(t))) for s, t in zip(np.linspace(y, v[k], n), np.linspace(x, u[k], n))}:
+        q[y0 + a:y0 + a + 2, x0 + b:x0 + b + 2] = False
+
+
 def without_holes(mask, small=60):
-    """Cuts parts of a mask into pieces without holes (a wall outline can't have one): tiny holes are filled, others get a cut one
-    pixel wide through their middle. Returns [(piece as mask, x0, y0)]."""
+    """Cuts parts of a mask into pieces without holes (a wall outline can't have one): tiny holes are filled, others are opened to the
+    outside the shortest way. Returns [(piece as mask, x0, y0)]."""
     out = []
     todo = [(mask, 0, 0)]
     while todo:
@@ -300,22 +317,29 @@ def without_holes(mask, small=60):
             if not hs:
                 out.append((q[1:-1, 1:-1], x0 + ox, y0 + oy))
                 continue
-            h = max(hs, key=lambda h: h[5])
-            q[:, int(np.median(np.nonzero(hl == h[0])[1]))] = False
+            slit(q, hl == max(hs, key=lambda h: h[5])[0], hl == outside)
             todo.append((q[1:-1, 1:-1], x0 + ox, y0 + oy))
     return out
 
 
-def walls(solid, inner, gray, off, seeds, lanes=()):
+def walls(solid, inner, gray, off, seeds, lanes=(), pops=()):
     """Everything a ball can't cover. solid: what isn't bare wood (without the flat things); inner: the table; off: the unit
-    of the first pixel; seeds: places a ball surely gets to; lanes: [(left, right, y)], open up to the next place a ball gets to. Returns {'outlines': [{'pts', 'area', 'box'}], 'reach': mask, 'solid': mask, 'cut_off': [(x, y, pixels)]}."""
+    of the first pixel; seeds: places a ball surely gets to; lanes: [(left, right, y)], open up to the next place a ball gets to;
+    pops: [(x, y, body's radius, cap's radius)]: a ball rolls under the cap up to the body, and the body is a part of its own.
+    Returns {'outlines': [{'pts', 'area', 'box'}], 'reach': mask, 'solid': mask, 'cut_off': [(x, y, pixels)]}."""
+    Y, X = np.ogrid[off:off + solid.shape[0], off:off + solid.shape[1]]
+    caps, bodies = np.zeros(solid.shape, bool), np.zeros(solid.shape, bool)
+    for x, y, body, cap in pops:
+        caps |= (X - x) ** 2 + (Y - y) ** 2 <= (cap + 5) ** 2            # with its blurred rim
+        bodies |= (X - x) ** 2 + (Y - y) ** 2 <= body ** 2
+    solid &= ~caps | ~inner
     # specks: a few pixels alone are print, not parts
     lab, ps = pieces(solid, 1)
     small = np.zeros(len(ps) + 2, bool)
     for n, x0, y0, x1, y1, a in ps:
         small[n] = max(x1 - x0, y1 - y0) < 7
     solid &= ~small[lab]
-    room = distance(~solid)
+    room = distance(~(solid | bodies))
     ok = room >= BALL - 3          # the lines have a width of their own, about 3 units on each side
     lab, ps = pieces(ok, 1)
     hit = set()
@@ -325,6 +349,7 @@ def walls(solid, inner, gray, off, seeds, lanes=()):
         hit |= set(np.unique(w[w > 0]).tolist())
     centre = np.isin(lab, list(hit)) if hit else np.zeros_like(ok)
     reach = distance(~centre) <= BALL - 3
+    reach |= caps & inner
     for left, right, y in lanes:
         a, b, y = int(round(left - off)), int(round(right - off)), int(round(y - off))
         over = np.flatnonzero(reach[:y, (a + b) // 2])
@@ -345,7 +370,7 @@ def walls(solid, inner, gray, off, seeds, lanes=()):
 
 class Lines:
     """The switch figure's lines as a fine picture (3 px per unit), to move the read outlines onto them."""
-    def __init__(self, shapes, width, height, skip=()):
+    def __init__(self, shapes, width, height, skip=(), picture=None):
         self.k, self.off = 3, -10
         im = Image.new('L', ((width + 20) * self.k, (height + 20) * self.k), 0)
         d = ImageDraw.Draw(im)
@@ -353,6 +378,11 @@ class Lines:
             if s.kind != 'arc' and id(s) not in skip and s.length > 25:
                 d.line([((x - self.off) * self.k, (y - self.off) * self.k) for x, y in s.pts], fill=255)
         self.a = np.asarray(im) > 0
+        if picture:                      # the figure is one itself: (ink, offset)
+            ink, off = picture
+            v = Image.fromarray((np.clip(ink, 0, 1) * 255).astype(np.uint8))
+            x = (self.off - off, self.off - off)
+            self.a = np.asarray(v.transform(im.size, Image.AFFINE, (1 / self.k, 0, x[0], 0, 1 / self.k, x[1]), Image.BICUBIC)) > 64
 
     def at(self, p):
         q = np.rint((p - self.off) * self.k).astype(int)

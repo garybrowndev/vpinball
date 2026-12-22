@@ -61,6 +61,7 @@
     }
   },
   "playfield": {
+    "views": "looks-views.json",
     "photo": "le",
     "px_per_unit": 2,
     "inserts": {"dim": 0.62, "dim_why": "an unlit insert is dark on the machine: 0.35 of the light (looks-light.json, art_dim_linear) is 0.62 of the picture's values"},
@@ -99,11 +100,12 @@
       {"name": "road round the garage", "put": "teal", "line": 2.5, "shade": [[150, "#1b2b31", 0.85], [215, "#1f3239", 0.7], [300, "#2a4d58", 0.3], [360, "#2a4d58", 0]], "outline": [[91, 470], [91, 418], [96, 436], [112, 442], [126, 424], [118, 395], [155, 300], [160, 272], [145, 255], [135, 235], [137, 205], [155, 175], [185, 160], [215, 156], [255, 166], [280, 190], [297, 235], [308, 300], [318, 395], [334, 440], [262, 446], [250, 350], [240, 315], [232, 262], [228, 228], [215, 213], [190, 215], [180, 228], [190, 245], [203, 265], [205, 290], [165, 420], [150, 455]]},
       {"name": "green light in the garage", "put": "#45c24b", "soft": 6, "outline": [[236, 212], [280, 206], [292, 250], [240, 254]]},
       {"name": "cellar stairs", "put": "#a01a15", "line": 2.5, "grain": 0.06, "shade": [[190, "#a01a15", 0.4], [310, "#7d2f2a", 0.9]], "outline": [[367, 190], [435, 184], [450, 310], [374, 316]]},
-      {"name": "pebbles before the cellar", "put": "#8e938d", "grain": 0.08, "outline": [[374, 316], [450, 310], [468, 400], [470, 455], [386, 455], [384, 400]]},
-      {"name": "blood round THE CELLAR", "put": "#e0262a", "line": 2, "outline": [[374, 330], [392, 326], [402, 314], [414, 324], [424, 306], [434, 324], [448, 322], [450, 340], [466, 348], [460, 366], [468, 384], [456, 398], [460, 418], [442, 416], [436, 436], [424, 424], [412, 446], [406, 424], [392, 428], [390, 406], [374, 402], [384, 384], [372, 364], [384, 350]]},
-      {"name": "THE CELLAR", "put": "#8c979b", "line": 3, "circle": [420.5, 374, 35]},
-      {"name": "pool, edge stones", "put": "#4a8580", "line": 2.5, "circle": [706, 344, 160]},
-      {"name": "pool, water", "put": {"swirl": ["#0c2a2e", "#1f5257", "#326f73", "#5b9797"]}, "line": 2, "circle": [706, 344, 146]},
+      {"name": "tread plate before the cellar, turquoise toward the player", "put": "#8d8f8c", "grain": 0.03, "tread": 9, "shade": [[395, "#8d8f8c", 0], [455, "#5fb3a6", 0.8]], "outline": [[374, 316], [450, 310], [468, 400], [470, 455], [386, 455], [384, 400]]},
+      {"name": "blood round THE CELLAR", "put": "#df2a22", "line": 2, "smooth": 2, "outline": [[426, 304], [436, 316], [448, 319], [450, 326], [458, 330], [460, 341], [458, 353], [464, 361], [466, 378], [468, 398], [460, 408], [454, 413], [456, 421], [450, 433], [444, 426], [436, 422], [428, 426], [422, 431], [417, 441], [408, 450], [404, 445], [402, 430], [394, 426], [385, 423], [382, 413], [377, 405], [374, 395], [375, 371], [372, 353], [374, 341], [382, 335], [382, 323], [392, 322], [402, 321], [410, 322], [418, 313]]},
+      {"name": "THE CELLAR", "put": "#a39a8c", "line": 3, "circle": [420.5, 374, 35], "text": {"lines": ["THE", "CELLAR"], "at": [420, 371.5], "height": 12.4, "lead": 1.5, "turn": 6, "font": "impact.ttf", "wide": 1.5},
+       "why": "set by us in a like letter; size, place, turn and the drips read off the bare playfield, which is not in the picture"},
+      {"name": "pool, ring of tiles", "put": "#86c4cc", "line": 2, "tiles": [706, 344, 46], "smooth": 2, "outline": [[628, 197], [680, 184], [720, 181], [765, 184], [810, 198], [850, 225], [872, 255], [881, 290], [880, 320], [868, 360], [850, 400], [825, 440], [790, 475], [755, 500], [715, 507], [685, 492], [664, 468], [658, 440], [655, 405], [645, 380], [625, 358], [590, 345], [562, 332], [548, 312], [545, 285], [553, 260], [573, 235], [600, 212]], "why": "the ring's way, the hole's place and the strokes' run read off the bare playfield, which is not in the picture; the colours from the real part beside it"},
+      {"name": "pool, water", "put": {"whirl": ["#0b2226", "#3f8f8f", "#cfe9e6"], "circle": [702, 342, 150], "hole": 0.27}, "line": 2, "smooth": 2, "outline": [[632, 212], [682, 200], [720, 197], [762, 200], [803, 213], [838, 238], [857, 264], [865, 292], [864, 318], [852, 355], [835, 392], [812, 428], [778, 462], [748, 485], [718, 491], [694, 478], [679, 459], [674, 438], [670, 400], [658, 371], [634, 344], [597, 330], [572, 319], [562, 303], [561, 288], [568, 268], [585, 247], [610, 225]]},
       {"name": "sky above the trunk", "put": "#2a72c4", "soft": 1, "outline": [[40, 902], [108, 902], [114, 950], [96, 968], [40, 972]]},
       {"name": "blue lane beside the trunk", "put": "#2433a0", "line": 2.5, "outline": [[30, 1083], [30, 1010], [95, 952], [108, 966], [65, 1022], [65, 1083]]}
     ],
@@ -262,9 +264,21 @@
         "name": "apron",
         "put": "#33363b",
         "outline": [[0, 1684], [290, 1890], [302, 1904], [385, 1938], [480, 1938], [566, 1898], [580, 1884], [850, 1682], [886, 1680], [888, 2107], [0, 2107]]
-      }
+      },
+      {"name": "slots the gargoyle brackets stand in", "put": "#1b1820", "outline": [[341, 424], [380, 424], [380, 455], [374, 462], [350, 462], [343, 453]]},
+      {"name": "the same, right of the stairs", "put": "#1b1820", "outline": [[476, 415], [516, 415], [519, 436], [511, 446], [484, 446], [477, 438]]},
+      {"name": "the same, left of the crypt", "put": "#1b1820", "outline": [[610, 792], [656, 795], [652, 815], [645, 828], [618, 824], [608, 813]]},
+      {"name": "the same, right of the crypt", "put": "#1b1820", "outline": [[732, 828], [768, 832], [766, 852], [760, 870], [737, 864], [728, 850]]},
+      {"name": "thin line of the clear ramp's lip over the right lane (the Premium's photo has it elsewhere)", "put": "near", "outline": [[868.8, 545], [873, 545], [873, 800], [868.8, 800]]}
     ],
     "copies": [
+      {"insert": "hands of fate, up to the right bank's slot", "why": "the photo shows the print right up to the slot; the filled-in art had a second face there and a strip of bare wood", "from": [776.5, 1162.0], "to": [776.5, 1162.0], "r": 103, "all": true, "outline": [[748, 1062], [793, 1062], [790, 1080], [787, 1090], [794, 1150], [800, 1200], [805, 1240], [803, 1262], [748, 1262]]},
+      {"insert": "beside the trunk's targets", "why": "the same on the left: OPEN THE TRUNK was cut, with purple smears below it", "from": [151.75, 1109.0], "to": [151.75, 1109.0], "r": 100, "all": true, "outline": [[135.5, 1012], [168, 1012], [168, 1196], [150, 1196], [138, 1206], [135.5, 1206]]},
+      {"insert": "round the right lane guide", "why": "the photo as it is, clear guide and all: in place of stripes of bare wood", "from": [767.5, 1549.0], "to": [767.5, 1549.0], "r": 96, "all": true, "outline": [[756, 1456], [790, 1456], [790, 1590], [772, 1622], [752, 1642], [745, 1634], [757, 1600]]},
+      {"insert": "round the left lane guide, upper half", "why": "the same on the left", "from": [85.5, 1502.5], "to": [85.5, 1502.5], "r": 65, "all": true, "outline": [[68, 1440], [103, 1440], [103.0, 1565.0], [69.2, 1565.0]]},
+      {"insert": "round the left lane guide, lower half", "why": "the same on the left", "from": [97.6, 1625.5], "to": [97.6, 1625.5], "r": 65, "all": true, "outline": [[103.0, 1563.0], [103, 1570], [110, 1608], [126, 1636], [112, 1650], [100, 1688], [84, 1680], [70, 1650], [69.2, 1563.0]]},
+      {"insert": "right edge of the right outlane, upper half", "why": "print and plastic up to the shooter lane, was bare wood", "from": [847.0, 1518.5], "to": [847.0, 1518.5], "r": 61, "all": true, "outline": [[834, 1460], [860, 1460], [860, 1577.0], [834.0, 1577.0]]},
+      {"insert": "right edge of the right outlane, lower half", "why": "print and plastic up to the shooter lane, was bare wood", "from": [847.0, 1633.5], "to": [847.0, 1633.5], "r": 61, "all": true, "outline": [[860, 1575.0], [860, 1692], [834, 1692], [834.0, 1575.0]]},
       {
         "insert": "four women on the garage road",
         "why": "printed on the playfield, and this photo shows them below the arch of the house (found by the models worker). The garage cover round them stays",
@@ -340,7 +354,7 @@
           {"file": "looks-ramps.json", "by": "ramp_look", "skip": ["LookRampDomes"], "skip_why": "looks-hardware.json draws the red domes, lit and unlit"},
           {"file": "looks-plates.json", "by": "plates", "take": true, "toys": ["house"],
            "follow": {
-             "HouseTurret": {"mech": 3, "axis": "RotZ", "stops": [[0, 0], [90, 270], [180, 180], [270, 90]], "speed": 140, "why": "which picture is in front at which opto is the game's own numbering (ehoh_113h, file game): its turret awards are number 0 EYEBALL, 1 SPIDER, 2 BATS, 3 ELVIRA (0x47194, 0x47810, 0x46bf4, 0x46ec4), and the same number picks the opto the motor runs to, 0 to 3 = TURRET OPTO 1 to 4 (Attic Attack 0x4281c with 0x3c924, House Party 0xd80e4 with 0xd5e90); opto 4, Elvira, is home. RotZ 0 Elvira, 90 eye, 180 spider, 270 bats in front. The machine passes 1, 2, 3, 4; VPMU's library has them the other way round (60 at 0, 59 at 90, 58 at 180, 57 at 270). Direction and speed: Stern's film (youtube WdzHFTi47kg, 144 to 146 s), clockwise from above, the next picture every 0.65 s"},
+             "HouseTurret": {"mech": 3, "axis": "RotZ", "stops": [[0, 0], [90, 270], [180, 180], [270, 90]], "speed": 140, "why": "which picture is in front at which opto is the game's own numbering (ehoh_113h, file game): its turret awards are number 0 EYEBALL, 1 SPIDER, 2 BATS, 3 ELVIRA (0x47194, 0x47810, 0x46bf4, 0x46ec4), and the same number picks the opto the motor runs to, 0 to 3 = TURRET OPTO 1 to 4 (Attic Attack 0x4281c with 0x3c924, House Party 0xd80e4 with 0xd5e90); opto 4, Elvira, is home. RotZ 0 Elvira, 90 eye, 180 spider, 270 bats in front. The machine passes 1, 2, 3, 4; VPMU's library has them the other way round (60 at 0, 59 at 90, 58 at 180, 57 at 270). If a later VPMU puts them right (60, 57, 58, 59), the positions here become [0, 0], [90, 90], [180, 180], [270, 270]. In both multiballs the game lets it spin: one opto after another without a stop; for an award it stands 0.8 s at that opto, then goes home. Direction and speed: Stern's film (youtube WdzHFTi47kg, 144 to 146 s), clockwise from above, the next picture every 0.65 s"},
              "HouseWin148": [{"lamp": 148}, {"mech": 3, "axis": "RotZ", "stops": [[0, 0], [90, 270], [180, 180], [270, 90]], "speed": 140, "why": "the lamp in the turret: its lit pictures turn with it"}],
              "HouseWin192": [{"lamp": 192}, {"mech": 2, "axis": "RotX", "at": [[0, 0], [45, 2], [90, 7], [135, 12], [180, 14], [225, 12], [270, 7], [315, 2], [360, 0]], "why": "the lit skull lies in the stairs and lifts with them"}],
              "HouseStairs": {"mech": 2, "axis": "RotX", "at": [[0, 0], [45, 2], [90, 7], [135, 12], [180, 14], [225, 12], [270, 7], [315, 2], [360, 0]], "why": "a cam: down at 0, up at 180. The ROM rests it at 340 to 360 and at 150 to 180 (logs of r170m611). 14 degrees: measured in Stern's film (youtube WdzHFTi47kg, 133.0 s), its camera solved from both hoods and the G, O and jackpot inserts: 13.8 to 14.2 whatever the focal length, flap's front edge 78 high; the curve between is estimated"}}},
@@ -354,9 +368,11 @@
           {"file": "looks-hardware.json", "by": "hardware"},
           {"file": "looks-hardware2.json", "by": "hardware"},
           {"file": "looks-hardware3.json", "by": "plates", "take": true, "toys": ["ramp34"]},
-          {"file": "looks-hardware3.json", "by": "hardware"}],
+          {"file": "looks-hardware3.json", "by": "hardware"},
+          {"file": "looks-hardware4.json", "by": "hardware"}],
+  "insert_print": {},
   "no_top": ["ShooterLaneWall"],
-  "hide": ["sw34", "sw35", "sw39", "sw40", "sw41", "sw43", "sw71", "sw76", "CryptEnter", "TrunkEnter", "TrunkMouth", "HouseTop", "Backdoor", "LeftSlingShot", "RightSlingShot", "CryptKickerHoodN", "RightBankBlock", "Post_HouseRight_L", "Post_HouseRight_R", "Post_RightLoopBand_Top", "Post_RightLoopBand_Bot",
+  "hide": ["ShooterFlap", "sw34", "sw35", "sw39", "sw40", "sw41", "sw43", "sw71", "sw76", "CryptEnter", "TrunkEnter", "TrunkMouth", "HouseTop", "Backdoor", "LeftSlingShot", "RightSlingShot", "CryptKickerHoodN", "RightBankBlock", "Post_HouseRight_L", "Post_HouseRight_R", "Post_RightLoopBand_Top", "Post_RightLoopBand_Bot",
            "HouseBaseLeft", "HouseBaseRight", "HouseRampStairs", "HouseRampStairsUp", "HouseRampLip", "HouseRampTop", "HouseRampFlat", "L138", "L139", "L140", "L141", "L142", "L143", "L144", "L145", "L146", "L147", "L148",
            "CryptBox", "CryptDoor", "CryptKickerFloor", "CryptKickerHoodS", "CryptKickerHoodTop", "sw81",
            "L175", "L175_1", "L175_2", "L175_3", "L175_4", "L175_5", "L193", "L194"],

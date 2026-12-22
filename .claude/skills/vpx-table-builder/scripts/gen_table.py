@@ -1390,7 +1390,7 @@ def build_script(spec, autotest=False, real_random=False):
         say('\tFor Each bl In GetBalls')
         for lk, e in still:
             q = pp[e['part']]
-            say('\t\tIf (bl.X - %d) ^ 2 + (bl.Y - %d) ^ 2 < %d And Sqr(bl.VelX ^ 2 + bl.VelY ^ 2) < 0.5 Then' % (q['x'], q['y'], int(q.get('radius', 25)) ** 2))
+            say('\t\tIf (bl.X - %d) ^ 2 + (bl.Y - %d) ^ 2 < %d And Sqr(bl.VelX ^ 2 + bl.VelY ^ 2) < %g Then' % (q['x'], q['y'], int(q.get('radius', 25)) ** 2, e.get('catch_speed', 0.5)))
             say('\t\t\tIf Not BldTakeBall(%s, bl, %d) Then Exit Sub' % (e['part'], 0 if covered(spec, q['x'], q['y']) else 60))
             for sw in e.get('pulse', []):
                 say('\t\t\tvpmTimer.PulseSw %d' % sw)

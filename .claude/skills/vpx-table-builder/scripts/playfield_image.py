@@ -12,19 +12,22 @@ What is cut out, "masks":
 - "covers": what no file knows (toys, side art, brackets, screws). "outline" (or "circle": [x, y, r]) in VPX units as the flat photo
   shows it, its lean included.
 What comes back, in this order:
-1. "other": the same spot in another photo, where that one shows playfield, with its light matched to this one's;
+0. "views": the print itself, where any photo shows it past the parts or through clear plastic (floor_views.py, run it first);
+1. "other": the same spot in another photo, where that one shows playfield, with its light matched to this one's (not needed with "views");
 2. the neighbouring art continued into the gap (continue_art.py): the parts, and covers with "put": "near". "not_from": art
    that must not be copied (figures, inserts are left out anyway): twice the same hand looks wrong;
 3. a plain filling for covers that the table's own parts hide from the player: "put": "#rrggbb", or a name from "textures"
    (patches of open playfield from this photo). "soft": how wide its edge runs in, in units (default 1). "put": "ground" takes what
    the list "ground" has there: the layout of the print (roads, lanes, bare wood), painted in the order of the list. An entry has
-   an "outline" or "circle", "put" (as above, or {"swirl": [colours dark to light]} in a circle), "line": a printed border so many
-   units wide, "edge": the same along an open line, "shade": [[y, "#rrggbb", how much], ...] a colour that comes and goes along the table, "grain": rough asphalt; with "along": 16 it runs along the table, as wood does.
+   an "outline" or "circle", "put" (as above; {"swirl": [colours dark to light]} in a circle; {"whirl": [dark, middle, light], "circle": [x, y, r],
+   "hole": its size}, brush strokes winding into a hole), "tiles": [x, y, n], n joints as seen from x, y, "line": a printed border so many
+   units wide, "edge": the same along an open line, "shade": [[y, "#rrggbb", how much], ...] a colour that comes and goes along the table, "grain": rough asphalt; with "along": 16 it runs along the table, as wood does. "tread": tread plate, its ribs so many units apart. "smooth": 2 rounds the corners of the outline.
+   "text": {"lines": [...], "at": [x, y], "height": of one line, "turn": degrees, "font", "ink", "rim", "wide": of the rim}: lettering, set by us.
    Outlines and colours may be read off any photo; the pictures come only from the photos named in the looks file and from here.
    "gaps_from_ground": outlines in which the small gaps of the first list (posts, guides) take the ground too, not the art beside them.
 "copies" then put an insert back that the photo shows only in part, from its twin or from another photo ("turn", "mirror", "photo").
 "inserts.dim": how bright an unlit insert is against the photo (1 = as the photo has it).
---map paints what came from where: photo grey, other photo blue, continued yellow, plain red, copied green.
+--map paints what came from where: photo grey, other photo blue (through plastic light blue), continued yellow, plain red, copied green.
 
 A finished image is kept in the work folder (looks-cache) under a hash of all that made it; --fresh makes it again.
 The image shows a photo: it goes into the build on SERVER and the cabinet, never into the repo.
@@ -36,7 +39,7 @@ import os
 import sys
 
 import numpy as np
-from PIL import Image, ImageDraw, ImageFilter
+from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import continue_art as ca   # noqa: E402
@@ -87,13 +90,29 @@ def ground(pf, src, size, sx, sy, k, rng):
     img = np.zeros((size[1], size[0], 3))
     for g in pf['ground']:
         o = circle(*g['circle'], n=90) if 'circle' in g else g['outline']
+        for _ in range(g.get('smooth', 0)):                # corners cut off
+            o = [(p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t) for p, q in zip(o, list(o[1:]) + [o[0]]) for t in (.25, .75)]
         m = polygon(size, sx, sy, o, soft=k * g.get('soft', .5))
         ys, xs = np.nonzero(m > 0)
         b = (slice(ys.min(), ys.max() + 1), slice(xs.min(), xs.max() + 1))
         shape, new, put = (b[0].stop - b[0].start, b[1].stop - b[1].start), img[b].copy(), g.get('put')
         Y, X = np.mgrid[b[0], b[1]]
         Y, X = (Y + .5) / sy, (X + .5) / sx
-        if isinstance(put, dict):                          # water going round
+        if isinstance(put, dict) and 'whirl' in put:       # brush strokes that wind into a dark hole
+            cx, cy, r = put['circle']
+            d, th = np.hypot(X - cx, Y - cy) / r, np.arctan2(Y - cy, X - cx) / 2 / math.pi % 1
+            at = np.log(d + .08) * put.get('close', .9) + th    # 1 further = the next turn of the same stroke
+            v = np.zeros(shape)
+            for n, long, w in ((26, 5, .5), (60, 9, .35), (120, 16, .2)):
+                q = rng.normal(0, 1, (long, n))
+                a, b1 = at * n % n, th * long % long
+                i, j, u, s = a.astype(int) % n, b1.astype(int) % long, a % 1, b1 % 1
+                u, s = u * u * (3 - 2 * u), s * s * (3 - 2 * s)
+                v += w * ((q[j, i] * (1 - u) + q[j, (i + 1) % n] * u) * (1 - s) + (q[(j + 1) % long, i] * (1 - u) + q[(j + 1) % long, (i + 1) % n] * u) * s)
+            v = v - np.clip(1.25 - d / put['hole'], 0, 1) * 2.2 + put.get('light', 0)
+            cs, x = np.array([color(c) for c in put['whirl']]), [-.35, -.2, .2, .35]     # hard edges, as from a brush: dark, middle, light
+            new = np.stack([np.interp(v, x, cs[[0, 1, 1, 2], i]) for i in range(3)], -1)
+        elif isinstance(put, dict):                        # water going round
             cx, cy, r = g['circle']
             d, th = np.hypot(X - cx, Y - cy) / r, np.arctan2(Y - cy, X - cx)
             wob = sum(a * np.asarray(Image.fromarray(rng.normal(0, 1, (f, f)).astype('f4')).resize(shape[::-1], Image.BICUBIC), float) for f, a in ((7, .2), (19, .09), (60, .025)))
@@ -118,11 +137,24 @@ def ground(pf, src, size, sx, sy, k, rng):
             n = sum(np.asarray(Image.fromarray(rng.normal(0, 1, (shape[0] // (f * g.get('along', 1)) + 2, shape[1] // f + 2)).astype('f4')).resize(shape[::-1], Image.BICUBIC), float)
                     for f in (2, 5, 14))
             new = new * (1 + g['grain'] * n)[..., None]
+        if g.get('tread'):                                 # short ribs, every other one across
+            p = float(g['tread'])
+            u, v = (X + Y) / p / math.sqrt(2), (X - Y) / p / math.sqrt(2)
+            a, c = np.abs(u % 1 - .5), np.abs(v % 1 - .5)
+            odd = (np.floor(u) + np.floor(v)) % 2
+            rib = np.where(odd > 0, np.clip(1 - a / .16, 0, 1) * np.clip((.42 - c) / .1, 0, 1), np.clip(1 - c / .16, 0, 1) * np.clip((.42 - a) / .1, 0, 1))
+            new = new * (.94 + .3 * rib)[..., None]
         img[b] = img[b] * (1 - m[b][..., None]) + new * m[b][..., None]
         if g.get('line'):
             l = Image.new('L', size)
             q = [(x * sx, y * sy) for x, y in o]
             ImageDraw.Draw(l).line(q + q[:2], fill=255, width=max(1, round(g['line'] * k)), joint='curve')
+            if g.get('tiles'):                             # joints all round, not beyond the line
+                j, (cx, cy, n) = Image.new('L', size), g['tiles']
+                for i in range(n):
+                    a = 2 * math.pi * i / n
+                    ImageDraw.Draw(j).line([(cx * sx, cy * sy), ((cx + 999 * math.cos(a)) * sx, (cy + 999 * math.sin(a)) * sy)], fill=255, width=max(1, round(g['line'] * k * .7)))
+                l = Image.fromarray(np.maximum(np.asarray(l), (np.asarray(j) * (m > .5)).astype('u1')))
             l = np.asarray(l.filter(ImageFilter.GaussianBlur(k * .4)), float)[..., None] / 255
             img = img * (1 - l) + color(g.get('ink', '#0d1216')) * l
         if g.get('edge'):
@@ -131,7 +163,54 @@ def ground(pf, src, size, sx, sy, k, rng):
                 ImageDraw.Draw(l).line([(x * sx, y * sy) for x, y in q], fill=255, width=round(2.5 * k), joint='curve')
             l = np.asarray(l.filter(ImageFilter.GaussianBlur(k * .4)), float)[..., None] / 255
             img = img * (1 - l) + color(g.get('ink', '#0d1216')) * l
+        if g.get('text'):
+            img = letters(img, g['text'], sx, sy, k)
     return np.clip(img, 0, 255)
+
+
+def letters(img, q, sx, sy, k):
+    """a few printed words: dark letters with a light rim"""
+    f = 4                                                  # drawn larger, then turned and made small
+    px = q['height'] * k * f
+    font = ImageFont.truetype(q.get('font', 'ariblk.ttf'), round(px * 1.25))
+    rim = round(q.get('wide', 1.5) * k * f)
+    side = round(max(font.getlength(s) for s in q['lines']) + 4 * rim + px * len(q['lines']) * 1.4)
+    out = []
+    for w in (rim, 0):
+        m = Image.new('L', (side, side))
+        for i, s in enumerate(q['lines']):
+            ImageDraw.Draw(m).text((side / 2, side / 2 + (i - (len(q['lines']) - 1) / 2) * px * q.get('lead', 1.2)), s, fill=255, font=font, anchor='mm', stroke_width=w)
+        out.append(m.rotate(q.get('turn', 0), Image.BICUBIC).resize((side // f, side // f), Image.BOX))
+    x, y, n = round(q['at'][0] * sx - side / f / 2), round(q['at'][1] * sy - side / f / 2), side // f
+    b = (slice(y, y + n), slice(x, x + n))
+    for m, c in zip(out, (q.get('rim', '#f4f1ea'), q.get('ink', '#14100f'))):
+        m = np.asarray(m, float)[..., None] / 255
+        img[b] = img[b] * (1 - m) + color(c) * m
+    return img
+
+
+def bridge(img, strip, known, k):
+    """a narrow strip between two pieces of print: across it, from the one side's colour to the other's. Copied patches (continue_art.py) would
+    set foreign pieces into it, and a clear edge hides most of it anyway"""
+    f = np.repeat(known[..., None], 3, -1) * 1.
+    s = [np.asarray(Image.fromarray(np.clip(v * 255, 0, 255).astype('u1')).filter(ImageFilter.GaussianBlur(k * .4)), float) for v in (img / 255 * f, f)]
+    even = s[0] / np.maximum(s[1], 1) * 255                               # the print beside the strip, without its noise
+    out, wide = img.copy(), np.full(strip.shape, 1e9)
+    for turn in (False, True):
+        m, c = (known.T, even.transpose(1, 0, 2)) if turn else (known, even)
+        n = m.shape[1]
+        i = np.arange(n)[None]
+        a = np.maximum.accumulate(np.where(m, i, -1), 1)
+        b = np.minimum.accumulate(np.where(m, i, n)[:, ::-1], 1)[:, ::-1]
+        y, x = np.nonzero((strip.T if turn else strip) & (a >= 0) & (b < n))
+        a, b = a[y, x], b[y, x]
+        u = ((x - a) / (b - a))[:, None]
+        v = c[y, a] * (1 - u) + c[y, b] * u
+        q = (x, y) if turn else (y, x)
+        near = b - a < wide[q]
+        q = (q[0][near], q[1][near])
+        out[q], wide[q] = v[near], (b - a)[near]
+    return out
 
 
 def capsule(x, y, r0, x1, y1, r1, n=10):
@@ -261,7 +340,17 @@ def make(spec_path, work, map_path=None, fresh=False):
             print('playfield image: WARNING: no %s: plastics, domes and ramp walls stay printed on the playfield' % mk['plastics'])
     shapes = [s for s in standing(spec, looks, here) if s[0] not in mk.get('skip', [])] if mk.get('parts') else []
     code = b''.join(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), f), 'rb').read() for f in ('playfield_image.py', 'continue_art.py', 'looks_camera.py'))
-    key = hashlib.sha256(code + json.dumps([pf, looks['photos'], [i[2].tolist() for i in lc.inserts(lights)], shapes, pdoc and [pdoc.get(n) for n in ('plates', 'occluders', 'thickness')],
+    names, folder = [], ''
+    if pf.get('views'):                                                   # made beforehand: they need the finished parts of a build
+        import floor_views as seen
+        vd = lc.load(os.path.join(here, pf['views']))
+        views, folder = [dict(vd.get('first', {}), name=pf['photo'])] + [v for v in vd['photos'] if not v.get('off')], os.path.join(work, vd['out'])
+        old = seen.usable(folder, [dict(ph, **views[0])] + views[1:], (0., 0., float(tb['width']), float(tb['height'])))
+        if old:
+            raise SystemExit('playfield image: %s: no flat picture, or one of other numbers, for %s. Run: python -X utf8 scripts/floor_views.py <spec> <work> <pack of a finished build>' % (pf['views'], ', '.join(old)))
+        names = [v['name'] for v in views]
+        code += open(seen.__file__, 'rb').read() + b''.join(open(os.path.join(folder, '%s-%s.png' % (a, n)), 'rb').read() for n in names for a in ('flat', 'seen'))
+    key = hashlib.sha256(code + json.dumps([pf, names and vd, looks['photos'], [i[2].tolist() for i in lc.inserts(lights)], shapes, pdoc and [pdoc.get(n) for n in ('plates', 'occluders', 'thickness')],
                                             tb['width'], tb['height']], sort_keys=True).encode()).hexdigest()[:20]
     keep = os.path.join(work, 'looks-cache', 'playfield-' + key)
     if not fresh and os.path.exists(keep + '.json'):
@@ -295,8 +384,18 @@ def make(spec_path, work, map_path=None, fresh=False):
     m &= ~area([{'outline': p.tolist()} for _, _, p, _ in lc.inserts(lights)])
     small = (gap | m) & ~under & area([{'outline': o} for o in pf.get('gaps_from_ground', [])])
     gap &= ~small
-    taken = np.zeros_like(gap)
-    if pf.get('other'):
+    taken, how = np.zeros_like(gap), np.zeros(gap.shape, 'u1')
+    if names:
+        need = gap | under | small
+        real, how = seen.compose(src, need, ~need & (np.asarray(Image.open(os.path.join(folder, 'seen-%s.png' % names[0]))) == seen.FREE), folder, views, k)
+        img = np.where((how > 0)[..., None], real, img)
+        r = round(pf.get('narrow', 6) * k)                                # a strip up to twice as wide between two pieces of print is continued, not drawn
+        slit = ~ca.grow(~ca.grow(how > 0, r), r) & need & (how == 0)
+        gap, under, small = gap & (how == 0) & ~slit, under & ~slit, small & ~slit
+        img = bridge(img, slit, ~(gap | under | small | slit) | (how > 0), k)
+        mine = (how > 0) | slit
+        mine |= ~need & ca.grow(mine, 4 * k)                              # where it meets the first photo there is no edge
+    if pf.get('other') and not names:
         o = looks['photos'][pf['other']]
         hand = Image.fromarray(((area(covers)) * 255).astype('u1')).filter(ImageFilter.MaxFilter(2 * round(mk.get('other_grow', 9) * k) + 1))
         bad2 = shade(size, sx, sy, lc.camera_of(o), shapes + (plates(pdoc, pf['other']) if pdoc else []), mk.get('grow', 2)) | (np.asarray(hand) > 0)
@@ -304,7 +403,7 @@ def make(spec_path, work, map_path=None, fresh=False):
         img, taken = from_other(img, gap | under, flat(o).astype(float), bad2 | ins, k)
         taken &= gap
     ins = ca.grow(area([{'outline': p.tolist()} for _, _, p, _ in lc.inserts(lights)]), 4 * k)
-    hole, avoid, reach = gap & ~taken, (under | ins | area(pf.get('not_from', []))) & ~gap, pf.get('reach', 110)
+    hole, avoid, reach = gap & ~taken, (under & (how == 0) | ins | area(pf.get('not_from', []))) & ~gap, pf.get('reach', 110)
     f = hashlib.sha256(open(ca.__file__, 'rb').read() + np.clip(img, 0, 255).astype('u1').tobytes() + np.packbits(hole).tobytes() + np.packbits(avoid).tobytes() + repr((k, reach)).encode()).hexdigest()[:20]
     f = os.path.join(work, 'looks-cache', 'fill-%s.png' % f)              # minutes of work, and most changes are elsewhere
     if os.path.exists(f):
@@ -313,6 +412,7 @@ def make(spec_path, work, map_path=None, fresh=False):
         img = ca.fill(img, hole, avoid, k, reach=reach)
         os.makedirs(os.path.dirname(f), exist_ok=True)
         Image.fromarray(np.clip(img + .5, 0, 255).astype('u1')).save(f)
+    done = img.copy()
     rng = np.random.default_rng(1)
     if any(c['put'] == 'ground' for c in plain) or small.any():
         base = ground(pf, src, size, sx, sy, k, np.random.default_rng(2))
@@ -332,6 +432,10 @@ def make(spec_path, work, map_path=None, fresh=False):
             t = src[round(y0 * sy):round(y1 * sy), round(x0 * sx):round(x1 * sx)]
             new = quilt(t, (b[0].stop - b[0].start, b[1].stop - b[1].start), rng, round(pf.get('patch', 32) * k))
         img[b] = img[b] * (1 - m[b]) + new * m[b]
+    if names:                                                             # what was drawn runs up to the print, never over it
+        w = seen.soft(mine, 1.5 * k)[..., None]
+        img = img * (1 - w) + done * w
+        under, gap = under & (how == 0), gap | slit                       # in the counts and on the map
     copied = np.zeros((size[1], size[0]))
     missing = np.asarray(Image.fromarray(((gap | under) * 255).astype('u1')).filter(ImageFilter.GaussianBlur(k / 2)), float) / 255
     for c in pf.get('copies', []):
@@ -360,14 +464,15 @@ def make(spec_path, work, map_path=None, fresh=False):
             img *= 1 - m * (1 - dim)
     out = Image.fromarray(np.clip(img + .5, 0, 255).astype('u1'))
     g = np.repeat(np.asarray(out.convert('L'), float)[..., None], 3, -1)
-    for m, col in ((gap, (255, 220, 0)), (taken, (60, 120, 255)), (under, (255, 40, 40)), (copied > .5, (40, 220, 40))):
+    for m, col in ((gap, (255, 220, 0)), (taken | (how == 1), (60, 120, 255)), (how == 2, (120, 220, 255)), (under, (255, 40, 40)), (copied > .5, (40, 220, 40))):
         g[m] = g[m] * .5 + np.array(col) * .5
     show = Image.fromarray(g.astype('u1')).resize((size[0] // 2, size[1] // 2), Image.BOX)
-    pct = {n: round(100 * float(m.mean()), 1) for n, m in (('photo', ~(gap | under)), ('other_photo', taken), ('continued', gap & ~taken), ('plain', under), ('copied', copied > .5))}
+    pct = {n: round(100 * float(m.mean()), 1) for n, m in (('photo', ~(gap | under) & (how == 0)), ('other_photo', taken | (how == 1)), ('through_plastic', how == 2), ('continued', gap & ~taken), ('plain', under), ('copied', copied > .5))}
     info = {'px': list(size), 'photo': pf['photo'], 'pct': pct, 'plastics': bool(pdoc)}
     os.makedirs(os.path.dirname(keep), exist_ok=True)
     out.save(keep + '.png')
     show.save(keep + '-map.png')
+    Image.fromarray(np.where(copied > .5, 5, np.where(under, 4, np.where(gap & ~taken, 3, np.where(how == 2, 2, np.where(taken | (how == 1), 1, 0))))).astype('u1')).save(keep + '-kind.png')   # for floor_views.py --share
     with open(keep + '.json', 'w', encoding='utf-8') as f:
         json.dump(info, f)
     if map_path:

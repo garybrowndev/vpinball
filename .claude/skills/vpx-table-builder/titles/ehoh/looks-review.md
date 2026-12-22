@@ -1,6 +1,6 @@
 # Elvira's look, reviewed against the real LE
 
-Two rounds, 2026-12-22. The second one counts; the first is kept below for its reasons and numbers.
+Three rounds, 2026-12-22. The third one counts; the others are kept below for their reasons and numbers.
 Places are table units (x right, y toward the player, h up). "Photo" = Stern's overhead LE photo cf9b4a57. Brightness = ours against the photo in linear light, with the
 middle of the playfield as 1.
 
@@ -14,16 +14,44 @@ are yellow too, from looks-hardware.json. The table below doesn't name them agai
 
 | # | What | File | To do |
 |:--|:--|:--|:--|
-| 1 | Lit inserts lose their letters under GI | looks-light.json, looks-ehoh.json ("inserts.dim") | M7.1 has insert intensity 0.5 (was 1.0): plate to letters 4.5 to 1 in place of 3.7 to 1, the colours hold, by eye a small gain. To try next: letters really black in the picture, GI fills that leave the inserts out |
-| 4 | The real print under the clear ramps: pool with skull, hooks and white rims, WILD MARKET VALUE, HAND OF FATE ring and pot under the returns | looks-ehoh.json, playfield_image.py | Read it from 0109e8ae and cfec19ed (cameras in looks-crypt.json) and from the overhead photos through the clear plastic |
-| 2 | Purple stones and wood rims round the four gargoyle brackets; a beige strip is left beside the right bank's slot, x 770-790, y 1090-1240 (photo: blue to purple) | looks-ehoh.json, playfield_image.py | The same two photos |
+| 1 | Lit inserts lose their letters under GI | looks-ehoh.json ("insert_print") | **Done for the version after M7.1** (builds ip2 and ip3, `review\looks\round2\insert-print-beside-photo.png`). Measured on stills at the cabinet's 3840 x 2160, medians of 62 inserts with print: letters 21 times darker than their plate with all lamps lit (before 8, the photo 36). Under GI alone 31 (before 22), lamps off 46 (before 32). The plates' colours are nearer the photo: Delta E 5 (before 11). No draw call more. How: insert_print.py. Weakest: L99 and L88 (8), L190 and L73 (11). The numbers of the second round below are from stills at 1350 x 2400, where every letter has fewer pixels |
+| 4 | The real print under the clear ramps: pool with skull, hooks and white rims, WILD MARKET VALUE, HAND OF FATE ring and pot under the returns | looks-ehoh.json, playfield_image.py | **Done for the version after M7.1** (floor_views.py, branch claude/elvira-looks; seen in ip5). Left: third round, 4 and 8 |
+| 2 | Purple stones and wood rims round the four gargoyle brackets; a beige strip is left beside the right bank's slot, x 770-790, y 1090-1240 (photo: blue to purple) | looks-ehoh.json, playfield_image.py | **Done for the version after M7.1**: the stones by floor_views.py, the beige strip in the third round |
 | 6 | Steel without shine or rivets: both ramp flaps, bowl, gate plate | looks-ramps.json (ramp_look.py) | **Done for the version after M7.1** (branch claude/elvira-models, build st5). Each steel part shows what Stern's camera saw there ("seen"); light against the photo: flaps, bowl and gate strap 0.4 to 0.9 before, brackets and guide 0.7 to 2.0, all of them 0.93 to 1.07 now. Also: the left ramp's floor and sides, its brackets, the right ramp's guide and brackets. The rivets were there, in the flap's own grey; their places at the flap's height: (145.5,579.5), (236.2,558.5), (583.6,613.5), (655,632.9) |
-| 8 | Black hole above the trunk, x 20-70, y 920-985 | looks-ramps.json | Brushed plate with two screws at the end of the left clear ramp |
+| 8 | Black hole above the trunk, x 20-70, y 920-985 | looks-hardware2.json (Hw2Plates) | **Done for the version after M7.1** (branch claude/elvira-plastics, build pm2). The plate lies under the return's floor: x 36 to 80, y 973 to 1021, height 118 (the place in the first column is where it appears on the flat playfield). Its corners are 0.2 to 5.0 units off in up to four photos, its two screws 0.7 to 2.6. The guide beside it: h 0 and 11 to 52.5, drawn on the spec's wall TrunkBackGuide, which stands 5 to 9 right of the real one |
 | 11 | Dark blue rims over the pops | looks-ramps.json (ramp_look.py) | **Done for the version after M7.1** (the same build): cut edges are dark blue only where they face the player, light elsewhere; the bent rim of the U is white where the photo has it white |
 | 12 | Right lane guide 2.7, clear plate at the FOR SALE sign 2.0, posts 1.8 times too bright | looks-hardware2.json, looks-plastics.json | Darker still |
 | 9 | The green tombstone in the garage grey behind its cover | looks-hardware3.json, looks-plastics.json | The target's picture as bright as the prints |
-| 13 | Many screws are grey buttons | looks-hardware2.json | RampScrew.png's look |
-| 14 | Lit domes flat orange | looks-hardware.json, looks-light.json | Deep red with a yellow star in the lit picture |
+| 13 | Many screws are grey buttons | looks-hardware2.json, looks-hardware.json, looks-ramps.json | **Done for the version after M7.1** (branch claude/elvira-plastics, build pm2). RampScrew.png was a grey button in the stills too. ramp_look.py (screw_top) draws one chrome head for all of them, in meshes with some light of their own. Still grey: two rivets on the control gate's plate |
+| 14 | Lit domes flat orange | looks-hardware.json (HwDomeLit), looks-ramps.json ("lamps") | **Done for the version after M7.1** (branch claude/elvira-plastics, build pm2). Deep red with dark ribs and a yellow star. The flat orange came from the lamps' light discs at the domes' tops: they lie 0.6 above the plate now. The star is a little softer than in the photo |
+
+## Third round: the version after M7.1
+
+Build ip5: the joined branches of 2026-12-22, 7:15 AM, with the real print from every photo (floor_views.py) and the fixes named here. Stills at the cabinet's 3840 x 2160, lamps off, GI and all
+lamps (`review\looks\round2\k4-ip5-*.webp`); **`third-list.png` has the numbers below on the photo and on our still.** Brightness = table_view.py on the GI still, the photo is 1.
+
+**The verdict:** side by side at this size the two pictures read as the same table. What is left is small or sits at the top, under the clear ramps and round the gargoyles.
+
+| # | What a player notices, worst first | Where | What to do |
+|:--|:--|:--|:--|
+| 1 | The gargoyles' brackets are flat grey; the machine has bright chrome with a green gleam | the four brackets | A chrome picture with the photo's light |
+| 2 | The outer arcs are wide flat dark grey bands; in the photo a narrow wood-brown rim with a dark edge | top left x 20-60, y 80-300; top right x 760-930, y 0-130 (h 60) | A picture for these walls' tops, read off the photo |
+| 3 | Cream cones under the pop caps, bright beside the dark art. The photo looks from straight above and can't show them | the pops at the back | Owners' photos of the pops from the player's side, then the colour of the bodies |
+| 4 | The pool is right now (tiles, whirl, hooks, WILD MARKET VALUE), but its white lines shine through between the film frames; in the photo the clear plastic dims them | x 640-800, y 230-330 | "whirl" in looks-ehoh.json: its white darker, a number |
+| 5 | Too dark: the stairs 0.54, the end of the left ramp 0.39 | (420,300); (105,1290) | Their pictures brighter |
+| 6 | Too bright: right lane guide 2.2 (was 2.8), the clear plate at the FOR SALE sign 2.0, coloured posts 1.9, the lock's floor 3.1 (small) | | Posts: their colours are in a ready-made picture (Hw2Atlas), so new colours in looks-hardware2.json need hardware_mesh.py too; less sheen alone does next to nothing (1.84, tried in ip4). Lock floor: a darker steel |
+| 7 | The crypt's mouth is black until its motor has run once | (820,650) | Only before the first game |
+| 8 | A pale smear on the print under the right return | (745,1360) | A "not" area for the photo it comes from (looks-views.json) |
+
+**Fixed in this round, all numbers in looks files:**
+- **The beige strip left of the right bank, and a second Elvira face beside it.** The filled-in art came further out than the bank does. The photo shows the real print there, so it is taken as it
+  is ("copies" in looks-ehoh.json, "all"). The same for OPEN THE TRUNK beside the left bank (it read "N THE TRUNK"), for the stripes of bare wood round both lane guides, and for the bare strip at the right outlane's edge.
+- **Hard white lines at the garage cover and other clear plates:** their edges fainter and greyer (PlasticClearEdge in looks-plastics.json). They still show a little more than in the photo.
+- **The joined branches did not build:** the flat photos in `models\playfield-views` had been made anew with numbers that were not in the files yet. The merged numbers have a folder of their own
+  now, `models\playfield-print` ("out" in looks-views.json). Whoever tries new numbers takes another folder.
+
+**The ball on a lit insert** (`ball-on-lit-inserts.png`, four balls held on lit inserts, old light order above, new below): no light over the ball or through it. Its mirror image in the lit insert shows a little
+more than before, because the light no longer burns it out. No moving ball was looked at.
 
 ## Second round: real VPX stills of r189m71
 
@@ -41,13 +69,13 @@ readable letters, bare wood where the machine has art or steel, a pale pool and 
 | 5 | **Gargoyles nearly black, skull dull**: 63,54,57 on the screen at the house. Pewter is right (owners' photos), but there the forehead reads 165,142,142 beside white print | the four gargoyles, CryptSkull | claude/elvira-models | They get no light at all: `disable_lighting_top` 0, every other print has 0.25. Set 0.25 or more and compare with the owners' photo | **Done** for the gargoyles (`e5333b9c7`, newer than r189m71). Skull: **number**, "lit" 0.25 |
 | 6 | **Steel is flat grey**: no shine, no rivets. Left flap 0.6, top left bowl's side 0.8, its cover 0.7; the gate plate top right is dark where the photo has a bright edge | flaps (225,690) and (612,650), bowl (90,60), plate (845,70) | claude/elvira-ramps-look-96873f; gate plate claude/elvira-models | VPX's sky is dark, so nothing shines by itself: paint the soft light-to-dark run of the photo into the steel pictures. Two rivets on each flap: (161,595), (245,576), (586,596), (651,613), +-5 | Next version |
 | 7 | **Flippers olive**: 175,162,14 against 246,217,2, half as bright | both bats | claude/elvira-plastics (HwBat) | Olive is only dark yellow. VPX gives flippers no GI, and `base_color` (240,207,2) has nothing left to add. The full yellow needs a thin bat face (mesh without collision, light 0.25 or more) that follows the flipper's angle; looks_build.py's "follow" knows no flipper yet | Next version |
-| 8 | **Black hole above the trunk** | x 20-70, y 920-985, end of the left clear ramp | claude/elvira-ramps-look-96873f | A brushed steel plate with two screws lies there, like the pair at the ramp's upper end. The guide beside it, from (75,960) to (105,905), shows its bright face in the photo | Next version |
+| 8 | **Black hole above the trunk** | x 20-70, y 920-985, end of the left clear ramp | claude/elvira-ramps-look-96873f | A brushed steel plate with two screws lies there, like the pair at the ramp's upper end. The guide beside it, from (75,960) to (105,905), shows its bright face in the photo | **Done** for the next version |
 | 9 | **Garage front washed out**: its clear cover is 2.1 times too bright, the green tombstone behind it grey | (275,365), Pl_GarageCover58 | claude/elvira-plastics | Less white in the clear plate (as done for RampClear); the target's picture as bright as the other prints | **Number**, not tried: a clear material of its own for this plate and Pl_SaleSign52, with less white. Tombstone: next version |
 | 10 | **Prints on the right ramp's cover too faint**: by eye the three film frames are half as strong as in the photo, and the two monster faces on the right can't be made out | x 650-900, y 180-340, RampCoverRight.png | claude/elvira-ramps-look-96873f | Opacity 0.80 and 0.63 now: 0.95 and 0.85. A darker pool (4) helps too | **Number**: "alpha" 0.8, 0.78, 0.78, 0.62 in looks-ramps.json |
 | 11 | **Dark blue lines over the pops**: the rims of the clear cover. In the photo the curved rims are bright white; only the straight lips that face the player are blue | round (640,300) to (880,250) | claude/elvira-ramps-look-96873f | RampClear.png has the light tone already (214,212,232): use it for the curved rims | Next version |
 | 12 | **A few prints too bright**: BEAST BOOSTER 2.1 (its letters vanish when lit), FOR SALE 1.8 and the clear plate before it 3.5, kicker hood 2.0, right lane guide 3.2, posts 2.0, the ramps' brackets 1.9 | (793,916), (515,352), Pl_SaleSign52, (850,1040), RightLaneGuide, Hw2Posts, LookRampMetalParts | claude/elvira-crypt3d-55aaf4; clear plate claude/elvira-plastics; guide and posts claude/elvira-house3d; brackets claude/elvira-ramps-look-96873f | Pictures or colours down by that factor (in linear light) | **Number**: "tint" in looks-crypt.json (then `plates.py build`), colours of the guide and the posts |
-| 13 | **Many screws are grey buttons**, the photo has bright chrome | e.g. (105,1240), (785,1050), trunk, right bank | claude/elvira-house3d | Take RampScrew.png, which looks right | Next version |
-| 14 | **Lit domes are one flat orange-red**; the real ones are deep red with a yellow star in the middle | the five red domes | claude/elvira-plastics (HwDomes), light | A yellow middle in the lit picture | Next version |
+| 13 | **Many screws are grey buttons**, the photo has bright chrome | e.g. (105,1240), (785,1050), trunk, right bank | claude/elvira-house3d | Take RampScrew.png, which looks right | **Done** for the next version |
+| 14 | **Lit domes are one flat orange-red**; the real ones are deep red with a yellow star in the middle | the five red domes | claude/elvira-plastics (HwDomes), light | A yellow middle in the lit picture | **Done** for the next version |
 
 "Number" = a value in a looks file: nothing in play changes. What came of them: "After M7.1" above.
 
@@ -59,8 +87,9 @@ logs) and the green door shows; at 955 the skull looks out as in Stern's photo (
 sides were too bright: corrected in looks-backpanel.json ("tint") and built into models/backpanel. In a VPX still the panel went from 1.59 to 1.02, the left side from 1.23 to 0.98,
 the right one from 1.61 to 1.28.
 
-**How to take such stills.** VPX draws a still at the size of its window, and the window is never larger than the screen: 675 x 1200 on SERVER, then enlarged. `AAFactor = 2.0` in the ini
-doubles that; with `FXAA = 7`, `Sharpen = 2`, `SSRefl = 1` it has the cabinet's picture settings. Lamps: `AT_LAMPSHOW` 0-0 (off), 171-174 (GI), 1-999 (all).
+**How to take such stills.** VPX draws a still at the size of its window, and the window is never larger than the screen: upright 675 x 1200 on SERVER, then enlarged. `AAFactor = 2.0` in the ini
+doubles that. **The cabinet's real 3840 x 2160**: the window lying down, `PlayfieldWidth = 1920`, `PlayfieldHeight = 1080`, `AAFactor = 2.0`, Gary's own view values (rotation 270, FOV 30, scales 1.05 and 1.2), width 3840 and
+height 2160 in the capture file; the table's top is then on the left (`review\looks\round2\view-4k.ini`). With `FXAA = 7`, `Sharpen = 2`, `SSRefl = 1` it has the cabinet's picture settings. Lamps: `AT_LAMPSHOW` 0-0 (off), 171-174 (GI), 1-999 (all).
 
     python -X utf8 scripts/table_view.py titles/ehoh/looks-review.json --only pictures --pack <build>/pack
     python -X utf8 scripts/table_view.py titles/ehoh/looks-review.json --still <still>        every part's brightness and colour, worst first

@@ -31,6 +31,9 @@ class Block:
         if not m:
             raise SystemExit('the script moves no looks part')
         self.runs, self.names, cur = [], set(), None
+        for q in re.finditer(r'(?m)^\tIf a > (\S+) Then a = \S+\s*$(?:\s*^.*$){1,2}?\s*^\tHwFlapA_\w+ = a : (\w+)\.RotZ = -a', text):     # a spring flap, up to its widest
+            self.runs.append({'by': 'spinner flap ' + q[2], 'part': (q[2], AXIS['rotz']), 'times': -float(q[1]) / 360})
+            self.names.add(q[2])
         for line in (x.strip() for x in m[1].splitlines()):
             if q := re.match(r'v = BldMechPos\((\d+)\) : If IsEmpty\(v\) Then v = (\S+)', line):
                 cur = {'by': 'motor ' + q[1], 'rest': float(q[2]), 'rows': []}

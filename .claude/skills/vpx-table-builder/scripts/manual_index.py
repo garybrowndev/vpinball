@@ -9,9 +9,10 @@ use a page number from another title. This finds them. It writes into the work f
                (drivers, switches, lights, rubbers, assemblies_top, assemblies_bottom): page, vector or picture, wood frame
 and prints the same, plus:
   the frame    of each vector top view in PDF points, for render_figure.py: the best pair of long side lines with the
-               playfield's shape. A picture (raster) has no lines to read: fit it with register_figure.py.
+               playfield's shape. Most manuals have only pictures: there the frame comes from the picture, good to a point.
   the check    with --devices (Get-DeviceList.ps1): every ID and board address in the Driver, Switch and Light Reference
                against the game's own list. Exit 1 when an address has another number there.
+  the list     with --write-devices <file>: the device list out of those tables, for a title without a ROM set here.
 Checked on Elvira's manual (2026-12-22): see SKILL.md, step 1.
 """
 import argparse
@@ -91,6 +92,52 @@ def wood_frame(page):
     return best[1] if best else None
 
 
+def picture_frame(page):
+    """The same outline on a figure that is only a picture, or None. Four straight lines, faint and broken: how much of each is there
+    counts, for every pair of upright lines and every pair of level ones with a playfield's shape. Beside the frame run inner lines
+    of the same rails, often the clearer ones; the outermost good line of each side is the frame."""
+    import fitz
+    import numpy as np
+    z = 3
+    pm = page.get_pixmap(matrix=fitz.Matrix(z, z), colorspace=fitz.csGRAY)
+    d = 1 - np.frombuffer(pm.samples, np.uint8).reshape(pm.height, pm.stride)[:, :pm.width].astype(np.float32) / 255
+    h, w = d.shape
+
+    def drawn(a):       # a line across axis 1: something dark here, nothing dark a little to one side
+        m = np.maximum(np.maximum(a, np.roll(a, 1, 1)), np.roll(a, -1, 1)) > 0.13
+        return m & ~((np.roll(a, 5, 1) > 0.13) & (np.roll(a, -5, 1) > 0.13))
+    vx, hx = drawn(d), drawn(d.T).T
+    V, H = np.vstack([np.zeros((1, w)), vx.cumsum(0)]), np.hstack([np.zeros((h, 1)), hx.cumsum(1)])
+    much = vx[int(0.15 * h):int(0.85 * h)].mean(0)
+    up = [x for x in range(6, w - 6) if much[x] > 0.25 and much[x] >= much[x - 3:x + 4].max()]
+    best = None
+    for i, a in enumerate(up):
+        for b in up[i + 1:]:
+            if not 200 * z < b - a < 330 * z:
+                continue
+            level = (H[:, b] - H[:, a]) / (b - a)
+            for t in np.flatnonzero(level > 0.45):
+                lo, hi = int(t + 2.19 * (b - a)), int(t + 2.25 * (b - a))
+                if hi >= h:
+                    break
+                e = lo + int(np.argmax(level[lo:hi + 1]))
+                s = (V[e, a] - V[t, a] + V[e, b] - V[t, b]) / (e - t) + (level[t] + level[e]) / 2
+                if level[e] > 0.45 and (best is None or s > best[0]):
+                    best = (s, a, t, b, e)
+    if best is None or best[0] < 2.6:
+        return None
+    _, a, t, b, e = best
+    side, level = (V[e] - V[t]) / (e - t), (H[:, b] - H[:, a]) / (b - a)
+
+    def outer(c, at, way):
+        for k in range(24, 0, -1):
+            p = at + way * k
+            if 3 < p < len(c) - 3 and c[p] > 0.85 and c[p] >= c[p - 2:p + 3].max():
+                return p
+        return at
+    return [round(float(v) / z, 2) for v in (outer(side, a, -1), outer(level, t, -1), outer(side, b, 1), outer(level, e, 1))]
+
+
 def figures(doc):
     caps, tops = [], {}
     for n, page in enumerate(doc, 1):
@@ -106,10 +153,33 @@ def figures(doc):
         f['paths'] = paths
         f['pictures'] = [[i[2], i[3]] for i in page.get_images() if i[2] > 300 or i[3] > 300]
         f['frame_pt'] = wood_frame(page) if f['vector'] else None
+        if not f['frame_pt'] and any(k in ('switches', 'lights', 'drivers') and v is f for k, v in tops.items()):
+            f['frame_pt'] = picture_frame(page)      # good to about 1 point
         if f['frame_pt']:
             x0, y0, x1, y1 = f['frame_pt']
             f['aspect'] = round((y1 - y0) / (x1 - x0), 3)
     return caps, tops
+
+
+def write_devices(doc, path, toc):
+    """The device list as the manual's own tables have it, in the columns of Get-DeviceList.ps1: for a title without a ROM set here.
+    The game's list is the better one (it says which switches rest closed); a manual can also be older than the code."""
+    kinds = {'SW': 'switch', 'DR': 'coil', 'LP': 'lamp'}
+    pages = {num: p for num, _, p in toc}
+    first, last = pages.get('3', 1), pages.get('4.1', len(doc) + 1) - 1
+    seen, out = set(), []
+    for n in range(first, last + 1):
+        for num, addr, name in table_rows(doc[n - 1]):
+            kind = kinds[re.search(r'-(SW|DR|LP)-', addr).group(1)]
+            if num.isdigit() and name and (kind, num, addr) not in seen:
+                seen.add((kind, num, addr))
+                out.append([kind, num, '', addr, name.upper(), 'closed at rest' if re.match(r'trough \d', name, re.I) else ''])
+    out.sort(key=lambda r: (r[0], int(r[1])))
+    with open(path, 'w', encoding='utf-8', newline='') as f:
+        w = csv.writer(f)
+        w.writerow(['kind', 'pinmame', 'number', 'address', 'name', 'details'])
+        w.writerows(out)
+    print('device list from the manual: %s -> %s' % (', '.join('%d %s' % (sum(r[0] == k for r in out), w) for k, w in (('switch', 'switches'), ('coil', 'coils'), ('lamp', 'lamps'))), path))
 
 
 def table_rows(page):
@@ -170,6 +240,7 @@ def main():
     ap.add_argument('pdf')
     ap.add_argument('out', help='the title\'s manual folder on SERVER')
     ap.add_argument('--devices', help='VPMU\'s device list of the set (Get-DeviceList.ps1)')
+    ap.add_argument('--write-devices', metavar='CSV', help='no ROM set here: write the device list from the manual\'s own tables')
     a = ap.parse_args()
     import fitz
     doc = fitz.open(a.pdf)
@@ -191,11 +262,13 @@ def main():
         elif f['vector']:
             print('  %-18s p%d, vector (%d paths), frame %s' % (name, f['page'], f['paths'], '%s, aspect %s' % (f['frame_pt'], f['aspect']) if f['frame_pt'] else 'not recognised: read it from the longest lines'))
         else:
-            print('  %-18s p%d, a picture %s: fit it onto the switch figure (register_figure.py)' % (name, f['page'], f['pictures']))
+            print('  %-18s p%d, a picture %s%s' % (name, f['page'], f['pictures'], ', frame %s, aspect %s' % (f['frame_pt'], f['aspect']) if f['frame_pt'] else ': read_figures.py lines it up with the switch figure'))
     print('Parts pages (map each one to a milestone in the title\'s README):')
     for num, head, page in toc:
         if num.startswith('5.'):
             print('  %-5s %s, p%d' % (num, head, page))
+    if a.write_devices:
+        write_devices(doc, a.write_devices, toc)
     return check_numbers(doc, a.devices, toc) if a.devices else 0
 
 

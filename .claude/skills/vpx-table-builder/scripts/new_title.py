@@ -30,24 +30,24 @@ SMALL_LCD = re.compile(r'(jb60_\w+|(swars|jpark)_\d+e)$')
 # (name pattern, part type or section, milestone, note): the first match wins. M1 is the flat table that plays a whole game.
 SWITCH_RULES = [
     (r'flipper eos', 'flipper', 'M5', 'the "eos" of its flipper part, not a part of its own'),
-    (r'outlane|return lane|inlane', 'trigger', 'M1', ''),
+    (r'outlane|\breturn\b|inlane', 'trigger', 'M1', ''),
     (r'top lane', 'trigger', 'M1', ''),
     (r'^shooter lane$', 'trigger', 'M1', 'where the ball rests on the plunger'),
     (r'shooter lane', 'trigger', 'M2', 'a second switch in the shooter lane'),
-    (r'slingshot|^top sling$', 'wall (sling)', 'M1', ''),
-    (r'pop bumper', 'bumper', 'M1', ''),
+    (r'\bsling(shot)?\b', 'wall (sling)', 'M1', ''),
+    (r'pop bumper$', 'bumper', 'M1', ''),
     (r'spinner', 'spinner', 'M2', ''),
     (r'drop', 'droptarget', 'M5', 'needs its reset coil: until then leave it out'),
+    (r'target|\d.?bank\b', 'target', 'M2', ''),
     (r'eject|vuk|scoop|kicker|saucer', 'kicker (vuk)', 'M2', 'a hole or a kicker: read how the ball gets in and out from its assembly page'),
     (r'lock', 'lock', 'M5', 'a lock switch goes in with its lock'),
     (r'ramp|made', 'trigger on a ramp', 'M4', 'goes in with its ramp'),
-    (r'motor|home|position|\bup\b|\bdown\b', 'motor toy', 'M5', 'VPMU may move the toy and close this itself: see the details column'),
+    (r'motor|home|away|position|sensor|\bup\b(?! post)|\bdown\b', 'motor toy', 'M5', 'VPMU may move the toy and close this itself: see the details column'),
     (r'opto|magnet', 'trigger (opto)', 'M5', 'which toy or lane it watches: read the figure'),
-    (r'target', 'target', 'M2', ''),
-    (r'orbit|loop|lane|rollover', 'trigger', 'M2', 'reached once the orbits are traced (M3)'),
+    (r'orbit|loop|lane|rollover|enter|exit', 'trigger', 'M2', 'reached once the orbits are traced (M3)'),
 ]
 COIL_RULES = [
-    (r'flipper', 'flipper', 'M5', 'an upper or lower extra flipper: its part takes this number as "coil" and its end-of-stroke switch as "eos"'),
+    (r'\bflip(per)?\b', 'flipper', 'M5', 'an upper or lower extra flipper: its part takes this number as "coil" and its end-of-stroke switch as "eos"'),
     (r'eject|vuk|kicker|scoop', 'kicker (vuk)', 'M2', 'kicks the ball out of its hole'),
     (r'reset|trip', 'mech (drop_reset)', 'M5', ''),
     (r'gate', 'mech (gate)', 'M5', ''),
@@ -70,8 +70,9 @@ def find(rows, kind, pattern):
 
 def one(rows, kind, pattern, what):
     hit = find(rows, kind, pattern)
-    if len(hit) != 1:
-        raise SystemExit('%s: %d devices match "%s" (%s): set it by hand' % (what, len(hit), pattern, ', '.join(r['name'] for r in hit)))
+    if len(hit) != 1:                  # null in the spec: left() names it among the missing values
+        print('%s: %d devices match "%s" (%s): set it by hand' % (what, len(hit), pattern, ', '.join(r['name'] for r in hit)))
+        return None
     return int(hit[0]['pinmame'])
 
 
@@ -111,7 +112,7 @@ def new(a):
         'coils': {
             'auto_plunger': one(rows, 'coil', r'^auto ?plunger$', 'auto plunger'),
             'left_flipper': one(rows, 'coil', r'^left flipper$', 'left flipper'), 'right_flipper': one(rows, 'coil', r'^right flipper$', 'right flipper'),
-            'left_sling': one(rows, 'coil', r'^left slingshot$', 'left sling'), 'right_sling': one(rows, 'coil', r'^right slingshot$', 'right sling'),
+            'left_sling': one(rows, 'coil', r'^left sling(shot)?$', 'left sling'), 'right_sling': one(rows, 'coil', r'^right sling(shot)?$', 'right sling'),
             'pops': [int(r['pinmame']) for r in pops],
         },
         'flipper_eos': {'left': one(rows, 'switch', r'^left flipper eos$', 'left EOS'), 'right': one(rows, 'switch', r'^right flipper eos$', 'right EOS')},
@@ -143,13 +144,15 @@ def new(a):
         raise SystemExit('%s exists: a skeleton never overwrites a spec' % a.out)
     os.makedirs(os.path.dirname(os.path.abspath(a.out)), exist_ok=True)
     dump_spec(spec, a.out)
-    print('skeleton written: %s' % a.out)
-    left(a.out)
+    if not getattr(a, 'quiet', False):       # draft_spec.py goes on filling it in and prints what is left then
+        print('skeleton written: %s' % a.out)
+        left(a.out)
 
 
 def left(path):
     spec = json.load(open(path, encoding='utf-8'))
     holes = [k for k in ('width', 'height') if not spec['table'].get(k)] + (['figure.frame_pt'] if not (spec['table'].get('figure') or {}).get('frame_pt') else [])
+    holes += ['%s.%s' % (s, k) for s in ('trough', 'coils', 'flipper_eos') for k, v in (spec.get(s) or {}).items() if v is None]
     print('%s: %d parts placed%s' % (spec['table']['rom'], len([p for p in spec['parts'] if p['type'] != 'timer']), ', table values missing: ' + ', '.join(holes) if holes else ''))
     by = {}
     for e in spec.get('unplaced', []):

@@ -26,11 +26,17 @@ Everything in `manual-read` shows Stern's drawings: it stays in the work folder.
 | Insert | Round, triangle, arrow or square outline on the switch figure, seen again in the wood on the rubber figure | 0.95; 0.8 when only one figure shows it |
 | Flipper | The bat's outline: pivot, length, rest angle | 0.9 |
 | Post, band | The far end of each leader line of the rubber figure, then the circle there; bands: two circles as far apart as that ring allows, with the band between them | 0.9 circle on the drawing, 0.8 on the picture |
-| Wall | A ball is rolled over the rubber figure (no ramps, no plastics on it). What it can't cover is solid. The outline then moves onto the switch figure's lines | 0.45 to 0.85: how much of it lies on a drawn line |
+| Wall | A ball is rolled over the rubber figure (no ramps, no plastics on it), under a pop's cap up to its body. What it can't cover is solid. The outline then moves onto the switch figure's lines | 0.45 to 0.85: how much of it lies on a drawn line |
 | Light beam, hole, spinner, drop target, lock, coil | Only where the number stands | 0.35; 0.2 when one box holds several numbers |
 
 One nearly as good second choice takes off 0.1 or 0.2, a hard to read number 0.15. Below 0.75 a part is on the page to look at; below 0.5 it isn't
 built and stays in `unplaced` with `near`.
+
+**What is only a drawn line is opened** (`figure_floor.py`, 2026-12-22). A ball is laid on the finished walls together with the posts, bands, slings,
+targets and pops, and what can't be meant goes: a line between two floors; a plate across the end of a rollover lane (usually a one-way gate:
+it is open both ways in the draft, and `unplaced` has it with its place); a wall just before a target's face; a pocket or a level floor where a ball
+would lie for ever. The spec's `opened` lists all of it, and every wall's `src` says what was done to it. `check_floor.py` looks at a finished
+spec by the same rules.
 
 The numbers are read from the pixels against the device list: a number the game doesn't have can't be read. Pages that are pictures are lined
 up with the switch figure by themselves (Elvira: median miss 0.4 to 0.5 units on all of them, where the map made by hand was up to 28 off).
@@ -45,16 +51,19 @@ up with the switch figure by themselves (Elvira: median miss 0.4 to 0.5 units on
 | Switches with a place in the spec (34) | 22, one of them (left loop) marked to look at; and the shooter lane's slot | 1.6, 34 | 11: the ramp, lock and crypt light beams, spinner, drop target, crypt hole. Their number is 10 to 82 units from the part, median 34 |
 | Inserts (71) | 70 within 5 units; 65 of them sure enough not to look | 0.1, 2.2 for the sure ones | the FOR SALE sign, which isn't an insert |
 | Posts (22) | 20, 18 of them within 5.1 | 1.7, 30 | 2 that the rubber figure doesn't number (they came from photos) |
-| Walls: outline a ball touches (14,428 units) | 51 % within 4 units, 67 % within 8, 78 % within 15; lower two thirds of the table 53, 75 and 89 % | | 11 walls in the house and the garage: the figure shows ramps, brackets and plates there |
+| Walls: outline a ball touches (14,554 units) | 49 % within 4 units, 65 % within 8, 77 % within 15; lower two thirds of the table 53, 76 and 90 % | | the walls in the house and the garage, and what lies under the bottom pop's cap: the figure shows ramps, brackets and plates there |
 
 - **The spec is not the truth everywhere.** The two worst switches are the outlanes: the rubber figure shows both slots whole, at y 1457 to 1535,
   so their middle is 1496. The spec has 1530, read by eye from the half that shows. The return lanes are 13 lower than drawn.
+- The walls' numbers were 51, 67 and 78 % before the floors were opened, but 2,804 units of the outlines then were cuts through whole walls that
+  happened to lie on real ones. Without those cuts: 49, 64 and 76 %.
+- **A ball gets to every switch of milestone 1 and lies nowhere for ever**: `check_floor.py` on the fresh draft, 2026-12-22, nothing to mend. The draft
+  before had no way to both top lanes, all three pops, the pop target and the right loop.
 - The one post that is 30 off (`Post_TopLaneR_Bot`): the leader line ends at one screw, the spec has the next one. Not settled.
 - **It is one manual, and the tool was made on it.** The inserts' places in the spec came from the same drawing, so 0.1 means "the same circle", not
   a second measurement. Expect worse on the next manual, and run `check_figures.py` again once its spec is done.
-- The draft itself: all 17 lines of milestone 1 filled in and 13 of the 19 devices of milestone 2; script check, `-Convert` and `-Audit` pass
-  without a change by hand. Played the same day (`new-title-runbook.md`, last section): it serves, flips and drains as drawn. But 7 of its 25
-  switches were walled off, and 8 targets stood behind a wall's edge and closed only now and then, until `check_floor.py --mend` had opened the read walls.
+- The draft itself: all 17 lines of milestone 1 filled in and 13 of the 19 devices of milestone 2; script check and `-Convert` pass without a
+  change by hand. Played on SERVER the same day (`new-title-runbook.md`, last section).
 
 ## With less to go on
 
@@ -66,10 +75,12 @@ up with the switch figure by themselves (Elvira: median miss 0.4 to 0.5 units on
 ## Known gaps
 
 - **Heights, ramps, toys, gates, holes** are not on these figures. Assembly pages and photos: `assets.md`.
-- A gate or a ramp's flap drawn across a way closes it, and so does a pop's cap, though the ball rolls under it. `check_floor.py` finds what is
-  closed; `--mend` opens the caps, floors that only a drawn line separates, narrow plates at the end of a rollover lane and pockets, cuts the walls back
-  to the targets' faces (they stood 4 to 12 units before them), and gives a flat floor a slope. What it opens is a guess with its reason in `src`, and the picture shows where.
+- A ramp's flap or a toy drawn across a way closes it. The page lists every floor a ball could lie on and doesn't get to. What else was drawn over a
+  floor (a pop's cap, a line, a plate, the wall before a target) `figure_floor.py` opens while reading; `check_floor.py` looks once more at the finished
+  draft, with the ball's real size, and `--mend` clears what is left. Each opening is a guess with its reason in `src`.
+- Under a pop's cap the figure shows nothing: a wall that runs on under it is missing in the draft.
 - The slings' corners sit at screws near the plastic's corners, which are not always the rubber's posts: on Elvira 9 to 23 units from the spec's.
+  Most of that was the spec: its slings ran through the posts' middles (lesson 110).
 - Walls are named `Solid_01` and up, one outline for everything that hangs together, 50 high. The guides that hand the ball to a flipper still have to be
   computed from the bat (retro M3), not taken from here.
 - The shooter lane's switch goes to the ball's resting place, not to its drawn slot.

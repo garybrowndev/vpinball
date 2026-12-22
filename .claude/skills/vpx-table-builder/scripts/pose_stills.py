@@ -10,11 +10,14 @@ table's own code, untouched. The build itself is not changed, and the copy is fo
 
 A real game instead of a pose, with the way of a part written down: set AT_POSE to "trace=HouseTurret,HouseStairs" and run Play-Test.ps1 on
 <rev>-pose. The ROM drives; at.log gets a TRACE line with the parts' angles and the motors' places every 0.1 s while something moves.
+";drain=2" lets the balls of the first two multiballs go but one after 45 s (the test
+script never loses a ball), so shots at a lock lead on to the game's third.
 
 Poses: titles/<title>/poses.json
   "poses": {name: {"mech": {"0": 500}, "coil": {"10": 1}, "down": ["sw38"], "open": ["TopRightGate"], "ball": [x, y, h, vx, vy],
                    "at": 1.5, "lamps": "0-0", "view": "crypt"}}
      mech   motor positions as the library reports them; "down" drops a drop target as a ball does; "open" lifts a passive gate;
+     do     a line of script run once at "at" seconds; "again": one run every 50 ms from then on (no semicolons in them; atPoseV is a free variable)
      ball   one ball put there at "at" seconds; the picture is taken about 6 s in, so "at" 5.5 catches it on its way
   "views": {name: {"look": [x, y, h], "far": 700, "up": 55, "fov": 25}}      a camera straight in front (toward the player): the point it looks at,
            how far away, how steep above the playfield. No "view": Gary's own camera. VPX's Camera mode cannot turn sideways
@@ -35,28 +38,57 @@ INVOKE = os.path.join(HERE, '..', '..', 'vpx-table-author', 'shared', 'scripts',
 POSE = r'''
 ' ---- POSE (pose_stills.py: a copy for pictures only, never the table that is played) ----
 Dim atPose : Set atPose = CreateObject("Scripting.Dictionary")
-Dim atPoseNext, atPoseLast : atPoseNext = 0
+Dim atPoseNext, atPoseLast, atPoseV : atPoseNext = 0
 Dim atPoseRead, atPoseAct, atPoseSaid : atPoseRead = False : atPoseAct = False : atPoseSaid = False
 Sub ATPoseGet
 	Dim w, i, p : atPoseRead = True
 	w = Split(CStr(CreateObject("WScript.Shell").Environment("PROCESS")("AT_POSE")), ";")
 	For i = 0 To UBound(w)
-		p = Split(w(i), "=") : If UBound(p) = 1 Then atPose(p(0)) = p(1)
+		p = Split(w(i), "=", 2) : If UBound(p) = 1 Then atPose(p(0)) = p(1)
 	Next
 End Sub
 Function ATPoseMech(n)
 	If Not atPoseRead Then ATPoseGet
 	If Not atPoseAct And GameTime > 1000 * CDbl("0" & atPose("at")) Then atPoseAct = True : ATPoseDo
+	If atPoseAct And n = 0 And atPose.Exists("again") Then Execute atPose("again")
 	If Not atPoseSaid And GameTime > 5000 Then atPoseSaid = True : ATPoseSay
-	If atPose.Exists("trace") And GameTime >= atPoseNext Then atPoseNext = GameTime + 100 : ATPoseTrace
+	If atPose.Exists("trace") And GameTime >= atPoseNext Then atPoseNext = GameTime + 100 : ATPoseTrace : If atPose.Exists("drain") Then ATPoseDrain
 	If atPose.Exists("mech" & n) Then ATPoseMech = CDbl(atPose("mech" & n)) Else ATPoseMech = Controller.GetMech(n)
 End Function
+' "drain" (with a trace, in a real game): 45 s after each of the first <drain> multiballs began, its balls but one go down the drain, so the game can
+' have the next one. A multiball begins with three balls in play; a ball the game saves and serves again is drained too
+Dim atPoseMulti, atPoseSince, atPoseShut, atPoseFew : atPoseMulti = 0 : atPoseSince = 0 : atPoseShut = 0 : atPoseFew = 0
+Sub ATPoseDrain
+	Dim b, i, n, k : b = GetBalls : n = 0 : k = -1
+	If atPoseShut > 0 And GameTime > atPoseShut Then atPoseShut = 0 : atDrains = BldDrainSpots
+	For i = 0 To UBound(b)
+		If Not ATInLock(b(i)) And Not (b(i).X >= 850 And b(i).Y > 1900) Then
+			n = n + 1 : If b(i).ID <> atTrackID Then k = i
+		End If
+	Next
+	If atPoseSince = 0 Then
+		If n >= 3 Then atPoseSince = GameTime : atPoseFew = 0 : atPoseMulti = atPoseMulti + 1 : ATLog "TRACE multiball " & atPoseMulti & ": " & n & " balls"
+		Exit Sub
+	End If
+	If n >= 2 Then
+		atPoseFew = 0
+	ElseIf atPoseFew = 0 Then
+		atPoseFew = GameTime
+	ElseIf GameTime > atPoseFew + 8000 Then
+		atPoseSince = 0 : ATLog "TRACE multiball " & atPoseMulti & " is over"
+	End If
+	If n < 2 Or atPoseMulti > CInt(atPose("drain")) Or GameTime < atPoseSince + 45000 Or atPoseShut > 0 Or k < 0 Then Exit Sub
+	atDrains = Array() : atPoseShut = GameTime + 2500
+	ATLog "TRACE one of " & n & " balls drains" : ATPlace b(k), atPoseSpot(0), atPoseSpot(1) - 60, 0, 12
+End Sub
+Dim atPoseSpot : atPoseSpot = BldDrainSpots()(0)
 Sub ATPoseDo
 	Dim k, v, b
 	For Each k In atPose.Keys
 		v = atPose(k)
 		If Left(k, 4) = "coil" Then ATLog "POSE coil " & Mid(k, 5) & " " & v : Execute SolCallback(CInt(Mid(k, 5))) & " " & CStr(CBool(CInt(v)))
 		If Left(k, 4) = "down" Then Execute Mid(k, 5) & ".IsDropped = True"
+		If k = "do" Then Execute v
 		If Left(k, 4) = "open" Then Execute Mid(k, 5) & ".Open = True"
 		If k = "ball" Then
 			v = Split(v, ",")
@@ -166,7 +198,7 @@ def shoot(title, rev, only):
         q = J['poses'][n]
         shutil.rmtree(os.path.join(dst, n), ignore_errors=True)
         w = ['mech%s=%s' % kv for kv in q.get('mech', {}).items()] + ['coil%s=%s' % kv for kv in q.get('coil', {}).items()] + ['down%s=1' % k for k in q.get('down', [])]
-        w += ['open%s=1' % k for k in q.get('open', [])] + (['ball=' + ','.join(map(str, q['ball']))] if 'ball' in q else []) + ['at=%s' % q.get('at', 1.5)]
+        w += ['open%s=1' % k for k in q.get('open', [])] + (['ball=' + ','.join(map(str, q['ball']))] if 'ball' in q else []) + ['at=%s' % q.get('at', 1.5)] + [k + '=' + q[k] for k in ('do', 'again') if k in q]
         i = ini(J, q, os.path.join(dst, 'ini', n + '.ini'), J['ini'], table)
         while len(run) >= J.get('at_once', 2):
             finish(next(iter(run)))
