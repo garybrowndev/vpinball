@@ -25,6 +25,7 @@ Set atCradle = CreateObject("Scripting.Dictionary")   ' side -> Array(x, y): whe
 Set atHop = CreateObject("Scripting.Dictionary")   ' ball ID -> Array(peak height, peak x, peak y, take-off x, take-off y)
 Set atStill = CreateObject("Scripting.Dictionary")   ' ball ID -> game second it stopped moving (-1: reported)
 Dim atNotBackItem : atNotBackItem = -1
+Dim atRollTick : atRollTick = 0
 Dim atListDone : atListDone = False   ' the copy ran its whole list once: it quits VPX (frees the slot)
 Dim atLastItem, atItemT0 : atLastItem = "" : atItemT0 = 0   ' the item the ball in play came from (NOT BACK names it)
 Dim atAnchor : Set atAnchor = CreateObject("Scripting.Dictionary")   ' ball ID -> Array(x, y, since, reported): the TRAPPED check
@@ -229,6 +230,10 @@ Sub TrackTimer_Timer
 		ElseIf UBound(b) >= 0 Then
 			Dim p : p = CInt(b(a).X) & "," & CInt(b(a).Y) & "," & FormatNumber(b(a).Z - b(a).Radius, 1)   ' x, y, height above the playfield
 			If p <> atLastTR Then atLastTR = p : ATLog "TR " & p
+			' how much of its speed the ball rolls (0 slides, 1 rolls), every 0.1 s: the start values for a placed scenario (BldShotRoll)
+			atRollTick = atRollTick + 1
+			Dim v2 : v2 = b(a).VelX ^ 2 + b(a).VelY ^ 2
+			If atRollTick >= 5 And v2 > 25 Then atRollTick = 0 : ATLog "ROLL " & FormatNumber((b(a).AngMomY * b(a).VelX - b(a).AngMomX * b(a).VelY) / (10 * v2), 2) & " at " & CInt(b(a).X) & "," & CInt(b(a).Y) & " moving " & FormatNumber(b(a).VelX, 1) & "," & FormatNumber(b(a).VelY, 1)
 		End If
 	End If
 End Sub
