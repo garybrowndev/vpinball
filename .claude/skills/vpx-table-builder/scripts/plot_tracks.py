@@ -212,9 +212,10 @@ def main(log, bg, stem, spec=None):
                     if v and b[2] < ml['y'][0]:
                         break   # only the way up
                 # the step that contains a bounce measures the chord, not the speed: r90se, 34 -> 24 -> 30 on a wall the ball only
-                # grazed. So the speed after a hit is the better of that step and the next one
-                for (v0, _, y0), (v1, x, y), (v2, _, _) in zip(v, v[1:], v[2:] + v[-1:]):
-                    v1 = max(v1, v2)
+                # grazed; and a frame that hangs logs a step of almost nothing (r90se, 28 -> 1 -> 19 -> 27 with no hit). A real
+                # loss stays, so the speed after a step is the best of it and the next two
+                for k, ((v0, _, y0), (v1, x, y)) in enumerate(zip(v, v[1:])):
+                    v1 = max(q[0] for q in v[k + 1:k + 4])
                     if v0 > 8 and v1 < (1 - ml['pct'] / 100.0) * v0 and ml['y'][0] <= y <= ml['y'][1] and y0 <= ml['y'][1]:
                         miss.append('a hit at %d,%d (speed %.0f -> %.0f)' % (x, y, v0, v1)); break
             ok += not miss
