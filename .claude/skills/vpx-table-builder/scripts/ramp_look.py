@@ -626,15 +626,52 @@ def brushed_image(L, work, im):
     return Image.fromarray(np.clip(np.array(b['grey'], float) + x[..., None], 0, 255).astype(np.uint8), 'RGB')
 
 
+def screw_top(n, washer=0., recess=.36, colours=None):
+    """a chromed screw or nut from above as an n x n array (0..255), our own drawing. Chrome shows its surroundings, and VPX's are dark: so the white glints,
+    the dark groove and the blue-green recess are in the picture. `washer`: how much of the radius lies outside the head (0 = no washer);
+    `recess`: half length of the cross, 0 = a nut with its bolt"""
+    c = {k: np.array(v, float) for k, v in {**{'washer': (214, 226, 228), 'head': (128, 156, 164), 'dark': (40, 62, 70), 'recess': (22, 84, 100), 'glint': (255, 255, 255)}, **(colours or {})}.items()}
+    k = 4 * n                                                 # drawn four times larger, then made smaller: soft edges
+    Y, X = np.mgrid[0:k, 0:k]
+    x, y = (X + .5) / k * 2 - 1, (Y + .5) / k * 2 - 1
+    r, an = np.hypot(x, y), np.degrees(np.arctan2(y, x))       # 0 = right, 90 = toward the player
+    turn = lambda a, w: np.exp(-.5 * (((an - a + 180) % 360 - 180) / w) ** 2)
+    R = 1 - washer                                            # the head's radius in the picture
+    q = r / R
+    a = np.empty((k, k, 3))
+    a[:] = c['head']
+
+    def lay(m, col, s=1.):
+        a[:] = a + (c[col] - a) * np.clip(m * s, 0, 1)[..., None]
+    lay(q > .9, 'dark', .55)                                  # the head falls away to its edge
+    if recess:
+        lay(np.clip((.8 - q) * 8, 0, 1) * np.clip((q - .2) * 6, 0, 1) * (turn(135, 34) + .9 * turn(20, 26) + .55 * turn(-105, 20)), 'glint', 1.25)
+        u, v = x * math.cos(.3) + y * math.sin(.3), y * math.cos(.3) - x * math.sin(.3)
+        cross = lambda g: np.minimum(np.maximum(abs(u) - (recess + g) * R, abs(v) - (.1 + g) * R), np.maximum(abs(v) - (recess + g) * R, abs(u) - (.1 + g) * R)) < 0
+        lay(cross(.05), 'glint', .5)
+        lay(cross(0), 'recess', 1.)
+        lay(cross(0) & (y + x < 0), 'dark', .45)
+    else:
+        lay(np.cos(np.radians(an) * 6) > .8, 'glint', .5)     # the nut's six corners
+        lay((q < .62) & (q > .52), 'glint', .8)
+        lay(q < .52, 'dark', .7)
+        lay(q < .3, 'washer', .8)
+    if washer:
+        lay(r > R, 'washer')
+        lay((r > R) * (turn(110, 50) + .8 * turn(-60, 40)), 'glint', .9)
+        lay((r > R) * turn(20, 25), 'dark', .35)
+        lay(abs(r - R - .02) < .035, 'dark', .85)
+        lay(r > .965, 'dark', .4)
+    return np.asarray(Image.fromarray(np.clip(a, 0, 255).astype(np.uint8)).resize((n, n), Image.BOX), float)
+
+
 def screw_image(L, work, im):
-    """a cross-recess screw head from above, drawn"""
-    n = 128
-    g = Image.new('RGB', (n, n), tuple(im['screw']['steel']))
-    d = ImageDraw.Draw(g)
-    for w, c in ((11, 40), (7, 18)):
-        d.line([(n * .3, n * .5), (n * .7, n * .5)], fill=(c, c, c + 4), width=w)
-        d.line([(n * .5, n * .3), (n * .5, n * .7)], fill=(c, c, c + 4), width=w)
-    return g.filter(ImageFilter.GaussianBlur(1.2))
+    """a cross-recess screw head from above, drawn; its corners are the washer's colour (screw() above)"""
+    n, s = 128, im['screw']
+    a = screw_top(n, 0., s.get('recess', .5), {k: v for k, v in s.items() if k in ('washer', 'head', 'dark', 'recess', 'glint') and isinstance(v, list)})
+    Y, X = np.mgrid[0:n, 0:n]
+    a[np.hypot(X - n / 2 + .5, Y - n / 2 + .5) > n / 2] = s.get('washer', (214, 226, 228))
+    return Image.fromarray(a.astype(np.uint8))
 
 
 def grab(L, work, sh, xyz, xy):
