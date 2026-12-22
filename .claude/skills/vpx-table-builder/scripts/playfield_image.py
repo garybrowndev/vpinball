@@ -275,7 +275,11 @@ def make(spec_path, work, map_path=None, fresh=False):
     under = area(plain)
     gap = area([c for c in covers if c['put'] == 'near']) | shade(size, sx, sy, lc.camera_of(ph), shapes + (plates(pdoc, pf['photo']) if pdoc else []), mk.get('grow', 2))
     gap &= ~under
-    small = gap & area([{'outline': o} for o in pf.get('gaps_from_ground', [])])
+    m = Image.fromarray(((gap | under) * 255).astype('u1'))
+    f = 2 * round(3 * k) + 1                                              # slivers of the photo between two gaps go too, inserts stay
+    m = np.asarray(m.filter(ImageFilter.MaxFilter(f)).filter(ImageFilter.MinFilter(f))) > 0
+    m &= ~area([{'outline': p.tolist()} for _, _, p, _ in lc.inserts(lights)])
+    small = (gap | m) & ~under & area([{'outline': o} for o in pf.get('gaps_from_ground', [])])
     gap &= ~small
     taken = np.zeros_like(gap)
     if pf.get('other'):

@@ -1,12 +1,12 @@
-"""The light plan (titles/<set>/looks-light.json) put into a copy of a built pack, to look at it and to measure it before gen_table.py
-reads it. Never for a real build.
+"""The light plan (titles/<set>/looks-light.json). gen_table.py puts it into the finished pack with apply(), when the title's looks file
+names it ("light"). As a program: into a copy of a built pack, to try other values. Never for a real build.
 
     python -X utf8 apply_light.py --pack <build>/<rev>/pack --looks titles/<set>/looks-light.json --lights titles/<set>/lights-*.json
                                   --out <build>/<new rev>/pack [--skip table.exposure lights.gi_fill ...]
 
 Applies 'table', 'probe', 'materials' (named ones) and 'lights' by kind (gi, gi_fill, insert, flash_insert, flash_dome, flood, pop).
-Not applied, because the parts they are about don't exist yet: 'parts', '_art_parts', lights.window (the house has no faces to
-light instead) and lights.insert.art_dim_linear (it is in the playfield image, which the looks step L1 makes).
+Not applied: 'parts' and '_art_parts' (looks_build.py), lights.window (the looks file hides these lights, their faces glow instead)
+and lights.insert.art_dim_linear (it is in the playfield image: playfield.inserts.dim). 'ini' goes beside the table (Build-Table.ps1).
 Prints every value it changed, and stops when a key of the plan is not in the pack.
 """
 import argparse, copy, glob, json, os, re, shutil, sys
@@ -18,12 +18,21 @@ def main():
     p = argparse.ArgumentParser(); p.add_argument('--pack', required=True); p.add_argument('--looks', required=True); p.add_argument('--lights', required=True)
     p.add_argument('--out', required=True); p.add_argument('--skip', nargs='*', default=[]); a = p.parse_args()
     if os.path.exists(a.out): sys.exit(f'exists (new folders only): {a.out}')
-    k = json.load(open(a.looks, encoding='utf-8')); shutil.copytree(a.pack, a.out); log = []
+    shutil.copytree(a.pack, a.out)
+    log, n = apply(a.out, a.looks, a.lights, a.skip)
+    for x in log: print(x)
+    print('lights changed:', n)
+
+
+def apply(pack, looks, lights, skip=()):
+    """changes the pack; returns what it changed and how many lights of each kind"""
+    a = argparse.Namespace(pack=pack, out=pack, looks=looks, lights=lights, skip=list(skip))
+    k = json.load(open(a.looks, encoding='utf-8')); log = []
     read = lambda f: json.load(open(f, encoding='utf-8'))
     def write(f, d): json.dump(d, open(f, 'w', encoding='utf-8'), indent=2)
     def put(d, key, v, where):
         if key not in d: sys.exit(f'{where}: no "{key}" in the pack')
-        if d[key] != v: log.append(f'{where}.{key}: {d[key]} -> {v}'); d[key] = v
+        if d[key] != v or type(d[key]) is not type(v) and not isinstance(v, int): log.append(f'{where}.{key}: {d[key]} -> {v}'); d[key] = v
 
     def section(name, f, items):
         if name in a.skip: return
@@ -62,8 +71,7 @@ def main():
             if c != 1: sys.exit(f'script.vbs: {c} lines for Lights({z["lamp"]})')
             n['gi_fill'] = n.get('gi_fill', 0) + 1
         write(tf, t); open(sf, 'w', encoding='utf-8', newline='').write(s)
-    for x in sorted(set(log)): print(x)
-    print('lights changed:', n)
+    return sorted(set(log)), n
 
 
 if __name__ == '__main__':

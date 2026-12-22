@@ -167,6 +167,7 @@ class Looks:
         from PIL import Image
         wall, prim = load(os.path.join(tpl, 'parts', 'LeftSlingShot.json')), load(os.path.join(tpl, 'parts', 'Apron.json'))
         for p in self.walls:
+            p['points'] = [q for i, q in enumerate(p['points']) if i == 0 or list(q) != list(p['points'][i - 1])]   # the same corner twice is a side without a direction
             w = copy.deepcopy(wall)
             w.update(part_group=group, named_layer=group, ui_locked=False, dragpoints=dragpoints(wall['dragpoints'][0], p['points']),
                      height_bottom=float(p['height_bottom']), height_top=float(p['height']), collidable=False, hitEvent=False, is_bottom_solid=False,
@@ -229,6 +230,10 @@ class Looks:
             t['materials'] = sorted(set(t['materials']) | {m for m in J['materials'] if not m.startswith('_')})
             save(f, t)
             n += len(r['parts'])
+        d = os.path.join(out, 'meshes')
+        mended = {f: k for f in (sorted(os.listdir(d)) if os.path.isdir(d) else []) for k in [mend_normals(os.path.join(d, f))] if k}
+        if mended:
+            print('looks: normals of length 0 mended (black dots on the screen): %s' % ', '.join('%s %d' % (f[:-4], k) for f, k in mended.items()))
         return n
 
     def figures(self):
@@ -313,6 +318,47 @@ def wall_mesh(p, path, width, height):
         add(np.array([[*o[i], lo], [*o[j], lo], [*o[j], hi], [*o[i], hi]]), [d[1] * turn, -d[0] * turn, 0], uv[[i, j, j, i]], np.array([[0, 1, 2], [0, 2, 3]]))
     os.makedirs(os.path.dirname(path), exist_ok=True)
     plates.write_glb(path, np.vstack(V), np.vstack(N), np.vstack(UV), np.vstack(F))
+
+
+def mend_normals(path):
+    """a normal of length 0 is a black dot in VPX: it gets the direction of the faces round its point. Returns how many there were"""
+    import struct
+    import numpy as np
+    d = bytearray(open(path, 'rb').read())
+    n = struct.unpack('<I', d[12:16])[0]
+    J, base = json.loads(d[20:20 + n]), 28 + n
+
+    def array(i):
+        a = J['accessors'][i]
+        v = J['bufferViews'][a['bufferView']]
+        k = {'SCALAR': 1, 'VEC2': 2, 'VEC3': 3}[a['type']]
+        if v.get('byteStride') not in (None, 4 * k):
+            raise SystemExit('%s: normals between other data: not read' % path)
+        at = base + v.get('byteOffset', 0) + a.get('byteOffset', 0)
+        return np.frombuffer(d, {5126: '<f4', 5123: '<u2', 5125: '<u4', 5121: 'u1'}[a['componentType']], a['count'] * k, at).reshape(-1, k), at
+    count = 0
+    for m in J['meshes']:
+        for q in m['primitives']:
+            if 'NORMAL' not in q['attributes'] or 'indices' not in q:
+                continue
+            (N, at), (V, _), (I, _) = array(q['attributes']['NORMAL']), array(q['attributes']['POSITION']), array(q['indices'])
+            bad = ~(np.linalg.norm(N, axis=1) > 1e-3)
+            if bad.any():
+                T, N = I.reshape(-1, 3).astype(int), np.where(bad[:, None], 0, N).astype(float)
+                f = np.cross(V[T[:, 1]] - V[T[:, 0]], V[T[:, 2]] - V[T[:, 0]]).astype(float)
+                f = f / np.maximum(np.linalg.norm(f, axis=1), 1e-30)[:, None]
+                g = np.zeros_like(N)
+                for i in range(3):
+                    np.add.at(g, T[:, i], f)
+                l = np.linalg.norm(g, axis=1)
+                N[bad] = np.where((l > 1e-6)[:, None], g / np.maximum(l, 1e-30)[:, None], [0, 1, 0])[bad]
+                b = N.astype('<f4').tobytes()
+                d[at:at + len(b)] = b
+                count += int(bad.sum())
+    if count:
+        with open(path, 'wb') as o:
+            o.write(d)
+    return count
 
 
 def moves(spec_path):
