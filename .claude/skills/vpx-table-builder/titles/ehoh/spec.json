@@ -709,6 +709,7 @@
     }
   },
   "suite": {
+    "lane_switch": 22,
     "_about": "The pre-install suite (Suite-Test.ps1; Gary 2026-12-21: every shot hittable and feeding back to its expected place, and a ball dropped anywhere finds its way out). shots = the shot map: flipper, the switches that prove the shot in order (made; the first one is what a try must close first), where it must end (end: switches, or 'flippers' = back down at the flippers, not drained and not in the shooter lane), the aim point its search judges a miss against (the shot's entrance), and the first try (guess, % down the bat). Guesses from r73/r74 flip_contact.py",
     "repeat": 5,
     "shots": [
@@ -1173,17 +1174,8 @@
         "targets_down": [
           "sw38"
         ],
-        "made": [
-          41
-        ],
-        "end": [
-          39,
-          40,
-          41
-        ],
-        "avoid": [
-          32
-        ],
+        "made": [41, "garage in"],
+        "end": ["garage in"],
         "aim": [
           279,
           336

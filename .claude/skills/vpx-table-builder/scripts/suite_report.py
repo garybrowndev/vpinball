@@ -89,6 +89,8 @@ def parse(log, R):
         lk = re.match(r'LOCK (\S+) (in|out): ball', msg)   # the lock watch (spec test.lock_watch): 'garage in', 'garage out'
         if lk:
             stream.append((at, '%s %s' % lk.groups()))
+            if cur and lk.group(2) == 'in':   # proof of a lock shot: a switch can also be closed by the next ball the game serves
+                cur['sw'].append('%s in' % lk.group(1))
         if msg.startswith('track on '):
             cur = {'name': msg[9:], 'pts': [], 'sw': [], 'ev': [], 'state0': dict(state), 'rescued': False, 'vpw': vpw, 'log': log}
             R['plays'].append(cur)
@@ -144,7 +146,7 @@ def parse(log, R):
                 cur['ev'].append(['p', at, int(t.group(1)), int(t.group(2)), float(t.group(3) or 0), t.group(4) and float(t.group(4)), t.group(5) and float(t.group(5)), t.group(6) and float(t.group(6))])
             else:
                 s = re.match(r'sw (\d+)', msg)
-                if s:
+                if s and int(s.group(1)) != FLIP.get('lane'):
                     cur['sw'].append(int(s.group(1)))
                     cur['ev'].append(['s', at, int(s.group(1))])
 
@@ -239,6 +241,7 @@ FLIP = {}   # flipper geometry for end_where(): set by main() from the spec
 def set_flippers(spec):
     """Where a ball passes between the bats without either one able to touch it: tip to tip less a ball radius (25) on each
     side, at the raised tips' height and just above the resting tips (the harness catches the ball right below them)."""
+    FLIP['lane'] = spec.get('suite', {}).get('lane_switch')   # the shooter lane's switch: a served ball, not the shot
     f = {p['name']: p for p in spec['parts'] if p['type'] == 'flipper'}
     l, r = f['LeftFlipper'], f['RightFlipper']
 

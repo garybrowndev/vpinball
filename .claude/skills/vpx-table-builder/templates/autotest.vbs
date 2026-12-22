@@ -186,7 +186,9 @@ Sub ATLog(m)
 	Debug.Print "AT " & FormatNumber((GameTime - atT0) / 1000, 2) & "s " & m
 	If Left(m, 3) = "sw " Then   ' the suite listens to switch closures: an aim try's first switch, a drop that ends in a lock
 	atLastSw = GameTime   ' the game starts its ball search 10.5 s after the last switch (ATKeepAwake)
-		If atAimArmed And atAimFirstSw < 0 Then atAimFirstSw = CInt(Split(m, " ")(1))
+		If atAimArmed And atAimFirstSw < 0 Then
+			If CInt(Split(m, " ")(1)) <> BldLaneSwitch Then atAimFirstSw = CInt(Split(m, " ")(1))   ' a ball the game serves closes the lane switch, never the shot
+		End If
 		If atDropOn And atDropWhere = "" And InStr(m, " in (") > 0 Then atDropWhere = "lock (sw " & Split(m, " ")(1) & ")"
 	End If
 End Sub
@@ -1021,7 +1023,7 @@ Sub AutoTestTimer_Timer
 					End If
 				End If
 				If IsArray(tg) Then   ' place the ball for this item
-					atLastItem = tg(0) : atItemT0 = s
+					atLastItem = tg(0) : atItemT0 = s : atHeldSince = 0   ' the wait for a held ball starts anew (rs21-ready: a ball just locked was taken out, the wait still ran from the lock before)
 					If Left(tg(0), 5) = "phys:" Then   ' a physics test item (templates/autotest-physics.vbs): it places the ball itself
 						ATPhysBegin tg, b(a), s
 					ElseIf Left(tg(0), 5) = "flip:" Or Left(tg(0), 4) = "aim:" Then   ' the ball is placed by TrackTimer once the flipper is up
