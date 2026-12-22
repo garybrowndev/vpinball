@@ -17,6 +17,9 @@ handlers between the  '#BEGIN GENERATED'  and  '#END GENERATED'  markers.
 """
 import copy, json, math, os, re, shutil, sys
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))   # Build-Table runs this with python -I, which leaves the script's own folder out
+import shot_ways
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 SKILL = os.path.dirname(HERE)
 
@@ -49,6 +52,7 @@ ZCOL = {
     'zCol_Metal': (0.4, 0, 0.2, 0),
     'zCol_Plastics': (0.42, 0, 0.3, 0),
     'zCol_Wood': (0.4, 0.1, 0.3, 0),
+    'SpringSteel': (0.1, 0, 0.2, 0),   # ours, not VPW's: a thin guide or diverter blade that gives, so the ball hugs it
     'zCol_Targets': (0.625, 0, 0.3, 1),
     'zCol_DropTarget': (0.625, 0.05, 0.3, 1),
 }
@@ -257,7 +261,9 @@ def make_part(tpl_dir, p):
         h = float(p.get('height', 50))
         part['height_top'] = h
         part['droppable'] = bool(p.get('mech'))   # a wall a coil raises or drops (a post): spec 'mechs'
-        part['height_bottom'] = 0.0
+        # 'height_bottom': a raised part (a landing, a guide on it): balls on the playfield pass under it from 50 up
+        part['height_bottom'] = float(p.get('height_bottom', 0))
+        part['is_bottom_solid'] = bool(p.get('bottom_solid', False))   # a ceiling: a ball under it bounces off its underside
         part['visible'] = bool(p.get('visible', True))
         part['side_visible'] = part['visible']
         m = p.get('material', 'Plastic White') if part['visible'] else ''
@@ -285,7 +291,7 @@ def make_part(tpl_dir, p):
         # on its table, so rebuild it around this trigger, or the trigger never fires (measured 2026-12-20).
         dp0 = part['dragpoints'][0]
         part['dragpoints'] = dragpoints(dp0, [[p['x'] - r, p['y'] - r], [p['x'] + r, p['y'] - r], [p['x'] + r, p['y'] + r], [p['x'] - r, p['y'] + r]])
-        part['visible'] = p.get('role') != 'impulse_plunger'
+        part['visible'] = p.get('role') not in ('impulse_plunger', 'flap_in')
         part['enabled'] = True
         # a switch on a ramp (an opto, a ramp rollover): "surface" names the ramp, and VPX puts the trigger at the ramp's
         # height there (PinTable::GetSurfaceHeight looks up walls and ramps)
@@ -567,7 +573,7 @@ def inside_any_wall(spec, x, y, margin):
                 return True
         return False
     for p in spec['parts']:
-        if p['type'] == 'wall':
+        if p['type'] == 'wall' and p.get('height_bottom', 0) < 50:   # a raised wall is over a ball on the playfield
             poly = guide_outline(p['guide'], float(p.get('thick', 8))) if 'guide' in p else p['points']
             if inside(poly) or near(poly):
                 return True
@@ -666,6 +672,9 @@ def describe_items(spec, items):
                 'Left' if side == 'L' else 'Right', pct)
         elif name.startswith('plunge:'):
             ms = name[7:].rstrip('g')
+            if ms.startswith('d'):
+                out[name] = 'Plunger pulled slowly until the ball is %s back, then let go, with the control gate open: which skill shot?' % ms[1:]
+                continue
             out[name] = ('Plunger pulled for %s ms, then let go, with the control gate opened as the game does after a real plunge: '
                          'a full plunge must go round to the left orbit.' % ms) if name.endswith('g') else \
                 'Plunger pulled for %s ms, then let go: which skill shot does that strength make?' % ms
@@ -874,7 +883,7 @@ def reachable(spec, seed, cell=12, margin=20):
     W, H = spec['table']['width'], spec['table']['height']
     shapes = []   # (bbox, polygon or None, post x, y, r)
     for p in spec['parts']:
-        if p['type'] == 'wall' and p.get('collidable', True):
+        if p['type'] == 'wall' and p.get('collidable', True) and p.get('height_bottom', 0) < 50:
             poly = [q[:2] for q in (guide_outline(p['guide'], float(p.get('thick', 8))) if 'guide' in p else p['points'])]
             xs, ys = [q[0] for q in poly], [q[1] for q in poly]
             shapes.append(((min(xs) - margin, min(ys) - margin, max(xs) + margin, max(ys) + margin), poly))
@@ -933,10 +942,19 @@ def suite_items(spec, say, flippers):
             raise SystemExit('suite shot %s: no %s flipper' % (s['name'], side))
         if not s.get('made'):
             raise SystemExit('suite shot %s: `made` (the switches that prove it, in order) is required' % s['name'])
+        if isinstance(s['made'][0], list) or any(w['made'][0] != s['made'][0] for w in s.get('ways', [])):
+            raise SystemExit('suite shot %s: every way starts with the same one switch, `made`[0] (it proves the try)' % s['name'])
         x, y = flip_drop_point(flippers[side])
         items.append(('aim:' + s['name'], x, y, 0, 0))
         lo, hi = s.get('range', [5, 95])
-        aims.append((s['name'], side, s['made'][0], s['aim'][0], s['aim'][1], s.get('guess', 50), lo, hi))
+        if s.get('at') is not None and not lo <= s['at'] <= hi:
+            raise SystemExit('suite shot %s: at %s is outside its range' % (s['name'], s['at']))
+        aims.append((s['name'], side, s['made'][0], s['aim'][0], s['aim'][1], s.get('guess', s.get('at', 50)), lo, hi, s))
+    for p in su.get('plunges', []):   # the real plunger: pulled to a depth and let go, `repeat` times each
+        rest = spec.get('plunge_tests', {}).get('rest')
+        if not rest or not re.fullmatch(r'plunge:(d[\d.]+|\d+)g?', p['item']):
+            raise SystemExit('suite plunge %s: needs plunge_tests.rest and an item like plunge:d51g' % p.get('item'))
+        items += [(p['item'], rest[0], rest[1], 0, 0)] * int(su.get('repeat', 5))
     if not su.get('no_drop'):
         items += [('drop:%d,%d' % (x, y), x, y, 0, 0) for x, y in drop_points(spec)]
     only = su.get('only')
@@ -949,11 +967,17 @@ def suite_items(spec, say, flippers):
     say('\tBldSuite = Array( _')
     say(', _\n'.join('\t\tArray("%s", %d, %d, 0, 0)' % (n, x, y) for n, x, y, _, _ in items) + ')' if items else '\t\tArray("none", 0, 0, 0, 0))')
     say('End Function')
-    say("' a suite shot: flipper, first switch that proves it, aim point, first try (% down the bat), search range, repeats")
+    say("' a suite shot: flipper, first switch that proves it, aim point, first try (% down the bat), search range, repeats, fixed % (-999: search),")
+    say("' switches to close before each try, seconds to wait after them, open the control gate")
     say('Function BldAim(n)')
     say('\tBldAim = Empty')
-    for name, side, sw0, ax, ay, g, lo, hi in aims:
-        say('\tIf n = "aim:%s" Then BldAim = Array("%s", %d, %d, %d, %d, %d, %d, %d)' % (name, side, sw0, ax, ay, g, lo, hi, int(su.get('repeat', 5))))
+    for name, side, sw0, ax, ay, g, lo, hi, s in aims:
+        say('\tIf n = "aim:%s" Then BldAim = Array("%s", %d, %d, %d, %g, %g, %g, %d, %g, "%s", %g, %s)' % (
+            name, side, sw0, ax, ay, g, lo, hi, int(su.get('repeat', 5)), s.get('at', -999), ','.join(map(str, s.get('first', []))), s.get('wait', 2), bool(s.get('gate'))))
+    say('End Function')
+    say("' suite shots every copy runs, whatever its share of the list: what a game offers once (the house is lit once per game)")
+    say('Function BldEveryCopy(n)')
+    say('\tBldEveryCopy = %s' % (' Or '.join('n = "aim:%s"' % s['name'] for s in su.get('shots', []) if s.get('every_copy')) or 'False'))
     say('End Function')
     say('Function BldDropLimit : BldDropLimit = %d : End Function' % int(su.get('drop', {}).get('limit_s', 20)))
     if TEST_ITEMS is not None:
@@ -963,7 +987,10 @@ def suite_items(spec, say, flippers):
                 TEST_ITEMS['items'][n] = ('Shot map: "%s" from the %s flipper. Finding the window of contact points (%% down the bat) '
                                           'that make it, from where each try goes, then %d shots at its centre: each must close %s and end at %s.' % (
                                               s['name'], 'left' if s['flipper'] == 'L' else 'right', int(su.get('repeat', 5)),
-                                              ', '.join(map(str, s['made'])), ' or '.join(map(str, s.get('end', ['flippers'])))))
+                                              ', or '.join(shot_ways.text(w['made']) for w in shot_ways.ways(s)), ' or '.join(sorted({str(e) for w in shot_ways.ways(s) for e in w.get('end', ['flippers'])}))))
+            elif n.startswith('plunge:'):
+                p = next(q for q in su['plunges'] if q['item'] == n)
+                TEST_ITEMS['items'][n] = 'Plunger, %s: pulled to that depth and let go, %d times. Must close %s.' % (p['label'], int(su.get('repeat', 5)), shot_ways.text(p['made']))
             else:
                 TEST_ITEMS['items'][n] = 'Drop test: a ball let go at %d,%d must reach a drain, a kicker, a flipper or an inlane within %d s.' % (
                     x, y, int(su.get('drop', {}).get('limit_s', 20)))
@@ -1084,7 +1111,7 @@ def build_script(spec, autotest=False):
     say('SolCallback(%d) = "BldSolAutoPlunger"' % c['auto_plunger'])
     say('Sub BldSolAutoPlunger(e)')
     if autotest:   # a manual plunge item holds the ball: the ROM's auto launch of a ball back in the lane would throw it first (r80la)
-        say('\tIf e And (GameTime - atT0) / 1000 < atManualUntil Then ATLog "coil %d ignored: a manual plunge test holds the ball" : Exit Sub' % c['auto_plunger'])
+        say('\tIf e And (atPlungeMs > 0 Or (GameTime - atT0) / 1000 < atManualUntil) Then ATLog "coil %d ignored: a manual plunge test holds the ball" : Exit Sub' % c['auto_plunger'])
     say('\tIf e Then plungerIM.AutoFire%s' % L('coil %d auto plunger' % c['auto_plunger']))
     say('End Sub')
     for p in [q for q in spec['parts'] if q.get('role') == 'vuk']:
@@ -1126,6 +1153,25 @@ def build_script(spec, autotest=False):
                 cb, m['part'], m['part'], L('coil %d %s open " & e & "' % (m['coil'], m['part'])), m.get('label', '')))
         else:
             raise SystemExit('mech kind %r: post, drop_reset or gate' % m['kind'])
+    # flaps (spec "flaps"): a long spring-steel strip that is the orbit lane's wall for a ball on its left and that a launched
+    # ball pushes past from the shooter lane. VPX's one-way gate can't be that (10.9 blocks on only ~0.47 of its length and
+    # a glancing ball loses speed swinging it), so it is a wall that stops colliding when a ball crosses the trigger below
+    # it and collides again once no ball is in its zone: "zone" = [y, x] points top to bottom, a ball right of that line.
+    for fl in spec.get('flaps', []):
+        w, z = fl['wall'], fl['zone']
+        if not any(p['name'] == fl['trigger'] and p.get('role') == 'flap_in' for p in spec['parts']):
+            raise SystemExit('flap %s: no trigger %s with role flap_in' % (w, fl['trigger']))
+        say('Sub %s_Hit : %s.Collidable = False : %sTimer.Enabled = True : End Sub  \' %s' % (fl['trigger'], w, w, fl.get('label', '')))
+        say('Sub %sTimer_Timer' % w)
+        say('\tDim bl, x')
+        say('\tFor Each bl In GetBalls')
+        say('\t\tx = 9999')
+        for (ya, xa), (yb, xb) in zip(z, z[1:]):
+            say('\t\tIf bl.Y >= %g And bl.Y < %g Then x = %g + (bl.Y - %g) * %.4f' % (ya, yb, xa, ya, (xb - xa) / float(yb - ya)))
+        say('\t\tIf bl.X > x And bl.Z < 60 Then Exit Sub   \' still passing')
+        say('\tNext')
+        say('\t%s.Collidable = True : %sTimer.Enabled = False' % (w, w))
+        say('End Sub')
     # locks (spec "locks"): an entry (a kicker, or a trigger the ball rolls over) takes the ball off the table into the
     # lock's ball stack, which sets the lock's switches; the lock's coil makes a ball at its exit kicker and kicks it.
     # A trigger entry can be gated by a coil the ROM holds (the trunk lid) or a motor position (the house diverter), and
@@ -1271,6 +1317,16 @@ def build_script(spec, autotest=False):
     else:
         say('\tController.Switch(swLaunch) = down')
     say('End Sub')
+    if autotest:   # "plunge:d<depth>" pulls slowly, so the ball is let go at that depth and not a frame past it
+        say('Dim bldPull : bldPull = 0')
+        say('Sub BldPlungerSlow(slow)')
+        if mp:
+            say('\tIf slow Then')
+            say('\t\tbldPull = %s.PullSpeed : %s.PullSpeed = 0.0025' % (mp, mp))
+            say('\tElse')
+            say('\t\t%s.PullSpeed = bldPull' % mp)
+            say('\tEnd If')
+        say('End Sub')
     eos = spec['flipper_eos']
     era = vpw_era(spec)
     for side, flip in (('L', 'LeftFlipper'), ('R', 'RightFlipper')):
@@ -1343,6 +1399,8 @@ def build_script(spec, autotest=False):
             items += [('plunge:%d' % ms, pt['rest'][0], pt['rest'][1], 0, 0)] * rep_n
         for ms in pt.get('rom_gate', {}).get('pull_ms', []):   # 'g': the harness opens the gate as the ROM does after a real plunge
             items += [('plunge:%dg' % ms, pt['rest'][0], pt['rest'][1], 0, 0)] * rep_n
+        for dp in pt.get('pull_to', []):   # how far the ball goes back with the plunger (VPX units), gate opened as above
+            items += [('plunge:d%gg' % dp, pt['rest'][0], pt['rest'][1], 0, 0)] * rep_n
         # dwells: a ball dropped somewhere and left alone 20 s: does it ever leave (the TRAPPED check, lesson 39)
         for dw in test.get('dwell', []):
             items += [('dwell:' + dw['name'], dw['x'], dw['y'], dw.get('vx', 0), dw.get('vy', 0))] * rep_n
@@ -1444,7 +1502,8 @@ def build_script(spec, autotest=False):
         say('End Function')
         # the gate the ROM opens (plunge_tests.rom_gate, shots with gate_open): hand-placed test balls never get it from
         # the ROM (r73), so the harness opens it the way the ROM does after a real plunge / a right orbit (M6.8)
-        gcoils = {spec.get('plunge_tests', {}).get('rom_gate', {}).get('coil')} | {s.get('gate_open') for s in spec.get('shots', [])}
+        checks = spec.get('flipper_shots', {}).get('checks', [])
+        gcoils = {spec.get('plunge_tests', {}).get('rom_gate', {}).get('coil')} | {s.get('gate_open') for s in spec.get('shots', []) + checks}
         gcoils.discard(None)
         if len(gcoils) > 1:
             raise SystemExit('test gate: one coil only, got %s' % sorted(gcoils))
@@ -1459,6 +1518,18 @@ def build_script(spec, autotest=False):
         for s in spec.get('shots', []):
             if s.get('gate_open'):
                 say('\tIf n = "shot:%s" Then BldShotGate = True' % s['name'])
+        for c in checks:
+            for q in c['at_pct'] if c.get('gate_open') else []:
+                say('\tIf n = "flip:%s:%d" Then BldShotGate = True' % (c['side'], q))
+        say('End Function')
+        # how much a placed ball already rolls (0 = slides, 1 = rolls): a real shot is about 55% rolling by the time it is where
+        # a shot starts. With friction 0.22 a ball without spin loses twice the speed (r88: the left orbit test shot)
+        say('Function BldShotRoll(n)')
+        say('\tBldShotRoll = 0')
+        for s in spec.get('shots', []):
+            roll = s.get('roll', 0.55 if s['vy'] <= -20 else 0)
+            if roll:
+                say('\tIf n = "shot:%s" Then BldShotRoll = %g' % (s['name'], roll))
         say('End Function')
         # shots with targets_down: knock those drop targets down as the ball is fired, as a first hit would. The ROM keeps a
         # hit target down (r50), so without this a shot's first run tests the raised target, later runs the open lane (r82ga)
@@ -1469,6 +1540,12 @@ def build_script(spec, autotest=False):
                 if t not in names:
                     raise SystemExit('shot %s: targets_down %s is not a drop target' % (s['name'], t))
                 say('\tIf n = "shot:%s" Then %s.IsDropped = True' % (s['name'], t))
+        for s in spec.get('suite', {}).get('shots', []):
+            for key, state in (('targets_down', True), ('targets_up', False)):
+                for t in s.get(key, []):
+                    if t not in names:
+                        raise SystemExit('suite shot %s: %s %s is not a drop target' % (s['name'], key, t))
+                    say('\tIf n = "aim:%s" Then %s.IsDropped = %s' % (s['name'], t, state))
         say('End Sub')
         rg = spec.get('plunge_tests', {}).get('rom_gate', {})
         say('Function BldGateTimes')
@@ -1483,6 +1560,10 @@ def build_script(spec, autotest=False):
         say('End Function')
         say('Function BldRestSpots')
         say('\tBldRestSpots = Array(%s)' % ', '.join('Array(%d, %d)' % r for r in rest))
+        say('End Function')
+        lw = test.get('lock_watch')   # a lock behind a post: its box and the box its balls leave through (ATLockWatch)
+        say('Function BldLockWatch')
+        say('\tBldLockWatch = Array(%s)' % (', '.join(['"%s"' % lw['name']] + ['%g' % x for x in lw['in'] + lw['out']]) if lw else ''))
         say('End Function')
         say('Function BldLampNums   \' the lamps with light parts: the lamp watch (autotest.vbs ATLampWatch) logs each part as it lights')
         say('\tBldLampNums = Array(%s)' % ', '.join(str(n) for n in sorted(lamps)))
@@ -1626,6 +1707,8 @@ def main(spec_path, tpl_dir, out_dir, work_dir, *flags):
         spec['parts'].append({'type': 'timer', 'name': 'FlipTimer', 'interval': 1, 'enabled': False})   # flipper shots, 1 ms steps (ACCURATETIMERS: timers fire in the physics loop)
     if any(e.get('catch_still') for lk in spec.get('locks', []) for e in lk['entries']):   # holes that catch a ball at rest
         spec['parts'].append({'type': 'timer', 'name': 'BldLockTimer', 'interval': 100, 'enabled': True})
+    for fl in spec.get('flaps', []):   # closes a one-way flap once the ball is past it (build_script)
+        spec['parts'].append({'type': 'timer', 'name': fl['wall'] + 'Timer', 'interval': 5, 'enabled': False})
     if spec.get('motors'):   # reads the ROM's motor positions and moves the parts to match (build_script)
         spec['parts'].append({'type': 'timer', 'name': 'BldMechTimer', 'interval': 50, 'enabled': True})
     era = vpw_era(spec)   # opt-in VPW physics (spec table.physics = "vpw"): flipper triggers and the CorTimer

@@ -434,6 +434,34 @@ Known bad in #49: both orbits, as above. Also open from rules.md section 4: no p
 | Medium plunge | A softer pull | Behind the house into the back door |
 | Feel | F12, VPW physics On, then Off | Less stiff with On |
 
+## M6.9 (2026-12-21): both orbits, the garage lane and the plunges, in test (not installed)
+
+- **Where the walls come from now:** the manual's rubber figure (p38), which is drawn without the ramps. Many lines of the switch figure (p17) that M6.5 to M6.8 built as walls are ramp flanges or the raised stair landing (lesson 68).
+- **Right orbit:** the lane, spinner 81, the crypt side and the top right arc are redrawn, so a ball goes round without a hit. The shooter lane opens into it through a one-way flap (`flaps` in the spec): a launched ball pushes past, an orbit ball rolls along it.
+- **Left orbit:** the outer wall runs down behind the house as one curve, the divider has a round end, and the false corner behind the house is gone. Rollover 32 sits in its drawn slot at the top of the bend.
+- **One-way gate at the top right** (`TopRightGate`, p38 and p17): balls moving left pass, a ball from the left orbit is stopped. So a left orbit goes 32, then a top lane (63 or 64), then the pops, as in the manual and on video (rules.md D1; Gary: "you go with manual and video").
+- **Garage:** the steel loop round its top (`GarageLoop`) and the wedge beside the lock (`GarageLockRight`) turn a garage shot left and down into the lock. With three balls in it, coil 13 lets all three out into the left lane before the post comes back up (r90te).
+- **Top lanes:** the five lane rubbers have their drawn size, and the dividers stop at them, so a ball meets rubber there.
+- **Plunges:** plunger `speed_fire` 180 (was 240). By how far the ball goes back with the plunger (full is about 67): up to 50 it falls back through the spinner, 50.5-52 a top lane, 53-55 the back door, 57 and more round to the left orbit (r90te on the cabinet). At 240 no pull reached the top lanes. The setting also scales the cabinet's real plunger, whose feel only Gary can judge.
+- **Test harness:** real flipper shots are checked for getting in, going round and hits on the way (`flipper_shots.checks`); placed balls carry spin; plunges pull to a depth (lessons 69, 70).
+
+### House and trunk (M6.9, from rules.md D2, D3, D7, D10, D11)
+
+- **Stairs:** their line comes from the drawn rails (p17, p38) and leans left at the top. The old line was the house roof's.
+- **Landing and diverter:** the stairs end on a raised steel landing (p38), 75 high; orbit balls pass under it. Diverter DOWN: a curved blade turns the ball left, it drops off the landing's left edge into the left orbit, over 32, and comes down to the left flipper. Diverter UP: the ball runs on through the back panel into the lock (54).
+- **Released ball (coil 15):** the lock ramp (5.36 item 26) runs right behind the back panel and ends at x ~590. The ball comes out there, rolls off the closed control gate into top lane 63 and the pops. Gary remembered the left orbit; the manual and two video times (rules.md V2, V3) say right.
+- **Trunk mouth:** at floor level the trunk's back end is open to the playfield, between the end of the left orbit's wall and the sleeve post by target 27 (p38; Stern photos da023d5c, 89847500, b03fc639). A lucky ball that rolls in and stays locks there with the lid shut.
+- **Trunk eject (coil 11):** out of that mouth, up and right along the drawn slot, toward the pops. The designers say the same on the reveal stream (R4, 22:13).
+- **Estimates:** landing 75 high (5.30 side view), roof 140, eject speed 30. No source gives the last two.
+- **Bottom of the left orbit:** the wall now ends on the drawn edge of the guide (p38), and the trunk's sleeve post is a round rubber post. Every ball that comes down the lane reaches the left flipper (x 307-324 at y 1690 in the r108hs games).
+- **Proof (r108hs, three separate games):**
+  - Lit house: 43, 54, coil 15, then 63 and the pops: 3 of 3.
+  - Unlit house: 43, 32: 6 of 6 placed at flipper speed, and 4 of 4 real flipper shots that reached the stairs (50 % down the bat, either flipper). One more left-flipper shot hit gargoyle target 46; one right-flipper try was skipped by the harness.
+  - Weak shot: back down the stairs 3 of 3.
+  - Lucky trunk balls with the lid shut: 28, then 29: 3 of 3. Coil 11 then fired once per ball; the first ball went straight into the pops 3 of 3.
+  - Next to it, on r107hs: left ramp 2 of 2, back door 2 of 2, garage 2 of 2, lit trunk by the left ramp 1 of 1.
+- **Not checked:** the diverter when the ROM lights the house again later in a game, and the stairs with the lip lifted (cellar) on their new line.
+
 ## Lamps and LEDs (2026-12-21), in test (not installed)
 
 Every playfield lamp is placed, coloured and lit by the ROM: 120 lamp numbers. `lights-p22.json` holds the data.
@@ -475,7 +503,7 @@ passes, no script errors in any run.
 - **Key to coil through the ROM:** 4 to 7 ms on average, 43 ms at worst.
 - **Open:** a ball rolling down either inlane (6 units per 10 ms at the bat) runs over a held bat into the drain, 12 of 12, on and
   off. A real inlane feeds a ball that can be trapped (`references/how-pinball-plays.md`).
-- **Open:** 6 of the 8 dampened post rings sit where no ball can touch them (lesson 69).
+- **Open:** 6 of the 8 dampened post rings sit where no ball can touch them (lesson 76).
 - **Not done from m7-physics-plan.md:** ramp elasticity (zCol_Ramp), sling material, SlingshotCorrection, inlane speed limits.
 
 ## M6.9: results go here (not installed when this was written, 2026-12-21)
@@ -488,6 +516,7 @@ passes, no script errors in any run.
 | Suite report | |
 | Left orbit, right orbit | |
 | House release, top-lane plunge | |
+| Garage lock | |
 | Known bad | |
 
 Already on `claude/builder-m69` and tested on its own:
@@ -496,3 +525,9 @@ Already on `claude/builder-m69` and tested on its own:
 - No more "sound was not found" at the first trough kick: core.vbs gives every ball stack placeholder sound names, and the
   generator now clears them (the table has no sounds yet). r98snd `snd1`, 90 s on SERVER: 2 trough kicks, 0 such lines; r95gt
   `g1`: 2 kicks, 1 line.
+- **Garage, still open:** real flipper shots stop just behind the drop target: 0 of 16 locked at 60.5-63% (r112gl `find1`, same
+  mouth as r111), though a placed ball in r111 `all1` reached the lock. That mouth is 59.8 units wide (270,389 to 211,379) for a
+  ball of 50, and the right wall covers about half of the floor plate that p38 draws open. In the garage fix r112gr it is 80.9
+  wide and the target stands further in (279,336). There 4 of 21 real flips at 61.5% locked a ball (`rel1`), so it is better, not
+  done. Widths from the wall points of both builds, flips counted in `at.log`. Pictures: `build\r111\colliders\garage` and
+  `build\r112gr\colliders\garage`.
