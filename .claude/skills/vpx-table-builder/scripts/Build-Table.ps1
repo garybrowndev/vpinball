@@ -14,6 +14,7 @@ param(
    [switch]$Physics,                                # with -AutoTest: only the physics test items (spec test.physics) + flipper shots
    [switch]$RealRandom,                             # with -AutoTest: keep the real table's randomness (difficulty 0.2, scatter, Randomize): the final proof before an install; without it a test build repeats
    [switch]$SkipLoadCheck,                          # test build without step 8 (the short VPX run)
+   [string]$SpecOf = '',                            # an earlier build's revision: build ITS spec with today's generator and test script (the reference of Test-SamePlay.ps1)
    [int]$LoadSeconds = 45,                          # step 8's run: load errors show in the first seconds
    [string]$Work = 'F:\Spike2\builder',             # SERVER work root, outside the repo (manual art, builds)
    [string]$Template = (Join-Path (git rev-parse --show-toplevel) 'src\assets\exampleTable.vpz')
@@ -22,6 +23,12 @@ $ErrorActionPreference = 'Stop'
 $skill = Split-Path $PSScriptRoot
 $spec = Join-Path $skill "titles\$Title\spec.json"
 $s = Get-Content $spec -Raw | ConvertFrom-Json
+if ($SpecOf) {   # in a copy of the title's folder: the generator reads the files beside the spec (lights, sounds, looks)
+   $old = Join-Path $Work "$($s.table.work_folder)\build\$SpecOf\spec.json"; if (-not (Test-Path -LiteralPath $old)) { throw "no spec.json in build $SpecOf" }
+   $tmpTitle = Join-Path ([IO.Path]::GetTempPath()) "spec-of-$Rev-$PID\$Title"; New-Item -ItemType Directory -Force (Split-Path $tmpTitle) | Out-Null
+   Copy-Item -LiteralPath (Join-Path $skill "titles\$Title") -Destination $tmpTitle -Recurse; Copy-Item -LiteralPath $old -Destination (Join-Path $tmpTitle 'spec.json') -Force
+   $spec = Join-Path $tmpTitle 'spec.json'; $s = Get-Content $spec -Raw | ConvertFrom-Json; "spec of $SpecOf"
+}
 $workTitle = Join-Path $Work $s.table.work_folder
 $out = Join-Path $workTitle "build\$Rev"
 if (Test-Path $out) { throw "$out exists: pick a new revision name" }
