@@ -757,6 +757,74 @@ Tested on its own before that:
   ball got in. The fix opens it to 80.9 units, with target 38 further in. On r125m69: target 8 of 10, lock 7 of 10.
   Pictures: `build\r111\colliders\garage` and `build\r112gr\colliders\garage`.
 
+## M7.1 results: installed as #53 ([__ date, time])
+
+**`[__]` = not known yet: the proof runs, the speed and the install.** The first build with artwork.
+
+- **Installed:** r195m71, commit `9da585b45`, sha256 `6DE634D4...2EBE` ([__ the cabinet's file has the same hash; load check]). Its backglass file: `704CE3AF...3681`.
+- **Tested:** r194m71, the same table with the test harness (spec, generator, looks and backglass hashes equal), with real randomness. VPW physics on, no script errors.
+- **Suite** (`build\r194m71\suite1\suite\report.md`): 16 of the 17 required shots pass; only the For Sale target fails (known). Of the two that are not required, the right ramp
+  backhand was made and the left ramp backhand was not. All 24 plunges ended where they should, and all 161 dropped balls found a way out. The later runs are on the same build.
+
+**What is new against #52**
+
+| Part | What | Measured so far |
+|:--|:--|:--|
+| Artwork | Playfield, inserts with their text, plastics, apron, film strips and clear ramps, house, crypt with skull, trunk, signs, back panel, cabinet sides, gargoyles, pop bumpers, slingshots, flipper bats, steel guides, posts, rubbers, shooter lane. 442 parts (318 in #52), 81 of them 3D meshes; the file is 29 MB (4) | Reviewed twice against Stern's LE photo (`looks-review.md`). The second round found 14 points on r189m71; what was only a number is in this build. What is left stands there under "After M7.1" |
+| Toys that move | Crypt door with the skull, house stairs, turret and trunk lid follow the game; the BEAST BOOSTER plate turns with the spinner; the house windows glow with their lamps; bumper rings, sling rubbers and bats move in play | Stills of every position (`build\hw3-pose`; skull, stairs, windows and turret light again in `hw4-pose` and `hw5-pose`, after they changed). Two faults found later, see below |
+| Light | One plan for the whole table (`looks-light.md`): five large fills, weaker reflection and bloom, no colour table. Inserts at 0.5 | `check_light.py`: 19 of 19 inside their limits, on SERVER and on the cabinet (r187m71, inserts still at 1.0). Not run again on this build |
+| Speed at 4K on the cabinet | Screen-space reflections off, ambient occlusion for still parts only | This build: [__] (limit 6.1). r187m71, a game of 87 s: 99 % of the frames within 4.10 ms, highest 5.36, no late frame; lamp show while booting 5.02. #51 without art 4.85 |
+| Lamps | 164 light parts on 123 lamps (156 on 120): back panel 175, 193, 194 are new | 164 of 164 lit (`suite1`). `check_lamps.py` calls 144 to 148 out of place: the spec still has their old spots, but those five parts are hidden and the windows glow instead (`0da9ba1ec`) |
+| Backglass | The LE's translite, a still picture, `<table>.directb2s`. The 12 speaker lights are off: they cost 0.26 ms a frame, the limit was 0.1 (`backglass.json`) | Shown in a copy of the cabinet's own B2S program on SERVER (`b2s_check.py`). On the cabinet's third screen with this table: [__] |
+| Right ramp's return | Rises from 96 to 105.5 (fell from 91 to 82) | Section below: the timings match the real ones, at most 0.01 s outside |
+| Left ramp's return | 120 to 124, then 104 at the cup (118 to 102) | Section below |
+| Left ramp's chute | As p17 draws its walls: 126 wide at the flap, 86 at y 402, 64 at y 283 (was 110 to 79) | Section below: 65 of 65 rolling balls clean |
+| Lane under the spinner | The plate's edge point by point from p17 | M6.11 section below (r162pl) |
+| Sounds | Both F12 sliders work twice as strongly: half = 6 dB less, 0.1 = 20 (3 and 10 before); "Ball rolling sound" at 2 = 6 dB more | `replay_sounds.py --check`. Heard on the cabinet by a level meter with M6.11's sounds: `sounds-heard.md`, shared notes folder |
+
+| Shot (real strokes) | Aim, down the bat | Suite | Later runs | #52 |
+|:--|:--|:--|:--|:--|
+| Left orbit: 32, top lane, pops, back at a flipper | Right, 76.5 % | 5 of 5 | [__] | 16 of 17 |
+| Right orbit, gate open: 81, 83, 32 | Left, 82 % | 9 of 10 | | 8 of 10 |
+| Right orbit, gate left to the game | Left, 82 % | 9 of 10 | Gate shut, into the top lanes: [__] | 4 of 5; shut 6 of 7 |
+| Left ramp | Right, 68 % | 5 of 5 | | 8 of 10 |
+| Right ramp | Left, 65 % | 5 of 5 | | 8 of 10 |
+| House, not lit: down the left orbit | Right, 47 to 50.5 % | 19 of 28 | [__] | 23 of 34 |
+| House, lit: held, then 63 and the pops | Right, 47 to 50.5 % | 4 of 7 | | 6 of 6 |
+| House, the suite's own search | Right, 52, then 49.5 % | 4 of 10, then 5 of 10 | | - |
+| Garage target 38 | Right, 60 % | 9 of 10 | | 5 of 10 |
+| Garage lock, target down | Right, 60.5 % | 9 of 10 | Three balls let go in 3 of 3 releases (`suite1`) | 5 of 5 |
+| Crypt | Left, 73 % | 6 of 10 | | 7 of 10 |
+| Crypt backhand | Right, 0.5 % | 7 of 10 | | 6 of 10 |
+| Trunk targets 25, 27 | Right, 86.5, 81.5 % | 5 of 5, 9 of 10 | | 4 of 5, 7 of 10 |
+| Trunk target 26, the middle one | Right, 83.5, then 83 % | 4 of 10, then 5 of 10. The misses hit 25 or 27 | [__] | 10 of 22 by hand |
+| Right bank, target 90 | Left, 89 % | 7 of 10 | | 8 of 10 |
+| Trunk lock, lid open | Right, 68 % | 5 of 5 | [__] | 13 of 13 |
+| Plunges: soft, top lanes, back door, full | Pull to 47, 51, 54, 62 | 6 of 6 each | Top-lane skill shots back at a flipper: [__] | 6 of 6 each |
+| For Sale target 68 | Left, 58, then 57.5 % | **1 of 10, then 2 of 10** | | 0 of 10 |
+| Left ramp backhand (not required) | Left, 5, then 4 % | **2 of 5, then 1 of 10** | At 9 % on r189m71, same ramp: 7 of 10 | 6 of 10 |
+| Right ramp backhand (not required) | Right, 22.5, then 21 % | 5 of 10, then 0 of 10 | | 0 of 10, 3 of 10 at 20 % |
+
+- **Out of the pops down the right lane:** 28 of 30 to the right flipper (31 of 32 in #52); the other 2 to the left one.
+- **Locks with a second ball in play:** crypt [__], trunk [__], back door [__] (8, 7, 5 in #52, each counted once).
+- **Feel items:** tap pass [__], live catch [__] with VPW on and [__] with it off, inlane ball over a held bat [__], trapped ball at rest [__].
+- **Cups, to the inlane switch:** left 0.33 to 0.65 s (20 balls, middle 0.43; real 0.44 to 0.75), right 0.32 to 0.53 s (21 balls, middle 0.46; real 0.37 to 0.65). None hung or wobbled;
+  one ball on the right missed the switch.
+- **Lights:** 164 of 164 parts lit. Flashes 183 [__], 187 [__].
+
+**Known bad or open in #53**
+- For Sale target: 2 of 10 at best. The gap is as small as the manual draws it.
+- Left ramp backhand: hard. The ramp's entry is as narrow as on the machine now, and a slow ball falls back (section below: the bat decides, not the chute).
+- **The turret shows its eye where the game means the bats, and the other way round.** Fixed for the next version (`99c0d019d`).
+- **The lower end of the stairs lifts 20 less than in Stern's film.** To be fixed in the next version.
+- Lit inserts still lose their letters under the general lighting: plate to letters 4.5 to 1, the photo has 36 to 1.
+- The backglass stands still: no moving speaker lights.
+- The top of the house is cut off in Gary's view (85 % of it shows, 75 % of the turret). Two other views are ready: `looks-review.md`, "Gary's choice".
+- When the general lighting goes off, the playfield falls to 0.45 of its brightness and the toys stay at 0.95 (calculated): a VPX light reaches the playfield only.
+- Guessed, because no source shows it: print on the trunk's player end and inside, back of the BEAST BOOSTER plate.
+- Three sound files are too quiet: flipper down, plunger pull, rolling. No sound for the motors.
+- No play by Gary was on record here when this was written.
+
 ## M6.11 results: installed as #52 (2026-12-22)
 
 - **Installed:** r171m611, commit `c8ca407d6`, sha256 `4AB211EA...5411` (the cabinet's file has the same hash).
