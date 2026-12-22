@@ -245,6 +245,10 @@ none of it optional:
 SERVER cap (Gary, 2026-12-21): at most 3 VPX on SERVER at once, counted across all sessions (4 froze his RDP).
 `-MaxServerCopies` (default 3): a SERVER copy waits for a free slot ("waiting for a VPX slot"), it never fails for it.
 It counts every VPX process on SERVER as well as the slot files, so copies started outside Play-Test count too.
+Waiting copies stand in line, first come, first served (`scripts/Slot-Queue.ps1`, tickets in `slots\queue\`; a ticket dies
+with its Play-Test). Each Play-Test holds one ticket at a time, so a 6-copy run can't hold a one-copy check up for more
+than one turn. A cabinet-only run (`-Machine cabinet`) waits the same way while another play test holds the cabinet lock;
+any other lock (an install, another skill), or VPX running there without one (Gary is playing), still refuses at once.
 Every kill in these scripts is by PID or by the run's own command line, never by process name.
 
 **How many copies** (measured 2026-12-21, r76 Elvira M6.8 AUTOTEST, 180 s each, 60 fps cap, nothing else on the cabinet):
@@ -274,6 +278,7 @@ copies per play test. Re-measure after a VPX, VPMU or table change that adds loa
 | `scripts/rectify_photo.py` | Map an overhead playfield photo onto VPX units (homography from point pairs) and blend it with the figure |
 | `scripts/render_figure.py` | Render a manual figure at 1 px per VPX unit, plus a gridded copy for reading positions |
 | `scripts/Play-Test.ps1` | The play test: `-Copies N` placed automatically (SERVER slots, then the cabinet), or `-Runs` SERVER copies plus `-CabinetRuns N` on the cabinet, screenshots (SERVER), load, frame rate (cabinet), real-time ratio, then `plot_tracks.py` |
+| `scripts/Slot-Queue.ps1` | The waiting lines for SERVER slots and the cabinet, first come, first served (dot-sourced by `Play-Test.ps1`) |
 | `scripts/Suite-Test.ps1` | **The pre-install suite** (before every install): shot-map window search + repeats, drop sweep, over every free slot (`Play-Test.ps1 -Copies N -Machine auto -Suite`); writes `build\<Rev>\<Tag>\suite\report.md`; exit 1 on any failure |
 | `scripts/Test-SuiteGate.ps1` | The install's suite check alone: the newest suite report with the build's spec and generator hashes, PASS or its known-bad list (`Install-Cabinet.ps1` runs it first; stops only with no report) |
 | `scripts/suite_report.py` | The suite's report and images from its logs (shot windows, n/N made, ends, drop failures); `report.json` carries the build's hashes for the install gate |

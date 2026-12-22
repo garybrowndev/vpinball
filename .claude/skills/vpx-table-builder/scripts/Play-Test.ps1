@@ -43,6 +43,9 @@ if (-not $vpx) { throw "no AUTOTEST .vpx in $out (build with -AutoTest)" }
 # --- SERVER slots: one claim file per slot 0..cap-1 under $SlotDir, shared by every session. A claim names the Play-Test
 # process (PID + start time); a claim whose process is gone is stale. The slot places the copy's windows and caption, so
 # copies from different sessions tile side by side (Gary, 2026-12-21: three sessions' copy 0 stacked on one spot).
+# Copies that find no free slot stand in line, first come, first served (Slot-Queue.ps1).
+. (Join-Path $PSScriptRoot 'Slot-Queue.ps1')
+$queueDir = Join-Path $SlotDir 'queue'; $script:ticket = ''
 $me = Get-Process -Id $PID
 New-Item -ItemType Directory -Force $SlotDir | Out-Null
 function Test-SlotHeld([int]$i) {
@@ -53,8 +56,13 @@ function Test-SlotHeld([int]$i) {
    if ($h -and $h.StartTime.Ticks -eq [long]$c.start) { return $true }   # ticks: ConvertFrom-Json turns an ISO date string into a DateTime
    Remove-Item $p -ErrorAction SilentlyContinue; $false   # stale: its Play-Test is gone
 }
-function Get-FreeSlots { $vpxN = @(Get-Process VPinballX* -ErrorAction SilentlyContinue).Count; [Math]::Max(0, [Math]::Min(@(0..($MaxServerCopies - 1) | Where-Object { -not (Test-SlotHeld $_) }).Count, $MaxServerCopies - $vpxN)) }
+# slots free right now, whoever is waiting for them
+function Get-OpenSlots { $vpxN = @(Get-Process VPinballX* -ErrorAction SilentlyContinue).Count; [Math]::Max(0, [Math]::Min(@(0..($MaxServerCopies - 1) | Where-Object { -not (Test-SlotHeld $_) }).Count, $MaxServerCopies - $vpxN)) }
+# free for a newcomer: those nobody in the line is waiting for
+function Get-FreeSlots { [Math]::Max(0, (Get-OpenSlots) - @(Get-Tickets $queueDir 'server').Count) }
 function Request-Slot([int]$k) {
+   # a turn: as many slots open as there are copies ahead of this one, plus one
+   if ((Get-Place $script:ticket $queueDir 'server') -ge (Get-OpenSlots)) { return -1 }
    # also count VPX not started by Play-Test (another session's probe): the cap is on VPX processes
    if (@(Get-Process VPinballX* -ErrorAction SilentlyContinue).Count -ge $MaxServerCopies) { return -1 }
    foreach ($i in 0..($MaxServerCopies - 1)) {
@@ -84,7 +92,7 @@ if (-not ($PSBoundParameters.ContainsKey('Runs') -or $PSBoundParameters.Contains
       'auto' {
          $free = Get-FreeSlots
          $Runs = [Math]::Min($Copies, $free); $CabinetRuns = 0
-         $cabFree = if ($Copies -gt $Runs) { Test-CabFree } else { $false }
+         $cabFree = if ($Copies -gt $Runs -and -not @(Get-Tickets $queueDir 'cabinet').Count) { Test-CabFree } else { $false }   # not past a run already in the cabinet line
          if ($cabFree) { $CabinetRuns = [Math]::Min($Copies - $Runs, $CabinetMax) }
          $Runs = $Copies - $CabinetRuns
          "host choice: $free SERVER slot(s) free, cabinet $(if ($Copies -le $free) { 'not needed' } elseif ($cabFree) { 'free' } else { 'busy or in use' })"
@@ -207,12 +215,24 @@ if ($CabinetRuns) {
    . (Join-Path $PSScriptRoot 'Cabinet-PlayTest.ps1')
    $started = $false
    try {
-      Start-CabRuns -Indices ($Runs..($total - 1)) -Shards $total -RunRoot $out -Vpx $vpx -BaseIni $baseIni -Seconds $Seconds -Fps $Fps `
-         -Rom $s.table.rom -PinMameBase $PinMameBase -Items $items -Label "$($s.table.work_folder)-$Rev$(if ($Tag) { "-$Tag" })"
-      $started = $true
+      # a cabinet-only run waits its turn behind another play test; with SERVER copies as well it goes on without the cabinet,
+      # as before. Any other lock, or VPX running without one (Gary is playing), still refuses the cabinet
+      if (-not $Runs) { $script:ticket = New-Ticket $queueDir 'cabinet' $out }
+      while (-not $started) {
+         if ($script:ticket) { Wait-CabTurn $script:ticket $queueDir -Heal { Repair-CabOrphans } }
+         try {
+            Start-CabRuns -Indices ($Runs..($total - 1)) -Shards $total -RunRoot $out -Vpx $vpx -BaseIni $baseIni -Seconds $Seconds -Fps $Fps `
+               -Rom $s.table.rom -PinMameBase $PinMameBase -Items $items -Label "$($s.table.work_folder)-$Rev$(if ($Tag) { "-$Tag" })"
+            $started = $true
+         } catch {
+            # a play test that stood in no line (started with SERVER copies too) took the lock first: wait again, same place
+            if (-not ($script:ticket -and "$_" -like '*cabinet locked by vpx-table-builder:*')) { throw }
+         }
+      }
+      Remove-Ticket $script:ticket; $script:ticket = ''   # kept until the lock is ours: the next in line must not see a free cabinet
    } catch {
       "cabinet: not started: $_"
-      $script:Cab.Report | ForEach-Object { "cabinet: $_" }
+      if ($script:Cab) { $script:Cab.Report | ForEach-Object { "cabinet: $_" } }
       if (-not $Runs) { exit 2 }
    }
    if ($started) {
@@ -235,14 +255,20 @@ for ($k = 0; $k -lt $Runs; $k++) {
       Copy-Item -LiteralPath $f.FullName -Destination (Join-Path $rd $f.Name) -Force
    }
    # SERVER cap, counted across every session: wait for a free slot rather than fail
-   $slot = -1; $nextTry = Get-Date
+   $slot = -1; $nextTry = Get-Date; $said = ''
+   $script:ticket = New-Ticket $queueDir 'server' "$out run$k"
    while ($slot -lt 0) {
       if ((Get-Date) -ge $nextTry) {
          $slot = Request-Slot $k
-         if ($slot -lt 0) { "waiting for a VPX slot ($(@(Get-Process VPinballX* -ErrorAction SilentlyContinue).Count) running, cap $MaxServerCopies)"; $nextTry = (Get-Date).AddSeconds(15) }
+         if ($slot -lt 0) {
+            $msg = "waiting for a VPX slot: $(Get-Place $script:ticket $queueDir 'server') ahead in the line, $(@(Get-Process VPinballX* -ErrorAction SilentlyContinue).Count) running, cap $MaxServerCopies"
+            if ($msg -ne $said) { "$(Get-Date -Format HH:mm:ss) $msg"; $said = $msg }   # said when it changes, not every try
+            $nextTry = (Get-Date).AddSeconds(5)
+         }
       }
       if ($slot -lt 0) { Start-Sleep -Seconds 1; Step-Watch }
    }
+   Remove-Ticket $script:ticket; $script:ticket = ''
    $x = 20 + 380 * $slot
    # this run's settings: own VPMU folder, frame cap, windows at its slot
    $txt = $baseIni -replace '(?m)^PinMAMEPath = .*$', "PinMAMEPath = $pm\" `
@@ -283,6 +309,7 @@ while (@($jobs.Values | Where-Object State -eq 'Running').Count -or $cabLive) {
 }
 } finally {
    if ($cabOn) { Stop-CabRuns }
+   Remove-Ticket $script:ticket
    foreach ($i in @($slotOf.Values)) { Remove-Slot $i }
 }
 Save-NewLog   # the last lines
