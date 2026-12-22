@@ -126,6 +126,16 @@ three ramps, VPW physics, and the crypt, house, trunk and garage driven by the R
    (no `.vbs`: the pack's script is the only script source), launcher `Play <label> VPMU.bat`, TEST-GUIDE row, load
    check, setup-log entry. By hand after it: the spike-tables inventory row and the title README's section. First boot of a set with no NVRAM opens Stern's Guided Setup: copy
    the SERVER post-setup `.nv` instead (with Gary's OK) or let Gary do it once.
+8. **Hand-off to Gary: only what has passed.** Gary (2026-12-21): "there should really never be a time when you tell me to test
+   something and it doesn't work because you should have already tested it." Lesson 74.
+   - Write the list first: what to play, and the questions in groups of 4, only for what a player can judge.
+   - **Each question has a proof line:** the run, the shot, how it was made, and the count ("suite final, left flipper 82%, 5 of 5").
+     The run is on the exact build he gets (an AUTOTEST build with the same spec and generator hashes in `build-info.json`), with
+     VPW physics on. The shot is made by a real flipper or the plunger; a placed ball alone is no proof.
+   - **No passing proof, no question,** and it leaves the "play this" lines and the `-Look` text too. Fix the item first, or tell him it
+     doesn't work yet and leave it out.
+   - A flagged failure allows an install. It never allows asking him to test that item.
+   - Say it is ready to test, wait for his "ready", then ask one group at a time with the question tool.
 
 ## Pre-install suite: before every install
 
@@ -195,6 +205,8 @@ speed limits, dampener collections (each ring's own `_Hit` calls VPW's `dPosts_H
 
 ## Rules
 
+- **Never ask Gary to test something that hasn't passed** (Gary, 2026-12-21; lesson 74). Everything on his list has passed on the exact
+  build he gets, with VPW physics on. A failing item is fixed first, or named as not working and left out of the questions.
 - New file names only. Never overwrite a cabinet table, never edit the live Tables folder in place.
 - Never point `-Convert`/`-Audit`/`-Play` at the cabinet: `Invoke-Vpx.ps1` refuses `Z:\`, `\\virtualpin\` and the
   OneDrive Tables path.
