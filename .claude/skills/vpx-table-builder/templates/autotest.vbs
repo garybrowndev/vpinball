@@ -394,6 +394,7 @@ Function ATRestSpot(bl)
 	' a physics build parks every other ball while an item or a flipper shot runs (ATPhysParkOthers)
 	If atPhys <> "" And bl.ID <> atPhysID Then ATRestSpot = True
 	If atPhysBuild And atFlip And bl.ID <> atTrackID Then ATRestSpot = True
+	If atClear And bl.ID <> atTrackID Then ATRestSpot = True   ' held in the shooter lane for the running flipper shot
 	' a ball cradled on a flipper (in multiball, balls queue behind the held flipper: r70's 6-ball stalls at 219,1679 /
 	' 259,1708 / 308,1720 were the left cradle queue, the cradle point logged at 285,1726): at rest by design
 	If bl.Y > 1640 And bl.Y < 1760 And ((bl.X > 180 And bl.X < 330) Or (bl.X > 538 And bl.X < 688)) Then ATRestSpot = True
@@ -610,9 +611,75 @@ Sub TrackTimer_Timer
 	End If
 End Sub
 
+' The ball's exact state as the bat fires (Gary, 2026-12-21: the same test shot must repeat). The engine handles a ball's contacts
+' in random order (PhysicsEngine.cpp), so two rolls down the bat from one cradle point end about 0.1 apart, and a strength 3250
+' stroke makes 5 units of that at y 1400 (rp2 b1). So the state is set, not rolled to: touching the bat at the asked %, at the
+' speed a ball rolled down from the cradle has there (BldFlipRoll: speed^2 = k x (distance along the bat - d0), measured), fully
+' rolling. The repeats of a shot fire 0, 0.25, -0.25, 0.5, -0.5 ms along the roll, the same ones in every run: one state alone
+' would be one sample of a jagged answer. A -RealRandom build keeps the natural roll
+Dim atFlipSeen : Set atFlipSeen = CreateObject("Scripting.Dictionary")   ' shot name -> how often it was fired in this run
+' One ball for a flipper shot: any other loose ball waits in the shooter lane until the shot's path ends (rp3 d2: a ball the game
+' kicked out of the crypt stopped a 50 % shot dead at 380,1679, in one run of two). Balls in locks and on the plunger stay. A
+' -RealRandom build plays with whatever is on the table
+Dim atClear : atClear = False   ' others are being held now: they rest by design (ATRestSpot)
+Sub ATKeepClear
+	Dim b, i, r, pk, held, n : atClear = False
+	If BldRealRandom Or atPhysBuild Or atTrackID < 0 Then Exit Sub
+	If atFlip Then
+		If atFlipStage < 0 Then Exit Sub   ' the shot's ball is not chosen yet
+	ElseIf Not (atTrackUntil > 0 And (Left(atTrackName, 5) = "flip:" Or Left(atTrackName, 4) = "aim:")) Then
+		Exit Sub
+	End If
+	b = GetBalls : pk = BldPark : n = 0 : atClear = True
+	For i = 0 To UBound(b)
+		held = (b(i).ID = atTrackID) Or (b(i).X >= 850 And b(i).Y > 1900)
+		For Each r In atRest
+			If Abs(b(i).X - r(0)) < 40 And Abs(b(i).Y - r(1)) < 40 Then held = True
+		Next
+		If Not held Then ATPlace b(i), pk(0), pk(1) - 60 * n, 0, 0 : n = n + 1
+	Next
+End Sub
+
+Function ATFlipCalc(side, pct, ms)   ' Array(x, y, vx, vy, spin x, y, z) of a ball that rolled down this bat, <ms> past <pct> %; Empty: not measured
+	Dim q, pv, d, h, v, w, nx, ny, vx, vy, sz : q = BldFlipRoll : ATFlipCalc = Empty
+	If Not IsArray(q) Then Exit Function
+	For Each pv In BldPivots
+		If pv(0) = side Then
+			d = pct / 100 * pv(5) : v = Sqr(q(0) * (d - q(1))) : d = d + v * ms / 10   ' speeds are units per 10 ms
+			h = q(2) - q(3) * d : w = -q(3) * v   ' off the centreline, and how fast that shrinks: the bat tapers
+			nx = pv(4) : ny = -pv(3) : If ny > 0 Then nx = -nx : ny = -ny   ' square to the bat, on its upper side
+			vx = v * pv(3) + w * nx : vy = v * pv(4) + w * ny
+			sz = 10 * v : If pv(3) < 0 Then sz = -sz   ' fully rolling, on the playfield (ATSpin) and on the bat's face
+			ATFlipCalc = Array(pv(1) + d * pv(3) + h * nx, pv(2) + d * pv(4) + h * ny, vx, vy, -10 * vy, 10 * vx, sz)
+		End If
+	Next
+End Function
+Sub ATSetState(bl, q)
+	bl.X = q(0) : bl.Y = q(1) : bl.Z = bl.Radius : bl.VelX = q(2) : bl.VelY = q(3) : bl.VelZ = 0
+	bl.AngMomX = q(4) : bl.AngMomY = q(5) : bl.AngMomZ = q(6)
+End Sub
+Sub ATFlipPin(bl)
+	Dim q, m, n, key : If BldRealRandom Then Exit Sub
+	If atAimName <> "" Then
+		n = 0 : If atAimPhase = 4 Then n = atAimRep   ' the search fires exactly at its %; only the repeats are spread
+	Else
+		key = atFlipSide & ":" & atFlipDelay : n = 0
+		If atFlipSeen.Exists(key) Then n = atFlipSeen(key)
+		atFlipSeen(key) = n + 1
+	End If
+	m = Array(0, 0.25, -0.25, 0.5, -0.5)(n Mod 5)
+	q = ATFlipCalc(atFlipSide, atFlipDelay, m) : If Not IsArray(q) Then Exit Sub
+	If ATDist(bl, q(0), q(1)) > 10 Then   ' not on the bat. An odd roll is put right: a ball still spinning when the bat dropped arrived 4 units off (rp3 d1)
+		ATLog "PIN skipped: the ball is at" & ATState(bl) & ", expected " & Round(q(0), 2) & "," & Round(q(1), 2) & " v " & Round(q(2), 2) & "," & Round(q(3), 2)
+	Else
+		ATSetState bl, q : ATLog "PIN " & atFlipSide & " " & atFlipDelay & "% " & m & " ms"
+	End If
+End Sub
+
 Sub FlipTimer_Timer
 	If atPhys <> "" Then ATPhysTick : Exit Sub   ' a physics test item runs 1 ms at a time
 	If atAimArmed And Not IsArray(atAimP2) Then AimMeasure (GameTime - atT0) / 1000
+	ATKeepClear
 	If Not atFlip Then Exit Sub
 	Dim s : s = (GameTime - atT0) / 1000
 	Dim b : b = GetBalls
@@ -682,6 +749,7 @@ Sub FlipTimer_Timer
 						atAimBalls = UBound(b) + 1
 						If UBound(b) >= 0 Then atAimFire = Array(b(a).X, b(a).Y)
 					End If
+					If UBound(b) >= 0 And frac * 100 >= atFlipDelay Then ATFlipPin b(a)
 					atFireState = ""
 					If UBound(b) >= 0 Then atFireState = ATState(b(a))   ' read before the bat moves: what differs between two shots at the same %
 					ATBat atFlipSide, True : atFlipStage = 2 : atFlipT = s : atItemT0 = s : atFlipExit = False : atFlipFrac = frac

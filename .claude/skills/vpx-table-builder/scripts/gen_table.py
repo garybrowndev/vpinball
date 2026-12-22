@@ -1447,6 +1447,18 @@ def build_script(spec, autotest=False, real_random=False):
         say('Function BldPivots')
         say('\tBldPivots = Array(%s)' % ', '.join('Array("%s", %d, %d, %.4f, %.4f, %.1f)' % ((k,) + v) for k, v in sorted(fl.items())))
         say('End Function')
+        # the state of a ball that has rolled down a dropped bat, for ATFlipPin: Array(k, d0, h0, taper): speed^2 = k x (d - d0),
+        # measured per title (spec flipper_shots.roll); h0 - taper x d = the ball's centre off the bat's centreline when it touches
+        # the face, from the part's own radii (the face runs from the base circle to the end circle)
+        roll = fs.get('roll')
+        say("' how a ball rolls down the bat, for the exact state at the stroke (autotest.vbs ATFlipPin); Empty: not measured, no pin")
+        say('Function BldFlipRoll')
+        if roll:
+            fp = load(os.path.join(spec['_tpl_dir'], 'parts', TEMPLATES['flipper'] + '.json'))
+            s_fa = (fp['base_radius'] - fp['end_radius']) / next(float(p['length']) for p in spec['parts'] if p['name'] == 'LeftFlipper')
+            c_fa = math.sqrt(1 - s_fa * s_fa)
+            say('\tBldFlipRoll = Array(%g, %g, %.4f, %.5f)' % (roll['k'], roll['d0'], (fp['base_radius'] + 25) / c_fa, s_fa / c_fa))
+        say('End Function')
         say("' flipper start and end angles, pivot and length (templates/autotest-physics.vbs)")
         say('Function BldFlipAngles')
         say('\tBldFlipAngles = Array(%s)' % ', '.join('Array("%s", %g, %g, %g, %g, %g)' % ('L' if p['name'] == 'LeftFlipper' else 'R', float(p['start']), float(p['end']), p['x'], p['y'], float(p['length']))
@@ -1471,6 +1483,10 @@ def build_script(spec, autotest=False, real_random=False):
             say('\tATLog "AT_VPW ignored: this table has no VPW physics"')
         say('End Sub')
         say('Const BldRealRandom = %s   \' True: a -RealRandom test build, which keeps the real table\'s randomness' % real_random)
+        pl = next(p for p in spec['parts'] if p.get('role') == 'impulse_plunger')   # half way up the shooter lane: off every shot's path
+        say('Function BldPark   \' where other loose balls wait while a flipper shot runs (autotest.vbs ATKeepClear)')
+        say('\tBldPark = Array(%d, %d)' % (pl['x'], pl['y'] - 400))
+        say('End Function')
         say('Function BldRescue')
         say('\tBldRescue = Array(%d, %d)' % (rx, ry))
         say('End Function')
@@ -1769,6 +1785,7 @@ def main(spec_path, tpl_dir, out_dir, work_dir, *flags):
     m['description'] = ''
     save(os.path.join(out_dir, 'manifest.json'), m)
 
+    spec['_tpl_dir'] = tpl_dir
     script = build_script(spec, autotest, real_random)
     bad = check_callbacks(script)
     if bad:

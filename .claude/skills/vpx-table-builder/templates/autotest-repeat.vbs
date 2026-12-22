@@ -6,12 +6,17 @@
 '   roll     the ball held at one exact cradle state (no speed, no spin) until the bat drops
 '   pin      as roll, and in the millisecond the bat fires the ball gets one exact state: the first pin shot's own, or
 '            pin@x/y/vx/vy/ax/ay/az. What still differs between two such shots comes from the engine or the bat
+'   calc     as pin, the state computed for that % (autotest.vbs ATFlipCalc): the one flip: and aim: shots get
+'   calm     the calc state on an empty bat: the ball stays parked until the bat fires, so the bat has rested 0.5 s with nothing on
+'            it. VPW's polarity correction does not see such a ball (its trigger never saw it arrive): compare it with vpw0
 ' settings, joined with +; each one is base or tokens joined with _:
 '   vpw0 / vpw1 the script corrections off / on   st<n> strength   ru<n> ramp-up   eo<n> EOS torque   el<n> elasticity
 '   ff<n> flipper friction: these five are set as the bat fires, so the roll before the stroke stays the same (VPW on writes ru, eo
-'   and el itself every ms: change those with vpw0)   tf<n> Table1.Friction
-'   dt<ms> pin only: the ball that many ms further along its roll   z<n> pin only: the ball that much higher
+'   and el itself every ms: change those with vpw0)   tf<n> Table1.Friction (the engine read it at load: no effect)
+'   fw<n> flipper friction for the whole shot, the roll too
+'   dt<ms> pin or calc: the ball that many ms further along its roll   z<n> the ball that much higher as the bat fires, so it touches only the bat
 '   sw<ms>   pin only: a sweep: each round fires that many ms further along the roll, the middle round at the exact state
+'   pc<n>    calc only: a scan along the bat: each round fires n % further down, the middle round at <pct>
 '   seedt    Randomize from the clock before the shot instead of the fixed sequence
 Dim atRpC, atRpN, atRpI, atRpPct, atRpStart, atRpSet, atRpRef, atRpPt, atRpTr, atRpK, atRpPX, atRpPY, atRpOrig, atRpVpw0, atRpStill, atRpX1
 
@@ -70,6 +75,7 @@ Sub ATRepeatNext   ' the next shot: the values as built, then this setting's own
 	If ATRpHas("vpw", v) Then
 		If (v = 1) <> BldVpwIsOn() Then BldVpwForceSet CInt(v)
 	End If
+	If ATRpHas("fw", v) Then LeftFlipper.Friction = v : RightFlipper.Friction = v
 	If ATRpHas("tf", v) Then Table1.Friction = v
 	If ATRpHas("seedt", v) Then
 		Randomize
@@ -100,7 +106,7 @@ Function ATRpCross(bl, y)   ' x where the ball crossed that line in the last ms
 End Function
 
 Sub ATPhysRepeat(bl, t)   ' every ms (FlipTimer), before the engine's own step
-	Dim v, pk, pv, frac, r : pk = BldRescue
+	Dim v, pk, pv, frac, r, pct : pk = BldRescue
 	Select Case atPhysStage
 		Case 1   ' the bat rises, the ball parked up the table; then the ball onto the bat
 			ATPlace bl, pk(0), pk(1), 0, 0
@@ -127,13 +133,17 @@ Sub ATPhysRepeat(bl, t)   ' every ms (FlipTimer), before the engine's own step
 			If atRpStart <> "cradle" Then ATPlace bl, atRpPt(0), atRpPt(1), 0, 0
 			If t >= 200 Then ATBat atPhysSide, False : atPhysStage = 4 : atPhysT0 = GameTime : atRpTr = ""
 		Case 4   ' fire when the ball is <pct> % down the bat
-			If t > 0 And (t <= 8 Or t Mod 100 = 0) Then atRpTr = atRpTr & " " & t & ":" & Round(bl.X, 5) & "," & Round(bl.Y, 5) & "," & Round(bl.VelX, 5) & "," & Round(bl.VelY, 5)   ' the roll: where do two of them part
+			If atRpStart = "calm" Then ATPlace bl, pk(0), pk(1), 0, 0
+			If t > 0 And (t <= 8 Or (t <= 100 And t Mod 4 = 0) Or t Mod 100 = 0) Then atRpTr = atRpTr & " " & t & ":" & Round(bl.X, 5) & "," & Round(bl.Y, 5) & "," & Round(bl.VelX, 5) & "," & Round(bl.VelY, 5) & "," & Round(ATFlObj(atPhysSide).CurrentAngle, 5)   ' the roll: where do two of them part
 			frac = -1
 			For Each pv In BldPivots
 				If pv(0) = atPhysSide Then frac = ((bl.X - pv(1)) * pv(3) + (bl.Y - pv(2)) * pv(4)) / pv(5)
 			Next
-			If frac * 100 >= atRpPct Or t >= 2000 Then
-				If Left(atRpStart, 3) = "pin" Then
+			pct = atRpPct : If ATRpHas("pc", v) Then pct = pct + v * (atRpI \ (UBound(atRpC) + 1) - (atRpN - 1) / 2)
+			If (frac * 100 >= pct And atRpStart <> "calm") Or t >= 2000 Or (atRpStart = "calm" And t >= 500) Then
+				If atRpStart = "calc" Or atRpStart = "calm" Then
+					v = 0 : r = ATRpHas("dt", v) : ATSetState bl, ATFlipCalc(atPhysSide, pct, v)
+				ElseIf Left(atRpStart, 3) = "pin" Then
 					If Len(atRpStart) > 4 Then
 						r = Split(Mid(atRpStart, 5), "/")
 						atRpRef = Array(CDbl(r(0)), CDbl(r(1)), CDbl(r(2)), CDbl(r(3)), CDbl(r(4)), CDbl(r(5)), CDbl(r(6)))
@@ -147,8 +157,8 @@ Sub ATPhysRepeat(bl, t)   ' every ms (FlipTimer), before the engine's own step
 						bl.X = bl.X + bl.VelX * v / 10 : bl.Y = bl.Y + bl.VelY * v / 10
 					End If
 					If ATRpHas("dt", v) Then bl.X = bl.X + bl.VelX * v / 10 : bl.Y = bl.Y + bl.VelY * v / 10   ' speeds are units per 10 ms
-					If ATRpHas("z", v) Then bl.Z = 25 + v
 				End If
+				If ATRpHas("z", v) Then bl.Z = 25 + v
 				Dim f
 				For Each f In Array(LeftFlipper, RightFlipper)
 					If ATRpHas("st", v) Then f.Strength = v

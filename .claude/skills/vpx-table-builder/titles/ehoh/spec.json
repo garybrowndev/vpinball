@@ -451,6 +451,7 @@
   },
   "flipper_shots": {
     "at_pct": [10, 20, 30, 40, 50, 55, 60, 65, 70, 72, 74, 75, 76, 78, 80, 82, 84, 90],
+    "roll": {"k": 0.12567, "d0": -18.44, "src": "a ball rolled down the dropped left bat from the cradle: speed^2 = k x (distance along the bat - d0), VPX units; 194 rolls, rp2 b1+b2 (2026-12-21), cabinet, slope 6.5, playfield friction 0.22, flipper friction 0.9. Measure again when one of those changes (the REP roll lines of phys:repeat)"},
     "checks": [
       {"name": "right orbit round", "side": "L", "at_pct": [80, 82, 84], "enters": [81, 83], "expect": [32],
        "max_step_loss": {"pct": 25, "y": [60, 880]}, "gate_open": 19, "src": "Gary: on the real machine a right orbit goes round and comes out of the left orbit lane above the left flipper. Real flipper shots with VPW physics; the ROM opens the control gate itself 0.03-0.07 s after switch 83 on some of them (14 of 39 in the r82-r90 logs) and lets the rest drop into the top lanes, so the test opens the gate for all of them"},

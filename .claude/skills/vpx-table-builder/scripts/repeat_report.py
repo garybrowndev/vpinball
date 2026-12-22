@@ -90,8 +90,16 @@ def main(paths):
                 extra = '%7.1f %6.1f' % (k, rough)
             print('%-7s %-28s %3d %9.1f %7.2f %9.1f %7.2f %7.1f %6.3f %5d  %-30s %s' % (
                 start, name, len(ok), st.mean(a), sd(a), st.mean(b), sd(b), max(b) - min(b), sd(x0), len({round(v, 3) for v in b}), split, extra))
-        for name, vals in live.items():
-            print('  live %s: %s' % (name, vals))
+        scans = collections.OrderedDict()   # base_pc2_dt-0.1 and base_pc2_dt0.1: one spot on the bat, fired twice 0.2 ms apart
+        for (item, i), s in sorted(shots.items()):
+            m = re.match(r'(.*)_pc[\d.]+_dt(-?[\d.]+)$', s['set'])
+            if m and s.get('x1050') is not None:
+                scans.setdefault(m[1], {}).setdefault((item, i // len({q['set'] for k, q in shots.items() if k[0] == item})), []).append((float(m[2]), s['x1050'], s['state'][0]))
+        for name, spots in scans.items():
+            d = [(sum(q[2] for q in v) / 2, abs(v[0][1] - v[1][1])) for v in spots.values() if len(v) == 2]
+            print('  scan %-26s %d spots, two shots each: at y 1050 they are apart by a median of %.1f, worst %.1f; over 2 units at %d spots (ball x %s)' % (
+                name, len(d), st.median(q[1] for q in d), max(q[1] for q in d), sum(q[1] > 2 for q in d), ' '.join('%.0f' % q[0] for q in d if q[1] > 2) or '-'))
+        for name, vals in live.items():            print('  live %s: %s' % (name, vals))
 
 
 if __name__ == '__main__':
