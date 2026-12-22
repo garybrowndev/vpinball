@@ -38,10 +38,10 @@ he confirms a key design point are fine; questions a file, a figure or a test ru
   `vpx-table-editor` skill rather than duplicated; the original plan is `../vpx-table-author/planning/` (this skill
   supersedes builder-plan's pipeline and milestone list where they differ; the critic's corrections are all applied).
 
-**Where it stands:** the milestone table at the end of this file, and `titles/ehoh/README.md`, whose last section is the
-newest build. As of 2026-12-21, **Elvira's House of Horrors** (`ehoh_113h`, no table existed anywhere) plays whole games with
-three ramps, VPW physics, and the crypt, house, trunk and garage driven by the ROM. "Claude M6.8" is on the cabinet
-(TEST-GUIDE #49); its known faults are the two orbits. The playfield is still the manual's line drawing, with no toys.
+**Where it stands:** the milestone table at the end of this file, and `titles/ehoh/README.md`, whose newest "results"
+section is the build on the cabinet. As of 2026-12-22, **Elvira's House of Horrors** (`ehoh_113h`, no table existed anywhere) plays whole games with
+three ramps, VPW physics, and the crypt, house, trunk and garage driven by the ROM. "Claude M6.10" is on the cabinet
+(TEST-GUIDE #51); its known faults are in the README's "M6.10 results". The playfield is still the manual's line drawing, with no toys.
 
 ## Honest verdict (updated 2026-12-21 with what builds M1 to M6.8 proved)
 
@@ -49,7 +49,7 @@ three ramps, VPW physics, and the crypt, house, trunk and garage driven by the R
 |:--|:--|:--|
 | M1: a table that starts, flips, scores and drains | **Done on SERVER in one session** | r5/r6 runs: GAME ON, 3 balls, 2,311,560 on the LCD |
 | Every switch at its place, flat geometry traced | **Done in a day, then corrected for every build since** | The manual's switch figure is vector art, to scale (M2, M3: 2026-12-20). But labels sit beside their parts, and some lines are ramps, not walls: lessons 26, 34, 43, 53 |
-| Ramps, the crypt, house, trunk, garage, VUKs | **Built in two days**; faults show up in play | Ramps r44 79/81 (2026-12-20), mechs r59 46/49 (2026-12-21). The ROM drives the toys. Ramp heights are estimates: no 2D source has them |
+| Ramps, the crypt, house, trunk, garage, VUKs | **Built in two days**; faults show up in play | Ramps r44 79/81 (2026-12-20), mechs r59 46/49 (2026-12-21). The ROM drives the toys. Ramp heights were estimates until M6.10; the manual's assembly drawings are to scale and give them (lessons 88, 89) |
 | A community-quality look | **Not realistic for Claude alone** (not tried yet) | Needs modelled toys, plastics and baked lighting |
 
 ## Workflow
@@ -552,8 +552,8 @@ copies per play test. Re-measure after a VPX, VPMU or table change that adds loa
 | M3.2 | Everything else at playfield level: every post and rubber (manual's rubber-location page), top-lane guides and lane dividers, wire rails and ball guides (top/bottom assembly pages), checked on the rectified photo (Gary 2026-12-20) | Elvira: done (r33), shipped inside M4.1 |
 | M4 | Ramps, one at a time: **left ramp** (with its plastic return to the left inlane), **right ramp**, **house ramp**; placed-ball and flipper-shot tests before Gary | Elvira: done (r44 79/81; left, right, house ramps; cabinet #42); house lift, lock and diverter are M5 |
 | M5 | Mechs: every coil- or motor-driven toy (crypt door, scoop and VUK; house diverter, house ramp lift, turret; trunk lock; garage up-down post; drop target; VUKs) | Elvira: M5.2 (garage lock, drop target, gargoyle targets, crypt opto; r51 86/90; cabinet #43), then the rest as the "M6" build (r59 46/49; cabinet #44): crypt door, crypt/trunk/house/cellar locks, stairs lift, manual plunger, every one driven by the ROM. Generator: `droptarget` parts; spec `mechs` (coil posts, drop resets), `locks`, `motors` (Controller.GetMech), held coils (`SolOnAboveZero`), `plunger` parts and `plunge_tests`. Control gate (coil 19) and back door (47) came in M6.1. Open: see `titles/ehoh/README.md` |
-| M6 | Physics: VPW standards (nFozzy flippers, rubber dampening, materials; craft.md), real bat size; Gary's feel verdicts | Elvira: started with build M6.8 (VPW walls and flippers, F12 switch to compare). **Build names run ahead of milestones here:** builds "Claude M6" to "M6.7" were the rest of M5 (mechs) plus geometry fixes; from M6.8 the build and milestone numbers agree again. M6.8 is on the cabinet as #49 (2026-12-21); both orbits still fail |
-| M7 | **Looks (required: Gary wants it as real and exact as possible)**: real playfield art, plastics, decals, toys (house, skull, For Sale sign), lighting | Elvira: art, plastics and toys not started (2026-12-21); lamp places and colours in test on their own branch |
+| M6 | Physics: VPW standards (nFozzy flippers, rubber dampening, materials; craft.md), real bat size; Gary's feel verdicts | Elvira: started with build M6.8 (VPW walls and flippers, F12 switch to compare). **Build names run ahead of milestones here:** builds "Claude M6" to "M6.7" were the rest of M5 (mechs) plus geometry fixes; from M6.8 the build and milestone numbers agree again. M6.8: cabinet #49. M6.9: both orbits, garage and plunges (r125m69, 15 of 19 suite shots; #50). M6.10: raised flippers at the real angle (72), ramps and house stairs at measured heights (r155m610, 14 of 17 required shots; #51, 2026-12-22). Open: a left orbit often drains after the pops (fixed for M6.11), For Sale is as narrow as drawn, and Gary's verdict. Results per shot: `titles/ehoh/README.md` |
+| M7 | **Looks (required: Gary wants it as real and exact as possible)**: real playfield art, plastics, decals, toys (house, skull, For Sale sign), lighting | Elvira: lamps placed and coloured since M6.9 (#50). Plan: `titles/ehoh/m7-looks-plan.md`. No art, plastics or toys in M6.10 (#51, 2026-12-22) |
 | M8 | Generalise: a second title reaches M1 from a new spec | Not started (2026-12-21) |
 
 **Coverage rule:** before a title starts, map every page of the manual's parts section (every location drawing and every
