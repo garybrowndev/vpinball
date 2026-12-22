@@ -18,6 +18,7 @@ handlers between the  '#BEGIN GENERATED'  and  '#END GENERATED'  markers.
 import copy, json, math, os, re, shutil, sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))   # Build-Table runs this with python -I, which leaves the script's own folder out
+import gen_sounds
 import shot_ways
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -1843,6 +1844,9 @@ def main(spec_path, tpl_dir, out_dir, work_dir, *flags):
         spec['parts'].append({'type': 'timer', 'name': fl['wall'] + 'Timer', 'interval': 5, 'enabled': False})
     if spec.get('motors'):   # reads the ROM's motor positions and moves the parts to match (build_script)
         spec['parts'].append({'type': 'timer', 'name': 'BldMechTimer', 'interval': 50, 'enabled': True})
+    snd = gen_sounds.load(os.path.dirname(os.path.abspath(spec_path)), spec['table']['sounds']) if spec['table'].get('sounds') else None
+    if snd:   # mechanical sounds (spec table.sounds): one timer part; the script and the collections follow below
+        spec['parts'] += gen_sounds.parts(snd)
     era = vpw_era(spec)   # opt-in VPW physics (spec table.physics = "vpw"): flipper triggers and the CorTimer
     if era:
         fj = load(os.path.join(tpl_dir, 'parts', TEMPLATES['flipper'] + '.json'))
@@ -1911,7 +1915,7 @@ def main(spec_path, tpl_dir, out_dir, work_dir, *flags):
     t['web_site'] = ''
     t['blurb'] = ''
     t['notes_text'] = ''
-    t['collections'] = []
+    t['collections'] = gen_sounds.write(spec, snd, out_dir) if snd else []   # also copies the sound files into the pack
     t['ball_spherical_mapping'] = False   # audit: spherical mapping draws the ball as a 2D object
     if era:   # VPW table physics (VPW_TABLE); a test build still zeroes the scatter just below
         t['friction'] = float(tb.get('friction', VPW_TABLE['friction']))
@@ -1932,6 +1936,8 @@ def main(spec_path, tpl_dir, out_dir, work_dir, *flags):
 
     spec['_tpl_dir'] = tpl_dir
     script = build_script(spec, autotest, real_random)
+    if snd:
+        script = gen_sounds.script(spec, snd, script)
     bad = check_callbacks(script)
     if bad:
         raise SystemExit('callback argument mismatch (core.vbs would raise "Wrong number of arguments" at run time):\n  ' + '\n  '.join(bad))
