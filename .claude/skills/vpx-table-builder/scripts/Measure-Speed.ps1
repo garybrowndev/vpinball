@@ -56,7 +56,9 @@ if ($Plan) {
    $sum = ($runs.seconds | Measure-Object -Sum).Sum
    if ($sum -gt $MaxSeconds) { throw "$sum s of runs in one go, limit $MaxSeconds (the play tests need the cabinet too)" }
    if (@($runs.name | Sort-Object -Unique).Count -ne $runs.Count) { throw 'two runs with one name' }
-   $live = @(Get-ChildItem -LiteralPath $liveTables -File -Filter "$($s.table.table_name) Claude *" | Where-Object Extension -in '.vpx', '.ini', '.nix' | ForEach-Object FullName)
+   $name = (Get-ChildItem -LiteralPath (Join-Path $build $runs[0].build) -Filter '*.vpx' -File | Select-Object -First 1).BaseName -replace ' Claude.*'   # "<table> Claude <version>", as installed
+   $live = @(Get-ChildItem -LiteralPath $liveTables -File -Filter "$name Claude *" | Where-Object Extension -in '.vpx', '.ini', '.nix' | ForEach-Object FullName)
+   if (-not $live) { throw "no installed '$name Claude ...' found in $liveTables to compare before and after" }
 } else {
    if (-not $PlayRev) { throw '-PlayRev or -Plan' }
    $inst = Get-ChildItem -LiteralPath (Join-Path $build $Rev) -Filter '*.vpx' -File | Where-Object Name -notlike '*AUTOTEST*' | Select-Object -First 1
