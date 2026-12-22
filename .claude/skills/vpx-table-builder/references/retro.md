@@ -81,14 +81,15 @@ stood in the way, in the order it came up:
 |--:|:--|:--|:--|
 | 1 | No place for a title that isn't meant for git: three scripts only took `titles/<set>` | `-Title` takes a folder's full path; the draft lives in `<work_folder>\title\` | done |
 | 2 | `render_figure.py` wants page, frame and width typed, though `index.json` has them | `Start-Title.ps1` reads them there | done |
-| 3 | `register_figure.py` with a scale range by hand, though `read_figures.py` lines up the same page by itself | SKILL.md says who needs its picture (only the collision picture); `read_figures.py` should write it | open |
-| 4 | `draft_spec.py` prints "0 parts placed, 17 without a place" first, then the real list | print the last list only | open |
-| 5 | `look.html` lists 80 things and not which ones keep a ball from being played (none) | the report names what blocks milestone 1; the page itself | open |
+| 3 | `register_figure.py` with a scale range by hand, though `read_figures.py` lines up the same page by itself | `read_figures.py` writes `pf_rubbers.png` itself now | done (dc4da19a8) |
+| 4 | `draft_spec.py` prints "0 parts placed, 17 without a place" first, then the real list | it prints the last list only | done (dc4da19a8) |
+| 5 | `look.html` lists 80 things and not which ones keep a ball from being played (none) | it goes by milestone and says on top what milestone 1 lacks | done (dc4da19a8) |
 | 6 | The order put rules, overlay and review before the first build | SKILL.md: one command first, up to a played build; rules before the shot list | done |
 | 7 | `Build-Table.ps1` ended with 128 (git's) from a copy of the skill outside the repo | it says 0 | done |
 | 8 | The basic check could not run on SERVER alone | `Suite-Test.ps1 -Server 1` for a spec without a shot list | done |
 | 9 | With the first shot in `suite.shots` the basic check is no longer run | said in the runbook | as meant |
 | 10 | The `gate` part was not in `spec-format.md` | added | done |
 | 11 | The ROM folder takes the longest of all steps and needs nothing from the manual; nothing said to start it first | `Start-Title.ps1` makes it beside the others | done |
-| 12 | The draft played, but 5 of its 12 milestone 1 switches and 2 of 13 of milestone 2 were walled off, 8 targets stood behind a wall's edge, and one drop never came back. The basic check passed all the same | `check_floor.py`, `--mend`; lessons 111 to 114. It took four rounds: 127 of 130 drops, 130 of 132, 130 of 133, then 133 of 133. Every round showed something the check had not known | done in the draft; at the source (`read_figures.py`) open |
+| 12 | The draft played, but 5 of its 12 milestone 1 switches and 2 of 13 of milestone 2 were walled off, 8 targets stood behind a wall's edge, and one drop never came back. The basic check passed all the same | `check_floor.py`, `--mend`; lessons 111 to 114. It took four rounds: 127 of 130 drops, 130 of 132, 130 of 133, then 133 of 133. Every round showed something the check had not known | done, most of it at the source now (`figure_floor.py`) |
 | 13 | The switch sweep let its ball go straight below each pop and straight above each rollover, on this table three times inside a wall | `gen_table.py` takes the nearest side with floor | done |
+| 14 | On a second manual (Avengers Pro, figures as pictures) the build stopped: the right drain a unit inside a wall, both right lanes closed from above | two more rules in `check_floor.py --mend`: `lane`, `drain`; it builds | done, not played: its ROM set isn't on SERVER |

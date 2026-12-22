@@ -1,8 +1,7 @@
 # A new title: from its manual to a first milestone that plays
 
 One command, on SERVER, nothing on the cabinet and nothing in git. It was tried by pretending Elvira was new (2026-12-22): only her manual and
-her ROM set, no number from `titles/ehoh/`. What came out is at the end. **It is one manual, and the tools were made on it.** Expect more to do on
-the next one.
+her ROM set, no number from `titles/ehoh/`. What came out is at the end, with a second manual that got as far as the build.
 
 ## What must be there
 
@@ -28,9 +27,9 @@ Run it with `run_in_background`. It prints one line per step and writes `<work_f
 | rom | `New-TestRom.ps1`, beside all the others | the test ROM folder with Guided Setup done, `guided-setup.png` |
 | manual | `manual_index.py` | the pages of the figures, the switch figure's frame; the manual's numbers against the game's |
 | figure | `render_figure.py` | `manual\pf_switches.png`, 1 px = 1 VPX unit |
-| read | `read_figures.py` | `manual-read\places.json`, `walls.png`: places with a confidence |
+| read | `read_figures.py` | `manual-read\places.json`, `walls.png`: places with a confidence. Walls that are only a drawn line are opened (`figure_floor.py`) |
 | draft | `draft_spec.py` | the first spec, `look.html` |
-| mend | `check_floor.py --mend` | **`title\spec.json`**, `start\floor.png` |
+| mend | `check_floor.py --mend` | the same question on the finished draft: can a ball get to every switch, does it lie anywhere? Clears what is left. **`title\spec.json`**, `start\floor.png` |
 | overlay | `overlay_spec.py` | `start\overlay.png` |
 | build | `Build-Table.ps1 -AutoTest` | `build\d1` (d2, d3 ...) |
 | basic | `Suite-Test.ps1 -Server 1` | a ball is served, plunged, flipped and drained; then one is let go everywhere |
@@ -44,7 +43,7 @@ Run it with `run_in_background`. It prints one line per step and writes `<work_f
 |:--|:--|:--|
 | manual: numbers | the switch, coil and lamp tables of the manual have the game's numbers. Exit 1 lists the ones that differ: the game is right | whether the number on the figure points at the right thing |
 | read: confidence | how clearly an outline was found near the number. Under 0.75 it is on `look.html`; under 0.5 it isn't built | anything with a height: ramps, toys, holes, one-way gates, which way a hole kicks |
-| mend: the floor | every switch of milestones 1 and 2 can be reached by a ball (exit 1 only for milestone 1), it touches every target, and it rests nowhere. It named the places where balls lay in VPX to within 2 units | heights: a ramp is a wall to it, and a way under a toy is closed. Speed: a ball can get there, not that a shot does |
+| mend: the floor | every switch of milestones 1 and 2 can be reached by a ball (exit 1 only for milestone 1), it touches every target, comes into the outlanes and return lanes from above, and rests nowhere. It named the places where balls lay in VPX to within 2 units | heights: a ramp is a wall to it, and a way under a toy is closed. Speed: a ball can get there, not that a shot does |
 | build | script syntax, no lost keys, no part VPX can't load, none that stands in the ball | whether anything is in the right place |
 | basic, 10 items | the game serves, both flippers answer their buttons, every drain drains, the next ball comes, none is lost | shots |
 | drop sweep | a ball let go anywhere comes back by itself | places the ball only reaches fast, or with other balls in play |
@@ -58,7 +57,7 @@ ball before the drain: no fault.
 
 1. **Look at four pictures** (the report lists them). `guided-setup.png`: the menu comes and goes; no script can tell. `floor.png`: every blue box
    is a place where a wall was opened, with its reason in the report. `overlay.png`: parts on their drawn places. `look.html`: what was read less surely.
-2. **Settle every mended place from the manual's assembly pages:**
+2. **Settle every opened place from the manual's assembly pages** (the spec's `opened` = while reading, `mended` = afterwards):
    - `cap`: always right. The ball rolls under a pop's cap.
    - `joined`: only a line of the drawing closed the way. Is it a flap, a ramp's front edge, a plastic's rim? Then the way is open at the wood.
    - `plate`: most likely a one-way gate drawn from above. Find the gate on the assembly page, put in a `gate` part (`spec-format.md`) and test
@@ -66,7 +65,8 @@ ball before the drain: no fault.
    - `pocket`: often a number box hides the way out. The rubber figure and the overhead photo show it.
    - `filled`: a shallow pocket was filled up to its lip. Between a pop and a wall this keeps the ball moving, where the real pop would kick it out.
    - `face`: the target's face was read off a line, the wall before it off a coarser picture. The wall goes back to the target's line.
-   - `sloped`: a level edge longer than 25 units. Real ones never are.
+   - `lane`: an outlane or return lane has to be open from above; its number box or an insert beside it often looks like a wall.
+   - `drain`: moved a unit or two, out of a wall. `sloped`: a level edge that would hold a ball.
 3. **Lanes with one end** (`one way` in the report): on a flat table many end at a toy. Write down which toy, for its milestone.
 4. **Change `title\spec.json`** by hand, then `Start-Title.ps1 ... -From build`: it builds the next `dN` and plays it. From then on the script never
    writes over your spec; `-From draft` puts a newly made one in `start\spec-new.json`.
@@ -126,6 +126,11 @@ with other sessions' tests running beside them; no number from `titles/ehoh/` we
 | devices 75, manual 7, figure 1, **read 333**, draft 12, mend 78, overlay 1, build 15 | one after the other |
 | **rom 455** | beside them: with it the build is ready to be played after 9 min |
 | basic check and drops 249, play test 523 | one copy each, no waiting for a slot |
+
+**A second manual: Avengers Pro** (`aiq_112`, all its figures are pictures; its ROM set isn't on SERVER, so nothing was played). The same steps one by one: 42 parts
+placed, of milestone 1 only the left slingshot missing, 6 of milestone 2 missing. The first try stopped at the build: the right drain stood a unit inside a wall, and both
+lanes on the right were closed from above. `check_floor.py` has a rule for each since then, and the table builds without an error. 4 targets and
+lanes are still walled in (33, 40, 50, 52). So expect some work by hand where the switch figure is a picture.
 
 **Next to Elvira's own first two milestones,** which were made by hand from the same manual on 2026-12-20:
 

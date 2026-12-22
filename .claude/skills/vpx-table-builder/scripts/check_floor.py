@@ -5,9 +5,10 @@
 
 It lays a ball (50 across) on every place of the playfield, between the spec's walls, posts, bands, pops, slings and targets, and says:
   no way     parts with a switch that no ball gets to from the flippers
+  closed     an outlane or return lane that a ball can't come into from above
   one way    a lane whose far end is closed: a ball that goes in comes back out the same way
   rests      places where a ball lies still: a pocket, or a floor with no slope (under about 2 degrees)
-Exit 1 when a milestone 1 part has no way, or a ball rests somewhere. A lane with one end is only told: on a flat table many end at a toy.
+Exit 1 when a milestone 1 part has no way, a lane beside the flippers is closed, or a ball rests somewhere. A lane with one end is only told: on a flat table many end at a toy.
 
 --mend is for a draft whose walls were read off a figure (draft_spec.py: walls named Solid_NN), never for a finished spec. It changes only
 those walls, and writes what it did into their "src" and into the spec's "mended" list:
@@ -15,6 +16,8 @@ those walls, and writes what it did into their "src" and into the spec's "mended
   joined     two floors that nearly touch (TOUCH units of wall between them or less): only a line of the drawing keeps the ball out
   plate      the closed end of a rollover lane with another floor behind a narrow plate (PLATE units or less): usually a one-way gate drawn from
              above. It is opened both ways, and "unplaced" gets the gate to look at: which way it lets a ball through is on the assembly page
+  lane       an outlane or return lane closed from above by LANE units of wall or less, often under its own number box
+  drain      a drain a unit or two inside a wall: moved to where a ball has room
   face       a target with FACE units of wall or less before it: the target is read off a line, the wall off a rougher picture. The ball has to touch the target,
              so the wall goes back to the target's own line
   filled     a pocket up to SHALLOW units deep, or one with nothing below it: filled up to its lip, so the ball rolls over it
@@ -44,6 +47,7 @@ FITS = BALL - 1.5                  # a ball counts as fitting with this much roo
 TOUCH = 13                         # wall between two floors that is only a drawn line
 FACE = 30                          # wall before a target's face: there is always floor before a target, so this much is taken for a rough picture or a number box
 HITS = 28                          # how near a ball's middle has to come to a target's line. 33 test balls in VPX (2026-12-22): up to 28.5 the target closed 6 of 6 times, at 29.5 2 of 5, from 30 on 0 of 22
+LANE = 80                          # wall over an outlane or return lane that is opened: these lanes are always open from above
 PLATE = 48                         # wall between a lane's closed end and the next floor that can be a gate's plate
 FLAT = 0.04                        # slope below which a ball may stay: 2.3 degrees
 SHALLOW, DEEP = 14, 60             # a pocket this deep is filled at once; one deeper than DEEP is left and told
@@ -160,7 +164,7 @@ class Floor:
     def switches(self):
         for p in self.spec['parts']:
             if 'switch' in p and p['type'] in ('trigger', 'bumper', 'target', 'droptarget', 'spinner', 'kicker'):
-                yield p, {'trigger': 18, 'spinner': 30, 'kicker': 30, 'bumper': BALL + float(p.get('radius', 45)) + 8}.get(p['type'], BALL + 14)
+                yield p, {'trigger': 18, 'spinner': 30, 'kicker': 30, 'bumper': BALL + float(p.get('radius', 45)) + 2}.get(p['type'], BALL + 14)
 
     def near(self, mask, x, y, r):
         x0, y0 = max(0, int(x - r)), max(0, int(y - r))
@@ -207,6 +211,25 @@ class Floor:
             at = [p for p in lanes if self.near(q, p['x'], p['y'], 34)]
             if all(math.hypot(p['x'] - r['x'], p['y'] - r['y']) < 130 for p in at for r in at):      # else it is a loop: in at one end, out at the other
                 out.append((q, at))
+        return out
+
+    def closed(self):
+        """[(rollover, the floor above it as a mask, the open table as a mask)]: outlanes and return lanes no ball comes into from above."""
+        out, (x, y) = [], self.start
+        yy, xx = np.ogrid[:self.H, :self.W]
+        beside = [p for p in self.lanes() if places.is_outlane(self.spec, p) or re.search(r'return|\brtn\b|inlane', p.get('label', ''), re.I)]
+        cut = self.fits.copy()
+        for p in beside:                       # all at once: else the way into one lane could lead up through the next
+            cut[((xx - p['x']) ** 2 + (yy - p['y']) ** 2 <= 30 ** 2) | (abs(xx - p['x']) < 40) & (abs(yy - p['y']) < 3)] = False
+        lab, _ = FS.pieces(cut, 1)
+        home = lab[y - 20:y + 21, x - 20:x + 21].max()
+        for p in beside:
+            above = lab[max(0, int(p['y']) - 75):int(p['y']) - 3, max(0, int(p['x']) - 30):int(p['x']) + 31]
+            n = np.bincount(above[above > 0]) if (above > 0).any() else np.zeros(1, int)
+            if n.max() and n.argmax() != home and not (home < len(n) and n[home]):
+                out.append((p, lab == n.argmax(), lab == home))
+            elif not n.max():                          # wall right above it
+                out.append((p, self.fits & ((xx - p['x']) ** 2 + (yy - p['y']) ** 2 <= 34 ** 2), lab == home))
         return out
 
     def rests(self):
@@ -362,15 +385,20 @@ class Floor:
             return None
         (lx, ly), side = lip, 1 if x >= lip[0] else -1
         far = max((px - lx) * side for px, py in basin if py >= ly) + BALL + 2
-        top = ly + FITS + 0.5
+        top = ly + FITS - 1                                          # a little over the lip: drawing it anew takes up to a unit off
         shape = [(lx, top), (lx + side * far, top - RISE * far), (lx + side * far, y + BALL + 4), (lx, y + BALL + 4)]
         near = [(int(r['m'][max(0, y - 40):y + 60, max(0, x - 60):x + 60].sum()), i) for i, r in enumerate(self.read)]
         if not near or not max(near)[0]:
             return None
-        r = self.read[max(near)[1]]
-        r['m'] = r['m'] | self.paint([('poly', shape)]) & ~self.hard
-        r['why'].append('the pocket at %d, %d filled' % (x, y))
+        r, had = self.read[max(near)[1]], [p['name'] for p in self.no_way()]
+        was = r['m']
+        r['m'] = was | self.paint([('poly', shape)]) & ~self.hard
         self.update()
+        if any(p['name'] not in had for p in self.no_way()):         # not over a pop or a target
+            r['m'] = was
+            self.update()
+            return None
+        r['why'].append('the pocket at %d, %d filled' % (x, y))
         return y - ly
 
     def finish(self):
@@ -451,6 +479,19 @@ def mend(f):
                 note('joined', x, y, 'way to %s, closed by %.0f units of wall' % (', '.join('%s (%s)' % (q['switch'], q.get('label', '')) for q in sw) or 'a floor', max(wall, 0)))
                 again = True
                 break
+    # the lanes beside the flippers are open from above
+    for _ in range(4):
+        shut = f.closed()
+        if not shut:
+            break
+        p, a, b = shut[0]
+        yy, xx = np.ogrid[:f.H, :f.W]
+        got = f.way(a, b & (yy < p['y'] - 40), LANE) if a.any() else None
+        if not got:
+            break
+        q = got[0][len(got[0]) // 2]
+        f.carve(got[0], 'opened over %s' % p['name'])
+        note('lane', *q, '%s %s was closed from above by %.0f units of wall' % (p['switch'], p.get('label', ''), max(got[1], 0)))
     # a lane's closed end with a floor behind a narrow plate
     again = True
     while again:
@@ -489,7 +530,15 @@ def mend(f):
         note('sloped', 0, 0, '%d level floors' % n)
     f.spec['mended'] = did
     f.finish()
-    for _ in range(3):                       # drawn anew, an edge can come out level: look at it as it was written
+    room = distance(np.pad(~(Floor(f.spec).solid | f.hard), 1), 30)[1:-1, 1:-1]
+    for p in f.spec['parts']:                # a kicker needs a whole ball's room, or the build stops
+        if p.get('role') == 'drain' and 'fit_ok' not in p and room[int(p['y']), int(p['x'])] < BALL + 1:
+            yy, xx = np.nonzero(room[int(p['y']) - 30:int(p['y']) + 31, int(p['x']) - 15:int(p['x']) + 16] >= BALL + 1)
+            if len(xx):
+                k = int(np.argmin((xx - 15) ** 2 + (yy - 30) ** 2))
+                note('drain', p['x'], p['y'], '%s moved by %d, %d, it stood in a wall' % (p['name'], xx[k] - 15, yy[k] - 30))
+                p['x'], p['y'] = int(p['x']) + int(xx[k]) - 15, int(p['y']) + int(yy[k]) - 30
+    for _ in range(6):                       # drawn anew, an edge can come out level: look at it as it was written
         f = Floor(f.spec)
         if not f.rests():
             break
@@ -545,6 +594,9 @@ def main():
         m1 = p.get('milestone', 'M1') == 'M1'
         bad += m1
         print('no way  %s %s %s at %.0f, %.0f%s' % (p['type'], p['switch'], p.get('label', p['name']), p['x'], p['y'], '' if m1 else ' (%s)' % p['milestone']))
+    for p, _, _ in f.closed():
+        bad += 1
+        print('closed  %s %s at %.0f, %.0f: no ball comes into it from above' % (p['switch'], p.get('label', ''), p['x'], p['y']))
     for q, lanes in f.rooms():
         yy, xx = np.nonzero(q)
         print('one way %s: the lane ends at %.0f, %.0f, a ball comes back out' % (', '.join('%s %s' % (p['switch'], p.get('label', '')) for p in lanes), xx.mean(), yy.mean()))
