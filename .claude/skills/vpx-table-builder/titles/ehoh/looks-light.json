@@ -10,7 +10,7 @@
   "bloom_strength": {"value": 1.0, "why": "VPX's own default for a new table (pintable.cpp:3816). Bloom starts at 0, not at a threshold (fs_pp_bloom.sc: soft knee), so 1.8 puts a veil over bright art. VPW warns against a high value too (craft.md 2.6). The strength costs nothing; only 0 saves the pass.", "was": 1.8},
   "enable_AO": {"value": 1, "why": "Contact shadows under plastics, toys and posts. No other shadow of parts exists in VPX.", "was": 1},
   "AO_scale": {"value": 1.75, "why": "Unchanged for the first version (also VPX's default). Look at it once the art is in: the photo has its own shadows, so there may be too much.", "was": 1.75},
-  "enable_SSR": {"value": 1, "why": "On for the first version. It leaves the flat playfield alone (fs_pp_ssr.sc normal_fade_factor) and gives walls and toys some shine. First to go: 0.34 ms.", "was": 1},
+  "enable_SSR": {"value": 0, "why": "Off: step 1 of the savings, taken right away (0.34 ms). It left the flat playfield alone anyway (fs_pp_ssr.sc normal_fade_factor) and only gave walls and toys some shine.", "was": 1},
   "SSR_scale": {"value": 0.5, "why": "VPX's default (pintable.cpp:3803). 1.0 smears printed upright faces.", "was": 1.0},
   "playfield_reflection_strength": {"value": 38, "why": "38 of 255 = 0.15. The reflection is added on top of the art, so it washes it out: white plastics at 0.29 add 0.26. A clear coat really reflects 5 to 9 % at 45 to 60 degrees (Fresnel, index 1.5); VPX's default is 0.2.", "was": 75},
   "ball_playfield_reflection_strength": {"value": 1.0, "why": "Unchanged: the ball mirrors the art. No cost beyond the ball.", "was": 1.0}
@@ -29,7 +29,8 @@
   }
  },
  "ini": {
-  "_about": "Lines for the table's own .ini (templates/spike2-table.ini). None in the first version; the give-up list uses them. Gary's VPinballX.ini is never touched."
+  "_about": "Lines for the table's own .ini (templates/spike2-table.ini), written by Build-Table.ps1. Gary's VPinballX.ini is never touched.",
+  "Player": {"DynamicAO": {"value": 0, "why": "Step 2 of the savings, taken right away (0.76 ms): contact shadows on still parts only, kept in the still picture."}}
  },
  "lights": {
   "gi": {
@@ -111,8 +112,17 @@
   "flash_dome": {
    "intensity": {"value": 4.0, "why": "Lower than today: against the darker table it is as strong.", "was": 5.0},
    "modulate_vs_add": {"value": 0.9, "why": "Unchanged: a flash may veil.", "was": 0.9},
-   "bulb_halo_height": {"value": 0, "why": "On the playfield; the dome itself lights as a part (parts.lamp_faces). Not for a glow above 100: a looks step has put it on its toy's face, and it stays there (apply_light.py RAISED).", "was": "its height"},
+   "bulb_halo_height": {"value": 0, "why": "On the playfield; the dome itself lights as a part (parts.lamp_faces). Not for a glow above 100: a looks step has put it on its toy (dome_on_toy).", "was": "its height"},
    "transmission_scale": {"value": 0.25, "why": "Unchanged: clear parts flash with it.", "was": 0.25}
+  },
+  "dome_on_toy": {
+   "_about": "The five red domes (184, 186, 188, 191, 195), which the ramps step put at the top of their dome (looks-ramps.json, dome radius 22.8). On the LE photo only the dome glows, with a yellow spot; today's glow of 140 reddens the plastics and the cabinet sides (looks-review.md). Applies to every flasher whose glow hangs above 100.",
+   "radius": {"value": 30, "why": "A little more than the dome: it glows, and its edge does not end hard.", "was": 140},
+   "falloff": {"value": 34, "why": "Fades out just past the outline.", "was": 140},
+   "falloff_power": {"value": 1.0, "why": "Even over the small dome.", "was": 2.0},
+   "intensity": {"value": 3.0, "why": "Weaker than today. A guess until the next still shows it.", "was": 5.0},
+   "color2": {"value": 5296383, "why": "The middle: yellow (255, 208, 80), as on the photo. color2 is the colour at the centre, color the one at the edge (fs_light.sc)."},
+   "transmission_scale": {"value": 0.25, "why": "Unchanged: the clear dome lights up from inside.", "was": 0.25}
   },
   "flood": {
    "intensity": {"value": 2.0, "why": "As flash_dome.", "was": 2.5},
