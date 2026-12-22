@@ -126,7 +126,7 @@
           },
           "bowl": {
             "_moved": "the photographed bowl stands 8 nearer the player than the spec's: its upper edge 7 to 9, the seam round its floor 8 to 10",
-            "px": [576, 372, 844, 556],
+            "px": [576, 372, 844, 580],
             "moved": [0, 8],
             "heal": [
               {"what": "lower edge of cover -11", "px": [[574, 471], [640, 469.5], [716, 468.5]], "w": 5},
@@ -401,7 +401,7 @@
           "seen": "bowlFloor"
         },
         {"kind": "wall", "line": {"chain": "leftU", "edge": 1}, "side": 1, "h0": {"chain": "leftU", "plus": -2.4}, "h1": 176, "seen": "bowl"},
-        {"kind": "wall", "line": {"chain": "leftU", "edge": -1}, "side": -1, "h0": {"chain": "leftU", "plus": -2.4}, "h1": 176, "seen": "bowl"},
+        {"kind": "wall", "line": {"chain": "leftU", "edge": -1}, "side": -1, "h0": {"chain": "leftU", "plus": -16}, "_h0": "the LE photo shows its foot this far below the floor", "h1": 176, "seen": "bowl"},
         {
           "kind": "plate",
           "what": "the U's tongue under the return, screws 1 to 4",

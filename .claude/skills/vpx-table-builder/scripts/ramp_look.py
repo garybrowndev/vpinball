@@ -373,6 +373,7 @@ def channel(L, m, it):
     rows, k = [], 5
     rim = np.array([[place(q[0]), q[1]] for q in it.get('rim', [[0, 0]])], float)
     rim = BEND + (LIT - BEND) * np.interp(at, rim[:, 0], rim[:, 1])
+    rim = {2: rim, 3: rim if 'rim' in it else SHEET}   # a white rim takes two rows of the bend: about 2.5 wide, as in the photo
     ang = np.linspace(0, np.pi / 2, k)
     prof, us = [], []
     half = []                                       # from the middle of the floor outward
@@ -382,7 +383,7 @@ def channel(L, m, it):
         half.append((f + (w - f) * np.sin(a), r * (1 - np.cos(a)), BEND if j == 2 else SHEET))
     half.append((tp, H - lip, SHEET))
     for j, a in enumerate(ang[1:], 1):              # rim: a quarter turn outward
-        half.append((tp + lip * (1 - np.cos(a)), H - lip + lip * np.sin(a), rim if j == 2 else SHEET))
+        half.append((tp + lip * (1 - np.cos(a)), H - lip + lip * np.sin(a), rim.get(j, SHEET)))
     half.append((g, H, SHEET))
     sides = it.get('sides', [1, 1])                 # [left, right]: 0 leaves that side's wall out, null the floor's half too
     for sg, on in ((-1, sides[0]), (1, sides[1])):
