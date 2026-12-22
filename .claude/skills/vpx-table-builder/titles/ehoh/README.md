@@ -757,12 +757,13 @@ Tested on its own before that:
   ball got in. The fix opens it to 80.9 units, with target 38 further in. On r125m69: target 8 of 10, lock 7 of 10.
   Pictures: `build\r111\colliders\garage` and `build\r112gr\colliders\garage`.
 
-## M7.2 results: installed as #54 (2026-12-22)
+## M7.2 results: installed as #54 (2026-12-22, 8:44 AM)
 
-New flippers, closed outlanes, and the first version whose suite passes completely. **`[__]`** = filled in by the builder after the install.
+New flippers, closed outlanes, and the first version whose suite passes completely.
 
-- **Installed:** r207m72, commit `5d74c2f14`, sha256 `0C3D7164...F8F8`. [__ install: time, hashes on the cabinet, load check, NVRAM].
-- **Three screens:** [__ what the builder saw on the playfield, the backglass with its moving lights, and the display].
+- **Installed:** r207m72, commit `5d74c2f14`, sha256 `0C3D7164...F8F8`; all four files on the cabinet have the build's hashes. Load check: no script errors, NVRAM restored.
+- **Three screens** (the installed table with the real game, 8:46 to 8:52 AM, sound and DOF off): backglass, LCD and playfield each on top at 240 of 240 points. The light strips beside the backglass move in attract
+  mode and in play, and stay dark while the ball waits in the shooter lane, as in the ROM's own recording. VPX and B2S are gone 1 s after closing. Pictures: `review\m72-screens` and `m72-screens-play`.
 - **Tested:** r206m72, the same table with the test harness (spec, generator, looks and backglass hashes equal), with real randomness. VPW physics on, no script errors, game speed 1.00.
 - **Suite** (`build\r206m72\suite1\suite\report.md`, 7:52 to 8:12 AM): **all 19 shots pass**, the 16 required ones and the three that are not (For Sale, both ramp backhands). All 24 plunges
   ended where they should, and all 161 dropped balls found a way out. The later runs are on the same build. Every question in its "Ready for Gary" table says yes.
@@ -821,7 +822,7 @@ New flippers, closed outlanes, and the first version whose suite passes complete
 
 **Known bad or open in #54**
 - **Both slingshots are too thin, by a third of an inch**, since M1: the ball sinks 14 to 20 into the drawn rubber, and the lanes beside them are 12 to 17 too wide. A measured shape is ready (`openings-check.md`,
-  shared notes folder), for the next version.
+  shared notes folder); the fix for the next version is in work on `claude/elvira-launch-7aa195`.
 - **Lit inserts stand out less than they did in the last build that passed the light test.** With the general lighting on, a lit insert is 2.0 times as bright as an unlit one (middle of 69, whole face); 3.7 times
   on r187m71, where the inserts had twice today's strength (0.5 now). `check_light.py` counts 8 inserts under 1.6 times, its limit is 3. It reads only a small spot in each middle: L129 and L105 are covered by other
   parts there, L13 partly. #53 has the same 0.5 and was not measured.
