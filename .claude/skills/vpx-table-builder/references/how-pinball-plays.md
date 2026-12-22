@@ -183,7 +183,11 @@ ball roll out by its own weight [145] D. The exit drops the ball into its inlane
 - A steeper inlane returns the ball faster [28] D.
 - A gap in the divider between inlane and outlane lets a clean feed turn into a drain [28] D.
 - **Test:** slow (2) and fast (14) down each inlane, and a ramp's drop into it. Expect the inlane switch, no height change, and
-  the ball rolling along the bat. Then hold the bat up: a slow ball must stop in the cradle.
+  the ball rolling along the bat. Then hold the bat up: the ball must go over its tip onto the other bat, not down between them. On
+  two real Elviras 6 of 6 inlane balls did, slow, fast or off a ramp [188, 189] D. A held bat traps a ball that drops onto it from
+  the playfield (4 of 4), or one that has nearly stopped near its base.
+- A raised bat on those two machines is 14-17 degrees above the line through the pivots, a stroke of 48-51 degrees (error about 2)
+  [188, 189] D.
 - **Outlanes:** width is a difficulty setting, with adjustable posts [81, 142] E. Use the middle position unless the manual says.
 
 ### Flippers

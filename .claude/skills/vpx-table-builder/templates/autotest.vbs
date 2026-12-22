@@ -617,6 +617,7 @@ Sub TrackTimer_Timer
 		Dim dr : For Each dr In atDrains   ' about to drain: back into play (suite: only the tracked ball or the last one; extra
 		' multiball balls drain, or they stay in play for the rest of the run and crowd the flippers: r76-suite-c)
 		If atSuite And UBound(b) >= 1 And bl.ID <> atTrackID Then Exit For
+		If Left(atPhys, 11) = "phys:inlane" Then Exit For   ' this item watches where the ball ends: the other bat or the drain
 		If atEnding > 0 Then Exit For   ' the old game's balls have to go
 			If (bl.X - dr(0)) ^ 2 + (bl.Y - dr(1)) ^ 2 < dr(2) ^ 2 Then
 				ATLog "RESCUE from " & CInt(bl.X) & "," & CInt(bl.Y)

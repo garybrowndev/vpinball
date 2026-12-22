@@ -449,12 +449,17 @@ passes, no script errors in any run.
 - **Tap pass** (ball reaches the other bat): 18 of 54 on, 26 of 56 off. On, 70 ms works 6 of 6 and 60 ms never; off, 60 ms works
   6 of 6 (r117in, 5 a side: on 70 ms 10 of 10, off 60 ms 8 of 10). A feel question for Gary; `table.coil_rampup` 1 or 2 is the slower coil to compare (not played yet).
 - **Key to coil through the ROM:** 4 to 7 ms on average, 43 ms at worst.
-- **Inlane ball onto a held bat** (r115in, r116in): it goes over the bat because it is too fast, not because of the guide or the
-  bounce. Speeds are units per 10 ms.
-  - A ball that reaches the bat at 3.3 or less stays (8 of 8); at 3.7 or more it goes over (6 of 6). A slow ball from the top of the
-    inlane arrives at 6.3 and goes over every time; off a ramp it arrives at 5.4 (left) and 7.0-7.5 (right) and goes over too.
-  - It still goes over with the bat's bounce cut from 0.88 to 0.10, and with the raised bat at 68, 66, 64, 62 or 60 instead of 70. At
-    56 it stays. The manual draws the bat only at rest, so the raised angle has no source yet.
+- **Inlane ball onto a held bat:** it goes over the tip to the other bat, on the real game too. Speeds are units per 10 ms.
+  - Real machines (two, overhead video, sources 188 and 189): 6 of 6 balls that came down the inlane onto a held bat went over it, 3 off
+    a ramp, 2 slow, 1 fast. They took 0.38-0.47 s from the switch to the bat and arrived at 0.25-0.34 m/s; ours take 0.48 s and arrive
+    at 0.34 m/s.
+  - Ours (r120in, other bat down): a slow ball crosses 6 of 6 and a right-ramp ball 3 of 3, but a **left-ramp ball falls between the
+    bats**, 3 of 3. "Into the drain, 12 of 12" (r97pp) was the test stopping 35 units below the pivots; it didn't see where the ball went.
+  - **The raised bat is too steep.** Ours is 20 degrees above the pivot line (end angle 70). The video gives 14.2-17.2, and a stroke of
+    48-51 degrees, error about 2. An end angle of 73 fits both. At 71, 72, 73, 74 and 76 the left-ramp ball crosses every time (11 of 11).
+    Not changed yet: it moves every flipper shot.
+  - A ball stays on the held bat only if it arrives at 3.3 or less (8 of 8); at 3.7 or more it goes over (6 of 6). A slow ball from the
+    top of the inlane arrives at 6.3, off a ramp 5.4 (left) and 7.0-7.5 (right). Less bat bounce (down to 0.10) doesn't hold it.
   - The 10.8 physics profile does the same, and so does 10.9 with frictionless lane guides (slow ball, VPW on):
 
     | Copy | Speed at the bat | Speed up the bat | Stayed |
