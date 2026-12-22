@@ -173,7 +173,7 @@
  },
  "give_up_order": {
   "_about": "If 99 % of the frames go over 6.1 ms: take one step, measure, stop as soon as it passes. Ordered by how little the player loses. Savings: looks-speed.md, means per frame at 4K on the cabinet.",
-  "take_now": "Steps 1 and 2, if the stills of the next batch show no loss worth keeping: Delta E above 2.3 on less than 1 % of the picture (still_diff.py). Otherwise they stay the first two steps of the order.",
+  "taken": "Steps 1 and 2. With them r187m71 (all the art, this light) has 99 % of its frames under 4.10 ms in play and 5.02 in the lamp show (measured 2026-12-22), so no further step is needed. Next in line: step 4.",
   "steps": [
    {
     "n": 1,
@@ -198,17 +198,17 @@
    },
    {
     "n": 4,
-    "do": "Playfield reflects still parts and balls only",
-    "how": "probe: reflection_mode 3",
-    "loses": "as step 3, and correct hiding between still parts and balls in the reflection",
-    "saves": "0.27 ms (measured after steps 1 and 2)"
+    "do": "No playfield reflection",
+    "how": "table: playfield_reflection_strength 0",
+    "loses": "next to nothing at strength 20: a faint shine in the shooter lane and on the house's wall (stills of r187m71 with and without)",
+    "saves": "0.27 to 0.33 ms (measured with r187m71, lamp show: 2.63 against 2.90 and 2.96)"
    },
    {
     "n": 5,
-    "do": "No playfield reflection",
-    "how": "table: playfield_reflection_strength 0",
-    "loses": "the clear-coat look; at 0.15 it is weak already",
-    "saves": "0.33 ms (measured)"
+    "do": "Playfield reflects still parts and balls only",
+    "how": "probe: reflection_mode 3",
+    "loses": "more than step 4: things behind clear and moving parts show up in the reflection, for example mirrored lettering on the house's wall. Skip it, step 4 saves more",
+    "saves": "0.16 to 0.22 ms (measured with r187m71, lamp show: 2.74 against 2.90 and 2.96); 0.27 with l1b"
    },
    {
     "n": 6,
@@ -284,6 +284,14 @@
    "weak_inserts": 3,
    "gpu_p99_ms": 6.1,
    "late_frames": 0
+  },
+  "hidden_inserts": {
+   "_about": "Parts cover the middle of these, on the real machine too: the LE photo has them as hidden (looks-ehoh.json, photos.le.hidden). check_light.py leaves them out of the count of weak inserts. Seen in the stills of r187m71.",
+   "L11": "left outlane plastic and its red dome",
+   "L14": "right outlane plastic and its red dome",
+   "L99": "FOR SALE sign and the right gargoyle of the house",
+   "L99_1": "right ramp: a plate over the right half, the left half lights",
+   "L132": "BEAST BOOSTER sign and a dome plastic, the ring around lights"
   },
   "dark_level": 0.45,
   "view": {

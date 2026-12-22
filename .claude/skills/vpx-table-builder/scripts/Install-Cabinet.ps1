@@ -41,7 +41,8 @@ $src = Join-Path $titleDir "build\$Rev"
 $tables = "\\$Cabinet\" + ($CabTables -replace '^([A-Za-z]):', '$1$')
 $nv = Join-Path $tables "pinmame\nvram\$Rom.nv"
 $stamp = Get-Date -Format 'yyyyMMdd'
-foreach ($ext in 'vpx', 'ini', 'nix') { if (-not (Test-Path -LiteralPath (Join-Path $src "$stem.$ext"))) { throw "missing build file $stem.$ext in $src" } }
+$exts = @('vpx', 'ini', 'nix') + @('directb2s' | Where-Object { Test-Path -LiteralPath (Join-Path $src "$stem.$_") })   # the backglass, when the build has one
+foreach ($ext in $exts) { if (-not (Test-Path -LiteralPath (Join-Path $src "$stem.$ext"))) { throw "missing build file $stem.$ext in $src" } }
 # The gate (Gary, 2026-12-21: the pre-install suite is "the test you do before install"): a passing Suite-Test.ps1 report
 # on an AUTOTEST build of the same spec and generator (build-info.json hashes), unless -SkipSuite with a reason.
 $suiteLine = ''
@@ -58,7 +59,7 @@ if ($SkipSuite) {
 
 & $lock -Acquire -Owner vpx-table-builder -Purpose "install $stem" -Minutes 15 -WaitMinutes $WaitMinutes   # DCOM check: nobody's VPX is running once this returns
 try {
-   foreach ($ext in 'vpx', 'ini', 'nix') {
+   foreach ($ext in $exts) {
       $s = Join-Path $src "$stem.$ext"; $d = Join-Path $tables "$stem.$ext"
       if (Test-Path -LiteralPath $d) { throw "exists (new file names only, never overwrite): $d" }
       Copy-Item -LiteralPath $s -Destination $d
@@ -92,9 +93,9 @@ try {
    }
    & $lock -Status
    Add-Content -LiteralPath (Join-Path $Spike 'setup-log.md') -Value ("`n## $(Get-Date -Format 'yyyy-MM-dd h:mm tt') - vpx-table-builder session (Claude): $Label (standing OK: ""Yes install, dont ask me"")`n" +
-      "- Added ``$stem.vpx/.ini/.nix`` ($Rev, tested $Tested): $What SHA-256 verified.`n" +
+      "- Added ``$stem.$($exts -join '/.')`` ($Rev, tested $Tested): $What SHA-256 verified.`n" +
       "- Launcher ``Play $Label VPMU.bat``; TEST-GUIDE row #$Row.`n- $suiteLine.`n- $check; lock released.`n" +
-      "- Undo: delete the three table files and the launcher; restore TEST-GUIDE from its .pre- backup.")
+      "- Undo: delete these $($exts.Count) table files and the launcher; restore TEST-GUIDE from its .pre- backup.")
    'setup-log entry added'
 } finally {
    & $lock -Release -Owner vpx-table-builder

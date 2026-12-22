@@ -29,9 +29,21 @@ def small(ink, k):
     return np.asarray(Image.fromarray((ink * 255).astype(np.uint8)).resize((round(ink.shape[1] * k), round(ink.shape[0] * k)), Image.BOX), np.float32) / 255
 
 
+def fast(n):
+    """The next length with small factors only: a Fourier transform of a prime length takes many times longer."""
+    while True:
+        m = n
+        for p in (2, 3, 5):
+            while m % p == 0:
+                m //= p
+        if m == 1:
+            return n
+        n += 1
+
+
 def shift(ref, img):
     """(correlation, dx, dy): where ref's first pixel sits on img."""
-    size = (ref.shape[0] + img.shape[0], ref.shape[1] + img.shape[1])
+    size = (fast(ref.shape[0] + img.shape[0]), fast(ref.shape[1] + img.shape[1]))
     c = np.fft.irfft2(np.fft.rfft2(img, size) * np.conj(np.fft.rfft2(ref, size)), size)
     y, x = np.unravel_index(int(np.argmax(c)), c.shape)
     s = float(c[y, x]) / math.sqrt(float((ref * ref).sum() * (img * img).sum()) or 1)
@@ -65,7 +77,7 @@ def tiles(ref, img, size=170, step=110, reach=26, need=0.22):
                 continue
             y0, x0, y1, x1 = max(0, y - reach), max(0, x - reach), min(img.shape[0], y + size + reach), min(img.shape[1], x + size + reach)
             i = ei[y0:y1, x0:x1]
-            f = (r.shape[0] + i.shape[0], r.shape[1] + i.shape[1])
+            f = (fast(r.shape[0] + i.shape[0]), fast(r.shape[1] + i.shape[1]))
             c = np.fft.irfft2(np.fft.rfft2(i - i.mean(), f) * np.conj(np.fft.rfft2(r - r.mean(), f)), f)[:i.shape[0] - size + 1, :i.shape[1] - size + 1]
             v, u = np.unravel_index(int(np.argmax(c)), c.shape)
             p = i[v:v + size, u:u + size]

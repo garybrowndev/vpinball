@@ -569,6 +569,10 @@ def normals(V, T, group=None):
         w = np.arccos(np.clip((a * b).sum(1) / np.maximum(np.linalg.norm(a, axis=1) * np.linalg.norm(b, axis=1), 1e-12), -1, 1))
         np.add.at(s, g[T[:, c]], n / np.maximum(np.linalg.norm(n, axis=1), 1e-12)[:, None] * w[:, None])
     s = s[g]
+    k = np.linalg.norm(s, axis=1)
+    good = np.flatnonzero(k > 1e-9)
+    for i in np.flatnonzero(k <= 1e-9):                    # only triangles without area meet here: a direction of length 0 is a black dot in VPX
+        s[i] = s[good[((V[good] - V[i]) ** 2).sum(1).argmin()]]
     return s / np.maximum(np.linalg.norm(s, axis=1), 1e-9)[:, None]
 
 

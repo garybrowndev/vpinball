@@ -98,6 +98,25 @@ Top-view figures by page: drivers p13, **switches p16**, **lights p19**, rubbers
 | M5 | Trap door with Spot, magnet with the Herman opto (a trigger with role `magnet` and a mech of kind `magnet`: `references/spec-format.md`), up post |
 | M6, M7 | Physics, looks |
 
+## Looks: what is missing
+
+Checked 2026-12-22 against `../../references/looks-runbook.md`, section 1. **Looks can't start yet.**
+
+| Needed | Here |
+|:--|:--|
+| A spec that plays, with ramps, mechs and measured heights | No part has a place, the table has no `height` yet (`legacy_view.py` stops there). Comes with M5 |
+| Lights file with every insert's outline | Missing. `draft_spec.py` writes a first one from p19, once the manual is here |
+| Photo from straight above | Known, not downloaded. 1476 px wide, so at most 1.55 px per unit; a 4K screen shows about 1.8. `stern_sources.py ... --photos all` first: is there a larger one? |
+| Three photos at a slant | Known, not downloaded, nobody has looked at what they show |
+| Photo of the bare playfield, as a reference | None known |
+| Manual pages: plastics p46 and p47, ramps p48 and p49, back panel p49, Herman p44 | Not downloaded |
+| Yes to Stern's photos as art | Gary's yes (2026-12-22) was for Elvira on his own cabinet. Ask once for this title |
+| The player's view | The same cabinet: the values in `legacy_view.py`; read his ini again before the first still |
+
+- **As soon as the manual, the photos and the inserts' places are here:** cameras, outlines of the plates, sizes of the toys, the list of sounds. **Only after M5:** ramps, hardware, joining.
+- **New against the first title:** two wire ramps (no script gives them a look yet), and figures: Herman, the Dragula car, and Spot, who moves with the trap door. Lamps 89 to 92
+  sit in the back panel.
+
 ## Guided Setup
 
 Done on SERVER, 2026-12-22: English, U.S.A., not free play, 1/1.00 3/2.00, volume 18. `munsters_128.after-guided-setup.nv` (sha256

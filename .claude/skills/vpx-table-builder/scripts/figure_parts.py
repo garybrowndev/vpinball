@@ -35,10 +35,10 @@ class Ink:
 
 
 def segments(shapes, least=8.0):
-    """The straight pieces of all lines, n x 4 (x1, y1, x2, y2), each once."""
+    """The straight pieces of all lines, n x 4 (x1, y1, x2, y2), each once. The boxes of the number labels are left out."""
     out = []
     for s in shapes:
-        if s.kind == 'arc':
+        if s.kind == 'arc' or label_box(s):
             continue
         p = s.pts
         d = np.diff(p, axis=0)
@@ -105,13 +105,13 @@ def slots(shapes, ink, seg):
         b, a = ends
         if a is None and b is None or hi - lo < 14:
             continue
-        whole = a is not None and b is not None
-        if whole and not 40 < b - a < 110 or not whole and (last - first) > SLOT + 2:
+        whole = a is not None and b is not None and abs(b - a - SLOT) < 4
+        if not whole and last - first > SLOT + 2:
             continue
-        if not whole:
-            a, b = (b - SLOT, b) if a is None else (a, a + SLOT)
-        c = p + u * (a + b) / 2
-        found.append({'x': float(c[0]), 'y': float(c[1]), 'rot': math.degrees(math.atan2(u[1], u[0])) % 180, 'length': float(b - a), 'whole': whole, 'seen': float(hi - lo)})
+        # one round end, or two that are not a slot's length apart (a line that crosses it looks like an end): try the slot from each
+        for e, f in [(a, b)] if whole else [(e, f) for e, f in ((a, None if a is None else a + SLOT), (None if b is None else b - SLOT, b)) if e is not None and f is not None]:
+            c = p + u * (e + f) / 2
+            found.append({'x': float(c[0]), 'y': float(c[1]), 'rot': math.degrees(math.atan2(u[1], u[0])) % 180, 'length': float(f - e), 'whole': whole, 'seen': float(hi - lo)})
     out = []
     for s in sorted(found, key=lambda s: (not s['whole'], abs(s['length'] - SLOT), -s['seen'])):
         if all(math.hypot(s['x'] - o['x'], s['y'] - o['y']) > 12 for o in out):

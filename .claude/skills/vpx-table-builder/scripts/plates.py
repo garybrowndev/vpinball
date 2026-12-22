@@ -7,11 +7,16 @@ cut out of photos whose camera is known (photo_cam.py), and pictures that hold t
     python -X utf8 plates.py clear   <looks.json> <toy> [balls.csv]      every face closer to a ball than a ball's radius: on
                                                         the "paths" in the JSON, and at the x,y,h (centre) rows of a file
 
-Everything it writes goes to <root>/<toy.out>, outside the repo: the textures come from photos.
+Everything it writes goes to <root>/<toy.out>, outside the repo: the textures come from photos. `build` stops, and leaves the old files
+alone, when artwork is missing (no photo reaches any face of the toy, or a face with its own "corners" gets nothing). The new files are
+made in a folder of their own and take the old ones' places together. <toy>-parts.json has the SHA-256 of every mesh and of the picture:
+whoever copies them can tell that they belong together (an old mesh with a new picture shows mirrored or shifted prints).
 
 The JSON (titles/<title>/looks-plates.json): "root", "points", "levels", "photos" are photo_cam.py's; the rest is:
   photos.<key>.hide   polygons [[u, v], ...] of things in front of the toy: no artwork is taken there
   photos.<key>.gain   [r, g, b] brings a photo's light to that of the others (measure it on one print seen in both)
+  photos.<key>.flat   true: no photo of the toy but a flat picture (a drawing, a print from elsewhere), laid on a face by that
+                      face's "corners". Its "cam" is a stand-in, so nothing is asked of it: not if it sees the face, nor what is in front
   photos.<key>.pose   {"Mesh": {"turn": deg, "lift": deg}}: a moving part stood differently in that photo
   toys.<toy>: "frame": {"at": [x, y, h], "turn": deg}   the toy's own axes: s to the right along its front, t to the player, h up
               "out", "atlas" (width, px), "ppu" (texture pixels per VPX unit), "tex" (default artwork), "margin" (gap the
@@ -50,11 +55,15 @@ A face's name is shape.face: front f, back b, left l, right r, top, bottom, side
 
 VPX: .glb in metres, +Y up, winding and V as src/math/MeshGLTF.cpp expects. In the part: position = pivot in x, y, h;
 prim_rot2_z (ObjRotZ) = "turn"; a script turns it with .RotZ (turret) or .RotX (+ lifts the player's side: stairs, doors)."""
+import hashlib
 import json
 import math
 import os
+import shutil
 import struct
 import sys
+import tempfile
+import time
 
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
@@ -323,7 +332,7 @@ class Toy:
             a = np.asarray(im, np.float32)
             if p.get('gain'):
                 a = np.clip(a * np.array(p['gain'], np.float32), 0, 255)
-            self._photo[k] = dict(cam=np.array(p['cam'], float), im=a, hide=np.asarray(hide) > 0)
+            self._photo[k] = dict(cam=np.array(p['cam'], float), im=a, hide=np.asarray(hide) > 0, flat=bool(p.get('flat')))
         return self._photo[k]
 
     def depth(self, k):
@@ -441,6 +450,9 @@ def bake(toy, m, f):
         uv, d = pc.project(p['cam'], X, True)
         see = ((pc.eye(p['cam']) - X) @ N) / np.linalg.norm(pc.eye(p['cam']) - X, axis=1) > .17
         c = tex.get('corners', {}).get(k)
+        flat = p['flat'] and c
+        if flat:
+            see[:] = True
         if c:
             H = homography(f.q, c)
             u, v = np.meshgrid(np.arange(w) / f.ppu, np.arange(h) / f.ppu)
@@ -450,13 +462,12 @@ def bake(toy, m, f):
         see &= (uv[:, 0] >= 0) & (uv[:, 0] < pw - 1) & (uv[:, 1] >= 0) & (uv[:, 1] < ph - 1)
         i = np.clip(uv, 0, [pw - 1, ph - 1]).astype(int)
         see &= ~p['hide'][i[:, 1], i[:, 0]]
-        z = toy.depth(k)
-        zy, zx = np.minimum(i[:, 1] // 2, z.shape[0] - 1), np.minimum(i[:, 0] // 2, z.shape[1] - 1)
-        see &= 1 / np.maximum(z[zy, zx], 1e-9) > d - toy.T.get('margin', 6) - np.abs(d0).sum(-1)
-        # not right at the toy's outline: the background would bleed in. (A flat picture laid on by its "corners" has a stand-in
-        # camera that doesn't see the toy at all: no outline there)
-        for a, b in ((1, 0), (-1, 0), (0, 1), (0, -1)) if z.any() else ():
-            see &=z[np.clip(zy + a, 0, z.shape[0] - 1), np.clip(zx + b, 0, z.shape[1] - 1)] > 0
+        if not flat:
+            z = toy.depth(k)
+            zy, zx = np.minimum(i[:, 1] // 2, z.shape[0] - 1), np.minimum(i[:, 0] // 2, z.shape[1] - 1)
+            see &= 1 / np.maximum(z[zy, zx], 1e-9) > d - toy.T.get('margin', 6) - np.abs(d0).sum(-1)
+            for a, b in ((1, 0), (-1, 0), (0, 1), (0, -1)):        # not right at the toy's outline: the background would bleed in
+                see &= z[np.clip(zy + a, 0, z.shape[0] - 1), np.clip(zx + b, 0, z.shape[1] - 1)] > 0
         see = see.reshape(h, w) & inside
         if not see.any():
             continue
@@ -651,10 +662,68 @@ def write_glb(path, V, N, UV, I):
                 + struct.pack('<I4s', len(blobs), b'BIN\0') + blobs)
 
 
+def check_artwork(toy):
+    """after atlas(): stop when a photo that should be on the toy is on none of it"""
+    want, laid, plain = [], [], []
+    for f in toy.face.values():
+        t = f.tex if isinstance(f.tex, dict) else {'photos': f.tex} if isinstance(f.tex, list) else {'photos': [f.tex]} if f.tex and f.tex[0] != '#' else {}
+        if t.get('photos'):
+            want.append(f)
+            if not any(k in f.how for k in t['photos']):
+                (laid if any(k in t.get('corners', {}) for k in t['photos']) else plain).append(f.name)
+    if want and len(laid) + len(plain) == len(want):
+        raise SystemExit('%s: NO ARTWORK: %d faces should carry a photo, no pixel of any photo reaches one. Nothing is written, the old files stay' % (toy.name, len(want)))
+    if laid:
+        raise SystemExit('%s: NO ARTWORK on %s: its photo is laid on by "corners", but not a pixel arrives. Nothing is written, the old files stay' % (toy.name, ', '.join(laid)))
+    if plain:
+        print('%s: no photo sees %d of the %d faces that ask for one: %s%s' % (toy.name, len(plain), len(want), ', '.join(plain[:8]), ' ...' if len(plain) > 8 else ''))
+
+
+def swap(new, out, tries=40):
+    """the finished files into their places, all or none: every step is a rename, so a reader gets a whole file. A file that is
+    being read can't be replaced on Windows: then all go back, and it tries again"""
+    names = sorted(os.listdir(new), key=lambda n: n.endswith('-parts.json'))        # the list of the parts last
+    keep = os.path.join(new, '.old')
+    os.mkdir(keep)
+    for n in names:
+        if os.path.exists(os.path.join(out, n)):
+            shutil.copy2(os.path.join(out, n), os.path.join(keep, n))
+    for i in range(tries):
+        done = []
+        try:
+            for n in names:
+                os.replace(os.path.join(new, n), os.path.join(out, n))
+                done.append(n)
+            return
+        except PermissionError as e:
+            for n in done:
+                shutil.copy2(os.path.join(out, n), os.path.join(new, n))
+                if os.path.exists(os.path.join(keep, n)):
+                    shutil.copy2(os.path.join(keep, n), os.path.join(new, n + '.back'))
+                    os.replace(os.path.join(new, n + '.back'), os.path.join(out, n))
+                else:
+                    os.remove(os.path.join(out, n))
+            why = e
+            time.sleep(.25)
+    raise SystemExit('%s is in use for %.0f s: nothing is replaced, the old files stay' % (why.filename2 or why.filename, tries * .25))
+
+
 def build(toy):
     A = atlas(toy)
+    check_artwork(toy)
+    new = tempfile.mkdtemp(prefix='.new-%s-' % toy.name, dir=toy.out)
+    try:
+        write_all(toy, A, new)
+        swap(new, toy.out)
+    finally:
+        shutil.rmtree(new, ignore_errors=True)
+
+
+def write_all(toy, A, new):
+    """every file of the toy into the folder new; the paths in the parts list are those they get in the end"""
+    sha = lambda n: hashlib.sha256(open(os.path.join(new, n), 'rb').read()).hexdigest()
     png = os.path.join(toy.out, toy.name + '.png')
-    Image.fromarray(A).save(png)
+    Image.fromarray(A).save(os.path.join(new, toy.name + '.png'))
     parts = {}
     for m, F in toy.mesh.items():
         d = toy.meshes[m]
@@ -668,14 +737,15 @@ def build(toy):
             k += len(f.P)
         glb = os.path.join(toy.out, m + '.glb')
         I = np.vstack(I)
-        write_glb(glb, np.vstack(V), np.vstack(N), np.vstack(UV), I)
+        write_glb(os.path.join(new, m + '.glb'), np.vstack(V), np.vstack(N), np.vstack(UV), I)
         x, y, h = toy.table(c)
         parts[m] = {'mesh': glb.replace('\\', '/'), 'image': png.replace('\\', '/'), 'position': [round(v, 2) for v in (x, y, h)],
-                    'prim_rot2_z': toy.T['frame']['turn'], 'follows': d.get('follows', ''), 'triangles': len(I), 'vertices': k}
+                    'prim_rot2_z': toy.T['frame']['turn'], 'follows': d.get('follows', ''), 'triangles': len(I), 'vertices': k,
+                    'mesh_sha256': sha(m + '.glb'), 'image_sha256': sha(toy.name + '.png')}
         print('%-16s %5d triangles %5d vertices  position %.1f,%.1f,%.1f  %s' % (m, len(I), k, x, y, h, d.get('follows', '')))
-    save_json(parts, os.path.join(toy.out, toy.name + '-parts.json'))
+    save_json(parts, os.path.join(new, toy.name + '-parts.json'))
     print('texture %s %dx%d' % (png, A.shape[1], A.shape[0]))
-    with open(os.path.join(toy.out, toy.name + '-faces.txt'), 'w', encoding='utf-8') as o:
+    with open(os.path.join(new, toy.name + '-faces.txt'), 'w', encoding='utf-8') as o:
         for m, F in toy.mesh.items():
             for f in F:
                 o.write('%-14s %-28s %5.0f x %-5.0f %s\n' % (m, f.name, *(f.size / f.ppu), ', '.join('%s %.0f%%' % (a, 100 * b) for a, b in f.how.items())))

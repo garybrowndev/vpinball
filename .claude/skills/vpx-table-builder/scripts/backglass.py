@@ -6,11 +6,12 @@ hexagon grille, in the colours the ROM gives them. The game's LCD is not on it: 
     python -X utf8 backglass.py preview <backglass.json> <lamps.npz> t [t..]   what the screen shows at those seconds of a ROM recording
     python -X utf8 backglass.py rate    <backglass.json> <lamps.npz>           how many calls to B2S the lights need
     python -X utf8 backglass.py check   <backglass.json>                       reads the .directb2s back the way B2S Server does
+    (b2s_check.py shows it in B2S Server's own program and compares the picture)
 
 backglass.json (titles/<set>/): "root" (outside the repo), "out", "name", "screen" [w, h],
   "translite": {"file": picture, "box": [x, y, w, h]}                          where the picture lies on the screen
   "strips": [{"box": [x, y, w, h], "lamps": [first channel of each RGB LED, top to bottom]}, ...]
-  "first_id": 101 (B2S data ids), "every_ms": 100
+  "first_id": 101 (B2S data ids), "every_ms": 100, "lights": true (gen_table.py puts the script in; false: the picture alone)
 
 How the lights work. core.vbs stores each lamp's level (0..1) in Lights(n).State, and Lights() ends at 260: a small object per channel takes
 it, so nothing is polled. core.vbs calls LampCallback after every batch of lamp changes; there each LED becomes one number (hue and
@@ -25,6 +26,7 @@ import io
 import json
 import math
 import os
+import re
 import sys
 import xml.etree.ElementTree as E
 
@@ -194,9 +196,12 @@ Class BldBglLamp   ' takes a lamp's level from core.vbs, as a light would
 	Private Sub Class_Initialize : State = 0 : End Sub
 End Class
 Dim BldBglL(%(span)d), BldBglWas(%(last)d), BldBglFirst, BldBglNext, BldBglTurn
-Sub BldBglInit   ' call it at the end of the table's init: B2S Server runs by then
-	Dim i
-	If Not B2SOnALT Then Exit Sub   ' no B2S Server on this machine
+Sub BldBglInit   ' at the end of BuilderInit: B2S Server runs by then
+	Dim i, on1 : on1 = False
+	On Error Resume Next
+	on1 = CBool(B2SOnALT)   ' False: no B2S Server on this machine, or it is switched off
+	On Error Goto 0
+	If Not on1 Then Exit Sub
 	BldBglFirst = Array(%(first)s)   ' the red channel of each LED shown
 	For i = 0 To %(span)d
 		Set BldBglL(i) = New BldBglLamp
@@ -247,6 +252,21 @@ End Sub
            white=WHITE, wn=HUES * 3 + 1, per=HUES / 6, hues=HUES, id=g.zones[0]['id'])
 
 
+def wire(path, text):
+    """the table's script with the lights in it: the block above behind BuilderInit, its start as BuilderInit's last line"""
+    g = Glass(path)
+    if not g.d.get('lights', True) or not g.zones:
+        return text
+    if 'LampCallback' in text:
+        raise SystemExit('backglass: the script uses LampCallback already, and there is only one')
+    m = re.search(r'(?ms)^Sub BuilderInit\n.*?(?=^End Sub\n)', text)
+    if not m:
+        raise SystemExit('backglass: no Sub BuilderInit in the script')
+    end = m.end() + len('End Sub\n')
+    print('backglass: the speaker lights are in the script (%d LEDs from lamp %d)' % (len(g.zones), g.zones[0]['lamp']))
+    return text[:m.end()] + '\tBldBglInit\nEnd Sub\n' + script(g).rstrip('\n') + '\n' + text[end:]
+
+
 def group(turn, n):
     return range(turn * n // PASSES, (turn + 1) * n // PASSES)
 
@@ -274,19 +294,27 @@ def preview(g, path, times):
         print(f)
 
 
-def rate(g, path):
+def calls(g, path, every):
+    """[(second, B2S data id, number)]: what the script sends for a recording"""
     t, V, at = recording(path)
-    for every in (50, 100, 200):
-        was, calls, most, s, turn, some = [0] * len(g.zones), 0, 0, t[0], 0, 0
-        while s < t[-1]:
-            now = numbers(g, V, at, int(np.searchsorted(t, s)))
-            turn, c = (turn + 1) % PASSES, 0
-            for i in group(turn, len(was)):
-                c += was[i] != now[i]
+    was, out, s, turn = [0] * len(g.zones), [], t[0], 0
+    while s < t[-1]:
+        now, turn = numbers(g, V, at, int(np.searchsorted(t, s))), (turn + 1) % PASSES
+        for i in group(turn, len(was)):
+            if was[i] != now[i]:
+                out.append((float(s), g.zones[i]['id'], now[i]))
                 was[i] = now[i]
-            calls, most, some = calls + c, max(most, c), some + (c > 0)
-            s += every / 1000. / PASSES
-        print('%s, every %d ms: %.1f calls a second, at most %d at once; %.1f repaints a second' % (os.path.basename(path), every, calls / (t[-1] - t[0]), most, some / (t[-1] - t[0])))
+        s += every / 1000. / PASSES
+    return out, t[-1] - t[0]
+
+
+def rate(g, path):
+    for every in (50, 100, 200):
+        c, sec = calls(g, path, every)
+        n = {}
+        for s, _, _ in c:
+            n[s] = n.get(s, 0) + 1
+        print('%s, every %d ms: %.1f calls a second, at most %d at once; %.1f repaints a second' % (os.path.basename(path), every, len(c) / sec, max(n.values()), len(n) / sec))
 
 
 def check(g):

@@ -44,6 +44,11 @@ TIMER = 'BldLooksTimer'
 EVERY = 20                                                 # its interval, ms
 
 
+def digest(p):
+    with open(p, 'rb') as f:
+        return hashlib.sha256(f.read()).hexdigest()
+
+
 def load(p):
     with open(p, encoding='utf-8-sig') as f:
         return json.load(f)
@@ -58,7 +63,7 @@ class Looks:
         name = load(spec_path)['table'].get('looks_file')
         self.doc = load(os.path.join(here, name)) if name else {}
         self.walls, self.meshes, self.images, self.materials, self.late, self.more, self.last, self.group = [], [], {}, {}, [], [], [], 'Layout'
-        self.spec_path, self.work = spec_path, work
+        self.spec_path, self.work, self.sums = spec_path, work, {}
         for a in self.doc.get('add', []):
             path = os.path.join(here, a['file'])
             {'plastics_image': self.plastics, 'plates': self.plates, 'ramp_look': self.ramps, 'models': self.at_end, 'hardware': self.at_end}[a['by']](a, path, work, out)
@@ -122,6 +127,8 @@ class Looks:
             image, made = 'Toy_' + toy, hashlib.sha256()
             for name, p in load(os.path.join(d['root'], d['toys'][toy]['out'], toy + '-parts.json')).items():
                 self.images[image] = (p['image'], True)
+                for k in ('mesh', 'image'):                # what the parts list says it is; an older list has no sums: what it is now
+                    self.sums[p[k]] = p.get(k + '_sha256') or digest(p[k])
                 made.update(open(p['mesh'], 'rb').read())
                 f = a.get('follow', {}).get(name)
                 lamp = re.match(r'(?:lamp |light part L)(\d+)\b', p.get('follows') or '')
@@ -135,6 +142,13 @@ class Looks:
         unknown = set(a.get('follow', {})) - {m['name'] for m in self.meshes}
         if unknown:
             raise SystemExit('looks: "follow" names no mesh of %s: %s' % (', '.join(a['toys']), sorted(unknown)))
+
+    def copy(self, src, dst):
+        """a toy's mesh and picture are one set (an old mesh with a new picture shows mirrored prints): stop when somebody made it anew meanwhile"""
+        shutil.copy2(src, dst)
+        if src in self.sums and digest(dst) != self.sums[src]:
+            raise SystemExit('looks: %s is not the file its parts list names: the toy was made anew while this build read it, or only half of it was replaced. Build again; '
+                             'if it stays, make the toy again (plates.py build)' % src)
 
     # ---- what gen_table.py asks for
     def dress(self, name, part):
@@ -195,10 +209,10 @@ class Looks:
                 w.update(add_blend=True, lightmap=light, use_depth_mask=False, reflection_enabled=False, disable_lighting_top=1.0)
             save(os.path.join(out, 'parts', p['name'] + '.json'), w)
             os.makedirs(os.path.join(out, 'meshes'), exist_ok=True)
-            shutil.copy2(p['mesh'], os.path.join(out, 'meshes', p['name'] + '.glb'))
+            self.copy(p['mesh'], os.path.join(out, 'meshes', p['name'] + '.glb'))
         for name, (f, opaque) in self.images.items():
             ext = os.path.splitext(f)[1]
-            shutil.copy2(f, os.path.join(out, 'images', name + ext))
+            self.copy(f, os.path.join(out, 'images', name + ext))
             with Image.open(f) as im:
                 w, h = im.size
             save(os.path.join(out, 'images', name + '.json'), {'$type': 'image', 'import_path': name + ext, 'width': w, 'height': h, 'alpha_test': -1.0, 'opaque': opaque})
