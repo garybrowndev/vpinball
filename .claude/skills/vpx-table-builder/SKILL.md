@@ -84,6 +84,14 @@ cabinet load check (#39); Gary's play pending. Details and receipts: `titles/eho
    `Script.Print 'AT ...'`; VPMU's `switch closures` / `solenoid pulses` lines are the game's side.
    `scripts/Save-ProcessWindows.ps1` saves the playfield and LCD windows by handle.
    More copies at once: `-CabinetRuns N` runs N more on the cabinet (see "Cabinet test runs").
+   **Read the log review after every test** (Gary, 2026-12-21: "you should be looking at the logs after you run a
+   test"; lesson 53). Play-Test ends with `scripts/Review-RunLogs.ps1` over its runs: one row per distinct problem line
+   (dialog, script error, missing file/ROM/setting, plugin, missing sound, other ERROR/WARN), with count, first time and
+   which runs. Exit 3 = the shots passed but the review found script errors or a dialog: not a clean test. A script
+   `MsgBox` is never in vpinball.log; Play-Test reads each SERVER copy's dialog windows every 2 s into
+   `run<k>\dialogs.log` and `shots\dialog_*.png` (cabinet copies are not watched). Report every row to Gary, or fix it.
+   Run it by hand on any folder: `pwsh -File scripts/Review-RunLogs.ps1 -RunDir <build\rN[\tag]>`. A new harmless line
+   goes in its allowlist only with the reason.
 6. **Pre-install suite** (the gate: below) on an AUTOTEST build of the same spec. `Install-Cabinet.ps1` refuses a build
    without a passing report.
 7. **Cabinet** (Gary's OK first, every time) - see "Cabinet rules". Copy set: `<stem>.vpx`, `.ini`, `.nix`
@@ -258,6 +266,7 @@ copies per play test. Re-measure after a VPX, VPMU or table change that adds loa
 | `scripts/Suite-Test.ps1` | **The pre-install suite** (gate before every install): shot-map window search + repeats, drop sweep; waits for free VPX slots, runs `Play-Test.ps1 -Suite`, writes `build\<Rev>\suite\report.md`; exit 1 on any failure |
 | `scripts/Test-SuiteGate.ps1` | The install gate alone: passes when a passing suite report has the build's spec and generator hashes (`Install-Cabinet.ps1` runs it first) |
 | `scripts/suite_report.py` | The suite's report and images from its logs (shot windows, n/N made, ends, drop failures); `report.json` carries the build's hashes for the install gate |
+| `scripts/Review-RunLogs.ps1` | Every run log of a test (`at.log` / `pref\vpinball.log` + `dialogs.log`), grouped: one row per distinct problem with count, first time, class, runs; exit 1 on script errors or dialogs; small allowlist with reasons. Play-Test and Build-Table's load check call it |
 | `scripts/Get-GameSpeed.ps1` | Game speed of one copy from its log: `AT` game seconds per wall-clock second, per minute |
 | `scripts/Cabinet-PlayTest.ps1` | Cabinet copies for Play-Test (dot-sourced): lock, new test folder, NVRAM backup and hash check, `/it` launch with a self-closing launcher, stop at once if Gary starts a table, PresentMon frame rate, junction cleanup |
 | `scripts/plot_tracks.py` | Draw an AUTOTEST run's ball paths (shots, flipper shots) over the playfield photo and list each path's switches |

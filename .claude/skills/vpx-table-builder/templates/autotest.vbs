@@ -24,6 +24,7 @@ Set atCradle = CreateObject("Scripting.Dictionary")   ' side -> Array(x, y): whe
 Set atHop = CreateObject("Scripting.Dictionary")   ' ball ID -> Array(peak height, peak x, peak y, take-off x, take-off y)
 Set atStill = CreateObject("Scripting.Dictionary")   ' ball ID -> game second it stopped moving (-1: reported)
 Dim atNotBackItem : atNotBackItem = -1
+Dim atListDone : atListDone = False   ' the copy ran its whole list once: it quits VPX (frees the slot)
 Dim atLastItem, atItemT0 : atLastItem = "" : atItemT0 = 0   ' the item the ball in play came from (NOT BACK names it)
 Dim atAnchor : Set atAnchor = CreateObject("Scripting.Dictionary")   ' ball ID -> Array(x, y, since, reported): the TRAPPED check
 atRest = BldRestSpots
@@ -596,26 +597,30 @@ Sub AutoTestTimer_Timer
 					atBackSince = 0
 					atDropSkipBack = False
 					If atTrackUntil > 0 Then atTrackUntil = 0 : ATLog "track off " & atTrackName   ' the last item's path ends once its ball is back
+					' the copy's list is done (every item once, with its repeats): end VPX so the test slot frees for someone else (Gary
+					' 2026-12-21: copies kept repeating their list until their time was up, holding a slot)
 					Dim tg, am, np : tg = Empty
-					If atSuite And atTarget > UBound(atTargets) Then
-						ATLog "suite done (" & (UBound(atTargets) + 1) & " items)" : atSuiteDone = True
-					Else
-						tg = atTargets(atTarget Mod (UBound(atTargets) + 1))
+					If atTarget > UBound(atTargets) Then
+						If Not atListDone Then
+							atListDone = True
+							If atSuite Then atSuiteDone = True : ATLog "suite done (" & (UBound(atTargets) + 1) & " items)"
+							ATLog "list done: all " & (UBound(atTargets) + 1) & " items run, quitting to free the slot" : vpmTimer.AddTimer 3000, "QuitPlayer 2'"
+						End If
+						Exit Sub
 					End If
-					If IsArray(tg) Then
-						If Left(tg(0), 4) = "aim:" Then   ' a suite shot: judge the last try (its ball is back), pick the next
-							am = BldAim(tg(0))
-							If atAimName <> tg(0) Then
-								AimBegin tg(0), am : np = AimNext(am, "")
-							Else
-								np = AimNext(am, AimJudge(am))
-							End If
-							If np < 0 Then   ' this shot is finished: the next item, next time round
-								atAimName = "" : atTarget = atTarget + 1 : atBallSince = s - 3 : tg = Empty
-							Else
-								atAimPct = np : atAimTry = atAimTry + 1 : atAimFired = False : atTrackRescued = False
-								If atAimPhase = 0 Then atAimTries = atAimTries + 1
-							End If
+					tg = atTargets(atTarget Mod (UBound(atTargets) + 1))
+					If Left(tg(0), 4) = "aim:" Then   ' a suite shot: judge the last try (its ball is back), pick the next
+						am = BldAim(tg(0))
+						If atAimName <> tg(0) Then
+							AimBegin tg(0), am : np = AimNext(am, "")
+						Else
+							np = AimNext(am, AimJudge(am))
+						End If
+						If np < 0 Then   ' this shot is finished: the next item, next time round
+							atAimName = "" : atTarget = atTarget + 1 : atBallSince = s - 3 : tg = Empty
+						Else
+							atAimPct = np : atAimTry = atAimTry + 1 : atAimFired = False : atTrackRescued = False
+							If atAimPhase = 0 Then atAimTries = atAimTries + 1
 						End If
 					End If
 				End If

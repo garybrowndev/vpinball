@@ -920,7 +920,7 @@ def build_script(spec, autotest=False):
             say('\tIf e Then Debug.Print "BLD coil %d %s kick, balls " & %s.Balls' % (lk['coil'], lk['name'], bs))
         say('\t%s.SolOut e' % bs)
         if autotest:   # 3 s after a kick, no ball may still sit at the exit (#47: the crypt ball never left a too-narrow hood)
-            say('\tIf e And %s.Balls >= 0 Then vpmTimer.AddTimer 3000, "BldExitCheck%s \'"' % (bs, lk['name']))
+            say('\tIf e And %s.Balls >= 0 Then vpmTimer.AddTimer 3000, "BldExitCheck%s"' % (bs, lk['name']))   # core.vbs runs it as Execute cb & " " & arg: a trailing ' commented the argument out (every exit check errored since r73)
         say('End Sub')
         if autotest:
             ex = {p['name']: p for p in spec['parts']}[lk['exit']]
@@ -947,7 +947,10 @@ def build_script(spec, autotest=False):
             if autotest:
                 say('\t\t\tATLog "sw " & Array(%s)(BldMin(bsLock%s.Balls, %d)) & " in (lock %s at %s, caught at rest)"' % (
                     ', '.join(str(x) for x in lk['switches']), lk['name'], len(lk['switches']) - 1, lk['name'], e['part']))
-            say('\t\t\tbsLock%s.AddBall %s : Exit Sub' % (lk['name'], e['part']))
+            # the ball itself is removed, then counted into the stack with no part: AddBall <trigger> left it on the table
+            # (Trigger.DestroyBall only takes balls in its hit volume) and it was caught again every 0.1 s until the stack
+            # overflowed ("Subscript out of range: 'mBalls'", r76-r83)
+            say('\t\t\tbl.DestroyBall : bsLock%s.AddBall 0 : Exit Sub' % lk['name'])
             say('\t\tEnd If')
         say('\tNext')
         say('End Sub')
@@ -1293,6 +1296,11 @@ def main(spec_path, tpl_dir, out_dir, work_dir, *flags):
     if era:
         spec['parts'] += vpw_parts(spec, float(load(os.path.join(tpl_dir, 'parts', TEMPLATES['flipper'] + '.json'))['end_radius']))
     problems = check_geometry(spec)   # before anything is written: a ball would find these on the first play
+    # test balls must start in open space: M6.8 moved TrunkBlock over the "rest trunk" start (130,1019), and the test then
+    # reported a ball trapped inside the wall as a table trap (r82)
+    for s in spec.get('shots', []) + spec.get('test', {}).get('dwell', []):
+        if inside_any_wall(spec, s['x'], s['y'], 5):   # overlapping a wall (pocket checks sit close to walls on purpose)
+            problems.append('test item "%s" starts at %d,%d, inside a wall/post/bumper: move it into open space' % (s['name'], s['x'], s['y']))
     if problems:
         raise SystemExit('geometry check failed:\n  ' + '\n  '.join(problems))
     spec['parts'] = expand_parts(spec['parts'])   # posts with a ring -> post + rubber

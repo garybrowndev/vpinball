@@ -37,8 +37,10 @@ def parse(log):
     hops = []
     rescues = []
     for l in lines[start:]:
-        if 'Runtime error' in l:   # a script error during the run fails it (lesson 54: BldExitCheck errored on every call, unseen)
-            SCRIPT_ERRORS[l.split('Runtime error', 1)[1].strip()] = SCRIPT_ERRORS.get(l.split('Runtime error', 1)[1].strip(), 0) + 1
+        for kind in ('Runtime error', 'Compile error'):   # a script error fails the run (lesson 54: BldExitCheck errored on every call, unseen; r81: a broken script stops the harness)
+            if kind in l:
+                e = kind + l.split(kind, 1)[1]
+                SCRIPT_ERRORS[e.strip()] = SCRIPT_ERRORS.get(e.strip(), 0) + 1
         m = AT.search(l)
         if not m:
             continue
