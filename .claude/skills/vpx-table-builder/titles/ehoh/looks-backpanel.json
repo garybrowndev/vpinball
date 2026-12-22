@@ -168,6 +168,7 @@
   "MoonLit193": {"file": "models/backpanel/MoonLit193.png", "cam": [40000.0, -1.570796327, -0.0, 0.0, -765.0, 350.0, 20039.1, 0.0, 0.0], "what": "made by flat_art.py"},
   "SignLit194": {"file": "models/backpanel/SignLit194.png", "cam": [40000.0, -1.570796327, -0.0, 0.0, -117.0, 342.0, 20039.1, 0.0, 0.0], "what": "made by flat_art.py"}
  },
+ "_tint": "measured: VPX still of r189m71 with GI against the LE overhead photo, in linear light with the playfield as 1: panel 1.59, left side 1.23, right side 1.61. 0.81 and 0.86 of the sRGB value bring panel and the sides' mean to 1",
  "faces": [
   {
    "name": "BackPanelArt",
@@ -759,7 +760,7 @@
        ],
        "out": [0, 1, 0],
        "ppu": 2.4,
-       "tex": {"photos": ["BackPanelArt"], "match": false},
+       "tex": {"photos": ["BackPanelArt"], "match": false, "tint": [0.81, 0.81, 0.81]},
        "src": "830-5066-17: outline measured on 5.36 (scale from the #10 washer), plan place measured on p17"
       },
       {
@@ -941,7 +942,7 @@
        "poly": [[0.0, 2107.0, 151.1], [0.0, 48.0, 418.5], [0.0, 48.0, 45.0], [0.0, 2107.0, 45.0]],
        "out": [1, 0, 0],
        "ppu": 2,
-       "tex": {"photos": ["SideLeftArt"], "match": false},
+       "tex": {"photos": ["SideLeftArt"], "match": false, "tint": [0.86, 0.86, 0.86]},
        "src": "plane x -0.3 +- 0.9 (measured, 9 printed points in two photos)"
       },
       {
@@ -965,7 +966,7 @@
        "poly": [[949.0, 48.0, 418.5], [949.0, 2107.0, 151.1], [949.0, 2107.0, 45.0], [949.0, 48.0, 45.0]],
        "out": [-1, 0, 0],
        "ppu": 2,
-       "tex": {"photos": ["SideRightArt"], "match": false},
+       "tex": {"photos": ["SideRightArt"], "match": false, "tint": [0.86, 0.86, 0.86]},
        "src": "plane x 949.0 +- 1.2 (measured, 8 printed points in two photos)"
       },
       {

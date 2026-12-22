@@ -1,6 +1,7 @@
 """The whole table as the player will see it, with every looks part that exists, before VPX runs; beside the real machine's photo.
 
     python -X utf8 table_view.py <titles/<set>/looks-review.json> [--pack <folder>] [--scale .5] [--samples 96] [--only pictures|ball|views] [--try]
+    python -X utf8 table_view.py <titles/<set>/looks-review.json> --still <VPX still in the player's view>     after a run with the same pack
 
 Takes the newest looks build's pack (what VPX draws), adds the finished parts that are not in it yet (house, signs, figures, panels ...)
 and hides the plain blocks they stand for. When a build has a part itself, the build's own one is drawn. Needs pack_view.py (VPX's own
@@ -14,6 +15,7 @@ Writes
   owners.png          every part in its own colour, with parts.txt: what it is, who made it, how much of the player's picture it fills
   colours.txt         every part's brightness and colour against the photo, from the photo's camera, measured against the playfield's
   view-<name>.png     with --only views: the player's picture with other view values ("views"), views.png: all of them side by side
+  still-parts.txt     with --still: the real VPX picture against player-photo.png, part by part, what differs most on the screen first
   ball.txt, ball.png  for each way of the ball (real paths out of test logs): how much of the ball is hidden, and by which part
 
 looks-review.json
@@ -42,7 +44,7 @@ import subprocess
 import sys
 
 import numpy as np
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -270,6 +272,7 @@ def pictures(T, s, samples):
     c = np.where(bad[:, None], c * .12 + 60, c)
     drape = Image.fromarray(np.clip(c, 0, 255).astype(np.uint8).reshape(H, W, 3))
     drape.save(os.path.join(o, 'player-photo.png'))
+    Image.fromarray((~bad.reshape(H, W) * 255).astype(np.uint8)).save(os.path.join(o, 'work', 'player-seen.png'))
     side(label(Image.open(os.path.join(o, 'player.png')).convert('RGB'), 'ours, the player\'s view'), label(drape.copy(), 'the real machine\'s photo laid over our shapes (grey: not seen in it)'), os.path.join(o, 'player-both.png'))
     side(label(Image.open(os.path.join(o, 'photo-ours.png')).convert('RGB'), 'ours, from the photo\'s camera'), label(photo.resize(size, Image.LANCZOS), 'the real machine (LE)'), os.path.join(o, 'photo-both.png'))
     colours(T, Image.open(os.path.join(o, 'photo-ours.png')).convert('RGB'), photo.resize(size, Image.LANCZOS), res[1], size)
@@ -429,6 +432,36 @@ def ball(T, s):
     print(os.path.join(T.out, 'ball.txt'))
 
 
+def still(out, path):
+    """a still VPX made, against the photo in the same view: brightness (the playfield's middle counts as 1) and colour of every part"""
+    names = np.array([it['name'] for it in load(os.path.join(out, 'work', 'job.json'))['items']] + ['-'])
+    h = np.load(os.path.join(out, 'work', 'player-hits.npz'))
+    H, W = h['item'].shape
+    name = names[np.where(np.isfinite(h['clear_far']) & (h['clear_far'] < h['far']), h['clear'], h['item']).astype(int)]
+    ours, photo = (np.asarray(Image.open(p).convert('RGB').resize((W, H), Image.LANCZOS).filter(ImageFilter.GaussianBlur(W / 360)), float) for p in (path, os.path.join(out, 'player-photo.png')))
+    seen = np.asarray(Image.open(os.path.join(out, 'work', 'player-seen.png'))) > 127
+    A, B = (ours / 255) ** 2.2, (photo / 255) ** 2.2
+    a, b = A @ [.2126, .7152, .0722], B @ [.2126, .7152, .0722]
+    y = np.arange(H)[:, None] / H
+    mid = (name == 'Playfield') & seen & (y > .42) & (y < .8)
+    k = np.median(a[mid] / np.maximum(b[mid], 1e-3))
+
+    def lab(c):
+        q = np.clip(c, 0, 1) @ np.array([[.4124, .3576, .1805], [.2126, .7152, .0722], [.0193, .1192, .9505]]).T / [.9505, 1, 1.089]
+        q = np.where(q > .008856, np.cbrt(q), 7.787 * q + 16 / 116)
+        return np.stack([116 * q[..., 1] - 16, 500 * (q[..., 0] - q[..., 1]), 200 * (q[..., 1] - q[..., 2])], -1)
+    E, rows = np.linalg.norm(lab(A / k) - lab(B), axis=2), []
+    for n in np.unique(name):
+        m = (name == n) & seen
+        if m.sum() > 150:
+            rows.append((E[m].sum(), n, m.sum(), np.median(a[m]) / k / max(np.median(b[m]), 1e-4), np.median(ours[m], 0), np.median(photo[m], 0), E[m].mean()))
+    with open(os.path.join(out, 'still-parts.txt'), 'w', encoding='utf-8') as f:
+        print('%s\npart, pixels of %d x %d, brightness against the photo (playfield = 1), ours, photo, colour difference (dE)' % (path, W, H), file=f)
+        for r in sorted(rows, key=lambda r: -r[0]):
+            print('%-26s %6d %5.2f  %-12s %-12s %3.0f' % (r[1], r[2], r[3], ','.join('%d' % v for v in r[4]), ','.join('%d' % v for v in r[5]), r[6]), file=f)
+    print(f.name)
+
+
 def main():
     a = argparse.ArgumentParser()
     a.add_argument('config')
@@ -437,7 +470,10 @@ def main():
     a.add_argument('--samples', type=int, default=96)
     a.add_argument('--only', choices=('pictures', 'ball', 'views'))
     a.add_argument('--try', dest='trial', action='store_true')
+    a.add_argument('--still')
     a = a.parse_args()
+    if a.still:
+        return still(load(a.config)['out'], a.still)
     T = Table(a.config, a.pack, a.trial)
     if a.only == 'views':
         return views(T, a.scale, a.samples)
