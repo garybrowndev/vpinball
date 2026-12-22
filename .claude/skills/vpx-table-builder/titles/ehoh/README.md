@@ -12,9 +12,9 @@ Gary's choice for the first Claude-built table (2026-12-20). VPMU's README: "`eh
 
 | Section | It says | Found later | Source |
 |:--|:--|:--|:--|
-| M3, M4.1, M4, M5.2, M6 | A left orbit goes round the top and down the right past 83 and the spinner | A normal left orbit ends in the pops: 32, then 63 or 64, then 65-67. p17 draws a one-way gate across the top of the right orbit that builds up to M6.8 do not have. Gary remembers the round trip: his call, open on 2026-12-21 | rules.md D1, V1 |
-| M6 and its shot sheet, Gary's answers | A released house ball (54, coil 15) comes out the left orbit | It goes out to the right, into the pops (seen twice on video). Gary remembers the left orbit: his call too, open on 2026-12-21 | rules.md D2, V2, V3 |
-| M4, M6 | A house ball that doesn't lock rolls back down the stairs | Only a weak shot does. A house that is not lit sends the ball left, down the left orbit | rules.md D3 |
+| M3, M4.1, M4, M5.2, M6 | A left orbit goes round the top and down the right past 83 and the spinner | A normal left orbit ends in the pops: 32, then 63 or 64, then 65-67. p17 draws a one-way gate across the top of the right orbit that builds up to M6.8 do not have. Gary remembered the round trip; shown the evidence he said "you go with manual and video" (2026-12-21) | rules.md D1, V1 |
+| M6 and its shot sheet, Gary's answers | A released house ball (54, coil 15) comes out the left orbit | It goes out to the right, into the pops (seen twice on video). Gary remembered the left orbit; now "go with the video i think", and look for other exits too (2026-12-21) | rules.md D2, V2, V3 |
+| M4, M6 | A house ball that doesn't lock rolls back down the stairs | Only a weak shot does. A house that is not lit sends the ball left, down the left orbit. Gary agrees (2026-12-21) | rules.md D3 |
 | M6 | The control gate stays open 3 s after every manual plunge | It shuts early when 32 closes (within 0.15 s in 105 logged cases), and game launches get it too | rules.md D13 and "The gate and an auto launch" |
 | M5.2, M6 | The right ramp can't be made from the left flipper because target 74 blocks it | 74 and 75 stood in the wrong place. Both moved after M6.8 (see M6.9). The records hold no re-test of that ramp shot yet | `4678f51db`, `7f4f02cf1` |
 | M6.7 | Crypt: 10 in, 9 kicked out, 0 stuck | The test counted the coil, not the ball. The ball hit target 91 and rolled back into the hole. Fixed in M6.8 | lesson 64 |
@@ -448,7 +448,7 @@ Known bad in #49: both orbits, as above. Also open from rules.md section 4: no p
 
 Already on `claude/builder-m69` and tested on its own:
 - Gargoyle targets 74 and 75 at their drawn fronts (p38, LE photo). r95gt: head on 4 of 4, down the crypt alley 7 of 7, real
-  left-flipper shots 71-72% down the bat reach the crypt 3 of 3 (`7f4f02cf1`).
+  left-flipper shots 71-72% down the bat reach the crypt 3 of 3 (`7f4f02cf1`), but 2 of those 3 hit target 74 first.
 - No more "sound was not found" at the first trough kick: core.vbs gives every ball stack placeholder sound names, and the
   generator now clears them (the table has no sounds yet). r98snd `snd1`, 90 s on SERVER: 2 trough kicks, 0 such lines; r95gt
   `g1`: 2 kicks, 1 line.
