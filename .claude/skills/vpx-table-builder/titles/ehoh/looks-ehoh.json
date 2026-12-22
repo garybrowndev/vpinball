@@ -333,7 +333,7 @@
              "TrunkLid": {"coil": 10, "axis": "RotX", "off": 0, "on": -21.2, "ms": 100},
              "BeastBoosterPlate": {"spinner": "sw81", "axis": "RotX", "times": -1}}},
           {"file": "looks-backpanel.json", "by": "plates", "take": true, "toys": ["backpanel", "sides", "backpanel_lit"]},
-          {"file": "looks-models.json", "by": "place_models"}],
+          {"file": "looks-models.json", "by": "models"}],
   "raise": {"HouseBracketL": 66.7, "HouseBracketR": 66.7, "GargoyleBracketL": [66.7, [[628, 768], [665, 770], [645, 813], [617, 803]]], "GargoyleBracketR": [66.7, [[749, 797], [787, 805], [780, 809], [762, 856], [734, 846]]]},
   "raise_why": "the soles of the gargoyles stand 66.7 high (looks-models.json, bracket_top); the solid brackets stay as they are",
   "no_top": ["ShooterLaneWall"],

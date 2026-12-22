@@ -5,7 +5,7 @@ The title's looks file (spec table.looks_file) names them:
           {"file": "looks-ramps.json", "by": "ramp_look"},                                    clear ramps, strips, domes, screws (ramp_look.make)
           {"file": "looks-plates.json", "by": "plates", "toys": ["house"],                    .glb meshes with an atlas (plates.py build)
            "material": "PlasticPrint", "follow": {"HouseTurret": {"mech": 3, "axis": "RotZ", "at": [[0, 0], [360, 360]]}}}]
-          {"file": "looks-models.json", "by": "place_models"},                                3D figures, on a hinge or standing (place_models.py)
+          {"file": "looks-models.json", "by": "models"},                                      3D figures, on a hinge or standing (place_models.py)
           {"file": "looks-hardware.json", "by": "hardware"}                                   domes, target faces, other small parts (hardware_look.py)
           "skip" works for ramp_look too: parts another file draws better
   "raise": {"HouseBracketL": 66.7}     a wall of the spec looks this high: a block without collision on top of it. [66.7, [[x, y], ...]]: only there
@@ -61,7 +61,7 @@ class Looks:
         self.spec_path, self.work = spec_path, work
         for a in self.doc.get('add', []):
             path = os.path.join(here, a['file'])
-            {'plastics_image': self.plastics, 'plates': self.plates, 'ramp_look': self.ramps, 'place_models': self.models, 'hardware': self.at_end}[a['by']](a, path, work, out)
+            {'plastics_image': self.plastics, 'plates': self.plates, 'ramp_look': self.ramps, 'models': self.at_end, 'hardware': self.at_end}[a['by']](a, path, work, out)
         if name:
             spec = load(spec_path)
             for n, h in self.doc.get('raise', {}).items():
@@ -100,16 +100,8 @@ class Looks:
         """ramp_look.py writes into the finished pack itself"""
         self.late.append((os.path.basename(path), a.get('skip', [])))
 
-    def models(self, a, path, work, out):
-        """3D figures: place_models.py gives the same lists as the others. No spec for it: its "caps" lift a whole bracket, "raise" can lift a piece"""
-        walls, meshes, images, materials = importlib.import_module('place_models').make(path, work, os.path.join(out, 'looks'))
-        self.walls += walls
-        self.meshes += meshes
-        self.images.update(images)
-        self.materials.update(materials)
-
     def at_end(self, a, path, work, out):
-        """hardware_look.py wants the finished table.json"""
+        """place_models.py and hardware_look.py want the finished table.json"""
         self.last.append((a['by'], path))
 
     def plates(self, a, path, work, out):
@@ -225,9 +217,12 @@ class Looks:
             self.more += [n for n in r['parts'] if n not in skip]
 
     def finish(self, save, out):
-        """what needs table.json: hardware. Returns how many parts it adds"""
+        """what needs table.json: 3D figures and hardware. Returns how many parts they add"""
         n = 0
         for by, path in self.last:
+            if by == 'models':
+                n += len(importlib.import_module('place_models').place(out, load(path), self.work, self.group))
+                continue
             hw = importlib.import_module('hardware_look')
             J = load(path)
             r = hw.put(J, os.path.dirname(path), out, self.group)
@@ -248,17 +243,26 @@ class Looks:
             print('looks: normals of length 0 mended (black dots on the screen): %s' % ', '.join('%s %d' % (f[:-4], k) for f, k in mended.items()))
         return n
 
+    def figures(self):
+        """{motor: script lines} of the 3D figures on a hinge"""
+        out = {}
+        for by, path in self.last:
+            if by == 'models':
+                for m, lines in importlib.import_module('place_models').script_lines(load(path), 'v').items():
+                    out.setdefault(m, []).extend(lines)
+        return out
+
     def timers(self):
         """the timer part for gen_table's make_part, if something follows a motor"""
-        return [{'type': 'timer', 'name': TIMER, 'interval': EVERY, 'enabled': True}] if self.followers() else []
+        return [{'type': 'timer', 'name': TIMER, 'interval': EVERY, 'enabled': True}] if self.followers() or self.figures() else []
 
     def script(self, text):
         for n in self.doc.get('hide', []):                 # a part that comes and goes with a motor: still solid or not as before, never drawn
             text = re.sub(r' : %s\.Visible = [^:\n]*?(?= :|\n)' % re.escape(n), '', text)
             if re.search(r'\b%s\.Visible\s*=' % re.escape(n), text):
                 raise SystemExit('looks: the script shows %s, which is hidden' % n)
-        f = self.followers()
-        if not f:
+        f, figures = self.followers(), self.figures()
+        if not f and not figures:
             return text
         say = ['', "' looks: parts that move with the game. Reads what the game did, changes nothing in play"]
         coils = [m for m in f if 'coil' in m['follow']]
@@ -292,6 +296,8 @@ class Looks:
                 say.append('\t%s.%s = %s.CurrentAngle * %g' % (n, w['axis'], w['spinner'], w.get('times', 1)))
             else:
                 raise SystemExit('looks: %s: follow what? %s' % (n, w))
+        for m, lines in figures.items():
+            say += ['\tv = BldMechPos(%d) : If IsEmpty(v) Then v = 0' % m] + ['\t' + l for l in lines]
         return text.rstrip('\n') + '\n' + '\n'.join(say + ['End Sub', ''])
 
 
