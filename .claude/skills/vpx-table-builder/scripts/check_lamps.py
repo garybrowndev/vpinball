@@ -10,7 +10,7 @@ This reads those lines from every run's at.log and checks them against the spec'
 - with --pack (the build's round-trip pack: the .vpx converted back), the built part has the lights file's colours
   (color, color2). The log can't carry them: VBScript cannot hold an OLE_COLOR.
 
-    python scripts/check_lamps.py <at.log>[;<at.log>...] titles/<set>/spec.json [--pack build/<rev>/roundtrip] [--tol 1] [--out report.txt]
+    python scripts/check_lamps.py <at.log>[;<at.log>...] titles/<set>/spec.json [--pack build/<rev>/roundtrip] [--tol 1] [--need 183,187] [--out report.txt]
 
 Exit 0: all pass. Exit 1: a lamp never lit, or a part is out of place or the wrong colour. Exit 2: no LAMP lines at all
 (a build without the lamp watch).
@@ -33,6 +33,7 @@ def main():
     ap.add_argument('spec')
     ap.add_argument('--tol', type=float, default=1.0)
     ap.add_argument('--pack', help="the round-trip pack folder: check each built light part's colours")
+    ap.add_argument('--need', help='a scenario run: only these lamp numbers (comma list, may be empty) must be lit')
     ap.add_argument('--out')
     a = ap.parse_args()
     with open(a.spec, encoding='utf-8') as f:
@@ -79,6 +80,10 @@ def main():
                 why.append('built colours %06x/%06x, lights file %06x/%06x (BGR)' % (built['color'], built['color2'], c, c2))
         if why:
             bad.append('%s (lamp %d): %s' % (name, p['lamp'], '; '.join(why)))
+    if a.need is not None:   # the other lamps had no reason to light
+        need = {int(n) for n in a.need.split(',') if n.strip()}
+        dark = [n for n in dark if want[n]['lamp'] in need]
+        want = {n: p for n, p in want.items() if n in seen or n in dark}
     lamps_all = sorted({p['lamp'] for p in want.values()})
     lamps_dark = sorted({want[n]['lamp'] for n in dark})
     say('lamps: %d of %d light parts lit by the ROM (%d of %d lamp numbers), %d out of place or wrong colour'

@@ -86,6 +86,18 @@ cabinet load check (#39); Gary's play pending. Details and receipts: `titles/eho
    `Script.Print 'AT ...'`; VPMU's `switch closures` / `solenoid pulses` lines are the game's side.
    `scripts/Save-ProcessWindows.ps1` saves the playfield and LCD windows by handle.
    More copies at once: `-CabinetRuns N` runs N more on the cabinet (see "Cabinet test runs").
+   **Fixing one thing: test that exact situation, not the list** (Gary, 2026-12-21; lesson 65). About 5 minutes, 1 copy:
+   1. From the logged path of the failure, take the spot just before it goes wrong: position, speed, how much the ball rolls.
+   2. Run only that, 3-5 times, no rebuild needed to change it:
+      `Play-Test.ps1 -Title ehoh -Rev rN -Copies 1 -Seconds 300 -Tag s1 -Scenario 'lane corner: 61,480 2,-27 roll 1 x5 expect 32 83'`
+      (`roll` 0 slides, 1 rolls; `gate` opens the control gate; an existing item works by name: `'flip:R:75 x3 expect 32'`).
+   3. If the game must qualify the shot first, add what qualifies it: `after 25 26 27 wait 4` closes the three trunk
+      standups as if hit, waits for the motor, then places the ball. `'skill x3'` plunges each served ball and drops it
+      through the skill-shot lane; `'lamps 183 187'` logs every flash of those lamps and fails if one stays dark.
+   4. Read the printed path (`x,y:speed`, `!` = it hit something), reason out what it touched, change that part, rebuild, rerun.
+   5. When it passes, prove it with real flipper shots. The full suite runs only before an install.
+   Each session does this on its own branch and commits every step that passes; the builder session merges the branches in
+   the shared local git repo.
    **Read the log review after every test** (Gary, 2026-12-21: "you should be looking at the logs after you run a
    test"; lesson 58). Play-Test ends with `scripts/Review-RunLogs.ps1` over its runs: one row per distinct problem line
    (dialog, script error, missing file/ROM/setting, plugin, missing sound, other ERROR/WARN), with count, first time and
@@ -246,7 +258,8 @@ none of it optional:
   lines per wall-clock second, per minute (VPX's clock); and VPMU's emulated/wall ratio (the Stern CPU). A copy needs
   both at about 1.00.
 
-SERVER cap (Gary, 2026-12-21): at most 3 VPX on SERVER at once, counted across all sessions (4 froze his RDP).
+SERVER cap (Gary, 2026-12-21): at most 3 VPX on SERVER at once, counted across all sessions (4 froze his RDP). The copies run at
+below-normal priority, so his own windows come first; if he says SERVER is hard to use, go to 2.
 `-MaxServerCopies` (default 3): a SERVER copy waits for a free slot ("waiting for a VPX slot"), it never fails for it.
 It counts every VPX process on SERVER as well as the slot files, so copies started outside Play-Test count too.
 Every kill in these scripts is by PID or by the run's own command line, never by process name.
@@ -324,8 +337,8 @@ copies per play test. Re-measure after a VPX, VPMU or table change that adds loa
 | M3 | Flat geometry traced from the figure: orbits, lanes, guides | Done: M3.1 (r31) on the cabinet as #40; Gary played it 2026-12-20, "all looked good", after the shot sheet from position-fired flipper tests (r32) |
 | M3.2 | Everything else at playfield level: every post and rubber (manual's rubber-location page), top-lane guides and lane dividers, wire rails and ball guides (top/bottom assembly pages), checked on the rectified photo (Gary 2026-12-20) | Elvira: done (r33), shipped inside M4.1 |
 | M4 | Ramps, one at a time: **left ramp** (with its plastic return to the left inlane), **right ramp**, **house ramp**; placed-ball and flipper-shot tests before Gary | Elvira: done (r44 79/81; left, right, house ramps; cabinet #42); house lift, lock and diverter are M5 |
-| M5 | Mechs: every coil- or motor-driven toy (crypt door, scoop and VUK; house diverter, house ramp lift, turret; trunk lock; garage up-down post; drop target; VUKs) | Elvira: M5.2 (garage lock, drop target, gargoyle targets, crypt opto; r51 86/90; cabinet #43), then the rest as the "M6" build (r59 46/49; cabinet #44): crypt door, crypt/trunk/house/cellar locks, stairs lift, manual plunger, every one driven by the ROM. Generator: `droptarget` parts; spec `mechs` (coil posts, drop resets), `locks`, `motors` (Controller.GetMech), held coils (`SolOnAboveZero`), `plunger` parts and `plunge_tests`. Open: control gate (coil 19), backdoor 47 |
-| M6 | Physics: VPW standards (nFozzy flippers, rubber dampening, materials; craft.md), real bat size; Gary's feel verdicts | |
+| M5 | Mechs: every coil- or motor-driven toy (crypt door, scoop and VUK; house diverter, house ramp lift, turret; trunk lock; garage up-down post; drop target; VUKs) | Elvira: M5.2 (garage lock, drop target, gargoyle targets, crypt opto; r51 86/90; cabinet #43), then the rest as the "M6" build (r59 46/49; cabinet #44): crypt door, crypt/trunk/house/cellar locks, stairs lift, manual plunger, every one driven by the ROM. Generator: `droptarget` parts; spec `mechs` (coil posts, drop resets), `locks`, `motors` (Controller.GetMech), held coils (`SolOnAboveZero`), `plunger` parts and `plunge_tests`. Control gate (coil 19) and back door (47) came in M6.1. Open: see `titles/ehoh/README.md` |
+| M6 | Physics: VPW standards (nFozzy flippers, rubber dampening, materials; craft.md), real bat size; Gary's feel verdicts | Elvira: started with build M6.8 (VPW walls and flippers, F12 switch to compare). **Build names run ahead of milestones here:** builds "Claude M6" to "M6.7" were the rest of M5 (mechs) plus geometry fixes; from M6.8 the build and milestone numbers agree again |
 | M7 | **Looks (required: Gary wants it as real and exact as possible)**: real playfield art, plastics, decals, toys (house, skull, For Sale sign), lighting | |
 | M8 | Generalise: a second title reaches M1 from a new spec | |
 

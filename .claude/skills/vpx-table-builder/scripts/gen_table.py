@@ -1007,11 +1007,11 @@ def build_script(spec, autotest=False):
             say('\tIf e Then Debug.Print "BLD coil %d %s kick, balls " & %s.Balls' % (lk['coil'], lk['name'], bs))
         say('\t%s.SolOut e' % bs)
         if autotest:   # 3 s after a kick, no ball may still sit at the exit (#47: the crypt ball never left a too-narrow hood)
-            say('\tIf e And %s.Balls >= 0 Then vpmTimer.AddTimer 3000, "BldExitCheck%s"' % (bs, lk['name']))   # core.vbs runs it as Execute cb & " " & arg: a trailing ' commented the argument out (every exit check errored since r73)
+            say('\tIf e And %s.Balls >= 0 Then vpmTimer.AddTimer 3000, "BldExitCheck%s\'"' % (bs, lk['name']))   # the ' comments out the argument core.vbs appends; the Sub takes none (check_callbacks)
         say('End Sub')
         if autotest:
             ex = {p['name']: p for p in spec['parts']}[lk['exit']]
-            say('Sub BldExitCheck%s(x)' % lk['name'])   # x: the argument vpmTimer appends (the timer string has no trailing ', check_callbacks)
+            say('Sub BldExitCheck%s' % lk['name'])   # no argument (check_callbacks): with (x) it never ran, r76-r82 "Wrong number of arguments"
             say('\tDim bl')
             say('\tFor Each bl In GetBalls')
             say('\t\tIf (bl.X - %d) ^ 2 + (bl.Y - %d) ^ 2 < 1600 And Sqr(bl.VelX ^ 2 + bl.VelY ^ 2) < 1 Then ATLog "EXIT BLOCKED %s: a ball still at %s (" & CInt(bl.X) & "," & CInt(bl.Y) & ") 3 s after the kick"' % (
