@@ -24,6 +24,7 @@ What comes back, in this order:
    units wide, "edge": the same along an open line, "shade": [[y, "#rrggbb", how much], ...] a colour that comes and goes along the table, "grain": rough asphalt; with "along": 16 it runs along the table, as wood does. "tread": tread plate, its ribs so many units apart. "smooth": 2 rounds the corners of the outline.
    "text": {"lines": [...], "at": [x, y], "height": of one line, "turn": degrees, "font", "ink", "rim", "wide": of the rim}: lettering, set by us.
    Outlines and colours may be read off any photo; the pictures come only from the photos named in the looks file and from here.
+   "narrow": 6: a strip up to twice so many units wide between two pieces of print from "views" is blended from both sides, nothing is drawn there.
    "gaps_from_ground": outlines in which the small gaps of the first list (posts, guides) take the ground too, not the art beside them.
 "copies" then put an insert back that the photo shows only in part, from its twin or from another photo ("turn", "mirror", "photo").
 "inserts.dim": how bright an unlit insert is against the photo (1 = as the photo has it).
