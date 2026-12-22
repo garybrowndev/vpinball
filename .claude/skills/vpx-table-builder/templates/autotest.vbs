@@ -534,6 +534,7 @@ Sub FlipTimer_Timer
 				End If
 				If frac * 100 >= atFlipDelay Or s >= atFlipT + 2 Then
 					If atAimName <> "" Then   ' a suite try: judge it from here on (first switch, the flight off the bat)
+						atTrackRescued = False   ' a drain before this moment was the last try's ball (rs6-trial: a try judged 0.7 s after firing, its ball still rolling)
 						atAimFired = True : atAimArmed = True : atAimFirstSw = -1 : atAimFireT = s : atAimP1 = Empty : atAimP2 = Empty
 						atAimMs = Round((s - atFlipT) * 1000) : atAimFiredPct = Round(frac * 100)   ' atFlipT: when the bat dropped
 						atAimBalls = UBound(b) + 1
