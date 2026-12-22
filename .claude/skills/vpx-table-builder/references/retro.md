@@ -90,5 +90,5 @@ stood in the way, in the order it came up:
 | 9 | With the first shot in `suite.shots` the basic check is no longer run | said in the runbook | as meant |
 | 10 | The `gate` part was not in `spec-format.md` | added | done |
 | 11 | The ROM folder takes the longest of all steps and needs nothing from the manual; nothing said to start it first | `Start-Title.ps1` makes it beside the others | done |
-| 12 | The draft played, but no ball could get to 5 of its 12 milestone 1 switches (and 2 of 13 of milestone 2), and one drop never came back. The basic check passed all the same | `check_floor.py`, `--mend`; lessons 107 to 109 | done in the draft; at the source (`read_figures.py`) open |
-| 13 | The switch sweep let its ball go straight below each pop, on this table inside a wall | `gen_table.py` takes the nearest side with floor | done |
+| 12 | The draft played, but 5 of its 12 milestone 1 switches and 2 of 13 of milestone 2 were walled off, 8 targets stood behind a wall's edge, and one drop never came back. The basic check passed all the same | `check_floor.py`, `--mend`; lessons 107 to 110 | done in the draft; at the source (`read_figures.py`) open |
+| 13 | The switch sweep let its ball go straight below each pop and straight above each rollover, on this table three times inside a wall | `gen_table.py` takes the nearest side with floor | done |

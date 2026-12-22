@@ -53,7 +53,8 @@ up with the switch figure by themselves (Elvira: median miss 0.4 to 0.5 units on
 - **It is one manual, and the tool was made on it.** The inserts' places in the spec came from the same drawing, so 0.1 means "the same circle", not
   a second measurement. Expect worse on the next manual, and run `check_figures.py` again once its spec is done.
 - The draft itself: all 17 lines of milestone 1 filled in and 13 of the 19 devices of milestone 2; script check, `-Convert` and `-Audit` pass
-  without a change by hand. **It has not been played.**
+  without a change by hand. Played the same day (`new-title-runbook.md`, last section): it serves, flips and drains as drawn. But 7 of its 25
+  switches were walled off, and 8 targets stood behind a wall's edge and closed only now and then, until `check_floor.py --mend` had opened the read walls.
 
 ## With less to go on
 
@@ -66,8 +67,8 @@ up with the switch figure by themselves (Elvira: median miss 0.4 to 0.5 units on
 
 - **Heights, ramps, toys, gates, holes** are not on these figures. Assembly pages and photos: `assets.md`.
 - A gate or a ramp's flap drawn across a way closes it, and so does a pop's cap, though the ball rolls under it. `check_floor.py` finds what is
-  closed; `--mend` opens the caps, floors that only a drawn line separates, narrow plates at the end of a rollover lane, pockets, and gives a flat floor
-  a slope. What it opens is a guess with its reason in `src`, and the picture shows where.
+  closed; `--mend` opens the caps, floors that only a drawn line separates, narrow plates at the end of a rollover lane and pockets, cuts the walls back
+  to the targets' faces (they stood 4 to 12 units before them), and gives a flat floor a slope. What it opens is a guess with its reason in `src`, and the picture shows where.
 - The slings' corners sit at screws near the plastic's corners, which are not always the rubber's posts: on Elvira 9 to 23 units from the spec's.
 - Walls are named `Solid_01` and up, one outline for everything that hangs together, 50 high. The guides that hand the ball to a flipper still have to be
   computed from the bat (retro M3), not taken from here.
