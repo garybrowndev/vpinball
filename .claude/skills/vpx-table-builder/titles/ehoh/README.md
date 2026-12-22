@@ -881,3 +881,27 @@ The left bracket and the left wing reached 2 to 3 into the wider stairs; their e
 - **Why the width mattered:** r151hs had the new height with the old width. A 42 % flip hit the end of the right rail there and lost half its speed: 8 of 10 over.
 - **One 42 % flip came back from the top:** it ran up along the right rail and met the end of the diverter blade (415,72) head on. The blade is where it was in M6.9.
 - **Early coil 15 in a test:** when the test holds the ball in the cradle too long, the ROM starts its ball search and fires all the lock coils, the house's too. It is not the stairs.
+
+## After M6.10: the crypt kick-out as measured (2026-12-22, test build ck1)
+
+The crypt kicker's hood was a guess in height. It is now as two photos show it (`estimated-heights.md` row 4 in the shared notes folder, `hood.py`; both heights within 5).
+
+| Part | Up to M6.10 | Now |
+|:--|:--|:--|
+| Sill the ball leaves over (`CryptKickerFloor`) | 60 high, at x 798 | 76 high, at x 807; its near corner is cut back to 827,1091 |
+| Side panels (`CryptKickerHoodN`, `HoodS`) | 115 high | 137, up to the top plate; the south one starts at the end of the sill |
+| Top plate (`CryptKickerHoodTop`) | None | Underside at 135, so 9 over the ball |
+
+**Test:** a ball set down behind the crypt door, so that the game sees 86 and fires its own coil 17. VPW physics on, real randomness, no script errors.
+
+| | Before (ck0, SERVER) | After (ck1, cabinet) |
+|:--|:--|:--|
+| Balls in, kicked out, left at the hood | 12, 12, 0 | 12, 12, 0 |
+| Leaves at, speed | 60, 34.9 | 76, 34.9 |
+| First touches the playfield | 513,1083 | 462,1087 |
+| Bounces up to | 4 | 5 |
+| First target | 26, 12 of 12 | 26, 12 of 12 |
+
+- So the ball lands about 50 further out and rolls the last 330 to the trunk targets, as rules.md says (coil 17, then one of 25, 26, 27).
+- **Every kick is the same**, because the lock has no spread. The real kicker is not exact (rules.md, section 3), but no source says by how much.
+- Not measured: the kick's speed (35, chosen in M6.8) and the direction inside the hood. No collision picture was taken of this build.
