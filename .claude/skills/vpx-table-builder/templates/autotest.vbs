@@ -81,7 +81,9 @@ End Sub
 Function ATRestSpot(bl)
 	ATRestSpot = (bl.X >= 860 And bl.Y > 1900)   ' the shooter lane, ball on the plunger
 	If atFlip Then ATRestSpot = ATRestSpot Or bl.Y > 1650   ' a flipper shot holds the ball in the cradle
-	If atPhys <> "" And bl.ID <> atPhysID Then ATRestSpot = True   ' a physics item parks every other ball (ATPhysParkOthers)
+	' a physics build parks every other ball while an item or a flipper shot runs (ATPhysParkOthers)
+	If atPhys <> "" And bl.ID <> atPhysID Then ATRestSpot = True
+	If atPhysBuild And atFlip And bl.ID <> atTrackID Then ATRestSpot = True
 	' a ball cradled on a flipper (in multiball, balls queue behind the held flipper: r70's 6-ball stalls at 219,1679 /
 	' 259,1708 / 308,1720 were the left cradle queue, the cradle point logged at 285,1726): at rest by design
 	If bl.Y > 1640 And bl.Y < 1760 And ((bl.X > 180 And bl.X < 330) Or (bl.X > 538 And bl.X < 688)) Then ATRestSpot = True
@@ -233,6 +235,7 @@ Sub FlipTimer_Timer
 	For i = 0 To UBound(b)
 		If b(i).ID = atTrackID Then a = i
 	Next
+	If atPhysBuild And atFlipStage >= 0 And atTrackID >= 0 Then ATPhysParkOthers atTrackID   ' r89pj: shots of one contact point 17 degrees apart, another ball in the way
 	' a flipper shot in progress: 0 settle in the cradle, 1 dropped, 2 fired, 3 released, then tracked to the end
 	If atFlip Then
 		Select Case atFlipStage

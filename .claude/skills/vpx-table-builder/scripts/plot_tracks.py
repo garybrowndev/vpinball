@@ -15,6 +15,7 @@ closed the same switches (consistent) or not. RESCUE lines (balls caught before 
 Only the last run in the log counts: a log can hold several runs (each starts with 'AT 0.00s start').
 """
 import json, math
+import os
 import re
 import sys
 

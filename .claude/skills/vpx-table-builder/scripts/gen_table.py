@@ -676,6 +676,8 @@ def physics_items(spec):
                 R = float(q.get('post_r', q.get('radius', 0))) + float(q.get('thickness', 0)) + 25 + m
                 if any(seg_dist(x, y, *ps[i - 1][:2], *ps[i][:2]) < R for i in range(len(ps))):
                     return True
+            elif q['type'] == 'kicker' and q.get('enabled', True) and math.hypot(x - q['x'], y - q['y']) < float(q.get('radius', 25)) + 20 + m:
+                return True   # a hole: r89pj's ball for HouseLeftWing fell into the back door
             elif q['type'] == 'ramp' and q.get('collidable', True) and min([q.get('height_bottom', 0), q.get('height_top', 0)]) < 60:
                 ps = q['points']
                 if any(seg_dist(x, y, *ps[i][:2], *ps[i + 1][:2]) < max(q.get('width_bottom', 80), q.get('width_top', 80)) / 2 + 25 + m for i in range(len(ps) - 1)):

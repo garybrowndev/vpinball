@@ -162,10 +162,10 @@ End Sub
 
 ' a second ball in play (the ROM kicks one out of a lock) rolls onto the held bat and spoils the measurement (r89pi: a "catch"
 ' hit at 69, no cradle): while an item runs, every other ball is held up the table, unless it is in a kicker or the shooter lane
-Sub ATPhysParkOthers
+Sub ATPhysParkOthers(id)
 	Dim b, i, r, held, n, pk : b = GetBalls : pk = BldRescue : n = 0
 	For i = 0 To UBound(b)
-		held = (b(i).ID = atPhysID) Or (b(i).X >= 850 And b(i).Y > 1900)
+		held = (b(i).ID = id) Or (b(i).X >= 850 And b(i).Y > 1900)
 		For Each r In atRest
 			If Abs(b(i).X - r(0)) < 40 And Abs(b(i).Y - r(1)) < 40 Then held = True
 		Next
@@ -174,7 +174,7 @@ Sub ATPhysParkOthers
 End Sub
 
 Sub ATPhysTick
-	ATPhysParkOthers
+	ATPhysParkOthers atPhysID
 	Dim bl, t : Set bl = ATBallID(atPhysID) : t = GameTime - atPhysT0
 	If bl Is Nothing Then
 		ATPhysLog Replace(Mid(atPhys, 6), ":", " ") & " result=noball"
@@ -289,7 +289,8 @@ Sub ATPhysInlane(bl, t)
 End Sub
 
 ' cradle: the bat held up, a ball dropped onto it. A bounce = moving onto the bat (normal speed < -0.5), then off
-' it (> 0.5) near the bat. Still = speed < 0.05 for 500 ms (still_ms counts from the ball's placement)
+' it (> 0.5) near the bat. Still = speed < 0.2 for 500 ms (still_ms counts from the ball's placement); tremble = its top speed
+' in those 500 ms: a ball on a held bat never quite stops in VPX, VPW on or off (r89pj: below 0.05 for 500 ms in 14 of 24)
 Sub ATPhysCradle(bl, t)
 	Dim nx, ny, vn, fl, near
 	If atPhysStage = 0 Then
@@ -305,11 +306,12 @@ Sub ATPhysCradle(bl, t)
 	If vn < -0.5 Then atPhysD("onto") = True
 	If vn > 0.5 And atPhysD("onto") And near Then atPhysD("b") = atPhysD("b") + 1 : atPhysD("onto") = False
 	If near And vn > atPhysD("reb") Then atPhysD("reb") = vn
-	If ATSpeed(bl) < 0.05 Then
-		If atPhysD("still") < 0 Then atPhysD("still") = t
+	If ATSpeed(bl) < 0.2 Then
+		If atPhysD("still") < 0 Then atPhysD("still") = t : atPhysD("trem") = 0
+		If ATSpeed(bl) > atPhysD("trem") Then atPhysD("trem") = ATSpeed(bl)
 		If t - atPhysD("still") >= 500 Then
 			ATPhysLog "cradle " & atPhysSide & " vy=" & atPhysArg & " bounces=" & atPhysD("b") & " rebound_max=" & ATR(atPhysD("reb")) & _
-				" still_ms=" & atPhysD("still") & " at=" & CInt(bl.X) & "," & CInt(bl.Y)
+				" still_ms=" & atPhysD("still") & " tremble=" & ATR(atPhysD("trem")) & " at=" & CInt(bl.X) & "," & CInt(bl.Y)
 			ATPhysEnd
 		End If
 	Else
@@ -346,14 +348,16 @@ Sub ATPhysCatch(bl, t)
 		Case 4
 			If t >= 350 Then
 				ATPlace bl, atPhysX, atPhysY, atPhysVX, atPhysVY : atPhysT0 = GameTime : atPhysStage = 5
-				atPhysD("parm") = -1 : atPhysD("ct") = "none" : atPhysD("lvx") = atPhysVX : atPhysD("lvy") = atPhysVY
+				atPhysD("parm") = -1 : atPhysD("ct") = "none" : atPhysD("lvx") = atPhysVX : atPhysD("lvy") = atPhysVY : atPhysD("bat") = ATFlObj(atPhysSide).CurrentAngle
 				atPhysD("fire") = atPhysD("tcal") - atPhysD("tsw") - atPhysArg : atPhysD("fired") = -1 : atPhysD("eos") = -1 : atPhysD("onto") = False
 			End If
 		Case 5
 			If atPhysD("fired") < 0 And t >= atPhysD("fire") Then ATBat atPhysSide, True : atPhysD("fired") = t
 			If atPhysD("fired") >= 0 And atPhysD("eos") < 0 And ATBatUp(atPhysSide) Then atPhysD("eos") = t
 			Dim hitNow : hitNow = (Sqr((bl.VelX - atPhysD("lvx")) ^ 2 + (bl.VelY - atPhysD("lvy")) ^ 2) > 1)   ' a jump in speed (gravity adds 0.02 a tick)
-			If Not hitNow Then atPhysD("vin") = ATSpeed(bl)
+			If Not hitNow Then   ' the bat's angle, and its speed in degrees per ms (> 0: still swinging up), just before the hit
+				atPhysD("vin") = ATSpeed(bl) : atPhysD("batv") = Abs(atPhysD("bat")) - Abs(ATFlObj(atPhysSide).CurrentAngle) : atPhysD("bat") = ATFlObj(atPhysSide).CurrentAngle
+			End If
 			atPhysD("lvx") = bl.VelX : atPhysD("lvy") = bl.VelY
 			If hitNow Then
 				atPhysD("hit") = t : atPhysD("dist") = Abs(bl.X - fl(2)) : atPhysT0 = GameTime : atPhysStage = 6
@@ -367,7 +371,7 @@ Sub ATPhysCatch(bl, t)
 				If atPhysD("eos") >= 0 Then e2h = atPhysD("hit") - atPhysD("eos")
 				ATPhysLog "catch " & atPhysSide & " off=" & atPhysArg & " eos_to_hit_ms=" & e2h & " fire_to_hit_ms=" & (atPhysD("hit") - atPhysD("fired")) & _
 					" tcal=" & atPhysD("tcal") & " tsw=" & atPhysD("tsw") & " vin=" & ATR(atPhysD("vin")) & " vout=" & ATR(ATSpeed(bl)) & _
-					" vx=" & ATR(bl.VelX) & " vy=" & ATR(bl.VelY) & " dist=" & CInt(atPhysD("dist")) & " ct=" & atPhysD("ct") & " parm=" & ATR(atPhysD("parm"))
+					" vx=" & ATR(bl.VelX) & " vy=" & ATR(bl.VelY) & " dist=" & CInt(atPhysD("dist")) & " ct=" & atPhysD("ct") & " parm=" & ATR(atPhysD("parm")) & " bat=" & ATR(atPhysD("bat")) & " batv=" & ATR(atPhysD("batv"))
 				ATPhysEnd
 			End If
 	End Select

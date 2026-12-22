@@ -366,7 +366,6 @@
         "LeftLaneGuide",
         "RightLaneGuide",
         "LeftOrbitRampWall",
-        "HouseLeftWing",
         "HouseBaseRight",
         "sw25",
         "sw89",
@@ -411,14 +410,18 @@
       ],
       "tap_ms": [
         40,
+        50,
         60,
+        70,
         80,
+        90,
         100,
+        110,
         120
       ],
       "lat_items": 4,
       "swing_repeat": 3,
-      "src": "M7 step 5 (m7-physics-plan.md section 3): bounce per part class (the one post ring a ball can reach, 4 sleeves, 2 bands, 3 metal guides, 2 plastic walls, 4 standups; gen_table physics_items picks a clear approach; the other 7 post rings sit inside or right against a wall, so a ball never touches them), swing, key-to-coil, inlane onto a held bat, cradle, live catch, tap pass. inlane = the left/right inlane roll shots. Build-Table -Physics, Play-Test -Vpw on|off, physics_report.py",
+      "src": "M7 step 5 (m7-physics-plan.md section 3): bounce per part class (the one post ring a ball can reach, 4 sleeves, 2 bands, 3 metal guides, a plastic wall, 4 standups; gen_table physics_items picks a clear approach; the other 7 post rings sit inside or right against a wall, so a ball never touches them, lesson 60), swing, key-to-coil, inlane onto a held bat, cradle, live catch, tap pass. inlane = the left/right inlane roll shots. Build-Table -Physics, Play-Test -Vpw on|off, physics_report.py",
       "catch_speed": 15
     }
   },
