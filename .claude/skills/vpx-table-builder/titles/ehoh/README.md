@@ -798,7 +798,9 @@ Tested on its own before that:
 **Known bad or open in #51:**
 - **A left orbit often drains after the pops:** 7 of the 16 that got there rolled between the bats, and so did 2 of the 4 skill shots. The corner of
   `RightBankBlockTop` stood 2.2 into the right orbit's lane and turned every slow ball toward the middle. Ours crossed y 1600 at x 471 to 487;
-  on video 9 of 9 cross it at 536 to 593 and reach the right flipper (video R18 in `rules.md`, 1120 to 2748 s). Fixed for M6.11 (`72660556c`), not in #51.
+  on video 9 of 9 reach the right flipper (video R18 in `rules.md`, 1120 to 2748 s). They cross it at 562 to 594 (8 balls), on a second machine at 578 to
+  596 (R17, 4 balls). Read from the ball's outline; a first reading of 536 to 593 had followed the bright streak on the ball. Fixed for M6.11
+  (`72660556c`), not in #51.
 - For Sale target: very hard, 0 of 10. The gap is as small as the manual draws it.
 - The house shot has a hole at 44.5 to 47 % down the bat: the ball hits target 46 (0 of 3 here, 0 of 15 in rs40-aims). From 47.5 to 51.5 % it went in
   62 of 86 times. rs40-aims had put the hole up to 48 %; this build made 12 of 17 at 47.5 to 48.5 %. Of the 65 counted shots 51 went in, 10 hit 45 first
@@ -997,10 +999,12 @@ All on the cabinet at full game speed (`ln157c`, `ln152c`), no script errors. Ri
   1 of 38 on r155m610. On video 9 of 9 (R18, `launch-and-right-orbit.md` in the shared notes folder). If nobody flips, ours rolls off the bat's tip and drains.
 - **How many balls come this way:** 36 of 104 on r125m69 and 41 of 95 on r155m610 (35 and 43 %), the others right of the house. On video 6 of the 11 followed
   house balls went down the right side (rules.md V5). So the pops are not the problem.
-- **Still a little too far left:** the real ball crosses y 1000 / 1200 / 1400 / 1600 at 762 / 696 / 624 / 569 (536 to 593 at y 1600), ours at 770-776 / 680-686 / 603-606 /
-  531-540. The real one is also about 17 % slower from y 1200 to 1600 (middle 1,190 against 1,429 units per s). The cause is not known.
-- **Tried and dropped:** an edge of 1.4, 2.1 or 3.2 units at the flap's hinge (y 675, where p38 draws a crosspiece; r161f2, r161f3, r161f45). It turned only the balls that
-  rolled right against the wall, and with 1.4 and 2.1 some no longer reached the right bat. VPX's spinner does not slow a ball (`HitSpinner::Collide`), so it is not the brake either.
+- **Against the real ball** (R18, 5 balls, the ball's outline on single frames; ours: r157ln, 24 balls): x at y 1000 is 779, ours 780. Downward speed from y 1000 to 1200
+  is 1,150 units per s, ours 1,117; from 1200 to 1550 it is 1,450, ours 1,429. Sideways it is 490, ours 516 to 520. So at y 1600 ours is 22 further left (543 against 565). Nothing
+  was changed for that: it is one machine, and the records session is checking a second one (R17). An earlier reading (762 at y 1000, 17 % slower) was wrong and is withdrawn.
+- **Higher up** the real ball comes off the start of `ShooterFlap` (near y 650) and runs about 20 left of ours at y 700 to 800, then level by y 950. Ours lies against the flap. An
+  edge of 1.4, 2.1 or 3.2 units at the flap's hinge (y 675, where p38 draws a crosspiece; r161f2, r161f3, r161f45) was tried and dropped: it turned only the balls that
+  rolled right against the wall, and with 1.4 and 2.1 some no longer reached the right bat.
 - **Other steps of this kind:** `check_wall_steps.py` finds 7 more on the table. In the logs of r125m69 and r155m610 real balls turn at three of them. The garage lane (249,425; 1.3
   units) turned 17 of 44, but the six fast balls that came with target 38 down on r155m610 all locked, so it stays. The other two (292,167 and 85,840) turned 3 balls between them.
 
