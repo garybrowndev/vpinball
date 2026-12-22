@@ -51,6 +51,13 @@ lamps (`review\looks\round2\k4-ip5-*.webp`); **`third-list.png` has the numbers 
   below: the owners' photos do show grey-white, but on the roofs.
 - **The right pop's cap showed three pink balls with two eyes.** Stern's photos show only scraps of its print, so it is our own drawing, now after an owner's photo: three skulls with orange eyes in their places.
 
+**The last two points, seen in ip11, done in ip12** (GI still against the LE photo; picture: `review\looks\round2\rings-launch.png`):
+
+| # | What a player notices | Where | What was done |
+|:--|:--|:--|:--|
+| 9 | The steel rings round the lower slingshot posts are flat grey, on the machine bright chrome | (242,1624), (627,1624), h 48 | A chrome cell of their own ("ringSteel"): 101,110,116 to 140,175,185 on the left, the photo 142,182,194. On the right the photo has 245,251,252, a lamp of the photographer's: ours stays like the left one |
+| 10 | The launch parts at the right edge are dark | the shooter lane's rail, x 924 to 949, its steel sleeve y 1640 to 1830 | Rail top 27,34,39 to 78,87,96 (photo 78,87,95). Sleeve behind the level 90,96,96 to 127,139,137 (photo 127,138,138); its front end 88,96,95 to 221,228,228 (photo 254, the same lamp). The sides had come out grey, the "edge" trap again (HwLane has 0.3 now): brown like the wood they stand by, 95,80,65 (photo 100,82,68) |
+
 **Fixed in this round, all numbers in looks files:**
 - **The beige strip left of the right bank, and a second Elvira face beside it.** The filled-in art came further out than the bank does. The photo shows the real print there, so it is taken as it
   is ("copies" in looks-ehoh.json, "all"). The same for OPEN THE TRUNK beside the left bank (it read "N THE TRUNK"), for the stripes of bare wood round both lane guides, and for the bare strip at the right outlane's edge.
