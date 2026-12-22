@@ -56,13 +56,13 @@ The skill read step by step for a second game, before its manual was downloaded.
 | 1 Gather: which title | No list of candidates, and nothing said how to compare them | `next-titles.md` | done |
 | 1 Gather: Stern's files | Browser, one entry at a time; photos picked "by aspect ratio and look" after downloading | `stern_sources.py`: names, sizes and pixel sizes first | done, tried on 5 titles |
 | 1 Device list | A command by hand in an environment variable; Elvira's folder of ROM sets | `Get-DeviceList.ps1` | done, 9 games |
-| 1 Manual: figures | Elvira only: p17, p22, p38 all over the skill. Munsters: p16, p19, p34 | `manual_index.py` finds them; frame and table height too | done. On Elvira's manual: the same pages and the same frame as used. **Not tried on a second manual** |
+| 1 Manual: figures | Elvira only: p17, p22, p38 all over the skill. Munsters: p16, p19, p34 | `manual_index.py` finds them; frame and table height too | done. On Elvira's manual: the same pages and the same frame as used. 2026-12-22 on two more (Avengers Pro, Ghostbusters Pro): all six top views found in both; every one is a picture, so the frame now comes from the picture too |
 | 1 Manual: numbers | "Cross-checked" had no tool; done by reading | `manual_index.py --devices` | done. Elvira: 249 addresses agree, 0 differ |
 | 1 Rubber figure on the table's scale | The picture the collision check needs (`p38_vpx.png`) was made by hand | `register_figure.py` writes it | done. Elvira: the same picture (correlation 0.99999) |
 | 1 Guided Setup | A command by hand with timings for one machine load | `New-TestRom.ps1` with a picture to check | done: worked at the 4th try on Munsters. The first three "succeeded" by exit code; only the picture showed they had not |
 | 1 Rules first | Written for the whole playfield: readme, rulesheet and videos before modelling | Not needed for M1; the ROM's own readme and VPMU's notes cover the devices | open for M2 |
 | 2 Spec | Its format was written down nowhere but in Elvira's spec; all numbers typed | `new_title.py`, `spec-format.md` | done. Elvira's numbers come out the same as the typed ones |
-| 2 Spec: positions | Read by eye off gridded crops (M1, M2 above) | `read_figures.py`, `draft_spec.py`; `figures.md` has the numbers | done on Elvira's manual, the only one here: M1's 17 lines filled in, 22 of 34 switches, 70 of 71 inserts, 20 of 22 posts. **Not tried on a second manual**, draft not played |
+| 2 Spec: positions | Read by eye off gridded crops (M1, M2 above) | `read_figures.py`, `draft_spec.py`; `figures.md` has the numbers | done on Elvira's manual: M1's 17 lines filled in, 22 of 34 switches, 70 of 71 inserts, 20 of 22 posts; the draft was played on SERVER. On two more manuals it stopped at once, now 17 of 30 and 22 of 44 switches, 64 of 73 and 64 of 74 insert boxes right, by eye (`figures.md`) |
 | 4 Build | Runs with other numbers | Dry runs with The Munsters Pro's and Deadpool Pro's numbers: generator, script check, `-Convert`, `-Audit`; then one with Munsters' real ROM on the cabinet (2026-12-22, `d1`) | done: basic check 10 of 10, 56 of 56 drops, no script errors, at real speed. Still Elvira's geometry, not Munsters' |
 | 4 Build: Drain | The geometry check stops a new spec at the drain and an old-style trough kicker | Said in `spec-format.md` | done |
 | 5 Test: ROM folder | Elvira only: the shared test folder links `roms-F`; any other game would not have started | Play-Test takes the title's own folder and stops with a clear message if the set isn't there | done, message not seen live |
@@ -81,14 +81,15 @@ stood in the way, in the order it came up:
 |--:|:--|:--|:--|
 | 1 | No place for a title that isn't meant for git: three scripts only took `titles/<set>` | `-Title` takes a folder's full path; the draft lives in `<work_folder>\title\` | done |
 | 2 | `render_figure.py` wants page, frame and width typed, though `index.json` has them | `Start-Title.ps1` reads them there | done |
-| 3 | `register_figure.py` with a scale range by hand, though `read_figures.py` lines up the same page by itself | SKILL.md says who needs its picture (only the collision picture); `read_figures.py` should write it | open |
-| 4 | `draft_spec.py` prints "0 parts placed, 17 without a place" first, then the real list | print the last list only | open |
-| 5 | `look.html` lists 80 things and not which ones keep a ball from being played (none) | the report names what blocks milestone 1; the page itself | open |
+| 3 | `register_figure.py` with a scale range by hand, though `read_figures.py` lines up the same page by itself | `read_figures.py` writes `pf_rubbers.png` itself now | done (dc4da19a8) |
+| 4 | `draft_spec.py` prints "0 parts placed, 17 without a place" first, then the real list | it prints the last list only | done (dc4da19a8) |
+| 5 | `look.html` lists 80 things and not which ones keep a ball from being played (none) | it goes by milestone and says on top what milestone 1 lacks | done (dc4da19a8) |
 | 6 | The order put rules, overlay and review before the first build | SKILL.md: one command first, up to a played build; rules before the shot list | done |
 | 7 | `Build-Table.ps1` ended with 128 (git's) from a copy of the skill outside the repo | it says 0 | done |
 | 8 | The basic check could not run on SERVER alone | `Suite-Test.ps1 -Server 1` for a spec without a shot list | done |
 | 9 | With the first shot in `suite.shots` the basic check is no longer run | said in the runbook | as meant |
 | 10 | The `gate` part was not in `spec-format.md` | added | done |
 | 11 | The ROM folder takes the longest of all steps and needs nothing from the manual; nothing said to start it first | `Start-Title.ps1` makes it beside the others | done |
-| 12 | The draft played, but 5 of its 12 milestone 1 switches and 2 of 13 of milestone 2 were walled off, 8 targets stood behind a wall's edge, and one drop never came back. The basic check passed all the same | `check_floor.py`, `--mend`; lessons 111 to 114. It took four rounds: 127 of 130 drops, 130 of 132, 130 of 133, then 133 of 133. Every round showed something the check had not known | done in the draft; at the source (`read_figures.py`) open |
+| 12 | The draft played, but 5 of its 12 milestone 1 switches and 2 of 13 of milestone 2 were walled off, 8 targets stood behind a wall's edge, and one drop never came back. The basic check passed all the same | `check_floor.py`, `--mend`; lessons 111 to 114. It took four rounds: 127 of 130 drops, 130 of 132, 130 of 133, then 133 of 133. Every round showed something the check had not known | done, most of it at the source now (`figure_floor.py`) |
 | 13 | The switch sweep let its ball go straight below each pop and straight above each rollover, on this table three times inside a wall | `gen_table.py` takes the nearest side with floor | done |
+| 14 | On a second manual (Avengers Pro, figures as pictures) the build stopped: the right drain a unit inside a wall, both right lanes closed from above | two more rules in `check_floor.py --mend`: `lane`, `drain`; it builds | done, not played: its ROM set isn't on SERVER |
