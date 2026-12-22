@@ -11,7 +11,7 @@
 2. The player's view: the Legacy camera fits the tallest wall (legacy_view.py). The table's corners may move --px pixels at 4K.
 3. Plates in a ball's way: a plate whose underside is lower than a ball's top (50), over a spot a ball can roll to.
 4. --against: the same part by part comparison with the build that passed the full suite, so that nothing else changed since then either
-   (1 compares with the spec of today). A test build with fixed randomness differs from a -RealRandom one in the parts' scatter, the table's difficulty
+   (1 compares with the spec of today). Looks parts without collision may come and go. A test build with fixed randomness differs from a -RealRandom one in the parts' scatter, the table's difficulty
    and the lines about chance; those are listed, not failed. The test script itself (AUTOTEST ... REPEATABILITY) is left out: it isn't in the real table.
 Exit 1 when one of them fails.
 """
@@ -59,8 +59,15 @@ def against(build, tested, bad, say):
     A, B = os.path.join(tested, 'pack'), os.path.join(build, 'pack')
     old, new = (set(os.listdir(os.path.join(p, 'parts'))) for p in (A, B))
     name = os.path.basename(tested.rstrip('\\/'))
+    gone = []
     for f in sorted(old - new):
-        bad.append('%s is in %s and missing here' % (f[:-5], name))
+        p = gt.load(os.path.join(A, 'parts', f))
+        if p['$type'] in ('surface', 'primitive') and not p.get('collidable') and not p.get('hitEvent'):    # a looks part of then: no ball could touch it
+            gone.append(f[:-5])
+        else:
+            bad.append('%s is in %s and missing here' % (f[:-5], name))
+    if gone:
+        say.append('looks parts of %s that are gone, none could touch a ball: %s' % (name, ', '.join(gone)))
     for f in sorted(new - old):
         p = gt.load(os.path.join(B, 'parts', f))
         if not (f[:-5] == looks_build.TIMER or (p['$type'] in ('surface', 'primitive') and not p.get('collidable') and not p.get('hitEvent'))):
