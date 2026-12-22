@@ -380,7 +380,7 @@
  "toys": {
   "house": {
    "frame": {"at": [215.4, 320.2, 0], "turn": -6.381},
-   "out": "models/house-c",
+   "out": "models/house",
    "atlas": 2048,
    "ppu": 2.6,
    "margin": 6,

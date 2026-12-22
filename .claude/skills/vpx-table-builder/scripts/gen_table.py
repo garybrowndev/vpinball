@@ -2209,6 +2209,9 @@ def main(spec_path, tpl_dir, out_dir, work_dir, *flags):
         log, n = apply_light.apply(out_dir, os.path.join(os.path.dirname(os.path.abspath(spec_path)), looks['light']),
                                    os.path.join(os.path.dirname(os.path.abspath(spec_path)), tb['lights_file']))
         print('light plan: %d values changed, lights: %s' % (len(log), n))
+    if looks:   # which ready-made sets this build is made of (ready.py list)
+        import ready
+        ready.note(work_dir, os.path.join(os.path.dirname(os.path.abspath(out_dir)), 'ready.txt'))
     if TEST_ITEMS:   # beside the pack, not in it: the caption window over a running test reads it
         with open(os.path.join(os.path.dirname(os.path.abspath(out_dir)), 'test-items.json'), 'w', encoding='utf-8') as f:
             json.dump(TEST_ITEMS, f, indent=1)

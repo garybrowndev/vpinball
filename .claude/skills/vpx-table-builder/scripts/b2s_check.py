@@ -127,7 +127,7 @@ def main(conf, STEM, T, recordings):
     for n in ('B2SBackglassServerEXE.exe', 'B2SBackglassServerEXE.exe.config', 'B2SServerPluginInterface.dll'):
         shutil.copyfile(os.path.join(CAB, n), T + '\\bin\\' + n)
     glass = B.Glass(conf)
-    src = glass.file('.directb2s')
+    src = glass.ready()
     shutil.copyfile(src, T + '\\tables\\' + STEM + '.directb2s')
     L = open(CAB + r'\ScreenRes.txt', encoding='utf-8-sig').read().split('\n')
     L[4] = '@0'
@@ -206,7 +206,7 @@ def main(conf, STEM, T, recordings):
             raise SystemExit('no picture from PrintWindow')
         d = np.abs(x.astype(int) - want(mix)).max(2)
         print('every spot another value: mean difference %.2f, pixels off by more than 40: %d' % (d.mean(), (d > 40).sum()), flush=True)
-        Image.fromarray(x).save(glass.file('-in-b2s.png'))
+        Image.fromarray(x).save(glass.beside('-in-b2s.png'))
         for i in ids:
             S.s[i] = '\0'
         S.write()

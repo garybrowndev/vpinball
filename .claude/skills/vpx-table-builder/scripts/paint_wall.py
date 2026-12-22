@@ -1,18 +1,18 @@
 """Paints a brick wall with brush lettering, or a sheet of prism film, for a side of a toy that no photo we may use as artwork shows. Everything is drawn here:
 sizes, tones and letter places are numbers read off a reference; no pixel of the reference gets in.
 
-    python -X utf8 paint_wall.py <looks.json> [name]        writes <root>/<file> for one or all entries of "painted"
+    python -X utf8 paint_wall.py <looks.json> [name]        one or all entries of "painted", into <root>/<out>/<name>-<hash> (ready.py)
 
   "painted": {"<name>": {
-     "file": "models/crypt/x.png", "size": [w, h] (VPX units), "ppu": 4, "seed": 1,
+     "out": "models/crypt", "size": [w, h] (VPX units), "ppu": 4, "seed": 1,
      "tones": [[v, dark, mid, light], ...]      v = 0 top .. 1 bottom, "#rrggbb" each; blended between the rows
      "brick": [length, course] (units), "mortar": .45, "moss": .6 (v where dark growth starts; 1 = none),
      "band": {"colour": "#..", "lines": [[[x, y], [x, y]], ...], "width": 8}      dark edge under a roof
      "brush": {"colour": "#..", "width": 2.4}, "letters": [["D", x0, y0, x1, y1], ...], "hearts": [[x0, y0, x1, y1, "#.."], ...],
      "screws": [[x, y], ...]}}      black screw heads
   Places are in units from the wall's top left corner, seen from outside.
-Prism film (dark foil with glints in all colours) instead of a wall: "film": {"base": "#..", "glints": number, "size": units}, with "file", "size", "ppu", "seed".
-Then name the picture in "photos" and tie it to the poly with "corners" (plates.py)."""
+Prism film (dark foil with glints in all colours) instead of a wall: "film": {"base": "#..", "glints": number, "size": units}, with "out", "size", "ppu", "seed".
+Then name the picture in "photos" ("file": "made:<name>") and tie it to the poly with "corners" (plates.py): a build draws it by itself."""
 import json
 import math
 import os
@@ -20,6 +20,9 @@ import sys
 
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import ready   # noqa: E402
 
 # strokes in a 0..1 box, y down
 LETTERS = {
@@ -156,11 +159,15 @@ def paint(d):
     return Image.fromarray(np.clip(img, 0, 255).astype(np.uint8))
 
 
+def ready_file(J, n):
+    """the picture n of "painted", drawn now if these numbers have none yet"""
+    d = J['painted'][n]
+    k = ready.key({a: v for a, v in d.items() if a != 'out'}, (), ('paint_wall.py',))
+    return os.path.join(ready.get(ready.folder(J['root'], d['out'], n, k), lambda new: paint(d).save(os.path.join(new, n + '.png'))), n + '.png')
+
+
 if __name__ == '__main__':
     J = json.load(open(sys.argv[1], encoding='utf-8'))
-    for n, d in J['painted'].items():
+    for n in J['painted']:
         if len(sys.argv) < 3 or n == sys.argv[2]:
-            i = paint(d)
-            f = os.path.join(J['root'], d['file'])
-            i.save(f)
-            print(n, i.size, f)
+            print(n, ready_file(J, n))

@@ -25,7 +25,7 @@ comparison pictures and the finished models stay on SERVER in the title's work f
    It reports the outline's mean distance in VPX units. Then look at close-ups of the face: a good outline says nothing about a face.
 4. **Blender for the end** (`scripts/toy_blender.py`, headless): reduce the triangles with more kept on face, hands and feet, and render the finished
    `.glb` with its texture. The texture is computed place by place from the shape (folds dark, edges light), so no photo is in it.
-5. **Place** (`scripts/place_models.py` + `titles/<set>/looks-models.json`), convert offline, convert back, compare the numbers.
+5. **Place** (`scripts/place_models.py` + `titles/<set>/looks-models.json`): first `ready.py keep <work> <mesh> <picture>`, and the names it prints into the JSON (a finished file never changes: `looks-runbook.md`, rule 4). Then convert offline, convert back, compare the numbers.
 6. **A shop's picture of the single part is the best check**: white background, so its outline is exact, and it shows sides no table photo does. Its camera
    comes from a few places read by eye, then from laying the model's outline on the photo's. A face alone is nearly flat and fits two directions:
    let the outline choose.
