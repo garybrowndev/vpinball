@@ -2189,6 +2189,10 @@ def main(spec_path, tpl_dir, out_dir, work_dir, *flags):
     if snd:
         script = gen_sounds.script(spec, snd, script)
     script = lx.script(script)
+    bgl = os.path.join(os.path.dirname(os.path.abspath(spec_path)), 'backglass.json')
+    if looks and os.path.exists(bgl):   # the backbox speaker lights on the backglass screen ("lights": false in that file leaves them out)
+        import backglass
+        script = backglass.wire(bgl, script)
     bad = check_callbacks(script)
     if bad:
         raise SystemExit('callback argument mismatch (core.vbs would raise "Wrong number of arguments" at run time):\n  ' + '\n  '.join(bad))
