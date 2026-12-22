@@ -120,6 +120,15 @@ Function ATTrackedDown
 		If b(i).ID = atTrackID And b(i).Y < 1450 Then ATTrackedDown = False
 	Next
 End Function
+' with two balls in play (the crypt kicker let one out) the ball that is back may not be the one being followed: r90ob cut a
+' right orbit 0.07 s before it closed 32. Followed ball down, gone, held or at rest, or 25 s: the next item may start
+Function ATTrackedBack(s)
+	Dim b, i : b = GetBalls : ATTrackedBack = True
+	If atTrackUntil = 0 Or s - atItemT0 > 25 Then Exit Function
+	For i = 0 To UBound(b)
+		If b(i).ID = atTrackID And b(i).Y < 1450 Then ATTrackedBack = ATRestSpot(b(i)) And Sqr(b(i).VelX ^ 2 + b(i).VelY ^ 2) < 0.3
+	Next
+End Function
 Function ATActive(b)
 	Dim i, best, bestT, t, s : best = 0 : bestT = 1E9 : s = (GameTime - atT0) / 1000
 	For i = 0 To UBound(b)
@@ -339,7 +348,7 @@ Sub AutoTestTimer_Timer
 					atBallSince = s + 5   ' no placement for 8 s: r74's one launch that fired was put on the next item 0.1 s later
 				End If
 				' a ball out of the shooter lane for 3 s: put it on the next item
-				If s - atBallSince > 3 And Not (b(a).X >= 850 And b(a).Y > 1900) And Not atFlip And Not ATHeldWait(b(a), s) And ATBack(b(a), s) Then
+				If s - atBallSince > 3 And Not (b(a).X >= 850 And b(a).Y > 1900) And Not atFlip And Not ATHeldWait(b(a), s) And ATBack(b(a), s) And ATTrackedBack(s) Then
 					If atTrackUntil > 0 Then atTrackUntil = 0 : ATLog "track off " & atTrackName   ' the last item's path ends once its ball is back
 					' the copy's list is done (every item once, with its repeats): end VPX so the test slot frees for someone else (Gary
 					' 2026-12-21: copies kept repeating their list until their time was up, holding a slot)

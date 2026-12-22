@@ -697,7 +697,7 @@ def build_script(spec, autotest=False):
     say('SolCallback(%d) = "BldSolAutoPlunger"' % c['auto_plunger'])
     say('Sub BldSolAutoPlunger(e)')
     if autotest:   # a manual plunge item holds the ball: the ROM's auto launch of a ball back in the lane would throw it first (r80la)
-        say('\tIf e And (GameTime - atT0) / 1000 < atManualUntil Then ATLog "coil %d ignored: a manual plunge test holds the ball" : Exit Sub' % c['auto_plunger'])
+        say('\tIf e And (atPlungeMs > 0 Or (GameTime - atT0) / 1000 < atManualUntil) Then ATLog "coil %d ignored: a manual plunge test holds the ball" : Exit Sub' % c['auto_plunger'])
     say('\tIf e Then plungerIM.AutoFire%s' % L('coil %d auto plunger' % c['auto_plunger']))
     say('End Sub')
     for p in [q for q in spec['parts'] if q.get('role') == 'vuk']:

@@ -165,6 +165,23 @@ def main(log, bg, stem, spec=None):
     for h, x, y, fx, fy in sorted(hops, reverse=True)[:15]:
         print('  HOP %3d at %4d,%-4d from %4d,%d' % (h, x, y, fx, fy))
     fails = 0
+    # flipper_shots.checks: a flipper shot that gets into a lane must finish it. {"side": "L", "at_pct": [80, 82], "enters":
+    # [81, 83], "expect": [32]}: every such shot whose first switches are 81 then 83 must close 32 without a hard bounce, and
+    # at least one must get in. A shot that hits a target instead says nothing about the lane, so it is only counted.
+    for c in (json.load(open(spec, encoding='utf-8')).get('flipper_shots', {}).get('checks', []) if spec else []):
+        names = ['flip:%s:%d' % (c['side'], q) for q in c['at_pct']]
+        runs = [t for t in tracks if t['name'] in names]
+        if not runs:
+            print('NOT RUN flipper check %s' % c['name']); fails += 1; continue
+        ent = [str(x) for x in c['enters']]
+        inside = [t for t in runs if [w for i, w in enumerate(t['sw']) if w not in t['sw'][:i]][:len(ent)] == ent]
+        ok = 0
+        for t in inside:
+            miss = [str(w) for w in c['expect'] if str(w) not in t['sw']]
+            ok += not miss
+            print('%s %s (%s): %s' % ('FAIL' if miss else 'PASS', c['name'], t['name'], 'missing ' + ' '.join(miss) if miss else 'closed ' + ' '.join(map(str, c['expect']))))
+        print('%s %s: %d of %d shots got in, %d of those went all the way' % ('PASS' if inside and ok == len(inside) else 'FAIL', c['name'], len(inside), len(runs), ok))
+        fails += max(1, len(inside) - ok) if not inside or ok < len(inside) else 0
     for name, want in expect.items():
         runs = [t for t in tracks if t['name'] == name]
         if not runs:
