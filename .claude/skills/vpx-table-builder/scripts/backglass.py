@@ -6,6 +6,7 @@ hexagon grille, in the colours the ROM gives them. The game's LCD is not on it: 
     python -X utf8 backglass.py preview <backglass.json> <lamps.npz> t [t..]   what the screen shows at those seconds of a ROM recording
     python -X utf8 backglass.py rate    <backglass.json> <lamps.npz>           how many calls to B2S the lights need
     python -X utf8 backglass.py check   <backglass.json>                       reads the .directb2s back the way B2S Server does
+    (b2s_check.py shows it in B2S Server's own program and compares the picture)
 
 backglass.json (titles/<set>/): "root" (outside the repo), "out", "name", "screen" [w, h],
   "translite": {"file": picture, "box": [x, y, w, h]}                          where the picture lies on the screen
@@ -274,19 +275,27 @@ def preview(g, path, times):
         print(f)
 
 
-def rate(g, path):
+def calls(g, path, every):
+    """[(second, B2S data id, number)]: what the script sends for a recording"""
     t, V, at = recording(path)
-    for every in (50, 100, 200):
-        was, calls, most, s, turn, some = [0] * len(g.zones), 0, 0, t[0], 0, 0
-        while s < t[-1]:
-            now = numbers(g, V, at, int(np.searchsorted(t, s)))
-            turn, c = (turn + 1) % PASSES, 0
-            for i in group(turn, len(was)):
-                c += was[i] != now[i]
+    was, out, s, turn = [0] * len(g.zones), [], t[0], 0
+    while s < t[-1]:
+        now, turn = numbers(g, V, at, int(np.searchsorted(t, s))), (turn + 1) % PASSES
+        for i in group(turn, len(was)):
+            if was[i] != now[i]:
+                out.append((float(s), g.zones[i]['id'], now[i]))
                 was[i] = now[i]
-            calls, most, some = calls + c, max(most, c), some + (c > 0)
-            s += every / 1000. / PASSES
-        print('%s, every %d ms: %.1f calls a second, at most %d at once; %.1f repaints a second' % (os.path.basename(path), every, calls / (t[-1] - t[0]), most, some / (t[-1] - t[0])))
+        s += every / 1000. / PASSES
+    return out, t[-1] - t[0]
+
+
+def rate(g, path):
+    for every in (50, 100, 200):
+        c, sec = calls(g, path, every)
+        n = {}
+        for s, _, _ in c:
+            n[s] = n.get(s, 0) + 1
+        print('%s, every %d ms: %.1f calls a second, at most %d at once; %.1f repaints a second' % (os.path.basename(path), every, len(c) / sec, max(n.values()), len(n) / sec))
 
 
 def check(g):
