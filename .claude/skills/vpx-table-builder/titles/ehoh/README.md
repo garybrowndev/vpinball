@@ -1296,3 +1296,35 @@ shared notes folder). Both ramp ends stay where p17 draws them.
 | Faster balls: 9 per 10 ms at y 150, 30 and 42 at y 700 | 12 of 12 stay in the ring |
 | Ramp ball onto the held left bat | 10 of 10 cross to the right bat (all 46 placed balls do) |
 | Cup to switch 2, ramp shots (real 0.44 to 0.75 s, middle about 0.5) | 0.43 to 0.49 s: at the quick end |
+
+## After M7.1: the moving parts can be heard (2026-12-22, for the next version; test builds motsnd1, motsnd1q)
+
+The motors and the trunk lid had no sound of their own. No free recording of a gear motor on its own was found (`references/sound-sources.md`), so `make_motor_sounds.py` calculates them:
+a 24 V gear motor, a 5 V mini gear motor (each: start, run, stop) and a lid's clunk. **Nobody has listened yet.** The numbers in that script are estimates of typical small motors.
+
+| Part | Driven by | Sound | Which motor, and from where |
+|:--|:--|:--|:--|
+| CryptScoop (crypt door and skull) | Motor 0 | `motor` | 24 V, 12 turns a minute, clutched (manual p56, 5.34) |
+| HouseStairs | Motor 2 | `motor` | The same kind (p53, 5.28) |
+| HouseDiverter | Motor 1 | `motor` | Not named in the manual: taken as the 24 V one |
+| HouseTurret | Motor 3 | `motor_small` | 5 V mini gear motor (p53, 5.27) |
+| TrunkLid | Coil 10 | `clunk` | Replaces the small-coil stand-in |
+
+- **They follow the part, not the coil.** A motor hums as long as its place changes. The turret goes by the drawn turret, because the library passes its places in another order. The lid
+  knocks when it gets to its end, 0.1 s after the coil. The hum starts within 0.03 s of the first step the table sees, and runs down 0.13 s after the last one (turret 0.08).
+- **`replay_sounds.py --check`** has cases for all five: twice there and back, place, loudness against the flipper, standing still, pause, the F12 slider, `DOFGear` = 1 (silent, for a cabinet with
+  a real gear motor), and an error in the middle: it stops the hum and is logged once. All pass on motsnd1.
+- **On the cabinet** (motsnd1q = motsnd1 with every sound logged and 60 dB down, 150 s at speed 1.00, no script errors, live NVRAM unchanged). Levels as they are in the real table;
+  a flipper's up stroke measured -3.7 dB there:
+
+| Sound | Played | On Windows' level meter | Calculated |
+|:--|:--|:--|:--|
+| Trunk lid opens | 7 times | -14 dB, the 3 times nothing louder played; the other 4 fell into the trunk's kick | -14 |
+| Trunk lid falls back | 7 | -20.4 dB, stands out 7 of 7 | -20.4 |
+| Crypt motor running | 14 | -26.8 dB (middle), 8 readings alone | -27.5 |
+| Turret running | 6 | -34.9 dB (middle), 48 readings alone, none silent | -32.8 |
+| Stairs, diverter running | 8, 10 | Never alone: the crypt's motor ran with them. Same file and strength | -30.6 |
+
+- **So they are quiet:** motors 23 dB and more under a flipper, the lid 10 and 17. The game's own loud moments (-27 dB in `sounds-heard.md`) cover the motors.
+- Not measured: the frame time with them. In cscript a tick of 10 ms costs about 0.08 ms with one ball and all motors turning, 0.056 before.
+- Evidence: `build\motsnd1q\mech1\run0\at.log` (`SNDT` lines), `build\motsnd1q\proof`. To listen without the table: `build\motsnd1\motors-demo.wav`, the motors 20 dB louder than on the table, the lid 10. Never install motsnd1q.
