@@ -92,7 +92,8 @@ Run it end to end, stopping only at the checkpoints above.
 5. **Write the recipe** (`references/recipes/<table>.json`, one entry per change, each with a `why`): clone a working
    part of the same table (keeps its look), set position/rotation/size; script edits as exact finds with counts.
    A cloned trigger or light keeps its old drag-point outline: rebuild the outline around the new spot (builder lessons 5, 11).
-   For script edits: never read a light's `.Color`/`.ColorFull`, and check what runs after a call you add to an old timer.
+   For script edits: wrap a light's `.Color`/`.ColorFull` in `CLng()` before comparing or calculating, and check what runs after a call you add to
+   an old timer.
    **Checkpoint C1** if the recipe adds or moves geometry: show the plot and the change list, then continue offline while waiting.
 6. **Apply and rebuild**: `apply_recipe.py --dry-run`, then for real; `packEdit -> edited.vpx -> packCheck`, diff
    (every written key survives); `Test-VbsSyntax.ps1` on `EDIT.vbs`; plot `packCheck`.
