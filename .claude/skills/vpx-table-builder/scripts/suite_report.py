@@ -69,6 +69,7 @@ def parse(log, R):
         v = VPW.match(m.group(2)) if m else None
         if v:
             vpw = v.group(1) == 'on'
+    lamps = R['lamps'].setdefault(log, [])   # the same with the lamps the scenario item 'lamps 183 187' watches: ('flash', 183), ('first', '25,26,27'), ('play', name)
     stream = R['stream'].setdefault(log, [])   # (time, switch number or 'coil N' or ('item', name)) of the whole run, in order
 
     def key(shot):
@@ -92,8 +93,13 @@ def parse(log, R):
         sw = re.match(r'sw (\d+) (?:on|pulse|in|spin|down)\b', msg)
         if out or (sc and sc[0].startswith('coil ') and sc[1]):
             stream.append((at, 'coil ' + out.group(1) if out else sc[0]))
+            lamps.append(stream[-1])
         elif sw:
             stream.append((at, int(sw.group(1))))
+            lamps.append(stream[-1])
+        fl = re.match(r'FLASH (\d+) ', msg)
+        if fl:
+            lamps.append((at, ('flash', int(fl.group(1)))))
         gone = re.match(r'LOCK (\S+) left another way', msg)   # taken out by hand (older harness) or fallen out: it is no longer in
         if gone:
             stream.append((at, '%s gone' % gone.group(1)))
@@ -104,11 +110,13 @@ def parse(log, R):
                 cur['sw'].append('%s in' % lk.group(1))
         if msg.startswith('first: switches '):
             after = [int(n) for n in re.findall(r'\d+', msg.split(' closed', 1)[0])]
+            lamps.append((at, ('first', ','.join(map(str, after)))))
         if msg.startswith('track on '):
             cur = {'name': msg[9:], 'pts': [], 'sw': [], 'ev': [], 'state0': dict(state), 'rescued': False, 'vpw': vpw, 'log': log, 'after': after}
             after = []
             R['plays'].append(cur)
             stream.append((at, ('item', cur['name'])))
+            lamps.append((at, ('play', cur['name'])))
         elif msg.startswith('track off'):
             if cur:
                 if 'caught at the drain' in msg:
@@ -372,7 +380,7 @@ def end_ok(track, made_at, end):
 
 def new_run():
     return {'tracks': {}, 'tries': {}, 'window': {}, 'repeats': {}, 'bad': {}, 'drops': {}, 'done': 0, 'errors': {}, 'stuck': [],
-            'plays': [], 'stream': {}, 'logs_of': {}, 'moved': {}, 'second': {}, 'bumped': {}, 'unready': {}, 'use': {}, 'cups': [], 'hangs': []}
+            'plays': [], 'stream': {}, 'lamps': {}, 'logs_of': {}, 'moved': {}, 'second': {}, 'bumped': {}, 'unready': {}, 'use': {}, 'cups': [], 'hangs': []}
 
 
 def judged(tr, shot, way=None):
@@ -390,6 +398,27 @@ def judged(tr, shot, way=None):
     return bool(first), bool(first and miss is None and not any(a in tr['sw'][at + 1:] for a in w.get('avoid', [])) and end_ok(tr, at, w.get('end', ['flippers'])))
 
 
+def lamp_after(seq, lp):
+    """Did the lamp light each time? One bool per start in this log: `start` = 'first 25,26,27' (switches the test closed) or a play's name
+    ('skill:d51'); then the first of `after` (a switch, 'coil 10') before the next start; then the lamp within `within` seconds.
+    A start without its `after` is no try (the ball missed the lane, the game kept the lid shut). A log without this lamp's flashes at all
+    is left out: it wasn't watched there."""
+    if not any(t == ('flash', lp['lamp']) for _, t in seq):
+        return []
+    kind = ('first', lp['start'][6:]) if lp['start'].startswith('first ') else ('play', lp['start'])
+    res = []
+    for i, (_, tok) in enumerate(seq):
+        if tok != kind:
+            continue
+        for j in range(i + 1, len(seq)):
+            if isinstance(seq[j][1], tuple) and seq[j][1][0] == kind[0]:   # the next start
+                break
+            if seq[j][1] in lp['after']:
+                res.append(any(t == ('flash', lp['lamp']) and 0 <= at - seq[j][0] <= float(lp.get('within', 2)) for at, t in seq[j:j + 400]))
+                break
+    return res
+
+
 def ready_table(su, R, build, used):
     """Every item Gary will be asked to try, with its proof on this build folder. Counts real flipper strokes and plunges
     only (aim:, flip:, plunge:), never a placed ball (shot:), with VPW physics on. Other runs under build/<Rev>/ count too."""
@@ -404,7 +433,7 @@ def ready_table(su, R, build, used):
     rate_min, need0 = float(su.get('min_rate', 0.5)), int(su.get('repeat', 5))
     for it in su.get('ready', []):
         need, note, got = int(it.get('tries', need0)), '', []   # got: (proof switch first, whole path) of each real try
-        how = '-'
+        how, lamps_bad = '-', False
         if it.get('missing'):
             note = it['missing']
         elif it.get('shot'):
@@ -452,6 +481,14 @@ def ready_table(su, R, build, used):
             if it.get('must_fail'):   # with VPW off its live catch must be gone: a repeat that is not stopped is the good one
                 good_n = n_ - good_n
             got = [(k < good_n, k < good_n) for k in range(n_)]
+        elif it.get('lamps'):   # a lamp the ROM lights for something the ball did (Play-Test -Scenario 'skill d51 x4', ..., 'lamps 183 187')
+            how, note = 'lamps, watched while the game plays', []
+            for lp in it['lamps']:
+                hits = [h for seq in list(R['lamps'].values()) + list(more['lamps'].values()) for h in lamp_after(seq, lp)]
+                got += [(h, h) for h in hits]
+                note.append('lamp %d %d/%d' % (lp['lamp'], sum(hits), len(hits)))
+                lamps_bad = lamps_bad or len(hits) < need or not all(hits)   # each lamp needs its own proof, and a lamp never misses by chance
+            note = ', '.join(note)
         elif it.get('event'):   # what the game does by itself once the balls are in: each time it fires that coil
             how = 'after flipper shots'
             for st in streams:
@@ -485,9 +522,9 @@ def ready_table(su, R, build, used):
                         got.append((True, ok))
                     placed = False
         n, first, whole = len(got), sum(g[0] for g in got), sum(g[1] for g in got)
-        ok = n >= need and whole / n >= rate_min and not R['errors']
+        ok = n >= need and whole / n >= rate_min and not lamps_bad and not R['errors']
         if not ok and not it.get('missing'):
-            why = 'not run' if not n else '%d of %d tries needed' % (n, need) if n < need else 'made too seldom' if whole / n < rate_min else 'script errors'
+            why = 'not run' if not n else '%d of %d tries needed' % (n, need) if n < need else 'made too seldom' if whole / n < rate_min else 'each lamp must light every time, %d times' % need if lamps_bad else 'script errors'
             note = '; '.join(x for x in (why, note) if x)
         path = '-' if not first else 'yes' if whole == first else '%d of %d' % (whole, first)
         rows.append('| %s | %s | %s | %s | %s | %s |' % (it['ask'], it['item'], how, '%d/%d' % (whole, n) if n else '-', path, 'yes' + (' (%s)' % note if note else '') if ok else '**no**: ' + note))

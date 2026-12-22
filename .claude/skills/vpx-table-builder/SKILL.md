@@ -209,7 +209,9 @@ pwsh -File scripts/Suite-Test.ps1 -Title ehoh -Rev r77                # run_in_b
 - **Ready for Gary** (Gary, 2026-12-21: "there should really never be a time when you tell me to test something and it doesn't
   work because you should have already tested it"): `suite.ready` lists every item he will be asked to try (`ask` = the question),
   each with its proof: a `shot` (and which `way`), a `play` (a plunge), an `event` (a coil the game fires once the balls in `after`
-  are locked), `phys` (physics items: tap pass, live catch, inlane, cradle), or `missing` = no test yet. The report ends with that table. It counts real flipper strokes and plunges on this build
+  are locked), `phys` (physics items: tap pass, live catch, inlane, cradle), `lamps` (a lamp the ROM lights for what the ball did,
+  from runs with the scenario item `lamps 183 187`: `{"lamp": 183, "start": "skill:d51", "after": [63, 64], "within": 2}`, or
+  `"start": "first 25,26,27", "after": ["coil 10"]`; every lamp must light every time, `tries` times), or `missing` = no test yet. The report ends with that table. It counts real flipper strokes and plunges on this build
   folder with VPW physics on, also from other runs there (`Play-Test.ps1 -Scenario 'flip:R:48 x5'` within 1 % of the suite's own
   aim), and never a placed ball. A scenario's path stops at y 1450; the report carries it on to the bats (right in 855 of 868 balls,
   r125m69 and r155m610), so a ball that rolls between them doesn't count as back at the flippers. Too few tries, under `min_rate`, or not run = no. **Ask him only what says yes.**
