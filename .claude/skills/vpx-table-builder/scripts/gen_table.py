@@ -49,6 +49,8 @@ ZCOL = {
     'zCol_Metal': (0.4, 0, 0.2, 0),
     'zCol_Plastics': (0.42, 0, 0.3, 0),
     'zCol_Wood': (0.4, 0.1, 0.3, 0),
+    'zCol_Targets': (0.625, 0, 0.3, 1),
+    'zCol_DropTarget': (0.625, 0.05, 0.3, 1),
 }
 # Opt-in VPW physics: spec "table": {"physics": "vpw"} (absent: none of this, the pack is what it was without it).
 # m7-physics-plan.md steps 2-3. [VPWS:n] = the VPW ROM Example Table 1.7 script.vbs line n
@@ -165,6 +167,11 @@ def set_physics(part, name):
     part['elasticity'], part['elasticity_falloff'], part['friction'], part['scatter'] = (float(v) for v in ZCOL[name])
     part['physics_material'] = ''
     part['overwrite_physics'] = True
+
+
+def target_physics(p):
+    """The zCol_* physics of a standup or drop target: the spec's "physics", else VPW's for its type."""
+    return p.get('physics') or ('zCol_DropTarget' if p['type'] == 'droptarget' else 'zCol_Targets')
 
 
 def convex_hull(pts):
@@ -330,6 +337,8 @@ def make_part(tpl_dir, p):
             part['hitEvent'] = True
         part['image'] = ''
         part['material'] = 'Plastic White'
+        # VPW target physics (m7-physics-plan.md 1.5). The template's 0.3 with falloff 0.5 returned 0.19 at speed 20
+        set_physics(part, target_physics(p))
     elif t == 'spinner':
         part['rotation'] = float(p.get('rotation', 0))
         part['length'] = float(p.get('length', 70))
@@ -620,7 +629,7 @@ def physics_class(p):
         phys = p.get('physics') or ('zCol_Metal' if 'Metal' in p.get('material', '') else 'zCol_Plastics')
         return {'zCol_Metal': 'metal', 'zCol_Wood': 'wood'}.get(phys, 'plastic'), phys
     if p['type'] in ('target', 'droptarget'):
-        return 'target', p.get('physics', '')
+        return 'target', target_physics(p)
     raise SystemExit('test.physics.cor: %s is a %s; bounce items take rubbers, walls and targets' % (p['name'], p['type']))
 
 

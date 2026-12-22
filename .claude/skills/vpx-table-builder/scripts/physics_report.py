@@ -105,7 +105,7 @@ def main(build, tag_on, tag_off, out=None):
     # 3.2 bounce
     say('## Bounce (COR) per part class')
     say('')
-    say('COR = speed out / in, 5 ms after the hit: whole 3D speed for rubbers, the speed along the part's normal for walls and targets. VPX = e / (1 + falloff x v / 18.53) for the part\'s own physics; '
+    say('COR = speed out / in, 5 ms after the hit: whole 3D speed for rubbers, the speed along the part\'s normal for bands, walls and targets. VPX = e / (1 + falloff x v / 18.53) for the part\'s own physics; '
         'VPW = the rubber curve (posts), 0.85 x it (sleeves). Pass: within 0.05 of the expected value.')
     say('')
     say('| Part | Class | e / falloff | Speed | VPW | n | Speed in | COR | Expected | Diff | Check |')
