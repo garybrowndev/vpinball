@@ -219,7 +219,9 @@ pwsh -File scripts/Suite-Test.ps1 -Title ehoh -Rev r77                # run_in_b
 - **Ready for Gary** (Gary, 2026-12-21: "there should really never be a time when you tell me to test something and it doesn't
   work because you should have already tested it"): `suite.ready` lists every item he will be asked to try (`ask` = the question),
   each with its proof: a `shot` (and which `way`), a `play` (a plunge), an `event` (a coil the game fires once the balls in `after`
-  are locked), `phys` (physics items: tap pass, live catch, inlane, cradle), or `missing` = no test yet. The report ends with that table. It counts real flipper strokes and plunges on this build
+  are locked), `phys` (physics items: tap pass, live catch, inlane, cradle), `lamps` (a lamp the ROM lights for what the ball did,
+  from runs with the scenario item `lamps 183 187`: `{"lamp": 183, "start": "skill:d51", "after": [63, 64], "within": 2}`, or
+  `"start": "first 25,26,27", "after": ["coil 10"]`; every lamp must light every time, `tries` times), or `missing` = no test yet. The report ends with that table. It counts real flipper strokes and plunges on this build
   folder with VPW physics on, also from other runs there (`Play-Test.ps1 -Scenario 'flip:R:48 x5'` within 1 % of the suite's own
   aim), and never a placed ball. A scenario's path stops at y 1450; the report carries it on to the bats (right in 855 of 868 balls,
   r125m69 and r155m610), so a ball that rolls between them doesn't count as back at the flippers. Too few tries, under `min_rate`, or not run = no. **Ask him only what says yes.**
@@ -229,6 +231,10 @@ pwsh -File scripts/Suite-Test.ps1 -Title ehoh -Rev r77                # run_in_b
   `newgame`: `'flip:R:68 x10 newgame after 25 26 27 wait 1 expect 34 35 28'`, about 60 s a try. Shots with `gate` or `targets_up` can't be proven that way. **A plain `flip:` at one of the
   `at_pct` of a check with `gate_open` opens the control gate** (Elvira: `flip:L:80`, `82`, `84`): for the gate-shut route take
   81.9, not 82 (r125m69: 82 % gave ten shots at an open gate).
+- **Where balls come back** (`suite.feeds`: `name`, `from` = switches, `by` = the lane's switch, `end` = `right flipper` / `left flipper`,
+  `min` share, `tries`): counts every followed ball of the build folder that closed a `from` switch and then `by`, whatever shot it came
+  from, by where it first reaches the bats. Under `min` = a failure. Elvira: balls that leave the pops by the right lane reached the right
+  flipper 1 of 38 times on r155m610 (between the bats 36), 17 of 17 with the lane's corner fixed (r157ln); on video 9 of 9.
 - **The search** (`templates/autotest.vbs`, `aim:` items): the ball is cradled on the flipper, the bat drops and fires
   when the ball has rolled p % down it. A try is a HIT if the first switch it closes is `made[0]`. A miss is EARLY or
   LATE from its path: which side of `aim` the ball passes, on its real path (sampled every 1 ms) where it reaches the
@@ -252,7 +258,8 @@ pwsh -File scripts/Suite-Test.ps1 -Title ehoh -Rev r77                # run_in_b
 - **A shot the game must be ready for**: `first` switches are closed before each try, and with `ready_coil` the ball is only placed
   once that coil is on (closed again up to 8 times; a try whose coil was off at the stroke is shot again). Elvira's trunk lid
   (coil 10) opens for 8 to 13 s, and not after every set of targets: with a fixed 4 s wait, 13 of 31 good ramp shots rolled past
-  a shut lid and counted as misses of the trunk (rs26-second, rs27-second). Keep `wait` short (1).
+  a shut lid and counted as misses of the trunk (rs26-second, rs27-second). Keep `wait` short (1). Still off after 8 sets = the game
+  won't open it now (a multiball): the suite starts a new game and asks again, twice at most per shot (r155m610: 5 of 5 tries wasted).
 - **A known best aim**: `best` on a searched shot. The search still measures the window; the repeats go to `best`. For a shot whose
   path jumps between two lanes at the same % (Elvira's right orbit from 82.5 % up: 20 to 30 units apart, one goes in), one try per
   % can't find the solid spot.
@@ -267,6 +274,10 @@ pwsh -File scripts/Suite-Test.ps1 -Title ehoh -Rev r77                # run_in_b
   comes from the real ball on video (Elvira: 0.44-0.75 s on three machines, limit 1.0).
 - **A full lock lets its balls go one by one** (the garage: 8 to 15 s after it is full, then 2.6 s apart). The next item waits until they are
   out (`ATReleasing`), and a ball still counted as locked is never parked (r146nx s2: two of three were lifted as they came free).
+- **Never move a ball by hand off a switch it rests on.** VPX keeps it on that trigger's list, so when the same ball comes back, no `_Hit`
+  fires and the game misses a ball (r155m610 run4: the garage's switch 39 stayed open for 220 s and the trunk never opened). A ball the
+  garage post has held for 10 s with nothing else in play is let out through the post (`ATLetOut`, 0.38 s, logged as `test: coil 13`, which
+  no report counts as the game's).
 - **Other balls** are held in the air over the shooter lane while a shot is aimed and followed (`ATKeepClear`), in every test build; a ball
   sitting in the shooter lane is launched first. Measured on 930 tries of 2026-12-21 against one-ball tries of the same shot and %:
   a loose second ball took the hits from 50 to 24 % (n 33), one in the shooter lane from 46 to 29 % (n 17); one locked in the
@@ -437,7 +448,8 @@ cabinet without the lock: play tests would take it for Gary's.
 
 Cabinet copies are numbered after the SERVER runs and share the sweep (`AT_SHARDS` = all copies). Their logs come back
 into `build\<Rev>\<Tag>\run<k>\at.log`, so one `plot_tracks.py` call reads both machines. `-Tag` gives each play test
-its own folder; cabinet runs refuse to append to an existing `at.log`. What `scripts/Cabinet-PlayTest.ps1` does,
+its own folder; cabinet runs refuse to append to an existing `at.log`. `at.log` holds the whole run, also past the 5 MB where VPX
+deletes `vpinball.log` and starts over (lesson 92); the run's last lines say how often that happened and whether anything was lost. What `scripts/Cabinet-PlayTest.ps1` does,
 none of it optional:
 - Joins the play tests' cabinet lock (above) per copy, after a DCOM check that Gary isn't playing. A run closes, cleans up and
   checks only its own copies, folder and junctions, and each copy gives its slot back as soon as it is done.
