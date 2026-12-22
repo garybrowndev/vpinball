@@ -54,6 +54,8 @@ retro M3), and no pocket is narrower than a ball.
 A `flipper` part with any other name, `coil` (its number in the device list) and `eos`. The coil moves it; its button is the second leaf of
 the lower one's, which the flipper keys close by themselves (spike2.vbs). In the tests it is `U`, the next ones `V`, `W` ... in the spec's
 order (or its own `key`): `flip:U:50`, `suite.shots` `"flipper": "U"`. Left or right comes from its `start` angle (`side` overrides).
+It needs a guide that ends at its pivot, as the lower ones have: without one the ball rolls off behind the raised bat and its test shots are
+skipped ("cradle U failed").
 
 Not there yet: with `"physics": "vpw"` it gets VPW's strength, elasticity and mass, but not VPW's aim correction and flipper tricks.
 VPW's code names the lower pair, and its correction starts at their height; copy `LeftFlipper1` from their example table when a title needs it.
@@ -87,6 +89,9 @@ Checked 2026-12-22:
   randomness, physics): 0 differ. Her suite and path reports from five old runs: the same text.
 - **Other numbers,** through generator, script check, `-Convert` and `-Audit`, on Elvira's M1 geometry: The Munsters Pro; Deadpool Pro (trough 20 to
   25, lane 27, lanes without "outlane" in their names); a third flipper with a magnet, plain and VPW; the whole table moved by 24 and 60 units.
+- **In VPX,** The Munsters Pro's real ROM on that borrowed geometry, one cabinet slot (`F:\Spike2\builder\munsters\dryrun\build`): basic check 10
+  of 10 and 56 of 56 drops (`d1`); the game's own magnet coil held the ball (`d3`, `d5`); three shots from the third flipper at 50 % left the bat
+  at the same speed and angle within 0.1 and 0.2 degrees (`d5`). A third flipper's **button** is not proven: this game has none.
 
 ## Still Elvira's, or per title
 
