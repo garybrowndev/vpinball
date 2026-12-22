@@ -19,5 +19,6 @@
  "strips_src": "lamps 220 to 288 are SPEAKER 1 to 23, red, green, blue each (node 7, BACKBOX SPEAKER LIGHTS, ws2812node; the ROM's own device list). LEDs 1 to 12 are shown. Which LED sits where round the speakers is in no source: 1 to 6 left and 7 to 12 right, top to bottom, is chosen",
  "first_id": 101,
  "every_ms": 100,
- "lights": true
+ "lights": false,
+ "lights_why": "off for M7.1: measured on the cabinet 2026-12-22 (build bgl1, attract mode, 2 x 25 s each), the backglass with its lights put the 99 % mark of the GPU time per frame up by 0.26 ms (4.26 to 4.52 on average; the same thing twice differed by 0.15), and the limit was 0.1"
 }
