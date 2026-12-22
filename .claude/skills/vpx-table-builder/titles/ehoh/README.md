@@ -1353,7 +1353,13 @@ a 24 V gear motor, a 5 V mini gear motor (each: start, run, stop) and a lid's cl
 
 **The aims** are in `aims-next.json`, each with the stretch that works and its counts. Every aim was measured again on r198fp:
 what 118 / 116.5 predicted was up to 2.5 % off, because the angle moved them too (house 49.5, not 52). For Sale now has a good aim: 10 of 10 at 57.5 and 58 % (M7.1's suite: 2 of 10).
-Narrow ones: garage 62.5 % (5 of 5; 62 and 63 5 of 8), target 27 at 83 %. No good aim yet for the right ramp backhand.
+Narrow ones: garage 62.5 % (5 of 5; 62 and 63 5 of 8), target 27 at 83 %.
+
+**Right ramp backhand: 22.5 %** (22 to 23 % made 8 of 10 in r206m72's suite with real randomness; 21.5 and 23.5 none). The spec's start of 5 % was wrong for every build since M6.9.
+- **It hangs on the direction alone.** The ball goes up when it leaves the right bat between about 2.6 and 3.6 degrees to the right: 21 of 29 tries there, 0 of 72 outside (M6.11, M7.1, M7.2, aims
+  of 10 to 40 %, speed 44 and more). To the left of that it passes the ramp, to the right it hits target 74.
+- The window is about 8 ms long, as long as the right loop's and the normal right ramp's (8 and 7). So by timing it is no harder than those. Gary says about 1 in 10 on the real one, and on video
+  9 of 9 made right ramps came from the left bat (rules.md V12). It stays "not required"; if he makes it too often, that is the thing to look at.
 
 **Plunges** (r198fp, 4 each): 47 back through the spinner, 49 and 50 the same, 51 and 52 top lanes, 54 and 56 back door, 62 all the way round. Speeds at y 900: 12.9, 15.9, 17.7 and
 22.4 for 47, 51, 54 and 62 (M7.1: 12.8, 15.9, 18.0, 23.0). Skill shot: 4 of 4 first balls into a top lane, lamp 183 each time.
