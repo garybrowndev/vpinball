@@ -31,7 +31,8 @@
   "low": {"image": "Plastics", "what": "plates on the playfield's posts, and the apron"},
   "high": {"image": "PlasticsHigh", "what": "plates over those: slings, ramp wings, the right ramp's cover"}
  },
- "materials": {
+ "_PlasticClearFaint": "clear plates right over a print: PlasticClear laid 2 to 3.5 times the photo's light over garage front and FOR SALE sign (stills of r189m71)",
+  "materials": {
   "PlasticPrint": {
    "type": 0,
    "wrap_lighting": 0.0,
@@ -89,6 +90,7 @@
    "friction": 0.0,
    "scatter_angle": 0.0
   },
+  "PlasticClearFaint": {"type": 0, "wrap_lighting": 0.0, "roughness": 0.9, "glossy_image_lerp": 1.0, "thickness": 0.05, "edge": 0.4, "edge_alpha": 1.0, "opacity": 0.06, "base_color": 9474192, "glossy_color": 3158064, "clearcoat_color": 3158064, "refraction_tint": 16777215, "is_opacity_active": true, "elasticity": 0.0, "elasticity_falloff": 0.0, "friction": 0.0, "scatter_angle": 0.0},
   "PlasticClear": {
    "type": 0,
    "wrap_lighting": 0.0,
@@ -437,7 +439,7 @@
    "print": "clear",
    "height": 55,
    "height_src": "edges of the outline in both overhead photos (best fit of all heights): 55 and 55; screw head about 62",
-   "material": "PlasticClear",
+   "material": "PlasticClearFaint",
    "outline_src": "p17 vector lines, its left end from p38",
    "corners": {"le": [[[341.7, 313.5], [1066.7, 846.0]], [[349.5, 378.0], [1075.0, 930.0]]], "premium": [[[341.7, 313.5], [1087.0, 879.3]], [[349.5, 378.0], [1095.3, 959.3]]]},
    "side_material": "PlasticClearEdge",
@@ -464,7 +466,7 @@
    "print": "clear",
    "height": 84,
    "height_src": "edges of the outline in both overhead photos (best fit of all heights): 84 and 85",
-   "material": "PlasticClear",
+   "material": "PlasticClearFaint",
    "outline_src": "read in the LE photo at its height; p17 carries its number there",
    "shift": {"le": [-0.2, -1.8], "premium": [-0.5, -2.0]},
    "side_material": "PlasticClearEdge",
