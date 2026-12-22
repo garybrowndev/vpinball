@@ -27,7 +27,7 @@ Checks (m7-physics-plan.md section 3):
   3.5 cradle  a ball dropped onto the held bat must come to rest (speed < 0.2 for 500 ms). Bounces and time: report. VPW on
               bounces a slow ball MORE: FlippersD's curve is 1.1 / 0.99 / 0.99 and Dampenf applies it to a ball leaving the
               bat at under 3.75 (vpw-physics.vbs), so m7-physics-plan.md's "VPW should cut both" was wrong.
-      inlane  a ball down the inlane onto the held bat: kept or over (report).
+      inlane  a ball down the inlane onto the held bat: kept, crossed to the other bat, or down between them (report).
   3.6 catch   VPW on: a ball that lands 0-8 ms after FlipperTricks saw the bat at its end (ct=, CheckLiveCatch's own
               CatchTime), more than 30 from the pivot, is stopped (speed out < 30 % of in). VPW off: fewer than half are (a
               bat bounces off its own stop for a few ms, hitflipper.cpp:404, and a ball that meets it then can stop dead).
@@ -134,7 +134,9 @@ def caught_ok(r):
     return float(r['vout']) < 0.3 * float(r['vin'])
 
 
-VERDICTS = {'inlane': (lambda r: r.get('result') == 'kept', 'kept on the held bat'),
+# inlane: on two real machines every ball that came down the inlane onto a held bat went over its tip to the other bat (6 of 6,
+# sources 188 and 189); a ball let go just above the bat (g20, g40 ...) is only measured
+VERDICTS = {'inlane': (lambda r: None if r.get('from', '').startswith('g') else r.get('result') == 'crossed', 'over the held bat to the other one, as on the real game'),
             'tap': (lambda r: r.get('result') == 'pass', 'passed to the other bat'),
             'cradle': (lambda r: num(r.get('still_ms')) is not None, 'came to rest on the held bat'),
             'catch': (caught_ok, 'stopped, of those that landed 0-8 ms after the bat was up')}
@@ -165,11 +167,13 @@ def verdicts(run):
         got = [x for x in map(VERDICTS[kind][0], rs) if x is not None]
         ok = bool(got) and all(got)
         word = 'PASS' if ok else 'FAIL'
+        if not got and kind == 'inlane':
+            ok, word = True, 'MEASURED'
         if vpw == 'off':   # the switch only has to turn VPW's catch off (3.6); how the rest plays without VPW is measured, not judged
             ok = kind != 'catch' or (bool(got) and sum(got) * 2 < len(got))
             word = 'MEASURED' if kind != 'catch' else 'PASS (off: most must bounce)' if ok else 'FAIL (off: most must bounce)'
         bad += not ok
-        more = '; '.join(' '.join('%s=%s' % (k, r[k]) for k in ('result', 'v_at_bat', 'top', 'at', 'still_ms', 'ct', 'vin', 'vout') if k in r) for r in rs)
+        more = '; '.join(' '.join('%s=%s' % (k, r[k]) for k in ('result', 'v_at_bat', 'other_pct', 'at', 'still_ms', 'ct', 'vin', 'vout') if k in r) for r in rs)
         print('%s %s (VPW %s): %d of %d %s   [%s]' % (word, name, vpw, sum(got), len(got), VERDICTS[kind][1], more))
     if not by:
         print('FAIL: no physics lines in %s' % run); bad += 1
@@ -353,17 +357,17 @@ def main(build, tag_on, tag_off=None, out=None):
     say('')
     say('Slow: from the top of the inlane. Ramp: off the ramp return. Kept: it stayed on the bat.')
     say('')
-    say('| Side | From | VPW | n | Speed at the bat | Kept on the bat | Over it |')
-    say('|:--|:--|:--|--:|--:|--:|--:|')
+    say('| Side | From | VPW | n | Speed at the bat | Kept on the bat | Over to the other bat | Down between them |')
+    say('|:--|:--|:--|--:|--:|--:|--:|--:|')
     kept = {}
     for side in 'LR':
         for start in ('slow', 'ramp'):
             for label in SIDES:
                 rs = [r for r in pick(label, 'inlane', side) if r.get('from') == start]
-                k = sum(r.get('result') == 'kept' for r in rs)
-                kept[(start, label)] = tuple(map(sum, zip(kept.get((start, label), (0, 0)), (k, len(rs)))))
-                say('| %s | %s | %s | %d | %s | %d | %d |' % (side, start, label, len(rs), f2(mean(nums(rs, 'v_at_bat')), 1), k, len(rs) - k))
-    summ.append(('Inlane ball kept by a held bat: slow / off the ramp', *['%d of %d / %d of %d' % (kept[('slow', lab)] + kept[('ramp', lab)]) for lab in SIDES]))
+                k, x = (sum(r.get('result') == what for r in rs) for what in ('kept', 'crossed'))
+                kept[(start, label)] = tuple(map(sum, zip(kept.get((start, label), (0, 0)), (x, len(rs)))))
+                say('| %s | %s | %s | %d | %s | %d | %d | %d |' % (side, start, label, len(rs), f2(mean(nums(rs, 'v_at_bat')), 1), k, x, sum(r.get('result') in ('drain', 'over') for r in rs)))
+    summ.append(('Inlane ball over a held bat to the other one: slow / off the ramp', *['%d of %d / %d of %d' % (kept[('slow', lab)] + kept[('ramp', lab)]) for lab in SIDES]))
     say('')
 
     # 3.6 live catch

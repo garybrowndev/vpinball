@@ -9,7 +9,8 @@
 '   phys:inlane:<L|R>:<slow|ramp|gN>  a ball down the inlane (slow from its top, off the ramp, or let go N units before the bat) onto
 '                              the held bat: kept on it, or over it. Its path near the bat is logged every 5 ms (INPATH)
 ' An item named in a scenario may end in options, for this item only: ":e66" = the raised bat at 66 degrees
-' (end angle), ":b60" = the bat's elasticity 0.60, ":f30" = the bat's friction 0.30
+' (end angle), ":b60" = the bat's elasticity 0.60, ":f30" = the bat's friction 0.30,
+' ":u2" = the other bat held up too
 '   phys:cradle:<L|R>:<vy>     a ball dropped onto the held bat, half way along it: bounces off it and ms until it is still
 '   phys:catch:<L|R>:<ms>      a ball sent onto the bat, the bat fired so it is up <ms> before the ball arrives
 '   phys:tap:<L|R>:<ms>        a cradled ball, the bat let down for <ms> and raised again: does it pass to the other bat
@@ -145,6 +146,7 @@ Sub ATPhysBegin(tg, bl, s)
 			atPhysHold = False : atPhysLat = atPhysSide : atPhysD("n") = 0 : atPhysD("on") = 0 : atPhysD("off") = 0
 		Case "cradle", "catch", "inlane"
 			ATBat atPhysSide, True
+			If InStr(tg(0) & ":", ":u2:") > 0 Then ATBat ATOther(atPhysSide), True
 		Case "tap"
 			ATBat "L", True : ATBat "R", True
 	End Select
@@ -154,7 +156,7 @@ End Sub
 Function ATPhysBase(n)
 	Dim p, k : p = Split(n, ":") : ATPhysBase = p(0)
 	For k = 1 To UBound(p)
-		If k < 3 Or Not (InStr("ebf", Left(p(k), 1)) > 0 And IsNumeric(Mid(p(k), 2))) Then ATPhysBase = ATPhysBase & ":" & p(k)
+		If k < 3 Or Not (InStr("ebfu", Left(p(k), 1)) > 0 And IsNumeric(Mid(p(k), 2))) Then ATPhysBase = ATPhysBase & ":" & p(k)
 	Next
 End Function
 
@@ -309,10 +311,21 @@ Sub ATPhysLatency(t)
 	End Select
 End Sub
 
-' inlane: the bat held up, a ball down the inlane onto it. Kept = still on the bat; over = below the flippers, or gone up the
-' table. v_at_bat = its speed 60 units above the pivot; top = the furthest it got from the pivot (the tip is at the bat's length)
+' how far along this side's bat a ball that touches it is (0 pivot, 1 tip), or -1: it doesn't touch the bat (its round tip counts
+' as 1). The bat's half width runs from 20.6 at the pivot to 11.8 at the tip
+Function ATBatTouch(bl, side)
+	Dim fl, a, dx, dy, t : fl = ATFl(side) : a = ATFlObj(side).CurrentAngle * 3.14159265 / 180
+	dx = Sin(a) : dy = -Cos(a) : t = ((bl.X - fl(2)) * dx + (bl.Y - fl(3)) * dy) / fl(4)
+	If t < 0 Then t = 0
+	If t > 1 Then t = 1
+	ATBatTouch = -1
+	If ATDist(bl, fl(2) + dx * t * fl(4), fl(3) + dy * t * fl(4)) < 25 + 20.6 - 8.8 * t + 1.5 Then ATBatTouch = t
+End Function
+
+' inlane: the bat held up, a ball down the inlane onto it. Kept = still on the bat; crossed = over its tip onto the other bat (where
+' on it: other_pct, 100 = its tip); drain = over its tip and down between the bats; away = gone up the table. v_at_bat = its speed 60 units above the pivot; top = the furthest it got from the pivot (the tip is at the bat's length)
 Sub ATPhysInlane(bl, t)
-	Dim fl, r, st : fl = ATFl(atPhysSide) : r = ""
+	Dim fl, r, st, tb : fl = ATFl(atPhysSide) : r = "" : tb = -1
 	If atPhysStage = 0 Then
 		If t >= 300 Then
 			st = BldPhysStart(ATPhysBase(atPhys))
@@ -334,11 +347,15 @@ Sub ATPhysInlane(bl, t)
 	Else
 		atPhysD("still") = -1
 	End If
-	If bl.Y > fl(3) + 35 Then r = "over"
+	If atPhysD("v") >= 0 And r = "" Then
+		tb = ATBatTouch(bl, ATOther(atPhysSide))
+		If tb >= 0 And tb < 0.97 Then r = "crossed"
+		If bl.Y > fl(3) + 100 Then r = "drain"
+	End If
 	If r = "" And (t > 8000 Or (atPhysD("v") >= 0 And bl.Y < 1300)) Then r = "away"
 	If r <> "" Then
 		ATPhysLog "inlane " & atPhysSide & " from=" & Mid(atPhys, 15) & " result=" & r & " v_at_bat=" & ATR(atPhysD("v")) & " top=" & CInt(atPhysD("top")) & _
-			" length=" & CInt(fl(4)) & " ms=" & t & " at=" & CInt(bl.X) & "," & CInt(bl.Y)
+			" length=" & CInt(fl(4)) & " other_pct=" & CInt(tb * 100) & " ms=" & t & " at=" & CInt(bl.X) & "," & CInt(bl.Y)
 		ATPhysEnd
 	End If
 End Sub
