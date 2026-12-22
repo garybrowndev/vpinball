@@ -112,6 +112,7 @@ looks part seen moving; `Measure-Speed.ps1` in play and with all lamps; `Test-Sa
 | What you see | Why | Do |
 |:--|:--|:--|
 | Steel is black | Material type 1 is a mirror, and it mirrors VPX's dark surroundings | Type 0 with a brushed picture at the photo's brightness. A tall rail shows the playfield before it: `hardware_look.py` "mirror" |
+| Steel is one flat grey, however good the material | Polished steel looks like the room round it, and VPX has none | `ramp_look.py` "seen": the part shows what the photo's camera saw there. Only with a photo from nearly the player's own direction (within some 3 degrees here). A face that looks up needs 1.5 times the light of an upright one |
 | The whole table is smaller on the screen | A looks wall is taller than the table's tallest | Build it as a mesh (`looks_build.py` does); check: the view in `check_play_same.py` |
 | A print is gone, plain steel lies there | A collision block's flat top is as high as the plate or higher | `looks_lint.py` names the pairs; then "hide", "no_top" or thin steel by `hardware_look.py` |
 | The still shows another part of the table than the player sees | VPX's lens angle spans the screen's height: a still taken upright needs another angle and swapped scales | `legacy_view.py --still-ini` |
