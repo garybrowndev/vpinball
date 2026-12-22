@@ -947,7 +947,14 @@ def suite_items(spec, say, flippers):
         x, y = flip_drop_point(flippers[side])
         items.append(('aim:' + s['name'], x, y, 0, 0))
         lo, hi = s.get('range', [5, 95])
-        aims.append((s['name'], side, s['made'][0], s['aim'][0], s['aim'][1], s.get('guess', 50), lo, hi))
+        if s.get('at') is not None and not lo <= s['at'] <= hi:
+            raise SystemExit('suite shot %s: at %s is outside its range' % (s['name'], s['at']))
+        aims.append((s['name'], side, s['made'][0], s['aim'][0], s['aim'][1], s.get('guess', s.get('at', 50)), lo, hi, s))
+    for p in su.get('plunges', []):   # the real plunger: pulled to a depth and let go, `repeat` times each
+        rest = spec.get('plunge_tests', {}).get('rest')
+        if not rest or not re.fullmatch(r'plunge:(d[\d.]+|\d+)g?', p['item']):
+            raise SystemExit('suite plunge %s: needs plunge_tests.rest and an item like plunge:d51g' % p.get('item'))
+        items += [(p['item'], rest[0], rest[1], 0, 0)] * int(su.get('repeat', 5))
     if not su.get('no_drop'):
         items += [('drop:%d,%d' % (x, y), x, y, 0, 0) for x, y in drop_points(spec)]
     only = su.get('only')
@@ -960,11 +967,17 @@ def suite_items(spec, say, flippers):
     say('\tBldSuite = Array( _')
     say(', _\n'.join('\t\tArray("%s", %d, %d, 0, 0)' % (n, x, y) for n, x, y, _, _ in items) + ')' if items else '\t\tArray("none", 0, 0, 0, 0))')
     say('End Function')
-    say("' a suite shot: flipper, first switch that proves it, aim point, first try (% down the bat), search range, repeats")
+    say("' a suite shot: flipper, first switch that proves it, aim point, first try (% down the bat), search range, repeats, fixed % (-999: search),")
+    say("' switches to close before each try, seconds to wait after them, open the control gate")
     say('Function BldAim(n)')
     say('\tBldAim = Empty')
-    for name, side, sw0, ax, ay, g, lo, hi in aims:
-        say('\tIf n = "aim:%s" Then BldAim = Array("%s", %d, %d, %d, %d, %d, %d, %d)' % (name, side, sw0, ax, ay, g, lo, hi, int(su.get('repeat', 5))))
+    for name, side, sw0, ax, ay, g, lo, hi, s in aims:
+        say('\tIf n = "aim:%s" Then BldAim = Array("%s", %d, %d, %d, %g, %g, %g, %d, %g, "%s", %g, %s)' % (
+            name, side, sw0, ax, ay, g, lo, hi, int(su.get('repeat', 5)), s.get('at', -999), ','.join(map(str, s.get('first', []))), s.get('wait', 2), bool(s.get('gate'))))
+    say('End Function')
+    say("' suite shots every copy runs, whatever its share of the list: what a game offers once (the house is lit once per game)")
+    say('Function BldEveryCopy(n)')
+    say('\tBldEveryCopy = %s' % (' Or '.join('n = "aim:%s"' % s['name'] for s in su.get('shots', []) if s.get('every_copy')) or 'False'))
     say('End Function')
     say('Function BldDropLimit : BldDropLimit = %d : End Function' % int(su.get('drop', {}).get('limit_s', 20)))
     if TEST_ITEMS is not None:
@@ -975,6 +988,9 @@ def suite_items(spec, say, flippers):
                                           'that make it, from where each try goes, then %d shots at its centre: each must close %s and end at %s.' % (
                                               s['name'], 'left' if s['flipper'] == 'L' else 'right', int(su.get('repeat', 5)),
                                               ', or '.join(shot_ways.text(w['made']) for w in shot_ways.ways(s)), ' or '.join(sorted({str(e) for w in shot_ways.ways(s) for e in w.get('end', ['flippers'])}))))
+            elif n.startswith('plunge:'):
+                p = next(q for q in su['plunges'] if q['item'] == n)
+                TEST_ITEMS['items'][n] = 'Plunger, %s: pulled to that depth and let go, %d times. Must close %s.' % (p['label'], int(su.get('repeat', 5)), shot_ways.text(p['made']))
             else:
                 TEST_ITEMS['items'][n] = 'Drop test: a ball let go at %d,%d must reach a drain, a kicker, a flipper or an inlane within %d s.' % (
                     x, y, int(su.get('drop', {}).get('limit_s', 20)))
@@ -1518,6 +1534,12 @@ def build_script(spec, autotest=False):
                 if t not in names:
                     raise SystemExit('shot %s: targets_down %s is not a drop target' % (s['name'], t))
                 say('\tIf n = "shot:%s" Then %s.IsDropped = True' % (s['name'], t))
+        for s in spec.get('suite', {}).get('shots', []):
+            for key, state in (('targets_down', True), ('targets_up', False)):
+                for t in s.get(key, []):
+                    if t not in names:
+                        raise SystemExit('suite shot %s: %s %s is not a drop target' % (s['name'], key, t))
+                    say('\tIf n = "aim:%s" Then %s.IsDropped = %s' % (s['name'], t, state))
         say('End Sub')
         rg = spec.get('plunge_tests', {}).get('rom_gate', {})
         say('Function BldGateTimes')

@@ -711,6 +711,59 @@
     "repeat": 5,
     "shots": [
       {
+        "name": "house at game start",
+        "every_copy": true,
+        "flipper": "R",
+        "at": 48.5,
+        "made": [
+          43
+        ],
+        "aim": [
+          424,
+          800
+        ],
+        "ways": [
+          {
+            "name": "lit",
+            "when": {
+              "motor 1": "UP"
+            },
+            "made": [
+              43,
+              54,
+              [
+                63,
+                64
+              ],
+              [
+                65,
+                66,
+                67
+              ]
+            ],
+            "end": [
+              65,
+              66,
+              67
+            ]
+          },
+          {
+            "name": "not lit",
+            "when": {
+              "motor 1": "DOWN"
+            },
+            "made": [
+              43,
+              32
+            ],
+            "end": [
+              "flippers"
+            ]
+          }
+        ],
+        "_src": "the house is lit once per game, at its start, so every copy of the suite shoots it first: 6 copies, 6 lit tries. 48.5 % from rs11-back; take the middle of the house window"
+      },
+      {
         "name": "left orbit",
         "flipper": "R",
         "made": [
@@ -750,7 +803,7 @@
           225,
           860
         ],
-        "guess": 62,
+        "guess": 70,
         "ways": [
           {
             "made": [
@@ -797,7 +850,7 @@
           424,
           800
         ],
-        "guess": 20,
+        "guess": 48,
         "ways": [
           {
             "name": "lit",
@@ -806,10 +859,21 @@
             },
             "made": [
               43,
-              54
+              54,
+              [
+                63,
+                64
+              ],
+              [
+                65,
+                66,
+                67
+              ]
             ],
             "end": [
-              54
+              65,
+              66,
+              67
             ]
           },
           {
@@ -857,7 +921,7 @@
           612,
           760
         ],
-        "guess": 47
+        "guess": 65
       },
       {
         "name": "crypt",
@@ -1058,6 +1122,129 @@
           40
         ],
         "_src": "rules.md D9: possible, not required (Gary: about 1 in 10)"
+      },
+      {
+        "name": "right orbit gate open",
+        "flipper": "L",
+        "at": 82,
+        "gate": true,
+        "made": [
+          81,
+          83,
+          32
+        ],
+        "end": [
+          "flippers"
+        ],
+        "aim": [
+          820,
+          950
+        ],
+        "_src": "rules.md D6: all the way round when the gate is open. The game opened it for 14 of 39 right orbits, so the test opens it (coil 19's own handler)"
+      },
+      {
+        "name": "garage target",
+        "flipper": "R",
+        "targets_up": [
+          "sw38"
+        ],
+        "made": [
+          38
+        ],
+        "end": [
+          "flippers"
+        ],
+        "aim": [
+          252,
+          412
+        ],
+        "guess": 60
+      },
+      {
+        "name": "garage lock",
+        "flipper": "R",
+        "at": 60,
+        "first": [
+          38
+        ],
+        "wait": 2,
+        "targets_down": [
+          "sw38"
+        ],
+        "made": [
+          41
+        ],
+        "end": [
+          39,
+          40,
+          41
+        ],
+        "avoid": [
+          32
+        ],
+        "aim": [
+          252,
+          412
+        ],
+        "_src": "target down: past 41, 40, 39 to the lock post. The third ball lets all three go (coil 13)"
+      },
+      {
+        "name": "trunk target 25",
+        "flipper": "R",
+        "made": [
+          25
+        ],
+        "end": [
+          "flippers"
+        ],
+        "aim": [
+          122,
+          1170
+        ],
+        "guess": 90
+      },
+      {
+        "name": "trunk target 27",
+        "flipper": "R",
+        "made": [
+          27
+        ],
+        "end": [
+          "flippers"
+        ],
+        "aim": [
+          122,
+          1065
+        ],
+        "guess": 86
+      },
+      {
+        "name": "trunk lock",
+        "flipper": "R",
+        "at": 70,
+        "first": [
+          25,
+          26,
+          27
+        ],
+        "wait": 4,
+        "made": [
+          34,
+          35,
+          [
+            28,
+            29
+          ]
+        ],
+        "end": [
+          28,
+          29
+        ],
+        "aim": [
+          225,
+          860
+        ],
+        "_src": "25, 26, 27 open the lid until a ball lands; the second ball lets both go (coil 11)"
       }
     ],
     "drop": {
@@ -1075,6 +1262,174 @@
       ],
       "_note": "a ball let go at every grid point a ball can reach (flood fill from seed) must reach a drain, a kicker or lock, the shooter lane, or the bottom (y > 1450) within limit_s"
     },
-    "_ways": "made = the switches in order, a list inside it = any one of them; ways = several right endings, each with `when` (what the game did); see scripts/shot_ways.py. range below 0 % = a backhand, the ball hit before it is level with the pivot. required false = shown, never a failure"
+    "_ways": "made = the switches in order, a list inside it = any one of them; ways = several right endings, each with `when` (what the game did); see scripts/shot_ways.py. range below 0 % = a backhand, the ball hit before it is level with the pivot. required false = shown, never a failure",
+    "plunges": [
+      {
+        "item": "plunge:d47g",
+        "label": "soft",
+        "made": [
+          81
+        ],
+        "avoid": [32, 48, 63, 64]
+      },
+      {
+        "item": "plunge:d51g",
+        "label": "to the top lanes",
+        "made": [
+          [
+            63,
+            64
+          ]
+        ]
+      },
+      {
+        "item": "plunge:d54g",
+        "label": "to the back door",
+        "made": [
+          48
+        ]
+      },
+      {
+        "item": "plunge:d62g",
+        "label": "full",
+        "made": [
+          32
+        ]
+      }
+    ],
+    "ready": [
+      {
+        "ask": "1",
+        "item": "Left orbit",
+        "shot": "left orbit"
+      },
+      {
+        "ask": "2",
+        "item": "Right orbit, gate open",
+        "shot": "right orbit gate open"
+      },
+      {
+        "ask": "2",
+        "item": "Right orbit, gate shut",
+        "shot": "right loop",
+        "way": "gate shut"
+      },
+      {
+        "ask": "3",
+        "item": "Plunge to the top lanes",
+        "play": "plunge:d51g"
+      },
+      {
+        "ask": "3",
+        "item": "Plunge to the back door",
+        "play": "plunge:d54g"
+      },
+      {
+        "ask": "4",
+        "item": "Soft plunge",
+        "play": "plunge:d47g"
+      },
+      {
+        "ask": "4",
+        "item": "Full plunge",
+        "play": "plunge:d62g"
+      },
+      {
+        "ask": "5",
+        "item": "House not lit: off the top to the left",
+        "shot": "house at game start",
+        "way": "not lit"
+      },
+      {
+        "ask": "6",
+        "item": "House lit: held, let go into the pops",
+        "shot": "house at game start",
+        "way": "lit"
+      },
+      {
+        "ask": "7",
+        "item": "Garage target",
+        "shot": "garage target"
+      },
+      {
+        "ask": "7",
+        "item": "Garage lock, target down",
+        "shot": "garage lock"
+      },
+      {
+        "ask": "8",
+        "item": "Garage lets three balls go",
+        "event": "coil 13",
+        "after": [41, 41, 41],
+        "made": [
+          "coil 13",
+          39,
+          39,
+          39
+        ],
+        "tries": 1
+      },
+      {
+        "ask": "9",
+        "item": "Crypt, left flipper",
+        "shot": "crypt"
+      },
+      {
+        "ask": "10",
+        "item": "Crypt, right flipper backhand",
+        "shot": "crypt backhand"
+      },
+      {
+        "ask": "11",
+        "item": "Trunk target 25",
+        "shot": "trunk target 25"
+      },
+      {
+        "ask": "11",
+        "item": "Trunk target 26",
+        "shot": "left 3-bank"
+      },
+      {
+        "ask": "11",
+        "item": "Trunk target 27",
+        "shot": "trunk target 27"
+      },
+      {
+        "ask": "11",
+        "item": "Trunk lock from the left ramp",
+        "shot": "trunk lock"
+      },
+      {
+        "ask": "12",
+        "item": "Trunk lets two balls go",
+        "event": "coil 11",
+        "after": [28, 29],
+        "made": [
+          "coil 11",
+          "coil 11"
+        ],
+        "tries": 1
+      },
+      {
+        "ask": "-",
+        "item": "Left ramp, back by the left inlane",
+        "shot": "left ramp"
+      },
+      {
+        "ask": "-",
+        "item": "Right ramp, back by the right inlane",
+        "shot": "right ramp"
+      },
+      {
+        "ask": "13-16",
+        "item": "Held flipper, tap pass, live catch, VPW on/off",
+        "missing": "only the physics build tests these (physics_report.py)"
+      },
+      {
+        "ask": "19",
+        "item": "Flashes: skill shot, trunk lid",
+        "missing": "needs a lamp scenario on this build"
+      }
+    ]
   }
 }

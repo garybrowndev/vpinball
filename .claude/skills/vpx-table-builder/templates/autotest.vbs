@@ -69,7 +69,7 @@ Dim atAimName, atAimPhase, atAimTry, atAimPct, atAimMissLo, atAimMissHi, atAimHi
 Dim atAimArmed, atAimFired, atAimFirstSw, atAimFire, atAimFireT, atAimP1, atAimP2, atAimMs, atAimFiredPct, atAimMsLo, atAimMsHi
 Dim atFireState : atFireState = ""
 Dim atAimRes, atAimU, atAimLast, atBackSince, atAimBalls, atCrowdSince, atFreed : atBackSince = 0 : atCrowdSince = 0 : atFreed = False
-Dim atAimOdd, atAimSkips, atAimTries, atAimCentre, atTrackRescued, atDropOn, atDropT0, atDropWhere, atDropY0, atDropSkipBack, atSuiteDone, atAimNear
+Dim atAimOdd, atAimSkips, atAimTries, atAimCentre, atTrackRescued, atDropOn, atDropT0, atDropWhere, atDropY0, atDropSkipBack, atSuiteDone, atAimNear, atAimSet, atAimReady : atAimSet = False : atAimReady = False
 atAimName = "" : atAimArmed = False : atAimFired = False : atAimFirstSw = -1 : atTrackRescued = False
 atDropOn = False : atDropSkipBack = False : atSuiteDone = False : atDropWhere = ""
 If atShards > 1 Then ATShardSplit
@@ -136,12 +136,12 @@ Sub ATShardSplit
 	Dim all, k, cnt, grp, g, mine : all = atTargets : cnt = 0 : Set grp = CreateObject("Scripting.Dictionary")
 	For k = 0 To UBound(all)
 		If Not grp.Exists(BldSweepGroup(all(k)(0))) Then grp.Add BldSweepGroup(all(k)(0)), grp.Count Mod atShards
-		If grp(BldSweepGroup(all(k)(0))) = atShard Then cnt = cnt + 1
+		If grp(BldSweepGroup(all(k)(0))) = atShard Or (atSuite And BldEveryCopy(all(k)(0))) Then cnt = cnt + 1   ' every copy: what a game offers once (the lit house)
 	Next
 	If cnt = 0 Then cnt = 1
 	ReDim mine(cnt - 1) : g = 0
 	For k = 0 To UBound(all)
-		If grp(BldSweepGroup(all(k)(0))) = atShard Then mine(g) = all(k) : g = g + 1
+		If grp(BldSweepGroup(all(k)(0))) = atShard Or (atSuite And BldEveryCopy(all(k)(0))) Then mine(g) = all(k) : g = g + 1
 	Next
 	If g = 0 Then mine(0) = all(0)
 	atTargets = mine
@@ -179,6 +179,7 @@ Sub AimBegin(n, am)
 	atAimMissLo = am(5) - 0.5 : atAimMissHi = am(6) + 0.5 : atAimHitMin = -999 : atAimHitMax = -999
 	atAimRep = 0 : atAimRepHits = 0 : atAimFired = False : atAimSkips = 0 : atAimOdd = 0 : atAimMsLo = 0 : atAimMsHi = 0
 	Set atAimRes = CreateObject("Scripting.Dictionary")   ' 2 x pct -> "H" / "M": every judged try, for the window's holes
+	If am(8) <> -999 Then atAimPhase = 4 : atAimCentre = am(8) : ATLog "AIM " & Mid(n, 5) & " fixed at " & am(8) & " %: no search, only repeats"   ' a shot that changes the game (a lock, an open lid): a search would use it up
 	ATLog "AIM " & Mid(n, 5) & " begin: " & am(0) & " flipper, proof switch " & am(1) & ", aim point " & am(2) & "," & am(3) & ", first try " & am(4) & "%, range " & am(5) & "-" & am(6) & "%"
 End Sub
 
@@ -694,7 +695,12 @@ Sub FlipTimer_Timer
 					atFireState = ""
 					If UBound(b) >= 0 Then atFireState = ATState(b(a))   ' read before the bat moves: what differs between two shots at the same %
 					ATBat atFlipSide, True : atFlipStage = 2 : atFlipT = s : atItemT0 = s : atFlipExit = False : atFlipFrac = frac
-					If BldShotGate("flip:" & atFlipSide & ":" & atFlipDelay) Then atGateHold = 3000 : ATGateOpen
+					If atAimName <> "" Then   ' a suite shot opens the gate only when its spec says so
+						Dim af : af = BldAim(atAimName) : BldShotPrep atAimName
+						If af(11) Then atGateHold = 3000 : ATGateOpen
+					ElseIf BldShotGate("flip:" & atFlipSide & ":" & atFlipDelay) Then
+						atGateHold = 3000 : ATGateOpen
+					End If
 					ATLog "fire " & atFlipSide & " with the ball " & Round(frac * 100) & "% down the bat (wanted " & atFlipDelay & "%)" & atFireState
 				End If
 			Case 2
@@ -871,11 +877,21 @@ Sub AutoTestTimer_Timer
 					End If
 					If Left(tg(0), 4) = "aim:" Then   ' a suite shot: judge the last try (its ball is back), pick the next
 						am = BldAim(tg(0))
-						If atAimName <> tg(0) Then
+						If atAimSet Then   ' the switches that qualify this try are closed: now the ball
+							atAimSet = False : np = atAimPct
+						ElseIf atAimName <> tg(0) Then
 							AimBegin tg(0), am : np = AimNext(am, "")
 						Else
 							np = AimNext(am, AimJudge(am))
 						End If
+						If np <> -999 And am(9) <> "" And Not atAimReady Then   ' closed again before every try: a ball in the trunk shuts its lid
+							Dim asw, ai : asw = Split(am(9), ",")
+							For ai = 0 To UBound(asw) : vpmTimer.AddTimer 1 + 400 * ai, "vpmTimer.PulseSw " & asw(ai) & "'" : Next
+							ATLog "first: switches " & am(9) & " closed as if hit, then " & am(10) & " s"
+							atAimSet = True : atAimReady = True : atAimPct = np : atBallSince = s - 3 + 0.4 * (UBound(asw) + 1) + am(10)
+							Exit Sub
+						End If
+						atAimReady = False
 						If np = -999 Then   ' this shot is finished: the next item, next time round
 							atAimName = "" : atTarget = atTarget + 1 : atBallSince = s - 3 : tg = Empty
 						Else

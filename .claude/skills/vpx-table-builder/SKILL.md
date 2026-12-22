@@ -154,6 +154,17 @@ pwsh -File scripts/Suite-Test.ps1 -Title ehoh -Rev r77                # run_in_b
   reach it: not between the bats, not an outlane, not the shooter lane), `aim` (the shot's entrance: misses are judged against it), `guess` (first try, % down
   the bat, from `flip_contact.py`), optional `range` (default 5-95; below 0 = a backhand). `repeat` (default 5)
   shots round the window's centre, twice as many if one misses. `min_rate` (default 0.5) of them must be made.
+- **Shots that need the game or change it** (same `suite.shots`): `at` = no search, only repeats round this % (a lock or an open
+  lid: a search would use it up); `first` + `wait` = switches closed as if hit before every try, then seconds; `gate` = the test
+  opens the control gate at the stroke (only then); `targets_down` / `targets_up` = drop targets set before the stroke;
+  `every_copy` = every copy runs it, first in the list (the house is lit once per game: 6 copies, 6 lit tries).
+- **Plunges**: `suite.plunges`, the real plunger pulled to a depth and let go: `item` (`plunge:d51g`), `label`, `made`, `avoid`.
+- **Ready for Gary** (Gary, 2026-12-21: "there should really never be a time when you tell me to test something and it doesn't
+  work because you should have already tested it"): `suite.ready` lists every item he will be asked to try (`ask` = the question),
+  each with its proof: a `shot` (and which `way`), a `play` (a plunge), an `event` (a coil the game fires once the balls in `after`
+  are locked), or `missing` = no test yet. The report ends with that table. It counts real flipper strokes and plunges on this build
+  folder with VPW physics on, also from other runs there (`Play-Test.ps1 -Scenario 'flip:R:48 x5'` inside the shot's window), and
+  never a placed ball. Too few tries, under `min_rate`, or not run = no. **Ask him only what says yes.**
 - **The search** (`templates/autotest.vbs`, `aim:` items): the ball is cradled on the flipper, the bat drops and fires
   when the ball has rolled p % down it. A try is a HIT if the first switch it closes is `made[0]`. A miss is EARLY or
   LATE from its path: which side of `aim` the ball passes, on its real path (sampled every 1 ms) where it reaches the
