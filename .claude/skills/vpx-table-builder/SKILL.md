@@ -582,7 +582,7 @@ copies per play test. Re-measure after a VPX, VPMU or table change that adds loa
 | `scripts/toy_mesh.py` | A figure's shape from measured numbers: rounded bodies, limbs, cuts, sheets -> closed mesh, fewer triangles, texture layout with computed colours (no photo in it), and the `.glb` VPX reads; `toy_mesh.py <file.glb>` checks one |
 | `scripts/toy_render.py` | The figure from the photo's own camera beside the photo, with both outlines and their distance in VPX units; seconds per picture, no graphics card |
 | `scripts/toy_blender.py` | The last steps in Blender (headless): fewer triangles with more kept where it counts, soft-light pictures of the finished `.glb` |
-| `scripts/place_models.py` | `titles/<set>/looks-models.json` -> mesh, image, material and one part per toy, never colliding; `make()` gives `looks_build.py` its lists, with `follow` for a toy that swings and slides with a motor (`hinge`). Meshes and images stay on SERVER |
+| `scripts/place_models.py` | `titles/<set>/looks-models.json` -> mesh, image, material and one part per toy, never colliding (`looks_build.py` calls it, `"by": "models"`); `script_lines()` gives the VBScript for a toy that swings and slides with a motor (`hinge`). Meshes and images stay on SERVER |
 | `scripts/blender_preview.py` | Lit picture of a finished toy from any side, moving parts turned as asked (Blender, headless): shows what the photo cameras cannot |
 | `scripts/rectify_photo.py` | Map an overhead playfield photo onto VPX units (homography from point pairs) and blend it with the figure |
 | `scripts/render_figure.py` | Render a manual figure at 1 px per VPX unit, plus a gridded copy for reading positions |
@@ -612,6 +612,7 @@ copies per play test. Re-measure after a VPX, VPMU or table change that adds loa
 | `scripts/unfold_part.py` | Exact outlines of flat parts from an exploded view in the manual, laid flat; also from views that are not isometric (the holes' ellipses give the true shape). Needs `iso_face.py` and `trace_outline.py` |
 | `scripts/tint_art.py` | One piece of artwork from two photos: fine lines from a sharp photo of another edition, colours from a small one of the right edition. The result stays outside the repo |
 | `scripts/paint_wall.py` | Paints a brick wall with brush lettering, or prism film, for a side no usable photo shows. Tones, brick size and letter places are numbers in the looks JSON ("painted"), read off a reference; no pixel of it gets in |
+| `scripts/backglass.py` | A `.directb2s` for B2S Server from a translite picture, with the backbox speaker LEDs as coloured spots, and the VBScript that feeds them from core.vbs' lamp levels. `preview` and `rate` play a ROM recording through it; `check` reads the file back. The result stays outside the repo (artwork) |
 | `scripts/flip_contact.py` | Where the ball met the bat in each flipper shot of a run (% from pivot to tip) and what it then hit: the numbers for Gary's shot sheets |
 | `scripts/register_figure.py` | Align a raster manual figure (e.g. the rubber-location page) onto the reference figure: scale and offset from edge cross-correlation |
 | `scripts/trace_outline.py` | A plate's exact outline from a manual figure: rough waypoints in, the drawn vector lines between them out, in VPX units |

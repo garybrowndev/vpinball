@@ -66,7 +66,8 @@ All 58 files of `source\stern-site` were looked at on contact sheets (4 are tiny
   its own left hand, and its right hand hangs over the right knee.
 - **"The manual shows only a part number" is right for the gargoyle, wrong for the skull**: 5.35 is a true projection (seven points fit within 3 units).
 - Each gargoyle is turned 4 to 6 degrees to its left against its bracket, all four the same way.
-- **Two paints exist.** Stern's photos show lilac grey. An LE sold as no. 358 and an LE filmed out of its box are dark pewter. Both textures are made: `gargoyle.png` (lilac, used) and `gargoyle_dark.png` (same layout).
+- **Two paints exist.** Stern's own photos and film show lilac grey. Every machine in owners' and shops' pictures (seven) and the spare part are dark pewter
+  with light brushed on. So the table uses `gargoyle_dark.png`; `gargoyle.png` (lilac) has the same layout.
 
 ## Elvira: measured sizes (VPX units, 47.06 = 1 inch)
 

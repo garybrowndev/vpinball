@@ -8,9 +8,16 @@
  ],
  "_rule": "What is seen stands where the ball hits: a rail's face is the wall's own outline, a post has the spec's radius, a rubber's outside is the spec's radius + thickness, a bracket's front is the front of VPX's target. Where the real part differs it is said below.",
  "root": "F:/Spike2/builder/elvira",
- "out": "models/hardware2",
+ "out": "models/hardware2b",
  "blender": "F:/Spike2/builder/tools/blender-5.3.1/Blender Foundation/Blender 5.3/blender.exe",
  "image": "Hw2Atlas",
+ "mirror": {
+  "_src": "measured on both orbit strips in the LE and the premium photo: the steel is a dark grey (47 to 74) plus 0.29 to 0.82 of what the playfield before it shows, correlation up to 0.95; the eye is Gary's camera (legacy_view.py)",
+  "photo": "le",
+  "eye": [476, 2232, 2373],
+  "strength": 0.6,
+  "base": "#383638"
+ },
  "cells": {
   "_src": "own drawings; colours: the ramps' steel (102,99,100 on average) for what touches it, the rest read off 89847500 and 39774039 (purple post 25,2,77 to 64,34,121; rubber 30,31,40)",
   "brushed": {"size": [128, 96], "draw": "brushed", "color": "#747276", "spread": 6},
@@ -197,8 +204,23 @@
  ],
  "targets": {},
  "materials": {
-  "Hw2Steel": {"_why": "the ramps' steel (looks-ramps.json RampSteel)", "type": 1, "roughness": 0.45, "glossy_image_lerp": 1.0},
-  "Hw2SteelWall": {"_why": "Hw2Steel for parts without a picture: its grey is in the material", "type": 1, "roughness": 0.45, "glossy_image_lerp": 1.0, "base_color": 8025720},
+  "Hw2Steel": {
+   "_why": "not a VPX metal: that is a mirror with only the dark sky in it, and the ramps' steel came out black (looks-review.md 4). The playfield's own base grey, so the brushed picture has the photo's brightness, and a soft shine",
+   "base_color": 11842740,
+   "roughness": 0.55,
+   "glossy_color": 5263440,
+   "glossy_image_lerp": 1.0,
+   "clearcoat_color": 2105376,
+   "edge": 0.6
+  },
+  "Hw2SteelWall": {
+   "_why": "Hw2Steel for parts without a picture: the brushed grey times the base grey, in linear light",
+   "base_color": 5460564,
+   "roughness": 0.55,
+   "glossy_color": 3158064,
+   "clearcoat_color": 2105376,
+   "edge": 0.6
+  },
   "Hw2Rubber": {"roughness": 0.4, "glossy_color": 2105376, "edge": 0.4},
   "Hw2Gloss": {"_why": "hard clear plastic, drawn solid", "roughness": 0.85, "glossy_color": 8421504, "clearcoat_color": 4210752},
   "Hw2Clear": {
