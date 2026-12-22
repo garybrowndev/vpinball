@@ -1491,7 +1491,10 @@ def vpw_hooks(spec, say, autotest):
             say('End Sub')
     lengths = [float(p['length']) for p in spec['parts'] if p['name'] in dict(VPW_FLIPPERS)]
     with open(os.path.join(SKILL, 'templates', 'vpw-physics.vbs'), encoding='utf-8') as f:
-        say(f.read().replace('%VPW_LIVE_MAX%', str(int(min(lengths)) - 1)))
+        mode = spec['table'].get('coil_rampup', 0)   # FlipperTricks' coil ramp-up from rest: a feel choice (tap passes)
+        if mode not in (0, 1, 2):
+            raise SystemExit('table.coil_rampup %r: 0 (fast, VPW\'s default), 1 (medium) or 2 (slow)' % mode)
+        say(f.read().replace('%VPW_LIVE_MAX%', str(int(min(lengths)) - 1)).replace('%VPW_RAMPUP%', str(mode)))
 
 
 def main(spec_path, tpl_dir, out_dir, work_dir, *flags):

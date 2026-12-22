@@ -180,6 +180,8 @@ the default: strength 3250, ramp-up 2.5, EOS torque 0.375 over 6); adds `Trigger
 appends `templates/vpw-physics.vbs` (nFozzy FlipperPolarity, FlipperTricks/EOS, live catch, cradle collision, post and
 sleeve dampeners, TargetBouncer; VPW's code verbatim from a pinned commit, changes marked `ADAPTED`). In F12 the table
 option **VPW physics** (On/Off) is the A/B lever: Off restores EOS torque 0.75/6 and skips all the script corrections.
+`"coil_rampup": 0|1|2` in the same block picks VPW's coil ramp-up (0 fast, the default; 2 slow, which VPW's comment ties to
+tap passes): a feel choice for Gary, one line to compare.
 Test flipper shots (`ATBat`) go through the same path as a player's press. Not yet in it: SlingshotCorrection, inlane
 speed limits, dampener collections (each ring's own `_Hit` calls VPW's `dPosts_Hit` / `dSleeves_Hit`).
 
