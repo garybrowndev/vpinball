@@ -212,6 +212,11 @@ pwsh -File scripts/Suite-Test.ps1 -Title ehoh -Rev r77                # run_in_b
   are locked), or `missing` = no test yet. The report ends with that table. It counts real flipper strokes and plunges on this build
   folder with VPW physics on, also from other runs there (`Play-Test.ps1 -Scenario 'flip:R:48 x5'` inside the shot's window), and
   never a placed ball. Too few tries, under `min_rate`, or not run = no. **Ask him only what says yes.**
+  When the suite aimed a shot badly, shoot it again on the same build at the better aim, at least `repeat` tries at one %
+  (`'flip:L:81.9 x10'`; with `after 25 26 27` when the shot has `first`): the newest such series then counts, and the row still
+  names the suite's own result. Shots with `gate` or `targets_up` can't be proven that way. **A plain `flip:` at one of the
+  `at_pct` of a check with `gate_open` opens the control gate** (Elvira: `flip:L:80`, `82`, `84`): for the gate-shut route take
+  81.9, not 82 (r125m69: 82 % gave ten shots at an open gate).
 - **The search** (`templates/autotest.vbs`, `aim:` items): the ball is cradled on the flipper, the bat drops and fires
   when the ball has rolled p % down it. A try is a HIT if the first switch it closes is `made[0]`. A miss is EARLY or
   LATE from its path: which side of `aim` the ball passes, on its real path (sampled every 1 ms) where it reaches the
