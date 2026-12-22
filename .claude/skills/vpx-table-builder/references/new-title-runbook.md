@@ -19,7 +19,7 @@ the next one.
 pwsh -File scripts/Start-Title.ps1 -Set munsters_128 -Manual F:\Spike2\builder\munsters\source\Munsters_Pro_web.pdf -WorkFolder munsters -Name 'The Munsters Pro (Stern 2019)'
 ```
 
-Run it with `run_in_background`. It prints one line per step and writes `<work_folder>\start\report.md`. A step whose output is there is kept;
+Run it with `run_in_background`. It prints one line per step and writes `<work_folder>\start\report-d1.md`, one per build. A step whose output is there is kept;
 `-From <step>` does that step and the later ones again.
 
 | Step | Script | Gives |
@@ -44,7 +44,7 @@ Run it with `run_in_background`. It prints one line per step and writes `<work_f
 |:--|:--|:--|
 | manual: numbers | the switch, coil and lamp tables of the manual have the game's numbers. Exit 1 lists the ones that differ: the game is right | whether the number on the figure points at the right thing |
 | read: confidence | how clearly an outline was found near the number. Under 0.75 it is on `look.html`; under 0.5 it isn't built | anything with a height: ramps, toys, holes, one-way gates, which way a hole kicks |
-| mend: the floor | every part of milestone 1 can be reached by a ball, and it rests nowhere. Same faults as VPX found, in a minute instead of a test run | heights: a ramp is a wall to it, and a way under a toy is closed. Speed: a ball can get there, not that a shot does |
+| mend: the floor | every switch of milestones 1 and 2 can be reached by a ball (exit 1 only for milestone 1), it touches every target, and it rests nowhere. It named the places where balls lay in VPX to within 2 units | heights: a ramp is a wall to it, and a way under a toy is closed. Speed: a ball can get there, not that a shot does |
 | build | script syntax, no lost keys, no part VPX can't load, none that stands in the ball | whether anything is in the right place |
 | basic, 10 items | the game serves, both flippers answer their buttons, every drain drains, the next ball comes, none is lost | shots |
 | drop sweep | a ball let go anywhere comes back by itself | places the ball only reaches fast, or with other balls in play |
@@ -56,7 +56,7 @@ ball before the drain: no fault.
 
 ## After the first build
 
-1. **Look at four pictures** (`report.md` lists them). `guided-setup.png`: the menu comes and goes; no script can tell. `floor.png`: every blue box
+1. **Look at four pictures** (the report lists them). `guided-setup.png`: the menu comes and goes; no script can tell. `floor.png`: every blue box
    is a place where a wall was opened, with its reason in the report. `overlay.png`: parts on their drawn places. `look.html`: what was read less surely.
 2. **Settle every mended place from the manual's assembly pages:**
    - `cap`: always right. The ball rolls under a pop's cap.
@@ -64,7 +64,8 @@ ball before the drain: no fault.
    - `plate`: most likely a one-way gate drawn from above. Find the gate on the assembly page, put in a `gate` part (`spec-format.md`) and test
      it with a ball from each side. Until then the way is open both ways, and `unplaced` has a note.
    - `pocket`: often a number box hides the way out. The rubber figure and the overhead photo show it.
-   - `face`: the target's face was read off a line, the wall before it off a coarser picture.
+   - `filled`: a shallow pocket was filled up to its lip. Between a pop and a wall this keeps the ball moving, where the real pop would kick it out.
+   - `face`: the target's face was read off a line, the wall before it off a coarser picture. The wall goes back to the target's line.
    - `sloped`: a level edge longer than 25 units. Real ones never are.
 3. **Lanes with one end** (`one way` in the report): on a flat table many end at a toy. Write down which toy, for its milestone.
 4. **Change `title\spec.json`** by hand, then `Start-Title.ps1 ... -From build`: it builds the next `dN` and plays it. From then on the script never
@@ -101,7 +102,7 @@ The draft puts in what a flat table can have. All other devices are in `unplaced
 | `New-TestRom.ps1 failed`, or the picture still shows the menu | `-Redo -At <seconds>`, well after the second at which the menu came up (its header explains) |
 | basic: `trough` or `plunger` fails | the shooter lane: `spec-format.md`, "Parts of milestone 1" (width, `BallRelease`, `swPlunger`) |
 | basic: `flipper` fails | its button number in `devices\<set>.cabinet.txt`, and the coil's row in the device list |
-| a drop fails | the report gives a ready `-Scenario` line for it. `check_floor.py title\spec.json` should show the same place |
+| a drop fails | `build\dN\basic\suite\report.md` gives a ready `-Scenario` line for it. `check_floor.py title\spec.json` should show the same place |
 
 ## How it went on Elvira
 

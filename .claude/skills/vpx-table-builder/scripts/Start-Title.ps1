@@ -14,8 +14,8 @@
 #   play     Play-Test.ps1             flipper shots, every switch, every lamp
 # A step whose output is there is kept; after a step that ran, all later ones run. -From <step> does that step and the later ones again.
 # title\spec.json is never written over once you have changed it: then only build and the tests run (-From draft writes <work>\start\spec-new.json).
-# Writes <work>\start\: one text file per step, and report.md: how long each took, what the tests found, which pictures to look at.
-# Exit 0: a ball could be played (basic check complete) and it came back from everywhere. 1: a step failed, or the tests found something: read report.md.
+# Writes <work>\start\: one text file per step, and report-<build>.md: how long each took, what the tests found, which pictures to look at.
+# Exit 0: a ball could be played (basic check complete) and it came back from everywhere. 1: a step failed, or the tests found something: read the report.
 param(
    [Parameter(Mandatory)][string]$Set,               # the ROM set, e.g. ehoh_113h
    [Parameter(Mandatory)][string]$Manual,            # the operations manual (PDF)
@@ -137,7 +137,7 @@ if (-not $NoTest) {
    $md.Add(''); $md.Add('## Played'); $md.Add('')
    $rep = Join-Path $b 'basic\suite\report.md'
    if (Test-Path -LiteralPath $rep) {
-      Get-Content -LiteralPath $rep | Where-Object { $_ -match '^## (Basic check|Drop sweep)|\| \*{0,2}(FAIL|NOT RUN)' } | ForEach-Object { $md.Add('- ' + ($_ -replace '^## ', '')) }
+      Get-Content -LiteralPath $rep | Where-Object { $_ -match '^## (Basic check|Drop sweep)|\| (FAIL|NOT RUN) \||^\| \d+,\d+ \| .* after \d+ s' } | ForEach-Object { $md.Add('- ' + ($_ -replace '^## ', '' -replace '^\| (\d+,\d+) \| (.*?) \|$', 'a ball let go at $1 lay at $2')) }
    } else { $md.Add('- **no suite report:** `start\basic.txt`') }
    Get-Content (Join-Path $log 'play.txt') -ErrorAction SilentlyContinue | Where-Object { $_ -match '^(FAIL|lamps:|  NEVER LIT|log review)' } | ForEach-Object { $md.Add('- ' + $_.Trim()) }
 }
@@ -147,10 +147,10 @@ $md.Add('- `start\floor.png`: green = where a ball gets to; blue boxes = what wa
 $md.Add('- `start\overlay.png`: the spec on the figure')
 $md.Add('- `manual-read\look.html`: every part that was read less surely')
 if (-not $NoTest) { $md.Add("- ``build\$rev\basic\suite\drops.png``: a ball let go everywhere") }
-$md | Set-Content (Join-Path $log 'report.md') -Encoding utf8
+$md | Set-Content (Join-Path $log "report-$rev.md") -Encoding utf8
 $md
 ''
-"report: $(Join-Path $log 'report.md')"
+"report: $(Join-Path $log "report-$rev.md")"
 "next: references/new-title-runbook.md, 'After the first build'"
 if ($basicExit -or $floor) { exit 1 }
 exit 0

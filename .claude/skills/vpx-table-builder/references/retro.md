@@ -71,3 +71,24 @@ The skill read step by step for a second game, before its manual was downloaded.
 | 6 Suite | Its shot list needs lanes and ramps; an M1 table has none, and the install gate asked for a report all the same | A basic check instead (`autotest-basic.vbs`): trough, plunger, flippers, drains, next ball, ball count. The gate demands all of it | done |
 | 7 Cabinet | Nothing Elvira only. The set's NVRAM on the cabinet is shared with the three Munsters tables there | Install-Cabinet backs it up as before | no change |
 | Questions to Gary | Title, licence tick, OK for SERVER runs | With a set that is here only the title is left | one question |
+
+## The start of a title, tried with Elvira as if she were new (2026-12-22)
+
+Only her manual and ROM set, the documented steps at 508e45a8b, a title folder outside git. No hand fix was needed before a ball could be played. What
+stood in the way, in the order it came up:
+
+| # | Unclear or wrong | Fix | State |
+|--:|:--|:--|:--|
+| 1 | No place for a title that isn't meant for git: three scripts only took `titles/<set>` | `-Title` takes a folder's full path; the draft lives in `<work_folder>\title\` | done |
+| 2 | `render_figure.py` wants page, frame and width typed, though `index.json` has them | `Start-Title.ps1` reads them there | done |
+| 3 | `register_figure.py` with a scale range by hand, though `read_figures.py` lines up the same page by itself | SKILL.md says who needs its picture (only the collision picture); `read_figures.py` should write it | open |
+| 4 | `draft_spec.py` prints "0 parts placed, 17 without a place" first, then the real list | print the last list only | open |
+| 5 | `look.html` lists 80 things and not which ones keep a ball from being played (none) | the report names what blocks milestone 1; the page itself | open |
+| 6 | The order put rules, overlay and review before the first build | SKILL.md: one command first, up to a played build; rules before the shot list | done |
+| 7 | `Build-Table.ps1` ended with 128 (git's) from a copy of the skill outside the repo | it says 0 | done |
+| 8 | The basic check could not run on SERVER alone | `Suite-Test.ps1 -Server 1` for a spec without a shot list | done |
+| 9 | With the first shot in `suite.shots` the basic check is no longer run | said in the runbook | as meant |
+| 10 | The `gate` part was not in `spec-format.md` | added | done |
+| 11 | The ROM folder takes the longest of all steps and needs nothing from the manual; nothing said to start it first | `Start-Title.ps1` makes it beside the others | done |
+| 12 | The draft played, but no ball could get to 5 of its 12 milestone 1 switches (and 2 of 13 of milestone 2), and one drop never came back. The basic check passed all the same | `check_floor.py`, `--mend`; lessons 107 to 109 | done in the draft; at the source (`read_figures.py`) open |
+| 13 | The switch sweep let its ball go straight below each pop, on this table inside a wall | `gen_table.py` takes the nearest side with floor | done |
