@@ -1,0 +1,28 @@
+{
+  "table": "Godzilla Pro (Stern 2021) Nightmare Before Christmas 1.0.2 VPMU EDIT",
+  "hook": "Sub Table1_Init",
+  "coin_switch": 76,
+  "start_switch": 73,
+  "boot_seconds": 15,
+  "period": 5,
+  "rounds": 3,
+  "captive_balls": 1,
+  "trace_file": "F:\\Spike2\\editor\\godzilla-nbc\\v2\\run3\\trace.log",
+  "trace": ["Boneramp006_Hit", "Boneramp012_Hit", "Spinner001_Spin", "Target001_Hit", "Trigger016_Hit", "GiOn", "GiOff"],
+  "inject": [
+    {"find": "usePUP = true", "replace": "usePUP = false"},
+    {"find": "\tPrimitive154.transy = x\r\n",
+     "replace": "\tPrimitive154.transy = x\r\n\tATGtN = ATGtN + 1 : If ATGtN Mod 1000 = 0 Then ATLog \"GameTimer reached its end \" & ATGtN & \" times, GI \" & PadGiCol\r\n"},
+    {"find": "Dim PadInsCol(17), ",
+     "replace": "Dim ATGtN, ATMat(17) : ATGtN = 0\r\nDim PadInsCol(17), "},
+    {"find": "c,rgb(0,0,0),rgb(0,0,0),False,True,0,0,0,0\r\nEnd Sub",
+     "replace": "c,rgb(0,0,0),rgb(0,0,0),False,True,0,0,0,0\r\n\tATMat(n) = ATMat(n) + 1 : If ATMat(n) < 9 Or ATMat(n) Mod 50 = 0 Then ATLog \"material \" & n & \" set (\" & ATMat(n) & \") to \" & Hex(c)\r\nEnd Sub"}
+  ],
+  "placements": [
+    {"name": "bone ramp from the top", "x": 663, "y": 742, "z": 90, "vx": 0.5, "vy": 6, "expect": "Boneramp006_Hit, Boneramp012_Hit: the bones dip"},
+    {"name": "shield lane up through Spinner001", "x": 690, "y": 1165, "z": 25, "vx": 3.5, "vy": -25, "expect": "Spinner001_Spin; VPMU 37"},
+    {"name": "Target001 from the right", "x": 150, "y": 1289, "z": 25, "vx": -14, "vy": 0, "expect": "Target001_Hit; VPMU 27"},
+    {"name": "left ramp top past Trigger016", "x": 200, "y": 332, "z": 141, "vx": -9, "vy": -9, "expect": "Trigger016_Hit; VPMU 62"}
+  ],
+  "notes": "usePUP off: SERVER has no PinUp Player, and its CreateObject error ends the script's start-up code half way (no arrays, no SolCallbacks). The edit is script only: the point of this test is 0 script errors, GameTimer_Timer reaching its end on every tick (about 77 a second) and the materials of arrows 1, 9, 15 and 16 (li023, li031, li036, li037) following the ROM's RGB lamps. The placements only make the ROM change its lamps. Ball 0 is the captive ball at the magnet."
+}

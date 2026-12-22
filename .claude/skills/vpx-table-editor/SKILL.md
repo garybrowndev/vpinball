@@ -7,8 +7,8 @@ description: Change an existing Visual Pinball X table, as close to one shot as 
 
 Gary's goal (2026-12-20): one shot is the ideal, not the expectation. Planned checkpoints where his eye adds real
 confidence are welcome (below); questions a tool can answer are not. Batch what you ask. First run: Godzilla LE 2.6, 70th B&W and NBC Pro
-(`references/godzilla.md`): passed by Gary and swapped in. **NBC's build has a script error on every tick, not repaired yet**
-(same file, "Known bug"): it is why the 0-errors gate below exists.
+(`references/godzilla.md`): all fixed, passed by Gary, swapped in. NBC's first version
+was live for two days with a script error on every tick (repaired 2026-12-22): it is why the 0-errors gate below exists.
 
 Shared with vpx-table-builder (read `../vpx-table-author/README.md`): `Invoke-Vpx.ps1`, `Test-VbsSyntax.ps1`,
 `Cabinet-Lock.ps1`, `Get-ProcessWindows.ps1`, and `references/` `pack-format.md`, `vpx-source-map.md`, `testing.md`, `assets.md`,
@@ -98,7 +98,8 @@ Run it end to end, stopping only at the checkpoints above.
 5. **Write the recipe** (`references/recipes/<table>.json`, one entry per change, each with a `why`): clone a working
    part of the same table (keeps its look), set position/rotation/size; script edits as exact finds with counts.
    A cloned trigger or light keeps its old drag-point outline: rebuild the outline around the new spot (builder lessons 5, 11).
-   For script edits: never read a light's `.Color`/`.ColorFull`, and check what runs after a call you add to an old timer.
+   For script edits: wrap a light's `.Color`/`.ColorFull` in `CLng()` before comparing or calculating, and check what runs after a call you add to
+   an old timer.
    **Checkpoint C1** if the recipe adds or moves geometry: show the plot and the change list, then continue offline while waiting.
 6. **Apply and rebuild**: `apply_recipe.py --dry-run`, then for real; `packEdit -> edited.vpx -> packCheck`, diff
    (every written key survives); `Test-VbsSyntax.ps1` on `EDIT.vbs`; plot `packCheck`.
@@ -115,8 +116,8 @@ Run it end to end, stopping only at the checkpoints above.
 9. **Gary plays**, in the same window: one `AskUserQuestion` set, a question per change plus "close VPX?". Read the
    switch counts and the script-error count before closing VPX, or right after if he quit it himself. Errors = not passed,
    whatever the answers were. Release the lock.
-10. **Swap on his yes** (ask with a recommendation, all tables at once), holding the lock and with none of these tables
-    open on the cabinet: originals and their `.pre-*` siblings and the
+10. **Swap on his yes** (ask with a recommendation, all tables at once), with none of these tables open on the
+    cabinet (read the running VPX's command line; renaming needs no lock, launching does): originals and their `.pre-*` siblings and the
     EDIT launchers to `Spike2\retired\`, rename `EDIT.*` to the original names (existing launchers, backglass and NVRAM
     keep working), hash-check, update TEST-GUIDE, setup-log, inventory. Never delete.
 
@@ -146,8 +147,7 @@ inserts flash (the old code writes light states between the ROM's updates; the c
 500 ms), lost frames (old per-tick work), animations reacting to nothing. Find every `*_Timer` the old init starts and
 every loop writing `.State`, colours, `UpdateMaterial` or `.image`; stop the writer, don't fight it; write on change
 instead of every tick. Measure: `pm-audit.ps1`, fps and GPU busy, on a build whose log has 0 errors.
-NBC Godzilla went from 136.5 to 144.0 fps, but with part of its timer dead from my own script error: measure it again after
-the repair.
+NBC Godzilla: 136.5 -> 143.9 fps.
 
 ## Scripts (this skill)
 
