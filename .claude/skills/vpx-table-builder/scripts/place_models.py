@@ -5,6 +5,7 @@ per toy. Toys never touch play: no collision, no hit events, `toy` on.
 
 gen_table.py can call place(pack, looks, work_dir) right after it has written table.json; it returns the part names added. The meshes and
 images stay in the work folder on SERVER ("mesh"/"image" are paths inside it): they are models of someone's toys, not for the repo.
+A model's "lit" (0..1) is how much of its own colour shows without light, as at the plates (looks_build.py, LIT).
 A toy that swings with a moving part ("hinge") is not static: its mesh is written in that part's frame, and script_lines(looks) gives the
 VBScript that turns and slides it with the motor.
 """
@@ -87,7 +88,7 @@ def place(pack, looks, work_dir, group='Layout'):
             shutil.copy2(src, dst)
         save(os.path.join(pack, 'parts', n + '.json'),
              dict(PRIMITIVE, part_group=group, named_layer=group, image=m.get('image_name', 'Toy_' + p['model']), material=m.get('material_name', 'Toy ' + p['model']),
-                  static_rendering=not h, mesh='meshes/' + n + '.glb', position=dict(zip('xyzw', [*map(float, at), 0.0])),
+                  disable_lighting_top=float(m.get('lit', 0)), static_rendering=not h, mesh='meshes/' + n + '.glb', position=dict(zip('xyzw', [*map(float, at), 0.0])),
                   size={'x': k, 'y': k, 'z': k, 'w': 0.0}, **turns))
         names.append(n)
     table['parts'] += names

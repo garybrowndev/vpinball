@@ -51,8 +51,10 @@ Sub BldSndInit   ' last line of Table1_Init
 	If Err.Number <> 0 Then BldSndFail "start"
 End Sub
 Sub BldSndOptions   ' Table1_OptionEvent: two sliders in the F12 menu
-	BldSndVol = Table1.Option("Mechanical sounds", 0, 1, 0.05, 1, 1)
-	BldSndRoll = Table1.Option("Ball rolling sound", 0, 2, 0.1, 1, 1)
+	' squared: VPX plays the square root of a volume (SoundPlayer.cpp ApplyVolume), so without it half was only 3 dB less and 0.05 only 13. Now 6 and 26; 1 stays 1,
+	' and the rolling ball at 2 is 6 dB louder, not 3 (a fast one is at VPX's limit already and stays as it is)
+	BldSndVol = Table1.Option("Mechanical sounds", 0, 1, 0.05, 1, 1) ^ 2
+	BldSndRoll = Table1.Option("Ball rolling sound", 0, 2, 0.1, 1, 1) ^ 2
 End Sub
 Sub BldSndCoil(n, e)
 	If BldSndOff Then Exit Sub

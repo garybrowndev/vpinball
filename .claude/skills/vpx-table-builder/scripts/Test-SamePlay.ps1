@@ -7,7 +7,8 @@
 #    A difference stops here, unless -Force: then the full suite is due, not this.
 # 2. Live (same_play.py): the same placed balls on -Ref twice and on -New once, side by side on the cabinet, so all three meet the same load.
 #    Who leaves the common path first? With nothing changed, each of the three equally often.
-# 3. Where -New left first, those balls run again, three times each on both builds (a real difference comes back). Then frame rates side by side.
+#    A big change shows here. A small one touches one or two of 98 balls and drowns in the total, so:
+# 3. Where -New left first, those balls run again in three more runs of each build, and each ball is judged by itself (same_play.py again).
 # It can't see: what only a flipper in motion does (the offline check covers the flippers), and anything the looks do to the ROM.
 # Exit 0 = same, 1 = different, 2 = could not be judged. Result: build\<New>\<Tag>\same-play.md
 param(
@@ -60,9 +61,9 @@ python -X utf8 (Join-Path $PSScriptRoot 'same_play.py') compare $spec $out --ref
 $code = $LASTEXITCODE
 $again = Join-Path $out 'again.txt'
 if ((Test-Path $again) -and @(Get-Content $again | Where-Object { $_ }).Count) {
-   "== 3. again: the $(@(Get-Content $again).Count) balls where $New left first, three times each"
-   Invoke-Lists $again @(@($Ref, "$New-$Tag-c"), @($New, "$Tag-new2"))
-   python -X utf8 (Join-Path $PSScriptRoot 'same_play.py') again $spec $out --ref (& $dir $Ref "$New-$Tag-c") --new (& $dir $New "$Tag-new2")
+   "== 3. again: the $(@(Get-Content $again).Count) balls where $New left first, in three more runs of each build"
+   Invoke-Lists $again @(foreach ($i in 2..4) { , @($Ref, "$New-$Tag-r$i"); , @($New, "$Tag-r$i") })
+   python -X utf8 (Join-Path $PSScriptRoot 'same_play.py') again $spec $out --ref (& $dir $Ref "$New-$Tag-a") (& $dir $Ref "$New-$Tag-b") @(2..4 | ForEach-Object { & $dir $Ref "$New-$Tag-r$_" }) --new (& $dir $New "$Tag-new") @(2..4 | ForEach-Object { & $dir $New "$Tag-r$_" })
    if ($LASTEXITCODE) { $code = 1 }
 }
 "result: $(Join-Path $out 'same-play.md')  $(if ($code) { 'DIFFERENT' } else { 'SAME' })"
