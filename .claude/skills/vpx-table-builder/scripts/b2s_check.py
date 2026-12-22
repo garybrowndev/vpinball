@@ -37,6 +37,7 @@ u.GetDC.argtypes = [W.HWND]
 u.ReleaseDC.argtypes = [W.HWND, W.HDC]
 g.BitBlt.argtypes = [W.HDC, C.c_int, C.c_int, C.c_int, C.c_int, W.HDC, C.c_int, C.c_int, W.DWORD]
 u.PrintWindow.argtypes = [W.HWND, W.HDC, W.UINT]
+u.IsWindow.argtypes = [W.HWND]
 g.SelectObject.argtypes = [W.HDC, W.HGDIOBJ]
 g.CreateCompatibleDC.argtypes = [W.HDC]
 g.DeleteDC.argtypes = [W.HDC]
@@ -68,7 +69,15 @@ def shot(h, w, hh, ask=True):
     bm = g.CreateDIBSection(dc, bi, 0, C.byref(p), None, 0)
     o = g.SelectObject(dc, bm)
     if ask:
-        ok = u.PrintWindow(h, dc, 0)
+        for _ in range(12):                              # Windows refuses it now and then on a busy machine
+            C.set_last_error(0)
+            ok = u.PrintWindow(h, dc, 0)
+            if ok:
+                break
+            why = C.get_last_error()
+            time.sleep(1)
+        else:
+            print('PrintWindow refused 12 times, Windows error %d, window %s' % (why, 'still there' if u.IsWindow(h) else 'gone'), flush=True)
     else:
         own = u.GetDC(h)
         ok = g.BitBlt(dc, 0, 0, w, hh, own, 0, 0, 0xCC0020)
