@@ -60,6 +60,7 @@ and script recipes are in `../../vpx-table-author/shared/references/craft.md` an
 | Any lane, narrowest | 1⅛ in; 1¼ in is better | 53; better 59 | [29] E |
 | Side walls of a wide ramp mouth | curve of 12 to 18 in radius | 565 to 847 | [37] D |
 | Flipper stroke | 25-30 ms up, about 60 ms back | - | [122] M |
+| Raised bat, real Elvira | about 16° above the line through both pivots (14 to 17 measured, error about 2); whole stroke 48 to 51° | end angle about 74 | O: two machines on video, both bats (`titles/ehoh/rules.md`, V9) |
 | End-of-stroke switch | opens the last 4.5 to 6° | - | [122] M |
 | Pops | 8 hits back and forth in under half a second | - | [148] M |
 | Ball search | after about 15 s without a switch; not while the ball is in the shooter lane or held on a bat | - | [106] E |
@@ -94,6 +95,9 @@ three times as fast as the slope alone explains, because it rubs until it rolls.
 | Real Elvira, right flipper to the left orbit | 49 units, 5.9 mph, about ±10 % | O: one shot, five video frames, mapped with 15 lamps and both pivots (`titles/ehoh/rules.md`) |
 | Most flipper shots on real games | 5 mph or less, about 41 units | [33] M, by one hobbyist with free software |
 | Our Elvira, all shots | median 46; from 40 (near the pivot) to 56 (half way down the bat) to 30 (near the tip) | O: 933 shots |
+| Real Elvira, trunk kicker across the playfield | 30 to 40 units, about 4 to 5 mph | O: two balls on one video; the place is outside the mapped lamps, so rough |
+| Real Elvira, ball let go by the house's post | rolls off: 3 to 4 units on average over its first 0.6 s | O: one video, time from the lock to the top lane |
+| Real Elvira, ramp ball from the inlane switch to the bat | the wire drops it at the inlane's top, where it nearly stops; then 0.38 to 0.47 s; 5 to 6 units (0.25 to 0.34 m/s) just before the bat | O: seven balls, two machines (V11) |
 | Fastest balls | not flipper shots: kickbacks, slings, pops, slap saves | [33] D |
 
 On one real game, The Shadow, a shot and its neighbour were 8 ms of flip timing apart [33] M. A shot window much narrower than that is
@@ -181,7 +185,11 @@ ball roll out by its own weight [145] D. The exit drops the ball into its inlane
 - A steeper inlane returns the ball faster [28] D.
 - A gap in the divider between inlane and outlane lets a clean feed turn into a drain [28] D.
 - **Test:** slow (2) and fast (14) down each inlane, and a ramp's drop into it. Expect the inlane switch, no height change, and
-  the ball rolling along the bat. Then hold the bat up: a slow ball must stop in the cradle.
+  the ball rolling along the bat. Then hold the bat up: the ball must go over its tip onto the other bat, not down between them. On
+  two real Elviras 6 of 6 inlane balls did, slow, fast or off a ramp [188, 189] D. A held bat traps a ball that drops onto it from
+  the playfield (4 of 4), or one that has nearly stopped near its base.
+- A raised bat on those two machines is 14-17 degrees above the line through the pivots, a stroke of 48-51 degrees (error about 2)
+  [188, 189] D.
 - **Outlanes:** width is a difficulty setting, with adjustable posts [81, 142] E. Use the middle position unless the manual says.
 
 ### Flippers
@@ -191,6 +199,8 @@ ball roll out by its own weight [145] D. The exit drops the ball into its inlane
 - Later on the bat (nearer the tip) sends the ball further across to the far side [70] D.
 - **Backhands** come off the part of the bat near the pivot. They are weaker and less exact, and easier for shots near the
   middle [35, 70] D. On Elvira they are the safe way into the crypt [177] D, so test them.
+- **A held bat traps a ball that drops onto it or comes slowly near its base** [70] D. A ball that rolls in along the inlane, or a
+  fast ramp feed, crosses to the other bat [35] D; counts in `titles/ehoh/rules.md`, V10. Don't raise the bat to stop it.
 - A ball that meets a held bat should bounce only a little [78] E. In VPX too low an end-of-stroke torque makes the held
   bat springy [118, 122] E.
 - A backhand that makes a fast orbit means the bat is too strong [122] E.
@@ -328,10 +338,39 @@ slower than about 20 (I). Bad: between the bats, an outlane, or fast across a sl
 **When sources disagree** about a path, this order settled Elvira's:
 1. What the game's own code does: its readme, and which switch opens or shuts which coil in our logs.
 2. The manual's figure, looked at directly.
-3. Video of the real machine, frame by frame. A lit playfield can be mapped to our units with lamp positions, which gives
-   positions and speeds. VPX's own experts tune against video too [122] E.
+3. Video of the real machine, frame by frame, on more than one machine: "Settle it on video" below. VPX's own experts tune
+   against video too [122] E.
 4. A player who shows the shot while describing it.
 5. Rulesheets, then memory, ours or anyone's. Tell the person whose memory it contradicts, with the evidence; don't just overrule it.
+
+### Settle it on video
+
+Use it when sources disagree, when a document is silent, or when someone remembers it differently. It answers "which way, how fast, how
+often", with times anyone can check. It settled three Elvira questions in one evening (O): a house ball that was held leaves right, 16 of
+16 on four machines; one that was not held goes left, 3 of 3 on a fifth; the trunk throws its balls across the playfield, 5 of 5 on three.
+
+1. **Pick videos by their picture.** Search "<title> gameplay", "stream", "tournament". You need the whole playfield from above and the game's
+   display in the same picture. Take at least three different machines: one machine can be out of level or broken.
+2. **Find the moments.** Captions give multiball starts. The display gives the rest: Elvira's bottom bar goes dark in every mode intro, so
+   `VB.scan` finds them by itself. No captions or bar: look at `VB.sheet` of the display only.
+3. **Make a time-slice picture** (`VB.slice`): time runs right, the playfield's length runs down, one strip per band across. A ball is a
+   slanted line, a lamp flash an upright bar, a blinking insert a dashed level line. It shows balls you can't see by eye in a dark corner.
+4. **Check that the event is the one you mean.** Read the display just before it. Two of our "house releases" said "back door sneak-in": those
+   balls never were in the house, and came out somewhere else.
+5. **Draw the path of every event you count** (`VB.trail`), or look at its frames. A time-slice says when and how high, not which lane: we
+   first counted a left-ramp shot, a right-ramp shot and a later flipper shot as house balls, sent the count out, and had to correct it.
+   The path from the shot to the place the ball comes back must be in the pictures. If a lamp flash hides it, the event doesn't count.
+6. **Take the odd machine seriously.** One machine sent every house ball left. That was no error: its house never held the ball, and
+   Stern's readme says the game gives the award anyway when the diverter is disabled. The odd case showed what the direction depends on.
+7. **For units and speed,** read 8 or more lamps and both pivots off one frame and run `video_to_vpx.py`. The same file takes the ends of
+   the bats (`VB.bats`) and prints their angles. Measure the bat at rest too: the manual gives that angle, so it shows the error.
+8. **Count, and give the count:** "16 of 16 right, four machines", with a link and second for each. Say what you did not see.
+
+Limits: 480p is enough for a path; speed needs 720p. Positions outside the lamps you mapped are extrapolated. From above you can't see
+height, and a raised ball looks shifted. A machine on video may be badly set up, so one odd ball proves nothing.
+Tools: `scripts/video_ball.js` (runs in the video's page, downloads nothing) and `scripts/video_to_vpx.py`. Run one job at a time: with four
+at once SERVER stood at 100 % and its VPX test copies, which run at lower priority, would have lost their timing. Keep pictures
+of other people's videos on SERVER, not in the repo.
 
 A shop's guide and a database page described features Elvira doesn't have. Check any web page about a game against the manual before
 using it.
@@ -364,8 +403,8 @@ there for a reason.
 1. **The game's readme.** Stern's SPIKE 2 sets carry it: `data/*README*.TXT` inside the ROM zip (all 15 zips in
    `F:\Spike2\roms-*`, 13 titles, 2026-12-21; the three Chicago Gaming remakes have none). Search it for: gate, loop, orbit, ramp, lock, diverter, drop target,
    stuck, search, kick, plunge.
-2. A community rulesheet, two tutorials that show the playfield, and the maker's feature list. Captions are enough for the rules; watch
-   the video for paths.
+2. A community rulesheet, two tutorials that show the playfield, and the maker's feature list. Captions are enough for the rules; for
+   paths use "Settle it on video" (section 7).
 3. **One row per shot:** flipper, switches in order, what must be hit first, where it returns, source and trust. Add a row for weak, normal
    and hard where they differ, and one for each plunge strength.
 4. **One row per device:** what qualifies it, which coil or motor answers, how it lets go.
@@ -377,7 +416,7 @@ the ball. Test the unqualified case too: a trunk that swallows every ball is as 
 
 ## 10. What we don't know
 
-- In 186 sources we found no measured bounce values for steel or plastic guides, rolling resistance, orbit or ramp losses, plunger
+- In all our sources we found no measured bounce values for steel or plastic guides, rolling resistance, orbit or ramp losses, plunger
   speeds, or gate and kicker forces. The VPX rubber curve is the only measured bounce data we found [118, 121] M.
 - We found no designer giving a shot angle, a ramp width or a ball speed in numbers.
 - Our real-machine speed is one shot on one video. Three or four more, from both flippers, would make it a proper reference.

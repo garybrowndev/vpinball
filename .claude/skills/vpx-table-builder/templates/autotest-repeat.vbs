@@ -6,7 +6,7 @@
 '   roll     the ball held at one exact cradle state (no speed, no spin) until the bat drops
 '   pin      as roll, and in the millisecond the bat fires the ball gets one exact state: the first pin shot's own, or
 '            pin@x/y/vx/vy/ax/ay/az. What still differs between two such shots comes from the engine or the bat
-'   calc     as pin, the state computed for that % (autotest.vbs ATFlipCalc): the one flip: and aim: shots get
+'   calc     as pin, the state computed for that % (autotest.vbs ATFlipCalc): the one flip: shots get
 '   calm     the calc state on an empty bat: the ball stays parked until the bat fires, so the bat has rested 0.5 s with nothing on
 '            it. VPW's polarity correction does not see such a ball (its trigger never saw it arrive): compare it with vpw0
 ' settings, joined with +; each one is base or tokens joined with _:
@@ -142,7 +142,8 @@ Sub ATPhysRepeat(bl, t)   ' every ms (FlipTimer), before the engine's own step
 			pct = atRpPct : If ATRpHas("pc", v) Then pct = pct + v * (atRpI \ (UBound(atRpC) + 1) - (atRpN - 1) / 2)
 			If (frac * 100 >= pct And atRpStart <> "calm") Or t >= 2000 Or (atRpStart = "calm" And t >= 500) Then
 				If atRpStart = "calc" Or atRpStart = "calm" Then
-					v = 0 : r = ATRpHas("dt", v) : ATSetState bl, ATFlipCalc(atPhysSide, pct, v)
+					v = 0 : r = ATRpHas("dt", v) : r = ATFlipCalc(atPhysSide, pct, v)
+					If IsArray(r) Then ATSetState bl, r Else ATLog "REP no computed state for " & pct & " %"
 				ElseIf Left(atRpStart, 3) = "pin" Then
 					If Len(atRpStart) > 4 Then
 						r = Split(Mid(atRpStart, 5), "/")

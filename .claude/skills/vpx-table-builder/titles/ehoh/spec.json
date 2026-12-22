@@ -38,11 +38,11 @@
     {"type": "wall", "name": "TopLeftArc", "points": [[0, -20], [470, -20], [470, 0], [430, 0], [350, 28], [270, 55], [197, 80], [163, 90], [135, 100], [113, 111.5], [92, 125], [76, 140], [62, 157], [50, 175], [40, 195], [31, 220], [27.5, 243], [26.5, 265], [27.5, 400], [31, 465], [36, 520], [50, 655], [70, 760], [85, 840], [98, 902], [101, 914], [0, 914]], "height": 60, "visible": true, "material": "Metal", "milestone": "M6.9", "approx": true, "src": "p38 rubber figure (drawn without ramps; x 3.925, -170 / -578): the left orbit's outer wall as one outline. From the back wall (430,0) down the drawn line 350,28 -> 270,55 -> 197,80, round the drawn arc 135,100 / 92,125 / 76,140 / 50,175 / 40,195 / 31,220 to x 26.5 at y 265, straight to y 400, then slanting out to 98,902 (31,465 / 36,520 / 50,655 / 70,760 / 85,840), where the trunk begins. Until M6.8 the arc ran up to 60 further out (it had been taken from the clear ramp's U-turn plastic on p17), a straight wall stood at x 18 with a 6-unit step to the arc at y 300, and right-flipper orbit shots (17 degrees) bounced off it near y 600 into the divider's corner (r88 full1)"},
     {"type": "wall", "name": "LeftOrbitDivider", "points": [[98, 232], [129, 212], [126, 233], [125, 248], [124, 358], [113, 366], [105, 360], [100, 349], [98, 335]], "height": 50, "visible": true, "material": "Metal", "milestone": "M6.9", "approx": true, "src": "M6.5: the left orbit's right wall and the garage lock's left wall as one solid strip. Left face x 98 = p17 orbit right wall (5985 x 99-101, y 248-368; return flange lines 5954/5959/5962/5963 x 91-105 above it). Right face x 124-125 = the lock's left guide (6153/6173/6312/6313, x 116-124, y 230-403, which carries the 39-41 opto board). Pointed top at 102,150 and a slope 106,222 -> 125,248 so no ball can rest on the strip's top. Starts at y 150, not 121 where p17's flange starts: from 121 the orbit's entry between it and the top arc was ~49, under a ball. Bottom edge stops at y 358-368 as before (the lock exit gap the post closes; p17 draws no gap, m5 conflict 1). M6.9: the lower end is rounded (98,335 -> 105,360 -> 113,366): a ball coming off the outer wall used to stop on the corner at 98,368 (r88 full1: 26 -> 19, 26 -> 21). p38 draws the wall on to y 417 with the lock post below it at 110,430 and the lock's floor from 157,447 to 92,492; our lock (post 121,392) is 40 higher, so the end stays above its exit. Its top ends at y 232, where GarageLoop goes on (it was a point at 102,150 in the middle of the drawn lane)"},
     {"type": "wall", "name": "LeftOrbitLowerGuide", "points": [[131, 478], [112, 480], [96, 491], [91, 502], [92, 517], [116, 605], [131, 605]], "height": 50, "visible": true, "material": "Metal", "milestone": "M6.9", "approx": true, "src": "p38 rubber figure (drawn without ramps; x 3.925, -170 / -578): the left orbit's right side beside the left ramp, 92,492 -> 89,502 -> 91,515 -> 115,605 (under plastic -24, behind the blue target at ~120,630, which the spec does not have yet). Its top slopes left like the drawn lock floor, so a ball let out of the garage lock rolls over it into the orbit lane"},
-    {"type": "wall", "name": "GarageLockRight", "height": 50, "visible": true, "material": "Metal", "milestone": "M6.9", "approx": true, "src": "M6.5: p17 6303 (x 183-188, y 230-283) + 6315/6316 (185,283 -> 207,402): the wall between the lock lane and the garage lane, now from y 226 (was 262). Ends at 207,402 where the chute floor is 59 high, so the wall (50) stays under it. Pointed top (186,227; M6.9: was 185,220, p38 draws the tip there and a ball needs 55 under GarageLoop) instead of a guide's flat 6-wide end: a ball could balance on the flat end (sink check). Its top end is free: a garage ball crosses above it into the lock; M6.9: p38 draws it as a wedge, not a thin wall (top 181,229 -> 218,222, right edge 222,240 -> 233,320), with the garage lane 70-75 wide beside it. The thin wall let a garage shot run up at x 215 and hit GarageLoop's top square: up and straight back down (r90sc, 0 of 3). The wedge puts it at the loop's right side, so it rolls round into the lock (r90sd, 5 of 5)", "points": [[186, 227], [218, 221], [222, 240], [225, 270], [229, 300], [230, 322], [224, 337], [218, 352], [213, 368], [210, 385], [210, 402], [204, 402], [196, 363], [189, 323], [185, 283], [182, 255], [183, 234]]},
-    {"type": "wall", "name": "HouseLeftWing", "points": [[300, 171], [361, 170], [367, 245], [378, 412], [340, 400], [336, 383], [270, 389], [288, 352], [308, 312], [303, 290], [294, 250], [286, 209], [275, 195], [262, 183]], "height": 60, "visible": false, "milestone": "M6.9", "approx": true, "src": "M6.5: everything solid at playfield level between the left ramp and the stairs, as ONE outline (replaces HouseLeftFoot, GaragePassageRight, GarageLockTop and fills the open basin behind them). Edges: top 192,80 -> 259,57 = p17 4246 (192,80 -> 290,46), the lower side of the lane round the top; 259,57 -> 296,170 = the back-door pocket's left wall, p17 15230 (264,71 -> 286,139) extended; 296,170 -> 376,245 inside HouseBaseLeft; 376-378 = just left of the stairs (HouseRampStairs left edge x 380); 378,412 -> 340,400 inside the gargoyle bracket behind target 45 (HouseBracketL); 336,383 -> 270,389 the front = the drawn front edge of the raised garage-sign plate (p17 dark line y 388 at x 270, 386 at 290, 384 at 310, 382 at 330; plate 216-350 x 311-392, label 38, plastic 830-5066-27), solid under it; 270,389 -> 266,350 the garage passage's right wall behind drop target 38. M6.8b: the front was a straight line at y 416 with a corner at 286,416, 24-28 below the drawn plate edge: that invisible corner was the wall Gary hit ('an invisible wall that stops the ball' at the drop; r74/r76/r77q garage shots all bounced off it at 285,441). le.png shows open glitter floor below the plate at x 260-330, y 360-430; 277,313 -> 260,146 the garage roof's right edge (p17 7934/7966 197,152-256,146-275,313-215,320, the panel with two lamp sockets); 260,146 -> 192,110 the garage top, sloped so a ball going up is turned LEFT toward the lock (p17 draws the panel top flat at y 146-152); M6.8: lane-side corner lowered 259,57 -> 259,77 (and 192,80 -> 192,96). The drawing's edge (p17 4246, 192,80 -> 290,46) would leave a 46-wide top lane, narrower than a ball, so on the real machine it is the house plastic overhanging the lane, not a wall at ball height. r80lf/r80lg: every launch and full plunge hit the old corner and dropped into the back door; M6.9: 7 lower again (259,84 / 192,103): a left-flipper right orbit at speed 19 passes with its underside at y 76-77 and clipped the old corner (r90ob: 18.7 -> 9). p38, without ramps, draws nothing solid at the corner at ball height. M6.9: its top left (192,103 / 259,84 / the pocket wall to 296,170) is gone: p17 15230 (264,71 -> 286,139) is the edge of the raised stair landing, not a wall, and p38 has nothing solid there at ball height. A right orbit crossing the top at 14.5 sagged to y 80 and hit that corner head-on (r90sa, 4 of 4). The floor-level edge is GarageLoop; M6.9: the garage lane's right wall is p38's guide 262,183 -> 286,209 -> 294,250 -> 308,312 (was 277,313 -> 283,235, which left 49 beside the wedge), then in under the sign plate to 270,389; M6.9 house: right side on the re-traced stairs' left edge (361,170 -> 367,245 -> 378,412); it is higher (60) than the stairs there and stood 9 into the channel"},
+    {"type": "wall", "name": "GarageLockRight", "height": 50, "visible": true, "material": "Metal", "milestone": "M6.9", "approx": true, "src": "M6.5: p17 6303 (x 183-188, y 230-283) + 6315/6316 (185,283 -> 207,402): the wall between the lock lane and the garage lane, now from y 226 (was 262). Ends at 207,402 where the chute floor is 59 high, so the wall (50) stays under it. Pointed top (186,227; M6.9: was 185,220, p38 draws the tip there and a ball needs 55 under GarageLoop) instead of a guide's flat 6-wide end: a ball could balance on the flat end (sink check). Its top end is free: a garage ball crosses above it into the lock; M6.9: p38 draws it as a wedge, not a thin wall (top 181,229 -> 218,222, right edge 222,240 -> 233,320), with the garage lane 70-75 wide beside it. The thin wall let a garage shot run up at x 215 and hit GarageLoop's top square: up and straight back down (r90sc, 0 of 3). The wedge puts it at the loop's right side, so it rolls round into the lock (r90sd, 5 of 5); M6.9: its lane side is one straight line, as p38 draws it above and below the clear plastic (218,222 -> 231,318 and 243,392 -> 249,425), leaning left like a right-flipper shot. The funnel guessed under the plastic threw shots left of the middle across the lane (r112go). Below 425 it runs back to the chute's edge (236,478), right of the ramp", "points": [[186, 227], [217, 221], [224, 268], [231, 318], [243, 392], [249, 425], [248, 434], [242, 456], [236, 478], [233, 470], [231, 445], [229, 425], [226, 406], [204, 402], [196, 363], [189, 323], [185, 283], [182, 255], [183, 234]]},
+    {"type": "wall", "name": "HouseLeftWing", "points": [[300, 171], [361, 170], [367, 245], [378, 412], [340, 400], [336, 388], [328, 388], [312, 306], [307, 290], [297, 251], [287, 208], [275, 195], [262, 183]], "height": 60, "visible": false, "milestone": "M6.9", "approx": true, "src": "M6.5: everything solid at playfield level between the left ramp and the stairs, as ONE outline (replaces HouseLeftFoot, GaragePassageRight, GarageLockTop and fills the open basin behind them). Edges: top 192,80 -> 259,57 = p17 4246 (192,80 -> 290,46), the lower side of the lane round the top; 259,57 -> 296,170 = the back-door pocket's left wall, p17 15230 (264,71 -> 286,139) extended; 296,170 -> 376,245 inside HouseBaseLeft; 376-378 = just left of the stairs (HouseRampStairs left edge x 380); 378,412 -> 340,400 inside the gargoyle bracket behind target 45 (HouseBracketL); 336,383 -> 270,389 the front = the drawn front edge of the raised garage-sign plate (p17 dark line y 388 at x 270, 386 at 290, 384 at 310, 382 at 330; plate 216-350 x 311-392, label 38, plastic 830-5066-27), solid under it; 270,389 -> 266,350 the garage passage's right wall behind drop target 38. M6.8b: the front was a straight line at y 416 with a corner at 286,416, 24-28 below the drawn plate edge: that invisible corner was the wall Gary hit ('an invisible wall that stops the ball' at the drop; r74/r76/r77q garage shots all bounced off it at 285,441). le.png shows open glitter floor below the plate at x 260-330, y 360-430; 277,313 -> 260,146 the garage roof's right edge (p17 7934/7966 197,152-256,146-275,313-215,320, the panel with two lamp sockets); 260,146 -> 192,110 the garage top, sloped so a ball going up is turned LEFT toward the lock (p17 draws the panel top flat at y 146-152); M6.8: lane-side corner lowered 259,57 -> 259,77 (and 192,80 -> 192,96). The drawing's edge (p17 4246, 192,80 -> 290,46) would leave a 46-wide top lane, narrower than a ball, so on the real machine it is the house plastic overhanging the lane, not a wall at ball height. r80lf/r80lg: every launch and full plunge hit the old corner and dropped into the back door; M6.9: 7 lower again (259,84 / 192,103): a left-flipper right orbit at speed 19 passes with its underside at y 76-77 and clipped the old corner (r90ob: 18.7 -> 9). p38, without ramps, draws nothing solid at the corner at ball height. M6.9: its top left (192,103 / 259,84 / the pocket wall to 296,170) is gone: p17 15230 (264,71 -> 286,139) is the edge of the raised stair landing, not a wall, and p38 has nothing solid there at ball height. A right orbit crossing the top at 14.5 sagged to y 80 and hit that corner head-on (r90sa, 4 of 4). The floor-level edge is GarageLoop; M6.9: the garage lane's right wall is p38's guide 262,183 -> 286,209 -> 294,250 -> 308,312 (was 277,313 -> 283,235, which left 49 beside the wedge), then in under the sign plate to 270,389; M6.9 house: right side on the re-traced stairs' left edge (361,170 -> 367,245 -> 378,412); it is higher (60) than the stairs there and stood 9 into the channel; M6.9: the front 336,383 -> 270,389 is gone. It was the edge of the clear plastic above (830-5066-27), and its corner at 270,389 stopped 40-fast flipper shots dead (r112gm, 1 ms trace): only 10 units of the mouth let a ball through. The LE photo shows open glitter floor from the left ramp to the gargoyle bracket (x 250-330, y 330-440). The lane's right wall now runs on along p38's guide (293,205 -> 311,305) to the bracket at 327,388; the guide's left edge read again at 5x: 287,208 -> 297,251 -> 307,290 -> 312,306 (was up to 4 left of it, with a kink at 303,290)"},
     {"type": "wall", "name": "GarageLoop", "points": [[98, 232], [137, 187], [150, 176], [165, 166], [185, 158], [207, 154], [228, 152], [300, 171], [262, 183], [235, 164], [207, 158], [182, 162], [160, 174], [140, 191], [129, 212]], "height": 50, "visible": true, "material": "Metal", "milestone": "M6.9", "approx": true, "src": "p38 rubber figure (drawn without ramps; x 3.925, -170 / -578): the steel loop round the top of the garage, ring centre ~205,235, inside radius ~76. Inside it turns a ball that comes up the garage passage left and down into the lock lane (39-41). Outside it is the left orbit's inner wall (98,232 -> 137,187, then over the top) and, from 228,152 to 300,171, the slope that brings a slow ball behind the house down to the back door (47). It closes the gap through which garage balls got into the orbit"},
     {"type": "wall", "name": "HouseBaseUnderStairs", "points": [[360, 158], [455, 148], [460, 232], [367, 238]], "height": 45, "visible": false, "milestone": "M6.5", "approx": true, "src": "M6.5: as M6.3 (the house base under the stairs, height 45 under the stairs surface: 71 at y 157, 49 at y 236) but its back edge now 377,157 -> 455,148, on the straight line from HouseBaseRight's 592,131 to HouseBaseLeft's 292,167 (6.9 deg). M6.3's 377,152 -> 455,150 was nearly level (1.5 deg): a ball under the house sliding along it toward the back door barely moves and can stall (sink check); M6.9 house: left side follows HouseBaseLeft (359,158 -> 366,241)"},
-    {"type": "droptarget", "name": "sw38", "x": 252, "y": 412, "rot": -15, "switch": 38, "label": "Garage Drop Target", "milestone": "M6.5", "approx": true, "src": "M6.5: across the garage passage at its narrow end, facing down-right toward the right flipper. le.png: the blue tombstone stands on the left of the passage, base about 213-260 x 400-412; p17: its opto/bracket at x 213-237, y 360-427 and a rotated box at 222-273 x 422-477. Centre moved right from the photo's ~237 to 252 so the target stays clear of the chute's underside (chute right edge x 228, floor 55 at y 412). Passage here: 209 (GarageLockRight end) to 276 (HouseLeftWing) = 67; the gap left of the target must stay under 52 (needs the target's hit width >= 50: check)"},
+    {"type": "droptarget", "name": "sw38", "x": 279, "y": 336, "rot": -5, "switch": 38, "label": "Garage Drop Target", "milestone": "M6.9", "approx": true, "src": "M6.9, LE photo: the green tombstone in the slot in the floor (slot x 248-313, y 308-357, wooden edge; both at floor level, so no parallax). Face about 50 wide (VPX is 1.1 x size_x), turned slightly to the right. It fills the garage lane between GarageLockRight (224-230) and HouseLeftWing (318): 30 and 14 beside it, less than a ball. Before: 252,412, taken from the blue panel left of the lane, which is a plastic on a bracket (raised: it shows ~40 higher in the photo than p17/p38 draw it), not the target", "size_x": 46},
     {"type": "trigger", "name": "Backdoor", "x": 311, "y": 139, "radius": 30, "milestone": "M6.5", "approx": true, "src": "M6.5: the low corner of the back-door pocket, where any ball behind the house comes to rest: HouseLeftWing's pocket wall (259,57 -> 296,170) meets HouseBaseLeft's top (292,167 -> 370,157), and every floor edge under the house falls toward it (HouseBaseRight top 592,131 -> 455,148, UnderStairs 455,150 -> 377,152, HouseBaseLeft 370,157 -> 292,167). Computed rest point 312,139. Test evidence: balls stalled at 295-297,141 (r6x), 46 from the old trigger at 300,95. p17: label 47 at 284-347 x 52-100 (opto 47 at the pocket's mouth), label 48 at 330-380 x 115-160 (cellar VUK at its bottom). Lock entry as before (pulse 47, max_speed 8), but see notes: a ball that enters fast and settles inside never fires the trigger again"},
     {"type": "bumper", "name": "LeftPop", "x": 616.0, "y": 288.5, "radius": 28.5, "switch": 65, "src": "M6.2: p17 paths 4103/17188/17191: double cap outline r 54-58, centre 615.9,288.5. Radius 28.5: VPX draws a bumper cap at 2 x radius (src/parts/bumper.cpp:538), and the drawn caps are r ~57. The VPX default 45 (cap 90) left the bottom pop gaps at 32-36, under a ball: balls never dropped through (Gary on #44, 2026-12-21). Was: fig p17 ring 65", "milestone": "M6.2"},
     {"type": "bumper", "name": "RightPop", "x": 802.1, "y": 289.0, "radius": 28.5, "switch": 66, "src": "M6.2: p17 paths 4026/17184/17185: double cap outline r 54-58, centre 802.1,289.0. Radius 28.5: VPX draws a bumper cap at 2 x radius (src/parts/bumper.cpp:538), and the drawn caps are r ~57. The VPX default 45 (cap 90) left the bottom pop gaps at 32-36, under a ball: balls never dropped through (Gary on #44, 2026-12-21). Was: fig p17 ring 66", "milestone": "M6.2"},
@@ -69,11 +69,11 @@
     {"type": "wall", "name": "HouseRightBlock", "points": [[460.0, 226.0], [598.0, 209.5], [606.7, 214.9], [618.0, 223.8], [613.6, 261.6], [598.6, 267.8], [590.6, 279.3], [589.4, 293.2], [596.9, 307.6], [567.3, 345.8], [557.0, 384.0], [559.3, 384.5], [551.1, 393.9], [544.3, 388.0], [514.7, 422.2], [521.5, 428.1], [513.3, 437.5], [513.0, 448.0], [510.3, 448.0], [509.7, 439.0], [479.1, 441.2], [479.7, 450.2], [476.0, 385.6], [469.0, 376.0], [464.0, 300.0], [460.5, 240.0]], "height": 60, "visible": false, "milestone": "M6.5", "approx": true, "src": "M6.5: one solid outline at playfield level for everything right of the stairs. It covers the gargoyle 46 bracket, the area under the raised glitter plastic and the For Sale sign (-52, -41), the area behind target 68, and post L. In p17 (and in the photos b81c37e7 and le.png) this area is closed: the bracket stands against the stairs' right rail, target 68 runs from the bracket's foot to post R, post R almost touches the left pop, and the pop almost touches the house base and TopLaneGuideL. No ball can enter it on the machine, and it held every trap here (r70 575,305; 491,378; 490,298; 494,275; 536,390; 457,291). Edges: top = HouseBaseRight's bottom edge (462,232 -> 597,216), overlapped by 4-6; then TopLaneGuideL's lower point and face (606.7,214.9 -> 618,223.8); round the left pop's upper-left side at r 27, inside its 28.5 circle; to post R's centre (567.3,345.8; p17 15265/7474 hex post, purple post with a black ring in le.png); to target 68's upper end (p17 559.3,384.5). The front runs along target 68's face line (p17 513.3,437.5 -> 559.3,384.5), recessed 9 under the 43-wide target (551.1,393.9 / 544.3,388.0 / 514.7,422.2 / 521.5,428.1). Then p17 4652's tab at the target's foot (513,448). Bracket 46's front (p17 4633/4648, 479.7,450.2 -> 510.3,448) is recessed 9 under target 46 (509.7,439 / 479.1,441.2). The bracket's left side (p17 4640, 476,385.6) follows the stairs' right rail (p17 16578/16568) 2-4 outside the stairs' footprint (edge 458.4 at y 240, 461.7 at y 300, 465.3 at y 376), so a ball under the lifted stairs cannot roll out to the right. Invisible: on the machine the bracket, target, plastics and sign are what you see"},
     {"type": "wall", "name": "HouseBracketR", "points": [[476.0, 385.6], [506.7, 384.1], [509.7, 439.0], [479.1, 441.2]], "height": 60, "visible": true, "material": "Metal", "milestone": "M6.5", "approx": true, "src": "M6.5: the stainless bracket under the right gargoyle (visible part; HouseRightBlock already holds it for the physics). p17 4640 (left side 476,385.6 -> 479.7,450.2), 4637 (right side 506.7,384.1 -> 510.3,448), top 4671/4673 (y 378-382). The front is recessed 9 behind the drawn front (479.7,450.2 -> 510.3,448) so target 46's face is the surface a ball hits. p38 (rubber figure, drawn without the ramps) shows the same bracket at ~475-505 x 382-447. Photo le.png: a stainless bracket under the gargoyle with the green target face at its foot"},
     {"type": "wall", "name": "HouseBracketL", "points": [[336.0, 397.0], [378.0, 390.0], [379.0, 433.0], [375.7, 450.8], [345.8, 456.6]], "height": 60, "visible": true, "material": "Metal", "milestone": "M6.5", "approx": true, "src": "M6.5: the stainless bracket under the left gargoyle, joined to the end of the stairs' left rail. p17 4557 (sides 335.1,402.3 -> 347.5,465.4 and 365,396.5 -> 377.4,459.6; the bracket leans ~11 deg, the right one ~3 deg, as drawn), top 3411/4559 (y 392-399), left rail end 16568/16570 (377.4,432.8). The right edge is x 378-379, the stairs' rail line. The front is recessed 9 behind the drawn front (p17 4552/4564, 347.5,465.4 -> 377.4,459.6) for target 45. It overlaps HouseLeftWing's front corner (342,416 lies inside it), so the two make one outline. p38 shows the same leaning bracket at ~335-375 x 392-467"},
-    {"type": "target", "name": "sw45", "x": 361.5, "y": 457.5, "rot": -11.0, "switch": 45, "label": "House Target Left", "milestone": "M6.5", "approx": true, "src": "M6.5: the leaf target on the front of the left gargoyle bracket. Drawn front p17 4552/4564: 347.5,465.4 -> 377.4,459.6 (face line at -11 deg). The VPX standup's face is 7.1 in front of its centre (mesh y +0.222 x 32). The centre sits 5 behind the drawn face, so the face stands 2 in front of the recessed bracket. Width 43 (template size) against the real ~31: it spans 340-383 and stays clear of the stairs (lip end 424,415 is 56 away; check_geometry needs over 44). Photo le.png: green face at x 342-378 on the bracket foot, base y ~445 (10-17 higher than p17's 459-465, see notes). Was 348,425 rot 0 (label 45 moved sideways)"},
-    {"type": "target", "name": "sw46", "x": 493.6, "y": 444.1, "rot": -4.1, "switch": 46, "label": "House Target Right", "milestone": "M6.5", "approx": true, "src": "M6.5: the leaf target on the front of the right gargoyle bracket. Drawn front p17 4633/4648: 479.7,450.2 -> 510.3,448 (face line at -4 deg). Centre 5 behind the face line, shifted 1 left so its right end (516.5) stays clear of target 68's foot (gap 11). Spans 472-515: 56 from the stairs' lip end (424,415). Photo le.png: green face at x 480-512, base y ~445. Was 492,410 rot 0: it stood behind the bracket's front, with an open pocket behind it (the 491,378 traps)"},
+    {"type": "target", "name": "sw45", "x": 362.5, "y": 459.1, "rot": -11.0, "switch": 45, "label": "House Target Left", "milestone": "M6.5", "approx": true, "src": "M6.9 ramp gap: width as drawn, like the crypt targets 74 and 75 (the same part, 515-9785). p17 4552 draws the face plate 3 thick: front 348.2,468.3 -> 378.2,462.5, flat for 30.5, 36 wide over its bent corners (344.6,466.2 -> 380.4,459.6). size_x 26.7 makes the VPX face 36 wide (it was 43, the template's size), centred on the drawn front; the centre sits 6.3 behind it. The older note took the plate's back (347.5,465.4 -> 377.4,459.6) for its front. The bracket behind it is ~30 wide: no gap beside it takes more than 6 units. Before: M6.5: the leaf target on the front of the left gargoyle bracket. Drawn front p17 4552/4564: 347.5,465.4 -> 377.4,459.6 (face line at -11 deg). The VPX standup's face is 7.1 in front of its centre (mesh y +0.222 x 32). The centre sits 5 behind the drawn face, so the face stands 2 in front of the recessed bracket. Width 43 (template size) against the real ~31: it spans 340-383 and stays clear of the stairs (lip end 424,415 is 56 away; check_geometry needs over 44). Photo le.png: green face at x 342-378 on the bracket foot, base y ~445 (10-17 higher than p17's 459-465, see notes). Was 348,425 rot 0 (label 45 moved sideways)", "size_x": 26.7},
+    {"type": "target", "name": "sw46", "x": 495.1, "y": 445.7, "rot": -4.1, "switch": 46, "label": "House Target Right", "milestone": "M6.5", "approx": true, "src": "M6.9 ramp gap: width as drawn, like the crypt targets 74 and 75 (the same part, 515-9785). p17 4633 draws the face plate 3 thick: front 479.7,453.1 -> 510.3,450.9, flat for 30.5, 36 wide over its bent corners (476.7,450.2 -> 513.2,448.0). size_x 26.7 makes the VPX face 36 wide (it was 43, the template's size), centred on the drawn front; the centre sits 6.3 behind it. The older note took the plate's back (479.7,450.2 -> 510.3,448.0) for its front. The bracket behind it is ~30 wide: no gap beside it takes more than 6 units. Before: M6.5: the leaf target on the front of the right gargoyle bracket. Drawn front p17 4633/4648: 479.7,450.2 -> 510.3,448 (face line at -4 deg). Centre 5 behind the face line, shifted 1 left so its right end (516.5) stays clear of target 68's foot (gap 11). Spans 472-515: 56 from the stairs' lip end (424,415). Photo le.png: green face at x 480-512, base y ~445. Was 492,410 rot 0: it stood behind the bracket's front, with an open pocket behind it (the 491,378 traps)", "size_x": 26.7},
     {"type": "target", "name": "sw68", "x": 532.4, "y": 407.7, "rot": -49.0, "switch": 68, "label": "Pop Target", "milestone": "M6.5", "approx": true, "src": "M6.5: the long diagonal standup right of the right gargoyle bracket, face toward the lower right (normal 0.755,0.656). p17: a thin box 513.3,437.5 -> 559.3,384.5 (paths 16983/16986/16991/16995/16999/19370, ~70 long, ~4 deep), with the leaf switch drawn inside it at 525-541 x 399-417 (17002/17004/19376) and plastic number -32 printed beside it. p38: the same thin diagonal at ~510-557 x 382-435. Photos: b81c37e7 (front view) shows a standup with a '$' face standing right of the bracket under the glitter plastic, and in le.png its purple '$' face rises from exactly that line. Label 68 sits right of it (lesson 34: the label is beside the part). Switch table: 68 'Pop Target', Leaf, Target 515-9784 (45/46 are 515-9785, so a different target type). Centre = the box's midpoint, 5 behind its face line. The template target is 43 wide, so it covers the middle 43 of the 70; HouseRightBlock fills the two ends flush with the face line. 'size_x_wanted': if the generator learns to set the standup's ScaleX, 52 makes the face ~70 (mesh x -0.69..0.66). The rubber posts and the left pop were never the target: the old 540,322 (label only) now lies inside HouseRightBlock", "size_x": 52},
-    {"type": "target", "name": "sw74", "x": 625, "y": 824, "rot": 20, "switch": 74, "label": "Crypt Target Left", "src": "M6.9: moved to the front edge of the leaper target drawn on p38 (it was ~60 too far back, on the hinge line p17 shows); face turned ~20 deg as drawn; the LE photo shows the same metal apron in front of the bracket. Before: M5: gargoyle leaper target at the front end of its gargoyle bracket (fig p17 outline; p17 prints the label below the target, which is why M2 placed it too low: m5-crypt-notes.md)", "milestone": "M6.9"},
-    {"type": "target", "name": "sw75", "x": 741, "y": 866, "rot": 20, "switch": 75, "label": "Crypt Target Right", "src": "M6.9: moved to the front edge of the leaper target drawn on p38 (it was ~60 too far back, on the hinge line p17 shows); face turned ~20 deg as drawn; the LE photo shows the same metal apron in front of the bracket. Before: M5: gargoyle leaper target at the front end of its gargoyle bracket (fig p17 outline; p17 prints the label below the target, which is why M2 placed it too low: m5-crypt-notes.md)", "milestone": "M6.9"},
+    {"type": "target", "name": "sw74", "x": 627.5, "y": 821.8, "rot": 20.9, "switch": 74, "label": "Crypt Target Left", "src": "M6.9 ramp gap: the leaper target 515-9785 as drawn. p17 draws the face of target 75 below its label (vector, grid 0.7): label 74 hides this one on p17, so its place comes from p38: there 74's face is 75's face moved by -117.25,-42.75 (picture match, correlation 0.96; p38 reads 1.3 left and 0.6 up of p17 on 7 parts nearby), good to about 1 unit. flat front 610.6,822.1 -> 639.0,833.0, turned 20.9 deg, 30.5 wide, 36.1 wide over its two bent corners (725.7,862 -> 760.0,873.5); 45 and 46 are the same part and measure the same. size_x 26.7 makes the VPX face 36 wide (it was 43, the template's size); the centre sits 6.3 behind the face, where the mesh has its front. Below the bend the plate is only about 31 wide (p17 727.1 -> 756.3, photo cfec19ed); how high the bend sits is not drawn, so the wider figure is used. Before (r95gt to r121mg): M6.9: moved to the front edge of the leaper target drawn on p38 (it was ~60 too far back, on the hinge line p17 shows); face turned ~20 deg as drawn; the LE photo shows the same metal apron in front of the bracket. Before: M5: gargoyle leaper target at the front end of its gargoyle bracket (fig p17 outline; p17 prints the label below the target, which is why M2 placed it too low: m5-crypt-notes.md)", "milestone": "M6.9", "size_x": 26.7},
+    {"type": "target", "name": "sw75", "x": 744.8, "y": 864.5, "rot": 20.9, "switch": 75, "label": "Crypt Target Right", "src": "M6.9 ramp gap: the leaper target 515-9785 as drawn. p17 draws the face of target 75 below its label (vector, grid 0.7): flat front 727.9,864.8 -> 756.3,875.7, turned 20.9 deg, 30.5 wide, 36.1 wide over its two bent corners (725.7,862 -> 760.0,873.5); 45 and 46 are the same part and measure the same. size_x 26.7 makes the VPX face 36 wide (it was 43, the template's size); the centre sits 6.3 behind the face, where the mesh has its front. Below the bend the plate is only about 31 wide (p17 727.1 -> 756.3, photo cfec19ed); how high the bend sits is not drawn, so the wider figure is used. Before (r95gt to r121mg): M6.9: moved to the front edge of the leaper target drawn on p38 (it was ~60 too far back, on the hinge line p17 shows); face turned ~20 deg as drawn; the LE photo shows the same metal apron in front of the bracket. Before: M5: gargoyle leaper target at the front end of its gargoyle bracket (fig p17 outline; p17 prints the label below the target, which is why M2 placed it too low: m5-crypt-notes.md)", "milestone": "M6.9", "size_x": 26.7},
     {"type": "spinner", "name": "sw81", "x": 803, "y": 908, "rotation": 25.5, "length": 60, "switch": 81, "label": "Right Spinner", "milestone": "M6.9", "approx": true, "src": "p38 rubber figure (drawn without ramps; x 3.925, -170 / -578): spinner axle 772,893 -> 835,923 between its brackets, square to the left flipper's shot; the LE photo shows the same turn. Was 820,885 unturned"},
     {"type": "trigger", "name": "sw32", "x": 177, "y": 116, "switch": 32, "label": "Left Loop", "src": "p38 rubber figure (drawn without ramps; x 3.925, -170 / -578): the rollover slot 142,122 -> 212,100, at the top of the left orbit just past the bend. Was 68,320, a guess (M4: no source drew it under the ramp return)", "approx": true, "milestone": "M6.9"},
     {"type": "trigger", "name": "sw83", "x": 896, "y": 274, "switch": 83, "label": "Right Loop", "src": "right loop rollover. M4: its wire slot is drawn on p17 at x ~896, y 242-306 (m4-right-ramp-notes.md); the circle at 888,346 where M3 put it is the lamp 184 flasher dome on the right ramp", "approx": true},
@@ -83,7 +83,7 @@
     {"type": "wall", "visible": true, "material": "Metal", "milestone": "M6.8", "approx": true, "name": "CryptKickerHoodS", "points": [[798, 1092], [849, 1092], [849, 1100], [798, 1100]], "height": 115, "src": "M6.8d: crypt kicker hood, footprint from p17 slot 806-849 x 1035-1093 and the LE photo. Coil 17 is a vertical up-kicker (m6-mechs-notes finding 1): the ball leaves the hood in the air, over the sleeve post (793,1060) and the top target (57 tall in VPX). South side."},
     {"type": "timer", "name": "PinMAMETimer", "interval": 1, "enabled": false},
     {"type": "timer", "name": "PulseTimer", "interval": 1, "enabled": false},
-    {"type": "wall", "name": "CryptBox", "points": [[674, 500], [692, 468], [744, 473], [860, 514], [858, 545], [852, 590], [849.1, 621.5], [838.1, 668.7], [831, 690], [700, 690], [667, 600], [672, 530]], "height": 60, "visible": true, "material": "Plastic White", "milestone": "M6.9", "approx": true, "src": "fig p17 vector path 256 (top edge 696,570 - 805,466) + rectified LE photo (photo-le-points.json): the crypt/turret box; right loop lane x 790-850 to its right. Front edge approx. M4 (r40): cut back to the crypt itself (face at y ~690; photo v2: crypt x 685-835, skull door y 650-700) so the alley in front of it, between the gargoyles, is open. M6.4: top edge sloped like p17 (the crypt is turned ~20 deg: top edge 744,473 - 878,522, m5-crypt-notes.md), not flat at y 465: the flat top was a shelf balls sat on (r67: STALL 775,441, TRAPPED 777,437 / 738,440). M6.6: merged with CryptRampFiller into one outline, top edge sloping down to the right (692,468 - 744,473 - 790,490) with no dip: the two touching walls had a dip at 720,486 and a seam a ball got into (r70: TRAPPED 710,518). M6.9: the right side is the right orbit's left wall: p17 path 3246 (849,622 -> 838,669) and p38 above it (852,590 -> 860,514); the top edge runs on along the drawn 19-degree line (p17 3133, 744,473 -> 878,522) to 860,514, so a ball from the pops rolls right into the orbit lane"},
+    {"type": "wall", "name": "CryptBox", "points": [[684, 500], [692, 468], [744, 473], [860, 514], [858, 545], [852, 590], [849.1, 621.5], [838.1, 668.7], [831, 690], [700, 690], [685, 577], [685, 530]], "height": 60, "visible": true, "material": "Plastic White", "milestone": "M6.9", "approx": true, "src": "fig p17 vector path 256 (top edge 696,570 - 805,466) + rectified LE photo (photo-le-points.json): the crypt/turret box; right loop lane x 790-850 to its right. Front edge approx. M4 (r40): cut back to the crypt itself (face at y ~690; photo v2: crypt x 685-835, skull door y 650-700) so the alley in front of it, between the gargoyles, is open. M6.4: top edge sloped like p17 (the crypt is turned ~20 deg: top edge 744,473 - 878,522, m5-crypt-notes.md), not flat at y 465: the flat top was a shelf balls sat on (r67: STALL 775,441, TRAPPED 777,437 / 738,440). M6.6: merged with CryptRampFiller into one outline, top edge sloping down to the right (692,468 - 744,473 - 790,490) with no dip: the two touching walls had a dip at 720,486 and a seam a ball got into (r70: TRAPPED 710,518). M6.9: the right side is the right orbit's left wall: p17 path 3246 (849,622 -> 838,669) and p38 above it (852,590 -> 860,514); the top edge runs on along the drawn 19-degree line (p17 3133, 744,473 -> 878,522) to 860,514, so a ball from the pops rolls right into the orbit lane. M6.9 ramp gap: its left side, the filler between crypt and ramp (ours, not drawn), moved right to stay behind the ramp's right wall at its drawn place"},
     {"type": "wall", "name": "PopBottomLeftGuide", "guide": [[645.5, 470], [686, 457]], "thick": 6, "height": 40, "visible": false, "milestone": "M6.5", "approx": true, "src": "M6.5 (modelling choice): runs from the top of the crypt link band's right post (645.5,481, ring r 13.4: its top edge meets the ring's top at y ~467.5, so there is no dip at the joint) up to the bottom pop (ends 25.5 from its centre, inside its 28.5 circle). Without it a ball can rest touching both the post and the pop at ~656,444 (a V; a resting ball never fires a VPX bumper, threshold 1.8). With it the floor there rises left-to-right at 18 deg, so the ball rolls left over the post onto the band and out. Height 40 stays under the chute floor (~63-70 here)"},
     {"type": "trigger", "name": "CryptEnter", "x": 742, "y": 712, "radius": 22, "milestone": "M6", "approx": true, "src": "M6: a ball at the crypt face with the door down goes into the crypt (under the playfield to the crypt kicker): entry of the crypt lock. M6.8: radius 22 (covers the face-to-door space, y 690-734) and catches a ball at rest there too"},
     {"type": "wall", "name": "CryptDoor", "points": [[692, 735], [785, 735], [785, 742], [692, 742]], "height": 50, "visible": true, "material": "Plastic White", "mech": "CryptDoor", "milestone": "M6", "approx": true, "src": "M6: the crypt door (scoop panel / skull) across the alley in front of the face; the ROM moves it with the crypt motor (mech 0): closed at 500 (sw78) and 1000 (sw79, skull), open at 0 (sw77) (m6-rom-probe.md s1/s4). Position: between opto 76 and the face; the real panel geometry is in m6-mechs-notes.md"},
@@ -121,9 +121,10 @@
     {"type": "wall", "name": "TopLaneGuideL", "points": [[597.9, 133.6], [601, 128], [634.2, 128], [634.2, 183], [624, 183], [625.9, 199], [629.3, 229.5], [630, 233.1], [606.7, 214.9]], "height": 50, "visible": true, "material": "Metal", "milestone": "M3.2", "approx": true, "src": "M6.9: straight sides only, the rounded ends are the rubber posts Post_TopLane*. fig p17 vector paths (index in page 17 get_drawings()) 1434 (round top), 16879 (lane face x 634.4, y 130-182), 1428 (lower round), and the bracket quad 14302/10443 behind it (598-630, 110-233), merged into one block so lane 63's left side has no seam or pocket. Lane 63 = 634.4..692.1 = 57.7 wide. The guide part is exact; the bracket part (left of x 625, the house-ramp switch side) is approx and may be replaced by the house ramp in M4. Photo (locally re-registered, see guides_overlay.png): a dark guide left of the DEEP lane"},
     {"type": "wall", "name": "TopLaneDivider", "points": [[692.1, 128], [725.7, 128], [725.7, 184], [692.1, 184]], "height": 50, "visible": true, "material": "Plastic White", "milestone": "M3.2", "approx": false, "src": "M6.9: straight sides only, the rounded ends are the rubber posts Post_TopLane*. fig p17 vector paths 1426 (top arc), 16875 (right face x 725.7), 1429 + 1430 (bottom arc), 16877 (left face x 692.1): the lane divider between top lanes 63 and 64, rounded both ends (screws at 709,123 and 709,175). Photo: the teal plastic divider between DEEP and END"},
     {"type": "wall", "name": "TopLaneGuideR", "points": [[783.4, 126], [818, 126], [820, 128], [842, 175], [855, 230], [811, 220], [799, 206], [787.5, 206], [786.3, 205.5], [783.4, 192.4]], "height": 50, "visible": true, "material": "Metal", "milestone": "M3.2", "approx": true, "src": "M6.9: straight sides only, the rounded ends are the rubber posts Post_TopLane*. fig p17 vector paths 1433 + 3504 (lane face x 783.4, y 115-205), 17127 (gate-bracket top around post 800,127), 7484/3502 (bottom round past post 800,215); right side runs along spec RightOrbitGuide's centreline (820,128 - 842,175 - 855,230) so the two overlap with no gap. The space between (plastic screw at 800,170, outline paths 3542/3530) is covered on the figure. Lane 64 = 725.7..783.4 = 57.7 wide. Approx: the block's right half and bottom-right edge are inferred, not drawn as one outline. Photo: a dark guide right of the END lane with two screws"},
-    {"type": "wall", "name": "TrunkBlock", "points": [[18, 1012], [95, 1012], [100, 1010], [122, 1019], [128, 1026], [128, 1034], [122, 1040], [105, 1040], [105, 1211], [18, 1211]], "height": 60, "visible": true, "material": "Metal", "milestone": "M6.9", "src": "the trunk (fig p17 x 30-106, y 1010-1211; trunk front x 102-106) with the M3 wedge 105,990-140,1036 over target 27 (r18 dead spot). Replaces the lower part of M3's LeftOrbitBlock; the upper part was the ramp return's flange lines, not a wall (m4-left-ramp-notes.md); M6.8 (Gary: orbit feeds not smooth; r73 track lost half its speed at the old 855,55 corner): the top is now the orbit's outer wall curving out to the playfield (r=150), not a flat top across the lane. M6.9: its top starts at the end of the left orbit's slanted outer wall (98,902) and goes on in the same line, so a ball coming down the orbit leaves it toward the flippers without a corner; M6.9 trunk: its top is now the lower lip of the trunk's mouth (p38 (rubber figure, no ramps; x 3.925, -170 / -578) and p17 4211: 95,1012 / 100,1010 / 122.7,1018.7, then the black sleeve post at 117,1030). The solid wedge that filled the mouth (98,900 -> 140,1030) is gone; the photos (Stern da023d5c, 89847500, b03fc639) show it open; photo da023d5c shows a steel strip standing on the wood right behind the sleeve post, where the lip is drawn", "approx": true},
-    {"type": "wall", "name": "TrunkBackGuide", "points": [[18, 910], [99, 910], [100.5, 914], [99, 922], [90, 942], [70, 978], [54, 1012], [18, 1012]], "height": 60, "visible": true, "material": "Metal", "milestone": "M6.9", "approx": true, "src": "M6.9 trunk: the steel guide that folds back from the sleeve post at the end of the left orbit's outer wall into the trunk (p38 (rubber figure, no ramps; x 3.925, -170 / -578): 99,922 -> 90,942 -> 70,978 -> 54,1012; the stainless plate in photos da023d5c, 89847500 and b03fc639). With TrunkBlock's lip it makes the pocket under the trunk's back end, open to the playfield between 101,914 and 117,1030; starts just inside the end of the orbit's outer wall (TopLeftArc 98,902 -> 101,914): from 98,900 it stood 0.4 proud and turned a ball coming down the wall to the right (r101hs h1: slope 0.2 -> 0.4 at y 880, into the middle drain)"},
+    {"type": "wall", "name": "TrunkBlock", "points": [[18, 1012], [95, 1012], [100, 1010], [118, 1017], [118, 1040], [105, 1040], [105, 1211], [18, 1211]], "height": 60, "visible": true, "material": "Metal", "milestone": "M6.9", "src": "the trunk (fig p17 x 30-106, y 1010-1211; trunk front x 102-106) with the M3 wedge 105,990-140,1036 over target 27 (r18 dead spot). Replaces the lower part of M3's LeftOrbitBlock; the upper part was the ramp return's flange lines, not a wall (m4-left-ramp-notes.md); M6.8 (Gary: orbit feeds not smooth; r73 track lost half its speed at the old 855,55 corner): the top is now the orbit's outer wall curving out to the playfield (r=150), not a flat top across the lane. M6.9: its top starts at the end of the left orbit's slanted outer wall (98,902) and goes on in the same line, so a ball coming down the orbit leaves it toward the flippers without a corner; M6.9 trunk: its top is now the lower lip of the trunk's mouth (p38 (rubber figure, no ramps; x 3.925, -170 / -578) and p17 4211: 95,1012 / 100,1010 / 122.7,1018.7, then the black sleeve post at 117,1030). The solid wedge that filled the mouth (98,900 -> 140,1030) is gone; the photos (Stern da023d5c, 89847500, b03fc639) show it open; photo da023d5c shows a steel strip standing on the wood right behind the sleeve post, where the lip is drawn; the sleeve post at its corner is Post_TrunkTop, no longer part of this outline (its flat face at x 128 threw fast orbit balls to the right, r106hs f1)", "approx": true},
+    {"type": "wall", "name": "TrunkBackGuide", "points": [[18, 838], [84, 838], [101, 900], [104, 913], [99, 922], [90, 942], [70, 978], [54, 1012], [18, 1012]], "height": 60, "visible": true, "material": "Metal", "milestone": "M6.9", "approx": true, "src": "M6.9 trunk: the steel guide that folds back from the sleeve post at the end of the left orbit's outer wall into the trunk (p38 (rubber figure, no ramps; x 3.925, -170 / -578): 99,922 -> 90,942 -> 70,978 -> 54,1012; the stainless plate in photos da023d5c, 89847500 and b03fc639). With TrunkBlock's lip it makes the pocket under the trunk's back end, open to the playfield between 101,914 and 117,1030; it begins up the orbit at y 838, inside TopLeftArc, and follows the drawn playfield edge of the orbit guide (p38: x 97 at y 880, 99 at 890, 101 at 900), which TopLeftArc's last points (93 and 98 there) miss by 3-4. A ball leaves the orbit from that edge and clears the trunk's sleeve post on its way to the left flipper (rules.md: R4, R5, R8, R11). The sleeve post at its end (p17 7489, right edge x 105.1) stands about 1 proud of this line, less than the drawing's error; built 4 proud against the old line, its rubber threw every orbit ball across to the right sling (r107hs a1), so it is left out"},
     {"type": "trigger", "name": "TrunkMouth", "x": 96, "y": 985, "radius": 14, "milestone": "M6.9", "approx": true, "src": "M6.9 trunk (rules.md D10): where a ball in the pocket comes to rest: 25 from the back guide (99,922 -> 54,1012) and 25 above the lip (y 1012), over the drawn slot 72,995 -> 97,970 (p38 (rubber figure, no ramps; x 3.925, -170 / -578)). A lucky ball from the playfield locks here with the lid shut: Stern counts it as a trunk lock (readme v0.95, v1.00). Only a ball that stays: slower than max_speed, or at rest"},
+    {"type": "post", "name": "Post_TrunkTop", "x": 117.7, "y": 1029, "radius": 6.3, "ring": 4, "ring_physics": "zCol_Sleeves", "milestone": "M6.9", "src": "M6.9 trunk: the sleeve post at the top of the left 3-bank, the lower side of the trunk's mouth (p17 15187 screw circle 118.3,1030, 7493 sleeve edge x 127.8; p38 107-129; same photos). 7/16\" OD black sleeve (m32-rubbers.json size 6; 20.6 across), core 6.3 + ring 4"},
     {"type": "wall", "name": "LeftOrbitRampWall", "guide": [[150, 690], [136, 570], [131, 460]], "thick": 8, "height": 60, "visible": true, "material": "Metal", "milestone": "M4", "src": "the left orbit's right side where the left ramp is still low: the flap's left edge (fig p17 152,667 - 135,570) and the chute's left edge up to y 410, where the chute floor is ~55 above the wood and a ball passes under it. M5.2: ends at y 460, not 410: its top end sat in the garage lock exit, and a locked ball never left when the post dropped (r48)", "approx": true},
     {"type": "ramp", "name": "LeftRampFlap", "points": [[207, 660], [191, 561]], "height_bottom": 0, "height_top": 8, "width_bottom": 113, "width_top": 110, "ramp_type": 0, "wall": 30, "wall_visible": 0, "material": "Metal", "src": "fig p17 flap outline under decal 820-8439-24 (5.18 item 7): corners 152,667 / 262,652 (bottom edge) and 135,570 / 247,552 (top edge, where the steel chute starts); refit photo shows the steel plate at the same place. Side walls 30 (invisible) in M4: r42, a left-flipper ball meeting the right flap from the side climbed its bare edge and jumped 36 high", "approx": true, "milestone": "M4"},
     {"type": "ramp", "name": "LeftRampChute", "points": [[191, 561], [181, 445], [172, 335], [162, 220], [153, 110]], "height_bottom": 8, "height_top": 150, "width_bottom": 110, "width_top": 70, "ramp_type": 0, "wall": 62, "wall_visible": 45, "material": "Metal", "src": "bottom: flap top edge (fig p17). top: right-hand channel of the U-turn, whose footprint is plastic 830-5066-11 (5.18 item 6) drawn on p17 at x 22-193, y 22-230; straight in plan as in 5.18. The M3 guide LeftOrbitRight (185,230-251,556) lies under this chute's RIGHT wall. Height 150 at the top: estimate (notes, 'Heights')", "approx": true, "milestone": "M4"},
@@ -131,7 +132,7 @@
     {"type": "ramp", "name": "LeftRampReturn", "points": [[62, 110], [61, 177], [60, 450], [59, 750], [59, 1000]], "height_bottom": 146, "height_top": 138, "width_bottom": 62, "width_top": 62, "ramp_type": 0, "wall": 62, "wall_visible": 40, "material": "Opacity80", "src": "clear plastic return (5.19 item 1, a straight U-channel): p17 paths 5965/5969/5989/5991/5999, rails x 28 and 90 from y 120 to 1020 (flanges to x 12 and 105). Runs over the left orbit lane", "approx": true, "milestone": "M4"},
     {"type": "ramp", "name": "LeftRampReturnTrunk", "points": [[59, 1000], [59, 1140], [59, 1280]], "height_bottom": 138, "height_top": 135, "width_bottom": 62, "width_top": 62, "ramp_type": 0, "wall": 62, "wall_visible": 40, "material": "Opacity80", "src": "the return beside the trunk (p17 path 4856, x 30-93, y 1030-1189). Kept separate because the trunk takes balls off the return here (M5: lid coil 10). Height ~2.9 in at the bottom of the trunk from the angled photo (notes)", "approx": true, "milestone": "M4"},
     {"type": "trigger", "name": "TrunkEnter", "x": 59, "y": 1015, "radius": 28, "surface": "LeftRampReturnTrunk", "milestone": "M6", "approx": true, "src": "M6: where a ramp-return ball drops into the open trunk: the back end of the trunk box (p17 x 34-106, y 1020-1194), which is the end that lifts (Gary 2026-12-21; Stern photo da023d5c: back end raised under the end of the clear return). Lock 1 micro 28 is the pocket at that end (m5-garage-trunk-notes.md)"},
-    {"type": "kicker", "name": "TrunkExit", "x": 97, "y": 984, "radius": 22, "enabled": false, "kick_angle": 37, "milestone": "M6.9", "approx": true, "src": "M6.9 trunk (rules.md D11): the eject (coil 11) sits at the trunk's back end (p13 label 30-95 x 1018-1060) and pushes the ball in the pocket out along the drawn slot 72,995 -> 97,970 (p38 (rubber figure, no ramps; x 3.925, -170 / -578); photos da023d5c, 89847500, b03fc639), 37 degrees right of straight up (the slot measures 36-41 on the LE photo and 43-45 on p38). The ball's path bends about 3 degrees further right as it slows, so 37 takes it through the middle of the pops' entrance, between target 68 and post 577,515; at 40 it clipped the post (r105hs q1), out of the mouth onto the playfield toward the pops. The reveal stream says the same (R4, 22:13: it kicks out toward the pop bumpers). Before: back onto the ramp return, a guess made because no hole in the trunk's front showed in a photo"},
+    {"type": "kicker", "name": "TrunkExit", "x": 97, "y": 984, "radius": 22, "enabled": false, "kick_angle": 43, "milestone": "M6.9", "approx": true, "src": "M6.9 trunk (rules.md D11): the eject (coil 11) sits at the trunk's back end (p13 label 30-95 x 1018-1060) and pushes the ball in the pocket out along the drawn slot 72,995 -> 97,970 (p38 (rubber figure, no ramps; x 3.925, -170 / -578); photos da023d5c, 89847500, b03fc639), out of the mouth onto the playfield, 43 degrees right of straight up, plus or minus 3 (spec locks: kick_angle_spread; the two balls Alpha Bravo's trunk threw 1.3 s apart ran about 20-25 units apart): the slot measures 43-45 on p38, and with the 3-4 degrees the path bends as the ball slows that is the line on video, 47-48 degrees from start to end (Alpha Bravo 2SdIZ-7Me9o at 1892.9 and 1894.2: 127,910 -> 516,564 and 137,877 -> 547,496; also Flip N Out 2009.8, Buffalo 925.3: 5 of 5 balls up and to the right, 30-40 units per 10 ms). What it does at the far end differs there too: back down the middle, off the part right of the stairs' front, or into the pops. The reveal stream says the same (R4, 22:13: it kicks out toward the pop bumpers). Before: back onto the ramp return, a guess made because no hole in the trunk's front showed in a photo"},
     {"type": "ramp", "name": "LeftRampReturnEnd", "points": [[59, 1280], [63, 1320], [72, 1360], [88, 1395], [108, 1422], [125, 1438]], "height_bottom": 135, "height_top": 70, "width_bottom": 64, "width_top": 64, "ramp_type": 0, "wall": 62, "wall_visible": 40, "material": "Opacity80", "src": "left plastic ramp end (5.21): p17 walls 6036/6072 (left, 30,1280 -> 90,1440) and 6094/6059 (right), cup end arc 17810 (116,1480 - 170,1440, centre ~137,1445). Height ~1.7 in near the end from the angled photo's front standoff", "approx": true, "milestone": "M4"},
     {"type": "ramp", "name": "LeftRampEndDrop", "points": [[125, 1438], [135, 1460], [134, 1482]], "height_bottom": 70, "height_top": 51, "width_bottom": 64, "width_top": 60, "ramp_type": 0, "wall": 62, "wall_visible": 0, "visible": false, "material": "Opacity80", "src": "VPX stand-in, not a real part: the real ball drops through the hole in the cup floor (5.21) at ~137,1445 onto the top of the left inlane (switch 2 slot x 130, y 1500-1570; inlane between x 100 and 160). This invisible slide puts it there heading down the inlane. Leave it out to let the ball fall off the end instead. M6.3: ends 51 above the playfield, not 0: down to 0 its underside was an invisible wall at the top of the inlane for every ball coming from the playfield (Gary on #46; the r53-r64 \"left inlane roll\" misses, wrongly blamed on the harness in lesson 35). A ball 50 high passes under; a ramp ball drops the last ball-height into the inlane, as off a wireform", "approx": true, "milestone": "M4"},
     {"type": "trigger", "name": "sw34", "x": 182, "y": 450, "switch": 34, "label": "Left Ramp Enter Opto", "surface": "LeftRampChute", "radius": 48, "milestone": "M4", "src": "long-range opto (5.18 items 2 emitter / 3 receiver on 1 in spacers) across the chute about a quarter of the way up; receiver bracket drawn on p17 at x 233-270, y 400-470 on the chute's right side; label 34 just below. Radius = half the ramp width there: an opto beam spans the ramp (r43: a left ramp ball rode the chute edge past a 20-radius 34, 6/6 at R 65%)", "approx": true},
@@ -154,23 +155,25 @@
     {"type": "wall", "name": "HouseBaseLeft", "points": [[292, 167], [359, 158.5], [366, 241.5], [302, 250]], "height": 150, "src": "left part of the tilted box on p17 under the house (paths 10398/19300/18479: corners 292,167 / 596,131 / 604,216 / 302,250), cut at the stair channel. Read as the house's base at playfield level; the photos show the house body over it. Height is a collision height only, not the house's real height; M6.9 house: right side pulled in to the stairs' left edge (361 at y 158, 368 at y 241): 150 high, it stood in the stair channel once the stairs had their drawn line", "approx": true, "visible": true, "material": "Plastic White", "milestone": "M4"},
     {"type": "wall", "name": "HouseBaseRight", "points": [[455, 148], [592, 131], [597, 216], [462, 232]], "height": 150, "src": "right part of the same p17 box, from the stair channel to its right edge 596,131 -> 604,216 (14302/18479). Conflicts with the top-lane guides that start at x 598 (see notes). Right edge moved ~6 left (x 592-597) to clear TopLaneGuideL (starts x 598)", "approx": true, "visible": true, "material": "Plastic White", "milestone": "M4"},
     {"type": "trigger", "name": "sw43", "x": 396.5, "y": 150, "switch": 43, "label": "House Ramp Opto", "surface": "HouseRampStairs", "radius": 34, "milestone": "M4", "src": "5.30 item 14 (IR emitter 520-8115-00P0 = sw43's tx part number, p15 switch table) on the side bracket near the top of the stairs; p17 label 43 at 410,135. Placed at the top of the slope. Radius = half the ramp width there: an opto beam spans the ramp (r43: a left ramp ball rode the chute edge past a 20-radius 34, 6/6 at R 65%); M6.9 house: on the re-traced stairs axis (was 414,150)", "approx": true},
-    {"type": "ramp", "name": "RightRampFlap", "points": [[612, 656], [622, 618]], "height_bottom": 0, "height_top": 8, "width_bottom": 87, "width_top": 86, "ramp_type": 0, "wall": 30, "wall_visible": 0, "material": "Metal", "src": "riveted steel entry plate (5.17 item 1 'RIVET ASSY: ELVIRA, RIGHT RAMP'): p17 paths 7244/7246 (top edge 587,608 -> 658,628), 7245/7249 (right edge 662,635 -> 653,667; bottom edge 653,667 -> 571,644), 17544 (rounded left side), two rivet holes; the plate sits just above the right-ramp arrow insert (p17 x 537-595, y 715-805). Re-registered photo shows the steel plate at the same place (playfield level, no parallax). Side walls 30 (invisible) in M4: r42, a left-flipper ball meeting the right flap from the side climbed its bare edge and jumped 36 high", "approx": true, "milestone": "M4"},
-    {"type": "ramp", "name": "RightRampChute", "points": [[622, 618], [634, 530], [646, 442.5]], "height_bottom": 8, "height_top": 75, "width_bottom": 86, "width_top": 64, "ramp_type": 0, "wall": 62, "wall_visible": 45, "material": "Opacity80", "src": "bottom: flap top-edge midpoint. Direction from the flap's side edges and the chute's right wall (p17 7350, 16841/16842: 662,634 -> 678,577, dx/dy -0.27). Upper end (the U's left leg, centre x 646 at y 442) from the parallax-corrected photo, NOT from p17: p17 does not draw the raised part above y ~575. Clear plastic (film-strip decal 820-1117-00 on its underside). Plastic 830-5066-19 (5.17 item 4) is drawn on p17 at x 545-700, y 460-560 over this chute's left side. Heights lowered in M4 (r41): with the U at 150, 5 of 9 right ramp shots stalled at its top (y ~317, height ~146) and fell back; the estimate was +-25, so 125", "approx": true, "milestone": "M4"},
+    {"type": "ramp", "name": "RightRampFlap", "points": [[612, 656], [622, 618]], "height_bottom": 0, "height_top": 8, "width_bottom": 87, "width_top": 86, "ramp_type": 0, "wall": 0, "wall_visible": 0, "material": "Metal", "src": "riveted steel entry plate (5.17 item 1 'RIVET ASSY: ELVIRA, RIGHT RAMP'): p17 paths 7244/7246 (top edge 587,608 -> 658,628), 7245/7249 (right edge 662,635 -> 653,667; bottom edge 653,667 -> 571,644), 17544 (rounded left side), two rivet holes; the plate sits just above the right-ramp arrow insert (p17 x 537-595, y 715-805). Re-registered photo shows the steel plate at the same place (playfield level, no parallax).. M6.9 ramp gap: no side walls. The ramp drawing (5.17, p48) shows a bare plate in front of the ramp; the two invisible 30-high walls of M4 were ours, and the left one (corner 569.9,644.9) stood 12 units inside the real lane and stopped 5 of 7 left-flipper shots at 65 % (r119mg: the ball turns at the corner, goes half way up and rolls back; it only touches target 74 a second later). What keeps a ball off the plate's bare sides (r42: one climbed the edge and jumped 36 high) is what stands there on the real machine: the foam pad (RightRampPad) and the steel guide (GargoyleBracketL)", "approx": true, "milestone": "M4"},
+    {"type": "ramp", "name": "RightRampChute", "points": [[616.1, 616.5], [628.5, 567.1]], "height_bottom": 8, "height_top": 27.3, "width_bottom": 103.7, "width_top": 104.8, "ramp_type": 0, "wall": 62, "wall_visible": 45, "material": "Opacity80", "src": "M6.9 ramp gap: the lower part of the chute as drawn on p17. Left wall: 578.2,556.2 -> 570.9,588.9 (14445), where the clear wall ends; the foam pad goes on in the same line. Right side: the steel guide 679.0,577.2 -> 655.6,665.8 (16841/16842; 5.17 draws no ramp wall there). 101 wide between them; each wall stands 1 behind that line so no edge faces the ball. Until r121mg the left wall ran 12 units inside the lane. The rest of the climb is RightRampChuteTop; heights and slope as before. bottom: flap top-edge midpoint. Direction from the flap's side edges and the chute's right wall (p17 7350, 16841/16842: 662,634 -> 678,577, dx/dy -0.27). Upper end (the U's left leg, centre x 646 at y 442) from the parallax-corrected photo, NOT from p17: p17 does not draw the raised part above y ~575. Clear plastic (film-strip decal 820-1117-00 on its underside). Plastic 830-5066-19 (5.17 item 4) is drawn on p17 at x 545-700, y 460-560 over this chute's left side. Heights lowered in M4 (r41): with the U at 150, 5 of 9 right ramp shots stalled at its top (y ~317, height ~146) and fell back; the estimate was +-25, so 125", "approx": true, "milestone": "M4"},
+    {"type": "ramp", "name": "RightRampChuteTop", "points": [[628.5, 567.1], [637, 526], [646, 442.5]], "height_bottom": 27.3, "height_top": 75, "width_bottom": 104.8, "width_top": 64, "ramp_type": 0, "wall": 62, "wall_visible": 45, "material": "Opacity80", "src": "M6.9 ramp gap: the upper part of the chute, from the end of the drawn walls to the U's left leg (centre x 646 at y 442, width 64, from the parallax-corrected photo: m4-right-ramp-notes.md, +-30). It was one ramp with RightRampChute; two, because a VPX ramp narrows evenly over its whole length and the drawn part does not narrow", "approx": true, "milestone": "M6.9"},
+    {"type": "wall", "name": "RightRampPad", "points": [[550.5, 628.1], [561.4, 630.3], [568.7, 596.1], [567.5, 590], [575.8, 555.7], [580, 537], [576, 536], [571.8, 554.8], [563.3, 590.5], [557.8, 593.9]], "height": 60, "visible": true, "material": "Plastic White", "milestone": "M6.9", "approx": true, "src": "M6.9 ramp gap: the blue foam pad on the end of the steel guide left of the right ramp, standing in its own slot in the playfield (photo cfec19ed and the LE photo; p17 16673: 550.5,628.1 / 561.4,630.3 / 568.7,596.1 / 557.8,593.9; p38 draws the same dark block, edge within 1-2.5). It is the first thing a ball meets on the left of the ramp, in one line with the ramp's clear wall. Behind it the steel guide up to the post at 577,515 (p38), set 2.5 back so a ball on the ramp only touches the ramp's own wall. Height is an estimate; the bounce is the standard plastic one, foam is not measured"},
     {"type": "ramp", "name": "RightRampUTurnUp", "points": [[646.0, 442.5], [652.0, 404.3], [669.6, 369.9], [696.9, 342.6], [731.3, 325.0], [769.5, 319.0]], "height_bottom": 75, "height_top": 125, "width_bottom": 62, "width_top": 62, "ramp_type": 0, "wall": 70, "wall_visible": 60, "material": "Opacity80", "src": "U-turn, first half (180 -> 270 deg on a circle centre 769.5,442.5, centreline radius 123.5). Plan from the photo after removing parallax (notes, 'Plan of the U'); passes over the bottom pop bumper (710,362), which p17 draws only as a partial arc (paths 17423/17600) because the ramp covers it. Heights lowered in M4 (r41): with the U at 150, 5 of 9 right ramp shots stalled at its top (y ~317, height ~146) and fell back; the estimate was +-25, so 125", "approx": true, "milestone": "M4"},
     {"type": "ramp", "name": "RightRampUTurnOver", "points": [[769.5, 319.0], [807.7, 325.0], [842.1, 342.6], [869.4, 369.9], [887.0, 404.3], [893.0, 442.5]], "height_bottom": 125, "height_top": 123, "width_bottom": 62, "width_top": 58, "ramp_type": 0, "wall": 70, "wall_visible": 60, "material": "Opacity80", "src": "U-turn, second half (270 -> 360 deg, same circle), apex 769.5,319; ends on the return's centreline x 893. Plan from the parallax-corrected photo. Heights lowered in M4 (r41): with the U at 150, 5 of 9 right ramp shots stalled at its top (y ~317, height ~146) and fell back; the estimate was +-25, so 125", "approx": true, "milestone": "M4"},
     {"type": "ramp", "name": "RightRampReturn", "points": [[893, 442.5], [893, 567], [893, 800], [893, 1000], [893, 1209]], "height_bottom": 123, "height_top": 115, "width_bottom": 56, "width_top": 56, "ramp_type": 0, "wall": 62, "wall_visible": 40, "material": "Opacity80", "src": "clear return over the shooter lane: p17 17816 / 7276 / 7277 (walls x 865.8 and 921.3, y 560.5-1208.9), floor lines 7328/7330 (x 877.5 and 908.9), flanges 7314 (x 849 and 937). Above y 560 (to 442) from the corrected photo: the channel continues straight up to the U. Opto 71 bracket at y ~567. Heights lowered in M4 (r41): with the U at 150, 5 of 9 right ramp shots stalled at its top (y ~317, height ~146) and fell back; the estimate was +-25, so 125", "approx": true, "milestone": "M4"},
     {"type": "ramp", "name": "RightRampReturnEnd", "points": [[893, 1209], [891, 1235], [885, 1260], [874, 1284], [861, 1304], [850, 1320], [800, 1378], [760, 1425], [745, 1442]], "height_bottom": 115, "height_top": 70, "width_bottom": 56, "width_top": 56, "ramp_type": 0, "wall": 62, "wall_visible": 40, "material": "Opacity80", "src": "p17 outer wall arc 7318/7323 (921,1209 -> 873,1337), floor-line arc 7334, diagonal walls 7289/7326 (831,1301 -> 718,1431) and 7321/7327 (873,1337 -> 761,1467); cup end arc 7327 (712-761, 1432-1477, centre ~737,1452) right above the right inlane switch 5 slot (p17 x 737-743, y 1493-1570). Same design as the left ramp's end (5.21). Heights lowered in M4 (r41): with the U at 150, 5 of 9 right ramp shots stalled at its top (y ~317, height ~146) and fell back; the estimate was +-25, so 125", "approx": true, "milestone": "M4"},
     {"type": "ramp", "name": "RightRampEndDrop", "points": [[745, 1442], [739, 1468], [739, 1495]], "height_bottom": 70, "height_top": 51, "width_bottom": 56, "width_top": 50, "ramp_type": 0, "wall": 62, "wall_visible": 0, "visible": false, "material": "Opacity80", "src": "VPX stand-in, not a real part (as LeftRampEndDrop): puts the ball at the top of the right inlane (switch 5 slot x ~740, from y 1493) heading down it. Leave it out to let the ball fall off the cup instead. M6.3: ends 51 above the playfield, not 0: down to 0 its underside was an invisible wall at the top of the inlane for every ball coming from the playfield (Gary on #46; the r53-r64 \"left inlane roll\" misses, wrongly blamed on the harness in lesson 35). A ball 50 high passes under; a ramp ball drops the last ball-height into the inlane, as off a wireform", "approx": true, "milestone": "M4"},
     {"type": "trigger", "name": "sw71", "x": 893, "y": 567, "switch": 71, "label": "Right Ramp Exit Opto", "surface": "RightRampReturn", "radius": 28, "milestone": "M4", "src": "switch table p15: 71 'Right Ramp Exit Opto' (520-8115-00 tx / 520-8116-00 rx), the only right-ramp switch the switch table lists; 5.17 item 13 'OPTO ASSY, RAMPS'. p17: bracket screws across the return at 881,567 and 906,567, label 71 just above; the photo shows the bracket crossing the clear channel at the same place once parallax is removed. Radius = half the ramp width there: an opto beam spans the ramp (r43: a left ramp ball rode the chute edge past a 20-radius 34, 6/6 at R 65%)", "approx": true},
-    {"type": "wall", "name": "GargoyleBracketL", "points": [[664, 663], [699, 676], [668, 762], [662, 767], [645, 813], [617, 803], [633, 757]], "height": 45, "src": "p17 lines (660,664)-(637,751), (664,663)-(699,676), (701,679)-(668,762), (638,754)-(665,764): steel bracket under the left gargoyle (PFP 830-5066-49 on it). LE photo: gargoyle on a sloped stainless bracket. Height estimate. M6.9: runs on along the leaper target's folded sides (p38) to just behind target 74, so no ball gets behind it.", "visible": true, "material": "Metal", "milestone": "M5", "approx": true},
+    {"type": "wall", "name": "GargoyleBracketL", "points": [[664, 663], [699, 676], [668, 762], [662, 767], [645, 813], [617, 803], [623.5, 785.6], [655.6, 666.6], [666.6, 624.6], [670.6, 625.6]], "height": 45, "src": "p17 lines (660,664)-(637,751), (664,663)-(699,676), (701,679)-(668,762), (638,754)-(665,764): steel bracket under the left gargoyle (PFP 830-5066-49 on it). LE photo: gargoyle on a sloped stainless bracket. Height estimate. M6.9: runs on along the leaper target's folded sides (p38) to just behind target 74, so no ball gets behind it. M6.9 ramp gap: its left face is the drawn steel guide right of the ramp, one straight sheet 623.5,785.6 -> 655.6,666.6 -> 679,577 (p17 16845, 16841/16842; photo cfec19ed). It stood up to 8 too far right, so the flap's wall end faced a ball sliding up it. It runs on to y 625, behind which the ramp's own right wall takes over", "visible": true, "material": "Metal", "milestone": "M5", "approx": true},
     {"type": "wall", "name": "GargoyleBracketR", "points": [[782, 706], [806, 714], [787, 805], [780, 809], [762, 856], [734, 846], [750, 796]], "height": 45, "src": "p17 lines (782,706)-(806,714), (779,707)-(750,792), (752,795)-(785,807), wall 3246 on the right: bracket under the right gargoyle (PFP 830-5066-50). Height estimate. M6.9: runs on along the leaper target's folded sides (p38) to just behind target 75.. Clipped at x 790 (r46): the p17 outline reaches x 806 and stopped every right loop at y 743 (9/9); the right loop channel runs x 790+ here M6.9: no longer clipped at x 790, the lane beside it is where it is drawn (CryptRightWall)", "visible": true, "material": "Metal", "milestone": "M5", "approx": true},
-    {"type": "trigger", "name": "sw76", "x": 740, "y": 745, "switch": 76, "label": "Crypt Opto", "radius": 38, "milestone": "M5", "approx": true, "src": "opto across the crypt mouth, fig p17 line 702,679 - 779,706 (m5-crypt.json); a square trigger centred on it. M6: moved in front of the crypt door so a ball bouncing off the closed door still crosses the beam (the ROM counts those hits: m6-rom-probe.md, Gary)"},
-    {"type": "wall", "name": "GarageLockFloor", "guide": [[207, 400], [150, 420], [104, 436]], "thick": 5, "height": 50, "visible": true, "material": "Metal", "milestone": "M5", "approx": true, "src": "m5-garage-trunk.json (p17 + manual p12/p14 + 5.16 up-down post): sloped floor so locked balls roll down-left to the post and, post down, out into the left orbit"},
-    {"type": "wall", "name": "UnderLeftChute", "points": [[108, 438], [151, 422], [200, 405], [207, 428], [216, 435], [220, 440], [224, 447], [227, 455], [230, 462], [232, 470], [234, 478], [200, 476], [128, 468]], "height": 30, "visible": false, "milestone": "M6.6", "approx": true, "src": "M6.6: closes the space under the left ramp entrance chute where it comes down from ball height (51 at y 425) to 37 (y 470): balls from the garage wedged there (r70: STALL 200,420 / 180,440, TRAPPED 160-260,440-460), the same under-ramp wall as the inlanes (lesson 35). 30 high: under the chute surface (>= 37 here). M6.8: cut back to x <= 200: at x 200-232 it covered the left part of the garage passage mouth, an invisible wall at the drop target (Gary on M6.7). The garage passage (m6-upper-left: x ~205-260) stays open. M6.8b: the right face follows the chute's right edge from y 428 to 478, where the chute surface is under ball height (49.9 at y 428, 34 at y 478): there the edge was a lip a ball wedged under (r76 TRAPPED 232,440, ball centre 1.4 inside the chute's footprint, chute 46 high). The face is where a ball touches the lip anyway, plus 1: edge x + sqrt(25^2 - (h - 25)^2) - 25 (206 at y 428, 219 at 440, 226 at 455, 233 at 478), so it narrows nothing a ball could use; it only turns the lip into a vertical face. Bottom at y 476-478 while the chute is still >= 34 (the wall is 30). Under y 428 (chute >= 50) stays open"},
-    {"type": "trigger", "name": "sw39", "x": 148, "y": 382, "radius": 20, "switch": 39, "label": "Garage Lock 1", "milestone": "M5", "approx": true, "src": "m5-garage-trunk.json (p17 + manual p12/p14 + 5.16 up-down post)"},
-    {"type": "trigger", "name": "sw40", "x": 152, "y": 332, "radius": 20, "switch": 40, "label": "Garage Lock 2", "milestone": "M5", "approx": true, "src": "m5-garage-trunk.json (p17 + manual p12/p14 + 5.16 up-down post)"},
-    {"type": "trigger", "name": "sw41", "x": 156, "y": 282, "radius": 20, "switch": 41, "label": "Garage Lock 3", "milestone": "M5", "approx": true, "src": "m5-garage-trunk.json (p17 + manual p12/p14 + 5.16 up-down post)"},
-    {"type": "wall", "name": "GarageLockPost", "points": [[130.0, 392.0], [128.8, 396.5], [125.5, 399.8], [121.0, 401.0], [116.5, 399.8], [113.2, 396.5], [112.0, 392.0], [113.2, 387.5], [116.5, 384.2], [121.0, 383.0], [125.5, 384.2], [128.8, 387.5]], "height": 50, "visible": true, "material": "Metal", "mech": "GarageLockPost", "milestone": "M5", "approx": true, "src": "m5-garage-trunk.json (p17 + manual p12/p14 + 5.16 up-down post): up-down post (coil 13, 5.16) in the lock's exit into the left orbit; up holds the balls"}
+    {"type": "trigger", "name": "sw76", "x": 725, "y": 745, "switch": 76, "label": "Crypt Opto", "radius": 40, "milestone": "M5", "approx": true, "src": "opto across the crypt mouth, fig p17 line 702,679 - 779,706 (m5-crypt.json); a square trigger centred on it. M6: moved in front of the crypt door so a ball bouncing off the closed door still crosses the beam (the ROM counts those hits: m6-rom-probe.md, Gary). M6.9 ramp gap: 15 further left, so it spans the alley as the real beam does (a ball at the door can lie from x 691 to 733; the square began at 702, and shots at 694,769 and 696,771 reached the door unseen: r120rg g2, r121mg srv2)"},
+    {"type": "wall", "name": "GarageLockFloor", "guide": [[205, 382], [151, 421], [105, 454.5], [94, 462.5]], "thick": 5, "height": 50, "visible": true, "material": "Metal", "milestone": "M6.9", "approx": true, "src": "m5-garage-trunk.json (p17 + manual p12/p14 + 5.16 up-down post): sloped floor so locked balls roll down-left to the post and, post down, out into the left orbit; M6.9: the game raises the post 10-70 ms after the topmost closed opto opens (r112gs: 41 with three balls, 40 with two), so one drop lets out one ball and the next drop comes 2.6 s later. p38 draws the floor at 35 degrees (157,447 -> 92,492); ours was 19 and a ball needed 0.4 s to clear the post. Same slope now, about 30 higher than drawn, because our ramp is lower there"},
+    {"type": "wall", "name": "UnderLeftChute", "points": [[112, 454], [151, 425], [200, 405], [207, 428], [216, 435], [220, 440], [224, 447], [227, 455], [230, 462], [232, 470], [234, 478], [200, 476], [128, 468]], "height": 30, "visible": false, "milestone": "M6.6", "approx": true, "src": "M6.6: closes the space under the left ramp entrance chute where it comes down from ball height (51 at y 425) to 37 (y 470): balls from the garage wedged there (r70: STALL 200,420 / 180,440, TRAPPED 160-260,440-460), the same under-ramp wall as the inlanes (lesson 35). 30 high: under the chute surface (>= 37 here). M6.8: cut back to x <= 200: at x 200-232 it covered the left part of the garage passage mouth, an invisible wall at the drop target (Gary on M6.7). The garage passage (m6-upper-left: x ~205-260) stays open. M6.8b: the right face follows the chute's right edge from y 428 to 478, where the chute surface is under ball height (49.9 at y 428, 34 at y 478): there the edge was a lip a ball wedged under (r76 TRAPPED 232,440, ball centre 1.4 inside the chute's footprint, chute 46 high). The face is where a ball touches the lip anyway, plus 1: edge x + sqrt(25^2 - (h - 25)^2) - 25 (206 at y 428, 219 at 440, 226 at 455, 233 at 478), so it narrows nothing a ball could use; it only turns the lip into a vertical face. Bottom at y 476-478 while the chute is still >= 34 (the wall is 30). Under y 428 (chute >= 50) stays open; M6.9: its top left follows the steeper lock floor"},
+    {"type": "trigger", "name": "sw39", "x": 139, "y": 399, "radius": 23, "switch": 39, "label": "Garage Lock 1", "milestone": "M6.9", "approx": true, "src": "m5-garage-trunk.json (p17 + manual p12/p14 + 5.16 up-down post); M6.9: the game raises the post 10-70 ms after the topmost closed opto opens (r112gs: 41 with three balls, 40 with two), so one drop lets out one ball and the next drop comes 2.6 s later. So each zone starts just above where its ball rests (about 155,385 / 150,336 / 152,287) and ends 45 below: it opens when the ball has moved a full place down, as a beam does that a 50-wide ball blocks", "multi_ball": true},
+    {"type": "trigger", "name": "sw40", "x": 155, "y": 353, "radius": 23, "switch": 40, "label": "Garage Lock 2", "milestone": "M6.9", "approx": true, "src": "m5-garage-trunk.json (p17 + manual p12/p14 + 5.16 up-down post); M6.9: the game raises the post 10-70 ms after the topmost closed opto opens (r112gs: 41 with three balls, 40 with two), so one drop lets out one ball and the next drop comes 2.6 s later. So each zone starts just above where its ball rests (about 155,385 / 150,336 / 152,287) and ends 45 below: it opens when the ball has moved a full place down, as a beam does that a 50-wide ball blocks", "multi_ball": true},
+    {"type": "trigger", "name": "sw41", "x": 155, "y": 304, "radius": 23, "switch": 41, "label": "Garage Lock 3", "milestone": "M6.9", "approx": true, "src": "m5-garage-trunk.json (p17 + manual p12/p14 + 5.16 up-down post); M6.9: the game raises the post 10-70 ms after the topmost closed opto opens (r112gs: 41 with three balls, 40 with two), so one drop lets out one ball and the next drop comes 2.6 s later. So each zone starts just above where its ball rests (about 155,385 / 150,336 / 152,287) and ends 45 below: it opens when the ball has moved a full place down, as a beam does that a 50-wide ball blocks", "multi_ball": true},
+    {"type": "wall", "name": "GarageLockPost", "points": [[130.5, 379.0], [129.3, 383.5], [126.0, 386.8], [121.5, 388.0], [117.0, 386.8], [113.7, 383.5], [112.5, 379.0], [113.7, 374.5], [117.0, 371.2], [121.5, 370.0], [126.0, 371.2], [129.3, 374.5]], "height": 50, "visible": true, "material": "Metal", "mech": "GarageLockPost", "milestone": "M6.9", "approx": true, "src": "m5-garage-trunk.json (p17 + manual p12/p14 + 5.16 up-down post): up-down post (coil 13, 5.16) in the lock's exit into the left orbit; up holds the balls; M6.9: moved 13 up, just under the divider's end as p38 draws it, so a ball is past it after about 46 units of roll"}
   ],
   "trough": {
     "switches": [
@@ -204,13 +207,13 @@
     "right": 12
   },
   "shots": [
-    {"name": "left orbit", "x": 100, "y": 850, "vx": -2, "vy": -35, "expect": [32], "expect_any": [63, 64], "src": "up the left orbit lane past 32 and over the top; the one-way gate at the top right turns it into the top lanes (rules.md D1). Not \"smooth\": the gate stops the ball on purpose; hits in the lane are checked on real shots (flipper_shots.checks)", "reach_y": 60},
+    {"name": "left orbit", "x": 158, "y": 870, "vx": -12.6, "vy": -33.5, "aim": "M6.9: on the line real right-flipper shots take at 74-78% down the bat (8 of r90te orbits, 2 of r111 all1): 129-173 at y 870, moving -13,-34. From 100,850 it hit the slanted lane wall and went to 45 (0 of 2 in r111)", "expect": [32], "expect_any": [63, 64], "src": "up the left orbit lane past 32 and over the top; the one-way gate at the top right turns it into the top lanes (rules.md D1). Not \"smooth\": the gate stops the ball on purpose; hits in the lane are checked on real shots (flipper_shots.checks)", "reach_y": 60},
     {"name": "right loop", "x": 440, "y": 1680, "vx": 17.4, "vy": -38.2, "roll": 0, "aim": "M6.9: starts on a left-flipper line 0.02 s after the bat (VPW flipper shots leave at 42-46 at 22-26 degrees for a ball 80-85 % down the bat, r84ph), so it slides, rolls and enters the lane as a real shot does. The old start (820,950, straight up, no spin) began inside the lane and never met its mouth", "expect": [81, 83], "src": "switch 81 (spinner) and switch 83 (right loop rollover, 888,346), then over the top arc (path reaches y < 60). Coming down the left orbit past 32 is measured, not required (r29: 4 of 6): open question to Gary whether a good right loop always completes", "reach_y": 60},
     {"name": "left ramp", "x": 225, "y": 860, "vx": -1, "vy": -38, "expect": [34, 35, 2], "src": "up the flap and chute, round the U-turn, down the clear return and into the left inlane (Gary: the left ramp returns to the left inlane)"},
     {"name": "house", "x": 424, "y": 800, "vx": 0, "vy": -42, "expect": [43], "src": "up the house stairs between the gargoyles past opto 43; with no diverter yet (M5) it rolls back down. r38: at vy -30 the ball reached only 42 up the 15 deg stairs (y 267) and came back without 43", "expect_any": [54, 32], "note": "M6.9 house: with the diverter UP (house lit: at game start) the ball goes on into the lock (54); with it DOWN (a haunt runs) the blade sends it left, down the left orbit over 32. Neither = it stopped at the top"},
-    {"name": "right ramp", "x": 612, "y": 760, "vx": 0.5, "vy": -38, "expect": [71, 5], "src": "up the right ramp's steel plate left of the crypt, round the U over the pops, down the clear return above the shooter lane, into the right inlane"},
+    {"name": "right ramp", "x": 612, "y": 720, "vx": 0.5, "vy": -38, "expect": [71, 5], "aim": "M6.9: starts at y 720, just past the left gargoyle bracket; 612,760 is inside that bracket since it stands at its drawn place (0/4 from 760, 5/5 from 720, r101ps rramp1)", "src": "up the right ramp's steel plate left of the crypt, round the U over the pops, down the clear return above the shooter lane, into the right inlane"},
     {"name": "crypt", "x": 611, "y": 1067, "vx": 9.2, "vy": -28.4, "expect": [76], "src": "up the alley between the gargoyle brackets (x ~670-764 at y 760) into the crypt mouth: opto 76 then the crypt hole (86). Door always open until the crypt scoop mech. x 706 (r46: from x 718 the ball clipped target 75 on the right bracket 6 of 9)", "note": "M6: the ROM drives the crypt door, so the ball goes in (86) only when it is open", "aim": "M6.9: along the line a left-flipper shot at 71-72% takes (18 deg right of straight up, down the middle of the slanted alley between targets 74 and 75). The old aim, straight up from 706,960, met target 75 once it stood at its drawn place (r95gt g1 0/3; this line 7/7, r95gt g2t3)"},
-    {"name": "garage", "x": 337, "y": 800, "vx": -7.5, "vy": -34, "expect": [], "targets_down": ["sw38"], "aim": "M6.8b: along a right-flipper line (slope 0.22: flipper ~520,1700 to the target), through the passage mouth at 258,441. The old aim (292,800, vx -0.6) went straight up at x 285: past the mouth's right side, square into the house front; the passage turns up-left behind the target (ball centre x 233-245 at y 393), which no straight-up ball can reach", "src": "right of the left ramp entrance, up the garage passage into drop target 38; with it down, on into the lock (39-41). r49: from 286 the ball clipped the left ramp flap's side wall (262,652) and went right into the pops. Measured, not required: r50 3/9 dropped 38 (the first), then the ROM leaves 38 down and the lock fills (39-41), so later garage shots find it open or full", "expect_any": [39, 40, 41, 32], "note": "M6.8: must reach the lock (39-41) or pass through to the left orbit (32, when the game drops the post); measured only before, so the wall at the passage mouth never failed (Gary on M6.7)"},
+    {"name": "garage", "x": 358, "y": 800, "vx": -6.8, "vy": -40, "expect": [], "targets_down": ["sw38"], "aim": "M6.9: as a real right-flipper shot at 61.5 % down the bat comes (376,1000 -> 347,800 -> 318,600, speed 40; r112gl), at the middle of the target at 279,336. The old one was 29 fast at the mouth and hid a corner that stopped real shots", "src": "right of the left ramp entrance, up the garage passage into drop target 38; with it down, on into the lock (39-41). r49: from 286 the ball clipped the left ramp flap's side wall (262,652) and went right into the pops. Measured, not required: r50 3/9 dropped 38 (the first), then the ROM leaves 38 down and the lock fills (39-41), so later garage shots find it open or full", "expect_any": [39, 40, 41, 32], "note": "M6.8: must reach the lock (39-41) or pass through to the left orbit (32, when the game drops the post); measured only before, so the wall at the passage mouth never failed (Gary on M6.7)", "roll": 0.45},
     {"name": "orbit down", "x": 900, "y": 300, "vx": 0, "vy": 6, "expect": [], "src": "a ball coming down the right channel must not fall into the shooter lane (gate). Start moved up from 900,380 in M4: that spot is under the right ramp U-turn, and the placed ball never moved there (r40 7/9)"},
     {"name": "rest top right", "x": 765, "y": 235, "vx": 0, "vy": 0, "src": "r18 dead spot near the top right: must roll away. Moved from 820,200 in M3.2, which is now inside TopLaneGuideR (r33: STALL x7)"},
     {"name": "rest trunk", "x": 166, "y": 1019, "vx": 0, "vy": 0, "src": "r18 dead spot: must roll away; M6.8: moved from 130,1019 (inside a wall after the M6.8 reshape; the test reported the ball trapped there)"},
@@ -227,7 +230,10 @@
     {"name": "backdoor", "x": 430, "y": 85, "vx": -4, "vy": 0, "expect": [48], "note": "M6b: a slow ball rolling left behind the house drops through the back door into the cellar (48; the lock pulses 47 itself). r62: from y 45 it rolled above the hole into the left orbit"}
   ],
   "test": {
+    "keep_awake": 7,
     "skill_switch": 63,
+    "slam_switch": 114,
+    "lock_watch": {"name": "garage", "coil": 13, "balls": 3, "optos": [39, 40, 41], "in": [120, 240, 192, 412], "out": [20, 560, 140, 700], "_note": "the garage lock behind the up-down post, and the left orbit lane its balls leave through: which shot locked each ball, and do all of them come out when the post drops"},
     "_skill_note": "The first ball served on the last copy is plunged and dropped through top lane 63 first: the ROM strobes lamp 183 (pop bumper flash) on a skill shot, a top lane as the first lane after a plunge (m6-rom-probe lp1/lp2), not on pop hits.",
     "repeat": 3,
     "rescue": [
@@ -236,16 +242,16 @@
     ],
     "rest": [
       [
-        148,
-        382
+        155,
+        385
+      ],
+      [
+        150,
+        336
       ],
       [
         152,
-        332
-      ],
-      [
-        156,
-        282
+        287
       ]
     ],
     "dwell": [
@@ -374,10 +380,38 @@
       "step": 70,
       "_note": "M6.4/M6.5: pocket hunt over the upper playfield (lesson 42); points inside walls are skipped"
     },
-    "launch_expect": [
-      32
+    "launch_ways": [
+      {
+        "name": "gate opened by the game",
+        "when": {
+          "coil 19": true
+        },
+        "made": [
+          [
+            32,
+            48
+          ]
+        ]
+      },
+      {
+        "name": "gate shut",
+        "when": {
+          "coil 19": false
+        },
+        "made": [
+          [
+            63,
+            64
+          ],
+          [
+            65,
+            66,
+            67
+          ]
+        ]
+      }
     ],
-    "_launch_note": "M6.7: a ball the game serves and launches gets the control gate (coil 19) and must go all the way round to the left orbit (32), as a full plunge does on the real game (Gary; #47 sent it into the house). Hand-placed plunges get no gate (r73), so they cannot test this",
+    "_launch_note": "rules.md D5: a ball the game serves and launches goes round (32) or into the back door (48) when the game opens the control gate (coil 19), else into a top lane and the pops",
     "physics": {
       "cor": [
         "Post_HouseRight_R_ring",
@@ -404,14 +438,8 @@
       ],
       "repeat": 3,
       "inlane": {
-        "L": [
-          125,
-          1500
-        ],
-        "R": [
-          743,
-          1500
-        ]
+        "L": {"slow": [125, 1500, 25, 0, 2, 0, 0], "ramp": [63, 1267, 160.1, 0, 19.5, -0.5, 1]},
+        "R": {"slow": [743, 1500, 25, 0, 2, 0, 0], "ramp": [890, 1203, 140.1, 1, 17, -0.8, 1]}
       },
       "cradle_vy": [
         2,
@@ -445,16 +473,18 @@
       ],
       "lat_items": 4,
       "swing_repeat": 3,
-      "src": "M7 step 5 (m7-physics-plan.md section 3): bounce per part class (the one post ring a ball can reach, 4 sleeves, 2 bands, 3 metal guides, a plastic wall, 4 standups; gen_table physics_items picks a clear approach; the other 7 post rings sit inside or right against a wall, so a ball never touches them, lesson 69), swing, key-to-coil, inlane onto a held bat, cradle, live catch, tap pass. inlane = the left/right inlane roll shots. Build-Table -Physics, Play-Test -Vpw on|off, physics_report.py",
+      "src": "M7 step 5 (m7-physics-plan.md section 3): bounce per part class (the one post ring a ball can reach, 4 sleeves, 2 bands, 3 metal guides, a plastic wall, 4 standups; gen_table physics_items picks a clear approach; the other 7 post rings sit inside or right against a wall, so a ball never touches them, lesson 76), swing, key-to-coil, inlane onto a held bat, cradle, live catch, tap pass. inlane = the left/right inlane roll shots. Build-Table -Physics, Play-Test -Vpw on|off, physics_report.py",
       "catch_speed": 15
     }
   },
   "flipper_shots": {
-    "at_pct": [10, 20, 30, 40, 50, 55, 60, 65, 70, 72, 74, 75, 76, 78, 80, 82, 84, 90],
-    "roll": {"k": 0.12567, "d0": -18.44, "src": "a ball rolled down the dropped left bat from the cradle: speed^2 = k x (distance along the bat - d0), VPX units; 194 rolls, rp2 b1+b2 (2026-12-21), cabinet, slope 6.5, playfield friction 0.22, flipper friction 0.9. Measure again when one of those changes (the REP roll lines of phys:repeat)"},
+    "at_pct": [10, 20, 30, 40, 50, 55, 60, 65, 70, 72, 74, 75, 76, 78, 80, 81, 82, 83, 84, 90],
+    "roll": {"k": 0.12567, "d0": -18.44, "src": "a ball rolled down the dropped left bat from the cradle: speed^2 = k x (distance along the bat - d0), VPX units; 194 rolls, rp2 b1+b2 (2026-12-21), cabinet, slope 6.5, playfield friction 0.22, flipper friction 0.9. Measured with the raised bat at 70: at 74 the cradle, where the roll starts, sits elsewhere. Measure again when one of these changes (the REP roll lines of phys:repeat)"},
     "checks": [
       {"name": "right orbit round", "side": "L", "at_pct": [80, 82, 84], "enters": [81, 83], "expect": [32],
        "max_step_loss": {"pct": 25, "y": [60, 880]}, "gate_open": 19, "src": "Gary: on the real machine a right orbit goes round and comes out of the left orbit lane above the left flipper. Real flipper shots with VPW physics; the ROM opens the control gate itself 0.03-0.07 s after switch 83 on some of them (14 of 39 in the r82-r90 logs) and lets the rest drop into the top lanes, so the test opens the gate for all of them"},
+      {"name": "right orbit, gate left to the game", "side": "L", "at_pct": [81, 83], "enters": [81, 83], "gate_by_rom": {"coil": 19, "after": 83, "open": [32], "shut_any": [63, 64]},
+       "max_step_loss": {"pct": 25, "y": [300, 880]}, "src": "rules.md D6: the game opens the control gate after 83 only sometimes. Open: round to 32. Shut: the ball drops into a top lane (63 or 64) and the pops. The test leaves the gate alone for these percents"},
       {"name": "left orbit", "side": "R", "at_pct": [72, 74, 75, 76, 78], "enters": [32], "expect_any": [63, 64], "max_step_loss": {"pct": 25, "y": [300, 880]},
        "src": "a right-flipper left orbit goes over the top, meets the one-way gate and drops into a top lane (63 or 64), then the pops (rules.md D1, video V1). r88 full1: 2 of 3 clipped the divider corner and dropped into the top lanes"}
     ]
@@ -564,8 +594,10 @@
       ],
       "exit": "TrunkExit",
       "coil": 11,
-      "kick_angle": 37,
-      "kick_force": 30,
+      "kick_angle": 43,
+      "kick_angle_spread": 3,
+      "kick_force": 40,
+      "kick_force_spread": 3,
       "entries": [
         {
           "part": "TrunkMouth",
@@ -589,7 +621,7 @@
       "exit": "HouseLockExit",
       "coil": 15,
       "kick_angle": 180,
-      "kick_force": 3,
+      "kick_force": 1,
       "entries": [
         {
           "part": "HouseTop",
@@ -680,14 +712,77 @@
     }
   },
   "suite": {
+    "lane_switch": 22,
     "_about": "The pre-install suite (Suite-Test.ps1; Gary 2026-12-21: every shot hittable and feeding back to its expected place, and a ball dropped anywhere finds its way out). shots = the shot map: flipper, the switches that prove the shot in order (made; the first one is what a try must close first), where it must end (end: switches, or 'flippers' = back down at the flippers, not drained and not in the shooter lane), the aim point its search judges a miss against (the shot's entrance), and the first try (guess, % down the bat). Guesses from r73/r74 flip_contact.py",
     "repeat": 5,
     "shots": [
       {
+        "name": "house at game start",
+        "every_copy": true,
+        "flipper": "R",
+        "at": 50.5,
+        "made": [
+          43
+        ],
+        "aim": [
+          424,
+          800
+        ],
+        "ways": [
+          {
+            "name": "lit",
+            "when": {
+              "motor 1": "UP"
+            },
+            "made": [
+              43,
+              54,
+              [
+                63,
+                64
+              ],
+              [
+                65,
+                66,
+                67
+              ]
+            ],
+            "end": [
+              65,
+              66,
+              67
+            ]
+          },
+          {
+            "name": "not lit",
+            "when": {
+              "motor 1": "DOWN"
+            },
+            "made": [
+              43,
+              32
+            ],
+            "end": [
+              "flippers"
+            ]
+          }
+        ],
+        "_src": "the house is lit once per game, at its start, so every copy of the suite shoots it first: 6 copies, 6 lit tries. rs17-ready: at 48-49 % the ball passed 19-52 to the right (7 of 20 reached 43 first, most hit 46), so later; rs19-ready: 51 %: 4 of 6, 51.5 %: 2 of 8, 52 %: 1 of 6, the hits 8-14 to the right, so a little earlier again; take the middle of the house window once it is measured"
+      },
+      {
         "name": "left orbit",
         "flipper": "R",
         "made": [
-          32
+          32,
+          [
+            63,
+            64
+          ],
+          [
+            65,
+            66,
+            67
+          ]
         ],
         "end": [
           "flippers"
@@ -697,7 +792,7 @@
           850
         ],
         "guess": 75,
-        "_end": "over the top to the one-way gate, then a top lane (63 or 64), the pops and down (rules.md D1); the suite cannot say 63-or-64, the flipper check does"
+        "_end": "rules.md D1 (video V1): a normal left orbit goes through a top lane into the pops. Before 2026-12-21 this was 32, 83, 81"
       },
       {
         "name": "left ramp",
@@ -714,7 +809,38 @@
           225,
           860
         ],
-        "guess": 62
+        "guess": 70,
+        "ways": [
+          {
+            "made": [
+              34,
+              35,
+              2
+            ],
+            "end": [
+              2
+            ]
+          },
+          {
+            "name": "trunk open",
+            "when": {
+              "coil 10": true
+            },
+            "made": [
+              34,
+              35,
+              [
+                28,
+                29
+              ]
+            ],
+            "end": [
+              28,
+              29
+            ]
+          }
+        ],
+        "_end": "rules.md: with the trunk lid held open (coil 10) the ball drops into the trunk"
       },
       {
         "name": "house",
@@ -730,7 +856,47 @@
           424,
           800
         ],
-        "guess": 20
+        "guess": 48,
+        "ways": [
+          {
+            "name": "lit",
+            "when": {
+              "motor 1": "UP"
+            },
+            "made": [
+              43,
+              54,
+              [
+                63,
+                64
+              ],
+              [
+                65,
+                66,
+                67
+              ]
+            ],
+            "end": [
+              65,
+              66,
+              67
+            ]
+          },
+          {
+            "name": "not lit",
+            "when": {
+              "motor 1": "DOWN"
+            },
+            "made": [
+              43,
+              32
+            ],
+            "end": [
+              "flippers"
+            ]
+          }
+        ],
+        "_end": "rules.md D7: lit = the diverter is UP and the lock keeps the ball (54), then coil 15 lets it out on the right. D3: not lit = off the top to the left, 32, down the left orbit to the left flipper; 43 alone = it stopped at the top"
       },
       {
         "name": "left 3-bank",
@@ -761,7 +927,7 @@
           612,
           760
         ],
-        "guess": 47
+        "guess": 65
       },
       {
         "name": "crypt",
@@ -774,19 +940,19 @@
           "flippers"
         ],
         "aim": [
-          717,
-          760
+          707,
+          790
         ],
         "guess": 71,
-        "_end": "86 = into the crypt; with the door shut (the ROM moves it) the ball comes back to the flippers (r76-suite-a: 2 of 2 repeats)"
+        "_end": "86 = into the crypt; with the door shut (the ROM moves it) the ball comes back to the flippers (r76-suite-a: 2 of 2 repeats)",
+        "_aim": "the middle of the alley between targets 74 and 75 at their new places, on the line to the opto"
       },
       {
         "name": "right loop",
         "flipper": "L",
         "made": [
           81,
-          83,
-          32
+          83
         ],
         "end": [
           "flippers"
@@ -796,10 +962,48 @@
           950
         ],
         "guess": 85,
-        "avoid": [
-          2
-        ],
-        "_end": "Gary 2026-12-21: round the other way it comes out of the left orbit lane onto the playfield above the left flipper, not into the inlane (2)"
+        "_end": "rules.md D6: round to 32 only when the game opens the control gate (coil 19), and then onto the playfield above the left flipper, not into the inlane (2, Gary); else a top lane and the pops",
+        "ways": [
+          {
+            "name": "gate opened by the game",
+            "when": {
+              "coil 19": true
+            },
+            "made": [
+              81,
+              83,
+              32
+            ],
+            "end": [
+              "flippers"
+            ],
+            "avoid": [
+              2
+            ]
+          },
+          {
+            "name": "gate shut",
+            "when": {
+              "coil 19": false
+            },
+            "made": [
+              81,
+              83,
+              [
+                63,
+                64
+              ],
+              [
+                65,
+                66,
+                67
+              ]
+            ],
+            "end": [
+              "flippers"
+            ]
+          }
+        ]
       },
       {
         "name": "right 3-bank",
@@ -815,6 +1019,229 @@
           1158
         ],
         "guess": 52
+      },
+      {
+        "name": "crypt backhand",
+        "flipper": "R",
+        "made": [
+          76
+        ],
+        "end": [
+          86,
+          "flippers"
+        ],
+        "aim": [
+          707,
+          790
+        ],
+        "guess": -4,
+        "range": [
+          -14,
+          30
+        ],
+        "_src": "rules.md D8: players backhand the crypt from the right flipper and call that the safe way"
+      },
+      {
+        "name": "for sale target",
+        "flipper": "L",
+        "made": [
+          68
+        ],
+        "end": [
+          "flippers"
+        ],
+        "aim": [
+          532,
+          408
+        ],
+        "guess": 38,
+        "_src": "rules.md D12: target 68, the last shot of the final mode"
+      },
+      {
+        "name": "left ramp backhand",
+        "flipper": "L",
+        "required": false,
+        "made": [
+          34,
+          35,
+          2
+        ],
+        "ways": [
+          {
+            "made": [
+              34,
+              35,
+              2
+            ],
+            "end": [
+              2
+            ]
+          },
+          {
+            "name": "trunk open",
+            "when": {
+              "coil 10": true
+            },
+            "made": [
+              34,
+              35,
+              [
+                28,
+                29
+              ]
+            ],
+            "end": [
+              28,
+              29
+            ]
+          }
+        ],
+        "aim": [
+          225,
+          860
+        ],
+        "guess": -8,
+        "range": [
+          -14,
+          30
+        ],
+        "_src": "rules.md D9: possible, not required"
+      },
+      {
+        "name": "right ramp backhand",
+        "flipper": "R",
+        "required": false,
+        "made": [
+          71,
+          5
+        ],
+        "end": [
+          5
+        ],
+        "aim": [
+          612,
+          760
+        ],
+        "guess": 5,
+        "range": [
+          -14,
+          40
+        ],
+        "_src": "rules.md D9: possible, not required (Gary: about 1 in 10)"
+      },
+      {
+        "name": "right orbit gate open",
+        "flipper": "L",
+        "at": 82,
+        "gate": true,
+        "made": [
+          81,
+          83,
+          32
+        ],
+        "end": [
+          "flippers"
+        ],
+        "aim": [
+          820,
+          950
+        ],
+        "_src": "rules.md D6: all the way round when the gate is open. The game opened it for 14 of 39 right orbits, so the test opens it (coil 19's own handler)"
+      },
+      {
+        "name": "garage target",
+        "flipper": "R",
+        "targets_up": [
+          "sw38"
+        ],
+        "made": [
+          38
+        ],
+        "end": [
+          "flippers"
+        ],
+        "aim": [
+          279,
+          336
+        ],
+        "guess": 61
+      },
+      {
+        "name": "garage lock",
+        "flipper": "R",
+        "at": 61,
+        "first": [
+          38
+        ],
+        "wait": 2,
+        "targets_down": [
+          "sw38"
+        ],
+        "made": [41, "garage in"],
+        "end": ["garage in"],
+        "aim": [
+          279,
+          336
+        ],
+        "_src": "target down: past 41, 40, 39 to the lock post. The third ball lets all three go (coil 13)"
+      },
+      {
+        "name": "trunk target 25",
+        "flipper": "R",
+        "made": [
+          25
+        ],
+        "end": [
+          "flippers"
+        ],
+        "aim": [
+          122,
+          1170
+        ],
+        "guess": 90
+      },
+      {
+        "name": "trunk target 27",
+        "flipper": "R",
+        "made": [
+          27
+        ],
+        "end": [
+          "flippers"
+        ],
+        "aim": [
+          122,
+          1065
+        ],
+        "guess": 86
+      },
+      {
+        "name": "trunk lock",
+        "flipper": "R",
+        "at": 70,
+        "first": [
+          25,
+          26,
+          27
+        ],
+        "wait": 4,
+        "made": [
+          34,
+          35,
+          [
+            28,
+            29
+          ]
+        ],
+        "end": [
+          28,
+          29
+        ],
+        "aim": [
+          225,
+          860
+        ],
+        "_src": "25, 26, 27 open the lid until a ball lands; the second ball lets both go (coil 11)"
       }
     ],
     "drop": {
@@ -831,6 +1258,190 @@
         1500
       ],
       "_note": "a ball let go at every grid point a ball can reach (flood fill from seed) must reach a drain, a kicker or lock, the shooter lane, or the bottom (y > 1450) within limit_s"
-    }
+    },
+    "_ways": "made = the switches in order, a list inside it = any one of them; ways = several right endings, each with `when` (what the game did); see scripts/shot_ways.py. range below 0 % = a backhand, the ball hit before it is level with the pivot. required false = shown, never a failure",
+    "plunges": [
+      {
+        "item": "plunge:d47g",
+        "label": "soft",
+        "made": [
+          81
+        ],
+        "avoid": [32, 48, 63, 64]
+      },
+      {
+        "item": "plunge:d51g",
+        "label": "to the top lanes",
+        "made": [
+          [
+            63,
+            64
+          ]
+        ]
+      },
+      {
+        "item": "plunge:d54g",
+        "label": "to the back door",
+        "made": [
+          48
+        ]
+      },
+      {
+        "item": "plunge:d62g",
+        "label": "full",
+        "made": [
+          32
+        ]
+      }
+    ],
+    "ready": [
+      {
+        "ask": "1",
+        "item": "Left orbit",
+        "shot": "left orbit"
+      },
+      {
+        "ask": "2",
+        "item": "Right orbit, gate open",
+        "shot": "right orbit gate open"
+      },
+      {
+        "ask": "2",
+        "item": "Right orbit, gate shut",
+        "shot": "right loop",
+        "way": "gate shut"
+      },
+      {
+        "ask": "3",
+        "item": "Plunge to the top lanes",
+        "play": "plunge:d51g"
+      },
+      {
+        "ask": "3",
+        "item": "Plunge to the back door",
+        "play": "plunge:d54g"
+      },
+      {
+        "ask": "4",
+        "item": "Soft plunge",
+        "play": "plunge:d47g"
+      },
+      {
+        "ask": "4",
+        "item": "Full plunge",
+        "play": "plunge:d62g"
+      },
+      {
+        "ask": "5",
+        "item": "House not lit: off the top to the left",
+        "shot": "house at game start",
+        "way": "not lit"
+      },
+      {
+        "ask": "6",
+        "item": "House lit: held, let go into the pops",
+        "shot": "house at game start",
+        "way": "lit"
+      },
+      {
+        "ask": "7",
+        "item": "Garage target",
+        "shot": "garage target"
+      },
+      {
+        "ask": "7",
+        "item": "Garage lock, target down",
+        "shot": "garage lock"
+      },
+      {
+        "ask": "8",
+        "item": "Garage lets three balls go",
+        "event": "coil 13",
+        "after": ["garage in", "garage in", "garage in"],
+        "made": ["coil 13", "garage out", "garage out", "garage out"],
+        "tries": 1
+      },
+      {
+        "ask": "9",
+        "item": "Crypt, left flipper",
+        "shot": "crypt"
+      },
+      {
+        "ask": "10",
+        "item": "Crypt, right flipper backhand",
+        "shot": "crypt backhand"
+      },
+      {
+        "ask": "11",
+        "item": "Trunk target 25",
+        "shot": "trunk target 25"
+      },
+      {
+        "ask": "11",
+        "item": "Trunk target 26",
+        "shot": "left 3-bank"
+      },
+      {
+        "ask": "11",
+        "item": "Trunk target 27",
+        "shot": "trunk target 27"
+      },
+      {
+        "ask": "11",
+        "item": "Trunk lock from the left ramp",
+        "shot": "trunk lock"
+      },
+      {
+        "ask": "12",
+        "item": "Trunk lets two balls go",
+        "event": "coil 11",
+        "after": [28, 29],
+        "made": [
+          "coil 11",
+          "coil 11"
+        ],
+        "tries": 1
+      },
+      {
+        "ask": "-",
+        "item": "Left ramp, back by the left inlane",
+        "shot": "left ramp"
+      },
+      {
+        "ask": "-",
+        "item": "Right ramp, back by the right inlane",
+        "shot": "right ramp"
+      },
+      {
+        "ask": "13",
+        "item": "Inlane ball onto a held flipper",
+        "missing": "a left-ramp ball falls between the bats; on the real game it crosses to the other one (README: the raised bat is too steep)"
+      },
+      {
+        "ask": "14",
+        "item": "Tap pass, both ways",
+        "phys": ["phys:tap:L:70", "phys:tap:R:70"],
+        "tries": 10
+      },
+      {
+        "ask": "15",
+        "item": "Live catch, both flippers",
+        "phys": ["phys:catch:L:6", "phys:catch:R:6"],
+        "tries": 10
+      },
+      {
+        "ask": "16",
+        "item": "VPW physics off: no live catch",
+        "phys": ["phys:catch:L:6", "phys:catch:R:6"],
+        "vpw": "off",
+        "must_fail": true,
+        "tries": 5
+      },
+      {
+        "ask": "19",
+        "item": "Flashes: skill shot, trunk lid",
+        "missing": "needs a lamp scenario on this build"
+      }
+    ]
   }
 }

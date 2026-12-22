@@ -27,18 +27,20 @@ Switches are in the order the ball should close them. `→` is "then". Return = 
 |:--|:--|:--|:--|:--|:--|
 | Left orbit, normal speed (`left orbit`) | Right | 32 → 63 or 64 → pops 65-67 | - | Out of the pops, right of the house, rolling down and left | B [R5], and **seen on video (V1)** |
 | Left orbit, "just the right" speed | Right | 32 → 47 → 48, coil 18 | - | Out under the raised stairs, down the middle | B [R1, R5, R6], A [R2 v0.99] |
-| Left orbit, all the way round | Right | 32 → 83 → 81 | - | Down the right loop toward the left flipper | Gary, for a left orbit "that goes round". Not seen in any source. **See D1** |
+| Left orbit, all the way round | Right | 32 → 83 → 81 | - | Down the right loop toward the left flipper | Not seen in any source. Gary, 2026-12-21: go with the manual and the video. **Not a test (D1, settled)** |
 | Right orbit (`right loop`), gate opened by the ROM | Left | 81 (many) → 83 → coil 19 → 32 | ROM opens the gate | Out of the left orbit lane, above the left flipper | B [R5], A (logs), Gary |
 | Right orbit, gate shut | Left | 81 → 83 → 63 or 64 → pops | - | Out of the pops | I, from the gate's position; see D6 |
 | Right orbit, too weak | Left | 81 → 81 (falls back) | - | Back down the right loop. The spinner still scores | B [R1] |
 | Left ramp (`left ramp`) | Right; the left flipper can backhand it | 34 → 35 → 2 | Trunk not lit | Left inlane, left flipper | B [R5, R6], Gary |
 | Left ramp into the trunk (`trunk ramp`) | same | 34 → 35 → 28 (second ball: 29) | 25, 26, 27, which hold coil 10 (lid) | Ball stays; a new ball is served | A [R2, R3], ROM probe |
-| House, lit (`house`) | Right ~20% down the bat (ours); both can reach it | 43 → 54 (diverter UP, 52) → coil 15 | House lit. It is lit at game start [R7; R2 v0.89] | Released to the **right**, into the pops, then out right of the house. Gary remembers the left orbit: **see D2** | A for 43 → 54; exit B [R5, R11], and **seen on video (V2, V3)** |
-| House, not lit, or during a haunt | same | 43 → (32) | Diverter DOWN (53) | Off the top to the **left**, down the left orbit to the left flipper | A [R4], B [R5, R8, R11]. **See D3** |
+| House, lit (`house`) | Right ~20% down the bat (ours); both can reach it | 43 → 54 (diverter UP, 52) → coil 15 | House lit. It is lit at game start [R7; R2 v0.89] | Rolls off to the **right**, over the left top lane (63), into the pops, then out right of the house | A for 43 → 54; exit **counted on video: 16 of 16 held balls, four machines (V5). D2, settled** |
+| House, not lit, or during a haunt | same | 43 → (32) | Diverter DOWN (53) | Off the top to the **left**, down the left orbit to the left flipper | A [R4], B [R5, R8, R11], confirmed by Gary 2026-12-21 (**D3, settled**) |
 | House, too weak | same | 43, no 54 | - | Rolls back down the stairs | A [R2 v0.87, v0.89], B [R14] |
+| House haunt started from the back door | Any left orbit or plunge that falls in | 47 → 48, coil 18 | House lit; the display says "Back door sneak-in" | Out the **middle**, under the raised stairs. Not a house release | Seen on video twice (V6) |
 | Cellar | same line as the house | 44 → 48 → coil 18 | Stairs UP (49), only when the mode lights the cellar | Out under the raised stairs, down the middle | A [R2 v0.90, v1.00], ROM probe |
+| Trunk kick-out (coil 11, twice) | - | - | Second ball locked | Thrown **up and right**, about 50 degrees from straight up, across the front of the house to its right side: into the pops, or back down the middle | **Counted on video: 5 of 5, three machines (V7). D11, settled**; A [R4] |
 | Garage, target up (`garage`) | Right; the left flipper makes it too | 38 | - | Straight back toward the flippers | B [R5, R6, R7] |
-| Garage, target down | same | 39, then 40, then 41 | 38 hit | Ball stays; a new ball is served. Third ball: coil 13, all three come out the left orbit | A [R2, R3], ROM probe, Gary |
+| Garage, target down | same | 39, then 40, then 41 | 38 hit | Ball stays; a new ball is served. Third ball: coil 13 fires once per ball, first about 8 s after the lock, then 2.6 s apart (r114gz); all three come out the left orbit | A [R2, R3], ROM probe, Gary |
 | Right ramp (`right ramp`) | Left; the right flipper can backhand it | 71 → 5 | - | Right inlane, right flipper | B [R5], Gary (right flipper about 1 in 10) |
 | Crypt, door shut (`crypt`) | Left forehand, or **right flipper backhand (safer)** | 76, no 86 | - | Bounces back. The hit counts | B [R5, R12], A [R3] |
 | Crypt, door open | same | 76 → 86 → coil 17 → one of 25, 26, 27 | Enough door hits | Thrown across at the trunk targets | A [R3, R4], B [R5, R6] |
@@ -77,7 +79,7 @@ play-test logs a game launch does get it, about 0.14 s after coil 2. So judge a 
 | Garage lock | First multiball: one hit on 38 lights all three locks. Second: one hit per lock. Third: two hits per lock | 38 stays down for the first; it is raised again for the later ones | B [R1]; A for the per-lock setting [R2 v0.90] |
 | Garage multiballs | Three balls: Wild Women, then Add-a-Zombie, then Attic Attack | Coil 13 lets all three out | A [R2], B [R1] |
 | Trunk | 25, 26, 27, any order | Coil 10 holds the lid open until a ball lands (28) | A [R2], ROM probe |
-| Trunk multiball | Two locked balls | Coil 11, once per ball | A, ROM probe |
+| Trunk multiball | Two locked balls | Coil 11, once per ball, about 1.3 s apart on video | A, ROM probe; V7 |
 | Crypt door | 1 hit, plus 1 for each Deadhead already beaten | Door opens (77) | B [R1], ROM probe |
 | Crypt skull | 3 hits, plus 2 for each Deadhead already beaten | Skull (79), then open again (77) | B [R1], ROM probe |
 | Beating a Deadhead | Ball back in the crypt; the player fires coil 17 with the action button (100) and must hit the flashing trunk targets. Misses are limited; after that it counts anyway | Coil 17 waits for the button | A [R2 v0.96] |
@@ -107,6 +109,38 @@ mapped to VPX units with 15 lamps and both flipper pivots (fit within 12 units):
 (277,1209), (222,1055). Mean **49 VPX units per 10 ms = 2.6 m/s = 5.9 mph** (steps 54, 48, 46, 49; about +-10 %, one shot,
 frame spacing assumed 1/30 s). Our own flipper shots over the same stretch: median 46, up to 56 with the ball half way down the
 bat (933 shots in 122 logs, r8x to r9x). So our bat strength is in the right range. [measured]
+
+### Counted on several machines (2026-12-21 evening)
+
+Method: `../../references/how-pinball-plays.md`, "Settle it on video". The time is when the ball appears; open
+`youtube.com/watch?v=<id>&t=<seconds>`. Pictures: `F:\Spike2\builder\research\how-pinball-plays\video\` on SERVER.
+
+| # | What | Result | Where |
+|:--|:--|:--|:--|
+| V5 | A ball the house held (haunt start, or haunt end) is let go | **16 of 16 right**, four machines, over 63 into the pops. First seen just right of the stairs' top. It rolls: about 0.6 s to 63, first pop about 0.3 s later. Afterwards about 6 went down the right side, 5 toward the middle, 5 not followed | R5: 748, 1347. R18: 408, 505, 1012, 1088. R19: 100, 226, 368, 437, 554. R20: 489, 623, 1164, 1302, 1448 |
+| V6 | Haunt started by the back door | 2 of 2 out the middle, under the raised stairs, after the stairs lamps blink | R20: 751, 1022 (display text at 731, 1002) |
+| V7 | Trunk multiball start | **5 of 5 thrown up and right.** In our units 127,910 → 215,824 → 344,702 → 434,628 → 516,564; 30 to 40 units per 10 ms. Those places lie outside the mapped lamps: trust the direction | R5: 1892.9, 1894.2. R20: 2009.8, 2011.1. R21: 925.3 (a second ball not found) |
+| V8 | House shot **not held** | **3 of 3 left**, all on one machine (R17): over the top, out of the left orbit lane about 1.2 s after entering the house, to the left flipper. At 1703 no haunt started. At 367 and 1550 the haunt did start, and its intro played with the ball already rolling | R17: 368.7, 1551.9, 1703 |
+
+So the "several directions" Gary remembers are real: right when the house held the ball, left when it did not, middle after a back-door
+start. Why R17's machine never holds it: Stern's readme says that with the house ramp diverter disabled the game gives the house lock's
+awards at the ramp opto (43) instead [R2 v0.88]. That fits what the video shows; that this machine's diverter is disabled is our inference. [I]
+
+(Corrected the same evening: a first version said 18 of 18 on five machines. It had counted a right-ramp and a left-ramp shot of R17 as
+house balls.)
+
+**Flippers and inlanes, on R18 and R19** (about 18.5 minutes of play scanned, 2026-12-21). Rest angle in the manual's drawing: 31.5 degrees below
+the line through both pivots.
+
+| # | What | Result | Where |
+|:--|:--|:--|:--|
+| V9 | Bat held up, degrees above the pivot line | **15 to 16.5**, about +-2. R19: left 14.2 to 15.2, right 16.2. R18: left 15.0 to 16.2, right 16.6 to 17.2. The same bats at rest read 31.7 to 34.9 below, so 0 to 3 more than the drawing | R19: 112.0, 112.2; rest 108. R18: 514.4, 522.4; rest 542.4 |
+| V10 | Ball reaches a bat that is already held up | **From the inlane side 6 of 6 over the tip, and all 6 reached the other flipper** (none drained): 3 ramp returns, 2 slow balls that landed at the inlane's lower end, 1 fast ball through the inlane. A seventh crawled to 19 units short of the tip, then the player shot. **4 stayed**, all dropped onto the bat from the playfield. A slow ball that comes over the inlane's top without a ramp: not found | Over: R19 200.0, 516.8; R18 602.9, 1155.9, 1186.5, 532.7. Seventh: R18 679.3. Stayed: R19 118.5, 157.75, 805.5; R18 1243 |
+| V11 | Ramp return, inlane switch to bat | The wire drops the ball at y 1420 to 1460, where it nearly stops for 0.3 to 0.5 s. Then **0.38 to 0.47 s** (middle 0.42, +-0.05) from the switch (y 1545) until its middle is level with the pivot, at 0.25 to 0.34 m/s. Along a held bat to the tip: 0.27 to 0.36 s | At the switch: R19 200.74, 517.45; R18 536.98, 603.57, 689.81, 1028.30, 1147.36 |
+
+So a ball that rolls over a held bat is right, but it should reach the other flipper, not the drain. Our raised bat
+was 20 degrees, with no source, when this was measured: about 4 too steep.
+
 ### The haunts, as shot sequences
 
 Only what a test needs: which shots, in which order. "House" ends almost every one. [R1; B], checked against [R2; A] where it names stages.
@@ -146,7 +180,9 @@ garage; both orbits and the house, then crypt; ramps, house and crypt, then trun
 - **The orbits are the hard shots** [R7, R16]; **the left ramp is the easiest** (wide, not steep) [R5]. [B]
 - **Backhands are normal here:** left ramp, crypt and house from the near flipper [R5, R9, R12, R4]. On the crypt it is the
   safe way: the forehand from the left flipper is the risky one [R5, 12:33 and 36:04]. [B]
-- **The house gives the ball back in different places**, sometimes right to the pops, sometimes left down the orbit [R11]. [B]
+- **The house gives the ball back in different places** [R11]: right when it was held (V5), left when it was not (V8). [B, video]
+- **The house lock is a post that drops, not a kicker.** The manual gives coil 15 the up-down post assembly (5.16), and on video the ball
+  rolls off slowly. [A, video]
 
 ## 4. Where our spec and tests disagree (findings only, nothing changed)
 
@@ -154,17 +190,17 @@ Compared with `spec.json` on `claude/builder-m69` at `4678f51db` and the `suite`
 
 | # | Ours | The sources | What would settle it |
 |:--|:--|:--|:--|
-| **D1** | `left orbit` must do 32, 83, 81: all the way round and down past the spinner. The suite notes Gary: a left orbit that goes round comes out there | **A normal left orbit ends in the pops: 32, 63 or 64, 65-67** (video V1; [R5] says "normally" twice). At the right speed it drops in the back door. [R1] and [R6] confirm the back door. **p17 draws a passive gate across the top of the right orbit** (rod 800,125 to 867,55, pivot 867,55; `m6-mechs-notes.md`, position high confidence). `spec.json` has no part there. A gate that lets a ball through right to left and stops it left to right would drop left-orbit balls into the top lanes, exactly as the video shows | Model the gate and expect 63 or 64 first. Tell Gary; his "that goes round" may be the rare case |
-| **D2** | A released house ball (54, coil 15) appears at 55,200 in the left orbit | [R5] and [R11] say a ball the house keeps goes out to the **right**, into the pops. The lock's label is at x 545-600 and coil 15's at x 540-650, right of the stairs. Video V2 and V3 both show it. Gary says left orbit | Release it toward the top lanes and pops. Tell Gary, with the two video times |
-| **D3** | Diverter DOWN = "rolls back down the stairs"; the shot stops at an invisible wall | [R4], [R5], [R8]: an unlit house ball is sent **left**, down the left orbit to the left flipper. Only a weak shot rolls back. Gary mentions both | Build the left exit from the stairs' top; expect 43 → 32 |
+| **D1** | `left orbit` must do 32, 83, 81: all the way round and down past the spinner. The suite notes Gary: a left orbit that goes round comes out there | **A normal left orbit ends in the pops: 32, 63 or 64, 65-67** (video V1; [R5] says "normally" twice). At the right speed it drops in the back door. [R1] and [R6] confirm the back door. **p17 draws a passive gate across the top of the right orbit** (rod 800,125 to 867,55, pivot 867,55; `m6-mechs-notes.md`, position high confidence). `spec.json` has no part there. A gate that lets a ball through right to left and stops it left to right would drop left-orbit balls into the top lanes, exactly as the video shows | **Settled 2026-12-21.** Gary: go with the manual and the video. Model the gate; expect 63 or 64, then the pops |
+| **D2** | A released house ball (54, coil 15) appears at 55,200 in the left orbit | [R5] and [R11] say a ball the house keeps goes out to the **right**, into the pops. The lock's label is at x 545-600 and coil 15's at x 540-650, right of the stairs. Video V5: 16 of 16 held balls right; V8: 3 of 3 not held left. Gary: "it might sometimes go out in a multiple set of directions" | **Settled 2026-12-21 by the count.** Held: let it roll off to the right from rest, over 63 into the pops. Not held: left (D3) |
+| **D3** | Diverter DOWN = "rolls back down the stairs"; the shot stops at an invisible wall | [R4], [R5], [R8]: an unlit house ball is sent **left**, down the left orbit to the left flipper. Only a weak shot rolls back. Gary mentions both | **Settled 2026-12-21.** Gary confirms it goes left. Build the left exit from the stairs' top; expect 43 → 32 |
 | **D4** | No plunge test reaches the top lanes with the gate open. 350 ms falls back through the spinner, 375 ms goes in the back door | The top lanes are a skill shot and must have their own pull, between those two | Sweep 350-375 ms; expect 63 or 64 |
 | **D5** | `launch_expect` is always 32 | True only when the ROM opened the gate. An unopened relaunch should end in the top lanes and pops | Make it depend on coil 19 |
-| **D6** | `right orbit round` opens the gate itself; `right loop` passes at 81, 83 and height | The ROM opens the gate after 83 only sometimes: 72 of the 385 hits on 83 with the gate shut. We don't know the rule. With it shut, the ball belongs in 63/64 | Accept 32 if coil 19 fired, else 63/64. Fail "came back past 81" only for a fast shot |
+| **D6** | `right orbit round` opens the gate itself; `right loop` passes at 81, 83 and height | The ROM opens the gate after 83 only sometimes: 72 of the 385 hits on 83 with the gate shut. We don't know the rule. With it shut, the ball belongs in 63/64 | Done (flipper check `right orbit, gate left to the game`). Real left-flipper shots on the M6.9 table (r111, cabinet, 2026-12-21): gate shut 5 of 5 into 63 and the pops, gate open 10 of 10 to 32. In that run the game kept it shut for the first five right orbits and opened it for the ten after them |
 | **D7** | `house` expects 43 only | At game start the house is lit, so the first shot must do 43 → 54 | Expect 54 when mech 1 is UP |
 | **D8** | The crypt is tested only from the left flipper, where the suite found almost no window | Players backhand it from the **right** flipper and call that the safe way | Add right-flipper crypt shots |
 | **D9** | Left ramp only from the right, right ramp only from the left | Both can be backhanded | Add as "possible", not required |
 | **D10** | The trunk takes a ball only from the ramp, with coil 10 on | A lucky bounce from the playfield also locks, with the lid shut. Stern has rules for it | Add an opening at playfield level that reaches 28 |
-| **D11** | Trunk eject (coil 11) puts the ball on the ramp return, then the left inlane | On the stream someone says it kicks out toward the pop bumpers [R4, 22:13]. Unclear which part they point at (C) | Video or Gary |
+| **D11** | Trunk eject (coil 11) puts the ball on the ramp return, then the left inlane | On the stream someone says it kicks out toward the pop bumpers [R4, 22:13]. Video V7: 5 of 5 across the playfield toward the pops | **Settled 2026-12-21.** Kick about 50 degrees right of straight up, 30 to 40 units per 10 ms, nothing solid in the way |
 | **D12** | No shot tests target 68 | It is the last shot of the game's final mode, and is hit from the left flipper [R5] | Add a left-flipper shot at 68 |
 | **D13** | The ROM probe says the gate always stays open 3.117 s | It shuts early when 32 closes; the probe never closed 32. In 105 cases the gate shut within 0.15 s of 32 | Correct the note in `m6-rom-probe.md` |
 
@@ -178,7 +214,7 @@ Read 2026-12-21. Full details and links are in `../../references/sources.md`.
 | R2 | Stern's own readme for this game, v0.83 to v1.13.0: `data/ELVIRA_X.XX-README.TXT` inside our ROM set `ehoh_113h.zip` |
 | R3 | Stern's feature matrix (PDF) |
 | R4 | Dead Flip reveal stream at Stern with Dennis Nordman (designer), Lyman Sheats (rules) and Greg Freres (art), captions |
-| R5 | Alpha Bravo Pinball, game and rules overview, captions |
+| R5 | Alpha Bravo Pinball, game and rules overview, `2SdIZ-7Me9o`, captions and picture |
 | R6 | Pinball Pursuit, tutorial, captions |
 | R7 | Pride Pinball, tutorial 2022, captions |
 | R8 | Kineticist / This Week in Pinball, deep dive |
@@ -190,6 +226,11 @@ Read 2026-12-21. Full details and links are in `../../references/sources.md`.
 | R14 | Dead Flip, code 0.96 game, captions |
 | R15 | Arcade Hunters, code 0.85, captions |
 | R16 | Gonzo's Pinball Flipperama, review and tour, captions |
+| R17 | Outlaw Pinball, gameplay to the final wizard mode, `gRDb5X9I2I8`, picture |
+| R18 | InsanityPinball, Wild Market Value complete, `55KlvUQZHic`, picture |
+| R19 | SlapDrain, tutorial to Gappa Angry, `q5ngZGecHmE`, picture |
+| R20 | Flip N Out Pinball, Blood Red Kiss edition stream, `vbqHZamIc8U`, captions and picture |
+| R21 | Buffalo Pinball, stream of October 2019, `vKGq15fjCoA`, captions and picture |
 
 Captions are machine-made: names and numbers in them can be wrong, so nothing rests on a caption's exact wording.
 

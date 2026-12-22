@@ -1,5 +1,5 @@
 # Build one revision of a table from its spec, offline on SERVER, and check it. Writes a NEW folder every time.
-#   pwsh -File Build-Table.ps1 -Title ehoh -Rev r6 [-AutoTest]
+#   pwsh -File Build-Table.ps1 -Title ehoh -Rev r6 [-AutoTest [-RealRandom]]
 # Steps (each prints its receipt; the build stops at the first failure):
 #   1. gen_table.py: spec -> VPZ folder pack           5. round trip: .vpx -> pack, diff against the generated pack
 #   2. Test-VbsSyntax: compile check + name clashes     6. -Audit: no part-load errors
