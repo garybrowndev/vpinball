@@ -398,4 +398,6 @@ small ball model) and the manual's drawings (`m6-mechs-notes.md`), not from gues
   - Weak shot: back down the stairs 3 of 3.
   - Lucky trunk balls with the lid shut: 28, then 29: 3 of 3. Coil 11 then fired once per ball; the first ball went straight into the pops 3 of 3.
   - Next to it, on r107hs: left ramp 2 of 2, back door 2 of 2, garage 2 of 2, lit trunk by the left ramp 1 of 1.
-- **Not checked:** the diverter when the ROM lights the house again later in a game, and the stairs with the lip lifted (cellar) on their new line.
+  - Left orbit past the new wall end: 7 of 7 real right-flipper shots (74-78 %) go 32, 64 and into the pops.
+  - Stairs lifted by the ROM (48 closed first): 4 of 4 balls roll under them into the cellar hole and come back out on coil 18.
+- **Not checked:** the diverter when the ROM lights the house again later in a game.
