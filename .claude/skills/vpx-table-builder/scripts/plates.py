@@ -32,6 +32,9 @@ The JSON (titles/<title>/looks-plates.json): "root", "points", "levels", "photos
                  the outline's own corner), the picture is the wall's print that many times as bright; the wall itself stays as it is
                  "faces": ["eye_front.to", ...] instead of "on": a lamp inside a moving mesh. Its lit faces are one mesh with that mesh's
                  pivot; the looks file gives it both, the lamp and the motor: "HouseWin148": [{"lamp": 148}, {"mech": 3, ...}]
+              "shade": {"by": [r, g, b], "faces": ["wall face", ...]}
+                 factors on the finished picture of these faces, windows left out: a photo taken with its own light in front shows upright
+                 walls as bright as the roofs; in the game the light comes from above and they are much darker
 Shapes (all numbers in s, t, h; "src" says where they come from, "tex" what is on them, "ppu" another sharpness):
   {"poly": [[s,t,h], ...], "out": [0,1,0], "both": true, "thick": 3, "edge": tex}
       a flat plate. "out": which way it faces. "both": seen from behind too. "thick": goes that far back, with edges
@@ -648,6 +651,10 @@ def picture(toy, f):
             a = np.asarray(a.filter(ImageFilter.GaussianBlur(.7)), np.float32)[..., None] / 255
             dark = (f.img * .75 + f.img.mean(-1, keepdims=True) * .25) * toy.T['windows'].get('dim', .4)
             f.img = f.img * (1 - a) + dark * a
+        s = toy.T.get('shade', {})
+        if f.name in s.get('faces', []):        # upright walls get less of the light from above; their lit windows are pictures of their own
+            a = a if getattr(f, 'windows', None) else 0.
+            f.img = f.img * (np.array(s['by'], np.float32) * (1 - a) + a)
     return f.img
 
 
