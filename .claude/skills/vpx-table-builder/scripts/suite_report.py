@@ -122,9 +122,11 @@ def start_spot(track, made):
                 e[5], e[6] = (round((e[2] - prev[2]) / dt, 1), round((e[3] - prev[3]) / dt, 1)) if dt > 0 else (0.0, 0.0)
             prev = e
     speed = lambda e: math.hypot(e[5], e[6])
-    fly = next((i for i, e in enumerate(ev) if e[0] == 'p' and speed(e) >= 10), None)   # off the bat
-    if fly is None:
+    fast = [i for i, e in enumerate(ev) if e[0] == 'p' and speed(e) >= 10]
+    if not fast:
         return None
+    # off the bat: where it is fastest in the first 160 ms (while the bat still pushes it, it speeds up and turns)
+    fly = max([i for i in range(fast[0], len(ev)) if ev[i][0] == 'p'][:8], key=lambda i: speed(ev[i]))
 
     def bounce(i0):
         # the first sample after i0 where the ball turned more than 20 degrees or lost 40 % of its speed
