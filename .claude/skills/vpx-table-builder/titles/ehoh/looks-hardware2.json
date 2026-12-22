@@ -220,12 +220,12 @@
     {"kit": "purple", "fit": "Post_HouseRight_*,Post_RightOrbitBand_*,Post_RightLoopBand_*,Post_CryptLinkBand_*,Post_TrunkPlateBand_*"},
     {"kit": "teal", "fit": "Post_TopLane*"},
     {
-     "shape": {"lathe": [[5.4, 58, "alu"], [5.4, 144.5], [0, 144.5]], "seg": 6, "flat": true},
+     "shape": {"lathe": [[5.4, 58, "alu"], [5.4, 148], [0, 148]], "seg": 6, "flat": true},
      "at": [[118.3, 1220.6, 0]],
-     "_what": "hex spacers that carry the ramps (89847500, 39774039, cf9b4a57); tops: looks-ramps.json, LookRampScrews"
+     "_what": "hex spacers that carry the ramps (89847500, 39774039, cf9b4a57); tops: as looks-ramps.json's posts at the same places (M7.1, both returns at their measured heights)"
     },
-    {"shape": {"lathe": [[5.4, 50, "alu"], [5.4, 113.5], [0, 113.5]], "seg": 6, "flat": true}, "at": [[819.9, 1251.8, 0]]},
-    {"shape": {"lathe": [[5.4, 52, "alu"], [5.4, 144.5], [0, 144.5]], "seg": 6, "flat": true}, "at": [[174.9, 1432.6, 0]]},
+    {"shape": {"lathe": [[5.4, 50, "alu"], [5.4, 128], [0, 128]], "seg": 6, "flat": true}, "at": [[819.9, 1251.8, 0]]},
+    {"shape": {"lathe": [[5.4, 52, "alu"], [5.4, 149], [0, 149]], "seg": 6, "flat": true}, "at": [[174.9, 1432.6, 0]]},
     {"kit": "peg", "at": [[58.5, 1268, "plate:TrunkTargets"], [59, 1215.5, "plate:TrunkTargets"]]}
    ]
   }
