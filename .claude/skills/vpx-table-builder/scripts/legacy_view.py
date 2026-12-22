@@ -139,6 +139,14 @@ class View:
                 3: (self.H - r[:, 1], r[:, 0])}[q]
         return np.c_[x, y, r[:, 2]]
 
+    def matrix(self):
+        """the same as project() in one 3x4 matrix: (x, y, h, 1) -> (pixel x * w, pixel y * w, w)"""
+        t = math.tan(0.5 * math.radians(self.v['fov']))
+        a, b, w = self.mat[:, 0] / (t * self.aspect), self.mat[:, 1] / t, self.mat[:, 2]
+        x, y = (a + w) / 2 * self.W, (w - b) / 2 * self.H
+        q = int(round(self.v['rotation'] / 90)) % 4
+        return np.array([*{0: (x, y), 1: (y, self.W * w - x), 2: (self.W * w - x, self.H * w - y), 3: (self.H * w - y, x)}[q], w])
+
     @property
     def upright_size(self):
         return (self.W, self.H) if int(round(self.v['rotation'] / 90)) % 2 == 0 else (self.H, self.W)

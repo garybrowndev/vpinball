@@ -4,14 +4,16 @@ names it ("light"). As a program: into a copy of a built pack, to try other valu
     python -X utf8 apply_light.py --pack <build>/<rev>/pack --looks titles/<set>/looks-light.json --lights titles/<set>/lights-*.json
                                   --out <build>/<new rev>/pack [--skip table.exposure lights.gi_fill ...]
 
-Applies 'table', 'probe', 'materials' (named ones) and 'lights' by kind (gi, gi_fill, insert, flash_insert, flash_dome, flood, pop).
+Applies 'table', 'probe', 'materials' (named ones) and 'lights' by kind (gi, gi_fill, insert, flash_insert, flash_dome,
+dome_on_toy = a flasher that a looks step hung on its toy, flood, pop).
 Not applied: 'parts' and '_art_parts' (looks_build.py), lights.window (the looks file hides these lights, their faces glow instead)
 and lights.insert.art_dim_linear (it is in the playfield image: playfield.inserts.dim). 'ini' goes beside the table (Build-Table.ps1).
 Prints every value it changed, and stops when a key of the plan is not in the pack.
 """
-import argparse, copy, glob, json, os, re, shutil, sys
+import argparse, copy, glob, json, math, os, re, shutil, sys
 
 FIELDS = {'falloff': 'radius', 'falloff_factor': None, 'art_dim_linear': None, 'light_radius': None, 'drawn': None, 'radius': None}   # plan name -> key in the pack (None: not a plain key)
+RAISED = 100   # a flasher glow hanging higher than this was put on a toy by a looks step: it stays there and follows 'dome_on_toy'
 
 
 def main():
@@ -53,6 +55,9 @@ def apply(pack, looks, lights, skip=()):
         kind = {'flash': 'flash_insert' if 'r' in x else 'flash_dome'}.get(e[3], e[3])
         if kind == 'window' or f'lights.{kind}' in a.skip: continue
         f = os.path.join(a.out, 'parts', f'L{lamp}' + (f'_{i}' if i else '') + '.json'); d = read(f); before = copy.deepcopy(d)
+        if kind == 'flash_dome' and d['bulb_halo_height'] > RAISED and 'dome_on_toy' in k['lights']:
+            kind = 'dome_on_toy'; r, z = k['lights'][kind]['radius']['value'], d['center']
+            d['dragpoints'] = [dict(d['dragpoints'][0], center=dict(x=z['x'] + r * math.cos(math.pi * q / 8), y=z['y'] - r * math.sin(math.pi * q / 8)), smooth=True) for q in range(16)]
         for key, v in k['lights'][kind].items():
             if isinstance(v, dict) and FIELDS.get(key, key): put(d, FIELDS.get(key, key), v['value'], kind)
         if d != before: write(f, d); n[kind] = n.get(kind, 0) + 1
