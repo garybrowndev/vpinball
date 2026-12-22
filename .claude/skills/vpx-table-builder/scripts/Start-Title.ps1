@@ -95,7 +95,12 @@ if (-not $sw) { throw "no switch figure found in the manual: read $(Join-Path $l
 if (-not $sw.frame_pt) { throw "the switch figure (page $($sw.page)) is a picture without a frame: run read_figures.py by hand with --frame (references/new-title-runbook.md, 'When a step stops')" }
 $null = Step figure (Join-Path $w 'manual\pf_switches.png') { python -I (Join-Path $here 'render_figure.py') render $Manual $sw.page @($sw.frame_pt) $Width (Join-Path $w 'manual\pf_switches') }
 $null = Step read $places { python -I (Join-Path $here 'read_figures.py') --pdf $Manual --index $index --devices $csv --out (Split-Path $places) }
-$null = Step draft $draft { python -I (Join-Path $here 'draft_spec.py') --places $places --pdf $Manual --index $index --devices $csv --work $WorkFolder --title $Name --out $draft }
+$null = Step draft $draft {
+   foreach ($old in Get-Item $draft, ($draft -replace '\.json$', '-lights.json') -ErrorAction SilentlyContinue) {   # draft_spec.py never writes over a draft: the old one keeps its time in its name
+      Move-Item -LiteralPath $old.FullName ($old.FullName -replace '\.json$', "-$($old.LastWriteTime.ToString('MMdd-HHmmss')).json") -Force
+   }
+   python -I (Join-Path $here 'draft_spec.py') --places $places --pdf $Manual --index $index --devices $csv --work $WorkFolder --title $Name --out $draft
+}
 $mine = (Test-Path -LiteralPath $spec) -and ((Get-FileHash -LiteralPath $spec).Hash -ne (Get-Content $made -ErrorAction SilentlyContinue))
 $mended = $mine ? (Join-Path $log 'spec-new.json') : $spec
 if ($mine) { "title\spec.json has your changes: it stays; a newly made one goes to $mended" }
