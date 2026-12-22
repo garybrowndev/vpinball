@@ -238,8 +238,8 @@ physics, so key to coil read 41 ms against 2.8 and bats fired late (r93pp; the r
 **One physics item on any test build**, the normal AUTOTEST one included: `Play-Test -Vpw on -Scenario 'phys:tap:L:70 x5',
 'phys:catch:R:6 x5'`. The report ends with PASS or FAIL per item (`physics_report.py --items <build>/<tag>`): tap = reached the
 other bat, catch = stopped, inlane = stayed on the held bat, cradle = came to rest. Inlane balls start `slow` (top of the inlane),
-`ramp` (off the ramp) or `g80` (let go 80 units before the bat). `:e66` or `:b60` after an item's name tries another raised angle
-or bat bounce for that item, without a rebuild. In a -Physics build, a rerun item's tag is joined to the full run's, later ones winning:
+`ramp` (off the ramp) or `g80` (let go 80 units before the bat). `:e66`, `:b60` or `:f30` after an item's name tries another
+raised angle, bat bounce or bat friction for that item, without a rebuild. In a -Physics build, a rerun item's tag is joined to the full run's, later ones winning:
 `physics_report.py <build> physon1+../<rN>pp/tapon1 physoff1+...`. Reports are kept in `titles/<set>/physics-report.md`.
 ```powershell
 pwsh -File scripts/Build-Table.ps1 -Title ehoh -Rev <rN>ph -AutoTest -Physics
@@ -393,6 +393,8 @@ copies per play test. Re-measure after a VPX, VPMU or table change that adds loa
 | `scripts/physics_report.py` | The physics tests' report (`Build-Table -Physics`): VPW on vs off per test, the bounce checks against VPX's formula and VPW's rubber curve, exit 1 on a failed check |
 | `scripts/check_lamps.py` | Lamp check (Play-Test runs it): every light part lit by the ROM at least once (the harness's lamp watch logs each), at its lights-file place, with its colours (from the round-trip pack). Writes `build\<Rev>\<Tag>\lamps.txt` |
 | `scripts/lamp_colors.py` | Close-up sheets of every lamp on the rectified photo, to read insert colours by eye (`color` = ring, `color2` = centre: one lamp can show two colours), and a swatch to review what the lights file holds |
+| `scripts/video_ball.js` | Follow the real ball in a YouTube video, in the page: finds mode intros, draws time-slice and path pictures. **When sources disagree about a path** (`how-pinball-plays.md`, "Settle it on video"); one job at a time |
+| `scripts/video_to_vpx.py` | Ball positions read off a video -> VPX units, speed, heading, from 8 or more lamps |
 | `scripts/find_circles.py` | Find circles (posts, rings, inserts) in a vector playfield figure page; writes a JSON list |
 | `scripts/register_figure.py` | Align a raster manual figure (e.g. the rubber-location page) onto the reference figure: scale and offset from edge cross-correlation |
 | `references/story-deck.md` | **When Gary asks for the slides / presentation / "what have you done"**: a picture-led deck of the work so far, with how each thing was worked out, republished to the same artifact |
