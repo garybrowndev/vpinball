@@ -9,6 +9,7 @@ The title's looks file (spec table.looks_file) names them:
           {"file": "looks-hardware.json", "by": "hardware"}                                   domes, target faces, other small parts (hardware_look.py)
           "skip" works for ramp_look too: parts another file draws better
   "raise": {"HouseBracketL": 66.7}     a wall of the spec looks this high: a block without collision on top of it. [66.7, [[x, y], ...]]: only there
+  "no_top": ["ShooterLaneWall", ...]   a block whose flat top lies over something better: only its sides are drawn
   "hide": ["RightBankBlock", ...]      parts of the spec that a plate covers: not drawn, still solid
   "material": {"Apron": "ApronSide"}   another material for a part of the spec (looks only: its physics stay)
 "follow": what moves or lights a part. Axis: a primitive's script property (RotX, RotZ, TransZ ...).
@@ -144,6 +145,8 @@ class Looks:
                 part['side_visible'] = False
             if 'show_bracket' in part:                     # a spinner's wire
                 part['show_bracket'] = False
+        if name in self.doc.get('no_top', []):
+            part['visible'] = False                        # a wall's top; side_visible stays
         m = self.doc.get('material', {}).get(name)
         if m:
             for k in ('top_material', 'side_material', 'material'):
@@ -152,7 +155,7 @@ class Looks:
 
     def check(self, names):
         """names that no part of the spec has, and names used twice"""
-        bad = ['looks file: "%s" is no part of the spec' % n for n in list(self.doc.get('hide', [])) + list(self.doc.get('material', {})) if n not in names]
+        bad = ['looks file: "%s" is no part of the spec' % n for n in [*self.doc.get('hide', []), *self.doc.get('no_top', []), *self.doc.get('material', {})] if n not in names]
         return bad + ['looks part %s has the name of a part of the spec' % n for n in self.names() if n in names]
 
     def names(self):
@@ -160,7 +163,7 @@ class Looks:
 
     def followers(self):
         """the parts the script moves"""
-        return [m for m in self.meshes if m.get('follow') and 'lamp' not in m['follow']]
+        return [dict(m, follow=w) for m in self.meshes for w in (m['follow'] if isinstance(m.get('follow'), list) else [m.get('follow')]) if w and 'lamp' not in w]
 
     def write(self, tpl, group, dragpoints, save, out):
         """parts, images, meshes and materials into the pack folder `out`"""
@@ -180,6 +183,10 @@ class Looks:
             w.update(part_group=group, named_layer=group, ui_locked=False, collidable=False, toy=True, hitEvent=False, image=p['image'], material=p['material'],
                      mesh='meshes/%s.glb' % p['name'], static_rendering=not p.get('follow'), prim_rot2_z=float(p['turn']), disable_lighting_top=float(p.get('lit', LIT)),
                      disable_lighting_below=1.0, position={'x': float(x), 'y': float(y), 'z': float(z), 'w': 0.0})
+            for w1 in p['follow'] if isinstance(p.get('follow'), list) else [p['follow']] if p.get('follow') else []:   # as the script will find it: at its first position
+                key = {'Rot': 'prim_rot1_', 'Tra': 'prim_trans_'}.get(w1.get('axis', '')[:3])
+                if key and 'mech' in w1:
+                    w[key + w1['axis'][-1].lower()] = float(sorted(w1['at'])[0][1])
             if 'lamp' in (p.get('follow') or {}):          # VPX scales it with the lamp's brightness (primitive.cpp, lightmap); it needs no script
                 light = 'L%d' % p['follow']['lamp']
                 if not os.path.exists(os.path.join(out, 'parts', light + '.json')):

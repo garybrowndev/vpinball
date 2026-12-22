@@ -33,9 +33,9 @@
   },
   "hide": [],
   "try": {
-    "_why": "13 sensors that are light beams on the machine (spec.json 'src') and no wires; steel walls whose flat top (h 60) lies over the printed plastics (h 50 to 58)",
-    "hide": ["Backdoor", "CryptEnter", "HouseTop", "TrunkEnter", "TrunkMouth", "sw34", "sw35", "sw39", "sw40", "sw41", "sw43", "sw71", "sw76"],
-    "no_top": ["TopLeftArc", "TopRightArc", "TrunkBackGuide", "TrunkBlock", "ShooterLaneWall", "LeftOrbitLowerGuide", "LeftOrbitDivider", "LeftRampGuide", "RightBankBlockTop", "RightOrbitGuide", "CryptRightWall"]
+    "_why": "nothing to try now: the walls' tops and the wires (looks-review.md 1 and 8) are in looks-ehoh.json and looks-hardware2.json",
+    "hide": [],
+    "no_top": []
   },
   "materials": {
     "Playfield": {"_why": "looks-light.json proposes white and less sheen; the builds up to r180m71 still have 180 grey, which makes everything printed 2.2 times brighter than the playfield", "base_color": 16777215, "glossy_color": 3158064}

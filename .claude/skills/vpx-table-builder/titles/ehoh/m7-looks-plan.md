@@ -55,8 +55,9 @@ of the name), pages are the manual's.
 are apart. *Speed:* `pm-audit.ps1` on the cabinet at 4K. Pass = 99% of frames need the graphics card for 6.1 ms or less. A 144 Hz frame
 lasts 6.9 ms; Black Pyramid was fine at 6.1 and "at the edge" at 6.7 (settings audit, 2026-12-19).
 
-**Status 2026-12-22:** L1 to L7 are in test builds (l1b, l2b, l3b, l4a, l5a, l6a, l7a; pictures in `F:\Spike2\builder\elvira\review\looks`), each with play
-proved the same by `check_play_same.py`. Pictures are compared in the player's own view, not the photo's. The light (L8) follows as l8a.
+**Status 2026-12-22:** L1 to L8 are in test builds: l1b, l2b, l3b, l4a (house), l5a (crypt, trunk, signs), l6a (back panel, sides), l7a (gargoyles, skull),
+l8d (light plan). Pictures: `F:\Spike2\builder\elvira\review\looks`. Play is proved the same for each by `check_play_same.py`. Pictures are compared in the
+player's own view, not the photo's; l2a.jpg to l6a.jpg still have the wrong lens (lesson 99). Don't use l8c: its two signs are blank. Open: small hardware (L10), `looks-review.md`.
 
 | Step | Adds | Passes when |
 |:--|:--|:--|
