@@ -13,7 +13,9 @@ import statistics
 import sys
 import json
 
-AT = re.compile(r"AT ([\d,]+\.\d+)s (.*?)'?\s*$")   # VBScript writes 1,033.52 past 999 s: [\d,] (r74: every line after 999 s was dropped)
+import table_places as places
+
+AT =re.compile(r"AT ([\d,]+\.\d+)s (.*?)'?\s*$")   # VBScript writes 1,033.52 past 999 s: [\d,] (r74: every line after 999 s was dropped)
 
 
 def describe(f):
@@ -28,7 +30,7 @@ def describe(f):
 
 def main(logs, spec):
     s = json.load(open(spec, encoding='utf-8'))
-    fl = {('L' if p['name'] == 'LeftFlipper' else 'R'): p for p in s['parts'] if p['type'] == 'flipper'}
+    fl = places.flippers(s)
     res = {}
     for log in logs.split(';'):
         lines = open(log, encoding='utf-8', errors='replace').read().splitlines()

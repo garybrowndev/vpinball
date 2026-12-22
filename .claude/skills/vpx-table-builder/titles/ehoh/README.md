@@ -485,7 +485,7 @@ Every playfield lamp is placed, coloured and lit by the ROM: 120 lamp numbers. `
 - **Places:** inserts sit on their outlines as p17 draws them, at the drawn size. The seven arrows, DIRECTOR'S CUT and the lower 99 have their real shape. The p22 labels used before are up to 24 units off. Only the first 99 is still on its label (no outline drawn).
 - **Colours:** read by eye from the LE photo, ring and centre apart (SHOOT AGAIN: red ring, orange face). An unlit insert shows its plastic.
 - **Lamps that change colour:** nine RGB LEDs (seven arrows, two floods) have three lamp numbers each. Each is one light, and the script mixes its colour from the three levels the ROM sends. Red + green gives yellow (picture `62-63`); all three give white.
-- **House windows 138-148:** read at their lit openings in the photo and put on the front face of each wing, so each has its own height. 141 / 142 are the LOCKED 1 / 2 panels (the manual calls them Lock 1 / Lock 2). Boards by side come from the manual's part numbers. **Approx:** which window within a board is which number has no source; 146 (round window) and 147 are guesses. They float until the house itself is built (M7).
+- **House windows 138-148:** each lamp stands in the middle of its window on the house model since M7 L4, and the window itself glows with it (they stood 35 to 126 too low before). 141 / 142 are the LOCKED 1 / 2 panels (the manual calls them Lock 1 / Lock 2). Boards by side come from the manual's part numbers. **Approx:** which window within a board is which number has no source; 146 (round window) and 147 are guesses.
 - **What fires 183 and 187** (both are LED channels; this ROM has no flasher coils). The events measured one at a time in the headless probe:
 
   | Lamp | ROM event | In the test |
@@ -757,6 +757,126 @@ Tested on its own before that:
   ball got in. The fix opens it to 80.9 units, with target 38 further in. On r125m69: target 8 of 10, lock 7 of 10.
   Pictures: `build\r111\colliders\garage` and `build\r112gr\colliders\garage`.
 
+## M7.1 results: installed as #53 (2026-12-22, 5:55 AM)
+
+The first build with artwork. **`[__]`** = the backglass on the cabinet's own screen, still being checked.
+
+- **Installed:** r195m71, commit `9da585b45`, sha256 `6DE634D4...2EBE`; all four files on the cabinet have the build's hashes. Load check: no script errors, NVRAM restored.
+- **Tested:** r194m71, the same table with the test harness (spec, generator, looks and backglass hashes equal), with real randomness. VPW physics on, no script errors.
+- **Suite** (`build\r194m71\suite1\suite\report.md`): 16 of the 17 required shots pass; only the For Sale target fails (known). Of the two that are not required, the right ramp
+  backhand was made and the left ramp backhand was not. All 24 plunges ended where they should, and all 161 dropped balls found a way out. The later runs are on the same build.
+
+**What is new against #52**
+
+| Part | What | Measured so far |
+|:--|:--|:--|
+| Artwork | Playfield, inserts with their text, plastics, apron, film strips and clear ramps, house, crypt with skull, trunk, signs, back panel, cabinet sides, gargoyles, pop bumpers, slingshots, flipper bats, steel guides, posts, rubbers, shooter lane. 442 parts (318 in #52), 81 of them 3D meshes; the file is 29 MB (4) | Reviewed twice against Stern's LE photo (`looks-review.md`). The second round found 14 points on r189m71; what was only a number is in this build. What is left stands there under "After M7.1" |
+| Toys that move | Crypt door with the skull, house stairs, turret and trunk lid follow the game; the BEAST BOOSTER plate turns with the spinner; the house windows glow with their lamps; bumper rings, sling rubbers and bats move in play | Stills of every position (`build\hw3-pose`; skull, stairs, windows and turret light again in `hw4-pose` and `hw5-pose`, after they changed). Two faults found later, see below |
+| Light | One plan for the whole table (`looks-light.md`): five large fills, weaker reflection and bloom, no colour table. Inserts at 0.5 | `check_light.py`: 19 of 19 inside their limits, on SERVER and on the cabinet (r187m71, inserts still at 1.0). Not run again on this build |
+| Speed at 4K on the cabinet | Screen-space reflections off, ambient occlusion for still parts only | r194m71: 99 % of the frames within **3.98 ms** in a game (12,283 frames, highest 5.06) and 4.91 in the lamp show while booting; limit 6.1, none late. Between the two, with the lamps off and no game yet, one frame of 830 was late (7.89). #51 without art 4.85 |
+| Lamps | 164 light parts on 123 lamps (156 on 120): back panel 175, 193, 194 are new | 164 of 164 lit (`suite1`), none out of place against this build's own `lights-p22.json`. `suite1\lamps.txt` says 5 are: the test ran with an older lights file, from before `0da9ba1ec` moved 144 to 148 |
+| Backglass | The LE's translite, a still picture, `<table>.directb2s`. The 12 speaker lights are off: they cost 0.26 ms a frame, the limit was 0.1 (`backglass.json`) | Shown in a copy of the cabinet's own B2S program on SERVER (`b2s_check.py`). On the cabinet's third screen with this table: [__] |
+| Right ramp's return | Rises from 96 to 105.5 (fell from 91 to 82) | Section below: the timings match the real ones, at most 0.01 s outside |
+| Left ramp's return | 120 to 124, then 104 at the cup (118 to 102) | Section below |
+| Left ramp's chute | As p17 draws its walls: 126 wide at the flap, 86 at y 402, 64 at y 283 (was 110 to 79) | Section below: 65 of 65 rolling balls clean |
+| Lane under the spinner | The plate's edge point by point from p17 | M6.11 section below (r162pl) |
+| Sounds | Both F12 sliders work twice as strongly: half = 6 dB less, 0.1 = 20 (3 and 10 before); "Ball rolling sound" at 2 = 6 dB more | `replay_sounds.py --check`. Heard on the cabinet by a level meter with M6.11's sounds: `sounds-heard.md`, shared notes folder |
+
+| Shot (real strokes) | Aim, down the bat | Suite | Later runs | #52 |
+|:--|:--|:--|:--|:--|
+| Left orbit: 32, top lane, pops, back at a flipper | Right, 76.5 % | 5 of 5 | 11 of 12 (`proofA`); together **16 of 17** | 16 of 17 |
+| Right orbit, gate open: 81, 83, 32 | Left, 82 % | 9 of 10 | | 8 of 10 |
+| Right orbit, gate left to the game | Left, 82 % | 9 of 10 | Gate shut, into the top lanes: 5 of 6 (81.9 %, suite and `proofA`) | 4 of 5; shut 6 of 7 |
+| Left ramp | Right, 68 % | 5 of 5 | | 8 of 10 |
+| Right ramp | Left, 65 % | 5 of 5 | | 8 of 10 |
+| House, not lit: down the left orbit | Right, 47 to 50.5 % | 19 of 28 | | 23 of 34 |
+| House, lit: held, then 63 and the pops | Right, 47 to 50.5 % | 4 of 7 | | 6 of 6 |
+| House, the suite's own search | Right, 52, then 49.5 % | 4 of 10, then 5 of 10 | | - |
+| Garage target 38 | Right, 60 % | 9 of 10 | | 5 of 10 |
+| Garage lock, target down | Right, 60.5 % | 9 of 10 | Three balls let go in 3 of 3 releases (`suite1`) | 5 of 5 |
+| Crypt | Left, 73 % | 6 of 10 | | 7 of 10 |
+| Crypt backhand | Right, 0.5 % | 7 of 10 | | 6 of 10 |
+| Trunk targets 25, 27 | Right, 86.5, 81.5 % | 5 of 5, 9 of 10 | | 4 of 5, 7 of 10 |
+| Trunk target 26, the middle one | Right, 83.5, then 83 % | 4 of 10, then 5 of 10. The misses hit 25 or 27 | Hit first 11 of 20 (suite and `proofA`) | 10 of 22 by hand |
+| Right bank, target 90 | Left, 89 % | 7 of 10 | | 8 of 10 |
+| Trunk lock, lid open | Right, 68 % | 5 of 5 | 8 of 8 (`proofB`); two balls let go 5 of 5 | 13 of 13 |
+| Plunges: soft, top lanes, back door, full | Pull to 47, 51, 54, 62 | 6 of 6 each | Balls from the pops: see below | 6 of 6 each |
+| For Sale target 68 | Left, 58, then 57.5 % | **1 of 10, then 2 of 10** | All 38 strokes of the suite, its search too: hit first 7 times | 0 of 10 |
+| Left ramp backhand (not required) | Left, 5, then 4 % | **2 of 5, then 1 of 10** | **Aim higher:** 8 of 12 at 9 %, 5 of 8 at 12 % (`lrbh`); 7 of 10 at 9 % on r189m71 | 6 of 10 |
+| Right ramp backhand (not required) | Right, 22.5, then 21 % | 5 of 10, then 0 of 10 | Of 21 soft ones, 3 bounced off the end ring (the builder's count) | 0 of 10, 3 of 10 at 20 % |
+
+- **Out of the pops down the right lane:** 44 of 44 to the right flipper, over all runs. The suite now counts the bat a ball touches first, not the one it turns on; #52's 31 of 32 is by the old way of counting.
+- **Locks with a second ball in play:** crypt 8 in and 8 out, trunk 9 out, back door 5 in and 5 out (`locks2`).
+- **Feel items** (`pfon1`, `pfoff1`): tap pass 10 of 10; live catch 10 of 10 with VPW on; with it off no catch, as it should be, 10 of 10; inlane ball over a held bat 10 of 10; trapped ball at rest 12 of 12.
+- **Cups, to the inlane switch:** left 0.33 to 0.65 s (20 balls, middle 0.43; real 0.44 to 0.75), right 0.32 to 0.53 s (21 balls, middle 0.46; real 0.37 to 0.65). None hung or wobbled;
+  one ball on the right missed the switch.
+- **Lights:** 164 of 164 parts lit. Flashes: skill shot (183) 9 of 9, trunk lid (187) 8 of 8.
+
+**Known bad or open in #53**
+- For Sale target: 2 of 10 at best (the test guide says 6 of 32). The gap is as small as the manual draws it.
+- Left ramp backhand: it needs 9 % or more down the bat. Nearer the pivot the ball is too slow for the narrow entry and falls back (section below: the bat decides, not the chute).
+- **The turret shows its eye where the game means the bats, and the other way round.** Fixed for the next version (`99c0d019d`).
+- **The lower end of the stairs lifts 20 less than in Stern's film.** To be fixed in the next version.
+- Lit inserts still lose their letters under the general lighting: plate to letters 4.5 to 1, the photo has 36 to 1.
+- The backglass stands still: no moving speaker lights.
+- The top of the house is cut off in Gary's view (85 % of it shows, 75 % of the turret). Two other views are ready: `looks-review.md`, "Gary's choice".
+- When the general lighting goes off, the playfield falls to 0.45 of its brightness and the toys stay at 0.95 (calculated): a VPX light reaches the playfield only.
+- Guessed, because no source shows it: print on the trunk's player end and inside, back of the BEAST BOOSTER plate.
+- Three sound files are too quiet: flipper down, plunger pull, rolling. No sound for the motors.
+- No play by Gary was on record here when this was written.
+
+## M6.11 results: installed as #52 (2026-12-22)
+
+- **Installed:** r171m611, commit `c8ca407d6`, sha256 `4AB211EA...5411` (the cabinet's file has the same hash).
+- **Tested:** r170m611, the same table with the test harness (spec and generator hashes equal), with real randomness. VPW physics on, no script errors.
+  Load check: ROM running, 155 of 156 light parts lit. The missing one, the trunk flash, needs the lid to open; the suite lit it.
+- **Suite** (`build\r170m611\suite1\suite\report.md`): 15 of the 17 required shots pass. The two that fail are the For Sale target (known) and trunk target 26,
+  whose aim the suite's search missed. Of the two that are not required, the left ramp backhand was made and the right ramp backhand was not. All 24
+  plunges ended where they should, and all 161 dropped balls found a way out. The later runs are on the same build.
+
+| Shot (real strokes) | Aim, down the bat | Suite | Later runs |
+|:--|:--|:--|:--|
+| Left orbit: 32, top lane, pops, back at a flipper | Right, 77 % | 5 of 5 | 11 of 12 at 76.5 % (`proofA`); together **16 of 17** (9 of 17 in #51) |
+| Right orbit, gate open: 81, 83, 32 | Left, 82 % | 8 of 10 | |
+| Right orbit, gate left to the game | Left, 82 % | 4 of 5; the game opened it for 4 | Gate shut, into the top lanes: 6 of 7 (suite and `proofA`, 81.9 %) |
+| Left ramp | Right, 68.5 % | 8 of 10 (1 of 3 at 69 %) | |
+| Right ramp | Left, 66 % | 8 of 10 (1 of 3 at 66.5 %) | |
+| House, not lit: down the left orbit | Right, 48 to 50.5 % | 23 of 34 | |
+| House, lit: held, then 63 and the pops | Right, 48 to 50.5 % | 6 of 6 | |
+| Garage target 38 | Right, 60.5 % | 5 of 10: 4 of 4 at 60.5 %, 0 of 3 at 60 %, 1 of 3 at 61 % | |
+| Garage lock, target down | Right, 60.5 % | 5 of 5 | Three balls let go in 3 of 3 releases |
+| Crypt | Left, 73 % | 7 of 10 | |
+| Crypt backhand | Right, at the pivot | 6 of 10 | |
+| Trunk targets 25, 27 | Right, 86, 81 % | 4 of 5, 7 of 10 (hit first 5 of 5, 8 of 10) | |
+| Trunk target 26, the middle one | Right, 83 and 83.5 % | **Not judged**, no aim found | Hit first 10 of 22 (`target26`, `proofA`). The other 12 hit 25 or 27 |
+| Right bank, target 90 | Left, 88.5 % | 8 of 10 | |
+| Trunk lock, lid open | Right, 68 % | 5 of 5 | 8 of 8 (`proofB`) |
+| Plunges: soft, top lanes, back door, full | Pull to 47, 51, 54, 62 | 6 of 6 each | Top-lane skill shots back at a flipper 9 of 9 (`proofA`; 2 of 4 in #51) |
+| For Sale target 68 | Left, 58 % | **0 of 10** | |
+| Left ramp backhand (not required) | Left, 6.5 % | 6 of 10 | |
+| Right ramp backhand (not required) | Right, 21 % | 0 of 10 (3 of 10 at 20 %) | |
+
+- **Out of the pops down the right lane:** 31 of 32 balls reach the right flipper, as on the real machine. In #51 it was 1 of 38.
+- **Locks with a second ball in play** (`locks2`): crypt 8, trunk 7, back door 5 balls in, each counted once and thrown out once. #51 could count a resting ball many times.
+- **Feel items** (`pfon1`, `pfoff1`): tap pass 10 of 10 (90 ms) and live catch 10 of 10 with VPW on, live catch 0 of 10 with it off. A ball let go on the ramp
+  crosses the held bat to the other flipper 5 of 5 on each side. A trapped ball comes to rest 12 of 12: a slow one after 0.6 to 1.3 s, a faster one after 3.9
+  to 4.8 s.
+- **Cups:** from the cup to the inlane switch 0.33 to 0.95 s on the left (27 balls, middle 0.51), 0.31 to 1.00 s on the right (22, middle 0.44). None hung.
+- **Lights** (`suite1`): 156 of 156 parts lit, none out of place. The skill shot flash (183) came 9 of 9 times, the trunk flash (187) 8 of 8.
+- **Sounds, new:** every part has a sound or a stated reason for none (`gen_sounds.py --coverage`), and all cases of `replay_sounds.py --check` pass on this build. F12 has
+  "Mechanical sounds" and "Ball rolling sound". Drop targets, rollovers, small coils, plastic, wood, the apron and the ramps play stand-ins. All 11 logs of this
+  build show the sounds on, without an error. **Nobody has listened to them on the cabinet yet**: the volumes are calculated.
+
+**Known bad or open in #52:**
+- For Sale target: 0 of 10. The gap is as small as the manual draws it.
+- The house shot still has its hole: from 43.5 to 46.5 % down the bat the ball hits target 46 (6 of 7 strokes). At 48 and 48.5 % it went in 12 of 13 times, at 49.5
+  to 50.5 % 19 of 31, where 11 of the 12 misses hit target 45. (#51: 12 of 17 at 47.5 to 48.5 %, 51 of 65 at 49.5 to 51.5 %.)
+- **The right ramp's return is too low at its lower end** (up to 23 at the cup), the left one by about 9. Measured after this build: `right-return-height.md` and
+  `left-return-height.md` in the shared notes folder.
+- No sound for the motors (crypt door, house diverter, stairs, turret), the shaker, nudging and the tilt bob: the set has no recording.
+- The house windows float until the house is built. No art yet.
+- No play by Gary was on record here when this was written.
+
 ## M6.10 results: installed as #51 (2026-12-22, 12:35 AM)
 
 - **Installed:** r156m610, commit `b74f0ef4c`, sha256 `73049746...72D5` (the cabinet's file has the same hash). Load check pass: ROM running,
@@ -887,6 +1007,9 @@ Our right ramp was about 35 too high, and its U stood too far up the table. Both
 | Cover plate over the U (`RightRampCover`) | None | Underside at 156 | Its screws read 160 to 161 |
 | Lower pop | 90 high | 75 | It stands under the U, whose floor is 83 to 86 there |
 
+**Corrected 2026-12-22:** the return row is wrong below the U. p48 gives heights only near its anchor points. The floor rises from 96 at y 568 to 105.5 at the cup
+(`right-return-height.md`, shared notes folder). #51 and #52 still have the low return.
+
 **Estimates:** the inner rim right of x 772 (hidden by the crypt roof, drawn smoothly), the cover's underside, the cup's bounce (0.1), and the last piece narrowed to 51 to centre the ball. The real channel has a rounded floor that does that; ours is flat.
 
 **Tests (SERVER, raised flippers at 74, no script errors):**
@@ -977,7 +1100,7 @@ right ramp's mouth (`RightRampPad`). "Room" is how far its centre may be off, me
 - **Most hits on 68 are not aimed.** In the r155m610 runs it closed 48 times, 39 of them right after a pop bumper: balls on their way out of the pops.
 - **Not measured:** the foam. Real foam gives a little, ours doesn't, and each unit it gives adds one unit of room.
 
-## M6.11: the lane under the spinner (2026-12-22, in test, build r157ln)
+## M6.11: the lane under the spinner (2026-12-22, in #52 with r157ln's edge; r162pl, with the plate's edge exactly from p17, came after it)
 
 A ball that left the pops on the right, past switch 81, ran between the bats every time: 16 of 16 on M6.9 and M6.10. A step in our own wall did that.
 
@@ -985,7 +1108,8 @@ A ball that left the pops on the right, past switch 81, ran between the bats eve
   middle was 25.0 from that corner, its path jumped from 14 to 45 degrees left.
 - **Drawn:** one smooth line from the flap into the plate and on down to the sleeve post (p38; p17 16836: 803.8,1007.1 -> 785.6,1045.6; the LE photo
   shows the same slant). Ours also ended 20 short, at 797,1027.
-- **Now:** corner flush with the flap (864.6,877.6), edge to 783,1049, within about 1 of p17.
+- **Now:** corner flush with the flap (864.6,877.6). r157ln had one straight edge to 783,1049; r162pl takes p17's points (831.5,951.2 / 803.8,1007.1 / 785.6,1045.6), so the
+  last piece, where the ball leaves, leans 0.473 instead of 0.495.
 
 | Ball down the lane at its real speed (9 per 10 ms at y 800) | x at y 1400 | x at y 1700 | x at y 1750 |
 |:--|:--|:--|:--|
@@ -999,16 +1123,27 @@ All on the cabinet at full game speed (`ln157c`, `ln152c`), no script errors. Ri
   1 of 38 on r155m610. On video 9 of 9 (R18, `launch-and-right-orbit.md` in the shared notes folder). If nobody flips, ours rolls off the bat's tip and drains.
 - **How many balls come this way:** 36 of 104 on r125m69 and 41 of 95 on r155m610 (35 and 43 %), the others right of the house. On video 6 of the 11 followed
   house balls went down the right side (rules.md V5). So the pops are not the problem.
-- **Against the real ball** (R18, 5 balls, the ball's outline on single frames; ours: r157ln, 24 balls): x at y 1000 is 779, ours 780. Downward speed from y 1000 to 1200
-  is 1,150 units per s, ours 1,117; from 1200 to 1550 it is 1,450, ours 1,429. Sideways it is 490, ours 516 to 520. So at y 1600 ours is 22 further left (543 against 565). Nothing
-  was changed for that: it is one machine, and the records session is checking a second one (R17). An earlier reading (762 at y 1000, 17 % slower) was wrong and is withdrawn.
+- **Against the real ball** (outline on single frames, two machines, `launch-and-right-orbit.md`; speeds in units per s):
+
+| | R18 (5 balls) | R17 (5; 4 at y 1600) | r157ln (24) | r162pl (16) |
+|:--|:--|:--|:--|:--|
+| x at y 1000 | 778 to 782 | 781 to 786 | 780 | 779 |
+| x at y 1200 | 694 to 698 | 696 to 704 | 687 | 692 |
+| x at y 1400 | 624 to 626 | 631 to 646 | 611 | 619 |
+| x at y 1600 | 562 to 564 | 578 to 596 | 543 | 554 |
+| Sideways, y 1000 to 1200 | 446 to 513, both machines | | 516 | 499 |
+| Down, y 1000 to 1200 | 1,050 to 1,195, both machines | | 1,117 | 1,142 |
+
+- **r162pl** (SERVER, `pl162a`, no script errors): 8 of 10 real left orbits took this lane, all on the new line; right orbits 5 of 5. Neither machine leans. An earlier reading (762 at
+  y 1000, 17 % slower) was wrong and is withdrawn.
+- **The left lane stays as it is:** real balls leave it at 0.32 (R18) and 0.27 (R17, one ball) sideways per unit down, ours at 0.24.
 - **Higher up** the real ball comes off the start of `ShooterFlap` (near y 650) and runs about 20 left of ours at y 700 to 800, then level by y 950. Ours lies against the flap. An
   edge of 1.4, 2.1 or 3.2 units at the flap's hinge (y 675, where p38 draws a crosspiece; r161f2, r161f3, r161f45) was tried and dropped: it turned only the balls that
   rolled right against the wall, and with 1.4 and 2.1 some no longer reached the right bat.
 - **Other steps of this kind:** `check_wall_steps.py` finds 7 more on the table. In the logs of r125m69 and r155m610 real balls turn at three of them. The garage lane (249,425; 1.3
   units) turned 17 of 44, but the six fast balls that came with target 38 down on r155m610 all locked, so it stays. The other two (292,167 and 85,840) turned 3 balls between them.
 
-## After M6.10: the crypt kick-out as measured (2026-12-22, test build ck1)
+## M6.11: the crypt kick-out as measured (2026-12-22, in #52, test build ck1)
 
 The crypt kicker's hood was a guess in height. It is now as two photos show it (`estimated-heights.md` row 4 in the shared notes folder, `hood.py`; both heights within 5).
 
@@ -1032,7 +1167,7 @@ The crypt kicker's hood was a guess in height. It is now as two photos show it (
 - **Every kick is the same**, because the lock has no spread. The real kicker is not exact (rules.md, section 3), but no source says by how much.
 - Not measured: the kick's speed (35, chosen in M6.8) and the direction inside the hood. No collision picture was taken of this build.
 
-## After M6.10: the trunk's lucky bounce (2026-12-22, test builds ck2 to ck4)
+## M6.11: the trunk's lucky bounce (2026-12-22, in #52, test builds ck2 to ck4)
 
 **The opening was already right (M6.9).** Checked against three sources; the build follows all three:
 - p38 (drawn without ramps) shows it: the steel guide from 104,913 back to 54,1012, the lip with its peak at 100,1010, the sleeve post at 118,1029.
@@ -1058,3 +1193,106 @@ The crypt kicker's hood was a guess in height. It is now as two photos show it (
 - Not tested: a launch round the orbit onto a raised left bat, and the pre-install suite.
 - The list, to run again: `'lucky a: 190,960 -8,1 roll 1 x4','lucky b: 190,940 -7,1.5 roll 1 x4','lucky c: 170,930 -4,2 roll 1 x4'` must lock (28, then 29);
   `'mouth a: 342,1197 -9.1,-10.6 roll 1 x4','mouth c: 338,1197 -9.1,-10.6 roll 1 x4'` must not.
+
+## M7.1: the right return at its measured height (2026-12-22, test build r182rr; control r182c0 = the same table with the old return)
+
+The return was too low in its lower half: the real one rises from 96 at the opto to 105.5 at the cup, ours fell from 91 to 82. Three sources agree within 3 to 4
+(`right-return-height.md` in the shared notes folder).
+
+| Place | Old floor | Now |
+|:--|:--|:--|
+| End of the climb to the U's top (y 457 to 391) | 83 to 91 | 83 to 93 |
+| Over the U (y 391 to 507) | 91 | 93 to 95 |
+| y 507 to 640, opto 71 at y 567 | 91 to 90.3 | 95 to 98 |
+| y 640 to 1209 | 90.3 to 85 | 98 to 103.5 |
+| y 1209 to the cup | 85 to 82 | 103.5 to 105.5 |
+| Cup's top edge | 112 | 135.5 |
+
+- **Wings -36 and -37 are drawn from `looks-ramps.json`,** with their prints, domes, lamps and screws. `looks-plastics.json` skips them and only gives their heights to other files. Both
+  files are changed: 132 and 135. Wing -36 now stands where p17 draws it; its place had been read from the photo at the old height, 10 too far up the table.
+- **Tests on the cabinet, no script errors:**
+
+| Check | New | Old |
+|:--|:--|:--|
+| Left flips at 66 %, 12 each: balls that got onto the ramp and went over | 6 of 6 | 8 of 8 |
+| The other shots | 6, all hit target 74 before the ramp | 4, the same |
+| Cup to switch 5, ramp shots (real 0.37 to 0.65 s, middle 0.47) | 0.43 to 0.50 s | 0.33 to 0.44 s |
+| Slow balls set down at y 510, 800 and 1210 | 12 of 12 roll into the cup | |
+| Balls set down over the cup, and 5 off its middle | 8 of 8 fall through | |
+| At real speeds (820 to 970 a second at opto 71), opto to cup (real 0.69 to 0.79 s) | 0.70 to 0.76 s | 0.66 to 0.72 s |
+| The same, opto 71 to switch 5 (real 1.16 to 1.28 s, middle 1.23) | 1.15 to 1.27 s | 1.08 to 1.15 s |
+| Fast balls (30 and 42 per 10 ms at y 700) | 7 of 7 stay in the ring; at 42 they go back up the end once and then drop | |
+| Onto the held right bat | 37 of 37 cross to the left bat | |
+
+- **Switch 5 "missing" in a test** (2 balls in each build) is the test's: it had lifted the ball before off that switch, so VPX took the next one for the ball leaving. In play no ball is lifted.
+
+## M7.1: the left ramp's chute as drawn (2026-12-22, test builds r184ch, r185fp; r188pc for the rolling balls)
+
+The chute was drawn from its two ends, narrowing evenly from 110 to 83. p17 draws the two steel walls, and they narrow fast at the bottom and hardly at the top. Laid over the LE
+photo and photo 0109e8ae, the drawn right wall lies along the real one. The old edge ran up to 25 right of it.
+
+| y | Old width | Now | Left wall, right wall |
+|:--|:--|:--|:--|
+| 561 (flap's top edge) | 110 | 126 | 124, 250 |
+| 450 (opto 34) | 100 | 98 | 121, 219 |
+| 402 | 96 | 86 | 120, 207 |
+| 324 | 89 | 69 | 121, 190 |
+| 255 | 83 | 63 | 121, 184 |
+| 110 (into the U) | 70 | 66 | 120, 186 |
+
+- **Five pieces:** LeftRampChute, ChuteMid, ChuteUp, ChuteBend, ChuteTop. VPX narrows a ramp evenly along its length, so a curve in the width needs several. At every joint both pieces
+  have the same place, height, width and direction. Heights are unchanged.
+- **Rolling balls (r188pc on SERVER, path logged every 20 ms): 65 of 65 clean.** None stood still for 0.3 s, none left the ramp, none hopped more than 7.
+
+| Ball, five each | Result |
+|:--|:--|
+| Left and right return, crawling from rest (0.5 per 10 ms) | 10 of 10 into the cup and over the held bat |
+| The same at the fastest speed a real shot has there (12 and 12.5) | 10 of 10 |
+| The same at twice that | 10 of 10 |
+| Up the chute at a real shot's 37 | 5 of 5 round the U, down the return, into the cup |
+| Down the chute, crawling from its top | 5 of 5 over all joints and off the flap |
+| Up over one joint, slowly, to a stop 20 beyond it and back: y 561, 402, 324, 255, 205 | 25 of 25 |
+
+- **Backhand (left flipper, 6.5, 8 and 9 %): the bat decides, not the chute.** Balls that leave the bat at 40 or more per 10 ms went over 17 of 17 times on the old chute and 19 of 19 on
+  the new one. Slower balls that got into the chute: 4 of 8 and 3 of 10. The rest, 5 and 11, were slow too and missed the ramp. The plain totals (21 of 30 old, 22 of 40 new) only count
+  how many strong flips a run happened to have.
+- **Real shots on the M7.1 table (r189m71, both returns and the chute in it) on the cabinet, no script errors:**
+
+| Shot | Result |
+|:--|:--|
+| Left ramp, right flipper 68 % | 10 of 10 to switch 2 |
+| Left ramp backhand, left flipper 9 % | 7 of 10; the other 3 passed right of the ramp |
+| Trunk lock, lid open, right flipper 68.1 % | 5 of 5 |
+| Right ramp, left flipper 66 % | 5 got onto the ramp and all 5 reached switch 5; the other 7 hit target 74 first |
+| Left orbit under the return, 76.5 % | 5 of 5 |
+| Garage, 60.5 % | 4 of 5 went in, and all 3 locked balls came out |
+| Cup to switch 2, forehand (real 0.44 to 0.75 s) and backhand | 0.41 to 0.47 s, 0.36 to 0.40 s: quick |
+| Cup to switch 5 (real 0.37 to 0.65 s) | 0.34 to 0.49 s |
+
+- **The test's garage lock box has no height:** a backhand that stopped on the ramp at 147,272 (107 high) was logged as "LOCK garage in". It was never in the lock.
+
+## M7.1: the left return at its measured height (2026-12-22, test build r183lr)
+
+About 9 too low by the trunk; the cup's floor was right. Three side photos of three machines and both overhead photos agree within 3 to 4 (`left-return-height.md` in the
+shared notes folder). Both ramp ends stay where p17 draws them.
+
+| Place | Old floor | Now |
+|:--|:--|:--|
+| Under the U's exit (y 110) to y 1000 | 118 to 115 | 120 to 124 |
+| By the trunk, y 1000 to 1280 | 115 to 114 | 124 to 123 |
+| y 1280 to the cup | 114 to 102 | 123 to 104, its rim level, so the end piece is 50 deep |
+| Cup's top edge | 132 | 155 |
+
+- Wings -34 and -35 stand at 154 and 155, with their prints, domes, lamps, screws and posts. `looks-hardware2.json` has the same posts once more, thinner; its tops follow by hand.
+- **Tests on the cabinet, no script errors:**
+
+| Check | Result |
+|:--|:--|
+| Right flips at 68 %: up the ramp, over the return, switch 2 | 12 of 12 |
+| Trunk lock, lid open, right flips at 68.1 % | 6 of 6 |
+| Left orbit under the return, right flips at 76.5 % | 6 of 6 pass under it without a touch |
+| Slow balls set down at y 130, 600, 1010 and 1290 | 16 of 16 roll into the cup |
+| Balls set down over the cup, and 5 off its middle | 8 of 8 fall through |
+| Faster balls: 9 per 10 ms at y 150, 30 and 42 at y 700 | 12 of 12 stay in the ring |
+| Ramp ball onto the held left bat | 10 of 10 cross to the right bat (all 46 placed balls do) |
+| Cup to switch 2, ramp shots (real 0.44 to 0.75 s, middle about 0.5) | 0.43 to 0.49 s: at the quick end |

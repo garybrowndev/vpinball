@@ -4,8 +4,8 @@
   "1. For each toy run `plates.py build <this file> <toy>` (or take what is there). <root>/<out>/<toy>-parts.json then lists every part: mesh, image, position, prim_rot2_z, follows.",
   "2. One primitive per part: use_mesh true, mesh meshes/<part>.glb, image = the toy's one picture (<toy>.png), position as listed, size 1, prim_rot2_z as listed, collidable false, toy true, hitEvent false, backfaces_enabled false, an opaque material. static_rendering true only where 'follows' is empty.",
   "3. 'replaces' names the old parts that must no longer be drawn. Keep their collision: play must not change.",
-  "4. 'states' gives RotX for the parts that move. CryptScoop: straight lines between the three motor positions (0: 21.4, 500: 0, 1000: -12.3). TrunkLid: coil 10. BeastBoosterPlate: RotX = -sw81.CurrentAngle in the frame timer.",
-  "5. The skull (claude/elvira-models) goes on the scoop: see toys.crypt.skull.",
+  "4. 'states' and 'skull.move' say what turns with what, as lists of [motor position, value] (straight between, flat outside): CryptScoop RotX; the skull RotX, TransY and TransZ (three axes on one part). TrunkLid: coil 10. BeastBoosterPlate: RotX = -sw81.CurrentAngle in the frame timer.",
+  "5. The skull (mesh from claude/elvira-models) has the scoop's position and turn: see toys.crypt.skull. It never needs to be hidden.",
   "Checked: all 8 meshes went through VPX's own -Convert to .vpx and back (example table's frame, exe pinned on SERVER), 0 errors, same triangles, 0.0000 units off."
  ],
  "root": "F:/Spike2/builder/elvira",
@@ -261,12 +261,14 @@
    "why": "as /lid, for the sides of the clear rails"
   },
   "89847500/end": {
+   "flat": true,
    "file": "source/stern-site/89847500*",
    "cam": [1000.0, -1.570796, 0.0, 0.0, -67.0, 85.0, 4000.0, -90000.0, 0.0],
    "hide": [],
    "why": "flat artwork, placed by its corners only (no real camera)"
   },
   "5948a617": {
+   "flat": true,
    "file": "source/stern-site/5948a617*",
    "cam": [1000.0, -1.570796, 0.0, 0.0, -515.0, 100.0, 2500.0, -90000.0, 0.0],
    "hide": [
@@ -276,6 +278,7 @@
    "why": "backglass, corners of the white border: the same sign, drawn whole. On the playfield a gargoyle covers part of it in every photo"
   },
   "bb-art": {
+   "flat": true,
    "file": "models/signs/beast-booster-art.png",
    "cam": [1000.0, -1.542289, -0.350138, -0.350138, -1110.37523, 66.0, 2566.095302, -90000.0, 0.0],
    "hide": [],
@@ -332,6 +335,174 @@
     [[1770.0, 1851.4], [1785.7, 1847.1], [1800.0, 1857.1], [1799.3, 1874.3], [1790.0, 1880.7], [1775.7, 1878.6], [1770.0, 1872.9]]
    ],
    "why": "the overhead photo, fitted again near the hood (7 inserts, the Beast Booster); the camera made for the crypt is 4 units off here"
+  },
+  "crypt-right-art": {
+   "flat": true,
+   "file": "models/crypt/crypt-right-art.png",
+   "cam": [1000.0, -1.35486, 0.947274, 0.947274, 325.095603, 90.0, 2961.605682, -90000.0, 0.0],
+   "hide": [],
+   "why": "drawn by paint_wall.py, placed by its corners only (no real camera)"
+  },
+  "crypt-back-art": {
+   "flat": true,
+   "file": "models/crypt/crypt-back-art.png",
+   "cam": [1000.0, -0.359548, 2.030809, 2.030809, 932.605682, 110.0, 1809.904397, -90000.0, 0.0],
+   "hide": [],
+   "why": "drawn by paint_wall.py, placed by its corners only (no real camera)"
+  },
+  "roof-on-R": {
+   "flat": true,
+   "file": "source/stern-site/cf9b4a57*",
+   "cam": [1000.0, -0.539004, 0.376854, 1.179161, 290.095603, -671.454557, 3301.310544, -90000.0, 0.0],
+   "hide": [
+    [[1652.7, 1323.3], [1713.3, 1339.3], [1710.7, 1364.7], [1692.0, 1376.7], [1680.0, 1386.0], [1666.7, 1383.3], [1660.0, 1364.7], [1650.0, 1347.3]],
+    [[1600.0, 1312.7], [1614.7, 1315.3], [1608.0, 1347.3], [1600.0, 1364.7]],
+    [[1744.0, 1358.0], [1760.0, 1362.0], [1760.0, 1400.0], [1728.0, 1400.0]],
+    [[1770.9, 1159.5], [1811.8, 1159.5], [1815.5, 1199.1], [1770.9, 1201.4]]
+   ],
+   "why": "the photo cf9b4a57/crypt through the corners of the roof moved 70 back: gives the strip behind the front wall its shingles"
+  },
+  "roof-on-L": {
+   "flat": true,
+   "file": "source/stern-site/cfec19ed*",
+   "cam": [1000.0, -0.437418, -0.625626, -1.842706, -290.095603, 833.035238, 2133.916493, -90000.0, 0.0],
+   "hide": [
+    [[1476, 914], [1601, 864], [1659, 939], [1686, 961], [1720, 911], [1782, 917], [1814, 1000], [1840, 1130], [1400, 1130]],
+    [[1852.5, 745.6], [1926.2, 706.2], [1980.0, 739.4], [1980.0, 1000.0], [1851.2, 961.2], [1838.8, 880.0], [1845.0, 805.0]],
+    [[1120.0, 480.0], [1270.0, 480.0], [1266.9, 493.8], [1213.8, 517.5], [1535.6, 973.8], [1470.0, 1000.0], [1120.0, 1000.0]],
+    [[1120.0, 300.0], [1273.1, 465.6], [1263.8, 490.6], [1182.5, 520.0], [1120.0, 520.0]],
+    [
+     [1647.6, 834.3],
+     [1661.7, 820.2],
+     [1742.2, 785.4],
+     [1761.7, 784.3],
+     [1771.5, 806.1],
+     [1771.5, 860.4],
+     [1756.3, 880.0],
+     [1756.3, 917.0],
+     [1711.7, 947.4],
+     [1655.2, 882.2]
+    ]
+   ],
+   "why": "the photo cfec19ed/crypt through the corners of the roof moved 70 back: gives the strip behind the front wall its shingles"
+  },
+  "crypt-left-art": {
+   "flat": true,
+   "file": "models/crypt/crypt-left-art.png",
+   "cam": [1000.0, -1.022535, -1.462503, -1.462503, -293.095603, 90.0, 1138.394318, -90000.0, 0.0],
+   "hide": [],
+   "why": "drawn by paint_wall.py, placed by its corners only (no real camera)"
+  },
+  "crypt-film-art": {
+   "flat": true,
+   "file": "models/crypt/crypt-film-art.png",
+   "cam": [1000.0, -1.144894, -0.2027, -0.310294, -932.605682, -96.002959, 2458.723511, -90000.0, 0.0],
+   "hide": [],
+   "why": "drawn by paint_wall.py, placed by its corners only (no real camera)"
+  }
+ },
+ "painted": {
+  "crypt-right-art": {
+   "file": "models/crypt/crypt-right-art.png",
+   "size": [130.9, 174.8],
+   "ppu": 5,
+   "seed": 43,
+   "tones": [
+    [0.0, "#22173a", "#30254b", "#483d64"],
+    [0.25, "#2b2045", "#413360", "#4c3f6f"],
+    [0.55, "#2c2042", "#3e3058", "#493d63"],
+    [0.75, "#211f26", "#322c3e", "#413b4f"],
+    [1.0, "#1c1d19", "#2b2d25", "#3a3b38"]
+   ],
+   "brick": [11, 5],
+   "moss": 0.62,
+   "src": "read on a flat picture of the plastic (web-ref/backpanel/PLASTICS-SET_whole-sheet.png, reference only), +-2 units",
+   "band": {"colour": "#121018", "lines": [[[-5, 5.5], [135.9, 5.5]]], "width": 12},
+   "brush": {"colour": "#a01226", "width": 3.4},
+   "letters": [
+    ["D", 42.5, 29.6, 53.1, 52.9],
+    ["O", 57.5, 29.6, 67.2, 51.1],
+    ["N", 42.5, 65.4, 54.0, 83.4],
+    ["O", 57.5, 57.4, 68.1, 82.5],
+    ["T", 72.5, 50.2, 84.9, 80.7],
+    ["E", 31.8, 97.7, 40.7, 118.3],
+    ["N", 44.2, 96.8, 55.7, 117.4],
+    ["T", 60.1, 92.3, 70.8, 112.9],
+    ["E", 72.5, 91.4, 80.5, 112.9],
+    ["R", 84.0, 87.0, 92.9, 110.3],
+    ["!", 94.6, 83.4, 102.6, 112.1],
+    ["!", 104.4, 80.7, 112.3, 112.1]
+   ],
+   "screws": [[15.9, 95.9], [75.2, 167.6]]
+  },
+  "crypt-back-art": {
+   "file": "models/crypt/crypt-back-art.png",
+   "size": [122.1, 219.8],
+   "ppu": 4,
+   "seed": 44,
+   "tones": [
+    [0.0, "#22173a", "#30254b", "#483d64"],
+    [0.25, "#2b2045", "#413360", "#4c3f6f"],
+    [0.55, "#2c2042", "#3e3058", "#493d63"],
+    [0.75, "#211f26", "#322c3e", "#413b4f"],
+    [1.0, "#1c1d19", "#2b2d25", "#3a3b38"]
+   ],
+   "brick": [11, 5],
+   "moss": 0.62,
+   "src": "read on a flat picture of the plastic (web-ref/backpanel/PLASTICS-SET_whole-sheet.png, reference only), +-2 units",
+   "band": {"colour": "#121018", "lines": [[[-3, 45.6], [61.3, 0], [125.1, 45.6]]], "width": 11},
+   "brush": {"colour": "#a01226", "width": 3.2},
+   "letters": [
+    ["W", 50.0, 52.0, 67.0, 73.0],
+    ["E", 71.3, 51.1, 84.6, 69.3],
+    ["E", 40.6, 122.2, 50.4, 142.3],
+    ["L", 52.9, 118.6, 62.7, 138.6],
+    ["V", 65.5, 120.4, 75.1, 136.8],
+    ["I", 76.9, 117.7, 84.8, 133.2],
+    ["R", 86.5, 112.2, 93.6, 131.3],
+    ["A", 95.5, 113.1, 105.3, 133.2]
+   ],
+   "hearts": [[48.2, 71.1, 89.2, 112.2, "#4a1a1c"]],
+   "screws": [[35.8, 33.7], [85.0, 36.5], [103.8, 101.2], [89.8, 207.9]]
+  },
+  "crypt-left-art": {
+   "file": "models/crypt/crypt-left-art.png",
+   "size": [194.1, 174.1],
+   "ppu": 4,
+   "seed": 42,
+   "tones": [
+    [0.0, "#22173a", "#30254b", "#483d64"],
+    [0.25, "#2b2045", "#413360", "#4c3f6f"],
+    [0.55, "#2c2042", "#3e3058", "#493d63"],
+    [0.75, "#211f26", "#322c3e", "#413b4f"],
+    [1.0, "#1c1d19", "#2b2d25", "#3a3b38"]
+   ],
+   "brick": [11, 5],
+   "moss": 0.66,
+   "src": "read on a flat picture of the plastic (web-ref/backpanel/PLASTICS-SET_whole-sheet.png, reference only), +-2 units",
+   "band": {"colour": "#121018", "lines": [[[-5, 6], [199.1, 6]]], "width": 14},
+   "brush": {"colour": "#a01226", "width": 4.2},
+   "letters": [
+    ["S", 66.2, 14.1, 74.9, 44.2],
+    ["T", 80.1, 17.7, 95.7, 46.8],
+    ["A", 96.6, 21.2, 107.9, 41.5],
+    ["Y", 114.9, 20.3, 129.7, 46.0],
+    ["A", 62.7, 54.8, 72.2, 79.5],
+    ["W", 79.2, 61.0, 101.0, 83.1],
+    ["A", 101.0, 57.4, 111.4, 81.3],
+    ["Y", 116.6, 58.3, 133.2, 87.5],
+    ["!", 128.8, 46.0, 149.7, 87.5],
+    ["!", 138.4, 46.8, 161.9, 87.5]
+   ],
+   "screws": [[19.1, 53.9], [52.2, 53.9], [40.0, 75.1], [55.7, 75.1], [178.4, 94.6], [132.3, 14.1], [38.3, 140.5], [55.7, 140.5], [117.5, 159.1]]
+  },
+  "crypt-film-art": {
+   "file": "models/crypt/crypt-film-art.png",
+   "size": [82.2, 142.5],
+   "ppu": 4,
+   "seed": 8441,
+   "film": {"base": "#4a4c5e", "glints": 1500, "size": 0.75},
+   "src": "prism film 820-8441-01 to -04: tones and density by eye from cf9b4a57, cfec19ed and 8188e163, where the skull hides the middle"
   }
  },
  "toys": {
@@ -391,18 +562,28 @@
    "states": {
     "CryptScoop": {
      "follows": "crypt motor, mech 0",
-     "rest": "as drawn = closed = motor at 500 (switch 78)",
-     "RotX": {"500 (78, closed)": 0, "1000 (79, skull)": -12.3, "0 (77, open)": 21.4},
-     "src": "closed and skull: solved from photos d0617d71, c635fa5a and cf9b4a57, cfec19ed, 8188e163, +-0.5 deg. Open: the plate goes all the way UP (video frames in web-ref/skull and web-ref/crypt, references only: plate out of sight, its lower bar level with the lower edge of the gate); the angle is worked out from that, +-2 deg. Order on the machine: open (up), closed (middle), skull (down)"
+     "rest": "as drawn = closed",
+     "axis": "RotX",
+     "at": [[45, 22.4], [455, 0], [545, 0], [955, -12.3]],
+     "at_src": "motor position, degrees; straight between, flat outside. The ROM stops at about 40, 460 to 540 and 960 (manual/m6-rom-probe.md), hence the flat stretches",
+     "src": "closed and skull: solved from photos d0617d71, c635fa5a and cf9b4a57, cfec19ed, 8188e163, +-0.5; the upper edge of the green print sits on the model line in all three skull photos. Open: lower edge of the plate level with the lower edge of the fixed gate (web-ref/skull/plate1), +-2. Order: up = open, middle = shut, down = skull (plate1 to plate6)",
+     "pivot_src": "hole at the rear tip of the side plates: -180.8,19.8 and -179.4,22.8 in the two part pictures, drawn at -180.3,19.4 (p56 and 5 photos)"
     }
    },
    "skull": {
-    "why": "free place for the models worker (claude/elvira-models). The skull stands on a slide on the scoop, so it turns with the door: same position, same turn, same RotX as CryptScoop",
+    "who": "mesh: claude/elvira-models. Place and motion: here",
     "position": [804.3, 517.4, 19.4],
     "turn": 20.08,
-    "measured_with_the_door_at_1000": {"chin": [741.2, 690.4, 3.9], "teeth": [740.9, 693.1, 12.3], "nose hole": [740.2, 694.9, 24.7], "pupils": [[733.8, 686.2, 35.0], [750.6, 692.5, 35.6]]},
-    "measured_by": "claude/elvira-models, cams5.json, +-1.5",
-    "note": "with the door closed the nose comes to t 2.9 at height 65, just level with the front wall (t -0.4 to 2.9): set the skull 4 further back or it can poke through the gate"
+    "why": "the skull stands on a slide of its own (manual p56: skull slide 545-1207-00, slide lock 545-1209-00, compression spring), so it turns with the scoop and moves front to back on it",
+    "mesh": "as measured in the doorway (742.2, 689.3, 0, turn 20), taken back by the scoop: crypt frame, turned +12.3 about the pivot, minus the pivot. Then the part has the position, turn and RotX of CryptScoop",
+    "move": [
+     {"mech": 0, "axis": "RotX", "at": [[45, 22.4], [455, 0], [545, 0], [955, -12.3]]},
+     {"mech": 0, "axis": "TransY", "at": [[812, -17.9], [955, 0]]},
+     {"mech": 0, "axis": "TransZ", "at": [[812, 4.0], [955, 0]]}
+    ],
+    "move_src": "VPX applies TransY and TransZ before RotX, so they are the slide along the scoop. Two seats measured: forward in the doorway (three photos of Stern's, two camera sets: nose t 8 to 9, h 24 to 25) and 17.9 back, 4.0 higher on the loose part (two pictures, rays miss 0.2 to 1.0). When it slides is chosen: from RotX -8 on. The head then stays at least 10 behind the front plate until it is under the gate's edge",
+    "shown": {"chin": [741.2, 690.4, 3.9], "teeth": [740.9, 693.1, 12.3], "nose hole": [740.2, 694.9, 24.7], "pupils": [[733.8, 686.2, 35.0], [750.6, 692.5, 35.6]]},
+    "back_seat_closed": {"pupils": [[61.3, -22.8, 77.3], [79.6, -22.4, 77.5]], "nose": [70.4, -13.5, 68.6], "teeth": [70.4, -16.3, 57.6], "in": "crypt frame s, t, h"}
    },
    "meshes": {
     "CryptBody": {
@@ -561,9 +742,15 @@
        "thick": 3.3,
        "edge": "#2a2742",
        "back": "#141220",
-       "tex": {"photos": ["0109e8ae", "cfec19ed/crypt"], "fill": "#1d1838"},
-       "ppu": 2.5,
-       "src": "outline: p55 item 3 (-42); s: the roof hangs over both side walls alike (p55 back wall width), estimated +-2"
+       "tex": {
+        "photos": ["crypt-left-art"],
+        "fill": "#1d1838",
+        "corners": {
+         "crypt-left-art": [[0.0, 0.0], [776.4, 0.0], [776.4, 696.4], [623.6, 696.4], [623.6, 602.8], [530.0, 602.8], [530.0, 696.4], [96.0, 696.4], [95.2, 379.2], [0.0, 379.2]]
+        }
+       },
+       "ppu": 3,
+       "src": "outline: p55 item 3 (-42); s: the roof hangs over both side walls alike (p55 back wall width), estimated +-2; a flat picture of the plastic (reference) agrees within 1 unit. Print STAY AWAY!! drawn from it: in Stern's photos a third of the wall is hidden or has reflections"
       },
       {
        "name": "right",
@@ -581,9 +768,13 @@
        "thick": 3.3,
        "edge": "#2a2742",
        "back": "#141220",
-       "tex": {"like": "left"},
-       "ppu": 1.5,
-       "src": "outline: p55 item 4 (-43). No photo shows it whole; the overhead Premium photo shows the same red writing on dark, so it carries a copy of the left wall"
+       "tex": {
+        "photos": ["crypt-right-art"],
+        "fill": "#1d1838",
+        "corners": {"crypt-right-art": [[654.5, 0.0], [0.0, 0.0], [0.0, 874.0], [161.0, 874.0], [161.0, 757.0], [277.5, 757.0], [277.5, 874.0], [654.5, 874.0]]}
+       },
+       "ppu": 3,
+       "src": "outline: p55 item 4 (-43); a flat picture of the plastic (reference) agrees within 2.3 units. Print DO NOT ENTER!! drawn from it"
       },
       {
        "name": "back",
@@ -602,9 +793,13 @@
        "thick": 3.3,
        "edge": "#2a2742",
        "back": "#141220",
-       "tex": "#1d1838",
-       "ppu": 1,
-       "src": "outline: p55 item 5 (-44). No photo shows its face: plain dark purple"
+       "tex": {
+        "photos": ["crypt-back-art"],
+        "fill": "#1d1838",
+        "corners": {"crypt-back-art": [[245.2, 0.0], [488.4, 172.4], [487.2, 564.8], [405.6, 564.8], [405.6, 879.2], [101.6, 879.2], [103.2, 207.6], [0.0, 207.6], [0.0, 170.4]]}
+       },
+       "ppu": 2,
+       "src": "outline: p55 item 5 (-44); a flat picture of the plastic (reference) agrees within 5 units. Print WE (heart) ELVIRA drawn from it"
       },
       {
        "name": "roofL",
@@ -613,7 +808,10 @@
        "thick": 3.3,
        "edge": "#3a3e58",
        "back": "#141220",
-       "tex": {"photos": ["0109e8ae", "cfec19ed/crypt", "cf9b4a57/crypt"]},
+       "tex": {
+        "photos": ["0109e8ae", "cfec19ed/crypt", "cf9b4a57/crypt", "roof-on-L"],
+        "corners": {"roof-on-L": [[1338.4, 448.1], [1548.5, 190.5], [1202.0, -125.5], [1025.7, 106.8]]}
+       },
        "ppu": 2.5,
        "src": "p55 item 10 (-46); slope 37.4 deg and size from the drawing, height 172 +-1 from 4 photos"
       },
@@ -624,7 +822,7 @@
        "thick": 3.3,
        "edge": "#3a3e58",
        "back": "#141220",
-       "tex": {"photos": ["cf9b4a57/crypt", "cfec19ed/crypt"]},
+       "tex": {"photos": ["cf9b4a57/crypt", "roof-on-R"], "corners": {"roof-on-R": [[1836.5, 1155.5], [1930.9, 897.8], [1833.8, 818.3], [1735.3, 1077.6]]}},
        "ppu": 2.5,
        "src": "p55 item 9 (-45), its size from the drawing (82.9 up the slope). p17 has its lower edge at s 142.9 and a gap of 8 at the ridge; both overhead photos show the ridge shut and the edge about 5 further in, so it lies as in the photos, on top of the right wall"
       },
@@ -738,16 +936,26 @@
        "src": "decal 820-8439-25 (5.33 item 11), corners from p56"
       },
       {
+       "name": "panel0",
+       "poly": [[29.3, -4.3, 38.2], [29.3, -5.4, -8.0], [113.5, -5.4, -8.0], [113.5, -4.3, 38.2]],
+       "out": [0, 1, 0],
+       "both": true,
+       "tex": "#101012",
+       "ppu": 0.5,
+       "src": "flat gate plate, lower edge at -8.0: read in two pictures of the spare part whose cameras are solved from 13 corners of this scoop (mean miss 1.4 and 1.8 units; web-ref/skull, reference only)"
+      },
+      {
        "name": "lip0",
-       "poly": [[29.3, -4.3, 38.2], [29.3, -3.3, 40.5], [113.5, -3.3, 40.5], [113.5, -4.3, 38.2]],
+       "poly": [[29.3, -4.3, 38.2], [29.3, -3.7, 42.0], [113.5, -3.7, 42.0], [113.5, -4.3, 38.2]],
        "out": [0, 1, 1],
        "both": true,
        "tex": "#1b1b1e",
-       "ppu": 0.5
+       "ppu": 0.5,
+       "src": "rolled edge, top at 45.0 (was 47.7 from p56): read in two pictures of the spare part whose cameras are solved from 13 corners of this scoop (mean miss 1.4 and 1.8 units; web-ref/skull, reference only). The black strip over the green print in cf9b4a57 and 8188e163 agrees"
       },
       {
        "name": "lip1",
-       "poly": [[29.3, -3.3, 40.5], [29.3, -3.2, 44.0], [113.5, -3.2, 44.0], [113.5, -3.3, 40.5]],
+       "poly": [[29.3, -3.7, 42.0], [29.3, -4.6, 44.2], [113.5, -4.6, 44.2], [113.5, -3.7, 42.0]],
        "out": [0, 1, 1],
        "both": true,
        "tex": "#1b1b1e",
@@ -755,7 +963,7 @@
       },
       {
        "name": "lip2",
-       "poly": [[29.3, -3.2, 44.0], [29.3, -4.5, 46.9], [113.5, -4.5, 46.9], [113.5, -3.2, 44.0]],
+       "poly": [[29.3, -4.6, 44.2], [29.3, -6.5, 45.0], [113.5, -6.5, 45.0], [113.5, -4.6, 44.2]],
        "out": [0, 1, 1],
        "both": true,
        "tex": "#1b1b1e",
@@ -763,107 +971,102 @@
       },
       {
        "name": "lip3",
-       "poly": [[29.3, -4.5, 46.9], [29.3, -7.3, 47.7], [113.5, -7.3, 47.7], [113.5, -4.5, 46.9]],
+       "poly": [[29.3, -6.5, 45.0], [29.3, -9.0, 42.8], [113.5, -9.0, 42.8], [113.5, -6.5, 45.0]],
        "out": [0, 1, 1],
        "both": true,
        "tex": "#1b1b1e",
-       "ppu": 0.5
-      },
-      {
-       "name": "lip4",
-       "poly": [[29.3, -7.3, 47.7], [29.3, -11.8, 41.9], [113.5, -11.8, 41.9], [113.5, -7.3, 47.7]],
-       "out": [0, 1, 1],
-       "both": true,
-       "tex": "#1b1b1e",
-       "ppu": 0.5
-      },
-      {
-       "name": "panel0",
-       "poly": [[29.3, -4.3, 38.2], [29.3, -5.8, -6.0], [113.5, -5.8, -6.0], [113.5, -4.3, 38.2]],
-       "out": [0, 1, 0],
-       "both": true,
-       "tex": "#101012",
        "ppu": 0.5
       },
       {
        "name": "tray0",
-       "poly": [[30.3, -11.8, 41.9], [30.3, -65.1, 33.7], [112.5, -65.1, 33.7], [112.5, -11.8, 41.9]],
+       "poly": [[30.3, -9.0, 42.8], [30.3, -91.3, 17.9], [112.5, -91.3, 17.9], [112.5, -9.0, 42.8]],
        "out": [0, 1, 1],
        "both": true,
-       "tex": {"photos": ["cf9b4a57", "cfec19ed"], "fill": "#3a3c4a"},
-       "ppu": 3,
-       "src": "tray under the skull: slot of the side plate and item 15 on p56; prism film (8441-01 to -04) seen in both skull photos"
+       "tex": {"photos": ["crypt-film-art"], "fill": "#3a3c4a", "corners": {"crypt-film-art": [[0, 568.0], [0, 226.0], [328, 226.0], [328, 568.0]]}},
+       "ppu": 4,
+       "src": "floor under the skull: the slot in the side plates runs from -6,43.7 to -65.3,25.8 (17 degrees), the floor goes on along it to the rear wall; prism film drawn. read in two pictures of the spare part whose cameras are solved from 13 corners of this scoop (mean miss 1.4 and 1.8 units; web-ref/skull, reference only)"
       },
       {
        "name": "wall0",
-       "poly": [[30.3, -65.1, 33.7], [30.3, -68.5, 76.2], [112.5, -68.5, 76.2], [112.5, -65.1, 33.7]],
+       "poly": [[30.3, -91.3, 17.9], [30.3, -107.5, 72.0], [112.5, -107.5, 72.0], [112.5, -91.3, 17.9]],
        "out": [0, 1, 0],
        "both": true,
-       "tex": {"photos": ["cf9b4a57", "cfec19ed"], "fill": "#3a3c4a"},
-       "ppu": 3
+       "tex": {"photos": ["crypt-film-art"], "fill": "#3a3c4a", "corners": {"crypt-film-art": [[0, 226.0], [0, 2.0], [328, 2.0], [328, 226.0]]}},
+       "ppu": 4,
+       "src": "rear wall through its weld marks on the side plate, -92.4,21.6 and -106.8,69.8. read in two pictures of the spare part whose cameras are solved from 13 corners of this scoop (mean miss 1.4 and 1.8 units; web-ref/skull, reference only)"
       },
       {
        "name": "horn0",
-       "poly": [[30.3, -9.9, -5.6], [30.3, -40.1, 6.0], [112.5, -40.1, 6.0], [112.5, -9.9, -5.6]],
+       "poly": [[30.3, -12.0, 18.0], [30.3, -30.0, 12.0], [112.5, -30.0, 12.0], [112.5, -12.0, 18.0]],
        "out": [0, 1, 0],
        "both": true,
-       "tex": "#4a4b50",
+       "tex": "#1c1c20",
        "ppu": 0.5,
-       "src": "crypt horn 515-2078: runs through the side plates two rear slots (p56) and ends in the lip under them; the curve between is estimated. Only seen with the door open"
+       "src": "crypt horn 515-2078, black: weld -12,18, rear slots -71.7,-32 to -80,-54.5 and -79.8,-108 to -69.3,-125.2; between them a smooth curve. read in two pictures of the spare part whose cameras are solved from 13 corners of this scoop (mean miss 1.4 and 1.8 units; web-ref/skull, reference only)"
       },
       {
        "name": "horn1",
-       "poly": [[30.3, -40.1, 6.0], [30.3, -66.6, -8.0], [112.5, -66.6, -8.0], [112.5, -40.1, 6.0]],
+       "poly": [[30.3, -30.0, 12.0], [30.3, -48.0, 1.0], [112.5, -48.0, 1.0], [112.5, -30.0, 12.0]],
        "out": [0, 1, 0],
        "both": true,
-       "tex": "#4a4b50",
-       "ppu": 0.5,
-       "src": "crypt horn 515-2078: runs through the side plates two rear slots (p56) and ends in the lip under them; the curve between is estimated. Only seen with the door open"
+       "tex": "#1c1c20",
+       "ppu": 0.5
       },
       {
        "name": "horn2",
-       "poly": [[30.3, -66.6, -8.0], [30.3, -81.4, -32.2], [112.5, -81.4, -32.2], [112.5, -66.6, -8.0]],
+       "poly": [[30.3, -48.0, 1.0], [30.3, -62.0, -14.0], [112.5, -62.0, -14.0], [112.5, -48.0, 1.0]],
        "out": [0, 1, 0],
        "both": true,
-       "tex": "#4a4b50",
-       "ppu": 0.5,
-       "src": "crypt horn 515-2078: runs through the side plates two rear slots (p56) and ends in the lip under them; the curve between is estimated. Only seen with the door open"
+       "tex": "#1c1c20",
+       "ppu": 0.5
       },
       {
        "name": "horn3",
-       "poly": [[30.3, -81.4, -32.2], [30.3, -89.5, -60.0], [112.5, -89.5, -60.0], [112.5, -81.4, -32.2]],
+       "poly": [[30.3, -62.0, -14.0], [30.3, -71.7, -32.0], [112.5, -71.7, -32.0], [112.5, -62.0, -14.0]],
        "out": [0, 1, 0],
        "both": true,
-       "tex": "#4a4b50",
-       "ppu": 0.5,
-       "src": "crypt horn 515-2078: runs through the side plates two rear slots (p56) and ends in the lip under them; the curve between is estimated. Only seen with the door open"
+       "tex": "#1c1c20",
+       "ppu": 0.5
       },
       {
        "name": "horn4",
-       "poly": [[30.3, -89.5, -60.0], [30.3, -90.0, -89.6], [112.5, -90.0, -89.6], [112.5, -89.5, -60.0]],
+       "poly": [[30.3, -71.7, -32.0], [30.3, -80.0, -54.5], [112.5, -80.0, -54.5], [112.5, -71.7, -32.0]],
        "out": [0, 1, 0],
        "both": true,
-       "tex": "#4a4b50",
-       "ppu": 0.5,
-       "src": "crypt horn 515-2078: runs through the side plates two rear slots (p56) and ends in the lip under them; the curve between is estimated. Only seen with the door open"
+       "tex": "#1c1c20",
+       "ppu": 0.5
       },
       {
        "name": "horn5",
-       "poly": [[30.3, -90.0, -89.6], [30.3, -76.8, -117.4], [112.5, -76.8, -117.4], [112.5, -90.0, -89.6]],
+       "poly": [[30.3, -80.0, -54.5], [30.3, -83.5, -80.0], [112.5, -83.5, -80.0], [112.5, -80.0, -54.5]],
        "out": [0, 1, 0],
        "both": true,
-       "tex": "#4a4b50",
-       "ppu": 0.5,
-       "src": "crypt horn 515-2078: runs through the side plates two rear slots (p56) and ends in the lip under them; the curve between is estimated. Only seen with the door open"
+       "tex": "#1c1c20",
+       "ppu": 0.5
       },
       {
        "name": "horn6",
-       "poly": [[30.3, -76.8, -117.4], [30.3, -68.0, -142.7], [112.5, -68.0, -142.7], [112.5, -76.8, -117.4]],
+       "poly": [[30.3, -83.5, -80.0], [30.3, -79.8, -108.0], [112.5, -79.8, -108.0], [112.5, -83.5, -80.0]],
        "out": [0, 1, 0],
        "both": true,
-       "tex": "#4a4b50",
-       "ppu": 0.5,
-       "src": "crypt horn 515-2078: runs through the side plates two rear slots (p56) and ends in the lip under them; the curve between is estimated. Only seen with the door open"
+       "tex": "#1c1c20",
+       "ppu": 0.5
+      },
+      {
+       "name": "horn7",
+       "poly": [[30.3, -79.8, -108.0], [30.3, -69.3, -125.2], [112.5, -69.3, -125.2], [112.5, -79.8, -108.0]],
+       "out": [0, 1, 0],
+       "both": true,
+       "tex": "#1c1c20",
+       "ppu": 0.5
+      },
+      {
+       "name": "horn8",
+       "poly": [[30.3, -69.3, -125.2], [30.3, -62.6, -137.0], [112.5, -62.6, -137.0], [112.5, -69.3, -125.2]],
+       "out": [0, 1, 0],
+       "both": true,
+       "tex": "#1c1c20",
+       "ppu": 0.5
       }
      ]
     }
@@ -1119,10 +1322,12 @@
        ],
        "out": [0, 1, 0],
        "thick": 3.4,
-       "edge": "#4a1622",
+       "edge": "#2c0e17",
        "back": "#120e22",
        "tex": {
         "photos": ["5948a617"],
+        "tint": [0.51, 0.53, 0.59],
+        "tint_src": "the print is cut from the backglass, evenly lit; on the machine the sign hangs in shade: mean 85,72,96 in cf9b4a57, 83,74,97 in cfec19ed, 82,75,96 in 0109e8ae, 114,100,128 in 8188e163. Untinted it came out 5.3, 4.9, 3.8 times (red, green, blue) as bright as in cf9b4a57 with the playfield as 1; other prints come out at 1.6 to 1.8 (looks-review.md)",
         "fill": "#2a1660",
         "corners": {
          "5948a617": [
@@ -1155,12 +1360,12 @@
        "name": "lineT",
        "poly": [[473.5, 350.8, 127.7], [556.0, 352.8, 127.7], [556.0, 352.8, 126.5], [473.5, 350.8, 126.5]],
        "out": [0, 1, 0],
-       "tex": "#b4203c",
+       "tex": "#6c1429",
        "ppu": 1
       },
-      {"name": "lineB", "poly": [[473.5, 350.8, 70.0], [556.0, 352.8, 70.0], [556.0, 352.8, 68.8], [473.5, 350.8, 68.8]], "out": [0, 1, 0], "tex": "#b4203c", "ppu": 1},
-      {"name": "lineL", "poly": [[472.9, 350.8, 127.1], [474.1, 350.8, 127.1], [474.1, 350.8, 69.4], [472.9, 350.8, 69.4]], "out": [0, 1, 0], "tex": "#b4203c", "ppu": 1},
-      {"name": "lineR", "poly": [[555.4, 352.8, 127.1], [556.6, 352.8, 127.1], [556.6, 352.8, 69.4], [555.4, 352.8, 69.4]], "out": [0, 1, 0], "tex": "#b4203c", "ppu": 1},
+      {"name": "lineB", "poly": [[473.5, 350.8, 70.0], [556.0, 352.8, 70.0], [556.0, 352.8, 68.8], [473.5, 350.8, 68.8]], "out": [0, 1, 0], "tex": "#6c1429", "ppu": 1},
+      {"name": "lineL", "poly": [[472.9, 350.8, 127.1], [474.1, 350.8, 127.1], [474.1, 350.8, 69.4], [472.9, 350.8, 69.4]], "out": [0, 1, 0], "tex": "#6c1429", "ppu": 1},
+      {"name": "lineR", "poly": [[555.4, 352.8, 127.1], [556.6, 352.8, 127.1], [556.6, 352.8, 69.4], [555.4, 352.8, 69.4]], "out": [0, 1, 0], "tex": "#6c1429", "ppu": 1},
       {"name": "bracket", "loft": [[534, 548, 340, 349, 63], [534, 548, 340, 349, 64]], "tex": "#a8a49c", "src": "p17 and p54 item 8, simplified"},
       {"name": "bracketup", "loft": [[534, 548, 347, 348.4, 63], [534, 548, 347, 348.4, 84]], "tex": "#a8a49c"}
      ]
@@ -1212,7 +1417,7 @@
        "thick": 7.0,
        "edge": "#7f8078",
        "back": {"like": "face"},
-       "tex": {
+       "tex": {"tint": [0.72, 0.72, 0.72], 
         "photos": ["bb-art"],
         "fill": "#0a4fb0",
         "corners": {
@@ -1257,18 +1462,18 @@
        "name": "top",
        "loft": [[-35.5, 36, -7.4, 8.2, 104.9], [-35.5, 36, -7.4, 8.2, 106.5]],
        "bottom": true,
-       "tex": "#8e8b84",
-       "src": "p17 (plan), height 106.5 +-1 from 3 photos"
+       "tex": "#5e656b",
+       "src": "p17 (plan), height 106.5 +-1 from 3 photos. Bare steel: dark grey in the LE's overhead photo cf9b4a57 (69,79,86), nearly white in the Premium's d0617d71; the LE counts"
       },
       {
        "name": "left",
        "loft": [[-35.5, -34, -7.4, 8.2, 53], [-35.5, -34, -7.4, 8.2, 104.9]],
        "bottom": true,
        "top": false,
-       "tex": "#8e8b84",
+       "tex": "#5e656b",
        "src": "53 +-1 high at its foot, 2 photos"
       },
-      {"name": "right", "loft": [[34.5, 36, -7.4, 8.2, 56], [34.5, 36, -7.4, 8.2, 104.9]], "bottom": true, "top": false, "tex": "#8e8b84"},
+      {"name": "right", "loft": [[34.5, 36, -7.4, 8.2, 56], [34.5, 36, -7.4, 8.2, 104.9]], "bottom": true, "top": false, "tex": "#5e656b"},
       {
        "name": "cable",
        "tube": [[-0.4, 109.3], [-1.2, 111.1], [-3.0, 111.9], [-4.8, 111.1], [-5.6, 109.3], [-4.8, 107.5], [-3.0, 106.7], [-1.2, 107.5]],
@@ -1330,7 +1535,7 @@
        "thick": 2,
        "edge": "#bdb8ae",
        "back": "#43392d",
-       "tex": {"photos": ["cf9b4a57-hood", "39774039"], "fill": "#3a1f92"},
+       "tex": {"tint": [0.77, 0.77, 0.77], "photos": ["cf9b4a57-hood", "39774039"], "fill": "#3a1f92"},
        "src": "outline traced in both photos on the plane y 1092: they agree within 2 units; the part below 55 is behind plastic -23"
       },
       {
@@ -1352,7 +1557,7 @@
        "thick": 2,
        "edge": "#bdb8ae",
        "back": "#43392d",
-       "tex": "#3a1f92",
+       "tex": "#2d1870",
        "src": "front edge and top corner measured (x 821, 132 high); the rest is the south wall's mirror, its outside is in no photo: plain"
       },
       {
@@ -1362,7 +1567,7 @@
        "thick": 2,
        "edge": "#bdb8ae",
        "back": "#43392d",
-       "tex": {"photos": ["39774039", "cf9b4a57-hood"], "fill": "#3a1f92"},
+       "tex": {"tint": [0.77, 0.77, 0.77], "photos": ["39774039", "cf9b4a57-hood"], "fill": "#3a1f92"},
        "src": "both bends of the sill measured: 806.5,1073.9,77.2 and 826.8,1091.2,76.2 (+-2)"
       },
       {
@@ -1372,7 +1577,7 @@
        "thick": 2,
        "edge": "#bdb8ae",
        "back": "#43392d",
-       "tex": {"photos": ["39774039", "cf9b4a57-hood"], "fill": "#3a1f92"},
+       "tex": {"tint": [0.77, 0.77, 0.77], "photos": ["39774039", "cf9b4a57-hood"], "fill": "#3a1f92"},
        "src": "its free end with the round corner measured at y 1050; the sheet starts again at y 1042"
       },
       {
@@ -1382,7 +1587,7 @@
        "thick": 2,
        "edge": "#bdb8ae",
        "back": "#43392d",
-       "tex": "#3a1f92",
+       "tex": "#2d1870",
        "src": "edge measured in both photos; outside not seen: plain"
       },
       {
@@ -1392,20 +1597,20 @@
        "thick": 2,
        "edge": "#bdb8ae",
        "back": "#43392d",
-       "tex": "#3a1f92",
+       "tex": "#2d1870",
        "src": "x 873 +-3: where the bend of the top comes down; not seen itself"
       },
-      {"name": "fr0", "poly": [[806.3, 1074.2, 0], [806.3, 1074.2, 47], [813.7, 1080.9, 47], [813.7, 1080.9, 0]], "out": [-0.669, 0.743, 0], "tex": "#2f1b78", "ppu": 1},
-      {"name": "fr1", "poly": [[813.7, 1080.9, 0], [813.7, 1080.9, 47], [816.3, 1083.2, 47], [816.3, 1083.2, 0]], "out": [-0.669, 0.743, 0], "tex": "#d6c212", "ppu": 1},
-      {"name": "fr2", "poly": [[816.3, 1083.2, 0], [816.3, 1083.2, 47], [822.7, 1089.0, 47], [822.7, 1089.0, 0]], "out": [-0.669, 0.743, 0], "tex": "#24124a", "ppu": 1},
-      {"name": "fr3", "poly": [[822.7, 1089.0, 0], [822.7, 1089.0, 47], [824.9, 1090.9, 47], [824.9, 1090.9, 0]], "out": [-0.669, 0.743, 0], "tex": "#d6c212", "ppu": 1},
-      {"name": "fr4", "poly": [[824.9, 1090.9, 0], [824.9, 1090.9, 47], [826.3, 1092.2, 47], [826.3, 1092.2, 0]], "out": [-0.669, 0.743, 0], "tex": "#2f1b78", "ppu": 1},
-      {"name": "we0", "poly": [[806.2, 1050.0, 0], [806.2, 1050.0, 64], [806.2, 1057.6, 64], [806.2, 1057.6, 0]], "out": [-1, 0, 0], "tex": "#2f1b78", "ppu": 1},
-      {"name": "we1", "poly": [[806.2, 1057.6, 0], [806.2, 1057.6, 64], [806.2, 1059.8, 64], [806.2, 1059.8, 0]], "out": [-1, 0, 0], "tex": "#d6c212", "ppu": 1},
-      {"name": "we2", "poly": [[806.2, 1059.8, 0], [806.2, 1059.8, 64], [806.2, 1067.4, 64], [806.2, 1067.4, 0]], "out": [-1, 0, 0], "tex": "#24124a", "ppu": 1},
-      {"name": "we3", "poly": [[806.2, 1067.4, 0], [806.2, 1067.4, 64], [806.2, 1070.4, 64], [806.2, 1070.4, 0]], "out": [-1, 0, 0], "tex": "#d6c212", "ppu": 1},
-      {"name": "we4", "poly": [[806.2, 1070.4, 0], [806.2, 1070.4, 64], [806.2, 1074.0, 64], [806.2, 1074.0, 0]], "out": [-1, 0, 0], "tex": "#2f1b78", "ppu": 1},
-      {"name": "so", "poly": [[826.5, 1092.3, 0], [826.5, 1092.3, 55], [872.7, 1092.3, 55], [872.7, 1092.3, 0]], "out": [0, 1, 0], "tex": "#2f1b78", "ppu": 1},
+      {"name": "fr0", "poly": [[806.3, 1074.2, 0], [806.3, 1074.2, 47], [813.7, 1080.9, 47], [813.7, 1080.9, 0]], "out": [-0.669, 0.743, 0], "tex": "#24155c", "ppu": 1},
+      {"name": "fr1", "poly": [[813.7, 1080.9, 0], [813.7, 1080.9, 47], [816.3, 1083.2, 47], [816.3, 1083.2, 0]], "out": [-0.669, 0.743, 0], "tex": "#a5950e", "ppu": 1},
+      {"name": "fr2", "poly": [[816.3, 1083.2, 0], [816.3, 1083.2, 47], [822.7, 1089.0, 47], [822.7, 1089.0, 0]], "out": [-0.669, 0.743, 0], "tex": "#1c0e39", "ppu": 1},
+      {"name": "fr3", "poly": [[822.7, 1089.0, 0], [822.7, 1089.0, 47], [824.9, 1090.9, 47], [824.9, 1090.9, 0]], "out": [-0.669, 0.743, 0], "tex": "#a5950e", "ppu": 1},
+      {"name": "fr4", "poly": [[824.9, 1090.9, 0], [824.9, 1090.9, 47], [826.3, 1092.2, 47], [826.3, 1092.2, 0]], "out": [-0.669, 0.743, 0], "tex": "#24155c", "ppu": 1},
+      {"name": "we0", "poly": [[806.2, 1050.0, 0], [806.2, 1050.0, 64], [806.2, 1057.6, 64], [806.2, 1057.6, 0]], "out": [-1, 0, 0], "tex": "#24155c", "ppu": 1},
+      {"name": "we1", "poly": [[806.2, 1057.6, 0], [806.2, 1057.6, 64], [806.2, 1059.8, 64], [806.2, 1059.8, 0]], "out": [-1, 0, 0], "tex": "#a5950e", "ppu": 1},
+      {"name": "we2", "poly": [[806.2, 1059.8, 0], [806.2, 1059.8, 64], [806.2, 1067.4, 64], [806.2, 1067.4, 0]], "out": [-1, 0, 0], "tex": "#1c0e39", "ppu": 1},
+      {"name": "we3", "poly": [[806.2, 1067.4, 0], [806.2, 1067.4, 64], [806.2, 1070.4, 64], [806.2, 1070.4, 0]], "out": [-1, 0, 0], "tex": "#a5950e", "ppu": 1},
+      {"name": "we4", "poly": [[806.2, 1070.4, 0], [806.2, 1070.4, 64], [806.2, 1074.0, 64], [806.2, 1074.0, 0]], "out": [-1, 0, 0], "tex": "#24155c", "ppu": 1},
+      {"name": "so", "poly": [[826.5, 1092.3, 0], [826.5, 1092.3, 55], [872.7, 1092.3, 55], [872.7, 1092.3, 0]], "out": [0, 1, 0], "tex": "#24155c", "ppu": 1},
       {
        "name": "top",
        "poly": [[816, 1038.5, 137], [811.2, 1039.6, 137], [807.6, 1042.8, 137], [806, 1048, 137], [806, 1074, 137], [807.5, 1079, 137], [811, 1082.4, 137], [816, 1083.5, 137]],
@@ -1413,7 +1618,7 @@
        "thick": 2,
        "edge": "#bdb8ae",
        "back": "#43392d",
-       "tex": {"photos": ["cf9b4a57-hood", "39774039"], "fill": "#3a1f92"},
+       "tex": {"tint": [0.77, 0.77, 0.77], "photos": ["cf9b4a57-hood", "39774039"], "fill": "#3a1f92"},
        "src": "outline from the overhead photo at 137: 45 wide, corners 9 round"
       },
       {
@@ -1423,7 +1628,7 @@
        "thick": 2,
        "edge": "#bdb8ae",
        "back": "#43392d",
-       "tex": {"photos": ["cf9b4a57-hood", "39774039"], "fill": "#3a1f92"},
+       "tex": {"tint": [0.77, 0.77, 0.77], "photos": ["cf9b4a57-hood", "39774039"], "fill": "#3a1f92"},
        "ppu": 5
       },
       {
@@ -1433,7 +1638,7 @@
        "thick": 2,
        "edge": "#bdb8ae",
        "back": "#43392d",
-       "tex": {"photos": ["cf9b4a57-hood", "39774039"], "fill": "#3a1f92"},
+       "tex": {"tint": [0.77, 0.77, 0.77], "photos": ["cf9b4a57-hood", "39774039"], "fill": "#3a1f92"},
        "ppu": 5
       },
       {
@@ -1443,7 +1648,7 @@
        "thick": 2,
        "edge": "#bdb8ae",
        "back": "#43392d",
-       "tex": {"photos": ["cf9b4a57-hood", "39774039"], "fill": "#3a1f92"},
+       "tex": {"tint": [0.77, 0.77, 0.77], "photos": ["cf9b4a57-hood", "39774039"], "fill": "#3a1f92"},
        "ppu": 5
       },
       {
@@ -1453,7 +1658,7 @@
        "thick": 2,
        "edge": "#bdb8ae",
        "back": "#43392d",
-       "tex": {"photos": ["cf9b4a57-hood", "39774039"], "fill": "#3a1f92"},
+       "tex": {"tint": [0.77, 0.77, 0.77], "photos": ["cf9b4a57-hood", "39774039"], "fill": "#3a1f92"},
        "ppu": 5
       },
       {
@@ -1463,14 +1668,14 @@
        "thick": 2,
        "edge": "#bdb8ae",
        "back": "#43392d",
-       "tex": "#3a1f92",
+       "tex": "#2d1870",
        "ppu": 1
       },
       {
        "name": "shaft4",
        "poly": [[844.7, 1047.0, 128.9], [852.2, 1046.9, 123.6], [852.2, 1079.4, 123.6], [844.7, 1076.2, 128.9]],
        "out": [5.7, 0, 8.2],
-       "tex": "#e8d411",
+       "tex": "#b3a30d",
        "ppu": 1
       },
       {
@@ -1478,7 +1683,7 @@
        "poly": [[845.2, 1058.3, 128.8], [852.4, 1059.1, 123.9], [852.4, 1068.1, 123.9], [845.2, 1067.3, 128.8]],
        "out": [5.7, 0, 8.2],
        "ppu": 6,
-       "tex": {"photos": ["cf9b4a57-hood"], "fill": "#e8d411", "corners": {"cf9b4a57-hood": [[1849.8, 1908.7], [1863.5, 1908.7], [1858.9, 1914.6], [1845.3, 1914.6]]}}
+       "tex": {"tint": [0.77, 0.77, 0.77], "photos": ["cf9b4a57-hood"], "fill": "#e8d411", "corners": {"cf9b4a57-hood": [[1849.8, 1908.7], [1863.5, 1908.7], [1858.9, 1914.6], [1845.3, 1914.6]]}}
       },
       {
        "name": "bend5",
@@ -1487,14 +1692,14 @@
        "thick": 2,
        "edge": "#bdb8ae",
        "back": "#43392d",
-       "tex": "#3a1f92",
+       "tex": "#2d1870",
        "ppu": 1
       },
       {
        "name": "shaft5",
        "poly": [[852.2, 1046.9, 123.6], [860.2, 1046.7, 116.1], [860.2, 1082.5, 116.1], [852.2, 1079.4, 123.6]],
        "out": [6.8, 0, 7.3],
-       "tex": "#e8d411",
+       "tex": "#b3a30d",
        "ppu": 1
       },
       {
@@ -1502,7 +1707,7 @@
        "poly": [[852.4, 1059.1, 123.9], [860.4, 1060.2, 116.3], [860.4, 1069.2, 116.3], [852.4, 1068.1, 123.9]],
        "out": [6.8, 0, 7.3],
        "ppu": 6,
-       "tex": {"photos": ["cf9b4a57-hood"], "fill": "#e8d411", "corners": {"cf9b4a57-hood": [[1863.5, 1908.7], [1880.9, 1908.7], [1876.3, 1914.6], [1858.9, 1914.6]]}}
+       "tex": {"tint": [0.77, 0.77, 0.77], "photos": ["cf9b4a57-hood"], "fill": "#e8d411", "corners": {"cf9b4a57-hood": [[1863.5, 1908.7], [1880.9, 1908.7], [1876.3, 1914.6], [1858.9, 1914.6]]}}
       },
       {
        "name": "bend6",
@@ -1511,14 +1716,14 @@
        "thick": 2,
        "edge": "#bdb8ae",
        "back": "#43392d",
-       "tex": "#3a1f92",
+       "tex": "#2d1870",
        "ppu": 1
       },
       {
        "name": "shaft6",
        "poly": [[860.2, 1046.7, 116.1], [864.2, 1046.7, 111.5], [864.2, 1082.5, 111.5], [860.2, 1082.5, 116.1]],
        "out": [7.5, 0, 6.6],
-       "tex": "#e8d411",
+       "tex": "#b3a30d",
        "ppu": 1
       },
       {
@@ -1526,7 +1731,7 @@
        "poly": [[860.4, 1060.2, 116.3], [864.5, 1060.8, 111.7], [864.5, 1069.8, 111.7], [860.4, 1069.2, 116.3]],
        "out": [7.5, 0, 6.6],
        "ppu": 6,
-       "tex": {"photos": ["cf9b4a57-hood"], "fill": "#e8d411", "corners": {"cf9b4a57-hood": [[1880.9, 1908.7], [1890.5, 1908.7], [1885.9, 1914.7], [1876.3, 1914.6]]}}
+       "tex": {"tint": [0.77, 0.77, 0.77], "photos": ["cf9b4a57-hood"], "fill": "#e8d411", "corners": {"cf9b4a57-hood": [[1880.9, 1908.7], [1890.5, 1908.7], [1885.9, 1914.7], [1876.3, 1914.6]]}}
       },
       {
        "name": "bend7",
@@ -1535,14 +1740,14 @@
        "thick": 2,
        "edge": "#bdb8ae",
        "back": "#43392d",
-       "tex": "#3a1f92",
+       "tex": "#2d1870",
        "ppu": 1
       },
       {
        "name": "shaft7",
        "poly": [[864.2, 1046.7, 111.5], [868.8, 1046.6, 103.9], [868.8, 1082.5, 103.9], [864.2, 1082.5, 111.5]],
        "out": [8.6, 0, 5.1],
-       "tex": "#e8d411",
+       "tex": "#b3a30d",
        "ppu": 1
       },
       {
@@ -1550,7 +1755,7 @@
        "poly": [[864.5, 1060.8, 111.7], [867.2, 1061.3, 107.0], [867.2, 1070.3, 107.0], [864.5, 1069.8, 111.7]],
        "out": [8.6, 0, 5.1],
        "ppu": 6,
-       "tex": {"photos": ["cf9b4a57-hood"], "fill": "#e8d411", "corners": {"cf9b4a57-hood": [[1890.5, 1908.7], [1899.0, 1908.7], [1894.3, 1914.7], [1885.9, 1914.7]]}}
+       "tex": {"tint": [0.77, 0.77, 0.77], "photos": ["cf9b4a57-hood"], "fill": "#e8d411", "corners": {"cf9b4a57-hood": [[1890.5, 1908.7], [1899.0, 1908.7], [1894.3, 1914.7], [1885.9, 1914.7]]}}
       },
       {
        "name": "bend8",
@@ -1559,14 +1764,14 @@
        "thick": 2,
        "edge": "#bdb8ae",
        "back": "#43392d",
-       "tex": "#3a1f92",
+       "tex": "#2d1870",
        "ppu": 1
       },
       {
        "name": "shaft8",
        "poly": [[868.8, 1046.6, 103.9], [871.8, 1046.5, 96.6], [871.8, 1082.5, 96.6], [868.8, 1082.5, 103.9]],
        "out": [9.2, 0, 3.8],
-       "tex": "#e8d411",
+       "tex": "#b3a30d",
        "ppu": 1
       },
       {
@@ -1576,14 +1781,14 @@
        "thick": 2,
        "edge": "#bdb8ae",
        "back": "#43392d",
-       "tex": "#3a1f92",
+       "tex": "#2d1870",
        "ppu": 1
       },
       {
        "name": "shaft9",
        "poly": [[871.8, 1046.5, 96.6], [873.3, 1046.5, 88.1], [873.3, 1082.5, 88.1], [871.8, 1082.5, 96.6]],
        "out": [9.8, 0, 1.7],
-       "tex": "#e8d411",
+       "tex": "#b3a30d",
        "ppu": 1,
        "src": "the bend behind x 845 lies under the clear ramp's edge in every photo: its arrow goes on in plain yellow, and KICKER is the same word copied from the south panel (place estimated). Profile traced along the flap's south edge"
       },
@@ -1591,16 +1796,16 @@
        "name": "lowback",
        "poly": [[849.6, 1031, 1], [849.6, 1031, 60.3], [849.6, 1090, 60.3], [849.6, 1090, 1]],
        "out": [-1, 0, 0],
-       "tex": "#2b2219",
+       "tex": "#211a13",
        "ppu": 1,
        "src": "just in front of the shooter lane's wall (850), which would show inside the hood"
       },
-      {"name": "ledge", "poly": [[849.6, 1031, 60.3], [871, 1031, 60.3], [871, 1090, 60.3], [849.6, 1090, 60.3]], "out": [0, 0, 1], "tex": "#2b2219", "ppu": 1},
+      {"name": "ledge", "poly": [[849.6, 1031, 60.3], [871, 1031, 60.3], [871, 1090, 60.3], [849.6, 1090, 60.3]], "out": [0, 0, 1], "tex": "#211a13", "ppu": 1},
       {
        "name": "wood",
        "poly": [[822, 1031, 1.0], [871, 1031, 1.0], [871, 1090, 1.0], [827, 1090, 1.0], [808.5, 1073, 1.0], [808.5, 1043.5, 1.0]],
        "out": [0, 0, 1],
-       "tex": "#4a2f1c",
+       "tex": "#392416",
        "ppu": 1
       },
       {
@@ -1627,7 +1832,7 @@
        "from": 1,
        "to": 1.6,
        "ends": "to",
-       "tex": "#0b0908",
+       "tex": "#080706",
        "ppu": 1,
        "src": "wood rim and dark hole as in the overhead photo"
       }

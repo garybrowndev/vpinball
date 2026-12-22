@@ -1,0 +1,364 @@
+{
+  "_about": "How Elvira's table looks (m7-looks-plan.md). Numbers only: the photos it names, and every image made from them, stay in the work folder on SERVER and on Gary's cabinet, never in the repo (his decision, 2026-12-22). 'photos': each photo with the points that give its camera (scripts/looks_camera.py --write fills in 'camera' and 'fit'). 'playfield': the playfield image (scripts/playfield_image.py, run by gen_table.py at build time). Outlines of covers are in VPX units as the photo laid flat shows them. 'add', 'hide', 'material': the plates and toys that go into the build and what they do to the spec's own parts (scripts/looks_build.py).",
+  "photos": {
+    "le": {
+      "file": "source/stern-site/cf9b4a57fcc2327a16b2537a64f5c036.webp",
+      "points": "photo-le-points.json",
+      "hidden": {
+        "11": "left ramp's end over it",
+        "12": "left ramp's end over it",
+        "13": "right ramp's end over it",
+        "14": "right ramp's end over it",
+        "99": "right ramp over half of it",
+        "132": "BEAST BOOSTER sign and a dome plastic over it"
+      },
+      "levels": {"left flap rivets": [12, 4], "left ramp plate": [113, 2, "left flap rivets"], "right flap rivets": [12, 4], "right ramp flange": [145.6, 2.4, "right flap rivets"]},
+      "levels_src": "Heights over the rivets: measured on the manual's scale drawings 5.17 and 5.18 (p48), no photo in it. The rivets themselves: estimated from the flap's thickness, plus or minus 4. x, y from p17. Photo pixels read on 7x zooms.",
+      "raised": [
+        ["left flap rivet, left", [767.3, 1228.3], [144.6, 580.5], "left flap rivets"],
+        ["left flap rivet, right", [904.7, 1200.1], [235.1, 561.3], "left flap rivets"],
+        ["left plate screw 1", [622.3, 563.6], [43.8, 136.5], "left ramp plate"],
+        ["left plate screw 2", [660.3, 562.6], [69.7, 136.9], "left ramp plate"],
+        ["left plate screw 3", [620.6, 613.3], [46.0, 179.0], "left ramp plate"],
+        ["left plate screw 4", [658.6, 612.4], [71.9, 179.0], "left ramp plate"],
+        ["right flap rivet, left", [1427.3, 1272.1], [584.0, 619.0], "right flap rivets"],
+        ["right flap rivet, right", [1535.9, 1297.3], [655.2, 638.6], "right flap rivets"],
+        ["right plastic screw, left", [1539.9, 796.9], [654.1, 360.5], "right ramp flange"],
+        ["right plastic screw, middle", [1754.4, 757.9], [793.9, 331.5], "right ramp flange"],
+        ["right wing screw, left", [1832.1, 776.6], [844.7, 346.4], "right ramp flange"],
+        ["right wing screw, right", [1950.7, 811.9], [915.1, 372.9], "right ramp flange"]
+      ],
+      "check": [
+        ["top-lane divider, upper screw", [1603.3, 623.3], [709, 123]],
+        ["top-lane divider, lower screw", [1603.3, 695.0], [709, 175]],
+        ["post right of lane 64, top", [1733.3, 618.3], [800, 127]],
+        ["post right of lane 64, bottom", [1740.0, 720.0], [800, 213]]
+      ],
+      "camera": [3551.779977, -0.3275715137, -0.0002783548397, -0.003091854419, -529.2057948, -1140.887586, 2550.171819, 1343.719777, 2128.48291],
+      "fit": {
+        "inserts": 65,
+        "inserts_off_mean": 0.39,
+        "inserts_off_worst": ["17", 1.25],
+        "eye": [523.8, 1902.3, 2047.4],
+        "focal_err": 70.1,
+        "levels": {"left flap rivets": [13.8, 1.2], "left ramp plate": [126.5, 1.7], "right flap rivets": [18.5, 1.2], "right ramp flange": [164.9, 1.9]},
+        "check": [
+          ["top-lane divider, upper screw", 52.0, 0.3, 53.4],
+          ["top-lane divider, lower screw", 41.5, 1.3, 42.0],
+          ["post right of lane 64, top", 60.5, 3.1, 62.8],
+          ["post right of lane 64, bottom", 61.0, 1.4, 61.7]
+        ]
+      }
+    },
+    "premium": {
+      "file": "source/stern-site/d0617d71765bb34945adc9b73eaf94aa.webp",
+      "P": [
+        [1.36552497, -0.185921816, 640.895812, -0.529435962],
+        [0.00377487352, 0.982772103, 585.935936, -1.22298536],
+        [2.87938511e-06, -0.000139292356, 1.0, -0.000341744081]
+      ],
+      "P_src": "px ~ P (x, y, 1, height), solved by the plastics work (looks-plastics.json: 63 inserts 0.8 px on average, 33 screws within 3.3 units). Eleven free numbers: this picture was stretched after it was taken. Same spot as 'le': raised parts lie at most 9 units elsewhere, so it shows only narrow strips more, but its light differs."
+    }
+  },
+  "playfield": {
+    "photo": "le",
+    "px_per_unit": 2,
+    "inserts": {"dim": 0.62, "dim_why": "an unlit insert is dark on the machine: 0.35 of the light (looks-light.json, art_dim_linear) is 0.62 of the picture's values"},
+    "patch": 32,
+    "textures": {
+      "teal": [262, 360, 316, 410],
+      "grass": [644, 14, 740, 46],
+      "sky": [496, 622, 534, 690],
+      "stones": [648, 872, 694, 916],
+      "violet": [590, 1296, 640, 1328],
+      "drops": [230, 1432, 276, 1474],
+      "red": [584, 1702, 620, 1744],
+      "wood": [892, 1350, 914, 1600]
+    },
+    "_ground": "The layout of the print where Stern's photo shows other parts: outlines and colours read off a photo of the bare playfield (web-ref/signs/BARE-PLAYFIELD_all-models.jpg, laid on our 73 inserts: 0.39 off on average). That photo is somebody else's: nothing of it is in the image. Stones, sky and wood come from Stern's photo, the rest is drawn (playfield_image.py ground)",
+    "ground": [
+      {"name": "bare maple", "put": "#bd946c", "grain": 0.016, "along": 16, "outline": [[0, 0], [952, 0], [952, 2107], [0, 2107]]},
+      {"name": "edges of the upper playfield, dark in the photo", "put": "#211d24", "grain": 0.02, "outline": [[0, 0], [130, 0], [60, 150], [32, 240], [32, 1000], [0, 1000]]},
+      {"name": "right edge of the upper playfield, dark in the photo", "put": "#2a252c", "grain": 0.02, "outline": [[820, 0], [952, 0], [952, 600], [905, 600], [905, 200]]},
+      {"name": "smooth dark plate in the shooter lane, down to a pointed cut-out (both overhead photos)", "put": "#5b5153", "grain": 0.012, "along": 16, "soft": 0.8, "outline": [[952, 540], [905, 540], [900, 700], [872, 800], [852, 880], [872, 1030], [872, 1307], [876, 1307], [882, 1235], [887, 1183], [890, 1175], [893, 1183], [897, 1240], [901, 1310], [904, 1334], [910, 1342], [918, 1342], [925, 1334], [952, 1334]]},
+      {"name": "glitter round the house's stairs and brackets", "put": "teal", "outline": [[250, 165], [560, 165], [560, 462], [250, 462]]},
+      {"name": "slot of the trunk's targets", "put": "#19161c", "outline": [[121, 1022], [135, 1022], [135, 1203], [121, 1203]]},
+      {"name": "slot of the right bank", "put": "#19161c", "outline": [[787, 1088], [820, 1088], [826, 1238], [805, 1243]]},
+      {"name": "sky before the garage, the cellar and the crypt", "put": "sky", "line": 2.5, "outline": [[262, 440], [345, 436], [352, 470], [384, 470], [390, 452], [456, 452], [470, 470], [505, 452], [560, 470], [640, 478], [652, 492], [600, 505], [566, 505], [552, 560], [545, 600], [548, 690], [262, 690]]},
+      {"name": "sky before the left ramp", "put": "sky", "soft": 5, "outline": [[118, 676], [262, 646], [290, 640], [290, 700], [118, 700]]},
+      {"name": "sky pocket", "put": "sky", "line": 2.5, "outline": [[585, 520], [600, 505], [648, 490], [655, 528], [680, 535], [668, 600], [650, 612], [580, 590], [590, 560]]},
+      {"name": "sky pocket by the crypt", "put": "sky", "line": 2.5, "outline": [[666, 622], [702, 630], [690, 674], [664, 660]]},
+      {"name": "green stones: orbit and bumpers", "put": "grass", "line": 2.5, "outline": [[30, 455], [30, 270], [33, 230], [45, 190], [62, 155], [85, 130], [110, 110], [130, 98], [400, 10], [755, 10], [800, 25], [840, 55], [875, 95], [897, 140], [912, 190], [920, 250], [920, 560], [862, 560], [865, 515], [848, 490], [815, 478], [778, 455], [765, 482], [735, 500], [700, 503], [640, 478], [590, 478], [520, 445], [553, 385], [540, 350], [547, 345], [547, 93], [475, 52], [365, 88], [345, 100], [290, 112], [290, 163], [233, 150], [195, 150], [140, 165], [110, 200], [90, 240], [90, 455]]},
+      {"name": "left lane, headlights to the cars", "put": "#3a5068", "grain": 0.02, "soft": 1.5, "outline": [[30, 440], [90, 440], [88, 480], [92, 560], [118, 640], [125, 700], [165, 960], [105, 948], [105, 920], [62, 690], [40, 560], [30, 480]], "edge": [[[30, 430], [30, 480], [40, 560], [62, 690], [105, 920], [105, 948]], [[90, 430], [88, 480], [92, 560], [118, 640]]]},
+      {"name": "left lane, sky", "put": "sky", "soft": 2, "shade": [[680, "#3a5068", 1], [780, "#3a5068", 0]], "outline": [[52, 680], [130, 680], [165, 950], [107, 940], [106, 920]]},
+      {"name": "left lane gets dark", "shade": [[290, "#1c7251", 0], [360, "#2c5468", 0.9], [425, "#22384a", 1], [462, "#2e455b", 1], [530, "#3a5068", 1]], "outline": [[31, 290], [89, 290], [89, 530], [37, 530], [31, 480]]},
+      {"name": "left lane, beam", "put": "#76849f", "soft": 5, "outline": [[60, 452], [80, 452], [98, 640], [84, 640]]},
+      {"name": "right lane, headlights to the cars", "put": "#34455e", "grain": 0.02, "soft": 3, "shade": [[600, "#34455e", 0], [690, "#3f8fc4", 0.8], [800, "#2f7fc0", 1]], "outline": [[862, 536], [920, 536], [915, 620], [905, 700], [880, 800], [857, 878], [838, 860], [842, 700], [860, 600]]},
+      {"name": "right lane gets pale", "soft": 1, "shade": [[470, "#34455e", 0], [552, "#34455e", 1]], "outline": [[866, 470], [919, 470], [919, 560], [864, 560]], "edge": [[[920, 440], [920, 556], [915, 620], [905, 700], [880, 800], [857, 878]], [[865, 515], [862, 560], [860, 600]]]},
+      {"name": "right lane, beam", "put": "#76849f", "soft": 5, "outline": [[882, 520], [902, 520], [889, 640], [876, 640]]},
+      {"name": "road round the garage", "put": "teal", "line": 2.5, "shade": [[150, "#1b2b31", 0.85], [215, "#1f3239", 0.7], [300, "#2a4d58", 0.3], [360, "#2a4d58", 0]], "outline": [[91, 470], [91, 418], [96, 436], [112, 442], [126, 424], [118, 395], [155, 300], [160, 272], [145, 255], [135, 235], [137, 205], [155, 175], [185, 160], [215, 156], [255, 166], [280, 190], [297, 235], [308, 300], [318, 395], [334, 440], [262, 446], [250, 350], [240, 315], [232, 262], [228, 228], [215, 213], [190, 215], [180, 228], [190, 245], [203, 265], [205, 290], [165, 420], [150, 455]]},
+      {"name": "green light in the garage", "put": "#45c24b", "soft": 6, "outline": [[236, 212], [280, 206], [292, 250], [240, 254]]},
+      {"name": "cellar stairs", "put": "#a01a15", "line": 2.5, "grain": 0.06, "shade": [[190, "#a01a15", 0.4], [310, "#7d2f2a", 0.9]], "outline": [[367, 190], [435, 184], [450, 310], [374, 316]]},
+      {"name": "pebbles before the cellar", "put": "#8e938d", "grain": 0.08, "outline": [[374, 316], [450, 310], [468, 400], [470, 455], [386, 455], [384, 400]]},
+      {"name": "blood round THE CELLAR", "put": "#e0262a", "line": 2, "outline": [[374, 330], [392, 326], [402, 314], [414, 324], [424, 306], [434, 324], [448, 322], [450, 340], [466, 348], [460, 366], [468, 384], [456, 398], [460, 418], [442, 416], [436, 436], [424, 424], [412, 446], [406, 424], [392, 428], [390, 406], [374, 402], [384, 384], [372, 364], [384, 350]]},
+      {"name": "THE CELLAR", "put": "#8c979b", "line": 3, "circle": [420.5, 374, 35]},
+      {"name": "pool, edge stones", "put": "#4a8580", "line": 2.5, "circle": [706, 344, 160]},
+      {"name": "pool, water", "put": {"swirl": ["#0c2a2e", "#1f5257", "#326f73", "#5b9797"]}, "line": 2, "circle": [706, 344, 146]},
+      {"name": "sky above the trunk", "put": "#2a72c4", "soft": 1, "outline": [[40, 902], [108, 902], [114, 950], [96, 968], [40, 972]]},
+      {"name": "blue lane beside the trunk", "put": "#2433a0", "line": 2.5, "outline": [[30, 1083], [30, 1010], [95, 952], [108, 966], [65, 1022], [65, 1083]]}
+    ],
+    "gaps_from_ground": [
+      [[0, 0], [952, 0], [952, 700], [905, 700], [860, 600], [862, 500], [560, 500], [545, 440], [470, 440], [385, 440], [262, 440], [262, 640], [110, 640], [70, 690], [0, 690]],
+      [[905, 700], [880, 800], [855, 885], [785, 1070], [785, 1240], [864, 1240], [864, 1300], [952, 1300], [952, 640], [912, 640]],
+      [[0, 690], [62, 690], [105, 920], [105, 950], [60, 966], [135, 1010], [135, 1200], [85, 1200], [85, 1235], [20, 1235], [20, 1180], [0, 1180]]
+    ],
+    "covers": [
+      {"name": "left orbit lane, upper: rail, side art, clear plastic, dome", "put": "ground", "outline": [[0, 0], [92, 0], [94, 200], [106, 400], [106, 545], [0, 545]]},
+      {
+        "name": "left orbit lane, lower: rail and side art",
+        "put": "ground",
+        "outline": [[0, 536], [68, 540], [70, 690], [72, 880], [106, 872], [106, 920], [66, 966], [0, 966]],
+        "soft": 4
+      },
+      {
+        "name": "house and stairs",
+        "put": "ground",
+        "outline": [
+          [160, 0],
+          [645, 0],
+          [638, 60],
+          [635, 176],
+          [604, 180],
+          [600, 240],
+          [562, 250],
+          [474, 252],
+          [476, 400],
+          [482, 456],
+          [380, 462],
+          [370, 400],
+          [354, 250],
+          [200, 262],
+          [204, 340],
+          [190, 340],
+          [166, 200]
+        ]
+      },
+      {
+        "name": "garage: targets, signs, clear plastic",
+        "put": "ground",
+        "outline": [[196, 245], [336, 245], [336, 300], [320, 354], [252, 358], [262, 402], [260, 440], [213, 412], [200, 330]],
+        "soft": 4
+      },
+      {
+        "name": "gargoyle and target, left of the stairs",
+        "put": "ground",
+        "outline": [[304, 272], [374, 250], [378, 400], [390, 450], [384, 466], [336, 468], [330, 402], [308, 320]],
+        "soft": 4
+      },
+      {
+        "name": "gargoyle and target, right of the stairs",
+        "put": "ground",
+        "outline": [[462, 240], [518, 268], [522, 330], [518, 402], [524, 446], [510, 456], [472, 456], [468, 330]],
+        "soft": 4
+      },
+      {"name": "FOR SALE sign", "put": "ground", "outline": [[472, 240], [562, 206], [566, 300], [540, 308], [472, 308]], "soft": 4},
+      {
+        "name": "bottom-left pop bumper cap",
+        "put": "ground",
+        "outline": [[600, 176], [642, 168], [668, 190], [668, 240], [640, 262], [604, 326], [562, 306], [560, 240]],
+        "soft": 4
+      },
+      {"name": "left ramp, upper part", "put": "ground", "outline": [[82, 0], [170, 0], [174, 200], [200, 330], [234, 410], [258, 520], [104, 520], [102, 400], [90, 200]]},
+      {
+        "name": "left ramp, entry",
+        "put": "ground",
+        "outline": [[100, 500], [252, 500], [256, 512], [270, 520], [278, 646], [262, 662], [160, 686], [134, 672], [132, 650], [120, 642], [104, 560]]
+      },
+      {
+        "name": "trunk and its targets",
+        "put": "ground",
+        "outline": [[0, 960], [64, 960], [86, 982], [124, 1008], [134, 1060], [132, 1196], [116, 1202], [84, 1148], [0, 1148]]
+      },
+      {"name": "right orbit, top: metal guide and side art", "put": "ground", "outline": [[862, 0], [952, 0], [952, 168], [896, 168], [922, 120], [904, 60]]},
+      {
+        "name": "right ramp and crypt",
+        "put": "ground",
+        "outline": [
+          [552, 440],
+          [575, 395],
+          [600, 320],
+          [640, 240],
+          [700, 200],
+          [790, 185],
+          [860, 163],
+          [936, 163],
+          [952, 160],
+          [952, 640],
+          [884, 640],
+          [866, 600],
+          [846, 620],
+          [832, 660],
+          [812, 662],
+          [812, 702],
+          [780, 702],
+          [706, 676],
+          [694, 706],
+          [650, 690],
+          [654, 640],
+          [552, 640],
+          [546, 622],
+          [548, 556],
+          [560, 530]
+        ]
+      },
+      {"name": "right ramp, entry", "put": "near", "outline": [[552, 606], [664, 606], [660, 640], [646, 704], [546, 690], [546, 640]]},
+      {
+        "name": "gargoyle and target, left of the crypt",
+        "put": "stones",
+        "outline": [[620, 672], [640, 660], [688, 688], [682, 728], [662, 780], [654, 838], [602, 820], [610, 780], [624, 720]],
+        "soft": 4
+      },
+      {
+        "name": "gargoyle and target, right of the crypt",
+        "put": "stones",
+        "outline": [[746, 716], [806, 724], [808, 750], [796, 792], [784, 816], [774, 868], [726, 848], [734, 792], [752, 760]],
+        "soft": 4
+      },
+      {"name": "BEAST BOOSTER sign", "put": "near", "outline": [[760, 822], [784, 808], [856, 846], [842, 900], [816, 908], [768, 888], [776, 850]]},
+      {
+        "name": "shooter lane wall and rails",
+        "put": "ground",
+        "outline": [[882, 636], [952, 636], [952, 1240], [926, 1240], [904, 1168], [894, 1176], [890, 1260], [882, 1200]]
+      },
+      {"name": "metal bracket, top right", "put": "grass", "outline": [[796, 58], [822, 86], [848, 70], [890, 30], [904, 0], [848, 0]], "soft": 2},
+      {"name": "steel guide, trunk side", "put": "near", "outline": [[58, 872], [98, 860], [108, 900], [104, 924], [66, 968], [54, 960]]},
+      {"name": "plate and screw in the shooter lane", "put": "ground", "outline": [[908, 1236], [952, 1236], [952, 1352], [914, 1352]], "soft": 2},
+      {"name": "auto plunger and shooter housing", "put": "ground", "outline": [[928, 1500], [952, 1500], [952, 2107], [884, 2107], [884, 1880], [926, 1880]]},
+      {
+        "name": "left flipper",
+        "put": "red",
+        "outline": [[246, 1756], [262, 1744], [302, 1760], [390, 1822], [390, 1840], [374, 1846], [300, 1812], [250, 1782]],
+        "soft": 2
+      },
+      {
+        "name": "right flipper",
+        "put": "red",
+        "outline": [[482, 1840], [482, 1822], [560, 1766], [602, 1744], [622, 1754], [620, 1780], [572, 1808], [498, 1846]],
+        "soft": 2
+      },
+      {
+        "name": "left sling",
+        "put": "drops",
+        "outline": [[146, 1420], [176, 1404], [212, 1440], [232, 1500], [262, 1614], [246, 1638], [216, 1628], [152, 1562], [144, 1500]],
+        "soft": 2
+      },
+      {
+        "name": "right sling",
+        "put": "drops",
+        "outline": [[722, 1420], [692, 1404], [650, 1440], [634, 1500], [606, 1614], [622, 1638], [654, 1628], [716, 1562], [724, 1500]],
+        "soft": 2
+      },
+      {
+        "name": "apron",
+        "put": "#33363b",
+        "outline": [[0, 1684], [290, 1890], [302, 1904], [385, 1938], [480, 1938], [566, 1898], [580, 1884], [850, 1682], [886, 1680], [888, 2107], [0, 2107]]
+      }
+    ],
+    "copies": [
+      {
+        "insert": "four women on the garage road",
+        "why": "printed on the playfield, and this photo shows them below the arch of the house (found by the models worker). The garage cover round them stays",
+        "from": [266, 278],
+        "to": [266, 278],
+        "r": 60,
+        "all": true,
+        "outline": [[228, 264], [246, 254], [262, 250], [300, 250], [305, 290], [302, 304], [296, 292], [250, 294], [247, 309], [239, 306], [230, 290]]
+      },
+      {
+        "insert": "129-131",
+        "why": "sign and dome plastic over its lower half; same part as 62-64 on the other side",
+        "from": [110.0, 765.8],
+        "to": [831.3, 824.3],
+        "r": 70,
+        "turn": 4.3,
+        "mirror": true,
+        "outline": [
+          [868, 786],
+          [868, 779],
+          [861, 769],
+          [850, 764.5],
+          [838, 768],
+          [832, 774],
+          [787, 838],
+          [784.5, 848],
+          [788, 858],
+          [796, 866],
+          [824, 878],
+          [834, 879.5],
+          [845, 874],
+          [851, 864]
+        ]
+      },
+      {
+        "insert": "132",
+        "why": "sign and dome plastic over most of it; the other JACKPOT inserts are the same print, its turn is estimated",
+        "from": [541.8, 839.6],
+        "to": [797.9, 897.5],
+        "r": 38,
+        "turn": 3.2
+      }
+    ],
+    "other": "premium",
+    "reach": 80,
+    "masks": {"parts": true, "plastics": "looks-plastics.json", "grow": 2, "other_grow": 9, "skip": []},
+    "not_from": [
+      {"what": "pipes, left", "outline": [[186, 1366], [262, 1366], [262, 1436], [186, 1436]]},
+      {"what": "pipes, right", "outline": [[606, 1366], [686, 1366], [686, 1436], [606, 1436]]},
+      {"what": "machinery, left", "outline": [[250, 1498], [294, 1498], [294, 1590], [250, 1590]]},
+      {"what": "machinery, right", "outline": [[580, 1498], [622, 1498], [622, 1590], [580, 1590]]},
+      {"what": "hands of fate", "outline": [[694, 1096], [790, 1096], [790, 1300], [694, 1300]]},
+      {"what": "hand, left", "outline": [[56, 1236], [166, 1236], [150, 1350], [56, 1350]]},
+      {"what": "zombie hand", "outline": [[655, 790], [722, 790], [722, 880], [655, 880]]},
+      {"what": "cars", "outline": [[44, 540], [136, 540], [136, 720], [44, 720]]},
+      {"what": "cars, right", "outline": [[820, 600], [884, 600], [884, 760], [820, 760]]},
+      {"what": "cauldrons, left", "outline": [[84, 1316], [186, 1316], [186, 1440], [84, 1440]]},
+      {"what": "cauldrons, right", "outline": [[682, 1316], [790, 1316], [790, 1440], [682, 1440]]},
+      {"what": "figures by the outlanes", "outline": [[16, 1530], [104, 1530], [104, 1720], [16, 1720]]},
+      {"what": "figures by the outlanes, right", "outline": [[772, 1530], [856, 1530], [856, 1720], [772, 1720]]},
+      {"what": "skulls and duck", "outline": [[284, 1650], [392, 1650], [392, 1750], [284, 1750]]},
+      {"what": "swan", "outline": [[494, 1630], [596, 1630], [596, 1735], [494, 1735]]},
+      {"what": "monsters by the drain", "outline": [[250, 1800], [372, 1800], [372, 1920], [250, 1920]]},
+      {"what": "monsters by the drain, right", "outline": [[496, 1800], [624, 1800], [624, 1920], [496, 1920]]},
+      {"what": "rollover slots, top", "outline": [[640, 60], [780, 60], [780, 220], [640, 220]]},
+      {"what": "rollover slots, left", "outline": [[36, 1440], [70, 1440], [70, 1560], [36, 1560]]},
+      {"what": "rollover slots, right", "outline": [[796, 1440], [830, 1440], [830, 1560], [796, 1560]]}
+    ]
+  },
+  "light": "looks-light.json",
+  "add": [{"file": "looks-plastics.json", "by": "plastics_image",
+           "skip": ["LeftWing34", "LeftWing35", "RightWing36", "RightWing37", "LeftUCover11", "RightUCover19", "RightSplat59", "LaneHood1", "LaneHood2", "LaneHood3"], "skip_why": "looks-ramps.json draws them with their domes and prints; LaneHood1 to 3: looks-hardware3.json"},
+          {"file": "looks-ramps.json", "by": "ramp_look", "skip": ["LookRampDomes"], "skip_why": "looks-hardware.json draws the red domes, lit and unlit"},
+          {"file": "looks-plates.json", "by": "plates", "take": true, "toys": ["house"],
+           "follow": {
+             "HouseTurret": {"mech": 3, "axis": "RotZ", "at": [[0, 0], [360, 360]], "why": "one turn of the motor is one turn of the turret. Which way: Stern's film (youtube WdzHFTi47kg, 144 to 146 s), the pictures come from the right in the order eye, spider, bats, Elvira. Elvira is in front at rest in a game (youtube q5ngZGecHmE, 20 to 620 s)"},
+             "HouseWin148": [{"lamp": 148}, {"mech": 3, "axis": "RotZ", "at": [[0, 0], [360, 360]], "why": "the lamp in the turret: its lit pictures turn with it"}],
+             "HouseStairs": {"mech": 2, "axis": "RotX", "at": [[0, 0], [45, 2], [90, 7], [135, 12], [180, 14], [225, 12], [270, 7], [315, 2], [360, 0]], "why": "a cam: down at 0, up at 180. The ROM rests it at 340 to 360 and at 150 to 180 (logs of r170m611). 14 degrees: measured in Stern's film (youtube WdzHFTi47kg, 133.0 s), its camera solved from both hoods and the G, O and jackpot inserts: 13.8 to 14.2 whatever the focal length, flap's front edge 78 high; the curve between is estimated"}}},
+          {"file": "looks-crypt.json", "by": "plates", "take": true, "toys": ["crypt", "trunk", "forsale", "beastbooster", "kickerhood"],
+           "follow": {
+             "CryptScoop": {"mech": 0, "axis": "RotX", "at": [[45, 22.4], [455, 0], [545, 0], [955, -12.3]]},
+             "TrunkLid": {"coil": 10, "axis": "RotX", "off": 0, "on": -21.2, "ms": 100},
+             "BeastBoosterPlate": {"spinner": "sw81", "axis": "RotX", "times": -1}}},
+          {"file": "looks-backpanel.json", "by": "plates", "take": true, "toys": ["backpanel", "sides", "backpanel_lit"]},
+          {"file": "looks-models.json", "by": "models"},
+          {"file": "looks-hardware.json", "by": "hardware"},
+          {"file": "looks-hardware2.json", "by": "hardware"},
+          {"file": "looks-hardware3.json", "by": "plates", "take": true, "toys": ["ramp34"]},
+          {"file": "looks-hardware3.json", "by": "hardware"}],
+  "no_top": ["ShooterLaneWall"],
+  "hide": ["sw34", "sw35", "sw39", "sw40", "sw41", "sw43", "sw71", "sw76", "CryptEnter", "TrunkEnter", "TrunkMouth", "HouseTop", "Backdoor", "LeftSlingShot", "RightSlingShot", "CryptKickerHoodN", "RightBankBlock", "Post_HouseRight_L", "Post_HouseRight_R", "Post_RightLoopBand_Top", "Post_RightLoopBand_Bot",
+           "HouseBaseLeft", "HouseBaseRight", "HouseRampStairs", "HouseRampStairsUp", "HouseRampLip", "HouseRampTop", "HouseRampFlat", "L138", "L139", "L140", "L141", "L142", "L143", "L144", "L145", "L146", "L147", "L148",
+           "CryptBox", "CryptDoor", "CryptKickerFloor", "CryptKickerHoodS", "CryptKickerHoodTop", "sw81",
+           "L175", "L175_1", "L175_2", "L175_3", "L175_4", "L175_5", "L193", "L194"],
+  "hide_why": "sw34 to Backdoor: light beams, there is no wire on the machine. LeftSlingShot, RightSlingShot: white blocks under the printed cats; the machine has posts and a rubber there. they lie wholly under a printed plate and stick through it (plastics_image.py --check); not drawn, still solid. HouseBaseLeft, HouseBaseRight, HouseRampStairs, HouseRampLip, HouseRampTop, HouseRampFlat, L138, L139, L140, L141, L142, L143, L144, L145, L146, L147, L148: the house stands there, and its windows glow with lamps 138-148 instead of a flat disc (looks-plates.json); still solid. CryptBox, CryptDoor, CryptKickerFloor, CryptKickerHoodS, CryptKickerHoodTop, sw81: crypt, kicker hood and BEAST BOOSTER sign stand there (looks-crypt.json, 'replaces'); still solid. L175, L175_1, L175_2, L175_3, L175_4, L175_5, L193, L194: their faces on the back panel glow instead (looks-backpanel.json, backpanel_lit); still solid",
+  "material": {"Apron": "ApronSide"}
+}

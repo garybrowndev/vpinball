@@ -240,6 +240,7 @@ function Start-CabRuns {
    param(
       [int[]]$Indices, [int]$Shards, [string]$RunRoot, [IO.FileInfo]$Vpx, [string]$BaseIni, [int]$Seconds, [int]$Fps,
       [string]$Rom, [string]$PinMameBase, [string]$Label, [string]$Items, [string]$Vpw = '',
+      [string]$LampShow = '',                                                                          # not a game: light these lamps and save one off-screen still (Play-Test -LampShow)
       [string]$Cabinet = 'virtualpin',
       [string]$Exe = 'C:\Visual Pinball\VPinballX_BGFX64_BH.exe',                                        # cabinet-local
       [string]$CabTables = 'D:\OneDrive\machine backups\virtualpin\Emulation\Visual Pinball\Tables',    # cabinet-local
@@ -314,6 +315,8 @@ function Start-CabRuns {
                          -replace '(?m)^SoundVolume = .*$', 'SoundVolume = 0' `
                          -replace '(?m)^MusicVolume = .*$', 'MusicVolume = 0' `
                          -replace '(?m)^SyncMode = .*$', 'SyncMode = 0'
+         $land = $txt -match '(?m)^ViewCabRotation = (90|270)(\.0*)?\s*$'   # an ini with the cabinet's own rotation wants the cabinet's landscape picture
+         if ($LampShow) { $txt = $txt -replace '(?m)^PlayfieldWidth = .*$', "PlayfieldWidth = $($land ? 1920 : 1080)" -replace '(?m)^PlayfieldHeight = .*$', "PlayfieldHeight = $($land ? 1080 : 1920)" }   # the still is drawn at the window's size and then enlarged: 360x640 made its lettering unreadable (l1b pic1)
          $off = 'DOF', 'PinUpEvents', 'PUP', 'B2S', 'B2SLegacy', 'DMDUtil', 'RemoteControl', 'AltSound', 'Serum', 'VNI', 'FlexDMD', 'WMP', 'PinMAME'
          $sec = ''; $seen = @{}
          $lines = foreach ($l in ($txt -split "`r?`n")) {
@@ -333,9 +336,14 @@ function Start-CabRuns {
          # cabinet-side launcher: starts VPX in Gary's session and closes it by itself at -Seconds+60
          $q = { param($s) "'" + ($s -replace "'", "''") + "'" }
          $vpxArgs = "-PrefPath `"$crd\pref`" -Ini `"$crd\test.ini`" -Play `"$crd\$($Vpx.Name)`""
+         if ($LampShow) {
+            [ordered]@{ version = 1; table = "$crd\$($Vpx.Name)"; mode = 'still'; hide = $true; startupWaitSeconds = 5
+               displays = @(@{ id = 'playfield'; width = $($land ? 3840 : 2160); height = $($land ? 2160 : 3840); file = "$crd\lamps_$LampShow.webp" }) } | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath (Join-Path $rd 'capture.json') -Encoding utf8
+            $vpxArgs = "-PrefPath `"$crd\pref`" -Ini `"$crd\test.ini`" -CaptureAttract `"$crd\capture.json`""
+         }
          $capArgs = "-NoProfile -STA -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$($c.CabDir)\Show-TestCaption.ps1`" -Log `"$crd\pref\vpinball.log`" -Items `"$($c.CabDir)\test-items.json`" -Run $k -Runs $Shards -Seconds $Seconds -X $(20 + 380 * $j) -Y 900 -Width 360"
          @(
-            "`$env:AT_SHARD = '$k'; `$env:AT_SHARDS = '$Shards'; `$env:AT_VPW = '$Vpw'; `$env:AT_SUITE = '$(if ($Suite) { '1' })'"
+            "`$env:AT_SHARD = '$k'; `$env:AT_SHARDS = '$Shards'; `$env:AT_VPW = '$Vpw'; `$env:AT_SUITE = '$(if ($Suite) { '1' })'; `$env:AT_LAMPSHOW = '$LampShow'"
             "Set-Location (Split-Path $(& $q $Exe))"
             "`$env:AT_SCENARIO = $(& $q "$env:AT_SCENARIO")"
             "`$p = Start-Process -FilePath $(& $q $Exe) -ArgumentList $(& $q $vpxArgs) -PassThru"

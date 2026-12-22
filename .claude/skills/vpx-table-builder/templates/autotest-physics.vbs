@@ -213,7 +213,7 @@ End Sub
 Sub ATPhysParkOthers(id)
 	Dim b, i, r, held, n, pk : b = GetBalls : pk = BldRescue : n = 0
 	For i = 0 To UBound(b)
-		held = (b(i).ID = id) Or (b(i).X >= 850 And b(i).Y > 1900)
+		held = (b(i).ID = id) Or (b(i).X >= %LANE_X% And b(i).Y > %LANE_Y%)
 		For Each r In atRest
 			If Abs(b(i).X - r(0)) < 40 And Abs(b(i).Y - r(1)) < 40 Then held = True
 		Next
@@ -340,7 +340,7 @@ Sub ATPhysInlane(bl, t)
 	End If
 	If atPhysD("v") < 0 And bl.Y > fl(3) - 60 Then atPhysD("v") = ATSpeed(bl)   ' its speed as it reaches the bat
 	If atPhysD("v") >= 0 And ATDist(bl, fl(2), fl(3)) > atPhysD("top") Then atPhysD("top") = ATDist(bl, fl(2), fl(3))
-	If bl.Y > 1500 And t >= atPhysD("p") Then
+	If bl.Y > %INPATH_Y% And t >= atPhysD("p") Then
 		atPhysD("p") = t + 5
 		ATLog "INPATH " & t & " " & Round(bl.X, 1) & "," & Round(bl.Y, 1) & "," & Round(bl.Z, 1) & " v " & Round(bl.VelX, 2) & "," & Round(bl.VelY, 2) & "," & Round(bl.VelZ, 2) & _
 			" spin " & Round(bl.AngMomX, 1) & "," & Round(bl.AngMomY, 1) & "," & Round(bl.AngMomZ, 1) & " bat " & Round(ATFlObj(atPhysSide).CurrentAngle, 1)
@@ -356,7 +356,7 @@ Sub ATPhysInlane(bl, t)
 		If tb >= 0 And tb < 0.97 Then r = "crossed"
 		If bl.Y > fl(3) + 100 Then r = "drain"
 	End If
-	If r = "" And (t > 8000 Or (atPhysD("v") >= 0 And bl.Y < 1300)) Then r = "away"
+	If r = "" And (t > 8000 Or (atPhysD("v") >= 0 And bl.Y < %AWAY_Y%)) Then r = "away"
 	If r <> "" Then
 		ATPhysLog "inlane " & atPhysSide & " from=" & Mid(atPhys, 15) & " result=" & r & " v_at_bat=" & ATR(atPhysD("v")) & " top=" & CInt(atPhysD("top")) & _
 			" length=" & CInt(fl(4)) & " other_pct=" & CInt(tb * 100) & " ms=" & t & " at=" & CInt(bl.X) & "," & CInt(bl.Y)

@@ -3,7 +3,7 @@
 # Steps (each prints its receipt; the build stops at the first failure):
 #   1. gen_table.py: spec -> VPZ folder pack           5. round trip: .vpx -> pack, diff against the generated pack
 #   2. Test-VbsSyntax: compile check + name clashes     6. -Audit: no part-load errors
-#   3. -Convert pack -> .vpx (pinned cabinet exe)       7. sidecars: <stem>.ini / <stem>.nix beside the .vpx
+#   3. -Convert pack -> .vpx (pinned cabinet exe)       7. sidecars: <stem>.ini / .nix (/ .directb2s) beside the .vpx
 #   4. (no sidecar .vbs is ever written: the pack's script.vbs is the one script source - critic D2)
 #   8. -AutoTest: load check, a short run (Play-Test -Tag loadcheck); a script Runtime error in its log fails the build
 #   Step 2 also fails on a script-level name that hides a VBScript built-in (atN = Atn: names ignore case)
@@ -14,6 +14,7 @@ param(
    [switch]$Physics,                                # with -AutoTest: only the physics test items (spec test.physics) + flipper shots
    [switch]$RealRandom,                             # with -AutoTest: keep the real table's randomness (difficulty 0.2, scatter, Randomize): the final proof before an install; without it a test build repeats
    [switch]$SkipLoadCheck,                          # test build without step 8 (the short VPX run)
+   [string]$SpecOf = '',                            # an earlier build's revision: build ITS spec with today's generator and test script (the reference of Test-SamePlay.ps1)
    [int]$LoadSeconds = 45,                          # step 8's run: load errors show in the first seconds
    [string]$Work = 'F:\Spike2\builder',             # SERVER work root, outside the repo (manual art, builds)
    [string]$Template = (Join-Path (git rev-parse --show-toplevel) 'src\assets\exampleTable.vpz')
@@ -22,6 +23,12 @@ $ErrorActionPreference = 'Stop'
 $skill = Split-Path $PSScriptRoot
 $spec = Join-Path $skill "titles\$Title\spec.json"
 $s = Get-Content $spec -Raw | ConvertFrom-Json
+if ($SpecOf) {   # in a copy of the title's folder: the generator reads the files beside the spec (lights, sounds, looks)
+   $old = Join-Path $Work "$($s.table.work_folder)\build\$SpecOf\spec.json"; if (-not (Test-Path -LiteralPath $old)) { throw "no spec.json in build $SpecOf" }
+   $tmpTitle = Join-Path ([IO.Path]::GetTempPath()) "spec-of-$Rev-$PID\$Title"; New-Item -ItemType Directory -Force (Split-Path $tmpTitle) | Out-Null
+   Copy-Item -LiteralPath (Join-Path $skill "titles\$Title") -Destination $tmpTitle -Recurse; Copy-Item -LiteralPath $old -Destination (Join-Path $tmpTitle 'spec.json') -Force
+   $spec = Join-Path $tmpTitle 'spec.json'; $s = Get-Content $spec -Raw | ConvertFrom-Json; "spec of $SpecOf"
+}
 $workTitle = Join-Path $Work $s.table.work_folder
 $out = Join-Path $workTitle "build\$Rev"
 if (Test-Path $out) { throw "$out exists: pick a new revision name" }
@@ -74,7 +81,28 @@ if ($inBall) { $inBall; throw "audit: $($inBall.Count) part(s) reach into the ba
 Step 7 'sidecars'
 $tp = Join-Path $skill 'templates'
 Copy-Item (Join-Path $tp 'spike2-table.ini') (Join-Path $out "$stem.ini")
-(Get-Content (Join-Path $tp 'spike2-lcd.nix') -Raw).Replace('%TITLE%', $s.table.table_name) | Set-Content (Join-Path $out "$stem.nix") -NoNewline -Encoding utf8
+$light = if ($s.table.looks_file) { (Get-Content (Join-Path (Split-Path $spec) $s.table.looks_file) -Raw | ConvertFrom-Json).light }
+if ($light) {   # the light plan's lines: "ini": {"Player": {"DynamicAO": {"value": 0}}}. A section is added to the one that is there
+   $ini = [Collections.Generic.List[string]](Get-Content (Join-Path $out "$stem.ini"))
+   $plan = (Get-Content (Join-Path (Split-Path $spec) $light) -Raw | ConvertFrom-Json).ini
+   foreach ($sec in $plan.PSObject.Properties | Where-Object Name -notlike '_*') {
+      if (-not $ini.Contains("[$($sec.Name)]")) { $ini.Add(''); $ini.Add("[$($sec.Name)]") }
+      foreach ($v in $sec.Value.PSObject.Properties) { $ini.Insert($ini.IndexOf("[$($sec.Name)]") + 1, "$($v.Name) = $($v.Value.value)") }
+   }
+   $ini | Set-Content (Join-Path $out "$stem.ini") -Encoding utf8
+}
+$dw, $dh = $s.table.display ?? (1360, 768)   # the game's own display in pixels: 1360 x 768 on most, 800 x 480 on Bond 60th and the Home Editions
+(Get-Content (Join-Path $tp 'spike2-lcd.nix') -Raw).Replace('%TITLE%', $s.table.table_name).Replace('%W%', $dw).Replace('%H%', $dh) | Set-Content (Join-Path $out "$stem.nix") -NoNewline -Encoding utf8
+$bgHash = ''
+$bg = Join-Path (Split-Path $spec) 'backglass.json'
+if ($s.table.looks_file -and (Test-Path -LiteralPath $bg)) {   # B2S Server shows <stem>.directb2s on the backglass screen (backglass.py). The test tools copy only .ini and .nix: no backglass in tests
+   $b = Get-Content -LiteralPath $bg -Raw | ConvertFrom-Json
+   $bf = Join-Path $b.root "$($b.out).directb2s"
+   if (-not (Test-Path -LiteralPath $bf)) { throw "backglass.json: $bf is not there. Make it: python -X utf8 scripts/backglass.py build $bg" }
+   Copy-Item -LiteralPath $bf -Destination (Join-Path $out "$stem.directb2s")
+   $bgHash = (Get-FileHash -LiteralPath $bf).Hash
+   "backglass: $bf"
+}
 Step 8 'build info'
 # what this build was made from: the spec (copied beside it) and the generator. Install-Cabinet.ps1 installs a build only
 # when a passing suite report (Suite-Test.ps1) has the same two hashes: an AUTOTEST build and the real build of one spec
@@ -85,9 +113,15 @@ if ($s.table.sounds) {   # the sounds are part of the build too: their script, t
    $sj = Join-Path (Split-Path $spec) $s.table.sounds
    $genFiles += @(Get-Item (Join-Path $PSScriptRoot 'gen_sounds.py'), $sj, (Join-Path $skill "sound-sets\$((Get-Content $sj -Raw | ConvertFrom-Json).set).json"))
 }
+if ($s.table.looks_file) {   # and the looks: every script that draws, the title's looks file and the files it adds
+   $lj = Join-Path (Split-Path $spec) $s.table.looks_file
+   $genFiles += @('looks_build.py', 'playfield_image.py', 'continue_art.py', 'looks_camera.py', 'plastics_image.py', 'plates.py', 'ramp_look.py', 'place_models.py', 'toy_mesh.py', 'toy_cam.py', 'hardware_look.py', 'pack_view.py', 'hardware_mesh.py', 'apply_light.py' | ForEach-Object { Get-Item (Join-Path $PSScriptRoot $_) }) + @(Get-Item $lj)
+   $genFiles += @(@((Get-Content $lj -Raw | ConvertFrom-Json).add.file) + (Get-Content $lj -Raw | ConvertFrom-Json).light | Where-Object { $_ } | Sort-Object -Unique | ForEach-Object { Get-Item (Join-Path (Split-Path $spec) $_) })
+}
+if ($s.table.looks_file -and (Test-Path -LiteralPath $bg)) { $genFiles += @(Get-Item (Join-Path $PSScriptRoot 'backglass.py'), $bg) }   # the speaker lights' part of the script
 $genHash = (Get-FileHash -InputStream ([IO.MemoryStream]::new([Text.Encoding]::UTF8.GetBytes((($genFiles | ForEach-Object { "$($_.Name) $((Get-FileHash $_.FullName).Hash)" }) -join "`n"))))).Hash
 [ordered]@{ rev = $Rev; autotest = [bool]$AutoTest; real_random = [bool]$RealRandom; spec_sha256 = (Get-FileHash $spec).Hash; generator_sha256 = $genHash
-   generator_files = @($genFiles.Name); git_head = (git rev-parse HEAD); git_dirty = [bool](git status --porcelain -- $skill); built = (Get-Date -Format s) } |
+   generator_files = @($genFiles.Name); looks_sha256 = $(if ($s.table.looks_file) { (Get-FileHash (Join-Path (Split-Path $spec) $s.table.looks_file)).Hash } else { '' }); backglass_sha256 = $bgHash; git_head = (git rev-parse HEAD); git_dirty = [bool](git status --porcelain -- $skill); built = (Get-Date -Format s) } |
    ConvertTo-Json | Set-Content (Join-Path $out 'build-info.json') -Encoding utf8
 "spec sha256 $((Get-FileHash $spec).Hash)  generator sha256 $genHash"
 Get-ChildItem $out -File | Select-Object Name, Length | Format-Table -AutoSize | Out-String

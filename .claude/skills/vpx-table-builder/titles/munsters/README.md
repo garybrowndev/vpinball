@@ -29,7 +29,7 @@ M1 needs only the first. **No code card and no licence tick:** the ROM set is he
 | ROM set, Pro 1.28.0 | `F:\Spike2\roms-A\munsters_128.zip` (2,645,374,100 bytes); the same size on the cabinet |
 | Device list | `F:\Spike2\builder\munsters\devices\munsters_128.csv`, and the cabinet's numbers in `munsters_128.cabinet.txt` |
 | Test ROM folder | `F:\Spike2\builder\munsters\pinmame-test`: see "Guided Setup" below |
-| Dry run | `F:\Spike2\builder\munsters\dryrun`: Elvira's M1 geometry with this game's numbers. **Not this playfield, not for playing** |
+| Dry run | `F:\Spike2\builder\munsters\dryrun`: Elvira's M1 geometry with this game's numbers. **Not this playfield, not for playing.** `build\d1` ran with the real ROM on the cabinet (2026-12-22): a ball served, plunged, flipped, drained and served again, basic check 10 of 10, 56 of 56 drops, no script errors |
 
 ## The game's numbers (device list)
 
@@ -56,7 +56,7 @@ What the game wants of the table, from VPMU's notes (`src/spike2/README.md` in i
 |:--|:--|
 | Trap door, coil 15 (held) | Spot pops up and opens the way to the Spot opto (68). Up at game start for a few seconds and when a ball is plunged |
 | Up post, coil 13 | Held about 3 s as a ball leaves the shooter lane |
-| Magnet, coil 16, with the Herman opto (45) | The game switches the magnet on after shots at Herman. A ball held there (45 stays closed) starts Herman Multiball; without one it lets go after about 8 s |
+| Magnet, coil 16, with the Herman opto (45) | The game switches the magnet on after shots at Herman. A ball held there (45 stays closed) starts Herman Multiball; without one it lets go after about 8 s. Measured 2026-12-22 with the real code on borrowed geometry (`dryrun\build\d3\m3`): the coil comes on 0.03 to 0.05 s after 45 closes. With the ball held it stayed on 3.1 s, and 5 s later the game began to serve two more balls; when the ball had rolled on, three pulses of 0.05 s, 0.3 s apart |
 | Dragula kicker, switch 29, coil 17 | A ball in the cup closes 29 and is kicked out later (about 20 s in their test) |
 | Grandpa eject, switch 59, coil 14 | A plain scoop |
 | Dragula target (28), Lily target (31) | Two targets on one switch each |
@@ -95,8 +95,27 @@ Top-view figures by page: drivers p13, **switches p16**, **lights p19**, rubbers
 | M2 | Targets 28, 31, 37 to 41, spinner 34, orbits 64 and 65, upper shooter lane 32, Dragula kicker, Grandpa eject, all lamps (numbers to 171) |
 | M3 | Orbits, lane guides, posts and rubbers |
 | M4 | Left and right ramp with their wire rails, 69 and 70 |
-| M5 | Trap door with Spot, magnet with the Herman opto, up post. **gen_table.py has no magnet part yet** |
+| M5 | Trap door with Spot, magnet with the Herman opto (a trigger with role `magnet` and a mech of kind `magnet`: `references/spec-format.md`), up post |
 | M6, M7 | Physics, looks |
+
+## Looks: what is missing
+
+Checked 2026-12-22 against `../../references/looks-runbook.md`, section 1. **Looks can't start yet.**
+
+| Needed | Here |
+|:--|:--|
+| A spec that plays, with ramps, mechs and measured heights | No part has a place, the table has no `height` yet (`legacy_view.py` stops there). Comes with M5 |
+| Lights file with every insert's outline | Missing. `draft_spec.py` writes a first one from p19, once the manual is here |
+| Photo from straight above | Known, not downloaded. 1476 px wide, so at most 1.55 px per unit; a 4K screen shows about 1.8. `stern_sources.py ... --photos all` first: is there a larger one? |
+| Three photos at a slant | Known, not downloaded, nobody has looked at what they show |
+| Photo of the bare playfield, as a reference | None known |
+| Manual pages: plastics p46 and p47, ramps p48 and p49, back panel p49, Herman p44 | Not downloaded |
+| Yes to Stern's photos as art | Gary's yes (2026-12-22) was for Elvira on his own cabinet. Ask once for this title |
+| The player's view | The same cabinet: the values in `legacy_view.py`; read his ini again before the first still |
+
+- **As soon as the manual, the photos and the inserts' places are here:** cameras, outlines of the plates, sizes of the toys, the list of sounds. **Only after M5:** ramps, hardware, joining.
+- **New against the first title:** two wire ramps (no script gives them a look yet), and figures: Herman, the Dragula car, and Spot, who moves with the trap door. Lamps 89 to 92
+  sit in the back panel.
 
 ## Guided Setup
 
@@ -111,6 +130,9 @@ rules and for which shot is where, read them before looking for videos (`vpmu_vi
 ## Next steps
 
 1. Get the manual (list above). Then `manual_index.py source\Munsters_Pro_web.pdf manual --devices devices\munsters_128.csv`.
-2. Put page, frame and height into `spec.json` (`table`), render the switch figure (`render_figure.py`), register the rubber figure.
-3. Place the 18 M1 lines of `unplaced`, following `references/spec-format.md`. Overlay, then the review gate.
+2. `read_figures.py`, then `draft_spec.py` with `--work munsters` (`references/figures.md`). Go through `look.html` and `walls.png`. The draft takes the
+   place of `spec.json` here: it is made from the same device list. This is the reader's first manual besides Elvira's: check it more
+   closely than the confidences say. Two things Elvira doesn't have: two targets on one switch (28, 31), two left return lanes.
+3. Render the switch figure (`render_figure.py`), register the rubber figure. What is left of M1 in `unplaced`: `references/spec-format.md`. Overlay,
+   then the review gate.
 4. `Build-Table.ps1 -Title munsters -Rev r1 -AutoTest`.

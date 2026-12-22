@@ -1,0 +1,55 @@
+{
+ "_about": "The gargoyles and the crypt skull (looks step L7): where the finished 3D models stand. Meshes and textures are models of Stern's toys: they stay on SERVER in the work folder (F:\\Spike2\\builder\\elvira), never in git. The build takes them through looks_build.py (looks file: \"add\": {\"file\": \"looks-models.json\", \"by\": \"models\"}). VPX units (47.06 = 1 inch), x right, y toward the player, z up. A model's own zero: the gargoyle's is under its soles, in the middle between its feet, facing the player; the skull's is on the playfield under the middle of its eyes. rot_z turns like a target's rot (positive = clockwise from above).",
+ "_how": "measured = cameras of six pictures worked out together (Stern's cf9b4a57, 0109e8ae, cfec19ed, 8188e163, fececb95 and one straight front view of the real machine), from inserts whose place p17 draws, with one gargoyle shape shared by all four figures. Overall misfit 1.13 (1 = as far off as the reading error alone explains). The errors given are the solve's own, one sigma; the target faces drawn on p17 came out within 4 units as an independent check. See references/toys-3d.md.",
+ "models": {
+  "gargoyle": {
+   "mesh": "models/gargoyle.glb",
+   "image": "models/gargoyle_dark.png",
+   "other_image": "models/gargoyle.png",
+   "other_image_is": "same layout, the lilac grey of Stern's own photos and film (184,180,213 in the light, 55,55,68 in the folds)",
+   "triangles": 4500,
+   "size": [54.8, 64.0, 64.0],
+   "size_src": "measured: soles to horn tips 64, wing tips 63 high, feet 24 wide and 31 in front of the zero point, wings to 32 behind it (+- 1 to 2)",
+   "colour_src": "dark pewter, light brushed on what stands out: so on every machine in owners' and shops' pictures (LE no. 358, an LE from its box, an LE filmed in the dark, an LE or SE in white light, two Premiums, a Blood Red Kiss) and on the spare part. Only Stern's own photos and film show lilac grey. Values read in the white-light picture against white print beside it: forehead 165,142,142, feet 130,100,97, shade and wings 45 to 55. Seen from above (LE no. 358) the light lies in fine grain over the whole head, the muzzle as bright as the forehead. The texture is computed from the shape; no photo is in it",
+   "checked": "outline against eight of Stern's photos: 1.3 to 1.9 units off on average; against four pictures of the single part (left and below twice, front and below, right side): 0.9 to 1.4, and 0.9 to 1.5 before anything was corrected from them (seat, horns, brow, left hand). The head also by eye from above, in Stern's overhead photos: the cabinet view looks down on it at 51 to 57 degrees",
+   "not_seen": "the back straight on: built from two side views, estimated",
+   "lit": 0.25,
+   "lit_src": "as the plates round it (looks_build.py, LIT). Measured in a VPX still, light parts: head 134 to 155, feet 91 to 150, wings 41 to 62; without it a third darker. The photo: forehead 165 (peaks 230), feet 109, wings 45 to 55",
+   "material_name": "Toy Gargoyle",
+   "image_name": "Toy_Gargoyle",
+   "material": {"roughness": 0.45, "glossy_color": 3158064}
+  },
+  "skull": {
+   "mesh": "models/skull.glb",
+   "image": "models/skull.png",
+   "triangles": 3600,
+   "size": [39.6, 60.7, 56.9],
+   "size_src": "measured: eyes, nose, teeth, chin, temples from three of Stern's photos (+- 1.5 to 2.5); cranium, back and jaw line from the manual's drawing 5.35 on p56, a true projection that agrees with the photos within 3 units",
+   "colour_src": "read by eye off 8188e163 (LE) and the picture of the single part: ivory bone, yellow eyes with green irises, black rims, seams and cracks. The texture is computed; no photo is in it",
+   "checked": "outline against three of Stern's photos and the drawing: 0.7 to 1.6 units off on average; against the picture of the single part (front, left, above): 0.9",
+   "not_seen": "its right side's seams (taken as the left side's mirror image) and the back in colour (the drawing shows its shape; the crypt hides it)",
+   "lit": 0.25,
+   "lit_src": "as the plates round it, like the gargoyles",
+   "material_name": "Toy Skull",
+   "image_name": "Toy_Skull",
+   "material": {"roughness": 0.4, "glossy_color": 3158064}
+  }
+ },
+ "parts": [
+  {"name": "GargoyleHouseL", "model": "gargoyle", "x": 353.7, "y": 409.5, "z": 66.7, "rot_z": -15.4, "stands_on": "HouseBracketL, behind target sw45",
+   "error": {"x": 0.4, "y": 0.7, "z": 1, "rot_z": 0.6}, "src": "measured (six pictures). Turned 4 more to the left than its bracket (p17: -11)"},
+  {"name": "GargoyleHouseR", "model": "gargoyle", "x": 490.0, "y": 400.5, "z": 66.7, "rot_z": -9.1, "stands_on": "HouseBracketR, behind target sw46",
+   "error": {"x": 0.5, "y": 1, "z": 1, "rot_z": 0.6}, "src": "measured (six pictures). Turned 5 more to the left than its bracket (p17: -4.1)"},
+  {"name": "GargoyleCryptL", "model": "gargoyle", "x": 641.9, "y": 775.5, "z": 66.7, "rot_z": 16.6, "stands_on": "GargoyleBracketL, behind target sw74",
+   "error": {"x": 0.6, "y": 0.9, "z": 1, "rot_z": 0.6}, "src": "measured (five pictures). Turned 4 less to the right than its bracket (p38: 20.9)"},
+  {"name": "GargoyleCryptR", "model": "gargoyle", "x": 759.7, "y": 818.5, "z": 66.7, "rot_z": 14.9, "stands_on": "GargoyleBracketR, behind target sw75",
+   "error": {"x": 0.6, "y": 0.9, "z": 1, "rot_z": 0.6}, "src": "measured (five pictures). Turned 6 less to the right than its bracket (p17: 20.9)"},
+  {"name": "CryptSkull", "model": "skull", "x": 742.2, "y": 689.3, "z": 0, "rot_z": 20, "stands_on": "the crypt scoop, in the lower half of the crypt's mouth",
+   "error": {"x": 1, "y": 1.5, "z": 1.8, "rot_z": 3}, "src": "measured (three of Stern's photos). rot_z: 20.6 from the eyes, 13 from the temples; the crypt's face is drawn at 19 to 20",
+   "hinge": {"on": "CryptScoop (looks-crypt.json)", "position": [804.26, 517.37, 19.4], "turn": 20.08, "measured_at": -12.3, "mech": 0,
+             "states": [[45, 22.4, -17.9, 4.0], [455, 0, -17.9, 4.0], [545, 0, -17.9, 4.0], [812, -8.0, -17.9, 4.0], [955, -12.3, 0, 0]], "start": 45,
+             "states_are": "motor, RotX, TransY, TransZ: the same table as CryptScoop's (looks-crypt.json, states). x, y, z, rot_z above are the shown pose (motor 955 and up)",
+             "src": "pivot, turn, RotX and the slide: the crypt worker's (looks-crypt.json; the ROM's stops from m6-rom-probe.md). The skull stands on a slide: in two pictures of the single part it sits 17.9 further back and 4.0 higher on the scoop than when it is shown on the table (this worker's own reading of one of them: 14.5 and 5.2, +-3). That it slides between motor 812 and 955: estimated, chosen so that it never touches the crypt's front plate (smallest gap 3.7)"}}
+ ],
+ "bracket_top": {"z": 66.7, "src": "measured: front edges of the four steel brackets, two or three pictures each: 64.1 to 69.3 (+- 1 to 4), and the soles 66.0 to 67.4. The walls that play are 60 (house) and 45 (crypt) high, so what is drawn of a bracket has to reach 66.7: looks-hardware2.json draws them, or \"raise\" in looks-ehoh.json"}
+}

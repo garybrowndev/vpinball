@@ -145,8 +145,8 @@ def phases(root, settle=0.6):
                 if len(q) > 1: ph.append((q[1].strip(' \'"'), t))
                 elif 'SPD error' in line: err.append(g.group(8).strip())
         ph.append(('', f[-1]['t'] - 0.2))
-        if len(ph) < 2 and 'game' in m:   # an AUTOTEST build with its lamp show
-            ph = [('all lamps lit, still booting', m.get('lamps_on', 0)), ('lamps off, before the game', m.get('lamps_off', 0)), ('game', m['game']), ('', f[-1]['t'])]
+        if len(ph) < 2 and 'lamps_off' in m:   # an AUTOTEST build with its lamp show
+            ph = [('all lamps lit, still booting', m.get('lamps_on', 0)), ('lamps off, before the game', m.get('lamps_off', 0)), ('game', m['game']), ('', f[-1]['t'])] if 'game' in m else [('all lamps lit, still booting', m.get('lamps_on', 0)), ('', m['lamps_off'])]
         seg = []
         for (a, t0), (_, t1) in zip(ph, ph[1:]):
             w = [x for x in f if t0 + settle <= x['t'] <= t1 - 0.05]

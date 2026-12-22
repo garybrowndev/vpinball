@@ -49,7 +49,9 @@ comes back. **The base came back 11 times at 3.46 to 3.48 ms**, so a change of 0
 | The LCD window (a run with `ScoreViewOutput = 0`) | 0.18 | the LCD itself |
 | **Left with everything off:** VPMU's LCD drawing, the LCD window, the finished static picture, tone mapping, Gary's FXAA and sharpening | 1.85 | not ours |
 
-**Savings do not simply add.** Everything together saves 1.62, the single values add up to 1.96. So a combination has to be measured as one.
+**Savings add up, more or less.** With the art and the light plan in (round of 2:47 AM): ambient occlusion and screen-space reflections together 1.17 (single: 1.18), screen-space
+and playfield reflections 0.77 (0.76), ambient occlusion and playfield reflection 1.03 (1.20), all three 1.48 (1.57). Only the one step here that also took bloom away saved clearly less
+(0.82 against 1.20), and so did "everything together" (1.62 against 1.96). Why is not known.
 
 **At 99 % a saving counts about the same:** ambient occlusion off took 0.87, 0.67 and 0.84 off the 99 % value in the three runs, 0.74 to 0.76 off the mean. But the 99 % value of a short
 stretch is worth little: the base's own went from 4.35 to 5.14 over 2.5 s steps, because the 60 LCD pictures a second drift slowly against the 144 frames. All base steps
@@ -102,24 +104,61 @@ pwsh -File scripts/Measure-Speed.ps1 -Title ehoh -Rev <rN> -PlayRev <rNtest> -Ta
 ## Which parts cost what: how to measure it again
 
 ```powershell
-python -X utf8 scripts/speed_pack.py --pack <build>/<rev>/pack --out <build>/<copy>/pack     # then convert it and copy the .ini and .nix beside it
+python -X utf8 scripts/speed_pack.py --pack <build>/<rev>/pack --out <build>/<copy>/pack     # convert it, and only then copy the .ini and .nix beside it: saving deletes an .ini that lies there
 pwsh -File scripts/Measure-Speed.ps1 -Title ehoh -Rev <copy> -Tag <name> -Plan <runs>.json -WaitMinutes 25     # run_in_background, at most 5 min of runs
 ```
 
 Raw data of 1:28 AM: `F:\Spike2\builder\elvira\build\sp2\speed-go1\` (plans beside it in `sp2\plans\`). His ini and the live NVRAM have the same hash before and
 after. The installed table files were left out of that check by mistake; compared by hand afterwards, all three equal their build (r156m610).
 
-**The next batch** (ready, two rounds of 5 minutes; plans in `F:\Spike2\builder\elvira\build\sp4li\plans\`):
+## With the first art, measured 2026-12-22, 2:41 to 2:53 AM (l1b: M6.11 with the playfield art)
 
-| Round | Runs | Answers |
-|:--|:--|:--|
-| go3 | the art build l1b as a game with its lamp show; then 8 s each of l1b, the base M6.11, l1b with the light plan, the same with steps 1 and 2 | what the art costs, what the light costs, what steps 1 and 2 save together |
-| go4 | l1b with the light plan, one part off at a time, pairs and triples too; the same with steps 1 to 3; ten stills | what the combinations save, what they do to the picture, `check_light.py` on the first real art |
+"Light" = the light plan (`looks-light.json` as it was then) put into l1b with `apply_light.py`. Milliseconds per frame, all lamps lit and one ball rolling, unless it says game.
 
-`l1b with the light plan` = `apply_light.py` on the pack of l1b, build folder `li1`. Then `still_diff.py` compares the stills.
+| What | Mean | 99 % | Frames | Against the base |
+|:--|--:|--:|--:|:--|
+| Base, M6.11 without art | 3.49 | (4.49) | 1123 | |
+| With the playfield art (picture 1904 x 4212, inserts show it) | 3.66 | (4.61) | 1023 | **+0.17** |
+| ... as a game, 88 s | 3.61 | **4.83** | 12544 | +0.14; 99 % as before (4.85) |
+| Art and light | 3.88 | **5.23** | 3659 | **+0.39**: the five fills are 0.22 of it |
+| Art and light, steps 1 and 2 (no screen-space reflections, ambient occlusion for still parts only) | 2.91 | (3.98) | 1053 | -0.58: **the two steps save 0.97** |
+| ... and step 4 (reflection mode 3) | 2.64 | (4.25) | 1052 | -0.85: **step 4 saves 0.27** |
+
+99 % values in brackets rest on 8 s and can be 0.4 off. No late frame in any of these runs.
+
+**One part at a time, with art and light** (the base came back 11 times at 3.86 to 3.90): ambient occlusion 0.81, playfield reflection 0.39, screen-space reflections 0.37, bloom 0.13, clear parts
+0.12, inserts 0.05, all bulbs with the fills 0.41, the fills alone 0.22, light from below 0.03, moving parts 0.01, ball 0.05, ball shadows 0.
+
+Raw data: `F:\Spike2\builder\elvira\build\sp4li\speed-go3\` and `speed-go4\`. All guarded files (his ini, the live NVRAM, every installed Elvira file) have the same hash before and after.
 
 ## Later steps (add one row per measured step)
 
 | Step | Build | Attract 99 % | Game 99 % | All lit 99 % | Late frames | Room | Date |
 |:--|:--|--:|--:|--:|--:|--:|:--|
 | L0, no art | r156m610 | 4.92 | 4.85 | 5.67 | 0 | 0.4 | 2026-12-22 |
+| L1, playfield art | l1b | - | 4.83 | 5.70 | 0 | 0.4 | 2026-12-22 |
+| L1 to L6 (playfield, plastics, ramps, crypt, back panel), today's light | l6a (M7.1) | - | **5.29** | **6.27** | 0 | 0.8 in play, none in the lamp show | 2026-12-22 |
+
+| L1 to L8: all the art, the light plan, steps 1 and 2 | r187m71 (M7.1) | - | **4.10** | **5.02** | 0 | **2.0 in play, 1.1 in the lamp show** | 2026-12-22 |
+
+**r187m71, 3:59 AM: it passes, no further saving is needed.** Measured at 3840 x 2160, milliseconds per frame:
+
+| Run | Scene | Mean | 99 % | Highest | Over 6.1 | Frames |
+|:--|:--|--:|--:|--:|--:|--:|
+| As built | in play, 88 s | 2.88 | **4.10** | 5.36 | 0 | 12501 |
+| As built | lamp show | 2.90 | **5.02** | 5.49 | 0 | 1202 |
+| As built, again | lamp show | 2.96 | 4.95 | 5.42 | 0 | 1203 |
+| No playfield reflection (step 4) | lamp show | 2.63 | 4.58 | 5.08 | 0 | 1202 |
+| Reflection of still parts and balls only (step 5) | lamp show | 2.74 | 5.05 | 6.61 | 1 | 1202 |
+
+No late frame in any run. Against l6a (same art, old light) the mean in play fell by 1.28 and the 99 % value by 1.19. In the 6 s between the lamp show and the game 2 of 831 frames were over 6.1
+(highest 6.63): the ROM is still booting then. If a saving is ever needed, take the playfield reflection off altogether: 0.27 to 0.33 on the mean, and it shows less than step 5 (looks-light.md, section 4).
+Raw data: `F:\Spike2\builder\elvira\build\sp187\speed-go11\`.
+
+**What r187m71 still pays for,** one part at a time (4:13 AM, all lamps lit, one ball; the base came back 11 times at 2.88 to 2.94, 99 % 4.29 over 3651 frames): playfield reflection 0.27, small parts 0.19,
+fill lights 0.18, all bulbs with the fills 0.15, bloom 0.11, light from below 0.05, inserts 0.04, ball 0.03, clear parts 0.02, lamp faces and ball shadows nothing measurable. With all of that off 2.47 is left.
+Steps of 2 s: good to about 0.03. Raw data: `speed-go12\`.
+
+**l6a, 3:02 AM:** in play a mean of 4.16 (l1b 3.61, no art 3.47), so L2 to L6 cost 0.55 on average and 0.46 at 99 %. 2 of 12501 frames were over 6.1, highest 6.23, no late frame. In the lamp show, which
+runs while the game boots, 29 of 1203 frames were over 6.1 (highest 6.71), also without a late frame. That scene does not happen in play, but it fails the limit. Raw data:
+`F:\Spike2\builder\elvira\build\sp6li\speed-go5\`.

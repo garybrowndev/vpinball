@@ -77,18 +77,23 @@ def main():
     if 'dark' not in pic: sys.exit('no dark still')
     lamps = pic.get('inserts', pic.get('all')); dark = pic['dark']; hh, ww = dark.shape[:2]
     L = M.read_lights(a.pack); ins = [p for p in L if not p['bulb']]
-    v = J['test']['view']; H = fit([q[:2] for q in v['points']], [[q[2] * ww, q[3] * hh] for q in v['points']])
-    diff = np.abs(lamps - dark).sum(-1)
-    for it, win in enumerate((40, 24, 14)):   # each lit insert pulls the fit to its own middle
-        P, Q = [], []
-        for p, (u, w) in zip(ins, place(H, [(p['x'], p['y']) for p in ins])):
-            u, w = int(u), int(w)
-            if not (win < u < ww - win and win < w < hh - win) or p['radius'] > 45: continue
-            k = diff[w - win:w + win + 1, u - win:u + win + 1]; m = k > max(40, .3 * k.max())
-            if m.sum() < 40 or m[[0, -1]].mean() > .3: continue
-            y, x = np.nonzero(m); P.append((p['x'], p['y'])); Q.append((u - win + x.mean(), w - win + y.mean()))
-        H = fit(P, Q); e = np.hypot(*(place(H, P) - Q).T); keep = e < max(3., 3 * np.median(e)); H = fit(np.array(P)[keep], np.array(Q)[keep]); e = e[keep]
-    say(f'playfield found in the still from {keep.sum()} of {len(ins)} inserts, median miss', float(np.median(e)), None, 3, ' px')
+    diff = np.abs(lamps - (pic['gi'] if 'inserts' not in pic and 'gi' in pic else dark)).sum(-1)   # what only the inserts add
+
+    def find(points):   # each lit insert pulls the fit to its own middle, looked for in a window that fits its size on the picture
+        H = fit([q[:2] for q in points], [[q[2] * ww, q[3] * hh] for q in points])
+        for win in (30, 20, 14, 14):
+            P, Q = [], []
+            for p, (u, w), (u1, _) in zip(ins, place(H, [(p['x'], p['y']) for p in ins]), place(H, [(p['x'] + p['radius'], p['y']) for p in ins])):
+                u, w, k = int(u), int(w), max(win, int(1.4 * abs(u1 - u)))
+                if not (k < u < ww - k and k < w < hh - k) or p['radius'] > 45: continue
+                d = diff[w - k:w + k + 1, u - k:u + k + 1]; m = d > max(40, .3 * d.max())
+                if m.sum() < 40 or m[[0, -1]].mean() > .3: continue
+                y, x = np.nonzero(m); P.append((p['x'], p['y'])); Q.append((u - k + x.mean(), w - k + y.mean()))
+            if len(P) < 8: return H, np.array([99.])
+            H = fit(P, Q); e = np.hypot(*(place(H, P) - Q).T); keep = e < max(3., 3 * np.median(e)); H = fit(np.array(P)[keep], np.array(Q)[keep])
+        return H, np.hypot(*(place(H, np.array(P)[keep]) - np.array(Q)[keep]).T)
+    H, e = max((find(v) for v in J['test']['view']['points'].values()), key=lambda r: len(r[1]) / (1 + np.median(r[1])))   # the view that fits
+    say(f'playfield found in the still from {len(e)} of {len(ins)} inserts, median miss', float(np.median(e)), None, 3, ' px')
 
     env = M.read_hdr(glob.glob(os.path.join(a.pack, 'images', t['env_image'] + '.hdr'))[0])
     lf = [f for f in glob.glob(os.path.join(a.pack, 'images', t['image_color_grade'] + '.*')) if not f.endswith('.json')] if t['image_color_grade'] else []
@@ -96,18 +101,22 @@ def main():
     pf = np.asarray(Image.open([f for f in glob.glob(os.path.join(a.pack, 'images', t['image'] + '.*')) if not f.endswith('.json')][0]).convert('RGB')).astype(float)
     sx, sy = pf.shape[1] / t['right'], pf.shape[0] / t['bottom']
     at = lambda im, u, w, r=3: np.median(im[int(w) - r:int(w) + r + 1, int(u) - r:int(u) + r + 1].reshape(-1, 3), 0)
-    pts, art, model = [], [], []
+    pts, art, model, xy = [], [], [], []
     for y in range(700, 1751, 25):
         for x in range(100, 851, 25):
             if any(math.hypot(x - p['x'], y - p['y']) < p['radius'] + 12 for p in ins): continue
             u, w = place(H, (x, y))[0]
             if not (4 < u < ww - 4 and 4 < w < hh - 4): continue
-            c = at(pf, x * sx, y * sy, max(2, int(3 * sx))); pts.append((u, w)); art.append(c); model.append(sc.screen(sc.surface(M.lin(c / 255))))
-    art, model = np.array(art), np.array(model); d = np.array([at(dark, *p) for p in pts])
+            c = at(pf, x * sx, y * sy, max(2, int(3 * sx))); pts.append((u, w)); xy.append((x, y)); art.append(c); model.append(sc.screen(sc.surface(M.lin(c / 255))))
+    xy = np.array(xy, float); art, model = np.array(art), np.array(model); d = np.array([at(dark, *p) for p in pts])
     g = float(np.median(level(d) / np.maximum(level(model), .01)))
     open_ = np.abs(d - model).max(1) < 25
     say('lamps off: brightness against the model', g, .8, 1.25)
     say('open playfield points used', int(open_.sum()), 100)
+    # colours: the mean over 9 x 9 units, in the still and in the image, so that fine print and half a pixel of misalignment don't count
+    box = lambda im, u, w, r: im[max(0, int(w - r)):int(w + r) + 1, max(0, int(u - r)):int(u + r) + 1].reshape(-1, 3).mean(0)
+    unit = float(np.median(np.hypot(*(place(H, xy + [4.5, 0]) - place(H, xy)).T)))
+    wide_art = np.array([box(pf, x * sx, y * sy, 4.5 * sx) for x, y in xy]); wide_px = {n: np.array([box(pic[n], *p, unit) for p in pts]) for n in ('gi', 'all') if n in pic}
     pts = [p for p, k in zip(pts, open_) if k]; art, d = art[open_], d[open_]
     for n in ('gi', 'all'):
         if n not in pic: continue
@@ -118,17 +127,21 @@ def main():
         say(f'{tag}: darkest 5 % against the median', q[0] / q[1], lim['level_5pct_to_median'])
         say(f'{tag}: brightest 5 % against the median', q[2] / q[1], None, lim['level_95pct_to_median'])
         say(f'{tag}: playfield points that get nothing', 100 * float((gain < 1.05).mean()), None, lim['unlit_points_pct'], ' %')
-        say(f'{tag}: colour error against the playfield image at equal brightness, mean (Lab)', float(np.sqrt(((lab(even(px, art)) - lab(art)) ** 2).sum(-1)).mean()), None, lim['art_error_lab_mean'])
+        A, S = (lab(even(v, w)) for v, w in ((wide_px[n][open_], wide_art[open_]), (wide_art[open_], wide_art[open_]))); st = [np.hypot(*v[:, 1:].T) for v in (A, S)]
+        say(f'{tag}: colours moved (Lab a or b, the larger, mean)', float(np.abs((A - S).mean(0)[1:]).max()), None, lim['art_shift_ab'])
+        say(f'{tag}: colour strength of the art, median (1 = as in the image)', float(np.median((st[0] / np.maximum(st[1], 1))[st[1] > 15])), *lim['art_strength'])
         say(f'{tag}: open points clipped to white', 100 * float((px.min(1) >= 252).mean()), None, lim['clipped_pct'], ' %')
+    hid = [n for n in J['test'].get('hidden_inserts', {}) if n[0] != '_']   # a part covers the middle, on the real machine too
     for n, base, k in (('inserts', 'dark', 'insert_lit_to_dark'), ('all', 'gi', 'insert_lit_to_gi')):
         if n not in pic or base not in pic: continue
         r = []; lo, hi = (int(z) for z in getattr(a, n).split('-'))
         for p in ins:
             if not lo <= int(p['name'][1:].split('_')[0]) <= hi: continue   # this still doesn't light it
+            if p['name'] in hid: continue
             u, w = place(H, (p['x'], p['y']))[0]
             if 6 < u < ww - 6 and 6 < w < hh - 6: r.append((float(level(at(pic[n], u, w)) / max(level(at(pic[base], u, w)), .005)), p['name']))
         r.sort(); weak = [f'{b} {v:.1f}' for v, b in r if v < lim[k]]
-        say(f'inserts lit ({n} against {base}): weaker than {lim[k]} times', len(weak), None, lim['weak_inserts'], f' of {len(r)}' + (': ' + ', '.join(weak[:12]) if weak else ''))
+        say(f'inserts lit ({n} against {base}): weaker than {lim[k]} times', len(weak), None, lim['weak_inserts'], f' of {len(r)}' + (f' ({len(hid)} hidden ones left out)' if hid else '') + (': ' + ', '.join(weak[:12]) if weak else ''))
     txt = '\n'.join(out) + f"\n{'FAIL' if bad else 'PASS'}: {bad} of {len(out)} outside their limit"
     print(txt); open(os.path.join(a.pics, 'light-check.txt'), 'w', encoding='utf-8').write(txt + '\n')
     return int(bad > 0)
