@@ -637,26 +637,33 @@ VPW's aim correction. "Over the top" = switch 34, then 35. Strength 3250 through
 
 | End angle | Old trigger, measured ramp, 1-11 % | Fixed, 1-11 % | Fixed, real randomness, 5-11 % |
 |--:|--:|--:|--:|
-| 71 | 5 of 33 | - | - |
+| 70 | - | - | 30 of 49 |
+| 71 | 5 of 33 | - | 29 of 49 |
 | 72 | 2 of 33 | 11 of 33 | **28 of 49** |
 | 73 | 0 of 33 | 6 of 33 | 17 of 47 |
 | 74 | 0 of 33 | 4 of 33 | 16 of 49 |
 
 **Why 72:** the video says 72.8-75.8, error about 2. The rule was: nearest to the video with the backhand at about half. 73 got one more run at its best
 stretch (6-8 %) with the line set beforehand at half: 19 of 40. So it is close, and 73 stays a fair second choice. The final build at 72 made 13 of 24 at 7-10 %.
+Going lower gains nothing: 70, 71 and 72 make the same share.
+
+**The cup alone cures the drain at 70.** With the final cup a left ramp ball crosses the held bat at 70, 71 and 72 (12 of 12 each; r149rre70, r149rre71,
+r150rre72); with the old slide it came twice as fast and drained 5 of 5 at 70. So the video is the reason for the raised angle, not the drain.
+
+**Counting trap:** in builds before `62f4da43a` the test took a ramp ball away before switch 2, so "34, 35, 2" reads 0 even for balls that went over. Count 34, 35.
 
 **What still limits it:** the speed near the pivot. The ball needs about 38 off the bat. It stays on the bat for about 28 ms, to the very end of the stroke; one
 more push in the last ms adds 3-5 speed and turns it about 3 degrees left. A shorter stroke misses that push more often.
 
 **Left ramp:** floor 8 at y 561, 48 at 445, 84 at 335, 114 at 235, 125 at the top (was 150); return 118 to 114 (was 146 to 135), end piece down to 102, side walls
-30. The ball drops through a ring with a hole (`LeftRampCup`, as on the right) and is on switch 2 after 0.40-0.47 s; three real machines take 0.44-0.75 s.
+30. The ball drops through a ring with a hole (`LeftRampCup`, as on the right) and is on switch 2 after 0.32-0.94 s, middle 0.48 (22 balls, r150rre72); three real machines take 0.44-0.75 s, middle 0.52.
 
 **Proof** (cabinet, game speed 1.00, no script errors; r147rre72 = this spec with real randomness, r14xe72 = the same bats, test build):
 
 | Item | Result at 72 |
 |:--|:--|
-| Left ramp ball onto the held left bat | crosses 15 of 15 (r147rre72) |
-| Right ramp ball onto the held right bat | crosses 5 of 5 |
+| Left ramp ball onto the held left bat | crosses 27 of 27 (r147rre72, r150rre72) |
+| Right ramp ball onto the held right bat | crosses 10 of 10 |
 | Slow ball, left / right | cross 3 of 3 / 3 of 3 |
 | Live catch, 6 ms | 10 of 10 |
 | Tap pass | 20 of 20 at 80 and 90 ms |
@@ -668,7 +675,7 @@ more push in the last ms adds 3-5 speed and turns it about 3 degrees left. A sho
 
 | Shot | Aim | Made |
 |:--|:--|:--|
-| Left ramp | R 68 | 8 of 8 (at 67: 12 of 14) |
+| Left ramp | R 68 | 18 of 18, the last 10 followed to switch 2 (at 67: 12 of 14) |
 | Trunk lock, lid open | R 68 | 10 of 10 |
 | Garage lock | R 60.5 | 7 of 8 (r140e72), 6 of 12 with real randomness |
 | House | R 50 | 8 of 9 into 43 |
@@ -719,9 +726,19 @@ both bats held up, ours drains 12 of 12 with this side's bat at 70 and at 74 (th
 - **Lights** (`lamps1`): 156 of 156 parts lit, none out of place. The trunk flash (187) came at both lid openings.
 
 **Known bad or open in #50:**
-- For Sale target and the right ramp backhand: very hard, as above.
 - A left ramp ball onto a held left flipper falls between the flippers (3 of 3 on r120in). M7 lowers the raised bat, see above.
-- A garage shot made while the locked balls come out can roll straight through (`garageB`, `garageC`).
+- **Right as they are, not bugs:**
+  - The For Sale target (68) is very hard, because its opening is. A ball (50 wide) has to pass right of target 46 and left of the blue pad on
+    the right ramp's guide. On our table that leaves about 12 units, half a degree: 10 of 10 strokes whose line crossed y 448 between x 534 and 546
+    hit 68; further left they hit 46, further right the pad (62 strokes at 55-63 % of the left bat, flippers at 72). The LE overhead photo leaves
+    about 9, +-4: 46's plate ends at x 513.4 (ours 510.2), the pad's corner is at 549.9 (ours 550.5); the camera stood over x 517, so height hardly
+    moves these. Best aim at 72: left 59 %, 3 of 5.
+  - A ball in the left ramp's cup now and then takes about 1 s to switch 2 (1 of 61: 1.05 s; middle 0.47). It fell through the hole at once, then
+    drifted against the tip of the lane guide. Some bounce back up the ramp first; the real R19 machine does that too. 61 of 61 reached switch 2.
+  - The right ramp backhand goes in now and then: 1 of 10 here, 3 of 15 on M6.10's ramp. Gary says about 1 in 10 on the real one. Making it easier would be wrong.
+  - A garage shot made while the last locked ball comes out can roll straight through. The game itself holds the post down for about 1.56 s then
+    (coil 13 on 91.60 to 93.16 s in `garageB`, 92.00 to 93.56 s in `garageC`) and the ball crossed 41, 40 and 39 inside that time. A real machine
+    runs the same code on the same post. Before that, each drop lasts about 0.4 s and a ball stays locked.
 - The skill shot flash (183) is not proven with a plunger: three real plunges closed lane 64 and it stayed dark (`skillplunge`). It flashed 2 of 2
   when the test dropped the ball into lane 63.
 - Bank targets 25-27 and 89-91 are 43 wide; the manual draws 47. The fix is `c5f932168`, not in #50 (lesson 85).
@@ -870,3 +887,31 @@ The left bracket and the left wing reached 2 to 3 into the wider stairs; their e
 - **Why the width mattered:** r151hs had the new height with the old width. A 42 % flip hit the end of the right rail there and lost half its speed: 8 of 10 over.
 - **One 42 % flip came back from the top:** it ran up along the right rail and met the end of the diverter blade (415,72) head on. The blade is where it was in M6.9.
 - **Early coil 15 in a test:** when the test holds the ball in the cradle too long, the ROM starts its ball search and fires all the lock coils, the house's too. It is not the stairs.
+
+## M6.10: For Sale target, measured (2026-12-22, nothing changed)
+
+This backs the entry under "Right as they are, not bugs" (M6.9 results) with the manual. **The manual draws the gap as small as ours.** A ball (50 wide) from the left flipper has to pass right of target 46 and left of the foam pad at the
+right ramp's mouth (`RightRampPad`). "Room" is how far its centre may be off, measured where it crosses y 660. Computed the same way for each source:
+
+| Source | 46 ends at | Pad's corner | 68's front edge | Room | Aim |
+|:--|:--|:--|:--|:--|:--|
+| Our table | 510.2 | 550.5, 628.1 | 2.0 before the spec's line | 12 | 0.66 degrees |
+| Manual p17 (vector) | 510.3 | 550.5, 628.1 | 2.7 | 12 | 0.66 |
+| Manual p38 (raster, 1 pixel = 2.3 units) | 511 | 550, 629 | 3.8 | 11 | 0.60 |
+| LE overhead photo (physics session) | 513.4 | 549.9 | not read | 9, give or take 4 | 0.48 |
+| Photos `cf9b4a57` and `0109e8ae` solved together | 513.2 | 549 to 551, 625 to 628 | 5.3 | 9 | 0.5 |
+
+- **All parts agree within about 3 units, and every source gives the same room or less.** So nothing was moved. 68's face a little further forward would gain
+  0.4 at most, because 46's corner stands in front of it.
+- **The For Sale sign is not in the way** (5.29, p54): it stands on the plastic behind the target (-32), and p17 and p38 draw it at y 350, behind
+  the target's face (y 391 to 435).
+- **Where real shots go.** 1,854 logged left-flipper strokes in 52 builds with today's pad and targets, by the ball's centre at y 660:
+  - up to 507: target 46 (80 of 80 from 468 on);
+  - 510 to 519: target 68, 29 of 29;
+  - from 522: the pad. In the 3 units at each edge it goes either way.
+- **Why even a perfect aim misses often:** shots from one spot on the bat spread by about 19 units there (sd, 103 strokes at 56 to 61 %, flippers at 72), and
+  1 % down the bat is 10 units. A gap this size then takes at most about 1 in 4. The right ramp has about 48 units, 2.7 degrees.
+- **Hits, flippers at 72:** 59 %: 5 of 19, and 3 of 5 in the physics session's run. All strokes from 56 to 62 %: 17 of 104. The suites: 2 of 10 (M6.9,
+  flippers at 70) and 0 of 10 (r155m610, which aimed at 57 to 58.5 %).
+- **Most hits on 68 are not aimed.** In the r155m610 runs it closed 48 times, 39 of them right after a pop bumper: balls on their way out of the pops.
+- **Not measured:** the foam. Real foam gives a little, ours doesn't, and each unit it gives adds one unit of room.

@@ -14,11 +14,12 @@
 '   ff<n> flipper friction: these five are set as the bat fires, so the roll before the stroke stays the same (VPW on writes ru, eo
 '   and el itself every ms: change those with vpw0)   tf<n> Table1.Friction (the engine read it at load: no effect)
 '   fw<n> flipper friction for the whole shot, the roll too
+'   se<n> VPW on: the bat's elasticity while it swings up (BldStrokeEl; the spec's table.stroke_elasticity)
 '   dt<ms> pin or calc: the ball that many ms further along its roll   z<n> the ball that much higher as the bat fires, so it touches only the bat
 '   sw<ms>   pin only: a sweep: each round fires that many ms further along the roll, the middle round at the exact state
 '   pc<n>    calc only: a scan along the bat: each round fires n % further down, the middle round at <pct>
 '   seedt    Randomize from the clock before the shot instead of the fixed sequence
-Dim atRpC, atRpN, atRpI, atRpPct, atRpStart, atRpSet, atRpRef, atRpPt, atRpTr, atRpK, atRpPX, atRpPY, atRpOrig, atRpVpw0, atRpStill, atRpX1
+Dim atRpSe0, atRpC, atRpN, atRpI, atRpPct, atRpStart, atRpSet, atRpRef, atRpPt, atRpTr, atRpK, atRpPX, atRpPY, atRpOrig, atRpVpw0, atRpStill, atRpX1
 
 ' the values the engine plays with, read back from the running table
 Function ATLive
@@ -76,6 +77,7 @@ Sub ATRepeatNext   ' the next shot: the values as built, then this setting's own
 		If (v = 1) <> BldVpwIsOn() Then BldVpwForceSet CInt(v)
 	End If
 	If ATRpHas("fw", v) Then LeftFlipper.Friction = v : RightFlipper.Friction = v
+	If ATRpHas("se", v) Then BldStrokeEl = v
 	If ATRpHas("tf", v) Then Table1.Friction = v
 	If ATRpHas("seedt", v) Then
 		Randomize
@@ -88,6 +90,8 @@ End Sub
 
 Sub ATRepeatRestore
 	Dim f
+	If IsEmpty(atRpSe0) Then atRpSe0 = BldStrokeEl
+	BldStrokeEl = atRpSe0
 	If BldVpwIsOn() <> atRpVpw0 Then BldVpwForceSet IIf(atRpVpw0, 1, 0)
 	For Each f In Array(LeftFlipper, RightFlipper)
 		f.Strength = atRpOrig(0) : f.Friction = atRpOrig(4)
@@ -176,7 +180,7 @@ Sub ATPhysRepeat(bl, t)   ' every ms (FlipTimer), before the engine's own step
 			End If
 		Case 5   ' the flight: every ms, where it crosses the lines y 1400 and y 1050
 			atRpK = atRpK + 1
-			If atRpK <= 14 Then atRpTr = atRpTr & " " & Round(bl.X, 4) & "," & Round(bl.Y, 4) & "," & Round(bl.Z, 4) & "," & Round(bl.VelX, 4) & "," & Round(bl.VelY, 4) & "," & Round(ATFlObj(atPhysSide).CurrentAngle, 3)
+			If atRpK <= 45 Then atRpTr = atRpTr & " " & Round(bl.X, 4) & "," & Round(bl.Y, 4) & "," & Round(bl.Z, 4) & "," & Round(bl.VelX, 4) & "," & Round(bl.VelY, 4) & "," & Round(ATFlObj(atPhysSide).CurrentAngle, 3)
 			If atRpPY > 1400 And bl.Y <= 1400 Then atRpX1 = ATRpCross(bl, 1400)
 			If (atRpPY > 1050 And bl.Y <= 1050) Or t > 600 Then
 				v = "none"

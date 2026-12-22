@@ -81,6 +81,10 @@ Step 8 'build info'
 # and one generator are the same table. The harness (templates/autotest*.vbs) is left out: it is only in test builds.
 Copy-Item $spec (Join-Path $out 'spec.json')
 $genFiles = @(Get-Item (Join-Path $PSScriptRoot 'gen_table.py')) + @(Get-ChildItem (Join-Path $skill 'templates') -File | Where-Object Name -notlike 'autotest*.vbs' | Sort-Object Name)
+if ($s.table.sounds) {   # the sounds are part of the build too: their script, the title's list and the set it names
+   $sj = Join-Path (Split-Path $spec) $s.table.sounds
+   $genFiles += @(Get-Item (Join-Path $PSScriptRoot 'gen_sounds.py'), $sj, (Join-Path $skill "sound-sets\$((Get-Content $sj -Raw | ConvertFrom-Json).set).json"))
+}
 $genHash = (Get-FileHash -InputStream ([IO.MemoryStream]::new([Text.Encoding]::UTF8.GetBytes((($genFiles | ForEach-Object { "$($_.Name) $((Get-FileHash $_.FullName).Hash)" }) -join "`n"))))).Hash
 [ordered]@{ rev = $Rev; autotest = [bool]$AutoTest; real_random = [bool]$RealRandom; spec_sha256 = (Get-FileHash $spec).Hash; generator_sha256 = $genHash
    generator_files = @($genFiles.Name); looks_sha256 = $(if ($s.table.looks_file) { (Get-FileHash (Join-Path (Split-Path $spec) $s.table.looks_file)).Hash } else { '' }); git_head = (git rev-parse HEAD); git_dirty = [bool](git status --porcelain -- $skill); built = (Get-Date -Format s) } |
