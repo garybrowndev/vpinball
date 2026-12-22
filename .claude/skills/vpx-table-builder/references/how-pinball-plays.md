@@ -60,7 +60,7 @@ and script recipes are in `../../vpx-table-author/shared/references/craft.md` an
 | Any lane, narrowest | 1⅛ in; 1¼ in is better | 53; better 59 | [29] E |
 | Side walls of a wide ramp mouth | curve of 12 to 18 in radius | 565 to 847 | [37] D |
 | Flipper stroke | 25-30 ms up, about 60 ms back | - | [122] M |
-| Raised bat, real Elvira | 15 to 16.5° above the line through both pivots, about ±2; whole stroke 48 to 51° | end angle 73.5 to 75 | O: two machines on video, both bats (`titles/ehoh/rules.md`, V9) |
+| Raised bat, real Elvira | about 16° above the line through both pivots (14 to 17 measured, error about 2); whole stroke 48 to 51° | end angle about 74 | O: two machines on video, both bats (`titles/ehoh/rules.md`, V9) |
 | End-of-stroke switch | opens the last 4.5 to 6° | - | [122] M |
 | Pops | 8 hits back and forth in under half a second | - | [148] M |
 | Ball search | after about 15 s without a switch; not while the ball is in the shooter lane or held on a bat | - | [106] E |
@@ -97,7 +97,7 @@ three times as fast as the slope alone explains, because it rubs until it rolls.
 | Our Elvira, all shots | median 46; from 40 (near the pivot) to 56 (half way down the bat) to 30 (near the tip) | O: 933 shots |
 | Real Elvira, trunk kicker across the playfield | 30 to 40 units, about 4 to 5 mph | O: two balls on one video; the place is outside the mapped lamps, so rough |
 | Real Elvira, ball let go by the house's post | rolls off: 3 to 4 units on average over its first 0.6 s | O: one video, time from the lock to the top lane |
-| Real Elvira, ramp ball from the inlane switch to the bat | 0.38 to 0.47 s; 5 to 6 units (0.25 to 0.34 m/s) just before the bat | O: seven balls, two machines (V11) |
+| Real Elvira, ramp ball from the inlane switch to the bat | the wire drops it at the inlane's top, where it nearly stops; then 0.38 to 0.47 s; 5 to 6 units (0.25 to 0.34 m/s) just before the bat | O: seven balls, two machines (V11) |
 | Fastest balls | not flipper shots: kickbacks, slings, pops, slap saves | [33] D |
 
 On one real game, The Shadow, a shot and its neighbour were 8 ms of flip timing apart [33] M. A shot window much narrower than that is
@@ -185,11 +185,11 @@ ball roll out by its own weight [145] D. The exit drops the ball into its inlane
 - A steeper inlane returns the ball faster [28] D.
 - A gap in the divider between inlane and outlane lets a clean feed turn into a drain [28] D.
 - **Test:** slow (2) and fast (14) down each inlane, and a ramp's drop into it. Expect the inlane switch, no height change, and
-  the ball rolling along the bat.
-- **Then hold the bat up: the ball should roll up it and over the tip to the other flipper.** On two real Elviras 6 of 6 did, slow ramp
-  returns included, and none drained (O, V10). An earlier version of this guide said a slow ball must stop in the cradle; that was wrong. Players
-  report the same after a fast ramp feed [35] D. Don't raise the bat to make it stop.
-- A ramp's wire can turn a fast ball into a slow one: Elvira's drops it at the inlane's top, where it nearly stops for 0.3 to 0.5 s (O).
+  the ball rolling along the bat. Then hold the bat up: the ball must go over its tip onto the other bat, not down between them. On
+  two real Elviras 6 of 6 inlane balls did, slow, fast or off a ramp [188, 189] D. A held bat traps a ball that drops onto it from
+  the playfield (4 of 4), or one that has nearly stopped near its base.
+- A raised bat on those two machines is 14-17 degrees above the line through the pivots, a stroke of 48-51 degrees (error about 2)
+  [188, 189] D.
 - **Outlanes:** width is a difficulty setting, with adjustable posts [81, 142] E. Use the middle position unless the manual says.
 
 ### Flippers
@@ -199,8 +199,8 @@ ball roll out by its own weight [145] D. The exit drops the ball into its inlane
 - Later on the bat (nearer the tip) sends the ball further across to the far side [70] D.
 - **Backhands** come off the part of the bat near the pivot. They are weaker and less exact, and easier for shots near the
   middle [35, 70] D. On Elvira they are the safe way into the crypt [177] D, so test them.
-- **A held bat traps a ball that drops onto it or comes slowly near its base** [70] D; seen 4 times on real Elviras (O, V10). A ball
-  that rolls in along the inlane keeps going.
+- **A held bat traps a ball that drops onto it or comes slowly near its base** [70] D. A ball that rolls in along the inlane, or a
+  fast ramp feed, crosses to the other bat [35] D; counts in `titles/ehoh/rules.md`, V10. Don't raise the bat to stop it.
 - A ball that meets a held bat should bounce only a little [78] E. In VPX too low an end-of-stroke torque makes the held
   bat springy [118, 122] E.
 - A backhand that makes a fast orbit means the bat is too strong [122] E.

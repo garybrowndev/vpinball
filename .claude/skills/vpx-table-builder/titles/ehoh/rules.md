@@ -138,8 +138,8 @@ the line through both pivots.
 | V10 | Ball reaches a bat that is already held up | **From the inlane side 6 of 6 over the tip, and all 6 reached the other flipper** (none drained): 3 ramp returns, 2 slow balls that landed at the inlane's lower end, 1 fast ball through the inlane. A seventh crawled to 19 units short of the tip, then the player shot. **4 stayed**, all dropped onto the bat from the playfield. A slow ball that comes over the inlane's top without a ramp: not found | Over: R19 200.0, 516.8; R18 602.9, 1155.9, 1186.5, 532.7. Seventh: R18 679.3. Stayed: R19 118.5, 157.75, 805.5; R18 1243 |
 | V11 | Ramp return, inlane switch to bat | The wire drops the ball at y 1420 to 1460, where it nearly stops for 0.3 to 0.5 s. Then **0.38 to 0.47 s** (middle 0.42, +-0.05) from the switch (y 1545) until its middle is level with the pivot, at 0.25 to 0.34 m/s. Along a held bat to the tip: 0.27 to 0.36 s | At the switch: R19 200.74, 517.45; R18 536.98, 603.57, 689.81, 1028.30, 1147.36 |
 
-So a ball that rolls over a held bat is right, but it should reach the other flipper, not the drain. Our raised bat (20 degrees, no source)
-is too steep by about 4.
+So a ball that rolls over a held bat is right, but it should reach the other flipper, not the drain. Our raised bat
+was 20 degrees, with no source, when this was measured: about 4 too steep.
 
 ### The haunts, as shot sequences
 
