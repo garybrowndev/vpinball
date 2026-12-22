@@ -43,7 +43,7 @@
   },
   "roll": {
     "metal": [
-      "LeftRampFlap", "LeftRampChute", "LeftRampChuteBend", "LeftRampChuteTop", "LeftRampUTurn", "RightRampFlap",
+      "LeftRampFlap", "LeftRampChute", "LeftRampChuteMid", "LeftRampChuteUp", "LeftRampChuteBend", "LeftRampChuteTop", "LeftRampUTurn", "RightRampFlap",
       "HouseRampLip", "HouseRampStairs", "HouseRampStairsUp", "HouseRampTop", "HouseRampFlat", "HouseTopWing", "HouseTopPlate", "HouseLowPlate", "CryptKickerFloor"
     ],
     "plastic": [

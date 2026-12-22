@@ -131,15 +131,17 @@ def main():
         say(f'{tag}: colours moved (Lab a or b, the larger, mean)', float(np.abs((A - S).mean(0)[1:]).max()), None, lim['art_shift_ab'])
         say(f'{tag}: colour strength of the art, median (1 = as in the image)', float(np.median((st[0] / np.maximum(st[1], 1))[st[1] > 15])), *lim['art_strength'])
         say(f'{tag}: open points clipped to white', 100 * float((px.min(1) >= 252).mean()), None, lim['clipped_pct'], ' %')
+    hid = [n for n in J['test'].get('hidden_inserts', {}) if n[0] != '_']   # a part covers the middle, on the real machine too
     for n, base, k in (('inserts', 'dark', 'insert_lit_to_dark'), ('all', 'gi', 'insert_lit_to_gi')):
         if n not in pic or base not in pic: continue
         r = []; lo, hi = (int(z) for z in getattr(a, n).split('-'))
         for p in ins:
             if not lo <= int(p['name'][1:].split('_')[0]) <= hi: continue   # this still doesn't light it
+            if p['name'] in hid: continue
             u, w = place(H, (p['x'], p['y']))[0]
             if 6 < u < ww - 6 and 6 < w < hh - 6: r.append((float(level(at(pic[n], u, w)) / max(level(at(pic[base], u, w)), .005)), p['name']))
         r.sort(); weak = [f'{b} {v:.1f}' for v, b in r if v < lim[k]]
-        say(f'inserts lit ({n} against {base}): weaker than {lim[k]} times', len(weak), None, lim['weak_inserts'], f' of {len(r)}' + (': ' + ', '.join(weak[:12]) if weak else ''))
+        say(f'inserts lit ({n} against {base}): weaker than {lim[k]} times', len(weak), None, lim['weak_inserts'], f' of {len(r)}' + (f' ({len(hid)} hidden ones left out)' if hid else '') + (': ' + ', '.join(weak[:12]) if weak else ''))
     txt = '\n'.join(out) + f"\n{'FAIL' if bad else 'PASS'}: {bad} of {len(out)} outside their limit"
     print(txt); open(os.path.join(a.pics, 'light-check.txt'), 'w', encoding='utf-8').write(txt + '\n')
     return int(bad > 0)

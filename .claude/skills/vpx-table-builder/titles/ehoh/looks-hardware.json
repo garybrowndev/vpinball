@@ -1,10 +1,10 @@
 {
  "_about": "How Elvira's small hardware looks (m7-looks-plan.md, L10). Numbers only: photos and everything made from them stay under 'root', never in git. Read by scripts/hardware_look.py. VPX units (47.06 = 1 inch), h = height above the playfield.",
  "_gen_table": [
-  "text = hardware_look.script(path of this file, text) on the finished table script: the bumper rings and the sling rubbers follow play ('moves'). Without it they stand still at rest, nothing breaks.",
-  "At the end, after parts, images, materials and the other looks steps: r = hardware_look.make(spec_path, work_dir, out_dir, GROUP); names += r['parts']. It copies the .glb files and images made by `hardware_look.py build` into the pack, writes the materials and changes 'parts' (material, image, visible only). r['missing'] must be empty.",
-  "Lamps under a dome or bumper cap: looks-plastics.json 'lamps' says where the light parts go. The lit faces here follow the light by its name (lightmap), wherever it stands.",
-  "Build-Table.ps1: hardware_look.py, pack_view.py, hardware_mesh.py and looks-hardware.json belong into the generator hash."
+  "looks-ehoh.json 'add': {\"file\": \"looks-hardware.json\", \"by\": \"hardware\"} and the same for looks-hardware2.json, after looks-models.json (looks_build.py finish() calls hardware_look.put).",
+  "looks_build.py script(), at its end: for by, path in self.last: if by == 'hardware': text = importlib.import_module('hardware_look').script(path, text). It writes the bumper rings and the sling rubbers ('moves'). Without it they stand still at rest, nothing breaks.",
+  "After a change of the spec, looks-plastics.json or this file: hardware_look.py build <this file> first (Blender, seconds); put() says so in 'missing' if it was forgotten.",
+  "Lamps under a dome or bumper cap: looks-plastics.json 'lamps' says where the light parts go. The lit faces here follow the light by its name (lightmap), wherever it stands."
  ],
  "root": "F:/Spike2/builder/elvira",
  "out": "models/hardware",
@@ -22,7 +22,16 @@
   "chrome": {"size": [64, 16], "draw": "round", "color": "#7d8790", "color2": "#f4f7f8", "n": 4},
   "screw": {"size": [48, 48], "draw": "cross", "map": "top", "color": "#d3dbdf", "color2": "#35606e"},
   "rubber": {"size": [16, 16], "color": "#2e3032"},
-  "purple": {"size": [64, 16], "draw": "round", "color": "#280a45", "color2": "#8a48c8", "n": 3}
+  "purple": {"size": [64, 16], "draw": "round", "color": "#280a45", "color2": "#8a48c8", "n": 3},
+  "railTop": {"size": [64, 64], "draw": "speckle", "color": "#383f45", "spread": 4},
+  "railSide": {"size": [64, 32], "draw": "grain", "color": "#6f5a42", "spread": 5},
+  "alu": {"size": [64, 64], "draw": "brushed", "color": "#868f8f", "spread": 4},
+  "aluEdge": {"size": [16, 16], "color": "#a08d76"},
+  "black": {"size": [16, 16], "color": "#1f2327"},
+  "darkScrew": {"size": [32, 32], "draw": "cross", "map": "top", "color": "#41484e", "color2": "#101214"},
+  "vial": {"size": [16, 64], "draw": "round", "across": true, "color": "#6d7408", "color2": "#dfe56a", "n": 4},
+  "rod": {"size": [16, 64], "draw": "round", "across": true, "color": "#4a5056", "color2": "#c8ced2", "n": 4},
+  "copper": {"size": [16, 16], "color": "#b0491c"}
  },
  "kit": {
   "_dome_src": "p17 draws every dome as a circle of r 23.5 to 24.7 (measured); the outline in both overhead photos fits r 23 to 25. Height 21: from the close-up 39774039, +-2 (estimated). Ribs inside: seen in 39774039 and da023d5c, about 40 (counted roughly)",
@@ -65,6 +74,26 @@
     {"kit": "popBody", "at": ["posts:LeftPop,RightPop,BottomPop"]},
     {"kit": "slingPost", "at": [[175, 1432.6], [242.4, 1624], [694.6, 1432.7], [627.1, 1624]]},
     {"kit": "slingPillar", "_not": "the fourth, at 175,1432.6, is LookRampPosts' (it carries the left return)", "at": [[242.4, 1624], [694.6, 1432.7], [627.1, 1624]]}
+   ]
+  },
+  {
+   "name": "HwLane", "material": "HwPart", "static_rendering": true, "disable_lighting_top": 0.05, "smooth": 40,
+   "_what": "the shooter lane: rail with its steel sleeve and bubble level, the low guide under the red strip, rod and spring of the plunger under its cover. Nothing of it moves: the slot lies at the lower edge of the player's picture",
+   "_high": "all of the rail stands 10.2 higher than measured: SideRight (looks-backpanel.json) lays its own black rail over the solid wall, top at 60.6, and would hide it. Once RailTopR and RailSideR are gone there, take 10.2 off every height here",
+   "_src": "measured (+-2) in both overhead photos and 6210d175 together: rail x 925.8 to 946, h 51; sleeve y 1639.5 to 1830.5, h 53; clamps h 58, their screws (935.7, 1677) and (936.5, 1750.8) at 60; vial r 7.6, bubble at 78. Spring: right edge x 913 (LE) and 910 (Premium) for h 25, starts at y 1962, 13.4 from turn to turn. Estimated: h 25 (the ball's middle), rod r 5.2, where the rod ends under the cover. The knob is outside the cabinet",
+   "items": [
+    {"shape": {"slab": [[924.9, 592], [948.9, 592], [948.9, 1905], [924.9, 1905]], "h": [0, 61.2], "bevel": 1.5, "cell": "railSide", "top": "railTop"}},
+    {"shape": {"slab": [[923.9, 1639.5], [948.8, 1639.5], [948.8, 1830.5], [923.9, 1830.5]], "h": [30, 63.2], "bevel": 1, "cell": "aluEdge", "top": "alu"}},
+    {"shape": {"slab": [[921.2, 1669.3], [948.7, 1669.3], [948.7, 1692], [921.2, 1692]], "h": [38, 68.2], "bevel": 0.8, "cell": "black"}},
+    {"shape": {"slab": [[921.2, 1732.5], [948.7, 1732.5], [948.7, 1762], [921.2, 1762]], "h": [38, 68.2], "bevel": 0.8, "cell": "black"}},
+    {"shape": {"slab": [[928.5, 1688.6], [948.5, 1688.6], [948.5, 1691.6], [928.5, 1691.6]], "h": [68, 84.2], "cell": "black"}},
+    {"shape": {"slab": [[928.5, 1728], [948.5, 1728], [948.5, 1731], [928.5, 1731]], "h": [68, 84.2], "cell": "black"}},
+    {"shape": {"tube": [[938.2, 1691.6, 79.7], [938.2, 1728, 79.7]], "r": 7.6, "seg": 14, "cell": "vial"}},
+    {"shape": {"lathe": [[5.6, 0, "black"], [5.4, 1.2, "darkScrew"], [3, 2.6], [0, 3]], "seg": 14}, "at": [[935.7, 1677, 68.2], [936.5, 1750.8, 68.2]]},
+    {"shape": {"rail": "wall:ShooterLaneWall", "from": [872, 1028], "to": [872, 2107], "thick": 3, "h": [0, 26.5], "cell": "steel"}, "_h": "manual p50: 1/2 in spacers between it and the strip at 48 to 50"},
+    {"shape": {"slab": [[868, 1903], [946, 1903], [946, 2107], [868, 2107]], "h": [0, 0.8], "cell": "black"}, "_what": "dark under the cover, as the slot shows it"},
+    {"shape": {"tube": [[900.5, 1915, 25], [900.5, 2107, 25]], "r": 5.2, "seg": 10, "cell": "rod"}},
+    {"shape": {"spring": [900.5, 1962, 2106, 25], "R": 8.7, "r": 1.6, "pitch": 13.4, "tight": 5, "cell": "copper"}}
    ]
   },
   {
@@ -128,7 +157,7 @@
   {"sling": "LeftSlingShot", "rest": "HwSlingL", "hit": "HwSlingHitL", "ms": 70},
   {"sling": "RightSlingShot", "rest": "HwSlingR", "hit": "HwSlingHitR", "ms": 70}
  ],
- "_check": "off the photos, in units on the part's own height: sling screws lower right 1.2 (LE) 1.0 (Premium) 0.9 (close-up), lower left 3.1, 2.7, 1.0, upper right 2.9, 3.1; the caps: looks-plastics.json",
+ "_check": "off the photos, in units on the part's own height: sling screws lower right 1.2 (LE) 1.0 (Premium) 0.9 (close-up), lower left 3.1, 2.7, 1.0, upper right 2.9, 3.1; the caps: looks-plastics.json. Shooter lane, five points: 1.7 to 5.0 (LE), 1.0 to 5.7 (Premium), 6.8 to 10.0 (close-up: there the 10.2 of _high count most)",
  "_moves_src": "VPX's own ring goes down ring_drop_offset + half of height_scale (bumper.cpp UpdateAnimation): 97 on the two upper pops, 90 on the lower one. Times 0.36 that is about 34: from under the cap to just over the skirt. The hidden ring keeps moving, only its drawing is off",
  "targets": {
   "_about": "begun here, handed to the house worker (looks-hardware2.json) on 2026-12-22. Corners are photo pixels: top left, top right, bottom right, bottom left of the printed face as seen from the front, read by eye on 3x to 12x zooms (+-1 px). Which face belongs to which switch: the labels in the photos (-10 to -12, -17 to -19) and p17. VPX's own meshes fit: standup type 4 has a square face 17 to 53 high (the real ones end at 43 to 49, estimated-heights.md) with a narrow tab above it, like the metal clip on the real ones; drop target type 2 shows its upper face",
@@ -166,6 +195,8 @@
    "_why": "VPX draws the bat with exactly the physics outline, so only colours and the rubber's height change. That outline against the yellow top in four photos: 0 to 2 units at the pivot end, 1 to 2.5 across, but the real bats end 3 to 7 units sooner at the tip. Plain yellow, no logo, in every Stern photo. Rubber from 20.5 to 43 high: measured in both close-ups (+-2). The three rubber values are only read where the bat is drawn (flipper.cpp), not in src/physics",
    "material": "HwBat", "rubber_material": "HwBatRubber", "rubber_height": 20.5, "rubber_height_legacy": 20, "rubber_width": 22.5, "rubber_width_legacy": 22
   },
+  "ShooterLaneWall,ShooterLaneRight": {"_why": "plain blocks 60 high: the left one lay over the red strip (50). HwLane stands in, its faces are the walls' own", "visible": false, "side_visible": false},
+  "Plunger": {"_why": "it is drawn 2040 to 2107 (tip at rest at 2040), under the cover and off the player's picture, for one draw call a frame; the real rod reaches past the slot. HwLane stands in", "visible": false},
   "LeftSlingShot,RightSlingShot": {"_why": "the plain white walls: HwSlingL and HwSlingR stand in", "visible": false, "side_visible": false}
  },
  "photos": {
@@ -183,6 +214,8 @@
   "sling-right": {"box": [580, 1400, 740, 1670], "scale": 2},
   "corner-left": {"box": [190, 1590, 420, 1860], "scale": 0.8, "photos": ["angled-left"]},
   "corner-right": {"box": [450, 1590, 680, 1860], "scale": 0.8, "photos": ["angled-right"]},
+  "lane": {"box": [840, 1200, 960, 2080], "scale": 0.9, "height": 100},
+  "lane-close": {"box": [850, 1620, 955, 2080], "scale": 0.9, "height": 100, "photos": ["angled-right"]},
   "bats": {"box": [240, 1740, 630, 1870], "scale": 1.5}
  }
 }

@@ -261,12 +261,14 @@
    "why": "as /lid, for the sides of the clear rails"
   },
   "89847500/end": {
+   "flat": true,
    "file": "source/stern-site/89847500*",
    "cam": [1000.0, -1.570796, 0.0, 0.0, -67.0, 85.0, 4000.0, -90000.0, 0.0],
    "hide": [],
    "why": "flat artwork, placed by its corners only (no real camera)"
   },
   "5948a617": {
+   "flat": true,
    "file": "source/stern-site/5948a617*",
    "cam": [1000.0, -1.570796, 0.0, 0.0, -515.0, 100.0, 2500.0, -90000.0, 0.0],
    "hide": [
@@ -276,6 +278,7 @@
    "why": "backglass, corners of the white border: the same sign, drawn whole. On the playfield a gargoyle covers part of it in every photo"
   },
   "bb-art": {
+   "flat": true,
    "file": "models/signs/beast-booster-art.png",
    "cam": [1000.0, -1.542289, -0.350138, -0.350138, -1110.37523, 66.0, 2566.095302, -90000.0, 0.0],
    "hide": [],
@@ -334,18 +337,21 @@
    "why": "the overhead photo, fitted again near the hood (7 inserts, the Beast Booster); the camera made for the crypt is 4 units off here"
   },
   "crypt-right-art": {
+   "flat": true,
    "file": "models/crypt/crypt-right-art.png",
    "cam": [1000.0, -1.35486, 0.947274, 0.947274, 325.095603, 90.0, 2961.605682, -90000.0, 0.0],
    "hide": [],
    "why": "drawn by paint_wall.py, placed by its corners only (no real camera)"
   },
   "crypt-back-art": {
+   "flat": true,
    "file": "models/crypt/crypt-back-art.png",
    "cam": [1000.0, -0.359548, 2.030809, 2.030809, 932.605682, 110.0, 1809.904397, -90000.0, 0.0],
    "hide": [],
    "why": "drawn by paint_wall.py, placed by its corners only (no real camera)"
   },
   "roof-on-R": {
+   "flat": true,
    "file": "source/stern-site/cf9b4a57*",
    "cam": [1000.0, -0.539004, 0.376854, 1.179161, 290.095603, -671.454557, 3301.310544, -90000.0, 0.0],
    "hide": [
@@ -357,6 +363,7 @@
    "why": "the photo cf9b4a57/crypt through the corners of the roof moved 70 back: gives the strip behind the front wall its shingles"
   },
   "roof-on-L": {
+   "flat": true,
    "file": "source/stern-site/cfec19ed*",
    "cam": [1000.0, -0.437418, -0.625626, -1.842706, -290.095603, 833.035238, 2133.916493, -90000.0, 0.0],
    "hide": [
@@ -380,12 +387,14 @@
    "why": "the photo cfec19ed/crypt through the corners of the roof moved 70 back: gives the strip behind the front wall its shingles"
   },
   "crypt-left-art": {
+   "flat": true,
    "file": "models/crypt/crypt-left-art.png",
    "cam": [1000.0, -1.022535, -1.462503, -1.462503, -293.095603, 90.0, 1138.394318, -90000.0, 0.0],
    "hide": [],
    "why": "drawn by paint_wall.py, placed by its corners only (no real camera)"
   },
   "crypt-film-art": {
+   "flat": true,
    "file": "models/crypt/crypt-film-art.png",
    "cam": [1000.0, -1.144894, -0.2027, -0.310294, -932.605682, -96.002959, 2458.723511, -90000.0, 0.0],
    "hide": [],

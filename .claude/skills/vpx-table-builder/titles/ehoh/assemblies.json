@@ -80,7 +80,7 @@
     {"id": "5.17-4", "section": "5.17 Right ramp assembly", "page": 48, "item": "4, 15", "part_number": "830-5066-19, 830-5066-59", "description": "PF plastic -19, PFP -59", "kind": "plastic",
      "spec_part": null, "status": "unsure", "note": "whether a ball can touch them depends on their mounting height, which the manual does not give."},
     {"id": "5.18-1", "section": "5.18 Left ramp assembly", "page": 48, "item": "1", "part_number": "510-7719-00", "description": "Left ramp assembly: Elvira (steel flap, chute, U-turn)", "qty": 1, "kind": "ramp",
-     "spec_part": ["LeftRampFlap", "LeftRampChute", "LeftRampUTurn"], "status": "built", "note": "heights are estimates (spec src)."},
+     "spec_part": ["LeftRampFlap", "LeftRampChute", "LeftRampChuteMid", "LeftRampChuteUp", "LeftRampChuteBend", "LeftRampChuteTop", "LeftRampUTurn"], "status": "built", "note": "plan from p17's steel walls, heights measured on p48 and two photos (spec src)."},
     {"id": "5.18-2", "section": "5.18 Left ramp assembly", "page": 48, "item": "2, 3", "part_number": "515-0215-00 / 515-0215-01", "description": "Long range opto emitter and receiver", "kind": "switch",
      "switches": [34], "spec_part": "sw34", "status": "built", "note": "515-0215-00 tx is switch 34's part (p14)."},
     {"id": "5.18-6", "section": "5.18 Left ramp assembly", "page": 48, "item": "6", "part_number": "830-5066-11", "description": "Plastic over the U-turn on 1-1/8 in hex spacers (item 5)", "qty": 1, "kind": "plastic",

@@ -186,17 +186,17 @@
   }
  },
  "lamps": [
-  {"lamp": 191, "at": [125, 473.1], "height": 152, "why": "red dome in LeftWing34; the photos show it lit"},
-  {"lamp": 188, "at": [50.2, 1453.6], "height": 150, "why": "red dome in LeftWing35; lit in the photos"},
-  {"lamp": 186, "at": [823.9, 984.6], "height": 121, "why": "red dome in RightWing36; lit in the photos"},
-  {"lamp": 195, "at": [819.9, 1455.4], "height": 117, "why": "red dome in RightWing37; lit in the photos"},
+  {"lamp": 191, "at": [125, 473.1], "height": 158, "why": "red dome in LeftWing34; the photos show it lit"},
+  {"lamp": 188, "at": [50.2, 1453.6], "height": 159, "why": "red dome in LeftWing35; lit in the photos"},
+  {"lamp": 186, "at": [823.9, 984.6], "height": 136, "why": "red dome in RightWing36; lit in the photos"},
+  {"lamp": 195, "at": [819.9, 1455.4], "height": 139, "why": "red dome in RightWing37; lit in the photos"},
   {"lamp": 184, "at": [888.3, 346.2], "height": 167, "why": "red dome in RightSplat59; lit in the photos"},
   {"lamp": 180, "at": [614.7, 287.3], "height": 75, "why": "lights the cap -13 from below: a glow just over the disc does the same"},
   {"lamp": 181, "at": [802.3, 289], "height": 75, "why": "as 180, cap -14"},
   {"lamp": 182, "at": [707, 449.5], "height": 75, "why": "as 180, cap -15"}
  ],
  "lamps_about": "What a lamp has to move to so that a plate does not hide it. at = the dome's centre on p17 (radius 24.5; it stands about 24 over its plate). Everything else under a plate is GI: the bulbs can't be seen in the photos either, only their light round the plate.",
- "right_return_note": "The lower half of the right return stands higher on both photographed machines than the drawing 5.17 and the spec say. Wing -36 (y 985): top 133 (screw head 137.5), drawing 117. Wing -37 (y 1450): top 136 (head 141.4), drawing 112. At y 568 it still agrees: 96 against 91. An independent proof is 5.22 (p50): the post under -37 is a 2 1/4 in spacer (106) on the steel guide, whose top is 26 to 27 (plate -23 at 50 less its 1/2 in spacers): 132 to 133 plus the flange. So the return is nearly level (floor about 96 at y 568, about 106 at the cup, not 85 to 82), like the left one. 5.17 is drawn in the ramp's own tilt. Nothing is changed here; the ramps belong to the spec.",
+ "right_return_note": "Settled in M7.1: the return rises from 96 at the opto to 105.5 at the cup (right-return-height.md in the side-session notes: two overhead photos, a third machine, the spacer under -37). The spec and both wings follow it. The scale drawing 5.17 had misled us: 117 and 112.",
  "occluders": [
   {"name": "left return, left wall", "line": [[30, 118], [30, 1197], [31, 1280], [45, 1340], [66, 1395], [92, 1437], [118, 1466]], "z": [116, 148], "w": 11},
   {"name": "left return, right wall", "line": [[90, 118], [90, 1197], [88, 1270], [97, 1320], [115, 1370], [140, 1410], [158, 1432]], "z": [116, 148], "w": 11},
@@ -794,8 +794,8 @@
    "name": "LeftWing34",
    "part": "820-8439-34 on the ramp's flange (5.19, p49)",
    "print": "printed",
-   "height": 148,
-   "height_src": "head or washer of its screw in both overhead photos, its place from p17: 158 (head); edges 152 and 155. BUILT TO THE SPEC'S RAMP: rim of LeftRampReturn, 118 + 30",
+   "height": 154,
+   "height_src": "rim of the measured return (floor 124 + 30, left-return-height.md, +-4); its screw reads 158 in both overhead photos",
    "sheet": "high",
    "material": "PlasticPrint",
    "outline_src": "p17 vector lines",
@@ -821,8 +821,8 @@
    "name": "LeftWing35",
    "part": "820-8439-35 on the ramp's flange (5.21, p49)",
    "print": "printed",
-   "height": 146,
-   "height_src": "edges 161 and 163; 5.21 with 5.19: 146, which is also the start of the spec's LeftRampReturnEnd",
+   "height": 155,
+   "height_src": "rim of the measured return at the cup (left-return-height.md, +-4); the tab beside it reads 153 to 156 in the side photos",
    "sheet": "high",
    "material": "PlasticPrint",
    "outline_src": "p17 vector lines: flange edge and the wall's outer line",
@@ -848,8 +848,8 @@
    "name": "RightWing36",
    "part": "820-8439-36 on the ramp's flange (5.17, p48)",
    "print": "printed",
-   "height": 117,
-   "height_src": "drawing 5.17: 116.6. BUILT TO THE SPEC'S RAMP (rim 88 + 30). Both photos show it at 133 to 141: see right_return_note",
+   "height": 132,
+   "height_src": "rim of the measured return (floor 102 + 30, right-return-height.md, +-3); the photos read 133 to 141",
    "sheet": "high",
    "material": "PlasticPrint",
    "outline_src": "p17 vector lines",
@@ -875,8 +875,8 @@
    "name": "RightWing37",
    "part": "820-8439-37 on the ramp's flange (5.17, p48)",
    "print": "printed",
-   "height": 113,
-   "height_src": "drawing 5.17: 112. BUILT TO THE SPEC'S RAMP (rim 82 + 30). Both photos (135 to 142) and its 2 1/4 in post (5.22) put it at about 136: see right_return_note",
+   "height": 135,
+   "height_src": "rim of the measured return (floor 105.5 + 30, right-return-height.md, +-4); the photos read 135 to 142, its 2 1/4 in post (5.22) 128 to 132",
    "sheet": "high",
    "material": "PlasticPrint",
    "outline_src": "p17 vector lines: flange edge and the wall's outer line",
@@ -1020,7 +1020,7 @@
      [[829, 1893.4], [1927.9, 3307.1]]
     ]
    },
-   "fill": {"color": "#33363b"},
+   "fill": {"clone": [308, 1926, 336, 1950]},
    "outline": [[6, 1713.4], [24, 1713.4], [33, 1699.9], [341, 1919.4], [362, 1930.4], [388, 1940.4], [412, 1946.4], [435, 1948.4], [458, 1946.4], [482, 1940.4], [506, 1930.4], [526, 1919.4], [833, 1699.9], [845, 1713.4], [866, 1713.4], [866, 2107], [6, 2107]],
    "hide": {
     "le": [
@@ -1042,7 +1042,7 @@
    "side_material": "ApronSide",
    "from": ["le"],
    "shift": {"le": [1.2, 0.9]},
-   "outline": [[867.5, 1901], [870.5, 1898], [940.5, 1898], [943.5, 1901], [943.5, 2074], [940.5, 2077], [870.5, 2077], [867.5, 2074], [867.5, 1980.8], [883.2, 1980.8], [883.2, 2017.6], [883.6, 2020.8], [884.8, 2023.8], [886.8, 2026.3], [889.4, 2028.3], [892.3, 2029.5], [895.5, 2029.9], [898.7, 2029.5], [901.6, 2028.3], [904.2, 2026.3], [906.2, 2023.8], [907.4, 2020.8], [907.8, 2017.6], [883.2, 1943.7], [883.6, 1940.5], [884.8, 1937.5], [886.8, 1935.0], [889.4, 1933.0], [892.3, 1931.8], [895.5, 1931.4], [898.7, 1931.8], [901.6, 1933.0], [904.2, 1935.0], [906.2, 1937.5], [907.4, 1940.5], [907.8, 1943.7], [883.2, 1980.4], [867.5, 1980.4]]
+   "outline": [[867.5, 1901], [870.5, 1898], [940.5, 1898], [943.5, 1901], [943.5, 2074], [940.5, 2077], [870.5, 2077], [867.5, 2074], [867.5, 1980.8], [883.2, 1980.8], [883.2, 2017.6], [883.6, 2020.8], [884.8, 2023.8], [886.8, 2026.3], [889.4, 2028.3], [892.3, 2029.5], [895.5, 2029.9], [898.7, 2029.5], [901.6, 2028.3], [904.2, 2026.3], [906.2, 2023.8], [907.4, 2020.8], [907.8, 2017.6], [907.8, 1943.7], [907.4, 1940.5], [906.2, 1937.5], [904.2, 1935.0], [901.6, 1933.0], [898.7, 1931.8], [895.5, 1931.4], [892.3, 1931.8], [889.4, 1933.0], [886.8, 1935.0], [884.8, 1937.5], [883.6, 1940.5], [883.2, 1943.7], [883.2, 1980.4], [867.5, 1980.4]]
   }
  ]
 }
