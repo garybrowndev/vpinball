@@ -76,6 +76,7 @@ up with the switch figure by themselves (Elvira: median miss 0.4 to 0.5 units on
 - A ramp's flap or a toy drawn across a way closes it. The page lists every floor a ball could lie on and doesn't get to.
 - Under a pop's cap the figure shows nothing: a wall that runs on under it is missing in the draft.
 - The slings' corners sit at screws near the plastic's corners, which are not always the rubber's posts: on Elvira 9 to 23 units from the spec's.
+  Most of that was the spec: its slings ran through the posts' middles (lesson 108).
 - Walls are named `Solid_01` and up, one outline for everything that hangs together, 50 high. The guides that hand the ball to a flipper still have to be
   computed from the bat (retro M3), not taken from here.
 - The shooter lane's switch goes to the ball's resting place, not to its drawn slot.
