@@ -685,7 +685,8 @@ def describe_items(spec, items):
                 'cor': lambda: 'Bounce test: a ball fired at %s at speed %s, speed in and out measured (VPW rubber curve).' % (k[2], k[3]),
                 'swing': lambda: '%s flipper fired with no ball: how many ms to the top?' % side,
                 'lat': lambda: '%s flipper key pressed 5 times: ms from the key to the coil (through the game ROM).' % side,
-                'inlane': lambda: 'Ball down the %s inlane onto the held flipper: does it stay on the bat or run over it?' % side.lower(),
+                'inlane': lambda: 'Ball down the %s inlane (%s) onto the held flipper: does it stay on the bat or run over it?' % (
+                    side.lower(), {'slow': 'slow, from its top', 'ramp': 'off the ramp'}.get(k[3], 'let go %s units before the bat' % k[3][1:])),
                 'cradle': lambda: 'Ball dropped onto the held %s flipper: how often does it bounce, when is it still?' % side.lower(),
                 'catch': lambda: 'Live catch on the %s flipper: the bat up %s ms before the ball lands. Does it die on the bat?' % (side.lower(), k[3]),
                 'tap': lambda: 'Tap pass: %s flipper let down for %s ms with the ball cradled. Does it reach the other flipper?' % (side.lower(), k[3]),
@@ -727,9 +728,10 @@ def bat_point(f, along, above):
 
 
 def physics_items(spec):
-    """The "phys:" test items of a -Physics test build (m7-physics-plan.md section 3; templates/autotest-physics.vbs runs
-    them). Spec test.physics: cor (part names), speeds, repeat, inlane {L: [x, y], R: [x, y]}, cradle_vy, catch_offsets,
-    catch_speed, tap_ms, lat_items, swing_repeat. Each bounce item starts the ball up to 60 units before its expected
+    """The "phys:" test items (m7-physics-plan.md section 3; templates/autotest-physics.vbs runs them): a -Physics test build
+    runs them all, a normal test build only those a scenario names (Play-Test -Scenario 'phys:...'). Returns the items, the
+    scenario-only ones, and name -> (z, vz, roll) for the items that start off the playfield. Spec test.physics: cor (part
+    names), speeds, repeat, inlane {L: {start: [x, y, z, vx, vy, vz, roll]}, R: ...}, cradle_vy, catch_offsets, catch_speed, tap_ms, lat_items, swing_repeat. Each bounce item starts the ball up to 60 units before its expected
     contact, along a direction whose path is clear of every other wall, post, rubber, target and bumper (checked here,
     tried in 15 degree steps). A slow ball starts nearer (3 ticks of travel, enough for the 10 ms CoR tracker): from 60
     units gravity bent its path past the part (r87ph: a speed 4 ball missed the post by 200 units)."""
@@ -737,7 +739,7 @@ def physics_items(spec):
     parts = {p['name']: p for p in spec['parts']}
     rep = int(cfg.get('repeat', 2))
     park = spec['test'].get('rescue', [spec['table']['width'] // 2, spec['table']['height'] // 2])
-    items, meta = [], {}
+    items, extra, starts, meta = [], [], {}, {}
     W, H = spec['table']['width'], spec['table']['height']
 
     def seg_dist(x, y, ax, ay, bx, by):
@@ -824,9 +826,18 @@ def physics_items(spec):
     for side in ('L', 'R'):
         items += [('phys:swing:' + side, rx, ry, 0, 0)] * int(cfg.get('swing_repeat', 3))
         items += [('phys:lat:' + side, rx, ry, 0, 0)] * int(cfg.get('lat_items', 2))   # 5 presses each
-        ix, iy = cfg['inlane'][side]
-        items += [('phys:inlane:' + side, ix, iy, 0, 2)] * rep
+        # inlane: name -> [x, y, z, vx, vy, vz, roll 0..1]: "slow" from the top of the inlane, "ramp" on the ramp's return, at the
+        # speed and height a made ramp shot had there
+        for name, (ix, iy, iz, vx, vy, vz, roll) in cfg['inlane'][side].items():
+            items += [('phys:inlane:%s:%s' % (side, name), ix, iy, vx, vy)] * rep
+            starts['phys:inlane:%s:%s' % (side, name)] = (iz, vz, roll)
         f = parts['LeftFlipper' if side == 'L' else 'RightFlipper']
+        # scenarios only: a ball let go at rest on the lane guide, 20..140 units before it meets the raised bat (at 6,-52 from the
+        # pivot, r115in): each gives another speed at the bat. The guide lies along the resting bat's upper edge
+        a = math.radians(abs(float(f['start'])) - 90 + 4.3)
+        for g in (20, 40, 60, 80, 100, 120, 140):
+            sg = 1 if side == 'L' else -1
+            extra.append(('phys:inlane:%s:g%d' % (side, g), f['x'] + sg * (6 - g * math.cos(a)), f['y'] - 52 - g * math.sin(a), 0, 0))
         # cradle and tap pass: the ball dropped onto the raised bat half way along it, from 70 units above its centreline (it
         # touches at about 41). A ball down the inlane runs over the raised bat into the drain (r87ph: no cradle in 26
         # tries), so that is its own item (phys:inlane)
@@ -846,7 +857,7 @@ def physics_items(spec):
     global PHYS_ITEMS
     PHYS_ITEMS = {'cor': meta, 'curve': [[0, 1.1], [3.77, 0.97], [5.76, 0.967], [15.84, 0.874], [56, 0.64]], 'sleeve_coef': 0.85,
                   'src': 'curve: VPW ROM Example Table 1.7 script.vbs 3242-3246 (RubbersD), sleeves 0.85x (SleevesD.CopyCoef)'}
-    return items
+    return items, extra, starts
 
 
 def flip_drop_point(p):
@@ -1413,8 +1424,9 @@ def build_script(spec, autotest=False):
                       for gy in range(y0, y1 + 1, grid['step']) for gx in range(x0, x1 + 1, grid['step'])
                       if not inside_any_wall(spec, gx, gy, 27)]
             items = gitems if test.get('only') == 'grid' else items + gitems
+        phys = physics_items(spec) if test.get('physics') else ([], [], {})
         if spec.get('_physics'):   # a -Physics test build: the physics items and the flipper shots, nothing else
-            items = physics_items(spec) + [i for i in items if i[0].startswith('flip:')]
+            items = phys[0] + [i for i in items if i[0].startswith('flip:')]
         only = test.get('only')
         if isinstance(only, list):   # a quick check while working: only the items whose name starts with one of these (Gary 2026-12-21: test what you change, at that moment)
             items = [i for i in items if any(i[0].startswith(p) for p in only)]
@@ -1425,6 +1437,20 @@ def build_script(spec, autotest=False):
         # one plain sentence per item, for the caption window over a running test (Show-TestCaption.ps1, Gary 2026-12-21)
         global TEST_ITEMS
         TEST_ITEMS = {'count': len(items), 'items': describe_items(spec, items)}
+        say('End Function')
+        uniq = list({i[0]: i for i in phys[0] + phys[1]}.values())   # each physics item once: a scenario can name it in any test build
+        TEST_ITEMS['physics'] = bool(spec.get('_physics'))
+        TEST_ITEMS['scenario_items'] = describe_items(spec, uniq)
+        say("' the physics items a scenario may name (Play-Test -Scenario 'phys:...'), and where one starts off the playfield: Array(z, vz, roll)")
+        say('Function BldPhys')
+        say('\tBldPhys = Array( _\n' + ', _\n'.join('\t\tArray("%s", %d, %d, %g, %g)' % i for i in uniq) + ')' if uniq else '\tBldPhys = Array()')
+        say('End Function')
+        say('Function BldPhysStart(n)')
+        say('\tBldPhysStart = Array(25, 0, 0)')
+        say('\tSelect Case n')
+        for n, (z, vz, roll) in phys[2].items():
+            say('\t\tCase "%s" : BldPhysStart = Array(%g, %g, %g)' % (n, z, vz, roll))
+        say('\tEnd Select')
         say('End Function')
         # shots with the same "group" are steps of one event (the left 3-bank 25-27, then the ramp: the trunk opens) and
         # stay on one copy: split by name, each target went to another copy and no copy ever opened the trunk (r83lp2)
@@ -1489,6 +1515,19 @@ def build_script(spec, autotest=False):
             say('\t\tIf side = "L" Then BldEosTime = LFCount Else BldEosTime = RFCount')
             say('\tEnd If')
         say('End Function')
+        say("' a physics item's options (autotest-physics.vbs ATPhysOpt): VPW's own copies of the end angle and the elasticity; elasticity -1 = the table's")
+        say('Dim bldElast0 : bldElast0 = -1')
+        say('Sub BldVpwEndAngle(side, a)')
+        if era:
+            say('\tIf side = "L" Then LFEndAngle = a')
+            say('\tIf side = "R" Then RFEndAngle = a')
+        say('End Sub')
+        say('Sub BldVpwElast(v)')
+        if era:
+            say('\tIf bldElast0 < 0 Then bldElast0 = FElasticity')
+            say('\tIf v < 0 Then FElasticity = bldElast0')
+            say('\tIf v >= 0 Then FElasticity = v')
+        say('End Sub')
         say('Sub BldVpwForceSet(v)   \' Play-Test -Vpw on|off (AT_VPW): the F12 "VPW physics" option forced for this copy')
         if era:
             say('\tBldVpwForce = v')

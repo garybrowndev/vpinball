@@ -272,7 +272,11 @@ each bounce item's approach (no other part in the way) and stops if a part has n
 `scripts/physics_report.py <build> <tag on> <tag off>` writes `physics-report.md`, summary table first, and exits 1 on a
 failed check. Run both sides on the cabinet (3 copies, about 7 minutes a side): on a busy SERVER game time runs ahead of the
 physics, so key to coil read 41 ms against 2.8 and bats fired late (r93pp; the report leaves such shots out and counts them).
-One failed item: fix it, then rerun just that with `-Scenario 'phys:tap:R:80 x3'` and join the tags, later ones winning:
+**One physics item on any test build**, the normal AUTOTEST one included: `Play-Test -Vpw on -Scenario 'phys:tap:L:70 x5',
+'phys:catch:R:6 x5'`. The report ends with PASS or FAIL per item (`physics_report.py --items <build>/<tag>`): tap = reached the
+other bat, catch = stopped, inlane = stayed on the held bat, cradle = came to rest. Inlane balls start `slow` (top of the inlane),
+`ramp` (off the ramp) or `g80` (let go 80 units before the bat). `:e66` or `:b60` after an item's name tries another raised angle
+or bat bounce for that item, without a rebuild. In a -Physics build, a rerun item's tag is joined to the full run's, later ones winning:
 `physics_report.py <build> physon1+../<rN>pp/tapon1 physoff1+...`. Reports are kept in `titles/<set>/physics-report.md`.
 ```powershell
 pwsh -File scripts/Build-Table.ps1 -Title ehoh -Rev <rN>ph -AutoTest -Physics
