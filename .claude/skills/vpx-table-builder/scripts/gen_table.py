@@ -2193,7 +2193,7 @@ def main(spec_path, tpl_dir, out_dir, work_dir, *flags):
     spec['_tpl_dir'] = tpl_dir
     script = build_script(spec, autotest, real_random)
     if snd:
-        script = gen_sounds.script(spec, snd, script)
+        script = gen_sounds.script(spec, snd, script, out_dir)
     script = lx.script(script)
     bgl = os.path.join(os.path.dirname(os.path.abspath(spec_path)), 'backglass.json')
     if looks and os.path.exists(bgl):   # the backbox speaker lights on the backglass screen ("lights": false in that file leaves them out)

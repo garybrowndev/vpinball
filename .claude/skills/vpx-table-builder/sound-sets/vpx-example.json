@@ -29,7 +29,7 @@
     "kick":              {"files": ["popper_ball.ogg"], "volume": 0.9, "vary": 0.03, "peak_db": -5.6, "src": "example (0.75)"},
     "hole":              {"files": ["kicker_enter_center.ogg"], "volume": 0.4, "vary": 0.03, "peak_db": -6.1, "src": "estimated"},
     "drain":             {"files": ["drain.ogg"], "volume": 0.8, "vary": 0.02, "peak_db": -7.7, "src": "example (1.0)"},
-    "coil_on":           {"files": ["fx_Flipperdown.ogg"], "volume": 0.6, "pitch": 1.15, "vary": 0.03, "peak_db": -15.3, "src": "estimated", "stand_in": "a small coil pulling in: gate, post, trunk lid"},
+    "coil_on":           {"files": ["fx_Flipperdown.ogg"], "volume": 0.6, "pitch": 1.15, "vary": 0.03, "peak_db": -15.3, "src": "estimated", "stand_in": "a small coil pulling in: gate, post"},
     "coil_off":          {"files": ["fx_Flipperdown.ogg"], "volume": 0.3, "pitch": 0.9, "vary": 0.03, "peak_db": -15.3, "src": "estimated", "stand_in": "the same part falling back"},
     "target":            {"files": ["target.ogg"], "volume": 1.0, "full_at": 25, "from": 1, "vary": 0.04, "peak_db": -14.7, "src": "estimated"},
     "drop_target_down":  {"files": ["kicker_enter_center.ogg"], "volume": 0.6, "pitch": 1.2, "vary": 0.03, "peak_db": -6.1, "src": "estimated", "stand_in": "no drop target in the example table"},

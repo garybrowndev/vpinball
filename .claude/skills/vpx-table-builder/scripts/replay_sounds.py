@@ -5,8 +5,8 @@
                                                                           a ball path from a suite test's log: which sounds play, and a WAV of them
 
 <pack>: a built pack with sounds (gen_table.py, or gen_sounds.py --patch). The sound block is cut out of its script.vbs and runs unchanged; the
-few VPX objects it reads are stand-ins. The replay knows only what the log has: the followed ball every 20 ms (the suite's TR lines), switches
-and coils. Other balls, and hits on rings and gates, are not in it. Loudness as VPX makes it: amplitude = square root of the volume
+few VPX objects it reads are stand-ins. The replay knows only what the log has: the followed ball every 20 ms (the suite's TR lines), switches,
+coils and the motors' places (not the parts the looks turn by themselves: a turret, a lid). Other balls, and hits on rings and gates, are not in it. Loudness as VPX makes it: amplitude = square root of the volume
 (SoundPlayer.cpp ApplyVolume). Needs ffmpeg for the WAV.
 """
 import json, math, os, re, subprocess, sys, tempfile, wave
@@ -18,6 +18,8 @@ Dim T : T = 0
 Class MockBall : Public ID, X, Y, Z, VelX, VelY, VelZ : End Class
 Class MockFlipper : Public X, Y, StartAngle, EndAngle, CurrentAngle : End Class
 Class MockTimer : Public Interval, Enabled : End Class
+Class MockPart : Public RotX, RotY, RotZ, TransX, TransY, TransZ, ObjRotX, ObjRotY, ObjRotZ : End Class
+%PARTS%
 Class MockDebug
 	Public Sub Print(s) : WScript.Echo T & "|log|" & s : End Sub
 End Class
@@ -74,6 +76,8 @@ Do Until ts.AtEndOfStream
 		Case "balls" : BldSndBallBall MakeBall(p(3)), MakeBall(p(4)), CDbl(p(2))
 		Case "plunger" : BldSndPlunger (p(2) = "1")
 		Case "pause" : BldSndQuiet
+		Case "mech" : BldMechPos(CInt(p(2))) = CDbl(p(3))   ' the place of a motor, as BldMechTimer reads it
+		Case "part" : Execute p(2) & " = " & p(3)   ' where a drawn part is
 		Case "slider" : mSlName = p(2) : mSlider = CDbl(p(3)) : BldSndOptions
 		Case "steel" : For i = 0 To BldSndRows - 1 : BldSndLow(i) = String(BldSndCols, "M") : Next
 		Case "cost"   ' p(2) ticks with p(3) balls rolling about
@@ -81,7 +85,7 @@ Do Until ts.AtEndOfStream
 			ReDim q(CInt(p(3)) - 1)
 			For i = 0 To UBound(q) : Set q(i) = MakeBall(i & " " & (150 + 100 * i) & " 900 25 9 7 0") : Next
 			mBalls = q : t0 = Timer
-			For i = 1 To CLng(p(2)) : BldSndTimer_Timer : q(i Mod (UBound(q) + 1)).VelX = q(i Mod (UBound(q) + 1)).VelX + ((i And 1) * 2 - 1) * 3 : Next
+			For i = 1 To CLng(p(2)) : %TURN%BldSndTimer_Timer : q(i Mod (UBound(q) + 1)).VelX = q(i Mod (UBound(q) + 1)).VelX + ((i And 1) * 2 - 1) * 3 : Next
 			WScript.Echo T & "|cost|" & p(3) & "|" & Round((Timer - t0) * 1000000 / CLng(p(2)), 1) & "|" & BldSndOff
 			mQuiet = False
 	End Select
@@ -103,13 +107,17 @@ def block(pack):
 def run(pack, events, dof='""'):
     part = lambda n: json.load(open(os.path.join(pack, 'parts', n + '.json'), encoding='utf-8'))['center']
     L, R = part('LeftFlipper'), part('RightFlipper')
-    head = STUBS
-    for k, v in (('%LX%', L['x']), ('%LY%', L['y']), ('%RX%', R['x']), ('%RY%', R['y']), ('%DOF%', dof)):
+    head, code = STUBS, block(pack)
+    at = code[code.index('Function BldSndMoveAt'):].split('End Function')[0] if 'Function BldSndMoveAt' in code else ''      # what the moving parts are read from
+    drawn = sorted(set(re.findall(r'= (\w+)\.\w+ ', at)))
+    parts = 'Dim BldMechPos(20)\n' + ''.join('Dim %s : Set %s = New MockPart : %s.RotX = 0 : %s.RotZ = 0\n' % ((n,) * 4) for n in drawn)
+    turn = ''.join('BldMechPos(%s) = i \\ 5 : ' % k for k in sorted(set(re.findall(r'BldMechPos\((\d+)\)', at))))   # the cost run: every motor turns
+    for k, v in (('%LX%', L['x']), ('%LY%', L['y']), ('%RX%', R['x']), ('%RY%', R['y']), ('%DOF%', dof), ('%PARTS%', parts)):
         head = head.replace(k, str(v))
     with tempfile.TemporaryDirectory() as d:
         vbs, ev = os.path.join(d, 'replay.vbs'), os.path.join(d, 'events.txt')
         with open(vbs, 'w', encoding='utf-16') as f:
-            f.write(head + block(pack) + RUN)
+            f.write(head + code + RUN.replace('%TURN%', turn))
         with open(ev, 'w', encoding='ascii') as f:
             f.write('\n'.join(events) + '\n')
         r = subprocess.run(['cscript.exe', '//nologo', vbs, ev], capture_output=True, text=True, timeout=300)
@@ -174,6 +182,7 @@ def check(pack):
     out = run(pack, fly(1, free) + ['0.08|pause'])
     if not any(o[1] == 'stop' for o in out):
         bad.append('pause: no StopSound'); print('BAD  pause: no StopSound')
+    bad += check_moves(pack, fly, free)
     # the two F12 sliders: VPX plays the root of a volume, so half must be 6 dB less, not 3; 1 must stay as the set says
     flip = lambda t: ['%g|flip|0|1' % (t + .1), '%g|flip|0|0' % (t + .3)]
     roll = lambda t: ['%.2f|%s' % (t + .1 + float(e.split('|')[0]), e.split('|', 1)[1]) for e in fly(1, free) + ['0.08|tick|']]
@@ -205,6 +214,99 @@ def check(pack):
     return bad
 
 
+def moving(pack):
+    """[(number, part, what it is read from, 'motor' or 'lid', [its sounds], x, y, the rest)] of this pack's moving parts"""
+    code = block(pack)
+    at = dict(re.findall(r'Case (\d+) : BldSndMoveAt = ([\w.()]+)', code))
+    out = []
+    for w, i, rest, n in re.findall(r'^\tBldSnd(Motor|Lid)At (\d+), (.*?)\s+\' (\w+)$', code, re.M):
+        q = [a.strip() for a in rest.split(',')]
+        k = 3 if w == 'Motor' else 2
+        out.append((int(i), n, at[i], w.lower(), [a[7:] for a in q[:k]], float(q[k]), float(q[k + 1]), [float(a) for a in q[k + 2:]]))
+    return out
+
+
+def check_moves(pack, fly, free):
+    """Motors and lids: a hum as long as the part moves, at its place, quiet next to the flippers; a clunk when a lid gets there."""
+    bad = []
+
+    def say(ok, name, what):
+        print('%-4s %-46s %s' % ('ok' if ok else 'BAD', name, what))
+        if not ok:
+            bad.append(name)
+    quiet = ['%.2f|tick|' % (.01 * k) for k in range(8)]     # the first look at where everything stands
+
+    def go(ev, end, dof='""'):                              # ev: [(seconds, event)], with a tick every 10 ms
+        lines = [(.01 * k, 1, 'tick|') for k in range(int(round(end * 100)))] + [(t, 0, e) for t, e in ev]
+        return run(pack, ['%.3f|%s' % (t, e) for t, _, e in sorted(lines, key=lambda q: (q[0], q[1]))], dof)
+    put = lambda src, v: 'mech|%s|%g' % (re.findall(r'\d+', src)[0], v) if src.startswith('BldMechPos') else 'part|%s|%g' % (src, v)
+    files = {os.path.splitext(f)[0]: os.path.join(pack, 'sounds', f) for f in os.listdir(os.path.join(pack, 'sounds')) if not f.endswith('.json')}
+    top = lambda name, vol: 10 * math.log10(max(vol, 1e-9)) + 20 * math.log10(float(np.abs(pcm(files[name])).max()))
+    flip = next(top(o[2], float(o[6])) for o in run(pack, ['0.1|flip|0|1']) if o[1] == 'play' and 'lipperup' in o[2])
+    mv = moving(pack)
+    for i, n, src, what, kinds, x, y, rest in mv:
+        rest_at = lambda t, v: [(t, put(src, v))]
+        if what == 'motor':
+            step, first, moves, stand = (.02, 2.8, 32, .3) if not src.startswith('BldMechPos') else (.05, 25, 12, .4)     # as the looks turn it, or as the motor is read
+            ev, t = rest_at(0, 100), .205
+            spans = []
+            for _ in range(2):                              # it moves, stands, moves again
+                a = t
+                for k in range(moves):
+                    ev.append((t, put(src, 100 + first * (k + 1) + 400 * len(spans)))); t += step
+                spans.append((a, t - step)); t += stand
+            out = go(ev, t + .3)
+            mine = [o for o in out if o[1] in ('play', 'stop') and any(k in o[2] for k in kinds)]
+            of = lambda k, w='play': [o for o in mine if o[1] == w and '_' + k in '_' + o[2][4:]]
+            on, off = [float(o[0]) for o in of(kinds[1])], [float(o[0]) for o in of(kinds[2])]
+            loop = [(float(o[0]), float(o[6])) for o in of(kinds[0])]
+            ends = [float(o[0]) for o in of(kinds[0], 'stop')]
+            late = [b - a for (a, _), b in zip(spans, on)], [b - a for (_, a), b in zip(spans, off)]
+            here = all(abs(float(o[3]) - x) < 1 and abs(float(o[4]) - y) < 1 for o in mine if o[1] == 'play')
+            full = [t for t, v in loop if v >= .99 * max(v for _, v in loop)] if loop else []
+            ok = (len(on) == len(off) == len(ends) == 2 and all(0 <= d <= .03 for d in late[0]) and all(0 <= d <= .15 for d in late[1]) and here
+                  and all(any(a < t < b for t in full) for a, b in spans) and all(any(b < t < b + .25 for t in ends) for _, b in spans)
+                  and not any(ends[0] < t < spans[1][0] for t, _ in loop) and out[-1][2] == 'False')
+            say(ok, '%s moves twice: a hum each time' % n, 'starts %s ms after it, runs down %s ms after its last step' % (
+                '/'.join('%.0f' % (1000 * d) for d in late[0]), '/'.join('%.0f' % (1000 * d) for d in late[1])))
+            loud = max(top(o[2], float(o[6])) for o in mine if o[1] == 'play')
+        else:
+            there, back = rest
+            way = [there * k / 5 for k in range(1, 5)] + [there]
+            ev = rest_at(0, back) + [(.205 + .02 * k, put(src, v)) for k, v in enumerate(way)] + [(.805 + .02 * k, put(src, v)) for k, v in enumerate(way[-2::-1] + [back])]
+            out = go(ev, 1.3)
+            mine = [o for o in out if o[1] == 'play' and any(k in o[2] for k in kinds)]
+            got = [(o[2], round(float(o[0]) - t, 3)) for o, t in zip(mine, (.285, .885))]
+            ok = len(mine) == 2 and kinds[0] in mine[0][2] and kinds[1] in mine[1][2] and all(0 <= d <= .03 for _, d in got) and all(
+                abs(float(o[3]) - x) < 1 and abs(float(o[4]) - y) < 1 for o in mine) and out[-1][2] == 'False'
+            say(ok, '%s: a clunk at each end of its way' % n, ', '.join('%s %.0f ms after it is there' % (a, 1000 * d) for a, d in got) or '(silent)')
+            loud = max([top(o[2], float(o[6])) for o in mine] or [0])
+        say(flip - loud >= 10, '%s: quiet next to the flippers' % n, 'loudest %.1f dB, a flipper %.1f dB' % (loud, flip))
+    if not mv:
+        return bad
+    names = lambda out: [o[2] for o in out if o[1] == 'play' and any(k in o[2] for m in mv for k in m[4])]
+    still = [(.2 + .05 * k, put(m[2], 0)) for m in mv for k in range(10)]
+    say(not names(go(still, .9)), 'every part stands still: silent', '')
+    motors = [m for m in mv if m[3] == 'motor']
+    if motors:
+        i, n, src, _, kinds = motors[0][:5]
+        turn = lambda a, k: [(a + .05 * j, put(src, 100 + 20 * (j + 1))) for j in range(k)]
+        ran = lambda out: [(float(o[0]), o[1], o[2], float(o[6]) if o[1] == 'play' else 0) for o in out if o[1] in ('play', 'stop') and any(k in o[2] for k in kinds)]
+        out = ran(go([(0, put(src, 100))] + turn(.205, 8), .597))
+        say(bool(out) and out[-1][1] == 'play', 'without a pause it hums on', '')
+        out = ran(go([(0, put(src, 100))] + turn(.205, 8) + [(.596, 'pause')], .597))
+        say(bool(out) and out[-1][1] == 'stop', 'pause stops the hum', '')
+        out = go([(0, put(src, 100))] + turn(.205, 12) + [(.501, 'part|BldSndMvX(%d)|"bad"' % i)], 1.)       # an error in the middle: silence, one line in the log
+        logs = [o for o in out if o[1] == 'log' and 'error' in o[2]]
+        say(len(logs) == 1 and ran(out)[-1][1] == 'stop' and out[-1][2] == 'True', 'an error stops the hum too, and is logged once', '')
+        say(not names(go([(0, put(src, 100))] + turn(.205, 12), 1.2, '"1"')), 'a real gear motor in the cabinet (DOFGear 1): silent', '')
+        steps = (1, .5, .25)
+        vol = [max(v for _, w, k, v in ran(go([(0, put(src, 100)), (.01, 'slider|Mechanical sounds|%g' % s)] + turn(.205, 12), .7)) if w == 'play' and kinds[0] in k) for s in steps]
+        db = [10 * math.log10(v / vol[0]) for v in vol]
+        say(all(abs(d - 20 * math.log10(s)) < .1 for d, s in zip(db, steps)), 'F12 "Mechanical sounds" turns the hum down', ', '.join('%g = %.1f dB' % q for q in zip(steps, db)))
+    return bad
+
+
 # ---- a test run's log ----
 def events_from_log(pack, log, t0, t1):
     ap = {}
@@ -221,6 +323,10 @@ def events_from_log(pack, log, t0, t1):
                 continue
             t, s = float(m[1].replace(',', '')), m[2]
             if not t0 <= t <= t1:
+                continue
+            m = re.match(r'motor (\d+) \(.*\bat (\d+)$', s)
+            if m:
+                ev.append((t, 'mech|%s|%s' % (m[1], m[2])))
                 continue
             q = s[3:].split(',') if s.startswith('TR ') else []
             if len(q) >= 5:

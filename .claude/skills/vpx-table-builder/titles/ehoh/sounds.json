@@ -2,9 +2,10 @@
   "_about": [
     "Which part of Elvira makes which sound. scripts/gen_sounds.py reads it; 'python -I scripts/gen_sounds.py --coverage titles/ehoh' lists every part with its sound.",
     "set: the sound set (sound-sets/<set>.json). Another set = another word here.",
-    "hits: parts whose own event makes the sound. walls: what a wall is made of, for the ball's knocks. roll: what a ball rolls on above the playfield. coils: what a coil sounds like and where.",
+    "hits: parts whose own event makes the sound. walls: what a wall is made of, for the ball's knocks. roll: what a ball rolls on above the playfield. coils: what a coil sounds like and where. moves: parts a motor or a coil moves, by the kind of drive; the hum follows the part itself.",
     "no_sound: why a part has none, and what moves on the real machine but is silent here.",
-    "What a wall is made of is read off the photos and the spec's materials, not measured."
+    "What a wall is made of is read off the photos and the spec's materials, not measured.",
+    "Which motor: manual p53 (5.27 turret: 5 V mini gear motor; 5.28 house stairs: 24 V, 12 turns a minute, clutched) and p56 (5.34 crypt: the same 24 V motor). The house diverter's motor is not named there: taken as the 24 V one."
   ],
   "set": "vpx-example",
   "hits": {
@@ -54,7 +55,6 @@
   "coils": {
     "1":  {"on": "trough", "at": "BallRelease", "label": "trough: a ball into the shooter lane"},
     "2":  {"on": "autoplunger", "at": "swPlunger", "label": "auto plunger"},
-    "10": {"on": "coil_on", "off": "coil_off", "at": "TrunkEnter", "label": "trunk lid"},
     "11": {"on": "kick", "at": "TrunkExit", "label": "trunk eject"},
     "13": {"on": "coil_on", "off": "coil_off", "at": "GarageLockPost", "label": "garage lock post"},
     "14": {"on": "drop_target_up", "at": "sw38", "label": "garage drop target reset"},
@@ -62,6 +62,11 @@
     "17": {"on": "kick", "at": "CryptVUK", "label": "crypt kicker"},
     "18": {"on": "kick", "at": "CellarExit", "label": "cellar kicker"},
     "19": {"on": "coil_on", "off": "coil_off", "at": "ControlGate", "label": "control gate"}
+  },
+  "moves": {
+    "motor": ["CryptScoop", "HouseStairs", "HouseDiverter"],
+    "motor_small": ["HouseTurret"],
+    "clunk": ["TrunkLid"]
   },
   "no_sound": {
     "sw34": "opto (left ramp entrance): a light beam",
@@ -72,10 +77,6 @@
     "sw40": "opto (garage lock 2): a light beam",
     "sw41": "opto (garage lock 3): a light beam",
     "ShooterFlapIn": "a script helper, not a part of the machine",
-    "crypt motor (mech 0)": "the skull door turns: no motor recording in the set",
-    "house diverter motor (mech 1)": "no motor recording in the set",
-    "house ramp motor (mech 2)": "the stairs lift: no motor recording in the set",
-    "turret motor (mech 3)": "no motor recording in the set, and no part of the table follows it yet",
     "shaker motor (coil 7)": "in the cabinet, not on the playfield; the table does nothing with it",
     "ball under the playfield": "between a hole and its kicker the ball is not on the table: no rolling there",
     "balls in the trough": "they are only counted, not on the table: no clatter under the apron",
