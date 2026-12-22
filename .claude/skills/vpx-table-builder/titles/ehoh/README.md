@@ -452,9 +452,19 @@ passes, no script errors in any run.
 - **Inlane ball onto a held bat** (r115in, r116in): it goes over the bat because it is too fast, not because of the guide or the
   bounce. Speeds are units per 10 ms.
   - A ball that reaches the bat at 3.3 or less stays (8 of 8); at 3.7 or more it goes over (6 of 6). A slow ball from the top of the
-    inlane arrives at 6.3 and goes over every time; off a ramp it arrives at 4.9 (left) and 7.4 (right) and goes over too.
+    inlane arrives at 6.3 and goes over every time; off a ramp it arrives at 5.4 (left) and 7.0-7.5 (right) and goes over too.
   - It still goes over with the bat's bounce cut from 0.88 to 0.10, and with the raised bat at 68, 66, 64, 62 or 60 instead of 70. At
     56 it stays. The manual draws the bat only at rest, so the raised angle has no source yet.
+  - The 10.8 physics profile does the same, and so does 10.9 with frictionless lane guides (slow ball, VPW on):
+
+    | Copy | Speed at the bat | Speed up the bat | Stayed |
+    |:--|:--|:--|:--|
+    | 10.9 as built (r117in) | 6.3 | 4.3 | 0 of 5 a side |
+    | 10.8: `physic_profile` 0, flipper mass 1.0 (r119p8) | 6.7-6.8 | 3.9 | 0 of 5 a side |
+    | 10.9, lane guides with friction 0 (r119gf) | 7.3 | 3.4 | 0 of 3 a side |
+
+  - Flipper friction 0.60, 0.30, 0.09 or 0 instead of 0.90 doesn't hold it either (r119in, left side, 2 each). It stays 0.9:
+    `docs/PhysicValues.txt` gives that for both profiles.
   - VPW's inlane speed limit (its table's `leftInlaneSpeedLimit`) didn't help: 0 of 5 a side off the ramp with it and without it, and
     the right ramp's ball got faster (8.9-9.7). Left out.
 - **The same shot scatters more with VPW's flipper values** (measured by the builder-tests session, rs9v-mix2, 50 crypt shots at 73 %
