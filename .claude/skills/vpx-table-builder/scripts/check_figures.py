@@ -2,7 +2,7 @@
 
     python -I -X utf8 check_figures.py <work>\\manual-read\\places.json titles\\<set>\\spec.json [--lights titles\\<set>\\lights-p22.json] [--list]
 
-Switches, lamps, posts and flippers: the distance between the read place and the spec's. Walls: a ball (radius 25) is rolled over the
+Switches, devices, lamps, posts and flippers: the distance between the read place and the spec's. Walls: a ball (radius 25) is rolled over the
 floor with the spec's own walls, and every stretch of wall it touches is looked for among the read outlines: how much of it lies
 within 4, 8 and 15 units. --list prints every item. 47 units are an inch, a ball is 50 across.
 The spec is not the truth everywhere: its own places were partly read by eye ("approx"), some were moved on purpose.
@@ -51,6 +51,32 @@ def switches(pl, spec, show):
         else:
             gone.append(n)
     by_way(rows, 'SWITCHES: %d of the %d with a place of their own in the spec were read%s' % (len(rows), len(at), ', not: %s' % gone if gone else ''), show)
+
+
+def devices(pl, spec):
+    """Spinners, holes, drop targets and gates: how far off, and how many degrees. A gate's direction only counts when both sides have one."""
+    print('\nDEVICES')
+    turn = lambda a, b, full: abs((a - b + full / 2) % full - full / 2)
+    read = {s['switch']: s for s in pl['switches'] if s['part'] in ('spinner', 'kicker', 'droptarget') and s['conf'] >= 0.5}
+    lot = [p for p in spec['parts'] if p['type'] in ('spinner', 'droptarget') or p['type'] == 'kicker' and 'switch' in p]
+    for p in lot:
+        s = read.get(p['switch'])
+        a = p.get('rotation', p.get('rot'))
+        print('  %-10s %s %s: %s' % (p['type'], p['switch'], p.get('label', p['name'])[:40], 'not read' if s is None else 'off %.1f%s, confidence %.2f' % (
+            math.hypot(s['x'] - p['x'], s['y'] - p['y']), '' if a is None or 'rot' not in s else ', turned %.0f degrees off' % turn(s['rot'], a, 180), s['conf'])))
+    for n in sorted(set(read) - {p['switch'] for p in lot}):
+        print('  %-10s %s %s: read at %.0f, %.0f, the spec has no such part under that number' % (read[n]['part'], n, read[n]['name'], read[n]['x'], read[n]['y']))
+    want, have = [p for p in spec['parts'] if p['type'] == 'gate'], [g for g in pl.get('gates_drawn', []) if 'rot' in g and g['conf'] >= 0.5]
+    for p in want:
+        g = min(have, key=lambda g: math.hypot(g['x'] - p['x'], g['y'] - p['y']), default=None)
+        if g is None or math.hypot(g['x'] - p['x'], g['y'] - p['y']) > 60:
+            print('  gate       %s: not read' % p['name'])
+            continue
+        have.remove(g)
+        print('  gate       %s: off %.1f, turned %.0f degrees off, confidence %.2f, %s' % (p['name'], math.hypot(g['x'] - p['x'], g['y'] - p['y']), turn(g['rot'], p.get('rotation', 0), 180), g['conf'],
+              'no direction read' if g['way'] is None or p.get('two_way') else 'lets the ball through the %s way' % ('right' if turn(g['way'], p['rotation'], 360) < 60 else 'WRONG')))
+    for g in have:
+        print('  gate       read at %.0f, %.0f, the spec has none there' % (g['x'], g['y']))
 
 
 def lamps(pl, path, show):
@@ -229,6 +255,7 @@ def main():
     a = ap.parse_args()
     pl, spec = json.load(open(a.places, encoding='utf-8')), json.load(open(a.spec, encoding='utf-8'))
     switches(pl, spec, a.list)
+    devices(pl, spec)
     if a.lights:
         lamps(pl, a.lights, a.list)
     posts(pl, spec, a.list)

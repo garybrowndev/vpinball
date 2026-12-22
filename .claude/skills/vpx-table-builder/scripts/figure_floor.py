@@ -8,6 +8,7 @@ targets and pops, and opens what can't be meant:
              opened both ways and listed in "gates": which way it lets a ball through is on the assembly page
   mouth      an outlane or a return lane closed at its upper end by MOUTH units or less: the lower end of a wire ramp is often drawn just
              there, or a leader line runs across
+  hole       a hole with an eject coil that is drawn closed all round: opened where the wall is thinnest, PLATE units or less
 Every opened wall says so in its "how". Heights are unknown here: a way under a toy or up a ramp stays a closed wall.
 Only the ways are opened here. Pockets, level floors and walls just before a target are check_floor.py's: draft_spec.py has it mend the
 whole draft, so that there is one set of rules for where a ball lies still. Used by read_figures.py.
@@ -32,9 +33,10 @@ class Floor:
     """walls: read outlines ({'pts', 'how', ...}); hard: what is never cut, [('poly', points) or ('bar', a, b, radius)]; marks: switches a ball has
     to reach, [(x, y, how near, 'number name')]; lanes: rollovers among them, [(x, y, 'number name')]; faces: targets among them, [(x, y)];
     pops: [(x, y, body radius)]; exits: where a ball leaves, [(x, y)]; start: a place above the lower flippers."""
-    def __init__(self, width, height, walls, hard, marks, lanes, faces, pops, exits, start):
+    def __init__(self, width, height, walls, hard, marks, lanes, faces, pops, exits, start, holes=(), lane=None):
         self.W, self.H, self.start, self.exits = width, height, start, exits
-        self.marks, self.lanes, self.faces = marks, lanes, faces
+        self.marks, self.lanes, self.faces, self.holes = marks, lanes, faces, holes
+        self.lane = lane                          # the shooter lane's left side: a hole never opens into that lane
         self.walls = [dict(w, pts=self.tidy(w['pts'])) for w in walls]
         self.hard = self.paint(hard + [('bar', (x, y), (x, y), r) for x, y, r in pops])
         self.notes, self.gates = [], []
@@ -147,8 +149,8 @@ class Floor:
                     continue
                 other, main = self.lab == n, self.lab == self.main
                 names = [m[3] for m in self.marks if self.near(other, *m[:3])]
-                if not names and a < 2000:
-                    continue
+                if not names and a < 2000 or names and set(names) <= {h[2] for h in self.holes}:
+                    continue                                    # a hole alone: pits() finds its open side
                 got = self.way(main, other, TOUCH)
                 if got and got[1] <= TOUCH:
                     p, wall = got
@@ -168,12 +170,26 @@ class Floor:
         yy, xx = np.ogrid[:self.H, :self.W]
         for x, y, r, name in self.marks:
             main = self.lab == self.main
-            if any(abs(x - f[0]) + abs(y - f[1]) < 1 for f in self.faces) or self.near(main, x, y, r):
+            if any(abs(x - f[0]) + abs(y - f[1]) < 1 for f in self.faces) or any(name == h[2] for h in self.holes) or self.near(main, x, y, r):
                 continue
             got = self.way(main, (xx - x) ** 2 + (yy - y) ** 2 <= r * r, TOUCH)
             if got and got[1] <= TOUCH:
                 self.carve(got[0], 'a line closed the way to %s: opened' % name)
                 self.note('joined', *got[0][len(got[0]) // 2], 'way to %s, closed by %.0f units of wall' % (name, max(got[1], 0)))
+
+    def pits(self):
+        """A hole that kicks the ball out has an open side: the thinnest wall round it, up to PLATE. Its hood or the scoop's rim is drawn all round."""
+        yy, xx = np.ogrid[:self.H, :self.W]
+        for x, y, name in self.holes:
+            main = self.lab == self.main
+            if self.near(main, x, y, 20):
+                continue
+            if self.lane and x < self.lane:
+                main &= xx < self.lane
+            got = self.way(main, (xx - x) ** 2 + (yy - y) ** 2 <= 9, PLATE)
+            if got and got[1] <= PLATE:
+                self.carve(got[0], 'the open side of the hole %s: a guess, the thinnest wall round it' % name)
+                self.note('hole', *got[0][len(got[0]) // 2], 'way to %s, closed by %.0f units of wall' % (name, max(got[1], 0)))
 
     def ends(self):
         """Parts of the main floor a ball gets to only over rollovers, and those rollovers. One with a way out of its own (a drain, a hole) doesn't count."""
@@ -241,6 +257,7 @@ class Floor:
         if self.main:
             self.join()
             self.alone()
+            self.pits()
             self.mouths()
             self.plates()
 

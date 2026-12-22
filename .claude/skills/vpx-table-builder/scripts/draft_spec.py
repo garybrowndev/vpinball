@@ -4,14 +4,14 @@
            --devices <set>.csv --work <work folder> --title "<Game> (Stern <year>)" --out <work>\\manual-read\\spec-draft.json
 
 The skeleton is new_title.py's (every number from the device list). Into it go the parts with a confidence of 0.5 or more: flippers,
-rollovers, targets, pops, slings, posts, bands, walls, the shooter lane with its plunger, and the drains. The rest stays in "unplaced"
-with "near": the place of its number on the figure. Every part's "src" says how it was found and how sure that is.
+rollovers, targets, pops, slings, posts, bands, walls, the shooter lane with its plunger, the drains, and since 2026-12-22 spinners, holes with their
+coil, drop targets with their reset and trip coils, up-posts and gates. The rest stays in "unplaced" with "near": the place of its number on the figure. Every part's "src" says how it was found and how sure that is.
 Then check_floor.py mends the read walls, as with --mend: pockets, level floors, walls just before a target ("opened" lists it). A part no
 ball gets to after that is on the page to look at, however sure its place looked: a wall too many, or the wrong place.
 Writes the draft, <name>-lights.json beside it (the inserts, in the form gen_table.py reads: table.lights_file) and look.html with its
 pictures. All of it in the work folder: the pictures are cut from Stern's manual and never go into the repo. Copy the draft to
 titles/<set>/spec.json when it has been looked through.
-What it never knows: heights, ramps, toys, which way a hole kicks, one-way gates, the raised flipper angle (72, measured on Elvira).
+What it never knows: heights, ramps, toys, how hard a hole kicks, the raised flipper angle (72, measured on Elvira). Which way a hole kicks and which way a gate opens are guesses.
 """
 import argparse
 import html
@@ -72,7 +72,7 @@ def fill(spec, pl):
             extra[0]['src'] += '; %s %d %s' % (key, e[0][key], e[0]['label'])
             spec['unplaced'].remove(e[0])
     mid = (low[0]['x'] + low[-1]['x']) / 2 if len(low) >= 2 else W / 2
-    placed, lane_x = set(), None
+    placed, fired, lane_x = set(), set(), None         # switches and coils that have their part
     if pl['lane']:
         lane_x = round((pl['lane']['left'] + pl['lane']['right']) / 2, 1)
     device = {}
@@ -91,7 +91,7 @@ def fill(spec, pl):
             put(how, {'type': 'trigger', 'name': 'swPlunger', 'x': lane_x, 'y': y, 'role': 'impulse_plunger', 'power': 55, 'time': 0.4})
             put(how, {'type': 'kicker', 'name': 'BallRelease', 'x': lane_x, 'y': y - 55, 'role': 'trough_exit', 'kick_angle': 180, 'kick_force': 1, 'enabled': False})
             put(how, {'type': 'plunger', 'name': 'Plunger', 'x': lane_x, 'y': H, 'stroke': 80, 'speed_fire': 150})
-        elif s['conf'] < BUILD or s['part'] not in ('trigger', 'target', 'bumper'):
+        elif s['conf'] < BUILD or s['part'] not in ('trigger', 'target', 'bumper', 'spinner', 'kicker'):
             continue
         elif s['part'] == 'trigger':
             put(s, {'type': 'trigger', 'name': 'sw%d' % s['switch'], 'x': s['x'], 'y': s['y'], 'switch': s['switch'], 'label': s['name']}, m)
@@ -100,7 +100,36 @@ def fill(spec, pl):
             put(s, {'type': 'target', 'name': n + ('' if n not in [p.get('name') for p in parts] else 'b'), 'x': s['x'], 'y': s['y'], 'rot': s['rot'], 'switch': s['switch'], 'label': s['name'], 'size_x': round((s['face'] + (2.9 if s['face'] > 40 else 0)) / 1.35, 1)}, m)
         elif s['part'] == 'bumper':
             put(s, {'type': 'bumper', 'name': camel(s['name']), 'x': s['x'], 'y': s['y'], 'radius': s.get('radius', 28.5), 'switch': s['switch'], 'label': s['name']}, m)
+        elif s['part'] == 'spinner':
+            put(s, {'type': 'spinner', 'name': 'sw%d' % s['switch'], 'x': s['x'], 'y': s['y'], 'rotation': s['rot'], 'length': round(s['length']), 'switch': s['switch'], 'label': s['name']}, m)
+        elif s['part'] == 'kicker':
+            put(s, {'type': 'kicker', 'name': camel(s['name']), 'x': s['x'], 'y': s['y'], 'role': 'vuk', 'switch': s['switch'], 'coil': s['coil'], 'kick_angle': 180, 'kick_force': KICK, 'label': s['name']}, m)
+            fired.add(s['coil'])
         placed.add(s['switch'])
+    drops, mechs = [s for s in pl['switches'] if s['part'] == 'droptarget' and s['conf'] >= BUILD and s['switch'] in device], []
+    for s, up, down in drop_coils(drops, [e for e in spec['unplaced'] if 'coil' in e]):
+        if not up:                              # down for good after the first hit
+            continue
+        n = 'sw%d' % s['switch']
+        put(s, {'type': 'droptarget', 'name': n, 'x': s['x'], 'y': s['y'], 'rot': s['rot'], 'switch': s['switch'], 'label': s['name'], 'size_x': round((s['face'] if s['face'] > 40 else 46) / 1.1, 1)}, 'M5')
+        placed.add(s['switch'])
+        for e, kind in [(e, 'drop_reset') for e in up] + [(e, 'drop_trip') for e in down]:
+            fired.add(e['coil'])
+            m = next((m for m in mechs if m['coil'] == e['coil']), None)
+            if m is None:
+                mechs.append(m := {'coil': e['coil'], 'kind': kind, 'targets': [], 'label': e['label']})
+            m['targets'].append(n)
+    for c in pl['coils']:                       # a post that comes up out of the wood: a round wall that a coil moves
+        if c['how'].startswith('a bold empty ring'):
+            up = bool(re.search(r'\bup\b', c['name'], re.I))
+            put(c, {'type': 'wall', 'name': camel(c['name']), 'points': [[round(c['x'] + 12 * math.cos(k * math.pi / 6), 1), round(c['y'] + 12 * math.sin(k * math.pi / 6), 1)] for k in range(12)],
+                    'height': 50, 'visible': True, 'material': 'Metal', 'mech': True, 'label': c['name']}, 'M5')
+            parts[-1]['src'] += '; %s while its coil is on: a guess from its name' % ('up' if up else 'down')
+            parts[-1]['approx'] = True
+            mechs.append({'coil': c['coil'], 'kind': 'post', 'part': camel(c['name']), 'down_when_on': not up, 'label': c['name']})
+            fired.add(c['coil'])
+    if mechs:
+        spec['mechs'] = spec.get('mechs', []) + mechs
     for s in pl['slings']:
         put(s, {'type': 'wall', 'name': 'LeftSlingShot' if s['side'] == 'left' else 'RightSlingShot', 'points': s['points'], 'sling': [0, 1], 'height': 50, 'visible': True, 'material': 'Plastic White', 'switch': s['switch']})
         placed.add(s['switch'])
@@ -124,7 +153,7 @@ def fill(spec, pl):
     near = {('switch', s['switch']): s for s in pl['switches']}
     near.update({('coil', c['coil']): c for c in pl['coils']})
     for e in spec['unplaced']:
-        if e.get('switch') in placed and 'switch' in e:
+        if e.get('switch') in placed and 'switch' in e or 'coil' in e and e['coil'] in fired:
             continue
         if 'what' in e:
             done = {'flippers': {'LeftFlipper', 'RightFlipper'} <= have, 'outer walls': n > 0, 'lane guides': n > 0, 'shooter lane': 'Plunger' in have and pl['lane'], 'Drain': 'Drain' in have and len(d.get('out', [])) == 2}
@@ -138,11 +167,116 @@ def fill(spec, pl):
                 e['near_src'] = s['how']
         un.append(e)
     un += [{**g, 'milestone': 'M3', 'from': 'the assembly page: which way does it let a ball through?'} for g in pl.get('gates', [])]
+    un += [{'what': 'a ramp\'s entry: which ramp is it?', 'near': [r['x'], r['y']], 'width': r['width'], 'up': r['up'], 'plate': r['plate'], 'milestone': 'M4',
+            'from': '%s; its path from photos, its heights from the ramp\'s assembly drawing' % r['how']} for r in pl.get('ramps', [])]
     if pl.get('opened'):
         spec['opened'] = pl['opened']        # walls read_figures.py took for a mere line, and where
     spec['unplaced'] = un
     spec['_about'] = spec['_about'].replace('skeleton made by scripts/new_title.py', 'first draft made by scripts/draft_spec.py (skeleton: new_title.py, places: read_figures.py)')
     return spec
+
+
+KICK = 22         # how fast a hole throws the ball out: a guess, no manual says it. It crosses the table at that speed
+
+
+def drop_coils(targets, coils):
+    """[(target, coils that raise it, coils that drop it)], by the names: 3 BANK DROP, 1-BANK DROP, L 1-BANK DROP UP and DOWN."""
+    side = lambda n: (re.search(r'\b(L|R|C|U)(EFT|IGHT|TR|ENTER|PPER)?\b', n, re.I) or ' ')[0][:1].upper().strip()
+    of = [e for e in coils if re.search(r'\bdrop\b|\bbank\b.*\breset\b', e['label'], re.I)]
+    for t in targets:
+        mine = [e for e in of if side(e['label']) in ('', side(t['name']))]
+        yield t, [e for e in mine if not re.search(r'\bdown\b|\btrip\b', e['label'], re.I)], [e for e in mine if re.search(r'\bdown\b|\btrip\b', e['label'], re.I)]
+
+
+def run(floor, x, y, way, most=900):
+    """How far a ball rolls from a hole in a VPX direction before it meets something. The first 45 units are the hole's own mouth."""
+    u, v = math.sin(math.radians(way)), -math.cos(math.radians(way))
+    for k in range(20, most, 3):
+        i, j = int(round(y + k * v)), int(round(x + k * u))
+        if not (0 <= i < floor.lab.shape[0] and 0 <= j < floor.lab.shape[1]) or floor.lab[i, j] != floor.main and k > 45 or not floor.fits[i, j]:
+            return k
+    return most
+
+
+def aim(floor, x, y):
+    """The way a hole kicks, as far as a drawing tells: the longest free roll, not down the middle between the flippers. (VPX angle, how far)"""
+    (ax, ay), (bx, by) = sorted(floor.bats)
+    best = (0, 180)
+    far = {a: run(floor, x, y, a) for a in range(0, 360, 3)}
+    for a in far:
+        long = min(far[a], far[(a + 3) % 360], far[(a - 3) % 360])
+        u, v = math.sin(math.radians(a)), -math.cos(math.radians(a))
+        if v > 0.05:
+            at = x + (ay - y) / v * u
+            if ax + 60 < at < bx - 60 and (ay - y) / v <= long + 40:
+                long *= 0.4                              # straight into the drain
+        best = max(best, (long, a))
+    same = [a for a in far if min(far[a], far[(a + 3) % 360], far[(a - 3) % 360]) > 0.93 * best[0] and abs((a - best[1] + 180) % 360 - 180) <= 12]
+    return round(best[1] + sum((a - best[1] + 180) % 360 - 180 for a in same) / max(1, len(same))) % 360, best[0]
+
+
+def hang(spec, pl, floor):
+    """The drawn gates that hang across a way a ball really has. One-way only when the drawing shows its flap on one side and a ball on that side has a
+    way back to the flippers: else it swings both ways."""
+    drawn = [g for g in pl.get('gates_drawn', []) if g['conf'] >= BUILD and 'rot' in g]
+    out, solid = [], floor.solid | floor.hard
+    for g in drawn:
+        t = math.radians(g['rot'])
+        u, n = np.array([math.cos(t), math.sin(t)]), np.array([-math.sin(t), math.cos(t)])
+        c = np.array([g['x'], g['y']])
+        if not all(floor.near(floor.lab == floor.main, *(c + e * 34 * n), 14) for e in (1, -1)):
+            g['why'] = 'no floor on both sides of it: under a ramp or a plate, or the wrong place'
+            continue
+        end = []
+        for e in (1, -1):
+            k = 0
+            while k < 75 and 0 <= int((c + e * k * u)[1]) < solid.shape[0] and 0 <= int((c + e * k * u)[0]) < solid.shape[1] and not solid[int((c + e * k * u)[1]), int((c + e * k * u)[0])]:
+                k += 1
+            end.append(k)
+        if max(end) >= 75:                                # one end hangs free: its own length, and the round ears at its ends
+            end = [g['length'] / 2 + 18] * 2
+        out.append({'g': g, 'at': c + (end[0] - end[1]) / 2 * u, 'long': sum(end), 'n': n, 'u': u, 'way': g['way']})
+    while True:                                           # where a ball gets to when every one-way gate is shut from behind
+        cut = floor.fits.copy()
+        ways = [q for q in out if q['way'] is not None]
+        for q in ways:
+            cut &= ~floor.paint([('bar', tuple(q['at'] - q['u'] * (q['long'] / 2 + 6)), tuple(q['at'] + q['u'] * (q['long'] / 2 + 6)), 3)])
+        lab, _ = check_floor.FS.pieces(cut, 60)
+        at = lambda p: int(np.bincount(lab[max(0, int(p[1]) - 16):int(p[1]) + 17, max(0, int(p[0]) - 16):int(p[0]) + 17].ravel(), minlength=2)[1:].argmax()) + 1
+        to = lambda q: np.array([math.sin(math.radians(q['way'])), -math.cos(math.radians(q['way']))])
+        good, more = {at(floor.start)}, True
+        for x, y in floor.exits:
+            good.add(at((x, y)))
+        while more:
+            more = [q for q in ways if at(q['at'] - 34 * to(q)) not in good and at(q['at'] + 34 * to(q)) in good]
+            good |= {at(q['at'] - 34 * to(q)) for q in more}
+        stuck = [q for q in ways if at(q['at'] + 34 * to(q)) not in good]
+        if not stuck:
+            break
+        q = min(stuck, key=lambda q: q['g']['conf'])
+        q['way'] = None
+        q['g']['how'] += ', but a ball there would have no way back: both ways'
+    for k, q in enumerate(out, 1):
+        g = q['g']
+        spec['parts'].append({'type': 'gate', 'name': 'Gate_%02d' % k, 'x': round(float(q['at'][0]), 1), 'y': round(float(q['at'][1]), 1), 'rotation': round(g['rot'] if q['way'] is None else q['way'], 1), 'length': round(q['long']),
+                              'two_way': q['way'] is None, 'bracket': False, 'label': g['name'].title() or 'Gate', 'milestone': 'M3', 'approx': True,
+                              'src': 'read_figures: %s (confidence %.2f); %s' % (g['how'], g['conf'], 'which way is not known: the assembly page or a video' if q['way'] is None else 'one way: a guess from the flap\'s side')})
+    for g in pl.get('gates_drawn', []):
+        if g['conf'] < BUILD or 'why' in g:
+            spec['unplaced'].append({'what': 'gate: %s' % (g['name'] or 'by a plate'), 'near': [g['x'], g['y']], 'milestone': 'M3', 'from': g.get('why') or g['how']})
+
+
+def devices(spec, pl):
+    """What needs the finished floor: gates, and which way the holes kick."""
+    try:
+        f = check_floor.Floor(spec)
+    except SystemExit:
+        return
+    hang(spec, pl, f)
+    for p in spec['parts']:
+        if p.get('role') == 'vuk':
+            p['kick_angle'], far = aim(f, p['x'], p['y'])
+            p['src'] += '; kicks where the ball has the longest free way, %d units; angle and force are guesses' % far
 
 
 def mend(spec):
@@ -302,6 +436,7 @@ def main():
         spec['table']['height'] = pl['size'][1]
     fill(spec, pl)
     shut = mend(spec)
+    devices(spec, pl)
     name = os.path.splitext(os.path.basename(a.out))[0] + '-lights.json'
     spec['table']['lights_file'] = name
     dump_spec(spec, a.out)
