@@ -10,7 +10,8 @@ comparison pictures and the finished models stay on SERVER in the title's work f
   Colours, materials, textures, nodes and their moves in the file are ignored without a word: apply every transform before writing.
 - Colour comes from the image the part names, times the material's `base_color` (`fs_basic.sc`): keep that white.
 - One `.glb` per part, even when four parts share a shape.
-- `rot_z` of a primitive turns the same way as a target's `rot` (both use `MatrixRotateZ`). JSON name: `prim_rot1_z`. Slide: `prim_trans_z` (`TransZ`).
+- A primitive is moved in this order (`Primitive::RecalculateMatrices`): size, `prim_trans` (TransX/Y/Z), `prim_rot1` (RotX/Y/Z), `prim_rot2` (ObjRotX/Y/Z), position.
+  So one part can slide on a swinging part (Trans), swing with it (RotX) and stand turned on the table (`prim_rot2_z`). Turning about z goes the way a target's `rot` does.
 - No play: `toy` true, `collidable` false, `hitEvent` false.
 
 ## The way that worked
@@ -25,6 +26,9 @@ comparison pictures and the finished models stay on SERVER in the title's work f
 4. **Blender for the end** (`scripts/toy_blender.py`, headless): reduce the triangles with more kept on face, hands and feet, and render the finished
    `.glb` with its texture. The texture is computed place by place from the shape (folds dark, edges light), so no photo is in it.
 5. **Place** (`scripts/place_models.py` + `titles/<set>/looks-models.json`), convert offline, convert back, compare the numbers.
+6. **A shop's picture of the single part is the best check**: white background, so its outline is exact, and it shows sides no table photo does. Its camera
+   comes from a few places read by eye, then from laying the model's outline on the photo's. A face alone is nearly flat and fits two directions:
+   let the outline choose.
 
 ## Traps
 
@@ -34,7 +38,10 @@ comparison pictures and the finished models stay on SERVER in the title's work f
 | Two photos pulled the whole solve off (one camera ran away to infinity) | Little floor in view, nearly no perspective | Leave them out; fit their camera afterwards to the solved landmarks |
 | The face looked wrong while the outline was 1.5 units off | Outlines don't see brows, eyes, mouth | Face close-ups from four sides each round |
 | Blender stopped at 24,000 triangles instead of 3,000 | A vertex weight of 0 means "never touch" | Weights never reach 0 (`reduced`) |
-| Smart UV Project cut a small rough figure into hundreds of pieces | Its angle limit breaks at every fold | `toy_mesh.atlas`: 165 pieces and a third fewer vertices |
+| Smart UV Project cut a small rough figure into hundreds of pieces | Its angle limit breaks at every fold | `toy_mesh.atlas`: patches grow while they stay nearly flat; what would lie over itself becomes a patch of its own |
+| A jagged line along the arms | The shadow estimate looked farther (8 units) than `within` reaches | Set `toy_mesh.WIDE` before colouring |
+| Dark specks on a light arm | A hair-thin fold painted over its big neighbour | `bake` paints the large triangles first and never overpaints a covered place |
+| Texture places that are not numbers | One triangle without area | It takes its neighbours' direction; `write_glb` refuses such numbers |
 | Python took minutes for one mesh | Every point tested every part | `within` skips parts that are far away; `field` works only near the surface |
 | Blender at low priority never finished | Game tests fill all cores | Normal priority, 3 threads. The helper uses the graphics card only while no VPinballX runs |
 
@@ -52,13 +59,14 @@ All 58 files of `source\stern-site` were looked at on contact sheets (4 are tiny
 | `d0617d71` (Premium), `be72b5bc` (other edition) | all four from above | hidden: the gate plate is up |
 | `c635fa5a`, `b81c37e7` (other edition, dark metal paint) | crypt pair; house pair, front right and front | hidden |
 | Manual p56, drawings 5.33 and 5.35; p55, 5.32 | - | **the whole skull as a wire mesh**, from the front right and from behind |
-| `web-ref\gargoyle` (references only) | straight front, exact side view, left side, inside of the wings | - |
+| `web-ref\gargoyle` (references only) | straight front, exact side view, left side, inside of the wings; `PART_*`: the single part from the left and below, from the front and below, from its right | - |
+| `web-ref\skull` (references only) | - | `PART_skull-on-scoop`: the whole head with its seams, from the front and its left; `plate1` to `plate6`: the order of the crypt door's moves |
 
 - **"Four alike" is right**, and measured: one shape fits all four with a misfit of 1.13 (1 = the reading error alone). None is mirrored: every one leans on
   its own left hand, and its right hand hangs over the right knee.
 - **"The manual shows only a part number" is right for the gargoyle, wrong for the skull**: 5.35 is a true projection (seven points fit within 3 units).
 - Each gargoyle is turned 4 to 6 degrees to its left against its bracket, all four the same way.
-- **Two paints exist.** Stern's photos show lilac grey. An LE sold as no. 358 and an LE filmed out of its box are dark pewter. Both textures are made.
+- **Two paints exist.** Stern's photos show lilac grey. An LE sold as no. 358 and an LE filmed out of its box are dark pewter. Both textures are made: `gargoyle.png` (lilac, used) and `gargoyle_dark.png` (same layout).
 
 ## Elvira: measured sizes (VPX units, 47.06 = 1 inch)
 
@@ -68,7 +76,9 @@ All 58 files of `source\stern-site` were looked at on contact sheets (4 are tiny
 | Gargoyle: wing tips above the soles, apart | 63; 24.5 | measured, +-1 |
 | Gargoyle: feet, outer toe to outer toe | 24 | measured, +-0.6 |
 | Bracket tops (where they stand) | 66.7 above the playfield | measured, +-1.5: four soles 66.0 to 67.4, front edges 64.1 to 69.3 |
-| Skull: height, width, depth | 58, 40, 62 | measured: face from photos, back from 5.35, +-3 |
+| Skull: height, width, depth | 57, 40, 61 | measured: face from photos, back from 5.35, both checked on the picture of the single part (0.9 off on average) |
+| Skull: how far it slides on the scoop | 17.9 back and 4.0 up from where it is shown | measured by the crypt's worker on two pictures; here on one: 14.5 and 5.2, +-3 |
 | Skull: between the pupils | 17.9 | measured, +-1.5 |
 | Skull: chin above the playfield when shown | about 3.5 | measured, +-1.8 |
-| Gargoyle's back, underside | - | estimated from the side view; no picture shows them straight on |
+| Gargoyle's underside | soles and seat level | measured: two pictures from below, outline 1.4 and 1.5 off on average |
+| Gargoyle's back | - | estimated from two side views; no picture shows it straight on |
