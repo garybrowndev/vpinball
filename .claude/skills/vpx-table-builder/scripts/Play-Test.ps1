@@ -33,7 +33,7 @@ param(
    [Alias('Machine')][ValidateSet('auto', 'server', 'cabinet')][string]$On = 'auto',   # -Machine works too ($Host is reserved)
    [int]$CabinetMax = 3,         # measured 2026-12-21 (SKILL.md "Cabinet test runs"): 3 copies hold real time, 4 don't
    [string]$SlotDir = 'F:\Spike2\builder\slots',
-   [int]$MaxServerCopies = 3,   # Gary, 2026-12-21: at most 3 VPX on SERVER at once, all sessions counted (4 froze his RDP)
+   [int]$MaxServerCopies = 3,   # Gary, 2026-12-21 5:50 PM: 3, all sessions counted (4 froze his RDP; 2 for a while that day, before the restart and the below-normal priority)
    [string]$Work = 'F:\Spike2\builder',
    [string]$Ini = 'F:\Spike2\builder\test\server-test.ini',
    [string]$PinMameBase = 'F:\Spike2\builder\pinmame-test',   # roms junction + nvram the runs copy
@@ -307,7 +307,7 @@ for ($k = 0; $k -lt $Runs; $k++) {
    for ($i = 0; $i -lt 5; $i++) { Start-Sleep -Seconds 1; Step-Watch }   # stagger, and let this copy show up before the next count
    $new = @(Get-Process VPinballX* -ErrorAction SilentlyContinue | Where-Object { $_.Id -notin $before } | ForEach-Object Id)
    $script:myPids += $new
-   foreach ($id in $new) { $pidRun[$id] = $k }
+   foreach ($id in $new) { $pidRun[$id] = $k; try { (Get-Process -Id $id).PriorityClass = 'BelowNormal' } catch { } }   # Gary works on SERVER: his windows come first
 }
 while (@($jobs.Values | Where-Object State -eq 'Running').Count -or $cabLive) {
    Start-Sleep -Seconds 1
