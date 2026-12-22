@@ -593,8 +593,37 @@ Claude M6.10). Cabinet, one copy each, game speed 1.00, no script errors. VPW on
 | Tap pass, 70 ms | 10 of 10 | 10 of 10 |
 | Live catch, VPW off (must bounce) | 0 of 6 stopped | 0 of 10 stopped |
 
-A dropped ball takes longer to settle on the flatter bat, but it always does (12 of 12). Proofs 3 and 4 are open: no exit angle and no aim
-has been measured at 74.
+A dropped ball takes longer to settle on the flatter bat, but it always does (12 of 12).
+
+**Proof 3, exit angles (2026-12-21, cabinet, VPW on).** Median angle as the ball leaves the bat (0 = straight up, away from the flipper's own
+side is positive) and speed in units per 10 ms. At 70: 2,148 strokes in 83 runs of builds with these flippers. At 74: 568 in 16 runs. Both
+flippers together, the right one mirrored.
+
+| % down the bat | Angle at 70 | Speed | Angle at 74 | Speed |
+|--:|--:|--:|--:|--:|
+| 40 | 0.3 | 59 | 2.4 | 56 |
+| 44 | 0.6 | 61 | 3.9 | 56 |
+| 50 | 2.8 | 60 | 4.2 | 58 |
+| 54 | 4.1 | 59 | 4.9 | 59 |
+| 58 | 5.8 | 59 | 7.0 | 57 |
+| 62 | 9.2 | 56 | 9.4 | 55 |
+| 66 | 11.0 | 54 | 12.4 | 53 |
+| 70 | 13.9 | 51 | 14.5 | 50 |
+| 74 | 16.9 | 48 | 16.5 | 49 |
+| 78 | 19.0 | 47 | 19.1 | 46 |
+| 82 | 23.1 | 44 | 23.2 | 43 |
+| 86 | 25.9 | 42 | 25.7 | 42 |
+| 90 | 29.9 | 40 | 30.2 | 38 |
+
+- The ball leaves 1 to 3 degrees wider from 40 to 68 %, and the same from 72 % on. One point scatters by about 1 degree either way; 4 % of
+  the strokes at 74 go more than 4 degrees astray, 2 % at 70. Strokes in one run repeat too closely, so compare several runs.
+- **Backhands are weaker** (35-40 instead of 41-48). The left ramp backhand goes up and rolls back, 0 of 8 made (at 70 the suite made 6 of 10).
+- **Proposed start aims at 74** (tried on r132e74, without the new left ramp entrance and garage mouth): right ramp L 63 (5 of 6), crypt L 73
+  (9 of 11 into 76 first), right orbit L 82, right loop L 84, right 3-bank L 88.5, For Sale L 57 (1 of 18 at 57-60: still very hard), left ramp
+  R 67 (5 of 6), trunk lock R 68 (not tried), garage R 60.5 (4 of 6 into 41), house R 42 (13 of 19 into 43 at 40-44; at 50 only 1 of 5),
+  left orbit R 76.5 (6 of 6 into 32), trunk targets 25 / 26 / 27 R 85.5 / 82.5 / 81, crypt backhand R -2 (5 of 5 into 76).
+
+Proof 3's shot map (the suite) and proof 4 are open.
 
 The generator follows the end angle by itself for the VPW flipper triggers and the test's bat positions. With
 both bats held up, ours drains 12 of 12 with this side's bat at 70 and at 74 (the other at 70). What the real game does then isn't known.
