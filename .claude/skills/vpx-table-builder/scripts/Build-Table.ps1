@@ -1,5 +1,5 @@
 # Build one revision of a table from its spec, offline on SERVER, and check it. Writes a NEW folder every time.
-#   pwsh -File Build-Table.ps1 -Title ehoh -Rev r6 [-AutoTest]
+#   pwsh -File Build-Table.ps1 -Title ehoh -Rev r6 [-AutoTest [-RealRandom]]
 # Steps (each prints its receipt; the build stops at the first failure):
 #   1. gen_table.py: spec -> VPZ folder pack           5. round trip: .vpx -> pack, diff against the generated pack
 #   2. Test-VbsSyntax: compile check + name clashes     6. -Audit: no part-load errors
@@ -12,6 +12,7 @@ param(
    [Parameter(Mandatory)][string]$Rev,              # r1, r2 ... never reused
    [switch]$AutoTest,                               # test build: the AUTOTEST harness, " AUTOTEST" in the file name
    [switch]$Physics,                                # with -AutoTest: only the physics test items (spec test.physics) + flipper shots
+   [switch]$RealRandom,                             # with -AutoTest: keep the real table's randomness (difficulty 0.2, scatter, Randomize): the final proof before an install; without it a test build repeats
    [switch]$SkipLoadCheck,                          # test build without step 8 (the short VPX run)
    [int]$LoadSeconds = 45,                          # step 8's run: load errors show in the first seconds
    [string]$Work = 'F:\Spike2\builder',             # SERVER work root, outside the repo (manual art, builds)
@@ -34,7 +35,7 @@ New-Item -ItemType Directory -Force "$out\pref" | Out-Null   # each revision's o
 function Step($n, $m) { "== $n. $m" }
 
 Step 1 'generate pack'
-$genArgs = @($spec, $Template, "$out\pack", $workTitle) + $(if ($AutoTest) { '--autotest' } else { @() }) + $(if ($Physics) { '--physics' } else { @() })
+$genArgs = @($spec, $Template, "$out\pack", $workTitle) + $(if ($AutoTest) { '--autotest' } else { @() }) + $(if ($Physics) { '--physics' } else { @() }) + $(if ($RealRandom) { '--real-random' } else { @() })
 python -I -X utf8 (Join-Path $PSScriptRoot 'gen_table.py') @genArgs
 if ($LASTEXITCODE) { throw 'gen_table.py failed' }
 
@@ -77,11 +78,11 @@ Copy-Item (Join-Path $tp 'spike2-table.ini') (Join-Path $out "$stem.ini")
 Step 8 'build info'
 # what this build was made from: the spec (copied beside it) and the generator. Install-Cabinet.ps1 installs a build only
 # when a passing suite report (Suite-Test.ps1) has the same two hashes: an AUTOTEST build and the real build of one spec
-# and one generator are the same table. The harness (templates/autotest.vbs) is left out: it is only in test builds.
+# and one generator are the same table. The harness (templates/autotest*.vbs) is left out: it is only in test builds.
 Copy-Item $spec (Join-Path $out 'spec.json')
-$genFiles = @(Get-Item (Join-Path $PSScriptRoot 'gen_table.py')) + @(Get-ChildItem (Join-Path $skill 'templates') -File | Where-Object Name -ne 'autotest.vbs' | Sort-Object Name)
+$genFiles = @(Get-Item (Join-Path $PSScriptRoot 'gen_table.py')) + @(Get-ChildItem (Join-Path $skill 'templates') -File | Where-Object Name -notlike 'autotest*.vbs' | Sort-Object Name)
 $genHash = (Get-FileHash -InputStream ([IO.MemoryStream]::new([Text.Encoding]::UTF8.GetBytes((($genFiles | ForEach-Object { "$($_.Name) $((Get-FileHash $_.FullName).Hash)" }) -join "`n"))))).Hash
-[ordered]@{ rev = $Rev; autotest = [bool]$AutoTest; spec_sha256 = (Get-FileHash $spec).Hash; generator_sha256 = $genHash
+[ordered]@{ rev = $Rev; autotest = [bool]$AutoTest; real_random = [bool]$RealRandom; spec_sha256 = (Get-FileHash $spec).Hash; generator_sha256 = $genHash
    generator_files = @($genFiles.Name); git_head = (git rev-parse HEAD); git_dirty = [bool](git status --porcelain -- $skill); built = (Get-Date -Format s) } |
    ConvertTo-Json | Set-Content (Join-Path $out 'build-info.json') -Encoding utf8
 "spec sha256 $((Get-FileHash $spec).Hash)  generator sha256 $genHash"

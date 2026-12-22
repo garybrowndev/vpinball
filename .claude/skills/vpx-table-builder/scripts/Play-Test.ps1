@@ -22,6 +22,8 @@
 #   game needs before the shot counts; wait = seconds for its motor, default 2)
 #   'flip:R:50 x5 newgame expect 43 54'   (newgame = every try in a game of its own: a slam tilt, coins, START. For what a game
 #   offers once, like the lit house. About 25 s more per try)
+#   'skill d51 x4', 'flip:L:50 x3 newgame', 'lamps 183'   (a real skill shot: the game's own first ball, plunged from 51 deep and left
+#   alone; the newgame item gives each further one its game. Read the FLASH lines. 'skill x3' without a depth puts the ball at the lane)
 # -Tag puts this play test's runs in build\<Rev>\<Tag>\ (a new folder), so repeated tests of one build never mix logs.
 param(
    [Parameter(Mandatory)][string]$Title,
@@ -105,7 +107,9 @@ if ($Scenario) {
          "fine;$($Matches[1]);$($Matches[2]);$($Matches[3]);$($Matches[4]);0;0;0;;0"
       } elseif ($c -match '^\s*skill\b') {   # the skill shot: each served ball is plunged and dropped through the spec's top lane first (N times)
          if (-not $s.test.skill_switch) { throw 'the spec has no test.skill_switch' }
-         $cases["skill:$($s.test.skill_switch)"] = @("$($s.test.skill_switch)"); "skill;;;;;;$rep;0;;0"
+         if ($c -match '\sd(\d+(?:\.\d+)?)\b') {   # 'skill d51 x4': the game's own ball, plunged from that depth and left alone (a real skill shot; read the FLASH lines)
+            $cases["skill:d$($Matches[1])"] = @(); "skill;$($Matches[1]);;;;;$rep;0;;0"
+         } else { $cases["skill:$($s.test.skill_switch)"] = @("$($s.test.skill_switch)"); "skill;;;;;;$rep;0;;0" }
       } elseif ($c -match '^\s*lamps\s+([\d ,]+)$') {   # these lamps must light; every flash of them is logged (FLASH)
          $needLamps = @($Matches[1] -split '[ ,]+' | Where-Object { $_ }) -join ','; "lamps;;;;;;0;0;$needLamps;0"
       } else { throw "cannot read the scenario '$c' (name: x,y vx,vy [roll 0..1] [xN] [gate] [expect 32 83])" }
@@ -122,7 +126,7 @@ elseif ($old -and $auto) { $autoHosts = @('server'); "note: run$($old[0])\at.log
 $shots = Join-Path $out 'shots'
 New-Item -ItemType Directory -Force $shots | Out-Null
 $checks = $spec
-if ($Scenario) {   # the report checks only these situations (none when they are all physics items: physics_report.py judges those); the table's parts stay (ramps, for the hop filter)
+if ($Scenario) {   # the report checks only these situations (none when they are all physics items: physics_report.py judges those, repeat_report.py the phys:repeat ones); the table's parts stay (ramps, for the hop filter)
    $checks = Join-Path $out 'scenario.json'
    [ordered]@{ scenario = $cases; parts = $s.parts; test = @{ lock_watch = $s.test.lock_watch } } | ConvertTo-Json -Depth 30 | Set-Content -LiteralPath $checks -Encoding utf8
 }
