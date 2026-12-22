@@ -8,6 +8,7 @@ use a page number from another title. This finds them. It writes into the work f
   index.json   the contents list, every figure caption with its page, and the top-view playfield figures under fixed names
                (drivers, switches, lights, rubbers, assemblies_top, assemblies_bottom): page, vector or picture, wood frame
 and prints the same, plus:
+  --page       a figure that was not found, by hand: --page switches=7 lights=9 (older manuals have no "Figure 4.2.1" captions)
   the frame    of each vector top view in PDF points, for render_figure.py: the best pair of long side lines with the
                playfield's shape. Most manuals have only pictures: there the frame comes from the picture, good to a point.
   the check    with --devices (Get-DeviceList.ps1): every ID and board address in the Driver, Switch and Light Reference
@@ -138,8 +139,13 @@ def picture_frame(page):
     return [round(float(v) / z, 2) for v in (outer(side, a, -1), outer(level, t, -1), outer(side, b, 1), outer(level, e, 1))]
 
 
-def figures(doc):
+def figures(doc, by_hand=()):
     caps, tops = [], {}
+    for v in by_hand:
+        name, n = v.split('=')
+        if name not in TOP_VIEWS or not n.isdigit() or not 1 <= int(n) <= len(doc):
+            raise SystemExit('--page %s: one of %s, =, a page from 1 to %d' % (v, ', '.join(TOP_VIEWS), len(doc)))
+        tops[name] = {'page': int(n), 'figure': 'by hand'}
     for n, page in enumerate(doc, 1):
         for m in re.finditer(r'Figure\s+(\d+\.\d+\.\d+)\.?\s*([^\n]+)', page.get_text()):
             caps.append((m.group(1), m.group(2).strip(), n))
@@ -240,6 +246,7 @@ def main():
     ap.add_argument('pdf')
     ap.add_argument('out', help='the title\'s manual folder on SERVER')
     ap.add_argument('--devices', help='VPMU\'s device list of the set (Get-DeviceList.ps1)')
+    ap.add_argument('--page', nargs='*', default=[], metavar='VIEW=PAGE', help='top views that are not found by their caption, e.g. switches=7')
     ap.add_argument('--write-devices', metavar='CSV', help='no ROM set here: write the device list from the manual\'s own tables')
     a = ap.parse_args()
     import fitz
@@ -251,14 +258,14 @@ def main():
             for n, page in enumerate(doc, 1):
                 f.write('\n===== PAGE %d =====\n%s' % (n, page.get_text()))
     toc = contents(doc)
-    caps, tops = figures(doc)
+    caps, tops = figures(doc, a.page)
     with open(os.path.join(a.out, 'index.json'), 'w', encoding='utf-8') as f:
         json.dump({'pdf': os.path.basename(a.pdf), 'pages': len(doc), 'top_views': tops, 'contents': toc, 'figures': caps}, f, indent=1, ensure_ascii=False)
     print('%s: %d pages, %d headings, %d figure captions -> %s' % (os.path.basename(a.pdf), len(doc), len(toc), len(caps), os.path.join(a.out, 'index.json')))
     for name in TOP_VIEWS:
         f = tops.get(name)
         if not f:
-            print('  %-18s NOT FOUND: look for it by hand' % name)
+            print('  %-18s NOT FOUND: look for it by hand and give it with --page %s=<page>' % (name, name))
         elif f['vector']:
             print('  %-18s p%d, vector (%d paths), frame %s' % (name, f['page'], f['paths'], '%s, aspect %s' % (f['frame_pt'], f['aspect']) if f['frame_pt'] else 'not recognised: read it from the longest lines'))
         else:

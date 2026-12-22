@@ -22,7 +22,7 @@ aspect makes it (`manual_index.py` prints both).
 | `coils` | yes | `auto_plunger` is read; the others are for reading and coverage: the boards fire flippers, slings and pops themselves |
 | `flipper_eos` | yes | `left`, `right`, for the lower pair |
 | `unplaced` | no | devices without a position (`new_title.py`); not built, counted as MISSING |
-| `opened` | no | what `read_figures.py` took out of the read walls, and where; a record, nothing reads it |
+| `opened` | no | what `read_figures.py` and `draft_spec.py` changed on the read walls, and where: each one is a guess to look at |
 | `mended` | no | what `check_floor.py --mend` opened in a draft's walls, and where: each one is a guess to look at |
 | `shots`, `test`, `flipper_shots`, `suite`, `plunge_tests` | no | tests: SKILL.md. Without `suite.shots` the suite starts with the basic check |
 | `mechs`, `locks`, `motors`, `flaps` | no | from M5 on. `mechs` kinds: `post`, `drop_reset`, `gate`, `magnet` |

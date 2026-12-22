@@ -6,6 +6,8 @@
 The skeleton is new_title.py's (every number from the device list). Into it go the parts with a confidence of 0.5 or more: flippers,
 rollovers, targets, pops, slings, posts, bands, walls, the shooter lane with its plunger, and the drains. The rest stays in "unplaced"
 with "near": the place of its number on the figure. Every part's "src" says how it was found and how sure that is.
+Then check_floor.py mends the read walls, as with --mend: pockets, level floors, walls just before a target ("opened" lists it). A part no
+ball gets to after that is on the page to look at, however sure its place looked: a wall too many, or the wrong place.
 Writes the draft, <name>-lights.json beside it (the inserts, in the form gen_table.py reads: table.lights_file) and look.html with its
 pictures. All of it in the work folder: the pictures are cut from Stern's manual and never go into the repo. Copy the draft to
 titles/<set>/spec.json when it has been looked through.
@@ -24,8 +26,10 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import numpy as np                                    # noqa: E402
 from PIL import Image, ImageDraw                      # noqa: E402
 
+import check_floor                                    # noqa: E402
 import new_title                                      # noqa: E402
 import read_figures as RF                             # noqa: E402
+from gen_table import inside_any_wall                 # noqa: E402
 from spec_fmt import dump_spec                        # noqa: E402
 
 from read_figures import BUILD, REST                  # noqa: E402
@@ -50,7 +54,7 @@ def fill(spec, pl):
             part['approx'] = True
         parts.append(part)
     # flippers: the lower pair, then any other
-    fl = pl['flippers']
+    fl = [f for f in pl['flippers'] if f['conf'] >= BUILD]
     low = sorted([f for f in fl if f['y'] > 0.7 * H], key=lambda f: f['x'])
     names = {}
     if len(low) >= 2:
@@ -141,6 +145,30 @@ def fill(spec, pl):
     return spec
 
 
+def mend(spec):
+    """check_floor.py's mending on the draft. Returns the switches no ball gets to afterwards."""
+    try:
+        check_floor.mend(check_floor.Floor(spec))
+        spec['opened'] = spec.get('opened', []) + spec.pop('mended')
+        f = check_floor.Floor(spec)
+        shut = f.no_way()
+    except SystemExit as e:           # no two flippers, or no room above them: nothing to roll a ball on
+        print('the floor was not looked at: %s' % e)
+        return set()
+    for p in [p for p in spec['parts'] if p.get('role') == 'drain' and not p.get('fit_ok')]:         # gen_table.py builds no hole a ball can't lie in
+        rest = dict(spec, parts=[q for q in spec['parts'] if q is not p])
+        if inside_any_wall(rest, p['x'], p['y'], 25.5):
+            near = sorted((math.hypot(dx, dy), p['x'] + dx, p['y'] + dy) for dx in range(-60, 61, 3) for dy in range(-60, 61, 3))
+            at = next((q[1:] for q in near if f.lab[int(q[2]), int(q[1])] == f.main and not inside_any_wall(rest, *q[1:], 26.5)), None)
+            if at:
+                p.update(x=at[0], y=at[1])
+                p['src'] += '; moved to the nearest place with room for a ball'
+    for p in shut:
+        p['approx'] = True
+        p['src'] += '; no ball gets to it: a wall too many, or the wrong place'
+    return {p['switch'] for p in shut}
+
+
 def lights(pl):
     """The lamps in lights_file form, already in table units."""
     out = []
@@ -172,7 +200,7 @@ WHY = [
 ]
 
 
-def looks(man, pl, folder, spec):
+def looks(man, pl, folder, spec, shut=()):
     """look.html: one small picture per thing below the confidence that needs no look, by milestone. On top what milestone 1 still lacks."""
     when = {(k, e[k]): e['milestone'] for e in spec['parts'] + spec['unplaced'] for k in ('switch', 'coil') if isinstance(e.get(k), int) and 'milestone' in e}
     items = []
@@ -181,6 +209,9 @@ def looks(man, pl, folder, spec):
                              ('lamps', 'lights', lambda p: 'lamp %s %s' % ('-'.join(str(v) for v in sorted({p['lamps'][0], p['lamps'][-1]})), p['name']))):
         boxes = {}
         for p in pl[kind]:
+            if kind == 'switches' and p['switch'] in shut:
+                items.append((kind, page, [name(p)], p, 'no ball gets to it: a wall too many, or the wrong place'))
+                continue
             if p['conf'] >= RF.LOOK or kind == 'coils' and p['how'] != 'label' or p.get('part') == 'gi':
                 continue                      # a bulb under a plastic: its number stands about where it is, and nothing plays against it
             if kind == 'switches' and (p['part'] in ('flipper', 'wall') or re.match('trough', p['name'], re.I)):
@@ -270,6 +301,7 @@ def main():
     if not spec['table'].get('height'):
         spec['table']['height'] = pl['size'][1]
     fill(spec, pl)
+    shut = mend(spec)
     name = os.path.splitext(os.path.basename(a.out))[0] + '-lights.json'
     spec['table']['lights_file'] = name
     dump_spec(spec, a.out)
@@ -278,7 +310,7 @@ def main():
     print('\ndraft: %s' % a.out)
     new_title.left(a.out)
     man = RF.Manual(SimpleNamespace(pdf=a.pdf, index=a.index, out=folder, fresh=None, frame=a.frame))
-    rows = looks(man, pl, folder, spec)
+    rows = looks(man, pl, folder, spec, shut)
     by = {}
     for r in rows:
         by[r[1]] = by.get(r[1], 0) + 1
