@@ -140,16 +140,16 @@
   },
   {
    "name": "HwSlingL", "material": "HwRubber", "static_rendering": false, "smooth": 60, "pivot": [205, 1545, 0],
-   "_what": "rubber round the three posts of p17/p38, 5.9 thick (measured in the close-ups: 11.7 across). Outer line 14.7 from the posts' middles: p17 and the close-ups say 13.4 on the lower side, the LE photo shows it 2 to 3.5 further out on the kicking side, and the arm behind it. The arm is on no photo: the printed plates hide it, so its place behind the hole in the playfield is estimated",
+   "_what": "rubber round the three posts of p17/p38, 5.9 thick (measured in the close-ups: 11.7 across). The slingshot walls have the same outline (after M7.2). The third post is on no figure: 173.9,1581 is where p17's lane face (159.2) and lower face meet it. Outer line 14.7 from the posts' middles: p17 and the close-ups say 13.4 on the lower side, the LE photo shows it 2 to 3.5 further out on the kicking side, and the arm behind it. The arm is on no photo: the printed plates hide it, so its place behind the hole in the playfield is estimated",
    "items": [
-    {"shape": {"band": [[175, 1432.6], [242.4, 1624], [171.5, 1583]], "R": 8.8, "tube": 5.9, "h": 25.5, "cell": "rubber"}},
+    {"shape": {"band": [[175, 1432.6], [242.4, 1624], [173.9, 1581]], "R": 8.8, "tube": 5.9, "h": 25.5, "cell": "rubber"}},
     {"shape": {"slab": [[-7, -4.5], [1, -4.5], [1, 4.5], [-7, 4.5]], "h": [2, 34], "bevel": 1, "cell": "steel"}, "at": [[211.8, 1537, 0, -19.4]]}
    ]
   },
   {
    "name": "HwSlingR", "material": "HwRubber", "static_rendering": false, "smooth": 60, "pivot": [664.5, 1545, 0],
    "items": [
-    {"shape": {"band": [[694.6, 1432.7], [627.1, 1624], [698, 1583]], "R": 8.8, "tube": 5.9, "h": 25.5, "cell": "rubber"}},
+    {"shape": {"band": [[694.6, 1432.7], [627.1, 1624], [695.7, 1581]], "R": 8.8, "tube": 5.9, "h": 25.5, "cell": "rubber"}},
     {"shape": {"slab": [[-7, -4.5], [1, -4.5], [1, 4.5], [-7, 4.5]], "h": [2, 34], "bevel": 1, "cell": "steel"}, "at": [[657.8, 1537, 0, 199.4]]}
    ]
   },
@@ -157,14 +157,14 @@
    "name": "HwSlingHitL", "material": "HwRubber", "static_rendering": false, "visible": false, "smooth": 60, "pivot": [205, 1545, 0],
    "_what": "the same rubber pushed out 14 by the arm (estimated: the hole in the playfield reaches about 23 past the rubber)",
    "items": [
-    {"shape": {"band": [[175, 1432.6], [242.4, 1624], [171.5, 1583], [225, 1532.4]], "R": 8.8, "tube": 5.9, "h": 25.5, "cell": "rubber"}},
+    {"shape": {"band": [[175, 1432.6], [242.4, 1624], [173.9, 1581], [225, 1532.4]], "R": 8.8, "tube": 5.9, "h": 25.5, "cell": "rubber"}},
     {"shape": {"slab": [[-7, -4.5], [1, -4.5], [1, 4.5], [-7, 4.5]], "h": [2, 34], "bevel": 1, "cell": "steel"}, "at": [[225, 1532.4, 0, -19.4]]}
    ]
   },
   {
    "name": "HwSlingHitR", "material": "HwRubber", "static_rendering": false, "visible": false, "smooth": 60, "pivot": [664.5, 1545, 0],
    "items": [
-    {"shape": {"band": [[694.6, 1432.7], [627.1, 1624], [698, 1583], [644.6, 1532.4]], "R": 8.8, "tube": 5.9, "h": 25.5, "cell": "rubber"}},
+    {"shape": {"band": [[694.6, 1432.7], [627.1, 1624], [695.7, 1581], [644.6, 1532.4]], "R": 8.8, "tube": 5.9, "h": 25.5, "cell": "rubber"}},
     {"shape": {"slab": [[-7, -4.5], [1, -4.5], [1, 4.5], [-7, 4.5]], "h": [2, 34], "bevel": 1, "cell": "steel"}, "at": [[644.6, 1532.4, 0, 199.4]]}
    ]
   }

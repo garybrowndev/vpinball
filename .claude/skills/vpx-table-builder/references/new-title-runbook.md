@@ -106,26 +106,27 @@ The draft puts in what a flat table can have. All other devices are in `unplaced
 
 ## How it went on Elvira
 
-Before = the documented steps at commit 508e45a8b, typed one by one. After = `Start-Title.ps1`, from an empty folder. Both on SERVER, 2026-12-22,
-with other sessions' tests running beside them; no number from `titles/ehoh/` went in, no hand touched the spec.
+Before = the documented steps at commit 508e45a8b, typed one by one. After = `Start-Title.ps1` from an empty folder, with the tools of the same day's end; the
+last fix came after its first test run, so the numbers from the mend on are from a second one (`-From mend`). Both on SERVER, 2026-12-22, with other
+sessions' tests running beside them. No number from `titles/ehoh/` went in, and no hand touched the spec.
 
 | | Before | After |
 |:--|:--|:--|
 | Commands, and values typed from one step into the next | 11, 6 values | 1, 0 values |
 | Hand fixes before a ball could be played | 0 | 0 |
-| From the start to a build that can be played (with its ROM folder) | 9 min | 9 min |
-| All tests done as well | 24 min, two copies at once | 22 min, one copy |
+| From the start to a build that can be played (with its ROM folder) | 9 min | 10 min |
+| All tests done as well | 24 min, two copies at once | 23 min, one copy |
 | Basic check | 10 of 10 | 10 of 10 |
-| A ball let go everywhere | 121 of 122 came back | 133 of 133 |
+| A ball let go everywhere | 121 of 122 came back | 134 of 134 |
 | Switches walled off, or behind a wall's edge (of 25) | 15 | 0 |
-| Plain play test | 10 faults, 4 lamps dark | none, all 112 lamps lit |
-| Switches real flipper shots closed, every 10 % of the bats, three each (without slings and lanes) | 25, 26, 27, 74, 91 | 25, 27, 45, 46, 65, 66, 67, 74, 75, 89, 90, 91 |
+| Switches closed in the plain play test (of 25) | 18 | 25 |
+| Balls trapped or not back in it | 10 lines | none |
+| Switches flipper shots closed, every 10 % of the bats, three each (without slings and lanes) | 25, 26, 27, 74, 91 | 25, 32, 45, 46, 65, 66, 67, 74, 75, 90, 91 |
 
-| Seconds per step (after) | |
-|:--|:--|
-| devices 75, manual 7, figure 1, **read 333**, draft 12, mend 78, overlay 1, build 15 | one after the other |
-| **rom 455** | beside them: with it the build is ready to be played after 9 min |
-| basic check and drops 249, play test 523 | one copy each, no waiting for a slot |
+Lamps: 108 and 109 of 112 lit in these two runs, all 112 in others the same day. Which ones stay dark depends on how the games went.
+
+Seconds per step (after): devices 146, manual 10, figure 1, **read 361**, draft 11, mend 42, overlay 1, build 21; **rom 520** beside them; basic check and drops
+251, play test 531, without waiting for a slot. The gain is not time (the first run had its slow step in the background too) but what comes out.
 
 **A second manual: Avengers Pro** (`aiq_112`, all its figures are pictures; its ROM set isn't on SERVER, so nothing was played). The same steps one by one: 42 parts
 placed, of milestone 1 only the left slingshot missing, 6 of milestone 2 missing. The first try stopped at the build: the right drain stood a unit inside a wall, and both
@@ -138,12 +139,10 @@ lanes are still walled in (33, 40, 50, 52). So expect some work by hand where th
 |:--|:--|:--|:--|
 | Switches with a place | 10 | 26 | 23: M2's without the cellar VUK 48, the spinner 81 and the crypt hole 86 |
 | How far these are from today's places, median (today's partly come from the same drawing) | 7 units (M1's 10) | 14 (the 23 both have) | 3 and 2 |
-| Pieces of wall, posts, bands | 12, 0, 0 | 12, 0, 0 | 17, 20, 4 |
+| Pieces of wall, posts, bands | 12, 0, 0 | 12, 0, 0 | 10 large ones, 20, 4 |
 | Lamps | none | 156 light parts | 151 light parts, 112 lamps |
 | Holes that kick the ball out | none | 2 | none |
 
-The gain is not time (the first run had its slow step in the background too) but what comes out: every switch reached, nothing done by hand.
-
 The draft is M2 without holes and spinner, on walls that were first drawn in M3. What it can't do: the left loop 32 is a dead end at the house, and the right
-loop 83 leads into the top lanes both ways, where a gate was drawn; no flipper shot of the test found either. No ramps, locks, drop target, motors; ground under a
+loop 83 leads into the top lanes both ways, where a gate was drawn. No ramps, locks, drop target, motors; ground under a
 ramp or a big plastic counts as wall, so the way out of the pops is narrower than on the real table.

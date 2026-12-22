@@ -1699,7 +1699,8 @@
        "edge": "#4a4a48",
        "back": "#3a3b3c",
        "ppu": 3,
-       "tex": ["b8", "cf"],
+       "tex": {"photos": ["b8", "cf"], "tint": [1.13, 1.28, 1.29]},
+       "tint_src": "VPX stills under GI: 63,63,70 without it, 73,85,95 with it; the LE photo 73,83,92 (table_view.py --still). The lit skull (192, \"through\") is light on this print, so it grows with it",
        "src": "floor 5.30 (9 at y 415, 83 at y 145), sides p17 16568 and photos cf, b8, measured; the steps are only printed"
       },
       {

@@ -10,11 +10,13 @@ The data file (numbers only; the images are made at build time and never go into
   photos     name -> file (in the work folder) and camera: f, turn (3), shift (3), optical centre (2), as looks_camera.py writes it
   chains     name -> spec ramps in driving order. A chain gives heights and edges, so the look follows the ramp the ball really rolls on
   lines      name -> plan polyline [[x, y], ...], or {"chain": c, "edge": -1 | 1, "out": d}: the left/right edge of a chain, d further out,
-             or {"photo": p, "h": rule, "px": [[u, v], ...]}: read in a photo and put on its height, or {"smooth": points}
+             or {"photo": p, "h": rule, "px": [[u, v], ...]}: read in a photo and put on its height, or {"smooth": points},
+             or {"wall": spec part, "from": [x, y], "to": [x, y]}: the face of a spec wall from corner to corner, as the ball meets it
   materials  name -> VPX material fields over MATERIAL
   images     name -> {"clear": zones} | {"brushed": ...} | {"screw": ...} | {"strip": ...} | {"flat": ...} | {"seen": ...}   (see the image functions)
   meshes     one VPX primitive each: name, material, image, items [...] (see ITEMS), and optional part fields. An item with "seen": tile takes its
-             picture from a "seen" image: every place shows what the photo's camera saw there. For steel, whose look is what it mirrors
+             picture from a "seen" image: every place shows what the photo's camera saw there. For steel, whose look is what it mirrors.
+             Where the photographed part differs a little from the drawn one: "seen_h" (its height where ours has "h1", a rule), "seen_at" (see bent)
 Heights (h) are a number, [[y, h], ...] (by table y), {"chain": c, "plus": number or [[y, h], ...]} or {"along": [[x, y, h], ...]} (by the
 distance along that line: a tilted plate). Units are VPX units, 47.06 to the inch.
 """
@@ -166,6 +168,7 @@ class Look:
     def __init__(self, spec, data):
         self.d = data
         by = {p['name']: p for p in spec['parts']}
+        self.parts = by
         self.chains = {k: Chain([by[n] for n in v]) for k, v in data.get('chains', {}).items()}
         self.cams = {k: Camera(v['camera']) for k, v in data['photos'].items()}
 
@@ -183,6 +186,11 @@ class Look:
             for _ in range(20 if isinstance(v['h'], (dict, list)) else 1):      # the height may depend on the place
                 h = self.h(v['h'], c.at_height(v['px'], h))
             return c.at_height(v['px'], h) - v.get('moved', [0, 0])
+        if isinstance(v, dict) and 'wall' in v:
+            p = [list(q[:2]) for q in self.parts[v['wall']]['points']]
+            i, j = p.index(v['from']), p.index(v['to'])
+            p = np.array(p[i:j + 1] if i < j else p[j:i + 1][::-1], float)
+            return np.vstack([np.linspace(a, b, max(1, int(np.hypot(*(b - a)) / v.get('step', 12))), endpoint=False) for a, b in zip(p, p[1:])] + [p[-1:]])
         if isinstance(v, dict):
             return catmull(v['smooth'], v.get('n', 6))
         return np.array(v, float)
@@ -204,7 +212,7 @@ class Look:
 # ---------------------------------------------------------------- mesh
 class Mesh:
     def __init__(self):
-        self.V, self.N, self.UV, self.T, self.n = [], [], [], [], 0
+        self.V, self.N, self.UV, self.T, self.n, self.ends = [], [], [], [], 0, {}
 
     def add(self, V, N, UV, T):
         V, N = np.asarray(V, float).reshape(-1, 3), np.asarray(N, float).reshape(-1, 3)
@@ -403,6 +411,8 @@ def channel(L, m, it):
                        np.stack([h + z for _, z, _ in q], 1)])
         U = np.dstack([np.stack([np.broadcast_to(u, n) for *_, u in q], 1), np.repeat((s / 50)[:, None], len(q), 1)])
         m.grid(P, U, (0, 0, 1))
+        if on:
+            m.ends[sg] = P[-1]
         if on:                                      # the cut edge of the flange, one sheet thick
             t = it.get('thick', 5.9)
             band(L, m, P[:, -1, :2], P[:, -1, 2] - t, P[:, -1, 2], out=sg, light=it.get('cut_light', .3), rim=it.get('cut_rim', 0.))   # beside the white rim it is only a faint line
@@ -458,10 +468,20 @@ def cup(L, m, it):
     q += [(r + lip * (1 - math.cos(b)), h + H - lip + lip * math.sin(b), BEND if j == 2 else SHEET) for j, b in enumerate(np.linspace(0, np.pi / 2, k))] + [(g, h + H, SHEET)]
     P = np.dstack([np.stack([x + d * c for d, _, _ in q], 1), np.stack([y + d * s for d, _, _ in q], 1), np.tile([z for _, z, _ in q], (len(a), 1))])
     m.grid(P, np.dstack([np.tile([u for *_, u in q], (len(a), 1)), np.repeat((a * r / 50)[:, None], len(q), 1)]), (0, 0, 1))
+    m.cup = P[[0, -1]]
     t = it.get('thick', 5.9)
     band(L, m, np.c_[x + g * c, y + g * s], h + H - t, h + H, out=1, outer=-1, light=it.get('cut_light', .3), rim=it.get('cut_rim', 0.))
     b = np.linspace(0, 2 * np.pi, 29)
     band(L, m, np.c_[x + it['hole'] * np.cos(b), y + it['hole'] * np.sin(b)], h - it.get('collar', t), h, out=1)
+
+
+def join(L, m, it):
+    """a channel stops a little short of its cup: this closes the walls between them (after both, in the same mesh)"""
+    for c in m.cup:
+        e = min(m.ends.values(), key=lambda e: np.hypot(*(e[-1] - c[-1])[:2]))
+        w = np.linspace(0, 1, 4)[:, None, None]
+        P = e[None] * (1 - w) + c[None] * w
+        m.grid(P, np.dstack([np.full(P.shape[:2], SHEET), P[..., 1] / 50]), (0, 0, 1))
 
 
 def dome(L, m, it):
@@ -506,7 +526,34 @@ def box(L, m, it):
     m.add(np.c_[o, h], np.tile([0, 0, 1], (len(o), 1)), np.tile([.5, .5], (len(o), 1)), ears(o))
 
 
-ITEMS = {'between': between, 'wall': wall, 'channel': channel, 'plate': plate, 'cup': cup, 'dome': dome, 'screw': screw, 'post': post, 'box': box,
+def bent(L, m, it):
+    """a strip of sheet steel bent along its length (a hood over a target): "at": [x, y], "turn": like a target's rot, "profile": [[out, h], ...] from its
+    back over the bend and down its front (out = toward the player at turn 0), "wide". Steel mirrors, so its picture is a photo's ("seen");
+    "seen_at": {"moved": [dx, dy], "turn": t, "wide": w} says where that photo has it, when not exactly where it is drawn"""
+    q = np.array(it['profile'], float)
+    q = resample(q, max(2, int(run(q)[-1] / it.get('step', 1.5))))
+    across = np.linspace(-.5, .5, 5) * it['wide']
+    a = math.radians(it['turn'])
+    P = np.dstack([it['at'][0] + across[None] * math.cos(a) - q[:, :1] * math.sin(a), it['at'][1] + across[None] * math.sin(a) + q[:, :1] * math.cos(a),
+                   np.repeat(q[:, 1:], 5, 1)])
+    s = run(q)
+    out = np.array([-math.sin(a), math.cos(a), 1.])            # up on its top, toward the player on its front
+    m.grid(P, np.dstack([np.tile((across / 60)[None], (len(q), 1)), np.repeat((s / 60)[:, None], 5, 1)]), out)
+
+
+def seen_place(L, it, V):
+    """where the photographed part has the places V of the drawn one"""
+    if 'seen_h' in it:
+        V = np.c_[V[:, :2], V[:, 2] * L.h(it['seen_h'], V[:, :2]) / L.h(it['h1'], V[:, :2])]
+    if 'seen_at' in it:
+        q, a, b = it['seen_at'], math.radians(it['turn']), math.radians(it['seen_at'].get('turn', it['turn']))
+        d = V[:, :2] - it['at']
+        c, s = (d[:, 0] * math.cos(a) + d[:, 1] * math.sin(a)) * q.get('wide', it['wide']) / it['wide'], d[:, 1] * math.cos(a) - d[:, 0] * math.sin(a)
+        V = np.c_[np.array(it['at'], float) + q.get('moved', [0, 0]) + np.c_[c * math.cos(b) - s * math.sin(b), c * math.sin(b) + s * math.cos(b)], V[:, 2]]
+    return V
+
+
+ITEMS = {'between': between, 'wall': wall, 'channel': channel, 'plate': plate, 'cup': cup, 'join': join, 'dome': dome, 'screw': screw, 'post': post, 'box': box, 'bent': bent,
          'band': lambda L, m, it: band(L, m, L.line(it['line']), it['h0'], it['h1'], closed=it.get('closed', False), light=it.get('cut_light', 1.), rim=it.get('cut_rim', 0.))}
 
 
@@ -531,20 +578,21 @@ def seen_tiles(im):
 
 def seen_uv(L, m, k, me, it):
     """gives the sheets an item has just added (from the k-th on) their places in the photo's tile. A sheet that turns its back to the
-    photo's camera takes the "plain" tile. "seen": tile name, or [name, [dx, dy]]: the photographed part stands that far off its drawn place"""
+    photo's camera takes the "plain" tile. "seen": tile name, or [name, [dx, dy]]: the photographed part stands that far off its drawn place.
+    The name of a brushed tile: steel the photo does not show (something stands on it)"""
     im = L.d['images'][me['image']]
     n, off = it['seen'] if isinstance(it['seen'], list) else (it['seen'], im['seen']['tiles'][it['seen']].get('moved', [0, 0]))
     (at, (W, H)), cam = seen_tiles(im), L.cams[im['seen']['photo']]
     for i in range(k, len(m.V)):
         V = m.V[i]
-        if ((cam.eye() - V) * m.N[i]).sum(1).mean() > 0:
+        if 'px' in im['seen']['tiles'][n] and ((cam.eye() - V) * m.N[i]).sum(1).mean() > 0:
             x, w, h = at[n]
             u0, v0, u1, v1 = im['seen']['tiles'][n]['px']
-            q = (cam.px(V + np.r_[off, 0.]) - [u0, v0]) / [u1 - u0, v1 - v0]
+            q = (cam.px(seen_place(L, it, V) + np.r_[off, 0.]) - [u0, v0]) / [u1 - u0, v1 - v0]
             if q.min() < 0 or q.max() > 1:
                 raise SystemExit('%s, %s: the photo tile "%s" is too small: %s to %s of it' % (me['name'], it.get('what', it['kind']), n, q.min(0).round(2), q.max(0).round(2)))
         else:
-            x, w, h = at['plain']
+            x, w, h = at['plain' if 'px' in im['seen']['tiles'][n] else n]
             q = m.UV[i] - m.UV[i].min(0)
             q = .02 + .96 * q / np.maximum(q.max(0), 1.)
         m.UV[i] = np.c_[(x + 1 + q[:, 0] * (w - 2)) / W, (1 + q[:, 1] * (h - 2)) / H]
@@ -754,9 +802,11 @@ def strip_image(L, work, im):
 def seen_image(L, work, im):
     """steel as the photo's camera saw it, one tile for each part, side by side, "scale" times the photo: "tiles": name -> {"px": [u0, v0, u1, v1], "gain": light times
     this, "heal": as in grab(), "copy": [{"in": [[u, v], ...], "from": [du, dv]}] what hides the steel, covered from beside it}, or
-    {"size": [w, h], "brushed": ...} for sheets the camera did not see. The pictures only fit from about the photo's own direction"""
+    {"size": [w, h], "brushed": ...} for sheets the camera did not see. The pictures only fit from about the photo's own direction.
+    Clear plastic shows its light only at bends, walls and gleams, so with "clear": [r, g, b, alpha 0..1] (the plain sheet) a tile has the photo only in
+    "cut": [{"in": [[u, v], ...], "alpha": a, "soft": pixels}], and {"size": [w, h], "clear": [...]} is the sheet the camera did not see"""
     q, (at, (W, H)) = im['seen'], seen_tiles(im)
-    A, out = lin(photo(L, work, q['photo'])), np.zeros((H, W, 3))
+    A, out = lin(photo(L, work, q['photo'])), np.dstack([np.zeros((H, W, 3)), np.full((H, W), 255.)])
     for n, t in q['tiles'].items():
         x, w, h = at[n]
         if 'px' in t:
@@ -767,10 +817,17 @@ def seen_image(L, work, im):
                 k = np.asarray(Image.fromarray((inside(c['in'], uv) * 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(c.get('soft', 4))), float)[..., None] / 255
                 a = a * (1 - k) + sample(A, uv + c['from']) * k
             a = srgb(heal(a, uv, t.get('heal', [])) * np.array(t.get('gain', 1.), float))
-        else:
+        if 'clear' in t:
+            c, z = (a, uv) if 'px' in t else (np.zeros((h, w, 3)), None), t['clear']
+            a = np.tile(np.array([*z[:3], z[3] * 255], float), (h, w, 1))
+            for k in t.get('cut', []):
+                m = np.asarray(Image.fromarray((inside(k['in'], c[1]) * 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(k.get('soft', 2))), float)[..., None] / 255
+                a = a * (1 - m) + np.dstack([c[0], np.full((h, w), k['alpha'] * 255.)]) * m
+        elif 'px' not in t:
             a = np.asarray(brushed_image(L, work, {'brushed': {**t['brushed'], 'size': max(w, h)}}), float)[:h, :w]
-        out[:h, x:x + w] = a
-    return Image.fromarray(np.clip(out, 0, 255).round().astype(np.uint8), 'RGB')
+        out[:h, x:x + w, :a.shape[2]] = a
+    out = np.clip(out, 0, 255).round().astype(np.uint8)
+    return Image.fromarray(out, 'RGBA') if any('clear' in t for t in q['tiles'].values()) else Image.fromarray(out[..., :3], 'RGB')
 
 
 def flat_image(L, work, im):

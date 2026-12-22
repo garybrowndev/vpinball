@@ -151,6 +151,28 @@
         }
       }
     },
+    "RampEndSeen": {
+      "seen": {
+        "photo": "le",
+        "scale": 2,
+        "tiles": {
+          "end": {
+            "px": [430, 2000, 720, 2540],
+            "gain": 1.75,
+            "clear": [70, 74, 92, 0.07],
+            "cut": [
+              {"what": "a light over the floor, mirrored", "alpha": 0.6, "soft": 4, "in": [[502, 2040], [562, 2038], [558, 2150], [500, 2156], [506, 2100]]},
+              {"what": "the steel tab with its screw under the floor", "alpha": 0.85, "soft": 1, "in": [[467, 2057], [528, 2057], [528, 2094], [466, 2094]]},
+              {"what": "bright line along the right wall's foot", "alpha": 0.8, "soft": 2, "in": [[560, 2038], [570, 2038], [568, 2120], [558, 2120]]},
+              {"what": "the light in the right wall's foot, round the bend", "alpha": 0.8, "soft": 3, "in": [[562, 2250], [578, 2250], [592, 2310], [612, 2352], [640, 2392], [658, 2425], [640, 2425], [612, 2392], [588, 2350], [570, 2300]]},
+              {"what": "right wall and its rim", "alpha": 0.9, "soft": 2, "in": [[602, 2025], [599, 2090], [594, 2150], [593, 2200], [598, 2240], [606, 2280], [622, 2320], [645, 2352], [636, 2366], [660, 2392], [690, 2415], [676, 2428], [665, 2400], [640, 2380], [618, 2355], [598, 2320], [583, 2280], [573, 2240], [569, 2200], [570, 2150], [572, 2090], [574, 2025]]},
+              {"what": "left wall, and round the cup", "alpha": 0.9, "soft": 2, "in": [[461, 2025], [458, 2100], [456, 2160], [456, 2200], [459, 2240], [465, 2280], [473, 2315], [484, 2345], [500, 2374], [520, 2404], [545, 2436], [568, 2464], [585, 2488], [605, 2512], [630, 2522], [655, 2517], [680, 2500], [697, 2474], [704, 2446], [700, 2420], [676, 2425], [677, 2455], [664, 2480], [640, 2494], [615, 2498], [598, 2490], [582, 2474], [562, 2448], [540, 2418], [524, 2392], [512, 2362], [503, 2330], [497, 2290], [492, 2240], [489, 2190], [488, 2150], [486, 2100], [486, 2025]]}
+            ]
+          },
+          "plain": {"size": [16, 16], "clear": [70, 74, 92, 0.07]}
+        }
+      }
+    },
     "RampSteelLight": {"_src": "LE photo, brackets and hooks: 176 182 183", "brushed": {"size": 256, "grey": [178, 183, 184], "spread": 6, "seed": 5}},
     "RampScrew": {"screw": {"washer": [120, 136, 146], "head": [104, 134, 146], "dark": [24, 42, 50]}},
     "RampStripLeft": {
@@ -700,9 +722,11 @@
       ]
     },
     {
-      "name": "LookRampLeftEnd",
+      "name": "LookRampLeftEndLight",
+      "_why": "the end of the left return shows more light than any other clear part (looks-review.md, third list, 5): 0.39 of the photo with the plain sheet. So its walls, bends and gleams come from the photo",
       "material": "RampClear",
-      "image": "RampClear",
+      "image": "RampEndSeen",
+      "part": {"disable_lighting_top": 0.25},
       "items": [
         {
           "kind": "channel",
@@ -710,9 +734,18 @@
           "h": {"chain": "leftEnd", "plus": 0.2},
           "n": 40,
           "cut": [1, 0],
-          "shape": [[0, 16.8, 28.9, 28.9, 32, 44, 12, 9], [[59.5, 1285], 16.8, 29, 29, 32, 44, 12, 9], [1, 15.7, 28.5, 28.5, 51, 42, 12, 9]]
+          "shape": [[0, 16.8, 28.9, 28.9, 32, 44, 12, 9], [[59.5, 1285], 16.8, 29, 29, 32, 44, 12, 9], [1, 15.7, 28.5, 28.5, 51, 42, 12, 9]],
+          "seen": "end"
         },
-        {"kind": "cup", "at": [132.8, 1445.8, 28.5], "arc": [-40.6, 139.4], "h": 104, "height": 51, "flange": 42, "hole": 25, "fillet": 3.5},
+        {"kind": "cup", "at": [132.8, 1445.8, 28.5], "arc": [-40.6, 139.4], "h": 104, "height": 51, "flange": 42, "hole": 25, "fillet": 3.5, "seen": ["end", [-1, -7]], "_seen": "the photographed cup stands that far off, read on its ring"},
+        {"kind": "join", "seen": ["end", [-0.5, -3.5]]}
+      ]
+    },
+    {
+      "name": "LookRampLeftEnd",
+      "material": "RampClear",
+      "image": "RampClear",
+      "items": [
         {
           "kind": "plate",
           "what": "wing -35",

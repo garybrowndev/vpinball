@@ -31,6 +31,7 @@
   "low": {"image": "Plastics", "what": "plates on the playfield's posts, and the apron"},
   "high": {"image": "PlasticsHigh", "what": "plates over those: slings, ramp wings, the right ramp's cover"}
  },
+ "_PlasticEdgeDark": "BackLeft and BackRight: their edges run along the steel arcs, 120 to 200 in a VPX still with PlasticEdge, 30 to 100 in the LE photo (there it is the arc's own dull rim)",
  "_PlasticClearFaint": "clear plates right over a print: PlasticClear laid 2 to 3.5 times the photo's light over garage front and FOR SALE sign (stills of r189m71)",
   "materials": {
   "PlasticPrint": {
@@ -63,6 +64,25 @@
    "opacity": 1.0,
    "base_color": 5920080,
    "glossy_color": 4210752,
+   "clearcoat_color": 0,
+   "refraction_tint": 16777215,
+   "is_opacity_active": false,
+   "elasticity": 0.0,
+   "elasticity_falloff": 0.0,
+   "friction": 0.0,
+   "scatter_angle": 0.0
+  },
+  "PlasticEdgeDark": {
+   "type": 0,
+   "wrap_lighting": 0.0,
+   "roughness": 0.8,
+   "glossy_image_lerp": 0.43,
+   "thickness": 0.05,
+   "edge": 0.15,
+   "edge_alpha": 1.0,
+   "opacity": 1.0,
+   "base_color": 2499108,
+   "glossy_color": 1579032,
    "clearcoat_color": 0,
    "refraction_tint": 16777215,
    "is_opacity_active": false,
@@ -236,7 +256,7 @@
    "material": "PlasticPrint",
    "outline_src": "Stern's plastics set 803-5000-J1 (web-ref, a flat photo: outline only), laid on the edges p17, p38 or the photos show: 90 % of those within 1.3 units",
    "from": ["le", "premium"],
-   "side_material": "PlasticEdge",
+   "side_material": "PlasticEdgeDark",
    "outline": [[324.7, 19.2], [338.7, 19.8], [340.3, 22.7], [336.9, 25.9], [149.7, 92.5], [117.9, 107.8], [101.1, 119.7], [89.5, 129.1], [70.0, 149.0], [54.1, 170.7], [46.4, 183.8], [37.9, 202.1], [33.3, 215.3], [26.6, 244.2], [25.3, 260.8], [23.7, 266.0], [20.0, 267.8], [6.8, 267.5], [4.5, 265.8], [3.4, 262.3], [4.5, 242.1], [4.3, 194.7], [5.2, 189.4], [4.7, 163.0], [5.7, 157.8], [4.9, 148.1], [5.9, 137.6], [5.1, 73.5], [6.1, 59.4], [5.7, 27.8], [6.7, 25.3], [12.8, 23.5], [69.9, 23.5], [72.4, 26.0], [73.5, 41.9], [75.7, 43.6], [81.9, 43.7], [100.3, 42.1], [102.6, 25.6], [105.0, 23.1]],
    "hide": {
     "le": [
@@ -275,7 +295,7 @@
    "shift": {"le": [0.5, 0.0], "premium": [0.2, 1.8]},
    "from": ["le", "premium"],
    "fill": {"clone": [927, 160, 944, 212]},
-   "side_material": "PlasticEdge",
+   "side_material": "PlasticEdgeDark",
    "outline": [[801.6, 23.3], [848.3, 54.5], [865.1, 70.4], [882.0, 91.0], [900.0, 119.0], [912.0, 145.0], [919.9, 172.1], [923.5, 195.3], [925.7, 218.6], [926.4, 220.7], [928.6, 222.2], [943.2, 222.2], [946.2, 220.7], [946.9, 218.6], [946.9, 27.6], [946.2, 25.4], [943.2, 24.0], [914.0, 24.0], [911.1, 25.4], [910.4, 27.6], [910.4, 42.9], [885.6, 44.3], [885.6, 23.3]],
    "hide": {"le": [[[781.2, 52.4], [856.2, 17.6], [872.3, 48.2], [839.1, 87.1], [789.8, 104.2]]], "premium": [[[773.9, 60.5], [859.0, 5.0], [871.6, 42.0], [837.5, 78.6], [786.4, 105.9]]]}
   },

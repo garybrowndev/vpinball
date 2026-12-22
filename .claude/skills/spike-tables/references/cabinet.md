@@ -8,7 +8,7 @@
 | Processes | `New-CimSession -ComputerName virtualpin -SessionOption (New-CimSessionOption -Protocol Dcom)`, then `Get-CimInstance … Win32_Process` / `Invoke-CimMethod … Terminate` |
 | Registry | `StdRegProv` over that CIM session. Gary's SID `S-1-5-21-3754048970-1767160554-668052474-1001` |
 | Windows event log | `Win32_NTLogEvent` over CIM |
-| Log | `Z:\Users\Owner\AppData\Roaming\VPinballX\10.9\vpinball.log` (VPX can truncate it at start) |
+| Log | `Z:\Users\Owner\AppData\Roaming\VPinballX\10.9\vpinball.log`. Every run is appended; VPX erases the file when it passes 5 MB, even in the middle of a game (`src/utils/Logger.cpp:161`), or at start if `ResetLogOnPlay` is on (off by default on Windows) |
 | Notes | `Z:\Visual Pinball\Spike2\setup-log.md` (append-only), `TEST-GUIDE.md`, launchers `Play … .bat`, `retired\` |
 | Scratch on cabinet | `Z:\Dumps` = `C:\Dumps` (launch `.cmd` files, PresentMon CSVs in `pm\`, screenshots in `shots\`) |
 | PresentMon | `Z:\Tools\PresentMon\PresentMon.exe` (Intel, signed; installed 2026-12-19) |
