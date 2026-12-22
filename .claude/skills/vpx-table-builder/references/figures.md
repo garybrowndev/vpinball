@@ -1,16 +1,19 @@
 # Reading part places from the manual's figures
 
 Until 2026-12-22 every position was read by eye off gridded crops. `scripts/read_figures.py` reads them, `scripts/draft_spec.py` makes the
-first draft of the spec and a page with a small picture of everything that still needs a look.
+first draft of the spec and a page with a small picture of everything that still needs a look. `scripts/Start-Title.ps1` runs these steps and the
+ones round them, up to a build that has been played (`new-title-runbook.md`); this page is what they can read, and how well.
 
 ```
 python -I -X utf8 scripts/manual_index.py <pdf> <work>\manual --devices <set>.csv
 python -I -X utf8 scripts/read_figures.py --pdf <pdf> --index <work>\manual\index.json --devices <set>.csv --out <work>\manual-read
 python -I -X utf8 scripts/draft_spec.py --places <work>\manual-read\places.json --pdf <pdf> --index <work>\manual\index.json ^
        --devices <set>.csv --work <work_folder> --title "<Game> (Stern <year>)" --out <work>\manual-read\spec-draft.json
+python -I -X utf8 scripts/check_floor.py <work>\manual-read\spec-draft.json --mend <work>\title\spec.json ^
+       --picture <work>\manual\pf_switches.png --out <work>\start\floor.png
 ```
 
-Then open `<work>\manual-read\look.html` and `walls.png`, correct the draft, copy it and its `-lights.json` to `titles/<set>/`.
+Then open `floor.png`, `<work>\manual-read\look.html` and `walls.png` and correct `<work>\title\spec.json` (its `-lights.json` lies beside it).
 Everything in `manual-read` shows Stern's drawings: it stays in the work folder.
 
 ## What it reads, and how sure it is
@@ -62,7 +65,9 @@ up with the switch figure by themselves (Elvira: median miss 0.4 to 0.5 units on
 ## Known gaps
 
 - **Heights, ramps, toys, gates, holes** are not on these figures. Assembly pages and photos: `assets.md`.
-- A gate or a ramp's flap drawn across a way closes it. The page lists every floor a ball could lie on and doesn't get to.
+- A gate or a ramp's flap drawn across a way closes it, and so does a pop's cap, though the ball rolls under it. `check_floor.py` finds what is
+  closed; `--mend` opens the caps, floors that only a drawn line separates, narrow plates at the end of a rollover lane, pockets, and gives a flat floor
+  a slope. What it opens is a guess with its reason in `src`, and the picture shows where.
 - The slings' corners sit at screws near the plastic's corners, which are not always the rubber's posts: on Elvira 9 to 23 units from the spec's.
 - Walls are named `Solid_01` and up, one outline for everything that hangs together, 50 high. The guides that hand the ball to a flipper still have to be
   computed from the bat (retro M3), not taken from here.

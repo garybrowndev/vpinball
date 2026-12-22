@@ -54,6 +54,11 @@ three ramps, VPW physics, and the crypt, house, trunk and garage driven by the R
 
 ## Workflow
 
+**A new title: one command first.** With the manual's PDF and the ROM set there, `scripts/Start-Title.ps1 -Set <set> -Manual <pdf>
+-WorkFolder <work_folder> -Name "<Game> (Stern <year>)"` runs the device list, the ROM folder, the reading of the figures, the draft, the check of
+the floor, a build and its first play on SERVER (`run_in_background`), and writes a report. `references/new-title-runbook.md` has what it needs,
+what each step checks, its limits, and what to do after it. The steps below are the same things one by one, and everything that comes later.
+
 1. **Gather** - follow `references/assets.md` (what, where from, where it goes, the one batched question).
    - The ROM set: `spike-tables` card pipeline (`scripts/spike2-pipeline.ps1`), Gary ticks Stern's EULA per card.
    - Which game: `references/next-titles.md` has the candidates and how to read each fact again.
@@ -67,17 +72,20 @@ three ramps, VPW physics, and the crypt, house, trunk and garage driven by the R
      this file says p17, p22 or p38 it means Elvira's switch, light and rubber figure.
    - Geometry: `scripts/render_figure.py` renders the switch figure at **1 px = 1 VPX unit** (`manual\pf_switches.png`; the frame goes in
      the spec); `scripts/register_figure.py` lines the rubber figure up with it (`manual\pf_rubbers.png`; drawn without ramps, so
-     walls come from this one: lesson 68).
+     walls come from this one: lesson 68). Only the collision picture (step 4) needs that file; `read_figures.py` lines the page up by itself.
    - Places: `scripts/read_figures.py` reads switches, inserts, posts, flippers and walls from those figures by itself, each with a
      confidence, and `scripts/draft_spec.py` makes the first draft of the spec and `look.html`, a small picture of everything that still
      needs a look. Only those are read off zoomed, gridded crops. What it finds and what not: `references/figures.md`.
+   - The floor: `scripts/check_floor.py` rolls a ball over the spec, without a build: which parts it can't get to, where it would rest. For a
+     draft `--mend` opens what only a line of the drawing closes.
    - The test ROM folder with Guided Setup done: `scripts/New-TestRom.ps1 -Set <set> -WorkFolder <work_folder>`; look at its picture.
-   **Rules first, before modelling** (Gary, 2026-12-21): write `titles/<set>/rules.md` like `titles/ehoh/rules.md`: every shot
+   **Rules first, before modelling** (Gary, 2026-12-21; the draft of `Start-Title.ps1` comes before it, it only has to serve, flip and drain): write `titles/<set>/rules.md` like `titles/ehoh/rules.md`: every shot
    with its flipper, its switches in order, what must be hit first and where the ball returns; the same for each plunge
    strength; what qualifies each device; every gate, post and small rail on the manual's figures. Start with Stern's own
    readme inside the ROM zip (`data/*README*`), then a rulesheet and two videos. How: `references/how-pinball-plays.md`
    section 9. The spec, the shot `expect` lists and the suite's `made`/`end` come from this file, never from memory.
-2. **Spec** - `titles/<set>/spec.json`: parts in VPX units, `src` for where each value came from, `approx` for
+2. **Spec** - `titles/<set>/spec.json` (a draft: `<work_folder>\title\spec.json`, outside git; Build-Table, Play-Test and Suite-Test take that
+   folder's full path as `-Title`. It moves to `titles/<set>/` when it is worth keeping): parts in VPX units, `src` for where each value came from, `approx` for
    hand-read ones. `scripts/draft_spec.py` writes it: every number from the device list (`new_title.py`), every place it could read
    from the figures; each device without a position stays under `unplaced`, with a guessed part type and milestone;
    `new_title.py left <spec>` shows what is left. What each part needs, and
@@ -580,10 +588,12 @@ copies per play test. Re-measure after a VPX, VPMU or table change that adds loa
 |:--|:--|
 | `scripts/stern_sources.py` | A title's manuals, code cards and game-page photos at Stern, with bytes and pixel sizes; downloads nothing |
 | `scripts/Get-DeviceList.ps1` | VPMU's device list of a set (every switch, coil, motor, lamp) and its cabinet numbers, offline |
+| `scripts/Start-Title.ps1` | From a manual and a ROM set to a first build that has been played on SERVER, every step timed, with a report (`references/new-title-runbook.md`) |
 | `scripts/manual_index.py` | A manual's figures by name with page and frame, its parts pages, and all its numbers checked against the device list; exit 1 on a difference |
 | `scripts/new_title.py` | `new`: a spec skeleton with every number from the device list; `left`: the devices without a place, per milestone |
 | `scripts/read_figures.py` | Part places from the manual's figures, drawings and pictures alike: switches, inserts, posts, bands, flippers, slings, walls, drains, each with a confidence and how it was found (`references/figures.md`). Uses `figure_lines.py` (the drawing's lines as shapes), `figure_labels.py` (the numbers), `figure_align.py` (pages lined up), `figure_parts.py` (what a shape can be), `figure_solid.py` (walls: where a ball can't go) |
 | `scripts/draft_spec.py` | The first draft of a spec from those places, its lights file, and `look.html` with a picture of everything to look at |
+| `scripts/check_floor.py` | Where a ball can go on a spec, without a build: parts it never gets to, lanes with one end, places where it rests; exit 1 when a milestone 1 part is cut off or a ball rests. `--mend`: opens a draft's read walls |
 | `scripts/check_figures.py` | How well the reading did against a finished spec: hit rate and distance per kind, walls by what a ball touches |
 | `scripts/New-TestRom.ps1` | A title's own ROM folder for tests, with Stern's Guided Setup done, and a picture to check that |
 | `scripts/Build-Table.ps1` | The whole offline build for one revision, with receipts |
@@ -677,6 +687,7 @@ copies per play test. Re-measure after a VPX, VPMU or table change that adds loa
 | File | Read when |
 |:--|:--|
 | `references/next-titles.md` | Choosing a title: the candidates with code, manual, tables on the cabinet and how hard each playfield is |
+| `references/new-title-runbook.md` | **Starting a title**: from its manual to a first milestone that plays, in one command; the checks, their limits, and what to do by hand after it |
 | `references/assets.md` | Starting a title: every asset, its source, how to get it, where it goes, the one question |
 | `references/looks-runbook.md` | **Starting the looks of a title (M7)**: what must be there, what to measure first, the steps with script, result and check, what runs at the same time, the traps, how long each step took |
 | `references/toys-3d.md` | Making a 3D figure: what VPX takes, the way that worked, traps, which pictures show Elvira's gargoyles and skull, their measured sizes |

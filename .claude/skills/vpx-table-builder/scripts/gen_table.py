@@ -604,6 +604,16 @@ def inside_any_wall(spec, x, y, margin):
     return False
 
 
+def pop_start(spec, p):
+    """Where the switch sweep lets a ball at a pop go, and how fast: from straight below when there is floor, else from the nearest side that has some
+    (the draft of 2026-12-22 had a wall under two of its three pops: the ball lay in it and never touched them)."""
+    for a in (0, 30, -30, 60, -60, 90, -90, 120, -120, 150, -150, 180):
+        u, v = math.sin(math.radians(a)), math.cos(math.radians(a))
+        if not any(inside_any_wall(spec, p['x'] + d * u, p['y'] + d * v, 24) for d in (70, 70 - (70 - 25 - p.get('radius', 45)) / 2)):
+            return (p['x'] + round(70 * u), p['y'] + round(70 * v), round(-5 * u, 1) + 0.0, round(-5 * v, 1) + 0.0) if a else (p['x'], p['y'] + 70, 0, -5)
+    return p['x'], p['y'] + 70, 0, -5
+
+
 def covered(spec, x, y, top=112):
     """Is a raised wall or a ramp over a ball at x,y, lower than `top`? (a ball lifted 60 reaches 110)"""
     for p in spec['parts']:
@@ -1486,7 +1496,7 @@ def build_script(spec, autotest=False, real_random=False):
             elif t == 'spinner':
                 items.append((p['name'], p['x'], p['y'] + 45, 0, -10))
             elif t == 'bumper':
-                items.append((p['name'], p['x'], p['y'] + 70, 0, -5))
+                items.append((p['name'], *pop_start(spec, p)))
             elif t == 'wall' and p.get('sling'):
                 a, b = (p['points'][i] for i in p['sling'])
                 mx, my = (a[0] + b[0]) / 2, (a[1] + b[1]) / 2

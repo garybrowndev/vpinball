@@ -759,7 +759,7 @@ Tested on its own before that:
 
 ## M7.1 results: installed as #53 (2026-12-22, 5:55 AM)
 
-The first build with artwork. **`[__]`** = the backglass on the cabinet's own screen, still being checked.
+The first build with artwork.
 
 - **Installed:** r195m71, commit `9da585b45`, sha256 `6DE634D4...2EBE`; all four files on the cabinet have the build's hashes. Load check: no script errors, NVRAM restored.
 - **Tested:** r194m71, the same table with the test harness (spec, generator, looks and backglass hashes equal), with real randomness. VPW physics on, no script errors.
@@ -775,7 +775,7 @@ The first build with artwork. **`[__]`** = the backglass on the cabinet's own sc
 | Light | One plan for the whole table (`looks-light.md`): five large fills, weaker reflection and bloom, no colour table. Inserts at 0.5 | `check_light.py`: 19 of 19 inside their limits, on SERVER and on the cabinet (r187m71, inserts still at 1.0). Not run again on this build |
 | Speed at 4K on the cabinet | Screen-space reflections off, ambient occlusion for still parts only | r194m71: 99 % of the frames within **3.98 ms** in a game (12,283 frames, highest 5.06) and 4.91 in the lamp show while booting; limit 6.1, none late. Between the two, with the lamps off and no game yet, one frame of 830 was late (7.89). #51 without art 4.85 |
 | Lamps | 164 light parts on 123 lamps (156 on 120): back panel 175, 193, 194 are new | 164 of 164 lit (`suite1`), none out of place against this build's own `lights-p22.json`. `suite1\lamps.txt` says 5 are: the test ran with an older lights file, from before `0da9ba1ec` moved 144 to 148 |
-| Backglass | The LE's translite, a still picture, `<table>.directb2s`. The 12 speaker lights are off: they cost 0.26 ms a frame, the limit was 0.1 (`backglass.json`) | Shown in a copy of the cabinet's own B2S program on SERVER (`b2s_check.py`). On the cabinet's third screen with this table: [__] |
+| Backglass | The LE's translite, a still picture, `<table>.directb2s`. The 12 speaker lights are off: they cost 0.26 ms a frame, the limit was 0.1 (`backglass.json`) | Shown in a copy of the cabinet's own B2S program on SERVER (`b2s_check.py`). On the cabinet with this table: all three screens seen (2026-12-22) |
 | Right ramp's return | Rises from 96 to 105.5 (fell from 91 to 82) | Section below: the timings match the real ones, at most 0.01 s outside |
 | Left ramp's return | 120 to 124, then 104 at the cup (118 to 102) | Section below |
 | Left ramp's chute | As p17 draws its walls: 126 wide at the flap, 86 at y 402, 64 at y 283 (was 110 to 79) | Section below: 65 of 65 rolling balls clean |

@@ -26,7 +26,7 @@
 #   alone; the newgame item gives each further one its game. Read the FLASH lines. 'skill x3' without a depth puts the ball at the lane)
 # -Tag puts this play test's runs in build\<Rev>\<Tag>\ (a new folder), so repeated tests of one build never mix logs.
 param(
-   [Parameter(Mandatory)][string]$Title,
+   [Parameter(Mandatory)][string]$Title,   # folder under titles/, or the full path of a title folder anywhere
    [Parameter(Mandatory)][string]$Rev,
    [int]$Runs = 1,
    [int]$Seconds = 360,
@@ -49,7 +49,7 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 $skill = Split-Path $PSScriptRoot -Parent
-$spec = Join-Path $skill "titles\$Title\spec.json"
+$spec = Join-Path $([IO.Path]::IsPathRooted($Title) ? $Title : (Join-Path $skill "titles\$Title")) 'spec.json'
 $s = Get-Content $spec -Raw | ConvertFrom-Json
 $out = Join-Path $Work "$($s.table.work_folder)\build\$Rev"
 $vpx = Get-ChildItem $out -Filter '*AUTOTEST.vpx' | Select-Object -First 1
