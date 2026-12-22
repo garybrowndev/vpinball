@@ -417,7 +417,9 @@ physics, so key to coil read 41 ms against 2.8 and bats fired late (r93pp; the r
 **One physics item on any test build**, the normal AUTOTEST one included: `Play-Test -Vpw on -Scenario 'phys:tap:L:70 x5',
 'phys:catch:R:6 x5'`. The report ends with PASS or FAIL per item (`physics_report.py --items <build>/<tag>`): tap = reached the
 other bat, catch = stopped, inlane = went over the held bat to the other one, as on the real game, cradle = came to rest. Inlane balls start `slow` (top of the inlane),
-`ramp` (off the ramp) or `g80` (let go 80 units before the bat). `:e66`, `:b60` or `:f30` after an item's name tries another
+`ramp` (off the ramp) or `g80` (let go 80 units before the bat). **The same real balls on two builds:** `test.physics.path`
+(`name: [x, y, z, vx, vy, vz, roll]`, taken from the TR lines of suite logs) gives `phys:path:<name>` items: the ball is put down in that state and left alone, every knock is
+logged with its speed before and after (`HIT`), and the way ends in one of `path_ends` (`[name, x0, y0, x1, y1]`) or after `path_seconds`. Several hundred balls take about 20 minutes. `:e66`, `:b60` or `:f30` after an item's name tries another
 raised angle, bat bounce or bat friction for that item, without a rebuild. In a -Physics build, a rerun item's tag is joined to the full run's, later ones winning:
 `physics_report.py <build> physon1+../<rN>pp/tapon1 physoff1+...`. Reports are kept in `titles/<set>/physics-report.md`.
 ```powershell

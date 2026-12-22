@@ -730,6 +730,7 @@ def describe_items(spec, items):
                 'lat': lambda: '%s flipper key pressed 5 times: ms from the key to the coil (through the game ROM).' % side,
                 'inlane': lambda: 'Ball down the %s inlane (%s) onto the held flipper: does it stay on the bat or run over it?' % (
                     side.lower(), {'slow': 'slow, from its top', 'ramp': 'off the ramp'}.get(k[3], 'let go %s units before the bat' % k[3][1:])),
+                'path': lambda: 'A ball put down at %s with a given speed and left alone: what does it hit, and where does it end?' % k[2],
                 'cradle': lambda: 'Ball dropped onto the held %s flipper: how often does it bounce, when is it still?' % side.lower(),
                 'catch': lambda: 'Live catch on the %s flipper: the bat up %s ms before the ball lands. Does it die on the bat?' % (side.lower(), k[3]),
                 'tap': lambda: 'Tap pass: %s flipper let down for %s ms with the ball cradled. Does it reach the other flipper?' % (side.lower(), k[3]),
@@ -774,7 +775,8 @@ def physics_items(spec):
     """The "phys:" test items (m7-physics-plan.md section 3; templates/autotest-physics.vbs runs them): a -Physics test build
     runs them all, a normal test build only those a scenario names (Play-Test -Scenario 'phys:...'). Returns the items, the
     scenario-only ones, and name -> (z, vz, roll) for the items that start off the playfield. Spec test.physics: cor (part
-    names), speeds, repeat, inlane {L: {start: [x, y, z, vx, vy, vz, roll]}, R: ...}, cradle_vy, catch_offsets, catch_speed, tap_ms, lat_items, swing_repeat. Each bounce item starts the ball up to 60 units before its expected
+    names), speeds, repeat, inlane {L: {start: [x, y, z, vx, vy, vz, roll]}, R: ...}, cradle_vy, catch_offsets, catch_speed, tap_ms, lat_items, swing_repeat,
+    path {name: [x, y, z, vx, vy, vz, roll]} (scenario only) with path_ends [[name, x0, y0, x1, y1]] and path_seconds. Each bounce item starts the ball up to 60 units before its expected
     contact, along a direction whose path is clear of every other wall, post, rubber, target and bumper (checked here,
     tried in 15 degree steps). A slow ball starts nearer (3 ticks of travel, enough for the 10 ms CoR tracker): from 60
     units gravity bent its path past the part (r87ph: a speed 4 ball missed the post by 200 units)."""
@@ -897,6 +899,10 @@ def physics_items(spec):
             raise SystemExit('test.physics: the live-catch start %d,%d for %s is inside a wall' % (sx, sy, side))
         for off in cfg.get('catch_offsets', [-8, -4, 0, 4, 8, 12, 16, 24]):
             items += [('phys:catch:%s:%d' % (side, off), sx, sy, -nx * cv, -ny * cv)]
+    # real balls out of test logs, put down again with their own place, speed and roll: the same ball on two builds (scenarios only)
+    for name, (ix, iy, iz, vx, vy, vz, roll) in cfg.get('path', {}).items():
+        extra.append(('phys:path:' + name, ix, iy, vx, vy))
+        starts['phys:path:' + name] = (iz, vz, roll)
     global PHYS_ITEMS
     PHYS_ITEMS = {'cor': meta, 'curve': [[0, 1.1], [3.77, 0.97], [5.76, 0.967], [15.84, 0.874], [56, 0.64]], 'sleeve_coef': 0.85,
                   'src': 'curve: VPW ROM Example Table 1.7 script.vbs 3242-3246 (RubbersD), sleeves 0.85x (SleevesD.CopyCoef)'}
@@ -1558,6 +1564,11 @@ def build_script(spec, autotest=False, real_random=False):
             say('\t\tCase "%s" : BldPhysStart = Array(%g, %g, %g)' % (n, z, vz, roll))
         say('\tEnd Select')
         say('End Function')
+        pc = test.get('physics') or {}
+        ends = pc.get('path_ends') or [['bottom', 0, places.places(spec)['CRADLE_Y'], tb['width'], tb['height']]]
+        say("' where a phys:path ball's way ends: Array(name, x0, y0, x1, y1), and after how many ms at the latest")
+        say('Function BldPathEnds : BldPathEnds = Array(%s) : End Function' % ', '.join('Array("%s", %g, %g, %g, %g)' % tuple(e) for e in ends))
+        say('Const BldPathMs = %d' % (1000 * float(pc.get('path_seconds', 8))))
         # shots with the same "group" are steps of one event (the left 3-bank 25-27, then the ramp: the trunk opens) and
         # stay on one copy: split by name, each target went to another copy and no copy ever opened the trunk (r83lp2)
         say("' items that stay together on one copy (spec shots \"group\"): the split key of an item")
