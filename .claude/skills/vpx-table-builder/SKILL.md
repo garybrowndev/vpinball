@@ -177,6 +177,9 @@ three ramps, VPW physics, and the crypt, house, trunk and garage driven by the R
    **Pictures of the lamps in place:** `Play-Test.ps1 -Title <set> -Rev rN -LampShow '1-999,138-148'` lights each range of
    lamp numbers from the script while the ROM boots and saves one 1080x1920 still per range (`lamps_<range>.png`). VPX
    renders it off-screen, so it works while the RDP session is disconnected (window screenshots are blank then).
+   With `-Machine cabinet` the still is 2160x3840 and takes about a minute. **For Gary's own view** add
+   `-Ini F:\Spike2\builder\test\server-cabview2.ini` (portrait); an ini with `ViewCabRotation = 270` gives his landscape picture.
+   Between two runs, `scripts/player_picture.py <build> <out.jpg>` draws the same view offline in a minute, without a slot.
    Shots that only work in a row on one copy take the same `"group"` in the spec (lesson 62).
 6. **Pre-install suite** (below) on an AUTOTEST build of the same spec. Every install names its report;
    failures don't block it, they go out as known-bad.
@@ -547,6 +550,12 @@ copies per play test. Re-measure after a VPX, VPMU or table change that adds loa
 | `../vpx-table-author/shared/scripts/Test-VbsSyntax.ps1` | (shared) cscript compile check without running + top-level name clashes with core.vbs / controller.vbs / spike2.vbs + script-level names that hide a VBScript built-in |
 | `scripts/overlay_spec.py` | Draw the spec over the playfield figure (review gate) |
 | `scripts/Collider-Picture.ps1` (+ `collider_picture.py`) | The collision picture of a build: every collider VPX has, in red, over the manual's drawing, whole table or close-ups (step 4) |
+| `scripts/looks_build.py` | **The way into the build for everything that is only looks.** The title's looks file (`table.looks_file`, e.g. `looks-ehoh.json`) lists what to add (plates, ramps, toys, figures, hardware), what a motor, coil, spinner or lamp moves or lights, which old blocks are hidden, raised or drawn as thin steel. None of it can touch a ball, and none is in the geometry checks |
+| `scripts/check_play_same.py` | After every looks step: makes the table again without its looks and compares part by part, the script and the player's view. Exit 1 when play or the view would change. Offline, 20 s |
+| `scripts/player_picture.py` | A build as the player sees it, drawn offline with its pictures. `--box` one spot, `--lit` the lamp faces, `--turn` moving parts |
+| `scripts/looks_camera.py` | One photo's camera from the inserts, whose places the manual draws: turn, distance and lens, with the error per insert. `--write` puts it into the looks file |
+| `scripts/playfield_image.py` (+ `continue_art.py`) | The playfield image from a photo laid flat: raised parts cut out by part, filled from a second photo, from the art beside them, or from "ground", the print's real layout drawn by outline and colour. Kept in the work folder until something it is made of changes |
+| `scripts/check_looks.py` | The built playfield image against the drawing: every insert's place, the known points, every insert light's image. Exit 1 above the limit |
 | `scripts/photo_cam.py` | Where the camera stood: several photos solved together with the points they share (plan from the manual's figure, heights free). Gives heights too. Data: the title's `looks-*.json` |
 | `scripts/plates.py` | Toys made of flat printed faces: sizes in `looks-*.json` -> one `.glb` per moving part + a texture atlas cut from the photos; picture beside the photo from the same camera, corner errors, faces too close to a ball path. Results stay outside the repo |
 | `scripts/toy_cam.py` | Cameras for **figures** (gargoyle, skull; method and traps in `references/toys-3d.md`): as `photo_cam.py`, plus one figure that stands in several copies, solved as one shape, so every photo of every copy counts |
@@ -562,7 +571,7 @@ copies per play test. Re-measure after a VPX, VPMU or table change that adds loa
 | `scripts/Measure-Speed.ps1` (+ `speed_report.py`) | **Speed of a build on the cabinet at Gary's real settings, 4K** (looks steps, `titles/<set>/looks-speed.md`): graphics ms per frame, frame rate and late frames in attract mode, with all lamps lit and in a game. Copies only, all three cabinet slots held, his files hashed before and after; `-Set 'Player\|DynamicAO = 0'` tries one setting. Use it instead of `pm-audit.ps1`, which edits the live `.ini` and leaves the LCD's share out |
 | `scripts/speed_pack.py` (+ `Measure-Speed.ps1 -Plan`, `speed_report.py --phases`) | **What each part of the picture costs:** a test copy of a build that lights all lamps, rolls one ball and switches one effect or group of parts off at a time. `-Plan` runs any test copies, with settings in the copy's own `.ini`, at most 5 min in one go; `-WaitMinutes` asks for the cabinet as an install does. Means hold to 0.02 ms |
 | `scripts/still_diff.py` | What an effect does to the picture: stills with and without it (`-Plan`, `"still": true`), as Delta E |
-| `scripts/apply_light.py` | `looks-light.json` put into a copy of a built pack, to look at and to measure before `gen_table.py` reads it |
+| `scripts/apply_light.py` | The light plan (`looks-light.json`): `gen_table.py` puts it into the finished pack when the looks file names it (`"light"`). As a program: into a copy of a pack, to try other values |
 | `scripts/light_model.py` | What VPX's light makes of the playfield art, calculated from its shaders without a run: lamps off, GI on, lit inserts, evenness, covered area; for a pack as it is and with `titles/<set>/looks-light.json` |
 | `scripts/check_light.py` | The light test: reads `Play-Test -LampShow` stills (dark, GI, inserts, all), finds the playfield in them by itself and checks brightness, evenness, colours and inserts against `looks-light.json`; exit 1 on a miss |
 | `scripts/Suite-Test.ps1` | **The pre-install suite** (before every install): shot-map window search + repeats, drop sweep, over every free slot (`Play-Test.ps1 -Copies N -Machine auto -Suite`); writes `build\<Rev>\<Tag>\suite\report.md`; exit 1 on any failure |

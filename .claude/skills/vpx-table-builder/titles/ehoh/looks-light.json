@@ -10,7 +10,7 @@
   "bloom_strength": {"value": 1.0, "why": "VPX's own default for a new table (pintable.cpp:3816). Bloom starts at 0, not at a threshold (fs_pp_bloom.sc: soft knee), so 1.8 puts a veil over bright art. VPW warns against a high value too (craft.md 2.6). The strength costs nothing; only 0 saves the pass.", "was": 1.8},
   "enable_AO": {"value": 1, "why": "Contact shadows under plastics, toys and posts. No other shadow of parts exists in VPX.", "was": 1},
   "AO_scale": {"value": 1.75, "why": "Unchanged for the first version (also VPX's default). Look at it once the art is in: the photo has its own shadows, so there may be too much.", "was": 1.75},
-  "enable_SSR": {"value": 1, "why": "On for the first version. It leaves the flat playfield alone (fs_pp_ssr.sc normal_fade_factor) and gives walls and toys some shine. First to go: 0.34 ms.", "was": 1},
+  "enable_SSR": {"value": 0, "why": "Off: step 1 of the savings, taken right away (0.34 ms). It left the flat playfield alone anyway (fs_pp_ssr.sc normal_fade_factor) and only gave walls and toys some shine.", "was": 1},
   "SSR_scale": {"value": 0.5, "why": "VPX's default (pintable.cpp:3803). 1.0 smears printed upright faces.", "was": 1.0},
   "playfield_reflection_strength": {"value": 38, "why": "38 of 255 = 0.15. The reflection is added on top of the art, so it washes it out: white plastics at 0.29 add 0.26. A clear coat really reflects 5 to 9 % at 45 to 60 degrees (Fresnel, index 1.5); VPX's default is 0.2.", "was": 75},
   "ball_playfield_reflection_strength": {"value": 1.0, "why": "Unchanged: the ball mirrors the art. No cost beyond the ball.", "was": 1.0}
@@ -29,7 +29,8 @@
   }
  },
  "ini": {
-  "_about": "Lines for the table's own .ini (templates/spike2-table.ini). None in the first version; the give-up list uses them. Gary's VPinballX.ini is never touched."
+  "_about": "Lines for the table's own .ini (templates/spike2-table.ini), written by Build-Table.ps1. Gary's VPinballX.ini is never touched.",
+  "Player": {"DynamicAO": {"value": 0, "why": "Step 2 of the savings, taken right away (0.76 ms): contact shadows on still parts only, kept in the still picture."}}
  },
  "lights": {
   "gi": {
