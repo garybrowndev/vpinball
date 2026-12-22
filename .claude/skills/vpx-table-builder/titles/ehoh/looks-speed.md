@@ -1,0 +1,76 @@
+# Speed of Elvira on the cabinet at 4K: the baseline for every looks step (M7, L0)
+
+**Limit** (`m7-looks-plan.md`): 99 % of the frames need the graphics card for 6.1 ms or less. A 144 Hz frame lasts 6.94 ms.
+
+## Baseline, measured 2026-12-22, 12:41 to 12:46 AM: Claude M6.10 (r156m610), before any art
+
+| Scene | GPU ms per frame: median | 99 % | highest | fps | Late frames | Room under 6.1 | Frames |
+|:--|--:|--:|--:|--:|--:|--:|--:|
+| Attract mode (the installed file) | 2.91 | 4.92 | 5.49 | 144.0 | 0 | 1.2 ms | 5040 |
+| Game, one ball | 3.49 | 4.85 | 5.86 | 144.0 | 0 | 1.25 ms | 12724 |
+| All 138 light parts lit | 3.00 | **5.67** | 5.93 | 144.0 | 0 | **0.4 ms** | 1051 |
+| Repeat without V-Sync: game | 3.63 | 4.82 | 5.67 | 143.9 | - | 1.3 ms | 7123 |
+| Repeat without V-Sync: all lit | 3.12 | 5.70 | 6.16 | 143.9 | - | 0.4 ms | 1050 |
+
+**Room for the art: 0.4 ms in the worst scene, 1.2 ms in play.** How firm each 99 % value is (0.5 s blocks drawn again 300 times, 90 % of
+the draws): attract 4.86 to 4.94, game 4.83 to 4.87, all lit 5.07 to 5.83. "All lit" lasts only 9 s, so its room is somewhere from 0.3 to
+1.0 ms. Two runs gave 5.67 and 5.70.
+
+**What the time goes to** (same recordings):
+
+| Part | Cost | From |
+|:--|:--|:--|
+| The table with no lamp lit and the LCD dark | 2.7 ms median | 1 s before the lamp show, 158 frames |
+| The LCD window (1920x1080, 60 a second, so 42 % of the frames) | +1.3 ms in attract and all lit, +0.7 ms in the game (medians) | frames with an LCD present against frames without |
+| All 138 lights at once, with their transmission pass | +0.1 ms median; the 99 % rises by 0.6 to 0.8 | lit against dark after the show: 2.85 and 2.74, repeat 2.99 and 2.88 |
+
+So the LCD frames decide the 99 %, and lights cost little on a typical frame.
+
+**The card ran at full clock all the time** (P0, 1905 MHz, memory 9501 MHz, 47 to 48 % load, 250 W): these are full-speed milliseconds. The
+load agrees with the recording: a mean of 3.42 ms in 6.94 ms is 49 %.
+
+**The third run was meant to have no frame limit and had one:** `MaxFramerate = -1` means the display's rate, also without V-Sync
+(`src/core/player.cpp:337-340`). It counts as a repeat only. The script now sets 0; that change is checked with `-DryRun`, not run on the cabinet.
+
+## Settings (Gary's own, read from a copy of his `VPinballX.ini`)
+
+- 3840x2160 at 143.99 Hz (`XG43UQ`), V-Sync (`SyncMode` 1), `MaxPrerenderedFrames` 1, borderless; PresentMon: independent flip.
+- Direct3D 12 and the LCD on its own window (`L156`, 1920x1080 at 60 Hz), both from the table's own ini.
+- `AAFactor` 1.0, MSAA off, FXAA 7 (FAAA), Sharpen 2, SSRefl 1. Dynamic ambient occlusion, reflections, bloom, motion blur: VPX's defaults (all on).
+- His Legacy view: `CabinetAutofitMode` 0, `ViewCabMode` 0, rotation 270.
+- VPX `VPinballX_BGFX64_BH.exe`, sha256 `C095A56BBBE900F0...`; RTX 3080.
+
+## Method: `scripts/Measure-Speed.ps1` and `scripts/speed_report.py`
+
+```powershell
+pwsh -File scripts/Measure-Speed.ps1 -Title ehoh -Rev r156m610 -PlayRev r155m610 -Tag base1     # run_in_background, about 6 min
+pwsh -File scripts/Measure-Speed.ps1 -Title ehoh -Rev <rN> -PlayRev <rNtest> -Tag ao0 -Only play -Set 'Player|DynamicAO = 0'   # one setting changed
+```
+
+- **Not `pm-audit.ps1`,** for two reasons:
+  1. It rewrites the table's live `.ini` and copies it back, and starts the live table with the live NVRAM and DOF. It also knows only attract mode.
+  2. It leaves out the LCD. On a frame where the LCD is drawn too, Windows books all the graphics work under the LCD's present, and the playfield
+     row says 0.07 ms. So `pm-audit.ps1` drops 42 % of the frames, the expensive ones. Godzilla Pro NBC read 2.27 ms median that way; with the
+     LCD added to its frame it is 2.95.
+- Copies only: the table (same SHA-256 as the installed file), his ini with the keys the script's head lists, the test NVRAM, in a new
+  `builder-tests` folder. All three cabinet slots and the shared lock are held meanwhile. It stops at once if Gary starts a table.
+- **Lamps and ball:** the AUTOTEST build of the same spec and generator (r155m610). Its lamp show lights every light part from 3 s to 12 s, then
+  it plays a game with one ball.
+- **Receipts, base1:** his ini, the three table files and the live NVRAM have the same hash before and after; slots 0 of 3, lock gone, no process
+  and no junction left. Raw data: `F:\Spike2\builder\elvira\build\r156m610\speed-base1\`.
+
+**Does 6.1 ms still hold as the limit when the LCD counts?** Yes, from the older recordings read again with the LCD added:
+
+| Table | 99 % | Late frames in 30 s |
+|:--|--:|--:|
+| Black Pyramid, D3D12 (60 s) | 6.10 | 0 |
+| Twilight Zone, D3D12 | 6.15 | 0 |
+| Godzilla with LCD, D3D12, MSAA 4x | 6.60 | 4 |
+| Black Pyramid, MSAA 4x | 6.68 | 2 |
+| Black Pyramid, AA 1.25 | 7.52 | 49 |
+
+## Later steps (add one row per measured step)
+
+| Step | Build | Attract 99 % | Game 99 % | All lit 99 % | Late frames | Room | Date |
+|:--|:--|--:|--:|--:|--:|--:|:--|
+| L0, no art | r156m610 | 4.92 | 4.85 | 5.67 | 0 | 0.4 | 2026-12-22 |
