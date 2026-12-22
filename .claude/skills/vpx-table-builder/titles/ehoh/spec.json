@@ -942,7 +942,7 @@
           707,
           790
         ],
-        "guess": 71,
+        "guess": 73,
         "_end": "86 = into the crypt; with the door shut (the ROM moves it) the ball comes back to the flippers (r76-suite-a: 2 of 2 repeats)",
         "_aim": "the middle of the alley between targets 74 and 75 at their new places, on the line to the opto"
       },
@@ -1337,7 +1337,7 @@
         "way": "not lit"
       },
       {
-        "ask": "6",
+        "ask": "6", "asked": false,
         "item": "House lit: held, let go into the pops",
         "shot": "house at game start",
         "way": "lit"
@@ -1391,7 +1391,7 @@
         "shot": "trunk lock"
       },
       {
-        "ask": "12",
+        "ask": "12", "asked": false,
         "item": "Trunk lets two balls go",
         "event": "coil 11",
         "after": [28, 29],
@@ -1412,7 +1412,7 @@
         "shot": "right ramp"
       },
       {
-        "ask": "13",
+        "ask": "13", "asked": false,
         "item": "Inlane ball onto a held flipper",
         "missing": "a left-ramp ball falls between the bats; on the real game it crosses to the other one (README: the raised bat is too steep)"
       },
