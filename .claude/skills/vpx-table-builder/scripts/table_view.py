@@ -1,6 +1,6 @@
 """The whole table as the player will see it, with every looks part that exists, before VPX runs; beside the real machine's photo.
 
-    python -X utf8 table_view.py <titles/<set>/looks-review.json> [--pack <folder>] [--scale .5] [--samples 96] [--only pictures|ball] [--try]
+    python -X utf8 table_view.py <titles/<set>/looks-review.json> [--pack <folder>] [--scale .5] [--samples 96] [--only pictures|ball|views] [--try]
 
 Takes the newest looks build's pack (what VPX draws), adds the finished parts that are not in it yet (house, signs, figures, panels ...)
 and hides the plain blocks they stand for. When a build has a part itself, the build's own one is drawn. Needs pack_view.py (VPX's own
@@ -13,17 +13,20 @@ Writes
   photo-ours.png      our table from the photo's own camera, photo-both.png: beside the photo. This one is exact also for raised parts
   owners.png          every part in its own colour, with parts.txt: what it is, who made it, how much of the player's picture it fills
   colours.txt         every part's brightness and colour against the photo, from the photo's camera, measured against the playfield's
+  view-<name>.png     with --only views: the player's picture with other view values ("views"), views.png: all of them side by side
   ball.txt, ball.png  for each way of the ball (real paths out of test logs): how much of the ball is hidden, and by which part
 
 looks-review.json
   "builds", "out", "blender", "work"    folders and files; "pack": a fixed build in place of the newest
   "photo": {"file", "cam": [f, turn x3, shift x3, optical centre x2]}     the photo's camera, as photo_cam.py / looks_camera.py give it
-  "add":  [{"parts": "models/x/x-parts.json", "hide": ["Name*"], "material": "PlasticPrint", "by": "<branch>", "turn": {"Part": [axis, degrees]}},
+  "add":  [{"parts": "models/x/x-parts.json", "hide": ["Name*"], "material": "PlasticPrint", "by": "<branch>", "turn": {"Part": [axis, degrees]},
+            "fresh": true},                          fresh: the models folder counts, also when the build holds an older one
            {"models": "looks-models.json", "from": "<branch>"},         figures: place_models.py's list; read from that branch if not here
            {"hardware": "looks-hardware.json"}]                         hardware_look.py put
   "hide": parts of the pack that must not be drawn, whatever is added; "materials": {"Playfield": {"base_color": 16777215}} other values, to try
   "no_top": walls whose top is not drawn, only their sides
   "try": {"hide": [...], "no_top": [...]}     proposals: with --try they count too, and the pictures go to <out>/try
+  "views": {"<name>": {"say": "...", "scale": [x, y, z], "pos": [x, y, z], ...}}     legacy_view.py's values; what is left out is the cabinet's
   "by":   {"Name*": "<branch>"}         whose part it is, first match counts
   "ways": {"left ramp": {"log": "<at.log>", "track": "aim:left ramp:*:rep", "from": [y or null, ...]}}
 """
@@ -129,11 +132,11 @@ class Table:
             else:
                 continue
             here = [n for n in new if n in own]
-            if new and len(here) == len(new):
+            if new and len(here) == len(new) and not a.get('fresh'):
                 self.notes.append('in the build itself: %s' % (a.get('parts') or a.get('models')))
                 continue
             for n, (mesh, im, mat, at, rz, turn, k) in new.items():
-                if n in own:
+                if n in own and not a.get('fresh'):
                     continue
                 o = {'$type': 'primitive', 'visible': True, 'mesh': mesh, 'image': '@' + im, 'material': mat, 'static_rendering': True, 'add_blend': False, 'lightmap': '',
                      'disable_lighting_top': LIT, 'position': dict(zip('xyz', at)), 'size': {c: k for c in 'xyz'}, **{'prim_trans_' + c: 0. for c in 'xyz'},
@@ -144,7 +147,7 @@ class Table:
                 P['parts'][n] = o
                 by.append((n, a.get('by', '?')))
             hide += a.get('hide', [])
-            self.notes.append('added: %s: %s' % (a.get('parts') or a.get('models'), ', '.join(sorted(set(new) - own))))
+            self.notes.append('added: %s: %s' % (a.get('parts') or a.get('models'), ', '.join(sorted(set(new) if a.get('fresh') else set(new) - own))))
         self.by = dict(by)
         self.items = []
         for n in sorted(P['parts']):
@@ -293,6 +296,21 @@ def pictures(T, s, samples):
     print('\n'.join(T.notes))
 
 
+def views(T, s, samples):
+    """the same table with other view values, to choose from"""
+    spec, todo, L = load(os.path.join(T.here, 'spec.json')), [], T.C['views']
+    for n, v in L.items():
+        V = legacy_view.View(spec, {**T.C.get('view', {}), **{k: x for k, x in v.items() if k != 'say'}})
+        todo.append({'name': n, 'P': (np.diag([s, s, 1]) @ V.matrix()).tolist(), 'size': [int(round(q * s)) for q in V.upright_size], 'out': os.path.join(T.out, 'view-%s.png' % n), 'samples': samples})
+    T.blender(todo)
+    im = [label(Image.open(t['out']).convert('RGB'), L[t['name']]['say']) for t in todo]
+    o = Image.new('RGB', (sum(i.width + 16 for i in im) - 16, im[0].height), (255, 255, 255))
+    for k, i in enumerate(im):
+        o.paste(i, (k * (i.width + 16), 0))
+    o.save(os.path.join(T.out, 'views.png'))
+    print(os.path.join(T.out, 'views.png'))
+
+
 def colours(T, ours, photo, hit, size):
     """part by part: how much brighter ours is than the photo, if the playfield counts as 1"""
     lin = lambda im: (lambda c: np.where(c <= .04045, c / 12.92, ((c + .055) / 1.055) ** 2.4))(np.asarray(im, float).reshape(-1, 3) / 255)
@@ -417,10 +435,12 @@ def main():
     a.add_argument('--pack')
     a.add_argument('--scale', type=float, default=.5)
     a.add_argument('--samples', type=int, default=96)
-    a.add_argument('--only', choices=('pictures', 'ball'))
+    a.add_argument('--only', choices=('pictures', 'ball', 'views'))
     a.add_argument('--try', dest='trial', action='store_true')
     a = a.parse_args()
     T = Table(a.config, a.pack, a.trial)
+    if a.only == 'views':
+        return views(T, a.scale, a.samples)
     if a.only != 'ball':
         pictures(T, a.scale, a.samples)
     if a.only != 'pictures':

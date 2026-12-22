@@ -901,7 +901,8 @@
        "tex": "#0d0d0f",
        "src": "black corner post, seen in b81c37e7 and cf9b4a57; back edge of the art measured at y 43 to 48"
       },
-      {"name": "PostRight", "poly": [[905.9, 48, 45], [949, 48, 45], [949, 48, 411], [905.9, 48, 398]], "out": [0, 1, 0], "ppu": 0.5, "tex": "#0d0d0f"}
+      {"name": "PostRight", "poly": [[905.9, 48, 45], [949, 48, 45], [949, 48, 411], [905.9, 48, 398]], "out": [0, 1, 0], "ppu": 0.5, "tex": "#0d0d0f"},
+      {"name": "Behind", "poly": [[332, -2, -6], [818, -2, -6], [818, -2, 60], [332, -2, 60]], "out": [0, 1, 0], "ppu": 0.25, "tex": "#0b0b0d", "src": "the dark inside of the cabinet under the board, where the backdrop showed through beside the house (x 617 to 650)"}
      ]
     }
    }
@@ -951,7 +952,9 @@
        "tex": "#0e0e10",
        "src": "black rail, top at 51 to 54 (measured). The real one is about 32 wide; 18 is where this table's outlane wall stands, wider would cut into a ball"
       },
-      {"name": "RailSideL", "poly": [[18, 914, 0], [18, 1712, 0], [18, 1712, 51], [18, 914, 51]], "out": [1, 0, 0], "ppu": 0.5, "tex": "#0e0e10"}
+      {"name": "RailSideL", "poly": [[18, 914, 0], [18, 1712, 0], [18, 1712, 51], [18, 914, 51]], "out": [1, 0, 0], "ppu": 0.5, "tex": "#0e0e10"},
+      {"name": "ChannelL", "poly": [[0, 48, 412.0], [-9, 48, 412.0], [-9, 2107, 134.1], [0, 2107, 134.1]], "out": [0, 0, 1], "ppu": 0.25, "tex": "#0b0b0d", "src": "the glass channel; without it the backdrop shows beside the cabinet (up to 24 px of 2160 near the player)"},
+      {"name": "BodyL", "poly": [[-9, 48, 412.0], [-54, 48, 412.0], [-54, 2107, 134.1], [-9, 2107, 134.1]], "out": [0, 0, 1], "ppu": 0.25, "tex": "#a8060f", "src": "the LE's red cabinet edge: colour read off cf9b4a57 (141 to 215 red, almost no green and blue), width 45 estimated"}
      ]
     },
     "SideRight": {
@@ -973,7 +976,9 @@
        "tex": "#0e0e10",
        "src": "black rail, measured x 921 to 949, top at 53; laid 0.6 over this table's wall ShooterLaneRight (60 high)"
       },
-      {"name": "RailSideR", "poly": [[925, 592, 0], [925, 2107, 0], [925, 2107, 60.6], [925, 592, 60.6]], "out": [-1, 0, 0], "ppu": 0.5, "tex": "#0e0e10"}
+      {"name": "RailSideR", "poly": [[925, 592, 0], [925, 2107, 0], [925, 2107, 60.6], [925, 592, 60.6]], "out": [-1, 0, 0], "ppu": 0.5, "tex": "#0e0e10"},
+      {"name": "ChannelR", "poly": [[949, 48, 412.0], [958, 48, 412.0], [958, 2107, 134.1], [949, 2107, 134.1]], "out": [0, 0, 1], "ppu": 0.25, "tex": "#0b0b0d", "src": "the glass channel; without it the backdrop shows beside the cabinet (up to 24 px of 2160 near the player)"},
+      {"name": "BodyR", "poly": [[958, 48, 412.0], [1003, 48, 412.0], [1003, 2107, 134.1], [958, 2107, 134.1]], "out": [0, 0, 1], "ppu": 0.25, "tex": "#a8060f", "src": "the LE's red cabinet edge: colour read off cf9b4a57 (141 to 215 red, almost no green and blue), width 45 estimated"}
      ]
     }
    },
