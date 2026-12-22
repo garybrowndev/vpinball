@@ -244,6 +244,15 @@ pwsh -File scripts/Suite-Test.ps1 -Title ehoh -Rev r77                # run_in_b
 - **A known best aim**: `best` on a searched shot. The search still measures the window; the repeats go to `best`. For a shot whose
   path jumps between two lanes at the same % (Elvira's right orbit from 82.5 % up: 20 to 30 units apart, one goes in), one try per
   % can't find the solid spot.
+- **A ball off a ramp** counts as back only after 1 s on the playfield, in the suite and in every scenario: it drops through the cup at the
+  ramp's end and still has to roll to its inlane switch (r146nx: 0.25 s after it was last above height 20). A ball that stays within
+  40 units above height 20 for 5 s hangs there: `STUCK height_<h> x,y after <item>`, a failure in both reports; the test then frees it.
+- **Cups at the ramps' ends** (`test.ramp_cups`: `name`, `at`, `r`, the `switch` behind it): every ball's stay is timed and printed in both
+  reports, from getting into the cup to falling below height 20 and to its switch (`CUP right ramp cup: 0.10 s in the cup, 0.33 s to
+  switch 5`). Longer than `test.cup_max_s` to the switch = the table's fault, by name (`HANGS in the right ramp cup, 2.3 s`), and the
+  shot fails for that, not for a missed switch. 2 s is a guess until the real ball is timed on video. Add the left cup when it is built.
+- **A full lock lets its balls go one by one** (the garage: 8 to 15 s after it is full, then 2.6 s apart). The next item waits until they are
+  out (`ATReleasing`), and a ball still counted as locked is never parked (r146nx s2: two of three were lifted as they came free).
 - **Other balls** are held in the air over the shooter lane while a shot is aimed and followed (`ATKeepClear`), in every test build; a ball
   sitting in the shooter lane is launched first. Measured on 930 tries of 2026-12-21 against one-ball tries of the same shot and %:
   a loose second ball took the hits from 50 to 24 % (n 33), one in the shooter lane from 46 to 29 % (n 17); one locked in the

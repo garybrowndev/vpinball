@@ -1652,8 +1652,16 @@ def build_script(spec, autotest=False, real_random=False):
         say('End Function')
         lw = test.get('lock_watch')   # a lock behind a post: its box and the box its balls leave through (ATLockWatch)
         say('Function BldLockWatch')
-        say('\tBldLockWatch = Array(%s)' % (', '.join(['"%s"' % lw['name']] + ['%g' % x for x in lw['in'] + lw['out'] + [lw['balls']]]) if lw else ''))
+        say('\tBldLockWatch = Array(%s)' % (', '.join(['"%s"' % lw['name']] + ['%g' % x for x in lw['in'] + lw['out'] + [lw['balls'], lw['coil']]]) if lw else ''))
         say('End Function')
+        cups = test.get('ramp_cups', [])   # the cup at a ramp's end: how long each ball stays there (ATCupWatch)
+        for c in cups:
+            if not any(p.get('switch') == c['switch'] for p in spec['parts']):
+                raise SystemExit('test.ramp_cups %s: no part with switch %s' % (c['name'], c['switch']))
+        say('Function BldCups   \' name, x, y, radius, the inlane switch behind it')
+        say('\tBldCups = Array(%s)' % ', '.join('Array("%s", %g, %g, %g, %d)' % (c['name'], c['at'][0], c['at'][1], c['r'], c['switch']) for c in cups))
+        say('End Function')
+        say('Const BldCupMax = %g   \' seconds from getting into a cup to its switch; longer = it hangs there (spec test.cup_max_s)' % test.get('cup_max_s', 2))
         say('Function BldLockExits   \' where each lock lets a ball go: its path is logged (ATFollowOut)')
         exits = {p['name']: p for p in spec['parts']}
         say('\tBldLockExits = Array(%s)' % ', '.join('Array("%s", %d, %d)' % (lk['name'], exits[lk['exit']]['x'], exits[lk['exit']]['y'])

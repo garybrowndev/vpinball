@@ -84,6 +84,16 @@ Dim atAimShots, atAimSeq, atAimWhole, atAimRepWhole, atAimSecond : atAimSeq = ""
 Dim atAimMsSeen : Set atAimMsSeen = CreateObject("Scripting.Dictionary")   ' Array(flipper, %, ms from the bat's drop to the stroke) of every try of this copy that was not bumped
 Dim atCoilOn : Set atCoilOn = CreateObject("Scripting.Dictionary")   ' coil number (text) -> on: what the game last did with each coil it holds
 Dim atAimAsk, atAimCoilOk : atAimAsk = 0 : atAimCoilOk = True   ' a shot with a ready coil: how often its first switches were closed for this try; was the coil on at the stroke
+' A ball coming off a ramp drops through the cup at its end and rolls on to its switch: back only after 1 s on the playfield (r146nx: taken away 0.23 s
+' before inlane switch 5). One that stays within 40 units above height 20 for 5 s hangs there: "STUCK height_<h> x,y after <item>", a failure
+Dim atHighAt : atHighAt = -99   ' second the shot's ball was last above height 20
+Dim atHang : Set atHang = CreateObject("Scripting.Dictionary")   ' ball ID -> Array(x, y, since) of a ball up there
+' A cup at a ramp's end (spec test.ramp_cups) must let its ball through. Every stay is timed: "CUP <name>: 0.10 s in the cup, 0.33 s to switch 5"; one
+' longer than BldCupMax seconds, from the moment the ball gets there to its switch, is the table's fault: "HANGS in the <name>, 2.3 s"
+Dim atCup : Set atCup = CreateObject("Scripting.Dictionary")   ' ball ID -> Array(cup, second it got there, second it fell below height 20; 0 = still in)
+Dim atSwAt : Set atSwAt = CreateObject("Scripting.Dictionary")   ' switch number (text) -> second it last closed
+' a lock behind a post lets its balls go one by one (r146nx s2: 2.6 s apart): the next item waits until they are out (ATReleasing)
+Dim atFullAt, atReleaseAt, atOutAt : atFullAt = -99 : atReleaseAt = -99 : atOutAt = -99
 Dim atHoldSince, atLockHeld, atLockSeen : atLockSeen = -99 : atHoldSince = 0 : atLockHeld = False   ' a lock still holds a ball (ATHoldOn; the empty table)
 atAimName = "" : atAimArmed = False : atAimFired = False : atAimFirstSw = -1 : atTrackRescued = False
 atDropOn = False : atDropSkipBack = False : atSuiteDone = False : atDropWhere = ""
@@ -202,6 +212,7 @@ End Sub
 Sub ATLog(m)
 	Debug.Print "AT " & FormatNumber((GameTime - atT0) / 1000, 2) & "s " & m
 	If Left(m, 5) = "coil " And (Right(m, 5) = " True" Or Right(m, 6) = " False") Then atCoilOn(Split(m, " ")(1)) = (Right(m, 5) = " True")
+	If Left(m, 3) = "sw " And InStr(m, " off") = 0 Then atSwAt(Split(m, " ")(1)) = (GameTime - atT0) / 1000
 	If Left(m, 3) = "sw " Then   ' the suite listens to switch closures: an aim try's first switch, a drop that ends in a lock
 	atLastSw = GameTime   ' the game starts its ball search 10.5 s after the last switch (ATKeepAwake)
 		If atAimArmed And atAimFirstSw < 0 Then
@@ -637,6 +648,7 @@ End Function
 Function ATBack(bl, s)
 	' a ball still up on a return rail is not back: the right ramp's reached y 1450 at height 65, 0.05 s before its inlane switch 5 (r123mg)
 	ATBack = (bl.Y > 1450 And bl.Z - bl.Radius < 20) Or ATRestSpot(bl)
+	If bl.ID = atTrackID And s >= atHighAt And s - atHighAt < 1 Then ATBack = False
 	If ATBack Then Exit Function
 	If atLastItem = "" Then ATBack = (s > 60) : Exit Function   ' no item yet: the game's own first ball is still coming down (r88: a false NOT BACK in every run at 25.1 s)
 	' a lock held this ball, or another one's way out is awaited: not lost before 10 s after it let go, 65 s in all (trunk-final2: the house had held it 17.7 s, and
@@ -662,7 +674,11 @@ Function ATTrackedBack(s)
 	Dim b, i : b = GetBalls : ATTrackedBack = True
 	If atTrackUntil = 0 Or s - atItemT0 > 25 Then Exit Function
 	For i = 0 To UBound(b)
-		If b(i).ID = atTrackID And b(i).Y < 1450 Then ATTrackedBack = ATRestSpot(b(i)) And Sqr(b(i).VelX ^ 2 + b(i).VelY ^ 2) < 0.3
+		If b(i).ID = atTrackID And s >= atHighAt And s - atHighAt < 1 Then
+			ATTrackedBack = False
+		ElseIf b(i).ID = atTrackID And b(i).Y < 1450 Then
+			ATTrackedBack = ATRestSpot(b(i)) And Sqr(b(i).VelX ^ 2 + b(i).VelY ^ 2) < 0.3
+		End If
 	Next
 End Function
 ' the followed ball is out of play: gone into a lock, or at rest in one (the garage). Then the ball the game served for it is the one in
@@ -735,17 +751,55 @@ End Function
 Sub ATLockWatch(bl, s)
 	Dim w : w = BldLockWatch
 	If UBound(w) < 0 Then Exit Sub
+	If atLocked.Count > 0 And AimCoilOn(w(10)) Then atReleaseAt = s
 	If bl.X > w(1) And bl.Y > w(2) And bl.X < w(3) And bl.Y < w(4) Then
 		If Not atLocked.Exists(bl.ID) And Sqr(bl.VelX ^ 2 + bl.VelY ^ 2) < 0.5 Then
-			atLocked(bl.ID) = s
+			atLocked(bl.ID) = s : If atLocked.Count >= w(9) Then atFullAt = s
 			ATLog "LOCK " & w(0) & " in: ball " & bl.ID & " at " & CInt(bl.X) & "," & CInt(bl.Y) & " after " & atLastItem & " (" & atLocked.Count & " locked)"
 		End If
 	ElseIf atLocked.Exists(bl.ID) Then
 		If bl.X > w(5) And bl.Y > w(6) And bl.X < w(7) And bl.Y < w(8) Then
-			atLocked.Remove bl.ID : ATLog "LOCK " & w(0) & " out: ball " & bl.ID & " at " & CInt(bl.X) & "," & CInt(bl.Y) & " (" & atLocked.Count & " locked)"
+			atLocked.Remove bl.ID : atOutAt = s : ATLog "LOCK " & w(0) & " out: ball " & bl.ID & " at " & CInt(bl.X) & "," & CInt(bl.Y) & " (" & atLocked.Count & " locked)"
 		ElseIf bl.Y > w(8) Then
 			atLocked.Remove bl.ID : ATLog "LOCK " & w(0) & " left another way: ball " & bl.ID & " at " & CInt(bl.X) & "," & CInt(bl.Y) & " (" & atLocked.Count & " locked)"
 		End If
+	End If
+End Sub
+' the lock is full (the game lets the balls go 8 to 15 s later, r112gs), is letting them go, or its last ball is still on its way down
+Function ATReleasing(s)
+	Dim w : w = BldLockWatch : ATReleasing = False
+	If UBound(w) < 0 Then Exit Function
+	If atLocked.Count >= w(9) And s >= atFullAt And s - atFullAt < 20 Then ATReleasing = True
+	If atLocked.Count > 0 And s >= atReleaseAt And s - atReleaseAt < 4 Then ATReleasing = True
+	If s >= atOutAt And s - atOutAt < 2.5 Then ATReleasing = True
+End Function
+
+' how long a ball stays in a cup at a ramp's end: from getting there (within the cup's radius, above height 20) to its switch
+Sub ATCupWatch(bl, h, s)
+	Dim c, k, e, sw, t : c = BldCups
+	If Not atCup.Exists(bl.ID) Then
+		If h > 20 And Not atParked.Exists(bl.ID) Then
+			For k = 0 To UBound(c)
+				If (bl.X - c(k)(1)) ^ 2 + (bl.Y - c(k)(2)) ^ 2 < c(k)(3) ^ 2 Then atCup(bl.ID) = Array(k, s, 0)
+			Next
+		End If
+		Exit Sub
+	End If
+	e = atCup(bl.ID) : k = e(0) : sw = CStr(c(k)(4))
+	If e(2) = 0 And h <= 20 Then e(2) = s : atCup(bl.ID) = e
+	If e(2) = 0 Then
+		If (bl.X - c(k)(1)) ^ 2 + (bl.Y - c(k)(2)) ^ 2 > (c(k)(3) + 30) ^ 2 Then atCup.Remove bl.ID : ATLog "CUP " & c(k)(0) & ": left at height " & CInt(h) & " after " & FormatNumber(s - e(1), 2) & " s, not through the hole (" & atLastItem & ")"
+		Exit Sub
+	End If
+	t = -1 : If atSwAt.Exists(sw) Then t = atSwAt(sw)
+	If t >= e(1) Then
+		ATLog "CUP " & c(k)(0) & ": " & FormatNumber(e(2) - e(1), 2) & " s in the cup, " & FormatNumber(t - e(1), 2) & " s to switch " & sw & " (" & atLastItem & ")"
+		If t - e(1) > BldCupMax Then ATLog "HANGS in the " & c(k)(0) & ", " & FormatNumber(t - e(1), 1) & " s (" & atLastItem & ")"
+		atCup.Remove bl.ID
+	ElseIf s - e(2) > 0.9 Or s < e(1) Then   ' fell through but missed its switch: then only the cup's own time can be too long. Before the ball counts as back (1 s)
+		ATLog "CUP " & c(k)(0) & ": " & FormatNumber(e(2) - e(1), 2) & " s in the cup, switch " & sw & " not closed (" & atLastItem & ")"
+		If e(2) - e(1) > BldCupMax Then ATLog "HANGS in the " & c(k)(0) & ", " & FormatNumber(e(2) - e(1), 1) & " s (" & atLastItem & ")"
+		atCup.Remove bl.ID
 	End If
 End Sub
 ' a ball a lock lets go (spec locks: a new ball at the lock's exit): its path, "OUT Trunk 12: x,y,height", for 6 s, whatever ball
@@ -765,7 +819,7 @@ Sub ATFollowOut(bl, s)
 End Sub
 ' coins and START again: the game is over
 Sub ATNewGame
-	atNoBallSince = 0 : atBackSince = 0 : atCrowdSince = 0 : atSkillNext = 0 : atLaneSeen = -99 : atLanePress = 0 : atHoldSince = 0 : atLockHeld = False : atLockSeen = -99 : atT0 = GameTime - 11500 : atStep = 0 : atNextLaunch = 0 : atNextFlip = 0 : atLastLog = 0
+	atNoBallSince = 0 : atBackSince = 0 : atCrowdSince = 0 : atSkillNext = 0 : atFullAt = -99 : atReleaseAt = -99 : atOutAt = -99 : atCup.RemoveAll : atSwAt.RemoveAll : atHighAt = -99 : atLaneSeen = -99 : atLanePress = 0 : atHoldSince = 0 : atLockHeld = False : atLockSeen = -99 : atT0 = GameTime - 11500 : atStep = 0 : atNextLaunch = 0 : atNextFlip = 0 : atLastLog = 0
 End Sub
 ' how much a ball rolls along its own path: 0 slides, 1 rolls, below 0 spins backwards (the scenario's "roll", the other way round)
 Function ATRoll(bl)
@@ -835,6 +889,28 @@ Sub TrackTimer_Timer
 			End If
 		Next
 		Dim h : h = bl.Z - bl.Radius   ' height of the ball's bottom above the playfield
+		If h > 20 And Not atParked.Exists(bl.ID) And Not ATInLock(bl) And Not ATRestSpot(bl) Then
+			If bl.ID = atTrackID Then atHighAt = s
+			If Not atHang.Exists(bl.ID) Then
+				atHang(bl.ID) = Array(bl.X, bl.Y, s)
+			ElseIf (bl.X - atHang(bl.ID)(0)) ^ 2 + (bl.Y - atHang(bl.ID)(1)) ^ 2 > 40 ^ 2 Or s < atHang(bl.ID)(2) Then
+				atHang(bl.ID) = Array(bl.X, bl.Y, s)
+			ElseIf s - atHang(bl.ID)(2) > 5 Then
+				If atCup.Exists(bl.ID) Then
+					ATLog "HANGS in the " & BldCups()(atCup(bl.ID)(0))(0) & ", " & FormatNumber(s - atCup(bl.ID)(1), 1) & " s and still there (" & atLastItem & ")" : atCup.Remove bl.ID
+				Else
+					ATLog "STUCK height_" & CInt(h) & " " & CInt(bl.X) & "," & CInt(bl.Y) & " after " & atLastItem
+				End If
+				If bl.ID = atTrackID And atTrackUntil > 0 Then atTrackUntil = 0 : ATLog "track off " & atTrackName
+				bl.X = atRescue(0) : bl.Y = atRescue(1) : bl.Z = bl.Radius : bl.VelX = 0 : bl.VelY = 0 : bl.VelZ = 0
+				atHang.Remove bl.ID : atHighAt = -99 : h = 0
+				If bl.ID = atTrackID Then atFreed = True
+				If atHop.Exists(bl.ID) Then atHop.Remove bl.ID
+			End If
+		ElseIf atHang.Exists(bl.ID) Then
+			atHang.Remove bl.ID
+		End If
+		ATCupWatch bl, h, s
 		If h > 10 Then
 			If Not atHop.Exists(bl.ID) Then atHop(bl.ID) = Array(h, bl.X, bl.Y, bl.X, bl.Y)
 			If h > atHop(bl.ID)(0) Then atHop(bl.ID) = Array(h, bl.X, bl.Y, atHop(bl.ID)(3), atHop(bl.ID)(4))
@@ -923,7 +999,7 @@ Sub ATKeepClear
 	If Not run Then ATUnpark b : Exit Sub
 	pk = BldPark : n = 0 : atClear = True
 	For i = 0 To UBound(b)
-		held = (b(i).ID = atTrackID) Or (b(i).X >= 850 And b(i).Y > 1900) Or ATInLock(b(i)) Or atFollow.Exists(b(i).ID)   ' atFollow: just let out of a lock, its path is being checked
+		held = (b(i).ID = atTrackID) Or (b(i).X >= 850 And b(i).Y > 1900) Or ATInLock(b(i)) Or atLocked.Exists(b(i).ID) Or atFollow.Exists(b(i).ID)   ' atFollow: just let out of a lock, its path is being checked. atLocked: on its way out past the post
 		For Each r In atRest
 			If Abs(b(i).X - r(0)) < 40 And Abs(b(i).Y - r(1)) < 40 Then held = True
 		Next
@@ -1287,7 +1363,7 @@ Sub AutoTestTimer_Timer
 				ElseIf atBackSince = 0 Then
 					atBackSince = s
 				End If
-				If backNow And (atAimName = "" Or atTrackRescued Or atFreed Or s - atBackSince >= 1.5) And Not ATCrowded(b, a, s) And Not hold Then
+				If backNow And (atAimName = "" Or atTrackRescued Or atFreed Or s - atBackSince >= 1.5) And Not ATCrowded(b, a, s) And Not hold And Not ATReleasing(s) Then
 					atBackSince = 0 : atFreed = False
 					atDropSkipBack = False : atPhysSkip = False
 					If atTrackUntil > 0 Then atTrackUntil = 0 : ATLog "track off " & atTrackName   ' the last item's path ends once its ball is back
