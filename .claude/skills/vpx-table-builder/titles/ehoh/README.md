@@ -942,3 +942,27 @@ All on the cabinet at full game speed (`ln157c`, `ln152c`), no script errors. Ri
 - **Open:** where a real ball from this lane reaches the bats. The records session has been asked to look on video.
 - **Other steps of this kind:** `check_wall_steps.py` finds 7 more on the table. In the logs of r125m69 and r155m610 real balls turn at three of them. The garage lane (249,425; 1.3
   units) turned 17 of 44, but the six fast balls that came with target 38 down on r155m610 all locked, so it stays. The other two (292,167 and 85,840) turned 3 balls between them.
+
+## After M6.10: the crypt kick-out as measured (2026-12-22, test build ck1)
+
+The crypt kicker's hood was a guess in height. It is now as two photos show it (`estimated-heights.md` row 4 in the shared notes folder, `hood.py`; both heights within 5).
+
+| Part | Up to M6.10 | Now |
+|:--|:--|:--|
+| Sill the ball leaves over (`CryptKickerFloor`) | 60 high, at x 798 | 76 high, at x 807; its near corner is cut back to 827,1091 |
+| Side panels (`CryptKickerHoodN`, `HoodS`) | 115 high | 137, up to the top plate; the south one starts at the end of the sill |
+| Top plate (`CryptKickerHoodTop`) | None | Underside at 135, so 9 over the ball |
+
+**Test:** a ball set down behind the crypt door, so that the game sees 86 and fires its own coil 17. VPW physics on, real randomness, no script errors.
+
+| | Before (ck0, SERVER) | After (ck1, cabinet) |
+|:--|:--|:--|
+| Balls in, kicked out, left at the hood | 12, 12, 0 | 12, 12, 0 |
+| Leaves at, speed | 60, 34.9 | 76, 34.9 |
+| First touches the playfield | 513,1083 | 462,1087 |
+| Bounces up to | 4 | 5 |
+| First target | 26, 12 of 12 | 26, 12 of 12 |
+
+- So the ball lands about 50 further out and rolls the last 330 to the trunk targets, as rules.md says (coil 17, then one of 25, 26, 27).
+- **Every kick is the same**, because the lock has no spread. The real kicker is not exact (rules.md, section 3), but no source says by how much.
+- Not measured: the kick's speed (35, chosen in M6.8) and the direction inside the hood. No collision picture was taken of this build.
