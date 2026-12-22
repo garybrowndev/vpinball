@@ -31,6 +31,10 @@ import gen_table as gt   # noqa: E402
 import looks_build   # noqa: E402
 
 LOOK = {'visible', 'side_visible', 'top_material', 'side_material', 'material', 'image', 'show_bracket'}
+# looks of single part types, read in the source: a flipper's collider takes its radii, length and height only (flipper.cpp, HitFlipper), the rubber's
+# height and width place the drawn mesh (flipper.cpp:554); a bumper's visible switches are used by its drawing code only (bumper.cpp)
+OF_TYPE = {'flipper': {'rubber_material', 'rubber_height', 'rubber_height_legacy', 'rubber_width', 'rubber_width_legacy'},
+           'bumper': {'cap_visible', 'base_visible', 'ring_visible', 'skirt_visible', 'cap_material', 'base_material', 'ring_material', 'skirt_material'}}
 LIGHT = LOOK | {'center', 'dragpoints', 'radius', 'color', 'color2', 'height', 'bulb_halo_height', 'intensity', 'falloff_power', 'modulate_vs_add', 'transmission_scale', 'shadows',
                 'show_reflection_on_ball', 'bulb_light', 'fader', 'light_radius'}
 TABLE = {'parts', 'materials', 'global_emission_scale', 'env_emission_scale', 'tonemapper', 'image_color_grade', 'exposure', 'bloom_strength', 'enable_SSR', 'enable_AO', 'AO_scale',
@@ -76,7 +80,7 @@ def against(build, tested, bad, say):
     chance = set()
     for f in sorted(old & new):
         x, y = gt.load(os.path.join(A, 'parts', f)), gt.load(os.path.join(B, 'parts', f))
-        d = {k for k in set(x) | set(y) if x.get(k) != y.get(k)} - (LIGHT if x['$type'] == 'light' else LOOK)
+        d = {k for k in set(x) | set(y) if x.get(k) != y.get(k)} - (LIGHT if x['$type'] == 'light' else LOOK | OF_TYPE.get(x['$type'], set()))
         chance |= {f[:-5] for k in d & CHANCE}
         if d - CHANCE:
             bad.append('%s (%s) differs from %s in %s' % (f[:-5], x['$type'], name, ', '.join('%s (%s, now %s)' % (k, str(x.get(k))[:60], str(y.get(k))[:60]) for k in sorted(d - CHANCE))))
@@ -131,8 +135,8 @@ def main():
         for f in sorted(old & new):
             x, y = gt.load(os.path.join(A, f)), gt.load(os.path.join(B, f))
             d = {k for k in set(x) | set(y) if x.get(k) != y.get(k)}
-            if d - (LIGHT if x['$type'] == 'light' else LOOK):
-                bad.append('%s (%s) differs in %s' % (f[:-5], x['$type'], ', '.join(sorted(d - (LIGHT if x['$type'] == 'light' else LOOK)))))
+            if d - (LIGHT if x['$type'] == 'light' else LOOK | OF_TYPE.get(x['$type'], set())):
+                bad.append('%s (%s) differs in %s' % (f[:-5], x['$type'], ', '.join(sorted(d - (LIGHT if x['$type'] == 'light' else LOOK | OF_TYPE.get(x['$type'], set()))))))
             elif d and x['$type'] != 'light':
                 dressed.append(f[:-5])
         x, y = gt.load(os.path.join(tmp, 'pack', 'table.json')), gt.load(os.path.join(build, 'pack', 'table.json'))
