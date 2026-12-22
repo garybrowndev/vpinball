@@ -1564,6 +1564,7 @@ the drawn rubber: that is where p17's lane face (159.2 and 710.4) and lower face
   the threshold.
 
 **What Gary would feel:** the inlane mouths are now as narrow as the real machine's, so more balls go down the outlanes than on Claude M7.2.
+If that is too hard for him, the outlane post's bottom hole brings it back to about M7.2, as an owner of the real machine would do it.
 
 **The outlanes take more balls.** The 391 lane balls of the outlane check:
 
@@ -1572,11 +1573,12 @@ the drawn rubber: that is where p17's lane face (159.2 and 710.4) and lower face
 | M7.2 | 57 | 10.4 % |
 | **Now, post in the top hole** | **85** | **17.5 %** |
 | Now, middle hole | 83 | 17.1 % |
-| Now, bottom hole | still running (r212b) | |
+| Now, bottom hole | 62 | 13.1 % |
 
 - 34 balls are new there and 6 are not there any more, which is not chance. The inlane's mouth is 63 and 60 wide now (76 and 75 before), a ball is 50. 30 of the 34 touched the rubber round the sling's upper post on their way.
-- That is the machine's own mouth: p17 and p38 give the inlane post, both photos the rubber. The post stays in the top hole, as in every overhead photo that shows it;
-  the middle one gives the same (20 balls only in the one, 18 only in the other).
+- That is the machine's own mouth: p17 and p38 give the inlane post, both photos the rubber.
+- **Which hole:** the post stays in the top one, as in every overhead photo that shows it. The middle one gives the same (20 balls only in the one, 18 only in the other). **The bottom one takes a quarter fewer balls** (35 only in
+  the top hole's outlanes, 12 only in the bottom one's; p = 0.001). It is one number for each side: `Post_LOutlaneAdj` and `Post_ROutlaneAdj`, y 1342 instead of 1318.2.
 - **Ramps:** 141 of 141 balls that came over a ramp fell through the cup and rolled down the inlane (111 real ones replayed, 30 placed at 3 to 24 per 10 ms). None touched a sling.
 - **Backhands**, 10 each: crypt 10 of 10 on both tables, 10 clear of the rubber; left ramp 9 and right ramp 9, M7.2 10 and 10. Both misses left the bat elsewhere and passed the rubber 32 and 53 clear.
 - **Still** r210lk: the rubbers run round their posts.
