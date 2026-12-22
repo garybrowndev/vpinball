@@ -9,7 +9,8 @@ What it uses (manual_index.py finds the pages; no page number and no title is kn
 The numbers on the labels are checked against the device list; the device's name says what kind of part it is, the kind says what
 outline to look for near the label. Every place has a confidence from 0 to 1 and says how it was found ("how").
 Below 0.75 it needs a look. "label" = only where the number stands: the part is within about 2 inches of it.
-Writes <out>\\places.json (draft_spec.py makes a spec of it) and walls.png. Slow steps are kept in <out>\\cache; --fresh does them again.
+Writes <out>\\places.json (draft_spec.py makes a spec of it), walls.png, and the four figures lined up at 1 px per unit beside the index
+(pf_switches.png, pf_rubbers.png, ...; one that is there stays). Slow steps are kept in <out>\\cache; --fresh does them again.
 Nothing cut from a manual goes into the repo. How well it does: check_figures.py against a finished spec; numbers in references/figures.md.
 """
 import argparse
@@ -27,6 +28,7 @@ import numpy as np                                                              
 from PIL import Image, ImageDraw                                                       # noqa: E402
 
 import figure_align as FA                                                              # noqa: E402
+import figure_floor as FF                                                              # noqa: E402
 import figure_labels as FL                                                             # noqa: E402
 import figure_lines as FI                                                              # noqa: E402
 import figure_parts as FP                                                              # noqa: E402
@@ -864,7 +866,7 @@ def lane(man, shapes, sheet, x, y):
     return None if None in sides else (sides[0][1], sides[1][1], max(sides[0][2], sides[1][2]))
 
 
-def walls(man, rub, solid, inner, shapes, sheet, slots, lit, seeds, flips, posts, bands, lanes):
+def walls(man, rub, solid, inner, shapes, sheet, slots, lit, seeds, flips, posts, bands, lanes, pops):
     """Closed outlines of everything a ball can't cover, from the rubber figure, moved onto the switch figure's lines."""
     clear = []
     for s in lit:
@@ -880,7 +882,7 @@ def walls(man, rub, solid, inner, shapes, sheet, slots, lit, seeds, flips, posts
     flat = rub.paint(clear) | rub.flat
     solid = FS.beside(solid & ~flat, rub.hidden & ~flat)
     solid[~inner] = True
-    r = FS.walls(solid, inner, rub.light, rub.off, seeds, lanes)
+    r = FS.walls(solid, inner, rub.light, rub.off, seeds, lanes, pops)
     lines = FS.Lines([] if sheet.ok else shapes, man.width, man.height, {id(s) for s in shapes if FP.label_box(s)}, (sheet.ink, sheet.off) if sheet.ok else None)
     inside = lambda q: ~rub.at(r['reach'], q)
     out = []
@@ -896,8 +898,37 @@ def walls(man, rub, solid, inner, shapes, sheet, slots, lit, seeds, flips, posts
                 what = 'rubber band'
         if any(np.hypot(*(q - [k['x'], k['y']]).T).max() < k['radius'] + 16 for k in posts):
             what = 'post'
-        out.append({**o, 'pts': p.tolist(), 'what': what, 'conf': round(0.45 + 0.4 * share, 2), 'drawn': round(share, 2)})
+        out.append({**o, 'pts': p.tolist(), 'what': what, 'conf': round(0.45 + 0.4 * share, 2), 'drawn': round(share, 2), 'how': 'what a ball can\'t cover on the rubber figure'})
     return out, r
+
+
+REST = 92         # a ball on the plunger's tip lies this far above the table's lower edge (stroke 80, gen_table.py's plunger; Elvira M6)
+BUILD = 0.5       # from this confidence on draft_spec.py builds a part
+
+
+def floor(man, outl, sw, posts, bands, sl, flips, ln, drains):
+    """figure_floor.Floor with everything draft_spec.py will build round the read walls, so that both see the same table."""
+    sw = [s for s in sw if s['conf'] >= BUILD and s['part'] in ('trigger', 'target', 'bumper') and not (ln and re.fullmatch('shooter lane', s['name'], re.I))]
+    name = lambda s: '%d (%s)' % (s['switch'], s['name'])
+    hard = [('poly', s['points']) for s in sl]
+    hard += [('bar', (p['x'], p['y']), (p['x'], p['y']), p['radius'] + (0 if 'band' in p['how'] else 4)) for p in posts]
+    hard += [('bar', *b['posts'], 13) for b in bands]
+    for s in sw:
+        if s['part'] == 'target':
+            a, w = math.radians(s['rot']), (s['face'] + (2.9 if s['face'] > 40 else 0)) / 2
+            hard.append(('bar', (s['x'] - w * math.cos(a), s['y'] - w * math.sin(a)), (s['x'] + w * math.cos(a), s['y'] + w * math.sin(a)), 3))
+    near = {'trigger': lambda s: 18, 'target': lambda s: 39, 'bumper': lambda s: 33 + s.get('radius', 28.5)}
+    marks = [(s['x'], s['y'], near[s['part']](s), name(s)) for s in sw]
+    exits = [tuple(p) for p in [drains.get('drain')] + drains.get('out', []) if p]
+    if ln:
+        x, y = (ln[0] + ln[1]) / 2, man.height - REST
+        marks.append((x, y, 18, 'the shooter lane'))
+        exits += [(x, y), (x, y - 55)]
+    a, b = flips[0], flips[-1]
+    return FF.Floor(man.width, man.height, outl, hard, marks, [(s['x'], s['y'], name(s)) for s in sw if s['part'] == 'trigger'],
+                    [(s['x'], s['y'], s['rot'], name(s)) for s in sw if s['part'] == 'target'], [(s['x'], s['y'], s.get('radius', 28.5)) for s in sw if s['part'] == 'bumper'],
+                    exits, [(f['x'], f['y']) for f in (a, b)], ((a['x'] + b['x']) / 2, a['y'] - 276))
+
 
 def plate_at(sheet, l):
     """The plate a number stands on, on a picture: the white area with a line all round it that fills most of the number's box."""
@@ -989,6 +1020,10 @@ def read(a):
         m = man.onto(n)
         report['pages'][n] = {'page': man.views[n]['page'], 'lined_up': None if m is None else 'reference' if m['tiles'] is None else '%d of %d tiles agree, median miss %.2f units' % (*m['tiles'], m['miss'])} if n in man.views else None
     print(json.dumps(report['pages'], indent=1), flush=True)
+    for n, m in ((n, man.onto(n)) for n in report['pages']):           # each figure at 1 px per unit beside the index, for the scripts that want one
+        f = os.path.join(os.path.dirname(os.path.abspath(a.index)), 'pf_%s.png' % n)
+        if m and not os.path.exists(f):
+            Image.fromarray(FA.picture(man.page(n), m['m'], man.width, man.height, 0, True)[0]).save(f)
     lab = {n: man.labels(n, of(k)) for n, k in (('switches', 'switch'), ('lights', 'lamp'), ('drivers', 'coil'))}
     shapes, sheet = man.shapes(rows), Clean(man, rows)
     rub = Rubber(man)
@@ -1013,23 +1048,35 @@ def read(a):
         mirrored(man, sw, mid, [s for s in slots if s['base'] > 0.5])
         mirrored(man, la, mid, [s for s in ins if s['base'] > 0.4])
     co, lost_co = coils(of('coil'), lab['drivers'], sw)
-    posts, bands, lost_po, outl, sl, cut, drains = [], [], [], [], [], [], {}
+    posts, bands, lost_po, outl, sl, cut, drains, opened, gates = [], [], [], [], [], [], {}, [], []
     if rub.ok:
         posts, bands, lost_po = rubbers(man, rub, shapes)
         sure_ = [p for p in la if p['part'] == 'insert' and p['conf'] >= 0.7] + [p for p in sw if p['part'] == 'trigger' and p['conf'] >= 0.75]
-        seeds = [(p['x'], p['y']) for p in sure_] + [(p['x'] + (2 * p['radius'] + 27) * math.cos(t), p['y'] + (2 * p['radius'] + 27) * math.sin(t)) for p in sw if p['part'] == 'bumper' and 'radius' in p for t in np.arange(0, 6.2, 0.4)]
+        seeds = [(p['x'], p['y']) for p in sure_] + [(p['x'] + (p['radius'] + 27) * math.cos(t), p['y'] + (p['radius'] + 27) * math.sin(t)) for p in sw if p['part'] == 'bumper' and 'radius' in p for t in np.arange(0, 6.2, 0.4)]
         # a long tapered outline without a number can be a lane guide as well: it stays a wall
         lit = [s for s in ins if s['on'] and s['base'] > 0.7 and s['form'] != 'bat' or any(dist((s['x'], s['y']), (p['x'], p['y'])) < 1 for p in la if p['part'] == 'insert' and p['conf'] >= 0.5)]
-        outl, w = walls(man, rub, solid, inner, shapes, sheet, [s for s in sw if s['how'].startswith('slot') and s['conf'] >= 0.6], lit, seeds, low, posts, bands, [] if ln is None else [(ln[0], ln[1], ln[3])])
+        outl, w = walls(man, rub, solid, inner, shapes, sheet, [s for s in sw if s['how'].startswith('slot') and s['conf'] >= 0.6], lit, seeds, low, posts, bands, [] if ln is None else [(ln[0], ln[1], ln[3])],
+                        [(p['x'], p['y'], p['radius'], 2 * p['radius']) for p in sw if p['part'] == 'bumper' and p['conf'] >= BUILD and 'radius' in p])
         sl = slings(man, outl, sw, low, [q for q in FP.posts(shapes) if min(q['r']) < 9], sheet)
         for s in sl:         # a part of its own, not a wall
             for o in outl:
                 if o['pts'] and all(o['box'][0] - 5 < x < o['box'][2] + 5 and o['box'][1] - 5 < y < o['box'][3] + 5 for x, y in s['points']) and o['box'][3] - o['box'][1] < 330 and o['box'][2] - o['box'][0] < 190:
                     o['what'] = 'sling'
-        cut = [[round(float(x), 1), round(float(y), 1), a] for x, y, a in w['cut_off']]
+        cut = w['cut_off']
         drains = where_it_drains(man, rub, w['reach'], sw, low)
+        reach = w['reach']
+        if len(low) >= 2:
+            fl = floor(man, [o for o in outl if not o['what']], sw, posts, bands, sl, low, ln, drains)
+            fl.mend()
+            if fl.main:
+                outl = [o for o in outl if o['what']] + fl.walls
+                cut, opened, gates = fl.closed(), fl.notes, fl.gates
+                reach = np.pad(fl.reach(), -rub.off)[:reach.shape[0], :reach.shape[1]]
+            for n in fl.notes:
+                print('  floor: %s at %d, %d: %s' % (n['kind'], n['x'], n['y'], n['what']))
+        cut = [[round(float(x), 1), round(float(y), 1), a] for x, y, a in cut]
         a_ = rub.rgb.astype(float).copy()
-        a_[w['reach']] = a_[w['reach']] * 0.65 + np.array([80, 200, 120]) * 0.35
+        a_[reach] = a_[reach] * 0.65 + np.array([80, 200, 120]) * 0.35
         im = Image.fromarray(a_.astype(np.uint8))
         d = ImageDraw.Draw(im)
         for o in outl:
@@ -1044,8 +1091,8 @@ def read(a):
         'switches': sorted(sw, key=lambda s: s['switch']), 'lamps': sorted(la, key=lambda l: l['lamps'][0]), 'coils': sorted(co, key=lambda c: c['coil']),
         'posts': posts, 'bands': bands, 'slings': sl,
         'lane': None if ln is None else {'left': round(ln[0], 1), 'right': round(ln[1], 1), 'top': round(ln[2], 1), 'conf': 0.8, 'how': 'the long upright lines beside the shooter lane switch'},
-        'drains': drains, 'cut_off': cut,
-        'walls': [{'points': [[round(float(v), 1) for v in q] for q in o['pts']], 'what': o['what'], 'area': o['area'], 'conf': o.get('conf', 0.7), 'how': 'what a ball can\'t cover on the rubber figure'} for o in outl],
+        'drains': drains, 'cut_off': cut, 'opened': opened, 'gates': gates,
+        'walls': [{'points': [[round(float(v), 1) for v in q] for q in o['pts']], 'what': o['what'], 'area': o['area'], 'conf': o.get('conf', 0.7), 'how': o['how']} for o in outl],
         'not_found': {'switches': [[r['number'], r['name']] for r in lost_sw], 'lamps': [[r['number'], r['name']] for r in lost_la], 'coils': [[r['number'], r['name']] for r in lost_co],
                       'rubbers': [[l['text'], [round(float(v), 1) for v in l['end']]] for l in lost_po]},
     }
