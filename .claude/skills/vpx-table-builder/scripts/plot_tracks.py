@@ -37,9 +37,10 @@ def parse(log):
     hops = []
     rescues = []
     for l in lines[start:]:
-        if 'Runtime error' in l or 'Compile error' in l:   # a script error during the run fails it (lesson 54: BldExitCheck errored on every call, unseen)
-            k = l.split(' error', 1)[1].strip()
-            SCRIPT_ERRORS[k] = SCRIPT_ERRORS.get(k, 0) + 1
+        for kind in ('Runtime error', 'Compile error'):   # a script error fails the run (lesson 54: BldExitCheck errored on every call, unseen; r81: a broken script stops the harness)
+            if kind in l:
+                e = kind + l.split(kind, 1)[1]
+                SCRIPT_ERRORS[e.strip()] = SCRIPT_ERRORS.get(e.strip(), 0) + 1
         m = AT.search(l)
         if not m:
             continue
@@ -50,7 +51,11 @@ def parse(log):
         if msg.startswith('track on '):
             cur = {'name': msg[9:], 'pts': [], 'sw': [], 'cradle': cradle.pop('last', None)}
         elif msg.startswith('track off ') and cur:
-            tracks.append(cur)
+            # a ball the game served at the end of the run and nobody launched is not a failed launch (r88 run2, 864.6 s)
+            if cur['name'] == 'launch' and not cur.get('fired') and min((y for _, y in cur['pts']), default=0) > 1900:
+                print('launch: a ball was served and never launched (no launch button, no plunger coil): not counted')
+            else:
+                tracks.append(cur)
             cur = None
         elif msg.startswith('cradle '):
             cradle['last'] = msg[7:]
@@ -63,6 +68,8 @@ def parse(log):
             if cur is not None:
                 cur['rescued'] = True
         elif cur is not None:
+            if msg.startswith(('Launch (', 'coil 2 auto plunger')) or 'lunger pulled' in msg:
+                cur['fired'] = True
             t = re.match(r'TR (-?\d+),(-?\d+)(?:,(-?[\d.]+))?', msg)
             if t:
                 cur['pts'].append((int(t.group(1)), int(t.group(2))))
@@ -76,6 +83,18 @@ def parse(log):
                 if s and s.group(1) not in cur['sw']:
                     cur['sw'].append(s.group(1))
     return tracks, hops, rescues
+
+
+def path_speeds(t, limit=70):
+    """'x,y:speed' along one path; a step that loses over 15% of the speed is marked '!' (the ball hit something there)."""
+    out, last = [], 0
+    for a, b in zip(t.get('tp', []), t.get('tp', [])[1:]):
+        if b[0] <= a[0]:
+            continue
+        v = math.hypot(b[1] - a[1], b[2] - a[2]) / (b[0] - a[0]) / 100
+        out.append('%d,%d:%.0f%s' % (a[1], a[2], v, '!' if last > 5 and v < 0.85 * last else ''))
+        last = v
+    return out[:limit] + (['... %d more' % (len(out) - limit)] if len(out) > limit else [])
 
 
 def draw(tracks, bg, path):
@@ -118,6 +137,8 @@ def main(log, bg, stem, spec=None):
         le = json.load(open(spec, encoding='utf-8')).get('test', {}).get('launch_expect')
         if le:   # every ball the game launched itself must reach these (the skill-shot gate path)
             expect['launch'] = [str(x) for x in le]
+        cases = json.load(open(spec, encoding='utf-8')).get('scenario', {})   # Play-Test -Scenario: item name -> its switches ([] = just run it)
+        expect.update({k: [str(x) for x in (v or [])] for k, v in cases.items()})
     groups = {'shots': [t for t in tracks if t['name'].startswith('shot:')],
               'flipL': [t for t in tracks if t['name'].startswith('flip:L')],
               'flipR': [t for t in tracks if t['name'].startswith('flip:R')]}
@@ -135,6 +156,8 @@ def main(log, bg, stem, spec=None):
             t['name'], p[0][0], p[0][1], p[-1][0], p[-1][1], top[0], top[1], ' '.join(t['sw']) or '-',
             ('  max height %.1f at %d,%d' % hm) if hm and hm[0] > 0.5 else '',
             ('   (cradle: %s)' % t['cradle']) if t['cradle'] else ''))
+        if spec and t['name'] in cases:   # the path of a scenario, with the speed (VPX units per 10 ms) between points
+            print('    ' + ' '.join(path_speeds(t)))
     if spec:
         # a ball riding a ramp is high, not hopping: drop hops that take off within a ramp's footprint (its centreline
         # plus half its widest width and 30 units, so the climb onto the flap counts too)
@@ -235,7 +258,7 @@ def main(log, bg, stem, spec=None):
         print('FAIL ' + msg)
     fails += len(TRAPPED)
     for msg, n in sorted(SCRIPT_ERRORS.items()):
-        print('FAIL script error x%d: Runtime error %s' % (n, msg))
+        print('FAIL script error x%d: %s' % (n, msg))
     fails += len(SCRIPT_ERRORS)
     print('%d balls caught before a drain (RESCUE)' % len(rescues))
     print('%d paths' % len(tracks))

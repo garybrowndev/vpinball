@@ -574,5 +574,161 @@
       ]
     },
     "_expect_note": "M6.8c, speed_fire 240, VPW on, gate open: 375 ms -> back door 9/9 (r80lm), 400 ms 32 in 7/10, 450 and 600 ms -> left orbit 32 8/8 and 6/6 (r80lk); 350 ms back down through the spinner 81 (4/8)"
+  },
+  "suite": {
+    "_about": "The pre-install suite (Suite-Test.ps1; Gary 2026-12-21: every shot hittable and feeding back to its expected place, and a ball dropped anywhere finds its way out). shots = the shot map: flipper, the switches that prove the shot in order (made; the first one is what a try must close first), where it must end (end: switches, or 'flippers' = back down at the flippers, not drained and not in the shooter lane), the aim point its search judges a miss against (the shot's entrance), and the first try (guess, % down the bat). Guesses from r73/r74 flip_contact.py",
+    "repeat": 5,
+    "shots": [
+      {
+        "name": "left orbit",
+        "flipper": "R",
+        "made": [
+          32,
+          83,
+          81
+        ],
+        "end": [
+          "flippers"
+        ],
+        "aim": [
+          100,
+          850
+        ],
+        "guess": 75,
+        "_end": "Gary 2026-12-21: a left orbit that goes round comes out down the right loop, through spinner 81, out toward the left flipper"
+      },
+      {
+        "name": "left ramp",
+        "flipper": "R",
+        "made": [
+          34,
+          35,
+          2
+        ],
+        "end": [
+          2
+        ],
+        "aim": [
+          225,
+          860
+        ],
+        "guess": 62
+      },
+      {
+        "name": "house",
+        "flipper": "R",
+        "made": [
+          43
+        ],
+        "end": [
+          "flippers",
+          54
+        ],
+        "aim": [
+          424,
+          800
+        ],
+        "guess": 20
+      },
+      {
+        "name": "left 3-bank",
+        "flipper": "R",
+        "made": [
+          26
+        ],
+        "end": [
+          "flippers"
+        ],
+        "aim": [
+          122,
+          1115
+        ],
+        "guess": 88
+      },
+      {
+        "name": "right ramp",
+        "flipper": "L",
+        "made": [
+          71,
+          5
+        ],
+        "end": [
+          5
+        ],
+        "aim": [
+          612,
+          760
+        ],
+        "guess": 47
+      },
+      {
+        "name": "crypt",
+        "flipper": "L",
+        "made": [
+          76
+        ],
+        "end": [
+          86,
+          "flippers"
+        ],
+        "aim": [
+          717,
+          760
+        ],
+        "guess": 71,
+        "_end": "86 = into the crypt; with the door shut (the ROM moves it) the ball comes back to the flippers (r76-suite-a: 2 of 2 repeats)"
+      },
+      {
+        "name": "right loop",
+        "flipper": "L",
+        "made": [
+          81,
+          83,
+          32
+        ],
+        "end": [
+          "flippers"
+        ],
+        "aim": [
+          820,
+          950
+        ],
+        "guess": 85,
+        "avoid": [
+          2
+        ],
+        "_end": "Gary 2026-12-21: round the other way it comes out of the left orbit lane onto the playfield above the left flipper, not into the inlane (2)"
+      },
+      {
+        "name": "right 3-bank",
+        "flipper": "L",
+        "made": [
+          90
+        ],
+        "end": [
+          "flippers"
+        ],
+        "aim": [
+          798,
+          1158
+        ],
+        "guess": 52
+      }
+    ],
+    "drop": {
+      "box": [
+        30,
+        30,
+        922,
+        1650
+      ],
+      "step": 70,
+      "limit_s": 20,
+      "seed": [
+        434,
+        1500
+      ],
+      "_note": "a ball let go at every grid point a ball can reach (flood fill from seed) must reach a drain, a kicker or lock, the shooter lane, or the bottom (y > 1450) within limit_s"
+    }
   }
 }
