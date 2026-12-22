@@ -12,25 +12,55 @@
 | Repeat without V-Sync: game | 3.63 | 4.82 | 5.67 | 143.9 | - | 1.3 ms | 7123 |
 | Repeat without V-Sync: all lit | 3.12 | 5.70 | 6.16 | 143.9 | - | 0.4 ms | 1050 |
 
-**Room for the art: 0.4 ms in the worst scene, 1.2 ms in play.** How firm each 99 % value is (0.5 s blocks drawn again 300 times, 90 % of
+**Room for the art: 1.2 ms in play as it was measured, about 0.9 ms in play with every lamp lit (estimated), 0.4 ms in the worst scene.** The worst
+scene is worse than play can get: the lamp show runs while the game boots, and booting alone reaches 5.42 (attract run, 4 to 12 s after the start). How firm each 99 % value is (0.5 s blocks drawn again 300 times, 90 % of
 the draws): attract 4.86 to 4.94, game 4.83 to 4.87, all lit 5.07 to 5.83. "All lit" lasts only 9 s, so its room is somewhere from 0.3 to
 1.0 ms. Two runs gave 5.67 and 5.70.
 
-**What the time goes to** (same recordings):
-
-| Part | Cost | From |
-|:--|:--|:--|
-| The table with no lamp lit and the LCD dark | 2.7 ms median | 1 s before the lamp show, 158 frames |
-| The LCD window (1920x1080, 60 a second, so 42 % of the frames) | +1.3 ms in attract and all lit, +0.7 ms in the game (medians) | frames with an LCD present against frames without |
-| All 138 lights at once, with their transmission pass | +0.1 ms median; the 99 % rises by 0.6 to 0.8 | lit against dark after the show: 2.85 and 2.74, repeat 2.99 and 2.88 |
-
-So the LCD frames decide the 99 %, and lights cost little on a typical frame.
+**Where those milliseconds go: next section.** (The first version of this file took the LCD window for the slow frames. That was wrong, see "The 60 slow frames".)
 
 **The card ran at full clock all the time** (P0, 1905 MHz, memory 9501 MHz, 47 to 48 % load, 250 W): these are full-speed milliseconds. The
 load agrees with the recording: a mean of 3.42 ms in 6.94 ms is 49 %.
 
 **The third run was meant to have no frame limit and had one:** `MaxFramerate = -1` means the display's rate, also without V-Sync
 (`src/core/player.cpp:337-340`). It counts as a repeat only. The script now sets 0; that change is checked with `-DryRun`, not run on the cabinet.
+
+## What the milliseconds are made of, measured 2026-12-22, 1:28 to 1:33 AM (M6.10, no art yet)
+
+One run of a switching copy (`speed_pack.py`): all 138 lights lit, one ball rolling at 1 m/s, the game in attract mode. Every 2.5 s one thing goes off and
+comes back. **The base came back 11 times at 3.46 to 3.48 ms**, so a change of 0.03 is real. Means over all frames.
+
+| Taken away | Saves, ms per frame | Whose |
+|:--|--:|:--|
+| **Ambient occlusion** (soft contact shadows, a pass over the whole 4K picture) | **0.76** | table, or its .ini |
+| **Screen-space reflections** (shine on upright faces, a pass over the whole picture) | **0.34** | table |
+| **Playfield reflection** (all of it) | **0.33** | table |
+| All 138 lights off | 0.20 | table |
+| of that: the 64 bulbs with halo / the 74 inserts / the light from below | 0.17 / 0.05 / 0.04 | |
+| Clear ramps, clear walls, pop bumpers (15 parts) | 0.11 | table |
+| Bloom | 0.10 | table |
+| Small moving parts (targets, triggers, flippers, gates, spinner, plunger) | 0.07 | table |
+| ... the same and the clear parts left out of the reflection only | 0.08 | table |
+| The ball, with its motion blur | 0.05 | - |
+| Ball shadows from all 64 bulbs, switched **on** | costs 0.01 | table |
+| Ambient occlusion and playfield reflection together | 1.06 | |
+| Ambient occlusion, screen-space reflections and bloom together | 0.82, not the 1.20 of the single values | |
+| Everything above together | 1.62 | |
+| The LCD window (a run with `ScoreViewOutput = 0`) | 0.18 | the LCD itself |
+| **Left with everything off:** VPMU's LCD drawing, the LCD window, the finished static picture, tone mapping, Gary's FXAA and sharpening | 1.85 | not ours |
+
+**Savings do not simply add.** Everything together saves 1.62, the single values add up to 1.96. So a combination has to be measured as one.
+
+**At 99 % a saving counts about the same:** ambient occlusion off took 0.87, 0.67 and 0.84 off the 99 % value in the three runs, 0.74 to 0.76 off the mean. But the 99 % value of a short
+stretch is worth little: the base's own went from 4.35 to 5.14 over 2.5 s steps, because the 60 LCD pictures a second drift slowly against the 144 frames. All base steps
+together (3646 frames): **99 % at 4.81, highest 5.28.** So means for differences, and a run of a minute or more for the verdict.
+
+**The 60 slow frames.** 60 frames a second cost 0.8 to 1.3 ms more than the other 84, with the LCD window off just the same (60.0 and 59.6 a second). It is
+**VPMU drawing the machine's LCD picture on the graphics card**, inside the VPX process: its log says "ANGLE EGL 1.5 - the LCD is drawn by the host" and counts 1681 LCD
+pictures in 30 s. PresentMon books that work on whichever VPX frame it falls into. So the 99 % value is the normal frame plus one LCD picture:
+about 2.95 + 1.5. Nothing in the table changes it. VPX's own LCD window adds 0.18 on average. The style of the layout file does not matter either (LCD against CRT: 3.49 and 3.48).
+
+**Play is not heavier than attract mode:** mean 3.40 to 3.52 in the game, 3.42 to 3.43 in attract (8 s windows of the baseline).
 
 ## Settings (Gary's own, read from a copy of his `VPinballX.ini`)
 
@@ -50,7 +80,7 @@ pwsh -File scripts/Measure-Speed.ps1 -Title ehoh -Rev <rN> -PlayRev <rNtest> -Ta
 - **Not `pm-audit.ps1`,** for two reasons:
   1. It rewrites the table's live `.ini` and copies it back, and starts the live table with the live NVRAM and DOF. It also knows only attract mode.
   2. It leaves out the LCD. On a frame where the LCD is drawn too, Windows books all the graphics work under the LCD's present, and the playfield
-     row says 0.07 ms. So `pm-audit.ps1` drops 42 % of the frames, the expensive ones. Godzilla Pro NBC read 2.27 ms median that way; with the
+     row says 0.07 ms. So `pm-audit.ps1` counts 42 % of the frames as nearly free, and those are the expensive ones. Godzilla Pro NBC read 2.27 ms median that way; with the
      LCD added to its frame it is 2.95.
 - Copies only: the table (same SHA-256 as the installed file), his ini with the keys the script's head lists, the test NVRAM, in a new
   `builder-tests` folder. All three cabinet slots and the shared lock are held meanwhile. It stops at once if Gary starts a table.
@@ -68,6 +98,25 @@ pwsh -File scripts/Measure-Speed.ps1 -Title ehoh -Rev <rN> -PlayRev <rNtest> -Ta
 | Godzilla with LCD, D3D12, MSAA 4x | 6.60 | 4 |
 | Black Pyramid, MSAA 4x | 6.68 | 2 |
 | Black Pyramid, AA 1.25 | 7.52 | 49 |
+
+## Which parts cost what: how to measure it again
+
+```powershell
+python -X utf8 scripts/speed_pack.py --pack <build>/<rev>/pack --out <build>/<copy>/pack     # then convert it and copy the .ini and .nix beside it
+pwsh -File scripts/Measure-Speed.ps1 -Title ehoh -Rev <copy> -Tag <name> -Plan <runs>.json -WaitMinutes 25     # run_in_background, at most 5 min of runs
+```
+
+Raw data of 1:28 AM: `F:\Spike2\builder\elvira\build\sp2\speed-go1\` (plans beside it in `sp2\plans\`). His ini and the live NVRAM have the same hash before and
+after. The installed table files were left out of that check by mistake; compared by hand afterwards, all three equal their build (r156m610).
+
+**The next batch** (ready, two rounds of 5 minutes; plans in `F:\Spike2\builder\elvira\build\sp4li\plans\`):
+
+| Round | Runs | Answers |
+|:--|:--|:--|
+| go3 | the art build l1b as a game with its lamp show; then 8 s each of l1b, the base M6.11, l1b with the light plan, the same with steps 1 and 2 | what the art costs, what the light costs, what steps 1 and 2 save together |
+| go4 | l1b with the light plan, one part off at a time, pairs and triples too; the same with steps 1 to 3; ten stills | what the combinations save, what they do to the picture, `check_light.py` on the first real art |
+
+`l1b with the light plan` = `apply_light.py` on the pack of l1b, build folder `li1`. Then `still_diff.py` compares the stills.
 
 ## Later steps (add one row per measured step)
 

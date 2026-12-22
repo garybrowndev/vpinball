@@ -18,6 +18,7 @@ handlers between the  '#BEGIN GENERATED'  and  '#END GENERATED'  markers.
 import copy, json, math, os, re, shutil, sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))   # Build-Table runs this with python -I, which leaves the script's own folder out
+import gen_sounds
 import shot_ways
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -592,6 +593,27 @@ def inside_any_wall(spec, x, y, margin):
                 return True
         elif p['type'] in ('post', 'bumper') and math.hypot(x - p['x'], y - p['y']) < p.get('radius', 45) + margin:
             return True
+    return False
+
+
+def covered(spec, x, y, top=112):
+    """Is a raised wall or a ramp over a ball at x,y, lower than `top`? (a ball lifted 60 reaches 110)"""
+    for p in spec['parts']:
+        if p['type'] == 'wall' and 0 < p.get('height_bottom', 0) < top:
+            pts = p['points']
+            for dx, dy in ((0, 0), (25, 0), (-25, 0), (0, 25), (0, -25)):
+                odd = False
+                for i in range(len(pts)):
+                    (ax, ay), (bx, by) = pts[i - 1][:2], pts[i][:2]
+                    if (ay > y + dy) != (by > y + dy) and x + dx < (bx - ax) * (y + dy - ay) / (by - ay) + ax:
+                        odd = not odd
+                if odd:
+                    return True
+        elif p['type'] == 'ramp' and p.get('collidable', True) and min(p.get('height_bottom', 0), p.get('height_top', 0)) < top:
+            for (ax, ay), (bx, by) in zip([q[:2] for q in p['points']], [q[:2] for q in p['points'][1:]]):
+                t = max(0, min(1, ((x - ax) * (bx - ax) + (y - ay) * (by - ay)) / ((bx - ax) ** 2 + (by - ay) ** 2 or 1)))
+                if math.hypot(x - ax - t * (bx - ax), y - ay - t * (by - ay)) < max(p.get('width_bottom', 80), p.get('width_top', 80)) / 2 + 25:
+                    return True
     return False
 
 
@@ -1298,21 +1320,47 @@ def build_script(spec, autotest=False, real_random=False):
     still = [(lk, e) for lk in locks for e in lk['entries'] if e.get('catch_still')]
     if still:
         pp = {p['name']: p for p in spec['parts']}
+        # bl.DestroyBall alone is wrong: VPX destroys the ball the last event was about there (ActiveBall, src/parts/ball.cpp), whatever
+        # bl is. With a second ball in play that one vanished, the resting one was counted again every 0.1 s, and the coil then threw out
+        # balls that were never there (ck1 mouth1: 125 for 1, until the stack overflowed). A trigger's DestroyBall takes the balls in its own list, and a ball
+        # that rolled in is on it. One a test set down inside is not (r76): it goes if it is the active ball, else it is lifted 60 and
+        # falls in over the trigger's top (50 above the playfield, trigger.cpp PhysicSetup), so that _Hit takes it. Not under a plate
+        say('Function BldTakeBall(part, bl, lift)   \' the ball at rest in this hole comes off the table; True once it is gone')
+        say('\tDim id, act : id = bl.ID : act = False')
+        say('\tpart.DestroyBall')
+        say('\tIf BldBallThere(id) Then')
+        say('\t\tOn Error Resume Next   \' no active ball: no ID')
+        say('\t\tact = (ActiveBall.ID = id)')
+        say('\t\tOn Error Goto 0')
+        say('\t\tIf act Then bl.DestroyBall')
+        say('\tEnd If')
+        say('\tBldTakeBall = Not BldBallThere(id)')
+        say('\tIf Not BldTakeBall Then')
+        if autotest:
+            say('\t\tATLog "ball at rest at " & CInt(bl.X) & "," & CInt(bl.Y) & " not in the trigger\'s list and not the active ball: lifted " & lift')
+        say('\t\tbl.Z = bl.Z + lift')
+        say('\tEnd If')
+        say('End Function')
+        say('Function BldBallThere(id)')
+        say('\tDim b : BldBallThere = False')
+        say('\tFor Each b In GetBalls')
+        say('\t\tIf b.ID = id Then BldBallThere = True')
+        say('\tNext')
+        say('End Function')
         say('Sub BldLockTimer_Timer   \' balls at rest in a hole they rolled into too fast')
         say('\tDim bl')
         say('\tFor Each bl In GetBalls')
         for lk, e in still:
             q = pp[e['part']]
             say('\t\tIf (bl.X - %d) ^ 2 + (bl.Y - %d) ^ 2 < %d And Sqr(bl.VelX ^ 2 + bl.VelY ^ 2) < 0.5 Then' % (q['x'], q['y'], int(q.get('radius', 25)) ** 2))
+            say('\t\t\tIf Not BldTakeBall(%s, bl, %d) Then Exit Sub' % (e['part'], 0 if covered(spec, q['x'], q['y']) else 60))
             for sw in e.get('pulse', []):
                 say('\t\t\tvpmTimer.PulseSw %d' % sw)
             if autotest:
                 say('\t\t\tATLog "sw " & Array(%s)(BldMin(bsLock%s.Balls, %d)) & " in (lock %s at %s, caught at rest)"' % (
                     ', '.join(str(x) for x in lk['switches']), lk['name'], len(lk['switches']) - 1, lk['name'], e['part']))
-            # the ball itself is removed, then counted into the stack with no part: AddBall <trigger> left it on the table
-            # (Trigger.DestroyBall only takes balls in its hit volume) and it was caught again every 0.1 s until the stack
-            # overflowed ("Subscript out of range: 'mBalls'", r76-r83)
-            say('\t\t\tbl.DestroyBall : bsLock%s.AddBall 0 : Exit Sub' % lk['name'])
+            # counted into the stack with no part (AddBall 0): the ball is already gone
+            say('\t\t\tbsLock%s.AddBall 0 : Exit Sub' % lk['name'])
             say('\t\tEnd If')
         say('\tNext')
         say('End Sub')
@@ -1843,6 +1891,9 @@ def main(spec_path, tpl_dir, out_dir, work_dir, *flags):
         spec['parts'].append({'type': 'timer', 'name': fl['wall'] + 'Timer', 'interval': 5, 'enabled': False})
     if spec.get('motors'):   # reads the ROM's motor positions and moves the parts to match (build_script)
         spec['parts'].append({'type': 'timer', 'name': 'BldMechTimer', 'interval': 50, 'enabled': True})
+    snd = gen_sounds.load(os.path.dirname(os.path.abspath(spec_path)), spec['table']['sounds']) if spec['table'].get('sounds') else None
+    if snd:   # mechanical sounds (spec table.sounds): one timer part; the script and the collections follow below
+        spec['parts'] += gen_sounds.parts(snd)
     era = vpw_era(spec)   # opt-in VPW physics (spec table.physics = "vpw"): flipper triggers and the CorTimer
     if era:
         fj = load(os.path.join(tpl_dir, 'parts', TEMPLATES['flipper'] + '.json'))
@@ -1911,7 +1962,7 @@ def main(spec_path, tpl_dir, out_dir, work_dir, *flags):
     t['web_site'] = ''
     t['blurb'] = ''
     t['notes_text'] = ''
-    t['collections'] = []
+    t['collections'] = gen_sounds.write(spec, snd, out_dir) if snd else []   # also copies the sound files into the pack
     t['ball_spherical_mapping'] = False   # audit: spherical mapping draws the ball as a 2D object
     if era:   # VPW table physics (VPW_TABLE); a test build still zeroes the scatter just below
         t['friction'] = float(tb.get('friction', VPW_TABLE['friction']))
@@ -1932,6 +1983,8 @@ def main(spec_path, tpl_dir, out_dir, work_dir, *flags):
 
     spec['_tpl_dir'] = tpl_dir
     script = build_script(spec, autotest, real_random)
+    if snd:
+        script = gen_sounds.script(spec, snd, script)
     bad = check_callbacks(script)
     if bad:
         raise SystemExit('callback argument mismatch (core.vbs would raise "Wrong number of arguments" at run time):\n  ' + '\n  '.join(bad))

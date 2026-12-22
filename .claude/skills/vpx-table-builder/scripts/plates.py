@@ -4,12 +4,14 @@ cut out of photos whose camera is known (photo_cam.py), and pictures that hold t
     python -X utf8 plates.py build   <looks.json> <toy>                  .glb files, <toy>.png, <toy>-parts.json, a face list
     python -X utf8 plates.py render  <looks.json> <toy> <photo> [scale]  photo | model from the same camera | edges on the photo
     python -X utf8 plates.py corners <looks.json> <toy>                  model corners against the corners read in each photo
-    python -X utf8 plates.py clear   <looks.json> <toy>                  every face closer to a ball path than a ball's radius
+    python -X utf8 plates.py clear   <looks.json> <toy> [balls.csv]      every face closer to a ball than a ball's radius: on
+                                                        the "paths" in the JSON, and at the x,y,h (centre) rows of a file
 
 Everything it writes goes to <root>/<toy.out>, outside the repo: the textures come from photos.
 
 The JSON (titles/<title>/looks-plates.json): "root", "points", "levels", "photos" are photo_cam.py's; the rest is:
   photos.<key>.hide   polygons [[u, v], ...] of things in front of the toy: no artwork is taken there
+  photos.<key>.gain   [r, g, b] brings a photo's light to that of the others (measure it on one print seen in both)
   photos.<key>.pose   {"Mesh": {"turn": deg, "lift": deg}}: a moving part stood differently in that photo
   toys.<toy>: "frame": {"at": [x, y, h], "turn": deg}   the toy's own axes: s to the right along its front, t to the player, h up
               "out", "atlas" (width, px), "ppu" (texture pixels per VPX unit), "tex" (default artwork), "margin" (gap the
@@ -17,6 +19,9 @@ The JSON (titles/<title>/looks-plates.json): "root", "points", "levels", "photos
               "corners": {"point": [s, t, h]}           for `corners`; the same names as in "points" / photos.see
               "paths": {"name": {"pts": [[x, y, h of the ball's centre], ...]}}   for `clear`
               "meshes": {"Mesh": {"pivot": [s, t, h], "follows": "...", "shapes": [...]}}
+              "windows": {"prefix": "HouseWin", "lift": 0.5, "dim": 0.4, "lamps": {"138": {"on": "wall face", "outline": [[s,t,h], ...]}}}
+                 lit windows: each becomes its own mesh (prefix + lamp number) just in front of its wall, with the picture as
+                 photographed; the wall behind keeps the window dimmed, as with the lamp off. Without "outline": the whole face
 Shapes (all numbers in s, t, h; "src" says where they come from, "tex" what is on them, "ppu" another sharpness):
   {"poly": [[s,t,h], ...], "out": [0,1,0], "both": true, "thick": 3, "edge": tex}
       a flat plate. "out": which way it faces. "both": seen from behind too. "thick": goes that far back, with edges
@@ -27,9 +32,18 @@ Shapes (all numbers in s, t, h; "src" says where they come from, "tex" what is o
       a closed outline pushed along an axis (outline in the two other axes: s: t,h  t: s,h  h: s,t). "rim" + "deep": the
       "to" end is a ring, with a sunk face inside
 Artwork ("tex"): "photo" or ["photo", "photo2"] (first one that sees the spot wins), "#rrggbb", or
-  {"photos": [..], "like": "shape.face" (where no photo sees any of it), "flip": true, "fill": "#rrggbb",
+  {"photos": [..], "like": "shape.face" (copied to where no photo sees it), "flip": true, "fill": "#rrggbb",
+   "crop": [x0,y0,x1,y1] (fractions of the "like" face: a clean piece, laid as tiles at its own size, every second one mirrored),
+   "shift": {"photo": [ds,dt,dh]} (that photo's machine has the same print sitting this much further along; [ds,dt,dh, h0,h1]:
+      nothing at height h0, growing to all of it at h1, so that an edge stays an edge),
+   "paint": [{"rect": [x0,y0,x1,y1] | "circle": [x,y,r] | "poly": [[x,y],..] | "line": [[x,y],..], "wide": 1 | "boards":
+      [x0,y0,x1,y1], "high": 8, "gap": "#rrggbb", "seed": 1 (wooden siding), "fill": "#rrggbb"}] (own drawing on top; units
+      from the face's top left corner as you look at it: for prints that only a reference shows),
+   "rest": [the same] (own drawing, only where no photo sees the face; the seam is soft),
    "corners": {"photo": [[u,v], ...]} (one pixel per corner of a poly: a flat fit through them instead of the camera),
-   "match": false (keep a second photo's own colours)}
+   "match": false (keep a second photo's own colours),
+   "tint": [r, g, b] (factors on the result: a photo of another edition brought to this one's colours),
+   "detail": "photo" (fine lines from a sharper photo, colours from the first ones: another edition with the same drawing)}
 A face's name is shape.face: front f, back b, left l, right r, top, bottom, side, from, to, in, rim, edge (a poly: just the shape).
 
 VPX: .glb in metres, +Y up, winding and V as src/math/MeshGLTF.cpp expects. In the part: position = pivot in x, y, h;
@@ -41,7 +55,7 @@ import struct
 import sys
 
 import numpy as np
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 import photo_cam as pc
 
@@ -49,7 +63,7 @@ M_PER_UNIT = .0254 * 1.0625 / 50
 BALL = 25.
 
 
-def save_json(o, path, width=150):
+def save_json(o, path, width=190):
     """one line per entry as long as it fits"""
     def out(o, ind):
         s = json.dumps(o, ensure_ascii=False)
@@ -73,17 +87,25 @@ class Face:
         self.name, self.P, self.tex, self.ppu = name, np.asarray(P, float), tex, ppu
         self.N = np.asarray(N, float) / np.linalg.norm(N)
         self.vn = vn
-        # raster axes: e1 as level as possible, e2 down the face
+        # raster axes: e1 to the right as you look at the face, as level as possible, e2 down the face
         up = np.array([0, 0, 1.]) if abs(self.N[2]) < .95 else np.array([0, -1., 0])
-        e1 = np.cross(up, self.N)
+        e1 = np.cross(self.N, up)
         if abs(self.N[2]) >= .95:
             e1 = np.array([1., 0, 0]) - self.N[0] * self.N
-        self.e1 = e1 / np.linalg.norm(e1)
-        self.e2 = np.cross(self.N, self.e1)
-        if self.e2 @ up > 0:
-            self.e2 = -self.e2
-        a = np.c_[self.P @ self.e1, self.P @ self.e2]
+        # a thin slanted strip (a plate's edge) lies along its longest side instead: a small picture, not a big empty one
+        d = max((self.P[i] - self.P[i - 1] for i in range(len(self.P))), key=np.linalg.norm)
+        area = {}
+        for k, e in (('level', e1), ('long', d)):
+            e = e / np.linalg.norm(e)
+            e = -e if e @ e1 < 0 else e
+            g = np.cross(self.N, e)
+            g = -g if g @ up > 0 else g
+            a = np.c_[self.P @ e, self.P @ g]
+            area[k] = (np.prod(np.maximum(np.ptp(a, 0), 1)), e, g, a)
+        _, self.e1, self.e2, a = area['long' if area['long'][0] < .3 * area['level'][0] else 'level']
         self.o = a.min(0)
+        if isinstance(tex, str) and tex[:1] == '#':       # one colour: a few texels do
+            self.ppu = ppu = min(ppu, 4 / max(np.ptp(a, 0).max(), 1e-6))
         self.q = a - self.o
         self.size = np.maximum(np.ceil((a.max(0) - self.o) * ppu).astype(int) + 1, 2)
         self.tri = triangles(self.q) if hole is None else ring(len(self.P) // 2)
@@ -132,7 +154,7 @@ def newell(P):
 
 def pick(tex, *keys):
     """artwork of one face out of a shape's "tex" (a dict of faces, or one for all)"""
-    if isinstance(tex, dict) and not set(tex) <= {'photos', 'like', 'flip', 'fill', 'corners', 'match'}:
+    if isinstance(tex, dict) and not set(tex) <= {'photos', 'like', 'flip', 'fill', 'corners', 'match', 'detail', 'tint', 'crop', 'shift', 'paint', 'rest'}:
         for k in keys + ('*',):
             if k in tex:
                 return tex[k]
@@ -155,7 +177,7 @@ def shape_faces(s, ppu, default):
         d = s.get('thick', 0)
         if s.get('both') or d:
             b = s.get('back', tex if not d else s.get('edge', tex))
-            F.append(Face(name + '.back', P - N * d, -N, {'like': name, 'photos': []} if b == tex else b, ppu))
+            F.append(Face(name + '.back', P - N * max(d, .2), -N, {'like': name, 'photos': [], 'flip': True} if b == tex else b, ppu))
         if d:
             c = P.mean(0)
             for i in range(len(P)):
@@ -244,6 +266,19 @@ class Toy:
             F = [f for i, s in enumerate(d['shapes']) for f in shape_faces({'name': '%s%d' % (m, i), **s}, self.T.get('ppu', 2), self.T.get('tex'))]
             self.mesh[m] = F
         self.face = {f.name: f for F in self.mesh.values() for f in F}
+        self.meshes = dict(self.T['meshes'])
+        w = self.T.get('windows', {})
+        for n, d in w.get('lamps', {}).items():
+            wall = self.face[d['on']]
+            P = np.array(d.get('outline', wall.P), float)
+            P = P + ((wall.P[0] - P) @ wall.N + w.get('lift', .5))[:, None] * wall.N      # onto the wall, then a little out
+            f = Face('window' + n, P, wall.N, wall.tex, d.get('ppu', wall.ppu))
+            m = w['prefix'] + n
+            home = next(k for k, F in self.mesh.items() if wall in F)
+            self.meshes[m] = {'pivot': [round(float(v), 2) for v in P.mean(0)], 'follows': 'lamp ' + n, 'home': home}
+            self.mesh[m] = [f]
+            self.face[f.name] = f
+            wall.windows = getattr(wall, 'windows', []) + [P]
         self._photo = {}
 
     def table(self, P):
@@ -251,11 +286,12 @@ class Toy:
         return np.asarray(P, float) @ self.R.T + self.at
 
     def posed(self, m, P, photo=None):
+        m = self.meshes[m].get('home', m)
         q = self.J['photos'].get(photo, {}).get('pose', {}).get(m) if photo else None
         P = np.asarray(P, float)
         if not q:
             return P
-        c = np.array(self.T['meshes'][m].get('pivot', [0, 0, 0]), float)
+        c = np.array(self.meshes[m].get('pivot', [0, 0, 0]), float)
         z, x = math.radians(q.get('turn', 0)), math.radians(q.get('lift', 0))
         Rz = np.array([[math.cos(z), -math.sin(z), 0], [math.sin(z), math.cos(z), 0], [0, 0, 1]])
         Rx = np.array([[1, 0, 0], [0, math.cos(x), -math.sin(x)], [0, math.sin(x), math.cos(x)]])
@@ -268,7 +304,10 @@ class Toy:
             hide = Image.new('L', im.size, 0)
             for poly in p.get('hide', []):
                 ImageDraw.Draw(hide).polygon([tuple(v) for v in poly], fill=255)
-            self._photo[k] = dict(cam=np.array(p['cam'], float), im=np.asarray(im, np.float32), hide=np.asarray(hide) > 0)
+            a = np.asarray(im, np.float32)
+            if p.get('gain'):
+                a = np.clip(a * np.array(p['gain'], np.float32), 0, 255)
+            self._photo[k] = dict(cam=np.array(p['cam'], float), im=a, hide=np.asarray(hide) > 0)
         return self._photo[k]
 
     def depth(self, k):
@@ -374,11 +413,17 @@ def bake(toy, m, f):
         ImageDraw.Draw(inside).polygon([tuple(v) for v in (f.q[t] * f.ppu)], fill=255, outline=255)
     inside = np.asarray(inside) > 0
     for k in tex.get('photos', []):
+        if (ok | ~inside).all():
+            break
         p = toy.photo(k)
-        X = toy.table(toy.posed(m, W.reshape(-1, 3), k))
+        d0, *grow = np.split(np.array(tex.get('shift', {}).get(k, [0, 0, 0]), float), [3])
+        X = W.reshape(-1, 3)
+        if len(grow[0]):
+            d0 = d0 * np.clip((X[:, 2:] - grow[0][0]) / (grow[0][1] - grow[0][0]), 0, 1)
+        X = toy.table(toy.posed(m, X + d0, k))
         N = toy.R @ (toy.posed(m, f.P[0] + f.N, k) - toy.posed(m, f.P[0], k))
         uv, d = pc.project(p['cam'], X, True)
-        see = ((pc.eye(p['cam']) - X) @ N) / np.linalg.norm(pc.eye(p['cam']) - X, axis=1) > .12
+        see = ((pc.eye(p['cam']) - X) @ N) / np.linalg.norm(pc.eye(p['cam']) - X, axis=1) > .17
         c = tex.get('corners', {}).get(k)
         if c:
             H = homography(f.q, c)
@@ -390,7 +435,10 @@ def bake(toy, m, f):
         i = np.clip(uv, 0, [pw - 1, ph - 1]).astype(int)
         see &= ~p['hide'][i[:, 1], i[:, 0]]
         z = toy.depth(k)
-        see &= 1 / np.maximum(z[np.minimum(i[:, 1] // 2, z.shape[0] - 1), np.minimum(i[:, 0] // 2, z.shape[1] - 1)], 1e-9) > d - toy.T.get('margin', 6)
+        zy, zx = np.minimum(i[:, 1] // 2, z.shape[0] - 1), np.minimum(i[:, 0] // 2, z.shape[1] - 1)
+        see &= 1 / np.maximum(z[zy, zx], 1e-9) > d - toy.T.get('margin', 6) - np.abs(d0).sum(-1)
+        for a, b in ((1, 0), (-1, 0), (0, 1), (0, -1)):        # not right at the toy's outline: the background would bleed in
+            see &= z[np.clip(zy + a, 0, z.shape[0] - 1), np.clip(zx + b, 0, z.shape[1] - 1)] > 0
         see = see.reshape(h, w) & inside
         if not see.any():
             continue
@@ -406,27 +454,131 @@ def bake(toy, m, f):
         img[new], ok = s[new], ok | new
         if new.any():
             how[k] = new.sum() / inside.sum()
+    if tex.get('like') and not (ok | ~inside).all():
+        g = toy.face[tex['like']]
+        c = like(toy, g, f, tex)
+        if ok.sum() > 50 and tex.get('match', True):      # in the colours of the part that is seen
+            c = np.clip(c * (img[ok].mean(0) / np.maximum(c[ok].mean(0), 1)), 0, 255)
+        img, ok = seam(img, c, ok, inside, f.ppu), ok | True
+        how['copy of ' + g.name] = max(0., 1 - sum(how.values()))
+    if tex.get('rest') and not (ok | ~inside).all():
+        img, ok = seam(img, draw(img + rgb(tex.get('fill', '#404040')) * ~ok[..., None], f.ppu, tex['rest']), ok, inside, f.ppu), ok | True
+        how['own drawing'] = max(0., 1 - sum(how.values()))
     if ok.any():
         img = fill(img, ok)
+        if tex.get('detail'):
+            img = sharpen(toy, m, f, img, inside, tex['detail'])
+            how['lines from ' + tex['detail']] = 0.
+        if tex.get('tint'):
+            img = np.clip(img * np.array(tex['tint'], np.float32), 0, 255)
         if how and sum(how.values()) < .995:
             how['filled in'] = 1 - sum(how.values())
-    elif tex.get('like'):
-        g = toy.face[tex['like']]
-        im = Image.fromarray(np.clip(picture(toy, g), 0, 255).astype(np.uint8)).resize((w, h), Image.BILINEAR)
-        img = np.asarray(im, np.float32)
-        if tex.get('flip'):
-            img = img[:, ::-1]
-        how['copy of ' + g.name] = 1.
     else:
         img[:] = rgb(tex.get('fill', '#404040'))
         how['plain ' + tex.get('fill', '#404040')] = 1.
+    if tex.get('paint'):
+        img = draw(img, f.ppu, tex['paint'])
+        how['own drawing on top'] = 0.
     return img, how
+
+
+def seam(img, c, ok, inside, ppu, units=2.):
+    """c where nothing is seen, running softly into what is"""
+    if not (ok & inside).any():
+        return c
+    a = blur(np.repeat((ok | ~inside)[..., None] * 255., 3, 2), units * ppu)[..., :1] / 255
+    a = np.clip(a * 2 - 1, 0, 1) * ok[..., None]
+    return img * a + c * (1 - a)
+
+
+def boards(w, h, u, o):
+    """weathered wooden siding: rows with gaps, joints at random places, grain"""
+    r = np.random.default_rng(o.get('seed', 1))
+    high, y = o.get('high', 8.) * u, np.arange(h)[:, None]
+    noise = lambda sx, sy: np.asarray(Image.fromarray(r.integers(0, 256, (max(2, int(h / sy)), max(2, int(w / sx))), np.uint8)).resize((w, h), Image.BICUBIC), np.float32) / 127.5 - 1
+    row = ((y + noise(18 * u, 3 * u) * .5 * u) / high).clip(0)
+    n = row.astype(int)
+    light = r.uniform(.88, 1.08, n.max() + 1)[n] * (1 + .10 * noise(9 * u, .5 * u) + .07 * noise(2.5 * u, 1.2 * u))
+    near = np.minimum(row - n, n + 1 - row) * high           # distance to a gap
+    for i in range(n.max() + 1):
+        x = r.uniform(5, 110) * u
+        while x < w:
+            q = abs(np.arange(w)[None] - x) + .3 * u
+            near = np.where((n == i) & (q < near), q, near)
+            x += r.uniform(60, 150) * u
+    light *= 1 - .45 * np.clip(noise(3.5 * u, 1.1 * u) * noise(14 * u, 5 * u) * 4 - .9, 0, 1)          # weathered spots
+    a = np.clip(near / u * 1.25 - .1 - .3 * noise(6 * u, 6 * u), 0, 1)[..., None]
+    return rgb(o['fill']) * light[..., None] * a + rgb(o.get('gap', '#2a262d')) * (1 - a)
+
+
+def draw(img, ppu, L):
+    """own drawing over a picture, at double sharpness"""
+    h, w = img.shape[:2]
+    im = Image.fromarray(np.clip(img, 0, 255).astype(np.uint8)).resize((w * 2, h * 2), Image.BILINEAR)
+    d, u = ImageDraw.Draw(im), 2 * ppu
+    for o in L:
+        if 'boards' in o:
+            x0, y0, x1, y1 = (int(v * u) for v in o['boards'])
+            im.paste(Image.fromarray(np.clip(boards(x1 - x0, y1 - y0, u, o), 0, 255).astype(np.uint8)), (x0, y0))
+        elif 'rect' in o:
+            d.rectangle([v * u for v in o['rect']], fill=o['fill'])
+        elif 'circle' in o:
+            x, y, r = o['circle']
+            d.ellipse([(x - r) * u, (y - r) * u, (x + r) * u, (y + r) * u], fill=o['fill'])
+        elif 'line' in o:
+            d.line([(x * u, y * u) for x, y in o['line']], fill=o['fill'], width=max(1, round(o.get('wide', 1) * u)), joint='curve')
+        else:
+            d.polygon([(x * u, y * u) for x, y in o['poly']], fill=o['fill'])
+    return np.asarray(im.resize((w, h), Image.LANCZOS), np.float32)
+
+
+def like(toy, g, f, tex):
+    """another face's picture for this one: stretched over it, or a clean piece of it as tiles"""
+    w, h = (int(v) for v in f.size)
+    im = Image.fromarray(np.clip(picture(toy, g), 0, 255).astype(np.uint8))
+    if tex.get('crop'):
+        x0, y0, x1, y1 = tex['crop']
+        k = f.ppu / g.ppu
+        im = im.crop((int(x0 * im.width), int(y0 * im.height), int(x1 * im.width), int(y1 * im.height)))
+        a = np.asarray(im.resize((max(2, round(im.width * k)), max(2, round(im.height * k))), Image.LANCZOS), np.float32)
+        a = np.concatenate([a, a[:, ::-1]], 1)
+        a = np.concatenate([a, a[::-1]], 0)
+        a = np.tile(a, (h // a.shape[0] + 1, w // a.shape[1] + 1, 1))[:h, :w]
+    else:
+        a = np.asarray(im.resize((w, h), Image.LANCZOS), np.float32)
+    return a[:, ::-1] if tex.get('flip') else a
+
+
+def blur(a, r):
+    h, w = a.shape[:2]
+    im = Image.fromarray(np.clip(a, 0, 255).astype(np.uint8))
+    return np.asarray(im.filter(ImageFilter.GaussianBlur(r)), np.float32).reshape(a.shape)
+
+
+def sharpen(toy, m, f, img, inside, k, units=2.):
+    """light and dark of a sharper photo over the soft colours"""
+    p, (w, h) = toy.photo(k), f.size
+    uv = pc.project(p['cam'], toy.table(toy.posed(m, f.world().reshape(-1, 3), k)))
+    i = np.clip(uv, 0, [p['im'].shape[1] - 1, p['im'].shape[0] - 1]).astype(int)
+    see = (~p['hide'][i[:, 1], i[:, 0]]).reshape(h, w) & inside
+    g = sample(p['im'], uv.reshape(h, w, 2)).mean(-1)
+    g = np.where(see, g, g[see].mean() if see.any() else 0)
+    gain = np.clip((g + 10) / (blur(g, units * f.ppu) + 10), .35, 2.2)
+    return np.where(see[..., None], blur(img, units * f.ppu * .5) * gain[..., None], img)
 
 
 def picture(toy, f):
     if not hasattr(f, 'img'):
         m = next(m for m, F in toy.mesh.items() if f in F)
         f.img, f.how = bake(toy, m, f)
+        if getattr(f, 'windows', None):         # the wall with its lamps off
+            a = Image.new('L', tuple(int(v) for v in f.size), 0)
+            for P in f.windows:
+                q = np.c_[P @ f.e1, P @ f.e2] - f.o
+                ImageDraw.Draw(a).polygon([tuple(v) for v in q * f.ppu], fill=255)
+            a = np.asarray(a.filter(ImageFilter.GaussianBlur(.7)), np.float32)[..., None] / 255
+            dark = (f.img * .75 + f.img.mean(-1, keepdims=True) * .25) * toy.T['windows'].get('dim', .4)
+            f.img = f.img * (1 - a) + dark * a
     return f.img
 
 
@@ -486,7 +638,7 @@ def build(toy):
     Image.fromarray(A).save(png)
     parts = {}
     for m, F in toy.mesh.items():
-        d = toy.T['meshes'][m]
+        d = toy.meshes[m]
         c = np.array(d.get('pivot', [0, 0, 0]), float)
         V, N, UV, I, k = [], [], [], [], 0
         for f in F:
@@ -602,11 +754,14 @@ def point_triangle(p, a, b, c):
     return best, spot
 
 
-def clear(toy, limit=BALL):
-    out = []
+def clear(toy, seen=None, limit=BALL):
+    out, paths = [], {}
     for n, path in toy.T.get('paths', {}).items():
         P = np.array(path['pts'], float)
-        L = np.concatenate([np.linspace(a, b, max(2, int(np.linalg.norm(b - a) / 3) + 1)) for a, b in zip(P, P[1:])])
+        paths[n] = np.concatenate([np.linspace(a, b, max(2, int(np.linalg.norm(b - a) / 3) + 1)) for a, b in zip(P, P[1:])])
+    if seen:
+        paths['ball in the logs'] = np.loadtxt(seen, delimiter=',')
+    for n, L in paths.items():
         for m, F in toy.mesh.items():
             for f in F:
                 X = toy.table(f.P)
@@ -636,6 +791,6 @@ if __name__ == '__main__':
     elif sys.argv[1] == 'corners':
         corners(t)
     elif sys.argv[1] == 'clear':
-        clear(t)
+        clear(t, sys.argv[4] if len(sys.argv) > 4 else None)
     else:
         raise SystemExit(__doc__)
