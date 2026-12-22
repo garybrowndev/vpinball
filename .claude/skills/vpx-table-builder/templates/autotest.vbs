@@ -321,7 +321,10 @@ Sub AutoTestTimer_Timer
 			If UBound(b) >= 0 Then
 				Dim a : a = ATActive(b)
 				atNoBallSince = 0
-				If atBallSince < 0 Then atBallSince = s : ATLog "ball on the table (" & (UBound(b) + 1) & ")"
+				If atBallSince < 0 Then
+					atBallSince = s : ATLog "ball on the table (" & (UBound(b) + 1) & ")"
+					If atLastItem = "" Then atItemT0 = s   ' NOT BACK counts from the game's first launch, not from second 0 (r87ph: a false NOT BACK at 25 s in both runs)
+				End If
 				' a ball waiting in the shooter lane: press the Launch button (swLaunch) every 4 s
 				If b(a).X >= 850 And b(a).Y > 1900 And atPlungeMs > 0 And s > atBallSince + 1 Then
 					BldPlungerKey True : vpmTimer.AddTimer atPlungeMs, "BldPlungerKey False'"

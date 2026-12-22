@@ -357,14 +357,21 @@
     "physics": {
       "cor": [
         "Post_HouseRight_R_ring",
+        "Post_LOutlaneAdj_ring",
         "Post_LInlaneTop_ring",
+        "Post_ROutlaneAdj_ring",
         "Post_RInlaneTop_ring",
         "Band_RightLoopBand",
-        "TrunkBlock",
+        "Band_TrunkPlateBand",
         "LeftLaneGuide",
-        "RightBankBlock",
+        "RightLaneGuide",
+        "RightOrbitGuide",
+        "CryptBox",
+        "HouseBaseUnderStairs",
         "sw25",
-        "sw89"
+        "sw89",
+        "sw45",
+        "sw74"
       ],
       "speeds": [
         4,
@@ -388,13 +395,18 @@
         8
       ],
       "catch_offsets": [
-        -8,
         -4,
         0,
+        2,
         4,
+        5,
+        6,
+        7,
         8,
+        10,
         12,
-        16,
+        14,
+        18,
         24
       ],
       "tap_ms": [
@@ -404,9 +416,10 @@
         100,
         120
       ],
-      "lat_items": 2,
+      "lat_items": 4,
       "swing_repeat": 3,
-      "src": "M7 step 5 (m7-physics-plan.md section 3): bounce per part class (the one post ring with a clear 60-unit approach, 2 sleeves, a band, 2 metal walls, a plastic wall, 2 standups; gen_table physics_items checks the approach), swing, key-to-coil, cradle, live catch, tap pass. inlane = the left/right inlane roll shots. Build-Table -Physics, Play-Test -Vpw on|off, physics_report.py"
+      "src": "M7 step 5 (m7-physics-plan.md section 3): bounce per part class (the one post ring a ball can reach, 4 sleeves, 2 bands, 3 metal guides, 2 plastic walls, 4 standups; gen_table physics_items picks a clear approach; the other 7 post rings sit inside or right against a wall, so a ball never touches them), swing, key-to-coil, inlane onto a held bat, cradle, live catch, tap pass. inlane = the left/right inlane roll shots. Build-Table -Physics, Play-Test -Vpw on|off, physics_report.py",
+      "catch_speed": 15
     }
   },
   "flipper_shots": {

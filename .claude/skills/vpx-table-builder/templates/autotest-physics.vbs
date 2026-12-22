@@ -6,8 +6,9 @@
 '   phys:cor:<part>:<speed>    a ball fired along the part's normal; speed before and after the hit (bounce, COR)
 '   phys:swing:<L|R>           an empty bat fired: ms to half way and to the end angle
 '   phys:lat:<L|R>             the flipper key pressed 5 times through Table1_KeyDown: ms from key to the coil (ROM path)
-'   phys:cradle:<L|R>:<vy>     a ball down the inlane onto the held bat: bounces off the bat and ms until it is still
-'   phys:catch:<L|R>:<ms>      a ball dropped onto the bat, the bat fired so it is up <ms> before the ball arrives
+'   phys:inlane:<L|R>          a ball down the inlane onto the held bat: kept on it, or over it
+'   phys:cradle:<L|R>:<vy>     a ball dropped onto the held bat, half way along it: bounces off it and ms until it is still
+'   phys:catch:<L|R>:<ms>      a ball sent onto the bat, the bat fired so it is up <ms> before the ball arrives
 '   phys:tap:<L|R>:<ms>        a cradled ball, the bat let down for <ms> and raised again: does it pass to the other bat
 ' Flipper shots (flip:<side>:<pct>) also log "PHYS flipexit": the ball's speed and direction as it leaves the bat.
 Dim atPhys : atPhys = ""             ' the physics item running ("" = none)
@@ -97,11 +98,25 @@ Sub ATPlace(bl, x, y, vx, vy)
 	bl.AngMomX = 0 : bl.AngMomY = 0 : bl.AngMomZ = 0
 End Sub
 
-' the bat at its end angle (within 1 degree)
+' the bat has reached its end. With VPW on that is when FlipperTricks says so (LFCount/RFCount: the start of the live-catch
+' window): a fired bat first swings 3 degrees past the end angle, and a ball it meets on the way is shot, not caught (r87ph
+' counted from 1 degree before the end angle: "caught" balls left at 38-51)
 Function ATBatUp(side)
-	Dim fl : fl = ATFl(side)
-	ATBatUp = (Abs(ATFlObj(side).CurrentAngle - fl(1)) <= 1)
+	Dim fl, e : fl = ATFl(side) : e = BldEosTime(side)
+	If e >= 0 Then ATBatUp = (e > 0) Else ATBatUp = (Abs(ATFlObj(side).CurrentAngle) <= Abs(fl(1)) + 0.1)
 End Function
+
+' a ball hits this side's bat (generated <side>Flipper_Collide): the live-catch item's first hit after the bat was fired
+Sub ATPhysCollide(side, parm)
+	If Left(atPhys, 10) <> "phys:catch" Or atPhysStage <> 5 Or side <> atPhysSide Then Exit Sub
+	If atPhysD("parm") >= 0 Then Exit Sub
+	atPhysD("parm") = parm
+	If BldEosTime(side) > 0 Then atPhysD("ct") = GameTime - BldEosTime(side)   ' CheckLiveCatch's CatchTime
+End Sub
+
+Sub ATPhysDamp   ' a ring's dampener ran (generated <ring>_Hit, VPW on)
+	atPhysD("damp") = atPhysD("damp") + 1
+End Sub
 
 Sub ATPhysBegin(tg, bl, s)
 	Dim p, v : p = Split(tg(0), ":")
@@ -122,7 +137,7 @@ Sub ATPhysBegin(tg, bl, s)
 		Case "lat"
 			ATPlace bl, atPhysX, atPhysY, 0, 0
 			atPhysHold = False : atPhysLat = atPhysSide : atPhysD("n") = 0 : atPhysD("on") = 0 : atPhysD("off") = 0
-		Case "cradle", "catch"
+		Case "cradle", "catch", "inlane"
 			ATBat atPhysSide, True
 		Case "tap"
 			ATBat "L", True : ATBat "R", True
@@ -156,20 +171,22 @@ Sub ATPhysTick
 		Case "cor" : ATPhysCor bl, t
 		Case "swing" : ATPhysSwing t
 		Case "lat" : ATPhysLatency t
+		Case "inlane" : ATPhysInlane bl, t
 		Case "cradle" : ATPhysCradle bl, t
 		Case "catch" : ATPhysCatch bl, t
 		Case "tap" : ATPhysTap bl, t
 	End Select
 End Sub
 
-' bounce: the last speed toward the part before the hit, and the speed 5 ms after it (the hit event's dampener has run)
+' bounce: the last speed toward the part before the hit, and the first after it: vout1 along the normal, sout1 in 3D. The hit
+' event (dampener, TargetBouncer) has run by then; 5 ms later (vout, sout) gravity has taken 0.1, 3 % of a slow ball's speed
 Sub ATPhysCor(bl, t)
 	Dim vn : vn = bl.VelX * atPhysNx + bl.VelY * atPhysNy   ' > 0: moving away from the part
 	If atPhysStage = 0 Then
 		If vn < 0 Then
 			atPhysD("vin") = -vn : atPhysD("sin") = ATSpeed3(bl)
 		ElseIf atPhysD("vin") > 0 Then
-			atPhysD("vout1") = vn : atPhysD("hx") = bl.X : atPhysD("hy") = bl.Y : atPhysStage = 1 : atPhysT0 = GameTime
+			atPhysD("vout1") = vn : atPhysD("sout1") = ATSpeed3(bl) : atPhysD("hx") = bl.X : atPhysD("hy") = bl.Y : atPhysStage = 1 : atPhysT0 = GameTime
 		End If
 		If atPhysStage = 0 And t > 1500 Then
 			ATPhysLog "cor " & atPhysSide & " v=" & atPhysArg & " result=miss at=" & CInt(bl.X) & "," & CInt(bl.Y)
@@ -177,9 +194,9 @@ Sub ATPhysCor(bl, t)
 		End If
 	ElseIf t >= 5 Then
 		ATPhysLog "cor " & atPhysSide & " v=" & atPhysArg & " vin=" & ATR(atPhysD("vin")) & " sin=" & ATR(atPhysD("sin")) & _
-			" vout1=" & ATR(atPhysD("vout1")) & " vout=" & ATR(vn) & " sout=" & ATR(ATSpeed3(bl)) & " vz=" & ATR(bl.VelZ) & _
+			" vout1=" & ATR(atPhysD("vout1")) & " sout1=" & ATR(atPhysD("sout1")) & " vout=" & ATR(vn) & " sout=" & ATR(ATSpeed3(bl)) & " vz=" & ATR(bl.VelZ) & _
 			" hit=" & CInt(atPhysD("hx")) & "," & CInt(atPhysD("hy")) & " start=" & CInt(atPhysX) & "," & CInt(atPhysY) & _
-			" dir=" & ATR(-atPhysNx) & "," & ATR(-atPhysNy)
+			" dir=" & ATR(-atPhysNx) & "," & ATR(-atPhysNy) & " damp=" & CInt(atPhysD("damp"))
 		ATPhysEnd
 	End If
 End Sub
@@ -235,7 +252,29 @@ Sub ATPhysLatency(t)
 	End Select
 End Sub
 
-' cradle: the bat held up, a ball down the inlane onto it. A bounce = moving onto the bat (normal speed < -0.5), then off
+' inlane: the bat held up, a ball down the inlane onto it. Kept = still on the bat; over = below the flippers, or gone up the table
+Sub ATPhysInlane(bl, t)
+	Dim fl, r : fl = ATFl(atPhysSide) : r = ""
+	If atPhysStage = 0 Then
+		If t >= 300 Then ATPlace bl, atPhysX, atPhysY, atPhysVX, atPhysVY : atPhysT0 = GameTime : atPhysStage = 1 : atPhysD("still") = -1 : atPhysD("v") = -1
+		Exit Sub
+	End If
+	If atPhysD("v") < 0 And bl.Y > fl(3) - 60 Then atPhysD("v") = ATSpeed(bl)   ' its speed as it reaches the bat
+	If ATSpeed(bl) < 0.05 And ATDist(bl, fl(2), fl(3)) < fl(4) Then
+		If atPhysD("still") < 0 Then atPhysD("still") = t
+		If t - atPhysD("still") >= 300 Then r = "kept"
+	Else
+		atPhysD("still") = -1
+	End If
+	If bl.Y > fl(3) + 50 Then r = "over"
+	If r = "" And (t > 5000 Or bl.Y < 1300) Then r = "away"
+	If r <> "" Then
+		ATPhysLog "inlane " & atPhysSide & " result=" & r & " v_at_bat=" & ATR(atPhysD("v")) & " ms=" & t & " at=" & CInt(bl.X) & "," & CInt(bl.Y)
+		ATPhysEnd
+	End If
+End Sub
+
+' cradle: the bat held up, a ball dropped onto it. A bounce = moving onto the bat (normal speed < -0.5), then off
 ' it (> 0.5) near the bat. Still = speed < 0.05 for 500 ms (still_ms counts from the ball's placement)
 Sub ATPhysCradle(bl, t)
 	Dim nx, ny, vn, fl, near
@@ -293,13 +332,16 @@ Sub ATPhysCatch(bl, t)
 		Case 4
 			If t >= 350 Then
 				ATPlace bl, atPhysX, atPhysY, atPhysVX, atPhysVY : atPhysT0 = GameTime : atPhysStage = 5
+				atPhysD("parm") = -1 : atPhysD("ct") = "none" : atPhysD("lvx") = atPhysVX : atPhysD("lvy") = atPhysVY
 				atPhysD("fire") = atPhysD("tcal") - atPhysD("tsw") - atPhysArg : atPhysD("fired") = -1 : atPhysD("eos") = -1 : atPhysD("onto") = False
 			End If
 		Case 5
 			If atPhysD("fired") < 0 And t >= atPhysD("fire") Then ATBat atPhysSide, True : atPhysD("fired") = t
 			If atPhysD("fired") >= 0 And atPhysD("eos") < 0 And ATBatUp(atPhysSide) Then atPhysD("eos") = t
-			If vn < 0 Then atPhysD("onto") = True : atPhysD("vin") = ATSpeed(bl)
-			If vn >= 0 And atPhysD("onto") Then
+			Dim hitNow : hitNow = (Sqr((bl.VelX - atPhysD("lvx")) ^ 2 + (bl.VelY - atPhysD("lvy")) ^ 2) > 1)   ' a jump in speed (gravity adds 0.02 a tick)
+			If Not hitNow Then atPhysD("vin") = ATSpeed(bl)
+			atPhysD("lvx") = bl.VelX : atPhysD("lvy") = bl.VelY
+			If hitNow Then
 				atPhysD("hit") = t : atPhysD("dist") = Abs(bl.X - fl(2)) : atPhysT0 = GameTime : atPhysStage = 6
 			ElseIf t > 1500 Then
 				ATPhysLog "catch " & atPhysSide & " off=" & atPhysArg & " result=miss at=" & CInt(bl.X) & "," & CInt(bl.Y)
@@ -311,13 +353,13 @@ Sub ATPhysCatch(bl, t)
 				If atPhysD("eos") >= 0 Then e2h = atPhysD("hit") - atPhysD("eos")
 				ATPhysLog "catch " & atPhysSide & " off=" & atPhysArg & " eos_to_hit_ms=" & e2h & " fire_to_hit_ms=" & (atPhysD("hit") - atPhysD("fired")) & _
 					" tcal=" & atPhysD("tcal") & " tsw=" & atPhysD("tsw") & " vin=" & ATR(atPhysD("vin")) & " vout=" & ATR(ATSpeed(bl)) & _
-					" vx=" & ATR(bl.VelX) & " vy=" & ATR(bl.VelY) & " dist=" & CInt(atPhysD("dist"))
+					" vx=" & ATR(bl.VelX) & " vy=" & ATR(bl.VelY) & " dist=" & CInt(atPhysD("dist")) & " ct=" & atPhysD("ct") & " parm=" & ATR(atPhysD("parm"))
 				ATPhysEnd
 			End If
 	End Select
 End Sub
 
-' tap pass: both bats up, the ball down the inlane into this side's cradle; the bat let down for <ms> and raised again;
+' tap pass: both bats up, the ball dropped into this side's cradle; the bat let down for <ms> and raised again;
 ' 3 s later the ball is in the other cradle (pass), still in this one (stay), or elsewhere (lost)
 Sub ATPhysTap(bl, t)
 	Dim fl, fo, r : fl = ATFl(atPhysSide) : fo = ATFl(ATOther(atPhysSide))
