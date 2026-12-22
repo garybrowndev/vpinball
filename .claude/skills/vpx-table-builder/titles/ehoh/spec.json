@@ -241,7 +241,7 @@
     "keep_awake": 7,
     "skill_switch": 63,
     "slam_switch": 114,
-    "ramp_cups": [{"name": "right ramp cup", "at": [735, 1454], "r": 40, "switch": 5}],
+    "ramp_cups": [{"name": "right ramp cup", "at": [735, 1454], "r": 40, "switch": 5}, {"name": "left ramp cup", "at": [137, 1445], "r": 40, "switch": 2}],
     "cup_max_s": 1.0,
     "_cup_note": "ramp_cups = the cup with a hole at the end of a ramp; cup_max_s = seconds a ball may take from getting there to its inlane switch. Timed on video, three machines (ramp-cup-time.md, 2026-12-21): right 0.37 to 0.65 s (9 shots), left 0.44 to 0.75 s (6 shots), each good to 0.05 s; 1.0 leaves a little room",
     "lock_watch": {"name": "garage", "coil": 13, "balls": 3, "optos": [39, 40, 41], "in": [120, 240, 192, 412], "out": [20, 560, 140, 700], "_note": "the garage lock behind the up-down post, and the left orbit lane its balls leave through: which shot locked each ball, and do all of them come out when the post drops"},
@@ -779,7 +779,7 @@
             ]
           }
         ],
-        "_src": "the house is lit once per game, at its start, so every copy of the suite shoots it first: 6 copies, 6 lit tries. rs17-ready: at 48-49 % the ball passed 19-52 to the right (7 of 20 reached 43 first, most hit 46), so later; rs19-ready: 51 %: 4 of 6, 51.5 %: 2 of 8, 52 %: 1 of 6, the hits 8-14 to the right, so a little earlier again; take the middle of the house window once it is measured"
+        "_aim": "at the 72 degree bats and the new stairs 49, 50 and 51 % go in 15 of 15 (rs40-aims house1), crossing the stair foot at x 446, 431 and 416: 50 is the middle. 43-44 % is a second, narrow spot (10 of 10, but 43 brushes target 46); 45-48 % hits 46 (0 of 20)", "_src": "the house is lit once per game, at its start, so every copy of the suite shoots it first: 6 copies, 6 lit tries. rs17-ready: at 48-49 % the ball passed 19-52 to the right (7 of 20 reached 43 first, most hit 46), so later; rs19-ready: 51 %: 4 of 6, 51.5 %: 2 of 8, 52 %: 1 of 6, the hits 8-14 to the right, so a little earlier again; take the middle of the house window once it is measured"
       },
       {
         "name": "left orbit",
@@ -803,7 +803,7 @@
           100,
           850
         ],
-        "guess": 75,
+        "guess": 76.5,
         "_end": "rules.md D1 (video V1): a normal left orbit goes through a top lane into the pops. Before 2026-12-21 this was 32, 83, 81"
       },
       {
@@ -821,7 +821,7 @@
           225,
           860
         ],
-        "guess": 70,
+        "guess": 68,
         "ways": [
           {
             "made": [
@@ -923,7 +923,7 @@
           126,
           1123
         ],
-        "guess": 88
+        "guess": 82.5
       },
       {
         "name": "right ramp",
@@ -939,7 +939,7 @@
           612,
           760
         ],
-        "guess": 65
+        "guess": 66
       },
       {
         "name": "crypt",
@@ -1030,7 +1030,7 @@
           799,
           1166
         ],
-        "guess": 52
+        "guess": 88.5
       },
       {
         "name": "crypt backhand",
@@ -1046,7 +1046,7 @@
           707,
           790
         ],
-        "guess": -4,
+        "guess": 0,
         "range": [
           -14,
           30
@@ -1066,7 +1066,7 @@
           532,
           408
         ],
-        "guess": 38,
+        "guess": 59,
         "_src": "rules.md D12: target 68, the last shot of the final mode"
       },
       {
@@ -1112,7 +1112,7 @@
           225,
           860
         ],
-        "guess": -8,
+        "guess": 8,
         "range": [
           -14,
           30
@@ -1176,12 +1176,12 @@
           279,
           336
         ],
-        "guess": 61
+        "guess": 60.5
       },
       {
         "name": "garage lock",
         "flipper": "R",
-        "at": 61,
+        "at": 60.5,
         "first": [
           38
         ],
@@ -1210,7 +1210,7 @@
           126,
           1175
         ],
-        "guess": 90
+        "guess": 85.5
       },
       {
         "name": "trunk target 27",
@@ -1225,12 +1225,12 @@
           126,
           1070
         ],
-        "guess": 86
+        "guess": 81
       },
       {
         "name": "trunk lock",
         "flipper": "R",
-        "at": 68.5,
+        "at": 68,
         "first": [
           25,
           26,
@@ -1425,14 +1425,15 @@
         "shot": "right ramp"
       },
       {
-        "ask": "13", "asked": false,
+        "ask": "23",
         "item": "Inlane ball onto a held flipper",
-        "missing": "a left-ramp ball falls between the bats; on the real game it crosses to the other one (README: the raised bat is too steep)"
+        "phys": ["phys:inlane:L:ramp", "phys:inlane:R:ramp"],
+        "tries": 10
       },
       {
         "ask": "14",
         "item": "Tap pass, both ways",
-        "phys": ["phys:tap:L:70", "phys:tap:R:70"],
+        "phys": ["phys:tap:L:90", "phys:tap:R:90"],
         "tries": 10
       },
       {
@@ -1448,6 +1449,12 @@
         "vpw": "off",
         "must_fail": true,
         "tries": 5
+      },
+      {
+        "ask": "24",
+        "item": "A ball trapped on a raised flipper comes to rest",
+        "phys": ["phys:cradle:L:2", "phys:cradle:L:8", "phys:cradle:R:2", "phys:cradle:R:8"],
+        "tries": 10
       },
       {
         "ask": "19",
