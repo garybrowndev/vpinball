@@ -141,7 +141,7 @@ VERDICTS = {'inlane': (lambda r: r.get('result') == 'kept', 'kept on the held ba
 
 
 def verdicts(run):
-    """One line per physics item of one run folder: PASS when every repeat did what VERDICTS says, FAIL when one did not."""
+    """One line per physics item of one run folder: with VPW on, PASS when every repeat did what VERDICTS says."""
     rows, errs = read_one(*os.path.split(os.path.abspath(run)))
     by, bad = collections.defaultdict(list), len(errs)
     for r in rows:
@@ -153,9 +153,13 @@ def verdicts(run):
             print('DONE %s (VPW %s): %d line(s), see physics_report.py' % (name, vpw, len(rs))); continue
         got = [x for x in map(VERDICTS[kind][0], rs) if x is not None]
         ok = bool(got) and all(got)
+        word = 'PASS' if ok else 'FAIL'
+        if vpw == 'off':   # the switch only has to turn VPW's catch off (3.6); how the rest plays without VPW is measured, not judged
+            ok = kind != 'catch' or (bool(got) and sum(got) * 2 < len(got))
+            word = 'MEASURED' if kind != 'catch' else 'PASS (off: most must bounce)' if ok else 'FAIL (off: most must bounce)'
         bad += not ok
         more = '; '.join(' '.join('%s=%s' % (k, r[k]) for k in ('result', 'v_at_bat', 'top', 'at', 'still_ms', 'ct', 'vin', 'vout') if k in r) for r in rs)
-        print('%s %s (VPW %s): %d of %d %s   [%s]' % ('PASS' if ok else 'FAIL', name, vpw, sum(got), len(got), VERDICTS[kind][1], more))
+        print('%s %s (VPW %s): %d of %d %s   [%s]' % (word, name, vpw, sum(got), len(got), VERDICTS[kind][1], more))
     if not by:
         print('FAIL: no physics lines in %s' % run); bad += 1
     for e in errs:
