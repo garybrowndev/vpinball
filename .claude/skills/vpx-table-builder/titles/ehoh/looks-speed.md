@@ -140,6 +140,7 @@ Raw data: `F:\Spike2\builder\elvira\build\sp4li\speed-go3\` and `speed-go4\`. Al
 | L1 to L6 (playfield, plastics, ramps, crypt, back panel), today's light | l6a (M7.1) | - | **5.29** | **6.27** | 0 | 0.8 in play, none in the lamp show | 2026-12-22 |
 
 | L1 to L8: all the art, the light plan, steps 1 and 2 | r187m71 (M7.1) | - | **4.10** | **5.02** | 0 | **2.0 in play, 1.1 in the lamp show** | 2026-12-22 |
+| M7.1 as installed (AUTOTEST file of the same build) | r194m71 | - | **3.98** | **4.91** | 1 while booting | **2.1 in play, 1.2 in the lamp show** | 2026-12-22 |
 
 **r187m71, 3:59 AM: it passes, no further saving is needed.** Measured at 3840 x 2160, milliseconds per frame:
 
@@ -154,6 +155,9 @@ Raw data: `F:\Spike2\builder\elvira\build\sp4li\speed-go3\` and `speed-go4\`. Al
 No late frame in any run. Against l6a (same art, old light) the mean in play fell by 1.28 and the 99 % value by 1.19. In the 6 s between the lamp show and the game 2 of 831 frames were over 6.1
 (highest 6.63): the ROM is still booting then. If a saving is ever needed, take the playfield reflection off altogether: 0.27 to 0.33 on the mean, and it shows less than step 5 (looks-light.md, section 4).
 Raw data: `F:\Spike2\builder\elvira\build\sp187\speed-go11\`.
+
+**r194m71, 5:52 AM, the final check before M7.1's install:** in play mean 2.88, 99 % 3.98, highest 5.06 (12283 frames); lamp show mean 2.92, 99 % 4.91, highest 5.23 (1201 frames); none over 6.1 in either. Between
+the two, while the game still boots, one frame of 830 took 7.89 and came late. Raw data: `F:\Spike2\builder\elvira\build\msr194m71\speed-final\`.
 
 **What r187m71 still pays for,** one part at a time (4:13 AM, all lamps lit, one ball; the base came back 11 times at 2.88 to 2.94, 99 % 4.29 over 3651 frames): playfield reflection 0.27, small parts 0.19,
 fill lights 0.18, all bulbs with the fills 0.15, bloom 0.11, light from below 0.05, inserts 0.04, ball 0.03, clear parts 0.02, lamp faces and ball shadows nothing measurable. With all of that off 2.47 is left.
