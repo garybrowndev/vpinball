@@ -114,7 +114,7 @@ Checked 2026-12-22 against `../../references/looks-runbook.md`, section 1. **Loo
 | The player's view | The same cabinet: the values in `legacy_view.py`; read his ini again before the first still |
 
 - **As soon as the manual, the photos and the inserts' places are here:** cameras, outlines of the plates, sizes of the toys, the list of sounds. **Only after M5:** ramps, hardware, joining.
-- **New against the first title:** two wire ramps (no script gives them a look yet), and figures: Herman, the Dragula car, and Spot, who moves with the trap door. Lamps 89 to 92
+- **New against the first title:** two wire ramps (`scripts/wire_look.py` draws them; their wire, distances and feet have to be measured on p48 and in the photos), and figures: Herman, the Dragula car, and Spot, who moves with the trap door. Lamps 89 to 92
   sit in the back panel.
 
 ## Guided Setup
