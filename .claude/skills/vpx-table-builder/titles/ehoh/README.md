@@ -726,14 +726,16 @@ both bats held up, ours drains 12 of 12 with this side's bat at 70 and at 74 (th
 - **Lights** (`lamps1`): 156 of 156 parts lit, none out of place. The trunk flash (187) came at both lid openings.
 
 **Known bad or open in #50:**
-- For Sale target: very hard, as above. Measured since: right as it is, see below.
 - A left ramp ball onto a held left flipper falls between the flippers (3 of 3 on r120in). M7 lowers the raised bat, see above.
 - **Right as they are, not bugs:**
+  - The For Sale target (68) is very hard, because its opening is. A ball (50 wide) has to pass right of target 46 and left of the blue pad on
+    the right ramp's guide. On our table that leaves about 12 units, half a degree: 10 of 10 strokes whose line crossed y 448 between x 534 and 546
+    hit 68; further left they hit 46, further right the pad (62 strokes at 55-63 % of the left bat, flippers at 72). The LE overhead photo leaves
+    about 9, +-4: 46's plate ends at x 513.4 (ours 510.2), the pad's corner is at 549.9 (ours 550.5); the camera stood over x 517, so height hardly
+    moves these. Best aim at 72: left 59 %, 3 of 5.
+  - A ball in the left ramp's cup now and then takes about 1 s to switch 2 (1 of 61: 1.05 s; middle 0.47). It fell through the hole at once, then
+    drifted against the tip of the lane guide. Some bounce back up the ramp first; the real R19 machine does that too. 61 of 61 reached switch 2.
   - The right ramp backhand goes in now and then: 1 of 10 here, 3 of 15 on M6.10's ramp. Gary says about 1 in 10 on the real one. Making it easier would be wrong.
-  - The For Sale target (68, "Wild Market Value") is very hard to hit, because the machine leaves so little room. From the left flipper the ball has to
-    pass between the green target right of the stairs and the blue foam pad at the right ramp. That is about half a degree of aim; the right ramp gives
-    about four times as much. The manual's two drawings and Stern's photos all show a gap as small as ours, or a little smaller. Best aim: left flipper,
-    59 % down the bat, about 1 in 4. A bit early hits the green target, a bit late the pad. Making it easier would be wrong.
   - A garage shot made while the last locked ball comes out can roll straight through. The game itself holds the post down for about 1.56 s then
     (coil 13 on 91.60 to 93.16 s in `garageB`, 92.00 to 93.56 s in `garageC`) and the ball crossed 41, 40 and 39 inside that time. A real machine
     runs the same code on the same post. Before that, each drop lasts about 0.4 s and a ball stays locked.
@@ -888,7 +890,7 @@ The left bracket and the left wing reached 2 to 3 into the wider stairs; their e
 
 ## M6.10: For Sale target, measured (2026-12-22, nothing changed)
 
-**Our geometry is right; the real gap is just as small.** A ball (50 wide) from the left flipper has to pass right of target 46 and left of the foam pad at the
+This backs the entry under "Right as they are, not bugs" (M6.9 results) with the manual. **The manual draws the gap as small as ours.** A ball (50 wide) from the left flipper has to pass right of target 46 and left of the foam pad at the
 right ramp's mouth (`RightRampPad`). "Room" is how far its centre may be off, measured where it crosses y 660. Computed the same way for each source:
 
 | Source | 46 ends at | Pad's corner | 68's front edge | Room | Aim |
@@ -907,7 +909,6 @@ right ramp's mouth (`RightRampPad`). "Room" is how far its centre may be off, me
   - up to 507: target 46 (80 of 80 from 468 on);
   - 510 to 519: target 68, 29 of 29;
   - from 522: the pad. In the 3 units at each edge it goes either way.
-  - The physics session found the same on its own strokes: 10 of 10 that crossed y 448 between x 534 and 546 hit 68.
 - **Why even a perfect aim misses often:** shots from one spot on the bat spread by about 19 units there (sd, 103 strokes at 56 to 61 %, flippers at 72), and
   1 % down the bat is 10 units. A gap this size then takes at most about 1 in 4. The right ramp has about 48 units, 2.7 degrees.
 - **Hits, flippers at 72:** 59 %: 5 of 19, and 3 of 5 in the physics session's run. All strokes from 56 to 62 %: 17 of 104. The suites: 2 of 10 (M6.9,
