@@ -958,6 +958,7 @@ Sub AutoTestTimer_Timer
 							atFlipSide = Mid(tg(0), 6, 1) : atFlipDelay = CDbl(Mid(tg(0), 8))
 						End If
 						atFlipX = tg(1) : atFlipY = tg(2)
+						atTrackID = b(a).ID   ' the ball in play, not the last shot's: that one may be locked in the garage (rs20-ready: it was taken back out for the next try)
 						ATBat atFlipSide, True : atFlip = True : atFlipStage = -1 : atFlipT = s
 					Else
 						b(a).X = tg(1) : b(a).Y = tg(2) : b(a).VelX = tg(3) : b(a).VelY = tg(4) : b(a).VelZ = 0 : b(a).Z = 25 : ATSpin b(a), BldShotRoll(tg(0))   ' on the playfield: a ball taken off a ramp kept its height and flew over the next switch (r51)
