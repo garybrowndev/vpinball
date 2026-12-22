@@ -58,6 +58,7 @@ If atShards < 1 Then atShards = 1 : atShard = 0
 ' After the last item: "suite done" (Play-Test.ps1 -Suite then closes that copy).
 Dim atAimName, atAimPhase, atAimTry, atAimPct, atAimMissLo, atAimMissHi, atAimHitMin, atAimHitMax, atAimRep, atAimRepHits
 Dim atAimArmed, atAimFired, atAimFirstSw, atAimFire, atAimFireT, atAimP1, atAimP2, atAimMs, atAimFiredPct, atAimMsLo, atAimMsHi
+Dim atFireState : atFireState = ""
 Dim atAimRes, atAimU, atAimLast, atBackSince, atAimBalls, atCrowdSince, atFreed : atBackSince = 0 : atCrowdSince = 0 : atFreed = False
 Dim atAimOdd, atAimSkips, atAimTries, atAimCentre, atTrackRescued, atDropOn, atDropT0, atDropWhere, atDropY0, atDropSkipBack, atSuiteDone
 atAimName = "" : atAimArmed = False : atAimFired = False : atAimFirstSw = -1 : atTrackRescued = False
@@ -434,6 +435,16 @@ Sub ATTrackStart(name, seconds)
 	ATLog "track on " & name
 End Sub
 
+' a ball's exact state, for comparing shots that should be the same
+Function ATState(bl)
+	ATState = " at " & Round(bl.X, 2) & "," & Round(bl.Y, 2) & " v " & Round(bl.VelX, 3) & "," & Round(bl.VelY, 3) & " spin " & Round(bl.AngMomX, 1) & "," & Round(bl.AngMomY, 1) & "," & Round(bl.AngMomZ, 1)
+End Function
+' how much a ball rolls along its own path: 0 slides, 1 rolls, below 0 spins backwards (the scenario's "roll", the other way round)
+Function ATRoll(bl)
+	Dim v2 : v2 = bl.VelX ^ 2 + bl.VelY ^ 2 : ATRoll = 0
+	If v2 > 0.25 Then ATRoll = (bl.AngMomY * bl.VelX - bl.AngMomX * bl.VelY) / (10 * v2)
+End Function
+
 Sub TrackTimer_Timer
 	Dim s : s = (GameTime - atT0) / 1000
 	Dim b : b = GetBalls
@@ -500,7 +511,7 @@ Sub TrackTimer_Timer
 			Dim p : p = CInt(b(a).X) & "," & CInt(b(a).Y) & "," & FormatNumber(b(a).Z - b(a).Radius, 1)   ' x, y, height above the playfield
 			If p <> atLastTR Then
 				atLastTR = p
-				If atSuite Then p = p & "," & Round(b(a).VelX, 1) & "," & Round(b(a).VelY, 1)   ' the suite report gives a failed shot's start spot as x,y vx,vy
+				If atSuite Then p = p & "," & Round(b(a).VelX, 1) & "," & Round(b(a).VelY, 1) & "," & Round(ATRoll(b(a)), 2)   ' the suite report turns a failed shot into a -Scenario: x,y vx,vy roll
 				ATLog "TR " & p
 			End If
 		End If
@@ -549,7 +560,7 @@ Sub FlipTimer_Timer
 					If UBound(b) >= 0 Then
 						If Not atCradle.Exists(atFlipSide) Then atCradle(atFlipSide) = Array(b(a).X, b(a).Y) : ATLog "cradle " & atFlipSide & " point set to " & Round(b(a).X, 1) & " " & Round(b(a).Y, 1)
 						b(a).X = atCradle(atFlipSide)(0) : b(a).Y = atCradle(atFlipSide)(1) : b(a).VelX = 0 : b(a).VelY = 0 : b(a).VelZ = 0
-						ATLog "cradle " & atFlipSide & ": ball at " & CInt(b(a).X) & "," & CInt(b(a).Y) & IIf(still, "", " (still moving after 4 s)")
+						ATLog "cradle " & atFlipSide & ": ball at " & CInt(b(a).X) & "," & CInt(b(a).Y) & IIf(still, "", " (still moving after 4 s)") & ATState(b(a))
 					End If
 					atFlipT = s : atFlipStage = 5 : atSettle = 0
 				End If
@@ -577,8 +588,10 @@ Sub FlipTimer_Timer
 						atAimBalls = UBound(b) + 1
 						If UBound(b) >= 0 Then atAimFire = Array(b(a).X, b(a).Y)
 					End If
+					atFireState = ""
+					If UBound(b) >= 0 Then atFireState = ATState(b(a))   ' read before the bat moves: what differs between two shots at the same %
 					ATBat atFlipSide, True : atFlipStage = 2 : atFlipT = s : atItemT0 = s
-					ATLog "fire " & atFlipSide & " with the ball " & Round(frac * 100) & "% down the bat (wanted " & atFlipDelay & "%)"
+					ATLog "fire " & atFlipSide & " with the ball " & Round(frac * 100) & "% down the bat (wanted " & atFlipDelay & "%)" & atFireState
 				End If
 			Case 2
 				If s >= atFlipT + 0.35 Then ATBat atFlipSide, False : atFlipStage = 3

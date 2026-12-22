@@ -29,7 +29,7 @@ AT = re.compile(r"AT ([\d,]+\.\d+)s (.*?)'?\s*$")   # 1,033.52 past 999 s (lesso
 TRY = re.compile(r'AIM (.+?) try (\d+) (\w+) pct ([\d.]+) fired (-?\d+) ms (-?\d+)(?: balls (\d+))? -> (\w+) first (\S+) path (\S+) (\d+)(?: \(([^)]*)\))?( drained)?')
 WIN = re.compile(r'AIM (.+?) window ([\d.]+)-([\d.]+) % \((-?\d+)-(-?\d+) ms[^)]*\), width ([\d.]+) %, centre ([\d.]+) %, holes ([^,]*), (\d+) tries off the pattern(.*)')
 REP = re.compile(r'AIM (.+?) repeats (\d+)/(\d+) at ([\d.]+) %')
-TR = re.compile(r'TR (-?\d+),(-?\d+)(?:,(-?[\d.]+))?(?:,(-?[\d.]+),(-?[\d.]+))?')
+TR = re.compile(r'TR (-?\d+),(-?\d+)(?:,(-?[\d.]+))?(?:,(-?[\d.]+),(-?[\d.]+)(?:,(-?[\d.]+))?)?')
 STUCK = re.compile(r'STUCK (\w+) (-?\d+),(-?\d+) after (.+)')
 BAD = re.compile(r'AIM (.+?) (NO WINDOW|ABORTED)(.*)')
 DROP_OK = re.compile(r'DROP OK (\d+),(\d+) -> (.+?)(?: at (-?\d+),(-?\d+))? in ([\d.,]+) s')
@@ -99,7 +99,7 @@ def parse(log, R):
             t = TR.match(msg)
             if t:
                 cur['pts'].append((int(t.group(1)), int(t.group(2))))
-                cur['ev'].append(['p', at, int(t.group(1)), int(t.group(2)), float(t.group(3) or 0), t.group(4) and float(t.group(4)), t.group(5) and float(t.group(5))])
+                cur['ev'].append(['p', at, int(t.group(1)), int(t.group(2)), float(t.group(3) or 0), t.group(4) and float(t.group(4)), t.group(5) and float(t.group(5)), t.group(6) and float(t.group(6))])
             else:
                 s = re.match(r'sw (\d+)', msg)
                 if s:
@@ -161,12 +161,14 @@ def start_spot(track, made):
         i -= 1
     e = ev[i]
     b = ev[after] if after is not None else None
-    return {'x': e[2], 'y': e[3], 'vx': e[5], 'vy': e[6], 'switches': [q[2] for q in ev[:at + 1] if q[0] == 's'][-4:], 'right': good,
+    return {'x': e[2], 'y': e[3], 'vx': e[5], 'vy': e[6], 'roll': e[7], 'switches': [q[2] for q in ev[:at + 1] if q[0] == 's'][-4:], 'right': good,
             'then': 'turned at %d,%d' % (b[2], b[3]) if b else 'no hard bounce'}
 
 
-def spot_text(s):
-    return '%d,%d %g,%g' % (s['x'], s['y'], s['vx'], s['vy'])
+def scenario(name, s, expect):
+    """The spot as a Play-Test.ps1 -Scenario argument, ready to paste. Names: letters, digits and spaces only (it splits on : ; |)."""
+    return "'%s: %d,%d %g,%g%s x5 expect %s'" % (re.sub(r'[^\w -]+', ' ', name), s['x'], s['y'], s['vx'], s['vy'],
+                                                  '' if s.get('roll') is None else ' roll %g' % s['roll'], ' '.join(map(str, expect)))
 
 
 def in_order(sw, made):
@@ -304,9 +306,9 @@ def main(logs, bg, out, spec_path, build):
                 t, kind = (near[0], 'nearest miss of the search') if near else (None, None)
             sp = start_spot(R['tracks'][(name, t['try'])], s['made'] if t['result'] == 'HIT' else []) if t else None   # a miss: before its first bounce
             if sp:
-                start = dict(sp, what=kind, **{'try': t['try'], 'pct': t['pct']})
+                start = dict(sp, what=kind, scenario=scenario(name, sp, s['made'][len(sp['right']) - 1 if sp['right'] else 0:]), **{'try': t['try'], 'pct': t['pct']})
                 starts.append('| %s | `%s` | %s | %s | try %d at %g %%: %s | %s |' % (
-                    name, spot_text(sp), ' '.join(map(str, sp['switches'])) or '-', ' '.join(map(str, sp['right'])) or '-', t['try'], t['pct'], kind, sp['then']))
+                    name, scenario(name, sp, s['made'][len(sp['right']) - 1 if sp['right'] else 0:]), ' '.join(map(str, sp['switches'])) or '-', ' '.join(map(str, sp['right'])) or '-', t['try'], t['pct'], kind, sp['then']))
         win = ('%g-%g %% (%d-%d ms), centre %g' % (w['lo'], w['hi'], w['ms_lo'], w['ms_hi'], w['centre'])) if w else '-'
         width = ('%g %% = %.1f units' % (w['width'], w['width'] * L / 100)) if w else '-'
         if w and w['note']:
@@ -341,9 +343,9 @@ def main(logs, bg, out, spec_path, build):
         if k['start'] and k['kicker'] not in seen:
             seen.add(k['kicker'])
             starts.append('| %s kept the ball | `%s` | %s | - | during %s | %s |' % (
-                k['kicker'], spot_text(k['start']), ' '.join(map(str, k['start']['switches'])) or '-', k['after'], k['start']['then']))
+                k['kicker'], scenario(k['kicker'] + ' kept the ball', k['start'], k['start']['switches'][-1:]), ' '.join(map(str, k['start']['switches'])) or '-', k['after'], k['start']['then']))
     for p, d in dfail:
-        starts.append('| drop %d,%d | `%d,%d 0,0` | - | - | let go at rest | last seen %d,%d |' % (p + p + d['last']))
+        starts.append('| drop %d,%d | `%s` | - | - | let go at rest | last seen %d,%d |' % (p + ("'drop %d %d: %d,%d 0,0 x3'" % (p + p),) + d['last']))
     if R['stuck']:
         fails.append('%d balls stuck in %s' % (len(R['stuck']), ', '.join(sorted({k['kicker'] for k in R['stuck']}))))
     if R['errors']:
@@ -361,9 +363,9 @@ def main(logs, bg, out, spec_path, build):
           '| Shot | Flipper | Window | Width | Made | Ends where expected | Result | Fails |', '|:--|:--|:--|:--|:--|:--|:--|:--|'] + rows
     if starts:
         md += ['', '## Start spots: replay just the part that went wrong', '',
-               'Ball position `x,y` and speed `vx,vy` (VPX units per 10 ms) on the playfield, 60 ms before the last switch that was still right, '
-               'or before the first bounce.', '',
-               '| Failure | Start x,y vx,vy | Last switches | Right so far | From | Then |', '|:--|:--|:--|:--|:--|:--|'] + starts
+               'Paste one into `Play-Test.ps1 -Title .. -Rev .. -Copies 1 -Tag <new> -Scenario <this>`: ball position, speed (VPX units per 10 ms) and roll on '
+               'the playfield, 60 ms before the last switch that was still right, or before the first bounce. `expect` = the switches still to come.', '',
+               '| Failure | -Scenario | Last switches | Right so far | From | Then |', '|:--|:--|:--|:--|:--|:--|'] + starts
     md += ['', '## Drop sweep: %d points, %d reached a way out, %d did not, %d never ran' % (
         len(planned_drops), sum(1 for p in planned_drops if R['drops'].get(p, {}).get('ok')), len(dfail), len(dmiss)), '',
         'Ways out: ' + (', '.join('%s %d' % kv for kv in sorted(wheres.items(), key=lambda kv: -kv[1])) or '-'), '']
