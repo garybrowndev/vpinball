@@ -1045,7 +1045,7 @@ def build_script(spec, autotest=False):
         say('Sub BldPlungerSlow(slow)')
         if mp:
             say('\tIf slow Then')
-            say('\t\tbldPull = %s.PullSpeed : %s.PullSpeed = 0.01' % (mp, mp))
+            say('\t\tbldPull = %s.PullSpeed : %s.PullSpeed = 0.0025' % (mp, mp))
             say('\tElse')
             say('\t\t%s.PullSpeed = bldPull' % mp)
             say('\tEnd If')
@@ -1122,7 +1122,7 @@ def build_script(spec, autotest=False):
         for ms in pt.get('rom_gate', {}).get('pull_ms', []):   # 'g': the harness opens the gate as the ROM does after a real plunge
             items += [('plunge:%dg' % ms, pt['rest'][0], pt['rest'][1], 0, 0)] * rep_n
         for dp in pt.get('pull_to', []):   # how far the ball goes back with the plunger (VPX units), gate opened as above
-            items += [('plunge:d%dg' % dp, pt['rest'][0], pt['rest'][1], 0, 0)] * rep_n
+            items += [('plunge:d%gg' % dp, pt['rest'][0], pt['rest'][1], 0, 0)] * rep_n
         # dwells: a ball dropped somewhere and left alone 20 s: does it ever leave (the TRAPPED check, lesson 39)
         for dw in test.get('dwell', []):
             items += [('dwell:' + dw['name'], dw['x'], dw['y'], dw.get('vx', 0), dw.get('vy', 0))] * rep_n

@@ -442,7 +442,10 @@ Function ATActive(b)
 	Dim i, best, bestT, t, s : best = 0 : bestT = 1E9 : s = (GameTime - atT0) / 1000
 	For i = 0 To UBound(b)
 		t = 0   ' how long it has been still: 0 when moving, 1E6 once reported as a stall, 5E5 held in a kicker
-		If Sqr(b(i).VelX ^ 2 + b(i).VelY ^ 2) < 0.3 And ATRestSpot(b(i)) Then t = 5E5   ' r19: a ball in the crypt VUK was taken for the ball in play
+		If Sqr(b(i).VelX ^ 2 + b(i).VelY ^ 2) < 0.3 And ATRestSpot(b(i)) Then
+			t = 5E5   ' r19: a ball in the crypt VUK was taken for the ball in play
+			If b(i).Y >= 1650 Then t = 4E5   ' the ball served to the shooter lane is the next one in play, not the one in a lock (r90tb: every garage shot took the locked ball back out)
+		End If
 		If atStill.Exists(b(i).ID) Then
 			If atStill(b(i).ID) < 0 Then t = 1E6 Else t = t + s - atStill(b(i).ID)
 		End If
@@ -478,7 +481,7 @@ Sub TrackTimer_Timer
 	For i = 0 To UBound(b)
 		Set bl = b(i)
 		If atPlungeY > 0 Then
-			If bl.ID = atPlungeBall And (bl.Y >= atPlungeY Or s > atPlungeT + 3) Then   ' a pull to a depth: let go
+			If bl.ID = atPlungeBall And (bl.Y >= atPlungeY Or s > atPlungeT + 6) Then   ' a pull to a depth: let go
 				BldPlungerKey False : BldPlungerSlow False
 				ATLog "plunge: let go with the ball at " & FormatNumber(bl.Y, 1, -1, 0, 0) & " after " & CInt((s - atPlungeT) * 1000) & " ms"
 				If atPlungeGate Then
@@ -775,7 +778,7 @@ Sub AutoTestTimer_Timer
 						Dim pg : pg = Mid(tg(0), 8) : atPlungeGate = (Right(pg, 1) = "g")
 						If atPlungeGate Then pg = Left(pg, Len(pg) - 1)
 						atPlungeLabel = tg(0) : atPlungeTo = 0
-						If Left(pg, 1) = "d" Then atPlungeTo = CDbl(Mid(pg, 2)) : pg = 3000   ' at most 3 s for a slow pull
+						If Left(pg, 1) = "d" Then atPlungeTo = CDbl(Mid(pg, 2)) : pg = 6000   ' at most 6 s for a slow pull (about half a unit per frame)
 						atPlungeMs = CLng(pg) : atTrackID = -1 : atManualUntil = s + 3 + atPlungeMs / 1000
 					End If
 					' a right orbit the ROM would open the control gate for (0.06 s after switch 83): open it for the shot
