@@ -103,7 +103,8 @@ cabinet load check (#39); Gary's play pending. Details and receipts: `titles/eho
       a time: a timed pull (`plunge:450g`, ms) ends a frame early or late, and near the back-door strength one frame is 3 speed units.
    3. If the game must qualify the shot first, add what qualifies it: `after 25 26 27 wait 4` closes the three trunk
       standups as if hit, waits for the motor, then places the ball. `'skill x3'` plunges each served ball and drops it
-      through the skill-shot lane; `'lamps 183 187'` logs every flash of those lamps and fails if one stays dark.
+      through the skill-shot lane; `newgame` gives every try a game of its own (slam tilt, coins, START; about 25 s
+      more each), for what a game offers once, like the lit house: `'flip:R:50 x5 newgame expect 43 54'`; `'lamps 183 187'` logs every flash of those lamps and fails if one stays dark.
    4. Read the printed path (`x,y:speed`, `!` = it hit something), reason out what it touched, change that part, rebuild, rerun.
    5. When it passes, prove it with real flipper shots. The full suite runs only before an install.
    Each session does this on its own branch and commits every step that passes; the builder session merges the branches in
@@ -237,8 +238,8 @@ physics, so key to coil read 41 ms against 2.8 and bats fired late (r93pp; the r
 **One physics item on any test build**, the normal AUTOTEST one included: `Play-Test -Vpw on -Scenario 'phys:tap:L:70 x5',
 'phys:catch:R:6 x5'`. The report ends with PASS or FAIL per item (`physics_report.py --items <build>/<tag>`): tap = reached the
 other bat, catch = stopped, inlane = stayed on the held bat, cradle = came to rest. Inlane balls start `slow` (top of the inlane),
-`ramp` (off the ramp) or `g80` (let go 80 units before the bat). `:e66` or `:b60` after an item's name tries another raised angle
-or bat bounce for that item, without a rebuild. In a -Physics build, a rerun item's tag is joined to the full run's, later ones winning:
+`ramp` (off the ramp) or `g80` (let go 80 units before the bat). `:e66`, `:b60` or `:f30` after an item's name tries another
+raised angle, bat bounce or bat friction for that item, without a rebuild. In a -Physics build, a rerun item's tag is joined to the full run's, later ones winning:
 `physics_report.py <build> physon1+../<rN>pp/tapon1 physoff1+...`. Reports are kept in `titles/<set>/physics-report.md`.
 ```powershell
 pwsh -File scripts/Build-Table.ps1 -Title ehoh -Rev <rN>ph -AutoTest -Physics
@@ -392,6 +393,8 @@ copies per play test. Re-measure after a VPX, VPMU or table change that adds loa
 | `scripts/physics_report.py` | The physics tests' report (`Build-Table -Physics`): VPW on vs off per test, the bounce checks against VPX's formula and VPW's rubber curve, exit 1 on a failed check |
 | `scripts/check_lamps.py` | Lamp check (Play-Test runs it): every light part lit by the ROM at least once (the harness's lamp watch logs each), at its lights-file place, with its colours (from the round-trip pack). Writes `build\<Rev>\<Tag>\lamps.txt` |
 | `scripts/lamp_colors.py` | Close-up sheets of every lamp on the rectified photo, to read insert colours by eye (`color` = ring, `color2` = centre: one lamp can show two colours), and a swatch to review what the lights file holds |
+| `scripts/video_ball.js` | Follow the real ball in a YouTube video, in the page: finds mode intros, draws time-slice and path pictures. **When sources disagree about a path** (`how-pinball-plays.md`, "Settle it on video"); one job at a time |
+| `scripts/video_to_vpx.py` | Ball positions read off a video -> VPX units, speed, heading, from 8 or more lamps |
 | `scripts/find_circles.py` | Find circles (posts, rings, inserts) in a vector playfield figure page; writes a JSON list |
 | `scripts/register_figure.py` | Align a raster manual figure (e.g. the rubber-location page) onto the reference figure: scale and offset from edge cross-correlation |
 | `references/story-deck.md` | **When Gary asks for the slides / presentation / "what have you done"**: a picture-led deck of the work so far, with how each thing was worked out, republished to the same artifact |

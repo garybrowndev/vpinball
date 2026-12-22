@@ -389,18 +389,26 @@ small ball model) and the manual's drawings (`m6-mechs-notes.md`), not from gues
 
 - **Stairs:** their line comes from the drawn rails (p17, p38) and leans left at the top. The old line was the house roof's.
 - **Landing and diverter:** the stairs end on a raised steel landing (p38), 75 high; orbit balls pass under it. Diverter DOWN: a curved blade turns the ball left, it drops off the landing's left edge into the left orbit, over 32, and comes down to the left flipper. Diverter UP: the ball runs on through the back panel into the lock (54).
-- **Released ball (coil 15):** the lock ramp (5.36 item 26) runs right behind the back panel and ends at x ~590. The ball comes out there, rolls off the closed control gate into top lane 63 and the pops. Gary remembered the left orbit; the manual and two video times (rules.md V2, V3) say right.
+- **Released ball (coil 15):** the lock ramp (5.36 item 26) runs right behind the back panel and ends at x ~590. The ball comes out there, rolls off the closed control gate into top lane 63 and the pops. Videos: 16 of 16 held balls on four machines go right, over 63 and into the pops, as a slow roll (about 0.6 s to 63). A ball the house does not hold goes left (3 of 3), which is the diverter DOWN path. Gary said to go with the video. Direction and speed are the lock's `kick_angle` and `kick_force` in the spec.
 - **Trunk mouth:** at floor level the trunk's back end is open to the playfield, between the end of the left orbit's wall and the sleeve post by target 27 (p38; Stern photos da023d5c, 89847500, b03fc639). A lucky ball that rolls in and stays locks there with the lid shut.
-- **Trunk eject (coil 11):** out of that mouth, up and right along the drawn slot, toward the pops. The designers say the same on the reveal stream (R4, 22:13).
-- **Estimates:** landing 75 high (5.30 side view), roof 140, eject speed 30. No source gives the last two.
+- **Trunk eject (coil 11):** out of that mouth, up and right along the drawn slot, toward the pops. The designers say the same on the reveal stream (R4, 22:13), and 5 of 5 balls on video do it: 47-48 degrees right of straight up, 30-40 units per 10 ms. Far end on video: into the pops, off the part right of the stairs' front, or back down the middle.
+- **Estimates:** landing 75 high (5.30 side view), roof 140 (no source).
 - **Bottom of the left orbit:** the wall now ends on the drawn edge of the guide (p38), and the trunk's sleeve post is a round rubber post. Every ball that comes down the lane reaches the left flipper (x 307-324 at y 1690 in the r108hs games).
-- **Proof (r108hs, three separate games):**
+- **Trunk eject spread:** 43 degrees plus or minus 3, speed 40 plus or minus 3 (spec `kick_angle_spread`, `kick_force_spread`), because the two balls on video ran 20-25 units apart. Set both to 0 for the same path every time.
+- **How long the house holds the ball:** until the haunt's intro ends, 11.6 s or more (r111hs, five games). Pressing both flippers skips the intro, and coil 15 fires 0.10-0.17 s later (r110hs, 3 of 3).
+- **Proof with the video-matched kicks:**
+  - Lit house by real flipper shots (R 50 % down the bat, one game each): 43, 54, held, coil 15, 63, pops: 5 of 5 (r111hs lit2).
+  - Trunk, two balls a game, placed at the mouth with the lid shut: 28, 29, then coil 11 twice, 1.15 s apart. All 6 balls in three games went up and right: 1 into the pops, 1 left along the house front, 4 back off the post at 577,515 (r111hs tk3).
+  - Left orbit by real flipper shots with the trunk guide in: 75 % 3 of 3 and 76 % 3 of 3 go 32, 64 (r110hs fl1).
+- **Proof of the walls (r108hs, three separate games):**
   - Lit house: 43, 54, coil 15, then 63 and the pops: 3 of 3.
   - Unlit house: 43, 32: 6 of 6 placed at flipper speed, and 4 of 4 real flipper shots that reached the stairs (50 % down the bat, either flipper). One more left-flipper shot hit gargoyle target 46; one right-flipper try was skipped by the harness.
   - Weak shot: back down the stairs 3 of 3.
   - Lucky trunk balls with the lid shut: 28, then 29: 3 of 3. Coil 11 then fired once per ball; the first ball went straight into the pops 3 of 3.
   - Next to it, on r107hs: left ramp 2 of 2, back door 2 of 2, garage 2 of 2, lit trunk by the left ramp 1 of 1.
-- **Not checked:** the diverter when the ROM lights the house again later in a game, and the stairs with the lip lifted (cellar) on their new line.
+  - Left orbit past the new wall end: 7 of 7 real right-flipper shots (74-78 %) go 32, 64 and into the pops.
+  - Stairs lifted by the ROM (48 closed first): 4 of 4 balls roll under them into the cellar hole and come back out on coil 18.
+- **Not checked:** the diverter when the ROM lights the house again later in a game.
 
 ## Lamps and LEDs (2026-12-21), in test (not installed)
 
@@ -444,9 +452,19 @@ passes, no script errors in any run.
 - **Inlane ball onto a held bat** (r115in, r116in): it goes over the bat because it is too fast, not because of the guide or the
   bounce. Speeds are units per 10 ms.
   - A ball that reaches the bat at 3.3 or less stays (8 of 8); at 3.7 or more it goes over (6 of 6). A slow ball from the top of the
-    inlane arrives at 6.3 and goes over every time; off a ramp it arrives at 4.9 (left) and 7.4 (right) and goes over too.
+    inlane arrives at 6.3 and goes over every time; off a ramp it arrives at 5.4 (left) and 7.0-7.5 (right) and goes over too.
   - It still goes over with the bat's bounce cut from 0.88 to 0.10, and with the raised bat at 68, 66, 64, 62 or 60 instead of 70. At
     56 it stays. The manual draws the bat only at rest, so the raised angle has no source yet.
+  - The 10.8 physics profile does the same, and so does 10.9 with frictionless lane guides (slow ball, VPW on):
+
+    | Copy | Speed at the bat | Speed up the bat | Stayed |
+    |:--|:--|:--|:--|
+    | 10.9 as built (r117in) | 6.3 | 4.3 | 0 of 5 a side |
+    | 10.8: `physic_profile` 0, flipper mass 1.0 (r119p8) | 6.7-6.8 | 3.9 | 0 of 5 a side |
+    | 10.9, lane guides with friction 0 (r119gf) | 7.3 | 3.4 | 0 of 3 a side |
+
+  - Flipper friction 0.60, 0.30, 0.09 or 0 instead of 0.90 doesn't hold it either (r119in, left side, 2 each). It stays 0.9:
+    `docs/PhysicValues.txt` gives that for both profiles.
   - VPW's inlane speed limit (its table's `leftInlaneSpeedLimit`) didn't help: 0 of 5 a side off the ramp with it and without it, and
     the right ramp's ball got faster (8.9-9.7). Left out.
 - **The same shot scatters more with VPW's flipper values** (measured by the builder-tests session, rs9v-mix2, 50 crypt shots at 73 %
@@ -454,3 +472,4 @@ passes, no script errors in any run.
   and torque damping 0.375 alone, 3.4 with all of them and VPW's script. That equals 1-3 ms of timing. VPW's values stay.
 - **Open:** 6 of the 8 dampened post rings sit where no ball can touch them (lesson 76).
 - **Not done from m7-physics-plan.md:** ramp elasticity (zCol_Ramp), sling material, SlingshotCorrection. Inlane speed limits: tried, see above.
+

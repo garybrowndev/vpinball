@@ -1,6 +1,6 @@
 # Sources for `how-pinball-plays.md` and `titles/ehoh/rules.md`
 
-186 different documents, all opened and read on 2026-12-21: the page text, the PDF, or the captions of a talk or video.
+191 different documents, all opened and read on 2026-12-21: the page text, the PDF, or the captions or picture of a talk or video.
 Search results never count. Each reader saved the text and gave every fact with a few words from it; a script found those words in the
 saved text for every fact, and 56 facts drawn at random were read against the text by hand (56 right). The saved texts and facts are on
 SERVER in `F:\Spike2\builder\research\how-pinball-plays\` (not in the repo: other people’s text). Long captions, manuals and forum threads
@@ -239,6 +239,11 @@ experience. Forum and hobby pages are opinions. Almost nothing here is a control
 | 184 | Elvira’s House of Horrors v0.96 (captions) [R14] | Dead Flip | <https://www.youtube.com/watch?v=Bqn2D8mRv0E> | Weak house shots, short plunge |
 | 185 | Elvira’s House of Horrors version 0.85 (captions) [R15] | Arcade Hunters | <https://www.youtube.com/watch?v=Qmlw-ITHxuM> | A target rising under a ball held it |
 | 186 | Elvira House of Horrors review and tour (captions) [R16] | Gonzo’s Pinball Flipperama | <https://www.youtube.com/watch?v=egMOya6XJjo> | Orbits are awkward; a poor garage hit trickles back |
+| 187 | Elvira’s House of Horrors gameplay, final wizard mode (video) [R17] | Outlaw Pinball | <https://www.youtube.com/watch?v=gRDb5X9I2I8> | A machine whose house never holds the ball: haunt starts and an unlit shot all go down the left orbit, frame by frame |
+| 188 | Elvira House of Horrors, Wild Market Value complete (video) [R18] | InsanityPinball | <https://www.youtube.com/watch?v=55KlvUQZHic> | Four house releases, frame by frame |
+| 189 | Elvira’s House of Horrors tutorial, Gappa Angry (video) [R19] | SlapDrain | <https://www.youtube.com/watch?v=q5ngZGecHmE> | Five house releases; the clearest view of the ball rolling over the left top lane into the pops |
+| 190 | Elvira’s House of Horrors Blood Red Kiss stream (captions and video) [R20] | Flip N Out Pinball | <https://www.youtube.com/watch?v=vbqHZamIc8U> | Five house releases, two back-door starts, a trunk multiball start, frame by frame |
+| 191 | Elvira’s House of Horrors stream, 2019 (captions and video) [R21] | Buffalo Pinball | <https://www.youtube.com/watch?v=vKGq15fjCoA> | A trunk kick-out into the pops, frame by frame |
 
 ## Did not open, or not usable (not counted)
 
