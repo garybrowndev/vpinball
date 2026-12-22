@@ -373,3 +373,12 @@ small ball model) and the manual's drawings (`m6-mechs-notes.md`), not from gues
 - **Crypt catch:** the crypt entry trigger is wider (radius 22) and also catches a ball at rest there.
 - Also: a shooter-lane shim so a relaunched ball rests over the plunger tip (r74 auto-launches never left the lane); a right-orbit-round test with the control gate opened as the ROM does; log parsers read times past 999 s (lesson 47).
 - Being tested as r76. Not installed yet, so it has no TEST-GUIDE row.
+
+## M6.9 (2026-12-21): both orbits, the garage lane and the plunges, in test (not installed)
+
+- **Where the walls come from now:** the manual's rubber figure (p38), which is drawn without the ramps. Many lines of the switch figure (p17) that M6.5 to M6.8 built as walls are ramp flanges or the raised stair landing (lesson 67).
+- **Right orbit:** the lane, spinner 81, the crypt side and the top right arc are redrawn, so a ball goes round without a hit. The shooter lane opens into it through a one-way flap (`flaps` in the spec): a launched ball pushes past, an orbit ball rolls along it.
+- **Left orbit:** the outer wall runs down behind the house as one curve, the divider has a round end, and the false corner behind the house is gone. Rollover 32 sits in its drawn slot at the top of the bend.
+- **Garage:** the steel loop round its top (`GarageLoop`) and the wedge beside the lock (`GarageLockRight`) turn a garage shot left and down into the lock.
+- **Top lanes:** the five lane rubbers have their drawn size, and the dividers stop at them, so a ball meets rubber there.
+- **Test harness:** real flipper shots are checked for getting in, going round and hits on the way (`flipper_shots.checks`); placed balls carry spin; plunges pull to a depth (lessons 68, 69).
