@@ -40,24 +40,27 @@ If atShards < 1 Then atShards = 1 : atShard = 0
 If atShards > 1 Then ATShardSplit
 ' Split by item NAME, not by position: a shot's repeats sit next to each other, so taking every n-th item put the same
 ' shot on every copy at the same moment (Gary 2026-12-21). Each distinct name goes to one copy, round robin in list order,
-' with all its repeats. A Sub, so its names stay local: a script-level "Dim atN" was VBScript's Atn (names ignore case)
+' with all its repeats. Shots of one "group" (BldSweepGroup) count as one name: they only work in a row, on one copy. A Sub, so its names stay local: a script-level "Dim atN" was VBScript's Atn (names ignore case)
 ' and broke VPW's "PI = 4 * Atn(1)" with a Type mismatch at load (r81)
 Sub ATShardSplit
 	Dim all, k, cnt, grp, g, mine : all = atTargets : cnt = 0 : Set grp = CreateObject("Scripting.Dictionary")
 	For k = 0 To UBound(all)
-		If Not grp.Exists(all(k)(0)) Then grp.Add all(k)(0), grp.Count Mod atShards
-		If grp(all(k)(0)) = atShard Then cnt = cnt + 1
+		If Not grp.Exists(BldSweepGroup(all(k)(0))) Then grp.Add BldSweepGroup(all(k)(0)), grp.Count Mod atShards
+		If grp(BldSweepGroup(all(k)(0))) = atShard Then cnt = cnt + 1
 	Next
 	If cnt = 0 Then cnt = 1
 	ReDim mine(cnt - 1) : g = 0
 	For k = 0 To UBound(all)
-		If grp(all(k)(0)) = atShard Then mine(g) = all(k) : g = g + 1
+		If grp(BldSweepGroup(all(k)(0))) = atShard Then mine(g) = all(k) : g = g + 1
 	Next
 	If g = 0 Then mine(0) = all(0)
 	atTargets = mine
 End Sub
 atStep = 0 : atTarget = 0 : atBallSince = -1 : atLastLog = 0 : atNextLaunch = 0 : atNoBallSince = 0 : atProbe = 0
 atTrackUntil = 0 : atTrackName = "" : atFlip = False : atFlipStage = 0 : atLastTR = "" : atTrackID = -1
+' the skill shot (BldSkillShot), on the last copy: 1 = waiting for the first served ball, 2 = that ball is being plunged, 0 = done
+Dim atSkill : atSkill = 0
+If BldSkillShot()(0) > 0 And atShard = atShards - 1 Then atSkill = 1
 
 Sub AutoTestStart
 	Dim t : Set t = AutoTestTimer
@@ -202,6 +205,17 @@ Sub TrackTimer_Timer
 			atHop.Remove bl.ID
 		End If
 	Next
+	ATLampWatch
+	If atSkill = 2 Then   ' the plunged ball has left the plunger (and switch 22): on to the top lane, before it meets another switch
+		For i = 0 To UBound(b)
+			If b(i).ID = atTrackID And b(i).X >= 850 And b(i).Y < 1880 Then
+				Dim sk : sk = BldSkillShot : atSkill = 0
+				b(i).X = sk(1) : b(i).Y = sk(2) : b(i).Z = b(i).Radius : b(i).VelX = 0 : b(i).VelY = 3 : b(i).VelZ = 0
+				atLastItem = "skill:" & sk(0) : atItemT0 = s
+				ATLog "ball placed on skill:" & sk(0) & " at " & sk(1) & "," & sk(2)
+			End If
+		Next
+	End If
 	Dim a : a = 0
 	If UBound(b) >= 0 Then a = ATActive(b)
 	' the ball being tracked (a shot or a flipper shot): followed by its ID, whatever other balls do
@@ -297,26 +311,57 @@ End Function
 ' Color / ColorFull are OLE_COLOR (unsigned), which VBScript cannot hold ("Variable uses an Automation type not supported",
 ' r83lp1); check_lamps.py reads them from the built .vpx's round-trip pack.
 ' The check compares that with the lights file: every playfield lamp must light, at its drawn place, in its colours.
-Dim atLampSeen : Set atLampSeen = CreateObject("Scripting.Dictionary")
+' Polled every 20 ms (TrackTimer), only the parts not seen yet: the ROM strobes some flashers 33 ms on, 33 ms off (lamp 187).
+Dim atLampLeft : Set atLampLeft = Nothing   ' light name -> Array(lamp number, the part): the parts not lit yet
 Sub ATLampWatch
-	Dim n, o
+	Dim n, o, k
+	If atLampShow <> "" Then Exit Sub   ' a lamp show lights them itself: nothing to learn about the ROM
+	If atLampLeft Is Nothing Then
+		Set atLampLeft = CreateObject("Scripting.Dictionary")
+		For Each n In BldLampNums
+			If IsArray(Lights(n)) Then
+				For Each o In Lights(n) : atLampLeft.Add o.Name, Array(n, o) : Next
+			End If
+		Next
+	End If
+	For Each k In atLampLeft.Keys
+		Set o = atLampLeft(k)(1)
+		If o.State > 0 Then
+			ATLog "LAMP " & atLampLeft(k)(0) & " " & k & " " & Round(o.X, 1) & "," & Round(o.Y, 1) & " s=" & Round(o.State, 3)
+			atLampLeft.Remove k
+		End If
+	Next
+End Sub
+
+' Lamp show (Play-Test -LampShow "1-999,138-148"; environment AT_LAMPSHOW): pictures of the lamps in place. While the ROM
+' still boots (3 s to 12 s, before the coins; it drives no lamp then) each range of lamp numbers is lit by the script in
+' turn for an equal share of the time, then all go dark. For looking only: that run's lamp watch is off.
+Dim atLampShow, atShowAt : atShowAt = -1
+On Error Resume Next
+atLampShow = CStr(CreateObject("WScript.Shell").Environment("PROCESS")("AT_LAMPSHOW"))
+On Error GoTo 0
+Sub ATLampShowStep(s)
+	Dim r, i, n, o, on1, ab
+	If atLampShow = "" Or atShowAt = 999 Or s < 3 Then Exit Sub
+	r = Split(atLampShow, ",") : i = Int((s - 3) / (9 / (UBound(r) + 1)))
+	If i > UBound(r) Then i = 999
+	If i = atShowAt Then Exit Sub
+	atShowAt = i
+	If i < 999 Then ab = Split(r(i), "-") : ATLog "lamp show: " & r(i) Else ATLog "lamp show: off"
 	For Each n In BldLampNums
+		on1 = 0
+		If i < 999 Then
+			If n >= CInt(ab(0)) And n <= CInt(ab(UBound(ab))) Then on1 = 1
+		End If
 		If IsArray(Lights(n)) Then
-			For Each o In Lights(n)
-				If Not atLampSeen.Exists(o.Name) Then
-					If o.State > 0 Then
-						atLampSeen.Add o.Name, True
-						ATLog "LAMP " & n & " " & o.Name & " " & Round(o.X, 1) & "," & Round(o.Y, 1) & " s=" & Round(o.State, 3)
-					End If
-				End If
-			Next
+			For Each o In Lights(n) : o.State = on1 : Next
 		End If
 	Next
 End Sub
 
 Sub AutoTestTimer_Timer
 	Dim s : s = (GameTime - atT0) / 1000
-	ATLampWatch
+	ATLampShowStep s
 	Select Case atStep
 		Case 0
 			If s > 12 Then
@@ -339,6 +384,8 @@ Sub AutoTestTimer_Timer
 				Dim a : a = ATActive(b)
 				atNoBallSince = 0
 				If atBallSince < 0 Then atBallSince = s : ATLog "ball on the table (" & (UBound(b) + 1) & ")"
+				' the first served ball on the copy with the skill shot: a full pull of the plunger, then the top lane (TrackTimer)
+				If atSkill = 1 And b(a).X >= 850 And b(a).Y > 1900 And Not atFlip And atPlungeMs = 0 Then atSkill = 2 : atPlungeMs = 600 : atManualUntil = s + 4
 				' a ball waiting in the shooter lane: press the Launch button (swLaunch) every 4 s
 				If b(a).X >= 850 And b(a).Y > 1900 And atPlungeMs > 0 And s > atBallSince + 1 Then
 					BldPlungerKey True : vpmTimer.AddTimer atPlungeMs, "BldPlungerKey False'"
@@ -348,7 +395,7 @@ Sub AutoTestTimer_Timer
 						vpmTimer.AddTimer atPlungeMs + gt(0), "BldTestGate True'" : vpmTimer.AddTimer atPlungeMs + gt(0) + gt(1), "BldTestGate False'"
 						ATTrackStart "plunge:" & atPlungeMs & "g", 30
 					Else
-						ATTrackStart "plunge:" & atPlungeMs, 30
+						If atSkill = 2 Then ATTrackStart "skill:" & BldSkillShot()(0), 30 Else ATTrackStart "plunge:" & atPlungeMs, 30
 					End If
 					atTrackID = b(a).ID : atItemT0 = s : atPlungeGate = False
 					atNextLaunch = s + 6 + atPlungeMs / 1000 : atBallSince = s + atPlungeMs / 1000 + 3 : atPlungeMs = 0   ' no new placement until the plunged ball has had 6 s (r57: the next item took it mid-flight)

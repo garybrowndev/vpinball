@@ -1000,6 +1000,31 @@ def build_script(spec, autotest=False):
         global TEST_ITEMS
         TEST_ITEMS = {'count': len(items), 'items': describe_items(spec, items)}
         say('End Function')
+        # shots with the same "group" are steps of one event (the left 3-bank 25-27, then the ramp: the trunk opens) and
+        # stay on one copy: split by name, each target went to another copy and no copy ever opened the trunk (r83lp2)
+        say("' items that stay together on one copy (spec shots \"group\"): the split key of an item")
+        say('Function BldSweepGroup(n)')
+        say('\tBldSweepGroup = n')
+        say('\tSelect Case n')
+        groups = {}
+        for s in spec.get('shots', []):
+            if s.get('group'):
+                groups.setdefault(s['group'], []).append(s['name'])
+        for grp, names in groups.items():
+            say('\t\tCase %s : BldSweepGroup = "group:%s"' % (', '.join('"shot:%s"' % n for n in names), grp))
+        say('\tEnd Select')
+        say('End Function')
+        # the skill shot: the first ball the game serves on the last copy is plunged and, as it leaves the lane, put above
+        # this top lane, so the lane is its first switch (ehoh: the ROM flashes lamp 183 only then, m6-rom-probe lp1/lp2)
+        say("' the skill shot (spec test.skill_switch): Array(switch, x, y) above that lane, or Array(0, 0, 0): none")
+        sk = next((p for p in spec['parts'] if p['type'] == 'trigger' and p.get('switch') == test.get('skill_switch')), None) if test.get('skill_switch') else None
+        if test.get('skill_switch') and not sk:
+            raise SystemExit('test.skill_switch %s: no trigger with that switch' % test['skill_switch'])
+        say('Function BldSkillShot')
+        say('\tBldSkillShot = Array(%s)' % ('%d, %d, %d' % (sk['switch'], sk['x'], sk['y'] - 45) if sk else '0, 0, 0'))
+        say('End Function')
+        if sk:
+            TEST_ITEMS['items']['skill:%d' % sk['switch']] = 'Skill shot: the served ball is plunged and drops through top lane switch %d first.' % sk['switch']
         # where a ball may rest by design (kickers, the plunger tip): the stall detector ignores balls near these
         rest = [(p['x'], p['y']) for p in spec['parts'] if p['type'] == 'kicker']
         rest += [(p['x'], p['y']) for p in spec['parts'] if p.get('role') == 'impulse_plunger']

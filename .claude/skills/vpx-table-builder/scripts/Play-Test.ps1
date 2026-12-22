@@ -27,6 +27,8 @@ param(
    [Alias('Machine')][ValidateSet('auto', 'server', 'cabinet')][string]$On = 'auto',   # -Machine works too ($Host is reserved)
    [int]$CabinetMax = 3,         # measured 2026-12-21 (SKILL.md "Cabinet test runs"): 3 copies hold real time, 4 don't
    [string]$SlotDir = 'F:\Spike2\builder\slots',
+   [int]$WndHeight = 640,       # SERVER copies: playfield window height (width = 9/16 of it); larger for pictures to look at
+   [string]$LampShow = '',      # SERVER copies: ranges of lamp numbers lit by the script in turn while the ROM boots, e.g. '1-999,138-148' (autotest.vbs ATLampShowStep); with -ShotEvery 1 this photographs the lamps in place. No lamp check in that run
    [int]$MaxServerCopies = 3,   # Gary, 2026-12-21: at most 3 VPX on SERVER at once, all sessions counted (4 froze his RDP)
    [string]$Work = 'F:\Spike2\builder',
    [string]$Ini = 'F:\Spike2\builder\test\server-test.ini',
@@ -247,8 +249,8 @@ for ($k = 0; $k -lt $Runs; $k++) {
                    -replace '(?m)^MaxFramerate = .*$', "MaxFramerate = $Fps" `
                    -replace '(?m)^PlayfieldWndX = .*$', "PlayfieldWndX = $x" `
                    -replace '(?m)^PlayfieldWndY = .*$', 'PlayfieldWndY = 40' `
-                   -replace '(?m)^PlayfieldWidth = .*$', 'PlayfieldWidth = 360' `
-                   -replace '(?m)^PlayfieldHeight = .*$', 'PlayfieldHeight = 640' `
+                   -replace '(?m)^PlayfieldWidth = .*$', "PlayfieldWidth = $([int]($WndHeight * 9 / 16))" `
+                   -replace '(?m)^PlayfieldHeight = .*$', "PlayfieldHeight = $WndHeight" `
                    -replace '(?m)^ScoreViewWndX = .*$', "ScoreViewWndX = $x" `
                    -replace '(?m)^ScoreViewWndY = .*$', 'ScoreViewWndY = 700' `
                    -replace '(?m)^ScoreViewWidth = .*$', 'ScoreViewWidth = 340' `
@@ -257,10 +259,10 @@ for ($k = 0; $k -lt $Runs; $k++) {
    Set-Content -Path $runIni -Value $txt -Encoding utf8
    $before = @(Get-Process VPinballX* -ErrorAction SilentlyContinue | ForEach-Object Id)
    $jobs[$k] = Start-Job -ScriptBlock {
-      param($i, $v, $n, $p, $sec, $shard, $shards)
-      $env:AT_SHARD = $shard; $env:AT_SHARDS = $shards
+      param($i, $v, $n, $p, $sec, $shard, $shards, $show)
+      $env:AT_SHARD = $shard; $env:AT_SHARDS = $shards; $env:AT_LAMPSHOW = $show
       & pwsh -NoProfile -File $i -Command Play -Source $v -Ini $n -PrefPath $p -TimeoutSec $sec 2>&1
-   } -ArgumentList $invoke, $runVpx, $runIni, (Join-Path $rd 'pref'), $Seconds, $k, $total
+   } -ArgumentList $invoke, $runVpx, $runIni, (Join-Path $rd 'pref'), $Seconds, $k, $total, $LampShow
    $slotOf[$k] = $slot
    $logSrc[$k] = Join-Path $rd 'pref\vpinball.log'
    # a caption window under the copy: which test item is running, in a plain sentence, and the time left (Gary,
