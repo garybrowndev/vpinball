@@ -165,7 +165,7 @@ def walls(pl, spec, show, png):
     q = q[(q[:, 0] >= 0) & (q[:, 1] >= 0) & (q[:, 0] < W + 120) & (q[:, 1] < H + 120)]
     far[q[:, 1], q[:, 0]] = False
     far = FS.distance(far)
-    total, rows = np.zeros(4), []
+    total, low, rows = np.zeros(4), np.zeros(4), []
     for p, bs in bodies:
         if p['type'] != 'wall':
             continue
@@ -178,11 +178,13 @@ def walls(pl, spec, show, png):
             rows.append((p['name'], 0, None))
             continue
         e = far[i[:, 1], i[:, 0]]
-        total += [len(e) * 2, (e <= 4).sum() * 2, (e <= 8).sum() * 2, (e <= 15).sum() * 2]
+        for t, v in ((total, e), (low, e[i[:, 1] + off > H / 3])):
+            t += [len(v) * 2, (v <= 4).sum() * 2, (v <= 8).sum() * 2, (v <= 15).sum() * 2]
         rows.append((p['name'], len(e) * 2, [float((e <= k).mean()) for k in (4, 8, 15)] + [float(np.median(e))]))
     seen = [r for r in rows if r[2]]
     print('\nWALLS: %d floor walls in the spec, a ball touches %d of them, %d units of outline' % (len(rows), len(seen), total[0]))
     print('  of that length a read outline lies within 4 units: %.0f %%, within 8: %.0f %%, within 15: %.0f %%' % tuple(100 * total[1:] / max(1, total[0])))
+    print('  in the lower two thirds of the table alone (%d units): %.0f, %.0f and %.0f %%' % (low[0], *(100 * low[1:] / max(1, low[0]))))
     good = [r for r in seen if r[2][1] >= 0.7]
     print('  walls with 70 %% or more of what the ball touches within 8 units: %d of %d' % (len(good), len(seen)))
     # the other way round: read edges that border on floor in the reading and have no wall in the spec
@@ -231,7 +233,10 @@ def main():
         lamps(pl, a.lights, a.list)
     posts(pl, spec, a.list)
     flippers(pl, spec)
-    walls(pl, spec, a.list, a.png)
+    if pl['walls']:
+        walls(pl, spec, a.list, a.png)
+    else:
+        print('\nWALLS: none read')
 
 
 if __name__ == '__main__':
