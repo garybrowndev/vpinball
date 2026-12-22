@@ -25,6 +25,29 @@ def gray(page, scale):
     return 1 - np.frombuffer(pm.samples, np.uint8).reshape(pm.height, pm.stride)[:, :pm.width].astype(np.float32) / 255
 
 
+def pictures(page, scale):
+    """Only the page's large pictures, as ink: without the tables and charts that stand beside a figure. None when there are none."""
+    import fitz
+    w, h = round(page.rect.width * scale), round(page.rect.height * scale)
+    out = Image.new('L', (w, h), 255)
+    n = 0
+    for i in page.get_image_info(xrefs=True):
+        if max(i['width'], i['height']) < 300 or not i['xref']:
+            continue
+        pm = fitz.Pixmap(page.parent, i['xref'])
+        if pm.alpha or pm.colorspace is None or pm.colorspace.n != 1:
+            pm = fitz.Pixmap(fitz.csGRAY, fitz.Pixmap(pm, 0) if pm.alpha else pm)
+        im = Image.frombytes('L', (pm.width, pm.height), pm.samples)
+        a, b, c, d, e, f = i['transform']                 # unit square (y down) -> points
+        A = np.array([[a / pm.width, c / pm.height, e], [b / pm.width, d / pm.height, f], [0, 0, 1]]) * [[scale], [scale], [1]]
+        B = np.linalg.inv(A)
+        t = im.transform((w, h), Image.AFFINE, tuple(B[:2].ravel()), Image.BICUBIC, fillcolor=255)
+        m = Image.new('L', im.size, 255).transform((w, h), Image.AFFINE, tuple(B[:2].ravel()), Image.NEAREST, fillcolor=0)
+        out.paste(t, (0, 0), m)
+        n += 1
+    return 1 - np.asarray(out, np.float32) / 255 if n else None
+
+
 def small(ink, k):
     return np.asarray(Image.fromarray((ink * 255).astype(np.uint8)).resize((round(ink.shape[1] * k), round(ink.shape[0] * k)), Image.BOX), np.float32) / 255
 
@@ -50,7 +73,7 @@ def shift(ref, img):
     return s, (x if x < img.shape[1] else x - size[1]), (y if y < img.shape[0] else y - size[0])
 
 
-def whole(ref, page, lo, hi):
+def whole(ref, page, lo, hi, gray=gray):
     """Best scale (units per point) and shift of the page over the reference (ink at 1 px per unit): (a, bx, by, correlation, runner-up)."""
     best = []
     for k, soft, scales in ((0.25, 0.8, np.arange(lo, hi, 0.005 * lo)), (0.5, 0.8, None)):
@@ -92,7 +115,7 @@ def straight(pairs, keep=3.0):
     p = np.array(pairs, float)
     A = np.column_stack([p[:, 0], p[:, 1], np.ones(len(p))])
     d = p[:, 2:4] - p[:, :2]
-    ok = np.hypot(*(d - np.median(d, axis=0)).T) < 14
+    ok, miss = np.hypot(*(d - np.median(d, axis=0)).T) < 14, None
     for _ in range(12):
         if ok.sum() < 6:
             break
@@ -103,7 +126,7 @@ def straight(pairs, keep=3.0):
         if (new == ok).all():
             break
         ok = new
-    if ok.sum() < 6:
+    if ok.sum() < 6 or miss is None:
         raise ValueError('only %d of %d tiles agree: these two figures do not match' % (ok.sum(), len(p)))
     return M, int(ok.sum()), float(np.median(miss[ok]))
 
@@ -111,10 +134,22 @@ def straight(pairs, keep=3.0):
 def align(ref, off, page, frame_ref, lo=None, hi=None):
     """The map from the page's points to table units. ref, off: the switch figure as ink at 1 px per unit and the unit of its
     first pixel. Returns {'m': 2 x 3 matrix, 'corr', 'next', 'tiles', 'miss', 'scale'}: x = m[0][0]*px + m[0][1]*py + m[0][2]."""
+    try:
+        return line_up(ref, off, page, frame_ref, lo, hi, gray)
+    except ValueError:
+        if pictures(page, 1.0) is None:
+            raise
+        # what stands beside the figure got in the way: the pictures alone, over a wider range of scales
+        x0, y0, x1, y1 = frame_ref
+        k = (ref.shape[1] + 2 * off) / (x1 - x0)
+        return line_up(ref, off, page, frame_ref, 0.8 * k, 1.35 * k, pictures)
+
+
+def line_up(ref, off, page, frame_ref, lo, hi, gray):
     x0, y0, x1, y1 = frame_ref
     k = (ref.shape[1] + 2 * off) / (x1 - x0)          # units per point on the reference page
     lo, hi = lo or 0.93 * k, hi or 1.2 * k
-    a, bx, by, s, nxt = whole(ref, page, lo, hi)
+    a, bx, by, s, nxt = whole(ref, page, lo, hi, gray)
     img = gray(page, a)
     H, W = ref.shape
     X, Y = round(-bx), round(-by)                     # the reference's first pixel on the page's picture
@@ -127,6 +162,8 @@ def align(ref, off, page, frame_ref, lo=None, hi=None):
     pairs = [((x + dx + X) / a, (y + dy + Y) / a, x + off, y + off, c) for x, y, dx, dy, c in t]
     q = [(px * a, py * a, ux, uy, c) for px, py, ux, uy, c in pairs]   # same units both sides, for the outlier test
     M, used, miss = straight(q)
+    if used < 0.4 * len(t):
+        raise ValueError('only %d of %d tiles agree: these two figures do not match' % (used, len(t)))
     M = M.copy()
     M[:, :2] *= a
     return {'m': [[float(v) for v in r] for r in M], 'corr': round(s, 4), 'next': round(nxt, 4), 'tiles': [used, len(t)], 'miss': round(miss, 2), 'scale': round(a, 4)}

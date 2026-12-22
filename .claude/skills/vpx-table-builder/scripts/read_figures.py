@@ -31,6 +31,7 @@ import figure_labels as FL                                                      
 import figure_lines as FI                                                              # noqa: E402
 import figure_parts as FP                                                              # noqa: E402
 import figure_solid as FS                                                              # noqa: E402
+import figure_trace as FT                                                              # noqa: E402
 from new_title import COIL_RULES, SWITCH_RULES, WIDTH, rule                            # noqa: E402
 
 M = 90            # margin round the table in the pictures
@@ -56,14 +57,20 @@ def playfield(path):
             if node(r) in boards and not (r['kind'] == 'lamp' and re.search(r'motor', r['name'], re.I)) and not re.search(r'flipper button', r['name'], re.I)]
 
 
+COLOUR = re.compile(r'(.*?)[- ]+(R|G|B|RED|GRN|GREEN|BLU|BLUE)$', re.I)
+
+
 def colours(rows):
-    """Three-colour lamps: [[70, 71, 72], ...] from names that end in -R, -G, -B."""
+    """Three-colour lamps: [[70, 71, 72], ...] from names that end in -R, -G, -B or -RED, -GRN, -BLU, or that a manual's narrow column
+    cut off before the colour: three numbers in a row with one name that ends in a dash."""
     by = {}
     for r in rows:
-        m = re.match(r'(.*?)[- ]+([RGB])$', r['name'])
+        m = COLOUR.match(r['name'])
         if m:
             by.setdefault(m[1], []).append(r['number'])
-    return [sorted(v) for v in by.values() if len(v) == 3]
+        elif r['name'].endswith('-'):
+            by.setdefault(r['name'], []).append(r['number'])
+    return [sorted(v) for v in by.values() if len(v) == 3 and max(v) - min(v) == 2]
 
 
 # ---- the pages ----
@@ -81,11 +88,13 @@ class Manual:
             n, x0, y0, x1, y1 = a.frame
             self.ref = {'page': int(n), 'frame_pt': [x0, y0, x1, y1]}
         else:
-            self.ref = next((self.views[k] for k in ('switches', 'rubbers', 'drivers', 'lights', 'assemblies_top') if self.views.get(k, {}).get('frame_pt')), None)
+            order = [self.views[k] for k in ('switches', 'rubbers', 'drivers', 'lights', 'assemblies_top') if self.views.get(k, {}).get('frame_pt')]
+            self.ref = next((v for v in order if v['vector']), order[0] if order else None)      # a drawing if there is one
             if not self.ref:
-                raise SystemExit('no figure is a drawing with a frame manual_index.py knows: give one with --frame <page> <x0> <y0> <x1> <y1> (points)')
+                raise SystemExit('manual_index.py found no figure''s frame: give one with --frame <page> <x0> <y0> <x1> <y1> (points)')
         f = self.ref['frame_pt']
         self.width, self.height = WIDTH, round(WIDTH * (f[3] - f[1]) / (f[2] - f[0]))
+        self.drawn = len(self.doc[self.ref['page'] - 1].get_drawings()) > 2000      # else a picture: figure_trace.py
 
     def keep(self, name, make):
         """The result of a slow step, kept in the work folder."""
@@ -130,9 +139,28 @@ class Manual:
             return FL.render(self.page(name), self.ref['frame_pt'], self.width, M)
         return FA.picture(self.page(name), self.onto(name)['m'], self.width, self.height, M)
 
-    def shapes(self):
+    def clean(self, rows):
+        """The switch, light and driver figures over each other without their number boxes: (ink, offset, how many show a pixel)."""
         def make():
-            return [{k: getattr(s, k) for k in s.__slots__} for s in FI.read(self.doc[self.ref['page'] - 1], self.ref['frame_pt'], self.width)]
+            inks, labs = [], []
+            for name, kind in (('switches', 'switch'), ('lights', 'lamp'), ('drivers', 'coil')):
+                if self.onto(name):
+                    inks.append(self.ink(name))
+                    labs.append(self.labels(name, [r for r in rows if r['kind'] == kind]))
+            h, w = (min(i[0].shape[a] for i in inks) for a in (0, 1))
+            ink, n = FT.clean([(i[:h, :w], o) for i, o in inks], labs)
+            return ink, inks[0][1], n
+        return self.keep('clean', make)
+
+    def shapes(self, rows):
+        def make():
+            if self.drawn:
+                s = FI.read(self.doc[self.ref['page'] - 1], self.ref['frame_pt'], self.width)
+            else:
+                ink, off, _ = self.clean(rows)
+                s = FT.trace(ink, off)
+                s += FI.arcs(s, need=150)
+            return [{k: getattr(s, k) for k in s.__slots__} for s in s]
         out = []
         for d in self.keep('shapes', make):
             s = FI.Shape(d['pts'], d['closed'], d['ids'])
@@ -148,7 +176,8 @@ class Manual:
         def make():
             ink, off = self.ink(name)
             many = [r['number'] for r in rows if re.search(r'\bGI\b|flash|\(x\d\)', r['name'], re.I)]
-            return [{**l, 'x': l['x'] + off, 'y': l['y'] + off, 'box': [v + off for v in l['box']]} for l in FL.labels(ink, sorted({r['number'] for r in rows}), colours(rows), many)]
+            trough = [r['number'] for r in rows if re.match('trough', r['name'], re.I)]       # "15 21" in one box: those between are not printed
+            return [{**l, 'x': l['x'] + off, 'y': l['y'] + off, 'box': [v + off for v in l['box']]} for l in FL.labels(ink, sorted({r['number'] for r in rows}), colours(rows), many, trough)]
         return self.keep('labels-' + name, make)
 
 
@@ -165,7 +194,7 @@ def callouts(page, m):
                 a, b = T(r.x0 - 1.2, r.y0 - 1.2), T(r.x1 + 1.2, r.y1 + 1.2)
                 box.append({'text': t, 'x': (a[0] + b[0]) / 2, 'y': (a[1] + b[1]) / 2, 'rect': r, 'poly': [a, (b[0], a[1]), b, (a[0], b[1])]})
     for g in page.get_drawings():
-        if len(g['items']) != 1 or g['items'][0][0] != 'l' or (g['width'] or 0) < 1 or g['color'] and max(g['color']) > 0.3:
+        if len(g['items']) != 1 or g['items'][0][0] != 'l' or (g['width'] or 0) < 0.4 or g['color'] and max(g['color']) > 0.3:
             continue
         p, q = g['items'][0][1:3]
         for a, b in ((p, q), (q, p)):           # a at the box
@@ -225,19 +254,10 @@ def sure(base, margin, score=1.0):
     return round(max(0.05, v), 2)
 
 
-class Rubber:
-    """The rubber figure in table units, and questions to it: is this outline drawn there too?"""
-    def __init__(self, man):
-        self.ok = bool(man.onto('rubbers'))
-        if not self.ok:
-            return
-        m = man.onto('rubbers')['m']
-        self.rgb, self.off = FA.picture(man.page('rubbers'), m, man.width, man.height, 60, True)
-        self.box, self.lead = callouts(man.page('rubbers'), m)
-        self.gray = np.asarray(Image.fromarray(self.rgb).convert('L'))
-        self.hidden = self.paint([c['poly'] for c in self.box + self.lead])
-        g = FS.gradient(self.gray)[2]
-        self.strong = np.asarray(Image.fromarray((g > 7).astype(np.uint8) * 255).filter(FS.ImageFilter.MaxFilter(3))) > 0
+class Sheet:
+    """A figure in table units, 1 px per unit, and questions to it: is this outline drawn there? gray: the picture; strong: its lines;
+    hidden: what a number box covers; grey: the shade of bare wood (paper on a line drawing)."""
+    ok = False
 
     def paint(self, polys):
         im = Image.new('L', self.gray.shape[::-1], 0)
@@ -261,6 +281,41 @@ class Rubber:
         return float(self.at(self.strong, np.asarray(pts)[~h]).mean())
 
 
+class Rubber(Sheet):
+    """The rubber figure: no number boxes but a few callouts, and on most manuals no ramps and plastics."""
+    def __init__(self, man):
+        self.ok = bool(man.onto('rubbers'))
+        if not self.ok:
+            return
+        m = man.onto('rubbers')['m']
+        self.rgb, self.off = FA.picture(man.page('rubbers'), m, man.width, man.height, 60, True)
+        self.box, self.lead = callouts(man.page('rubbers'), m)
+        self.gray = np.asarray(Image.fromarray(self.rgb).convert('L'))
+        self.hidden = self.paint([c['poly'] for c in self.box + self.lead])
+        g = FS.gradient(self.gray)[2]
+        self.strong = np.asarray(Image.fromarray((g > 7).astype(np.uint8) * 255).filter(FS.ImageFilter.MaxFilter(3))) > 0
+        # three ways Stern draws it: shaded in greys, lines on white paper, or a coloured view on wood grain (with ramps and plastics)
+        a = self.rgb[-self.off:-self.off + man.height, -self.off:-self.off + man.width].reshape(-1, 3)
+        a = a[~self.hidden[-self.off:-self.off + man.height, -self.off:-self.off + man.width].ravel()].astype(int)
+        q = a // 12
+        q = q[:, 0] * 484 + q[:, 1] * 22 + q[:, 2]
+        self.wood = np.median(a[q == np.bincount(q[(a.min(1) < 250)]).argmax()], 0) if (a.min(1) < 250).any() else np.array([255.0] * 3)
+        self.style = 'lines' if (a.min(1) > 247).mean() > 0.5 else 'colour' if self.wood.max() - self.wood.min() > 25 else 'grey'
+        self.light = self.rgb.max(2) if self.style == 'colour' else self.gray       # how light a thing is: a blue insert is light, a black post isn't
+
+
+class Clean(Sheet):
+    """The switch figure without its number boxes, when it is a picture (Manual.clean)."""
+    def __init__(self, man, rows):
+        self.ok = not man.drawn
+        if not self.ok:
+            return
+        self.ink, self.off, n = man.clean(rows)
+        self.gray = (255 * (1 - np.clip(self.ink, 0, 1))).astype(np.uint8)
+        self.hidden, self.grey = n == 0, 255
+        self.strong = np.asarray(Image.fromarray((self.ink > 0.2).astype(np.uint8) * 255).filter(FS.ImageFilter.MaxFilter(3))) > 0
+
+
 def stadium(x, y, rot, length=FP.SLOT, w=8.8, n=22):
     """Points on a slot's outline."""
     t = math.radians(rot)
@@ -280,9 +335,11 @@ def slot_on(rub, x, y, rot):
 
 def slots_on(rub, man):
     """Every rollover slot the rubber figure shows: its outline, no line a little outside it, bare wood round it. [{'x', 'y', 'rot', 'proof'}]"""
-    s = rub.strong[-rub.off:-rub.off + man.height, -rub.off:-rub.off + man.width].astype(np.float32)
+    st, edge = 3, 56
+    o = 39 if rub.off <= -39 else 0                # an outlane's slot lies closer to the side than the search window's half width
+    s = rub.strong[-rub.off - o:-rub.off + man.height, -rub.off - o:-rub.off + man.width + o].astype(np.float32)
     H, W = s.shape
-    found, st, edge = [], 3, 56
+    found = []
     for rot in range(0, 180, 6):
         tot = np.zeros((len(range(edge, H - edge, st)), len(range(edge, W - edge, st))), np.float32)
         for pts, k in ((stadium(0, 0, rot, n=12), 1.0), (stadium(0, 0, rot, FP.SLOT + 11, 19.8, n=12), -0.6)):
@@ -296,7 +353,7 @@ def slots_on(rub, man):
                     n = big[2 + dy:2 + dy + tot.shape[0], 2 + dx:2 + dx + tot.shape[1]]
                     top &= tot >= n if (dy, dx) > (0, 0) else tot > n
         ys, xs = np.nonzero(top)
-        found += [(float(tot[y, x]), int(x * st + edge), int(y * st + edge), rot) for y, x in zip(ys, xs)]
+        found += [(float(tot[y, x]), int(x * st + edge - o), int(y * st + edge - o), rot) for y, x in zip(ys, xs)]
     move = np.array([[dx, dy] for dx in (-3, -1.5, 0, 1.5, 3) for dy in (-3, -1.5, 0, 1.5, 3)])
 
     def alone(x, y, rot, wood, on):
@@ -309,25 +366,106 @@ def slots_on(rub, man):
         return len(bare) and bare.mean() > wood and past[:8].mean() < on and past[8:].mean() < on and rub.at(rub.hidden, stadium(x, y, rot)).mean() < 0.3
     out, tried = [], []
     for v, x, y, rot in sorted(found, reverse=True):
-        if any(abs(x - q[0]) + abs(y - q[1]) < 7 and abs((rot - q[2] + 90) % 180 - 90) < 13 for q in tried) or any(dist((x, y), (q['x'], q['y'])) < 14 for q in out) or not alone(x, y, rot, 0.55, 0.9):
+        if any(abs(x - q[0]) + abs(y - q[1]) < 7 and rot == q[2] for q in tried) or any(dist((x, y), (q['x'], q['y'])) < 14 for q in out) or not alone(x, y, rot, 0.55, 0.9):
             continue
         tried.append((x, y, rot))
+        if len(tried) > 400:         # a slot is among the best
+            break
         best = (0.0, x, y, rot)
-        for r in range(rot - 5, rot + 6):
-            f = lambda q: rub.at(rub.strong, (move[:, None] + [x, y] + q[None]).reshape(-1, 2)).reshape(len(move), -1).mean(1)
-            v = f(stadium(0, 0, r)) - 0.6 * f(stadium(0, 0, r, FP.SLOT + 11, 19.8))
-            i = int(np.argmax(v))
-            if v[i] > best[0]:
-                best = (float(v[i]), x + move[i, 0], y + move[i, 1], r)
+        for by, turn in ((move, range(-5, 6)), (move / 3, range(-2, 3))):       # then once more, finer, round the best place
+            _, x, y, rot = best
+            for r in (rot + d for d in turn):
+                f = lambda q: rub.at(rub.strong, (by[:, None] + [x, y] + q[None]).reshape(-1, 2)).reshape(len(by), -1).mean(1)
+                v = f(stadium(0, 0, r)) - 0.6 * f(stadium(0, 0, r, FP.SLOT + 11, 19.8))
+                i = int(np.argmax(v))
+                if v[i] > best[0]:
+                    best = (float(v[i]), x + by[i, 0], y + by[i, 1], r)
+            if best[0] < 0.7:
+                break
         v, x, y, rot = best
         if v > 0.85 and alone(x, y, rot, 0.75, 0.7):
             out.append({'x': float(x), 'y': float(y), 'rot': float(rot % 180), 'proof': float(v)})
     return out
 
 
+def fronts(sheet, labels, mid, reach=80):
+    """The front of a target on a picture: a straight dark edge as long as a target is wide, ending at both ends, something close behind
+    it, bare wood before it. Targets face the player, or at least the middle of the table (mid). [(label, {'x', 'y', 'nx', 'ny' (towards the wood), 'w', 'base', 'more'})], no two labels on one front."""
+    ink = np.clip(1 - sheet.gray / 255.0, 0, 1).astype(np.float32)
+
+    def look(cx, cy, deg, w, along):
+        """Scores for many centres at one direction and width."""
+        t = math.radians(deg)
+        n, u = np.array([math.cos(t), math.sin(t)]), np.array([-math.sin(t), math.cos(t)])
+        s = np.linspace(-w / 2 + 2, w / 2 - 2, along)
+
+        def band(k, s=s):
+            q = np.stack([cx, cy], -1)[:, None] + n * k + u * s[:, None]
+            return sheet.at(ink, q.reshape(-1, 2)).reshape(len(cx), -1)
+        edge = np.maximum(band(0), 0.9 * band(-1))
+        line = np.minimum(edge, 0.5).mean(1) / 0.5
+        gaps = (edge < 0.15).mean(1)
+        wood = np.mean([(band(k) > 0.2).mean(1) for k in (4, 6, 8, 11)], 0)
+        back = np.max([np.minimum(band(k), 0.4).mean(1) for k in (-3, -4, -5, -6, -7, -8)], 0) / 0.4
+        past = np.array([-w / 2 - 7, -w / 2 - 5, w / 2 + 5, w / 2 + 7])
+        ends = (np.maximum(band(0, past), band(-1, past)) > 0.25).mean(1)
+        to = np.stack([mid[0] - cx, mid[1] - cy], -1)
+        faces = to @ n / np.maximum(np.hypot(*to.T), 1)
+        return line + 0.35 * np.minimum(back, 0.8) - 1.2 * gaps - 1.6 * wood - 0.5 * ends + 0.25 * np.minimum(faces, 0.5)
+    found = []
+    for i, l in enumerate(labels):
+        g = np.arange(-reach, reach + 1, 2.0)
+        X, Y = np.meshgrid(l['x'] + g, l['y'] + g)
+        cx, cy = X.ravel(), Y.ravel()
+        near = np.hypot(cx - l['x'], cy - l['y'])
+        dark = sheet.at(np.asarray(Image.fromarray((ink > 0.25).astype(np.uint8) * 255).filter(FS.ImageFilter.MaxFilter(3))) > 0, np.stack([cx, cy], 1))
+        ok = dark & (near < reach)
+        cx, cy, near = cx[ok], cy[ok], near[ok]
+        if not len(cx):
+            continue
+        best = []
+        for w in (30.5, 44, 58):
+            for deg in range(-18, 205, 6):          # 90 is down the table
+                v = look(cx, cy, deg, w, 13)
+                for j in np.argsort(-v)[:3]:
+                    if v[j] > 0.45:
+                        best.append((float(v[j]) - 0.004 * near[j], float(cx[j]), float(cy[j]), deg, w))
+        best.sort(reverse=True)
+        fine = []
+        for v, x, y, deg, w in best[:12]:
+            q = np.array([[x + a, y + b] for a in np.arange(-2, 2.1, 1) for b in np.arange(-2, 2.1, 1)])
+            for e in range(deg - 5, deg + 6, 1):
+                for ww in (w - 4, w - 2, w, w + 2, w + 4):
+                    s = look(q[:, 0], q[:, 1], e, ww, 25) - 0.004 * np.hypot(q[:, 0] - l['x'], q[:, 1] - l['y']) + 0.004 * (ww - 44)
+                    j = int(np.argmax(s))
+                    fine.append((float(s[j]), float(q[j, 0]), float(q[j, 1]), e, ww))
+        fine.sort(reverse=True)
+        for v, x, y, deg, w in fine:
+            if all(dist((x, y), (f['x'], f['y'])) > 9 for f in found if f['label'] == i):
+                t = math.radians(deg)
+                found.append({'label': i, 'v': v, 'x': x, 'y': y, 'nx': math.cos(t), 'ny': math.sin(t), 'w': w})
+            if sum(f['label'] == i for f in found) >= 4:
+                break
+    # one front belongs to one label
+    spots = []
+    for f in sorted(found, key=lambda f: -f['v']):
+        s = next((k for k, p in enumerate(spots) if dist((p['x'], p['y']), (f['x'], f['y'])) < 14), None)
+        if s is None:
+            spots.append(f)
+            s = len(spots) - 1
+        f['spot'] = s
+    cost = lambda l, k: min((2 - f['v'] for f in found if labels[f['label']] is l and f['spot'] == k), default=9.0)
+    out = []
+    for l, (j, c, more) in zip(labels, pair(labels, range(len(spots)), cost, 1.55)):
+        if j is not None:
+            f = max((f for f in found if labels[f['label']] is l and f['spot'] == j), key=lambda f: f['v'])
+            out.append((l, {**f, 'base': 0.7 if f['v'] > 0.85 else 0.55, 'more': 99 if more > 0.12 else 10 if more > 0.05 else 0}))
+    return out
+
+
 # ---- switches ----
 
-def switches(man, rows, labels, shapes, rub, report):
+def switches(man, rows, labels, shapes, rub, sheet, report):
     ink, seg = FP.Ink(shapes), FP.segments(shapes)
     names = {r['number']: r['name'] for r in rows}
     mid = (man.width / 2, 0.6 * man.height)
@@ -336,12 +474,22 @@ def switches(man, rows, labels, shapes, rub, report):
         s['proof'] = slot_on(rub, s['x'], s['y'], s['rot']) if rub.ok else None
         # a half hidden slot: which way it goes on is a guess until the other figure shows it
         s['base'] = 0.95 if s['proof'] is not None and s['proof'] > 0.5 or s['whole'] else 0.6 if s['seen'] > 34 else 0.35
+    if sheet.ok:                      # the switch figure is a picture: its slots by their look, both ends and the wood round them
+        for q in slots_on(sheet, man):
+            q['proof'] = slot_on(rub, q['x'], q['y'], q['rot']) if rub.ok else None
+            slots.append({**q, 'length': FP.SLOT, 'whole': True, 'seen': FP.SLOT, 'base': 0.95 if q['proof'] is not None and q['proof'] > 0.5 else 0.8})
     if rub.ok:
         for q in slots_on(rub, man):
-            if all(dist((q['x'], q['y']), (s['x'], s['y'])) > 12 for s in slots if s['base'] > 0.9):
+            if all(dist((q['x'], q['y']), (s['x'], s['y'])) > 12 for s in slots if s['base'] > 0.75):
                 slots.append({**q, 'length': FP.SLOT, 'whole': True, 'seen': FP.SLOT, 'base': 0.7, 'rubber': True})       # a rail can look like one
     best = sorted(slots, key=lambda s: (-s['base'], -(s['proof'] or 0), -s['seen']))
-    slots = [s for i, s in enumerate(best) if all(dist((s['x'], s['y']), (o['x'], o['y'])) > 45 or abs((s['rot'] - o['rot'] + 90) % 180 - 90) > 6 for o in best[:i])]
+
+    def same(s, o):
+        """One slot found twice, shifted along itself. Two lanes side by side are 32 apart (Ghostbusters)."""
+        t = math.radians(o['rot'])
+        dx, dy = s['x'] - o['x'], s['y'] - o['y']
+        return abs((s['rot'] - o['rot'] + 90) % 180 - 90) <= 6 and abs(dx * math.cos(t) + dy * math.sin(t)) < 70 and abs(dy * math.cos(t) - dx * math.sin(t)) < 16
+    slots = [s for i, s in enumerate(best) if not any(same(s, o) for o in best[:i])]
     faces = FP.faces(seg)
     caps = [dict(c, src='switch figure') for c in FP.caps(shapes)]
     if rub.ok:
@@ -349,6 +497,11 @@ def switches(man, rows, labels, shapes, rub, report):
             x, y = x + rub.off, y + rub.off
             if all(dist((x, y), (c['x'], c['y'])) > 12 for c in caps):
                 caps.append({'x': float(x), 'y': float(y), 'r': float(r), 'span': 360 * min(1.0, s), 'src': 'rubber figure'})
+    if sheet.ok:
+        for s, x, y, r in FS.peaks(FS.rounds(sheet.gray, range(50, 63)), 0.45, 60):
+            x, y = x + sheet.off, y + sheet.off
+            if all(dist((x, y), (c['x'], c['y'])) > 12 for c in caps):
+                caps.append({'x': float(x), 'y': float(y), 'r': float(r), 'span': 360 * min(1.0, s), 'src': 'switch figure'})
     single = [l for l in labels if len(l['numbers']) == 1]
     out, used = [], set()
 
@@ -362,9 +515,14 @@ def switches(man, rows, labels, shapes, rub, report):
         kind[n] = 'light beam' if re.search(r'\bopto\b', names[n], re.I) and t.startswith('trigger') else t
     of = lambda *k: [l for l in single if kind[l['numbers'][0]] in k]
 
-    # rollovers: the slot
-    ls = of('trigger')
-    for l, (j, c, more) in zip(ls, pair(ls, slots, lambda l, s: dist((l['x'], l['y']), (s['x'], s['y'])) + 60 * (0.95 - s['base']), 105)):
+    # rollovers: the slot. Its number stands beside it or at one end
+    def to_slot(l, s):
+        u = np.array([math.cos(math.radians(s['rot'])), math.sin(math.radians(s['rot']))])
+        v = np.array([l['x'] - s['x'], l['y'] - s['y']])
+        end = v - u * np.clip(v @ u, -FP.SLOT / 2, FP.SLOT / 2)
+        return min(math.hypot(*v), math.hypot(*end) + 30) + 60 * (0.95 - s['base'])
+    ls = of('trigger') + [l for l in of('?') if not re.match('trough', names[l['numbers'][0]], re.I)]       # a name that says nothing, (P)KE: a slot close by does
+    for l, (j, c, more) in zip(ls, pair(ls, slots, lambda l, s: to_slot(l, s) + (35 if kind[l['numbers'][0]] == '?' else 0), 105)):
         n = l['numbers'][0]
         s = slots[j] if j is not None else None
         if s:
@@ -372,6 +530,11 @@ def switches(man, rows, labels, shapes, rub, report):
             add(l, n, 'trigger', s['x'], s['y'], sure(s['base'], more, l['score']), how, rot=round(s['rot'], 1))
     # stand-up targets: the face
     ls = of('target')
+    if sheet.ok:
+        for l, f in fronts(sheet, of('target', 'droptarget'), mid):
+            add(l, l['numbers'][0], kind[l['numbers'][0]], f['x'] - f['nx'] * BEHIND, f['y'] - f['ny'] * BEHIND, sure(f['base'], f['more'], l['score']), 'front, a straight edge with bare wood before it',
+                rot=round(math.degrees(math.atan2(-f['nx'], f['ny'])), 1), face=float(f['w']))
+        ls = []
     for l, (j, c, more) in zip(ls, pair(ls, faces, lambda l, f: dist((l['x'], l['y']), (f['x'], f['y'])) + (0 if f['w'] < 50 else 12), 80)):
         if j is None:
             continue
@@ -384,10 +547,21 @@ def switches(man, rows, labels, shapes, rub, report):
         add(l, l['numbers'][0], 'target', f['x'] - nx * back, f['y'] - ny * back, sure(0.9, more, l['score']), 'face, a thin double line', rot=round(math.degrees(math.atan2(-nx, ny)), 1), face=round(f['w'], 1))
     # pop bumpers: the cap
     ls = of('bumper')
+    for fig, what in ((sheet, 'switch figure'), (rub, 'rubber figure')) if ls else ():         # one that is half under a plate: the best round thing near its number
+        if fig.ok:
+            size = [round(c['r']) for c in caps if c['span'] > 200]
+            maps = FS.rounds(fig.gray, range(min(size) - 2, max(size) + 3) if size else range(50, 63))
+            weak = [(s, x + fig.off, y + fig.off, r) for s, x, y, r in FS.peaks(maps, 0.2, 12)]
+            free = [l for l in ls if all(dist((l['x'], l['y']), (c['x'], c['y'])) > 75 for c in caps)]
+            for s, x, y, r in weak:                                         # the best first; two bumpers are never closer than their skirts
+                l = next((l for l in free if dist((l['x'], l['y']), (x, y)) < 75), None)
+                if l and all(dist((x, y), (c['x'], c['y'])) > 110 for c in caps):
+                    free.remove(l)
+                    caps.append({'x': float(x), 'y': float(y), 'r': float(r), 'span': 360 * s, 'src': what + ', the part of it that shows'})
     for l, (j, c, more) in zip(ls, pair(ls, caps, lambda l, q: dist((l['x'], l['y']), (q['x'], q['y'])), 150)):
         if j is not None:
             q = caps[j]
-            add(l, l['numbers'][0], 'bumper', q['x'], q['y'], sure(0.95 if q['span'] > 200 else 0.75, 99, l['score']), 'round cap, %s' % q['src'], radius=round(q['r'] / 2, 1))
+            add(l, l['numbers'][0], 'bumper', q['x'], q['y'], sure(0.95 if q['span'] > 200 else 0.75 if q['span'] > 160 else 0.6, 99, l['score']), 'round cap, %s' % q['src'], radius=round(q['r'] / 2, 1))
     # the rest: where the number stands
     for l in labels:
         for n in l['numbers']:
@@ -415,8 +589,8 @@ def insert_places(man, shapes, rub, solid, slabels):
     """Every outline that can be an insert: from the switch figure, checked on the rubber figure, and the ones only that one shows."""
     out = []
     for s in FP.inserts(shapes, [(l['x'], l['y']) for l in slabels]):
-        if not (0 <= s['x'] <= man.width and 0 <= s['y'] <= man.height):
-            continue
+        if not (0 <= s['x'] <= man.width and 0 <= s['y'] <= man.height) or not man.drawn and s['area'] < 530:
+            continue                                       # on a picture the smallest round things are screws and studs (an insert's radius is 13 and up)
         s['on'] = None
         if rub.ok:
             p = rim(s)
@@ -424,8 +598,12 @@ def insert_places(man, shapes, rub, solid, slabels):
             if d is not None:
                 c = np.array([s['x'], s['y']])
                 inside = np.concatenate([c + (p - c) * k for k in (0.2, 0.45, 0.7)])
-                v = rub.at(rub.gray, inside)[~rub.at(rub.hidden, inside)]
-                s['on'] = bool(d > 0.7 and len(v) and np.percentile(v, 5) > 120)
+                v = rub.at(rub.light, inside)[~rub.at(rub.hidden, inside)]
+                s['on'] = bool(d > (0.7 if rub.style != 'lines' else 0.6) and len(v) and np.percentile(v, 5) > 120)
+                if rub.style == 'lines' and d > 0.4 and not s['on']:
+                    s['on'] = None                         # thin lines get lost: half an outline is no proof against it
+        if s['on'] is False and rub.style == 'colour' and s['whole']:
+            s['on'] = None                                 # a coloured view has its ramps and plastics on: they hide inserts
         s['base'] = 0.95 if s['on'] else (0.7 if rub.ok else 0.8) if s['on'] is None and s['whole'] else 0.35 if s['on'] is None else 0.1    # 0.1: not in the wood
         s['from'] = 'switch figure' + (', and on the rubber figure' if s['on'] else '')
         out.append(s)
@@ -435,7 +613,7 @@ def insert_places(man, shapes, rub, solid, slabels):
         disc = np.array([[k * math.cos(t), k * math.sin(t)] for k in (0, 0.3, 0.55, 0.75) for t in np.arange(0, 6.2, 0.5)])
         for s, x, y, r in FS.peaks(FS.rounds(rub.gray, range(12, 31)), 0.42, 12):
             x, y = float(x + rub.off), float(y + rub.off)
-            v = rub.at(rub.gray, disc * r + [x, y])[~rub.at(rub.hidden, disc * r + [x, y])].astype(float)
+            v = rub.at(rub.light, disc * r + [x, y])[~rub.at(rub.hidden, disc * r + [x, y])].astype(float)
             if len(v) > 12 and np.percentile(v, 15) > 128 and np.abs(v - np.median(v)).mean() < 14:       # light and even inside: an insert. A post is dark, a screw has a cross
                 n = {'x': x, 'y': y, 'form': 'circle', 'w': 2.0 * r, 'h': 2.0 * r, 'rot': 0.0, 'r': float(r), 'area': math.pi * r * r, 'base': 0.8 if s > 0.48 else 0.65, 'on': True, 'from': 'round, rubber figure only'}
                 if not any(near(n, k) for k in better):
@@ -446,7 +624,7 @@ def insert_places(man, shapes, rub, solid, slabels):
             even = abs(w - h) < 6
             if rub.hidden[int(y - h / 2) - 2:int(y + h / 2) + 3, int(x - w / 2) - 2:int(x + w / 2) + 3].mean() > 0.02:
                 continue                                                                  # cut in two by a leader line
-            if min(w, h) >= 22 and f > 0.4 and (even or not 0.68 < f < 0.88):             # round, a triangle or a square
+            if min(w, h) >= 22 and f > 0.4 and (even or rub.style == 'colour' or not 0.68 < f < 0.88):             # round, a triangle or a square; an arrow at any angle when its colour tells it from a plate
                 form = 'circle' if even and f < 0.88 else 'shape'
                 n = {'x': cx + rub.off, 'y': cy + rub.off, 'form': form, 'w': w, 'h': h, 'rot': 0.0, 'r': (w + h) / 4 - 1.5, 'area': a, 'base': 0.8 if f < 0.88 else 0.45, 'on': True, 'from': 'rubber figure only'}     # a square may be a mere cut-out
                 if not any(near(n, k) for k in better):
@@ -454,18 +632,26 @@ def insert_places(man, shapes, rub, solid, slabels):
                     out.append(n)
     return out
 
-def lamps(man, rows, labels, inserts):
+def lamps(man, rows, labels, inserts, sw):
     names = {r['number']: r['name'] for r in rows}
     out, used = [], set()
-    kind = lambda l: 'gi' if re.search(r'\bG\.?I\b', names[l['numbers'][0]], re.I) else 'flash' if re.search(r'flash', names[l['numbers'][0]], re.I) else 'flood' if re.search(r'flood|spot', names[l['numbers'][0]], re.I) else 'insert'
+    pops = lambda n: rule(names[n], SWITCH_RULES)[0] == 'bumper' and len(names[n].split()) <= 4      # named like the bumper itself: the lamp in it
+    kind = lambda l: 'gi' if re.search(r'\bG\.?I\b', names[l['numbers'][0]], re.I) else 'flash' if re.search(r'flash', names[l['numbers'][0]], re.I) or pops(l['numbers'][0]) else 'flood' if re.search(r'flood|spot', names[l['numbers'][0]], re.I) else 'insert'
     three = {tuple(g) for g in colours(rows)}
     ls = [l for l in labels if kind(l) == 'insert' and (len(l['numbers']) == 1 or tuple(l['numbers']) in three)]
-    far = lambda l, s: dist((l['x'], l['y']), (s['x'], s['y'])) + 90 * (0.95 - s['base'])
+    ink, off = man.ink('lights') if labels else (None, 0)
+    flash = {id(l) for l in ls if FL.below(ink, [v - off for v in l['box']], 'FLASH')}       # printed under the number, though the name doesn't say so
+
+    def far(l, s):
+        d = dist((l['x'], l['y']), (s['x'], s['y']))
+        if id(l) in flash and not (s['on'] and s['area'] > 1200 and d < 45):                   # a flasher under a dome or a plate has no outline in the wood
+            return 1e4
+        return d + 90 * (0.95 - s['base'])
     for l, (j, c, more) in zip(ls, pair(ls, inserts, far, 78)):
         if j is None:
             continue
         s = inserts[j]
-        e = {'lamps': l['numbers'], 'name': re.sub(r'[- ]+R$', '', names[l['numbers'][0]]), 'part': 'insert', 'x': round(s['x'], 1), 'y': round(s['y'], 1), 'form': s['form'], 'size': [round(s['w'], 1), round(s['h'], 1)],
+        e = {'lamps': l['numbers'], 'name': COLOUR.sub(r'\1', names[l['numbers'][0]]).rstrip('- ') if len(l['numbers']) > 1 else names[l['numbers'][0]], 'part': 'insert', 'x': round(s['x'], 1), 'y': round(s['y'], 1), 'form': s['form'], 'size': [round(s['w'], 1), round(s['h'], 1)],
              'conf': sure(s['base'], more, l['score']), 'how': 'outline, ' + s['from'], 'label': [round(l['x'], 1), round(l['y'], 1)], 'read': l['score']}
         if s['form'] == 'circle':
             e['r'] = round(s['r'], 1)
@@ -475,15 +661,55 @@ def lamps(man, rows, labels, inserts):
         used |= {id(l)}
     for l in labels:
         if id(l) not in used:
-            k = kind(l)
+            k = 'flash' if id(l) in flash else kind(l)
             many = len(l['numbers']) > 1 and tuple(l['numbers']) not in three
             out.append({'lamps': l['numbers'], 'name': names[l['numbers'][0]], 'part': k, 'x': round(l['x'], 1), 'y': round(l['y'], 1), 'conf': 0.2 if many else 0.6 if k == 'gi' else 0.35,
                         'how': 'label%s' % (' %s, shared' % l['text'] if many else ''), 'label': [round(l['x'], 1), round(l['y'], 1)], 'read': l['score']})
+    for e in out:                      # a lamp in a pop bumper: the bumper's place
+        s = next((s for s in sw if s['part'] == 'bumper' and s['name'].lower() == e['name'].lower() and s['conf'] > e['conf']), None)
+        if s and e['part'] == 'flash':
+            e.update(x=s['x'], y=s['y'], conf=s['conf'], how='the bumper of switch %d, same name' % s['switch'])
     seen = {n for l in labels for n in l['numbers']}
     return out, [r for r in rows if r['number'] not in seen]
 
 
 # ---- coils ----
+
+def mirrored(man, places, mid, choices):
+    """The lowest part of a playfield is its own mirror image: outlanes, return lanes and what lies in them. Where a LEFT and a RIGHT one
+    are not, the doubtful one goes to a choice that is, or both are marked to look at. places: with 'name', 'x', 'y', 'conf'."""
+    by = {}
+    for p in places:
+        m = re.match(r'(LEFT|RIGHT) (OUTLANE|INLANE|RETURN\b.*)$', p['name'], re.I)
+        if m and p['conf'] >= 0.4:
+            by.setdefault(m[2].upper(), {})[m[1].upper()] = p
+    for pair_ in by.values():
+        if len(pair_) < 2:
+            continue
+        a, b = pair_['LEFT'], pair_['RIGHT']
+        off = dist((2 * mid - a['x'], a['y']), (b['x'], b['y']))
+        if off < 14:
+            continue
+        way = lambda p, c: dist(p['label'], (c['x'], c['y']))       # from its number
+        best = None
+        for p, q in ((a, b), (b, a)):              # p stays, q moves
+            for c in choices:
+                if dist((2 * mid - p['x'], p['y']), (c['x'], c['y'])) < 14:
+                    v = way(p, p) + way(q, c) + 40 * (1 - p['conf']) + 40 * (0.95 - c['base'])
+                    if best is None or v < best[0]:
+                        best = (v, p, q, c)
+        if best and best[1]['conf'] >= best[2]['conf'] - 0.2:
+            _, p, q, c = best
+            q.update(x=round(c['x'], 1), y=round(c['y'], 1), conf=round(min(p['conf'], 0.8), 2), how=q['how'] + '; moved to the mirror image of %s' % p['name'])
+            for k in ('r', 'form', 'outline', 'size'):
+                if k in q and k not in c:
+                    q.pop(k)
+            q.update({k: round(c[k], 1) for k in ('r',) if c.get(k)})
+        else:
+            for p in (a, b):
+                p['conf'] = min(p['conf'], 0.6)
+                p['how'] += '; not the mirror image of the other side'
+
 
 def coils(rows, labels, sw):
     names = {r['number']: r['name'] for r in rows}
@@ -581,16 +807,30 @@ def rubbers(man, rub, shapes):
 
 # ---- walls ----
 
-def base_solid(man, rub):
+def base_solid(man, rub, sheet=Sheet()):
     """What stands on the rubber figure's wood, before the flat things are taken out. Nothing under its number boxes."""
     inner = np.zeros(rub.gray.shape, bool)
     inner[-rub.off:-rub.off + man.height, -rub.off:-rub.off + man.width] = True
-    grey = FS.wood(rub.gray, inner & ~rub.hidden)
-    s = FS.standing(rub.gray, grey) & ~rub.hidden
+    if rub.style == 'colour':
+        grey = int(np.dot(rub.wood, (0.299, 0.587, 0.114)))
+        far = np.sqrt(((rub.rgb.astype(np.float32) - rub.wood.astype(np.float32)) ** 2).sum(2))
+        s = FS.standing(255 - np.minimum(far, 255), 255, line=90, darker=48) & ~rub.hidden
+        if sheet.ok:                   # wire ramps cross over the lanes: thin things count only where the switch figure has a line too
+            m = Image.fromarray(s.astype(np.uint8) * 255)
+            wide = np.asarray(m.filter(FS.ImageFilter.MinFilter(13)).filter(FS.ImageFilter.MaxFilter(17))) > 0
+            line = np.zeros(s.shape, bool)
+            dy, dx = rub.off - sheet.off, rub.off - sheet.off
+            v = np.asarray(Image.fromarray((sheet.ink > 0.2).astype(np.uint8) * 255).filter(FS.ImageFilter.MaxFilter(7))) > 0
+            v = v[max(0, dy):, max(0, dx):][:s.shape[0], :s.shape[1]]
+            line[:v.shape[0], :v.shape[1]] = v
+            s &= wide | line
+    else:
+        grey = 255 if rub.style == 'lines' else FS.wood(rub.gray, inner & ~rub.hidden)
+        s = FS.standing(rub.gray, grey) & ~rub.hidden
     s[~inner] = True
     rub.grey = grey
-    rub.flat, rub.items = FS.flat_things(rub.gray, s)
-    more, items = FS.windows(rub.gray, grey)
+    rub.flat, rub.items = FS.flat_things(rub.light, s)
+    more, items = FS.windows(rub.gray, grey) if rub.style != 'lines' else (np.zeros_like(s), [])
     rub.flat |= more & inner
     rub.items += items
     # the same picture without what is drawn over it, to look for posts
@@ -598,8 +838,17 @@ def base_solid(man, rub):
     return s, inner, grey
 
 
-def lane(man, shapes, x, y):
+def lane(man, shapes, sheet, x, y):
     """The shooter lane: the nearest long upright line on each side of the place where the ball rests: (left, right, how far up)."""
+    if sheet.ok:
+        a, b = int(max(0, y - 600) - sheet.off), int(y - 40 - sheet.off)
+        c = (np.asarray(Image.fromarray((sheet.ink > 0.18).astype(np.uint8) * 255).filter(FS.ImageFilter.MaxFilter(3))) > 0)[a:b].mean(0)
+        out = []
+        for sign in (-1, 1):
+            k = [int(round(x + sign * d - sheet.off)) for d in range(4, 60)]
+            out.append([i + 0.5 * sign + sheet.off for i in k if 1 <= i < len(c) - 1 and c[i] > 0.62 and c[i] >= c[i - 1:i + 2].max()])
+        wide = [(abs(r - l - 55), l, r) for l in out[0] for r in out[1] if 50 <= r - l <= 66]       # a ball is 50 across
+        return (float(min(wide)[1]), float(min(wide)[2]), float(max(0, y - 600))) if wide else None
     seg = FP.segments(shapes, 40)
     up = seg[np.abs(seg[:, 0] - seg[:, 2]) < 0.8]
     top, low, at = np.minimum(up[:, 1], up[:, 3]), np.maximum(up[:, 1], up[:, 3]), (up[:, 0] + up[:, 2]) / 2
@@ -615,7 +864,7 @@ def lane(man, shapes, x, y):
     return None if None in sides else (sides[0][1], sides[1][1], max(sides[0][2], sides[1][2]))
 
 
-def walls(man, rub, solid, inner, shapes, slots, lit, seeds, flips, posts, bands, lanes):
+def walls(man, rub, solid, inner, shapes, sheet, slots, lit, seeds, flips, posts, bands, lanes):
     """Closed outlines of everything a ball can't cover, from the rubber figure, moved onto the switch figure's lines."""
     clear = []
     for s in lit:
@@ -631,8 +880,8 @@ def walls(man, rub, solid, inner, shapes, slots, lit, seeds, flips, posts, bands
     flat = rub.paint(clear) | rub.flat
     solid = FS.beside(solid & ~flat, rub.hidden & ~flat)
     solid[~inner] = True
-    r = FS.walls(solid, inner, rub.gray, rub.off, seeds, lanes)
-    lines = FS.Lines(shapes, man.width, man.height, {id(s) for s in shapes if FP.label_box(s)})
+    r = FS.walls(solid, inner, rub.light, rub.off, seeds, lanes)
+    lines = FS.Lines([] if sheet.ok else shapes, man.width, man.height, {id(s) for s in shapes if FP.label_box(s)}, (sheet.ink, sheet.off) if sheet.ok else None)
     inside = lambda q: ~rub.at(r['reach'], q)
     out = []
     for o in r['outlines']:
@@ -650,13 +899,27 @@ def walls(man, rub, solid, inner, shapes, slots, lit, seeds, flips, posts, bands
         out.append({**o, 'pts': p.tolist(), 'what': what, 'conf': round(0.45 + 0.4 * share, 2), 'drawn': round(share, 2)})
     return out, r
 
-def slings(man, outlines, sw, flips, screws):
+def plate_at(sheet, l):
+    """The plate a number stands on, on a picture: the white area with a line all round it that fills most of the number's box."""
+    q = [int(v - sheet.off) for v in l]
+    X0, Y0 = max(0, q[0] - 200), max(0, q[1] - 340)
+    lab, ps = FS.pieces(sheet.ink[Y0:q[1] + 340, X0:q[0] + 200] < FT.PAPER, 2000)
+    n = np.bincount(lab[max(0, q[1] - Y0 - 20):q[1] - Y0 + 20, max(0, q[0] - X0 - 20):q[0] - X0 + 20].ravel(), minlength=len(ps) + 1)
+    n[0] = 0
+    p = next((p for p in ps if p[0] == int(np.argmax(n)) and n.max() > 300), None)
+    if p is None or not 60 < p[4] - p[2] < 330 or p[3] - p[1] > 190:
+        return None
+    c = FS.contour(lab[p[2]:p[4], p[1]:p[3]] == p[0]) + [p[1] + X0 + sheet.off, p[2] + Y0 + sheet.off]
+    return {'pts': c.tolist(), 'box': (c[:, 0].min(), c[:, 1].min(), c[:, 0].max(), c[:, 1].max()), 'what': None}
+
+
+def slings(man, outlines, sw, flips, screws, sheet):
     """The two slingshots: three corners of the solid that stands by each sling's number, each moved to the screw nearest to it: the
     plastic is larger than the rubber round its three posts."""
     out = []
     mid = man.width / 2 if len(flips) < 2 else sum(f['x'] for f in flips[:2]) / 2
     for s in sw:
-        if not re.search(r'slingshot', s['name'], re.I):
+        if not re.match(r'(LEFT|RIGHT) SLING', s['name'], re.I):
             continue
         left = s['label'][0] < mid
         c = []
@@ -667,9 +930,10 @@ def slings(man, outlines, sw, flips, screws):
             k = dist(s['label'], ((x0 + x1) / 2, (y0 + y1) / 2))
             if k < 110:
                 c.append((k, o))
-        if not c:
+        plate = plate_at(sheet, s['label']) if sheet.ok else None          # on a picture the plate has the cleaner outline
+        o = plate or (min(c, key=lambda t: t[0])[1] if c else None)
+        if o is None:
             continue
-        o = min(c, key=lambda t: t[0])[1]
         h = FI.hull(np.array(o['pts']))
         best = None
         for i in range(len(h)):
@@ -691,7 +955,7 @@ def slings(man, outlines, sw, flips, screws):
             t.append(p + (p - c) / dist(p, c) * 8)          # the rubber runs round the post
         t.sort(key=lambda q: q[1])                          # the top corner first
         rest = sorted(t[1:], key=lambda q: -q[0] if left else q[0])   # then the one toward the middle: these two carry the rubber face
-        out.append({'switch': s['switch'], 'side': 'left' if left else 'right', 'points': [[round(float(v), 1) for v in q] for q in (t[0], rest[0], rest[1])], 'conf': round(0.55 + 0.05 * n, 2), 'how': 'the solid by the number, reduced to three corners, %d of them at a screw' % n})
+        out.append({'switch': s['switch'], 'side': 'left' if left else 'right', 'points': [[round(float(v), 1) for v in q] for q in (t[0], rest[0], rest[1])], 'conf': round(0.55 + 0.05 * n, 2), 'how': 'the %s by the number, reduced to three corners, %d of them at a screw' % ('plate' if plate else 'solid', n)})
     return out
 
 
@@ -720,34 +984,44 @@ def read(a):
     rows = playfield(a.devices)
     of = lambda k: [r for r in rows if r['kind'] == k]
     print('reference: page %d, table %d x %d units' % (man.ref['page'], man.width, man.height), flush=True)
-    shapes = man.shapes()
     report = {'pages': {}}
     for n in ('switches', 'lights', 'drivers', 'rubbers'):
         m = man.onto(n)
         report['pages'][n] = {'page': man.views[n]['page'], 'lined_up': None if m is None else 'reference' if m['tiles'] is None else '%d of %d tiles agree, median miss %.2f units' % (*m['tiles'], m['miss'])} if n in man.views else None
     print(json.dumps(report['pages'], indent=1), flush=True)
     lab = {n: man.labels(n, of(k)) for n, k in (('switches', 'switch'), ('lights', 'lamp'), ('drivers', 'coil'))}
+    shapes, sheet = man.shapes(rows), Clean(man, rows)
     rub = Rubber(man)
     solid = inner = ln = None
     if rub.ok:
-        solid, inner, report['wood_grey'] = base_solid(man, rub)
-    sw, slots, lost_sw = switches(man, of('switch'), lab['switches'], shapes, rub, report)
+        solid, inner, report['wood_grey'] = base_solid(man, rub, sheet)
+    sw, slots, lost_sw = switches(man, of('switch'), lab['switches'], shapes, rub, sheet, report)
     flips = sorted(FP.bats(shapes), key=lambda f: (-f['y'], f['x']))
     low = [f for f in flips if f['y'] > 0.7 * man.height]
+    many = max(2, sum(bool(re.search(r'\bflip(per)?\b', r['name'], re.I)) for r in of('coil')))      # no more bats than the game has coils for
+    if len(flips) > many:
+        size = float(np.median([f['length'] for f in low or flips]))
+        flips = sorted(flips, key=lambda f: (all(f is not g for g in low), abs(f['length'] - size)))[:many]
+        flips.sort(key=lambda f: (-f['y'], f['x']))
     for s in sw:
-        if re.search(r'^shooter lane$', s['name'], re.I) and lane(man, shapes, s['x'], s['y']):
-            ln = (*lane(man, shapes, s['x'], s['y']), s['y'])
+        if re.search(r'^shooter lane$', s['name'], re.I) and lane(man, shapes, sheet, s['x'], s['y']):
+            ln = (*lane(man, shapes, sheet, s['x'], s['y']), s['y'])
     ins = insert_places(man, shapes, rub, solid, lab['switches'])
-    la, lost_la = lamps(man, of('lamp'), lab['lights'], ins)
+    la, lost_la = lamps(man, of('lamp'), lab['lights'], ins, sw)
+    if len(low) >= 2:
+        mid = (low[0]['x'] + low[-1]['x']) / 2
+        mirrored(man, sw, mid, [s for s in slots if s['base'] > 0.5])
+        mirrored(man, la, mid, [s for s in ins if s['base'] > 0.4])
     co, lost_co = coils(of('coil'), lab['drivers'], sw)
     posts, bands, lost_po, outl, sl, cut, drains = [], [], [], [], [], [], {}
     if rub.ok:
         posts, bands, lost_po = rubbers(man, rub, shapes)
         sure_ = [p for p in la if p['part'] == 'insert' and p['conf'] >= 0.7] + [p for p in sw if p['part'] == 'trigger' and p['conf'] >= 0.75]
         seeds = [(p['x'], p['y']) for p in sure_] + [(p['x'] + (2 * p['radius'] + 27) * math.cos(t), p['y'] + (2 * p['radius'] + 27) * math.sin(t)) for p in sw if p['part'] == 'bumper' and 'radius' in p for t in np.arange(0, 6.2, 0.4)]
-        lit = [s for s in ins if s['on'] and s['base'] > 0.7 or any(dist((s['x'], s['y']), (p['x'], p['y'])) < 1 for p in la if p['part'] == 'insert' and p['conf'] >= 0.5)]
-        outl, w = walls(man, rub, solid, inner, shapes, [s for s in sw if s['how'].startswith('slot') and s['conf'] >= 0.6], lit, seeds, low, posts, bands, [] if ln is None else [(ln[0], ln[1], ln[3])])
-        sl = slings(man, outl, sw, low, [q for q in FP.posts(shapes) if min(q['r']) < 9])
+        # a long tapered outline without a number can be a lane guide as well: it stays a wall
+        lit = [s for s in ins if s['on'] and s['base'] > 0.7 and s['form'] != 'bat' or any(dist((s['x'], s['y']), (p['x'], p['y'])) < 1 for p in la if p['part'] == 'insert' and p['conf'] >= 0.5)]
+        outl, w = walls(man, rub, solid, inner, shapes, sheet, [s for s in sw if s['how'].startswith('slot') and s['conf'] >= 0.6], lit, seeds, low, posts, bands, [] if ln is None else [(ln[0], ln[1], ln[3])])
+        sl = slings(man, outl, sw, low, [q for q in FP.posts(shapes) if min(q['r']) < 9], sheet)
         for s in sl:         # a part of its own, not a wall
             for o in outl:
                 if o['pts'] and all(o['box'][0] - 5 < x < o['box'][2] + 5 and o['box'][1] - 5 < y < o['box'][3] + 5 for x, y in s['points']) and o['box'][3] - o['box'][1] < 330 and o['box'][2] - o['box'][0] < 190:
