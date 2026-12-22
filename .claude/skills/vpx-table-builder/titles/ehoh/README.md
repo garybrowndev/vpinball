@@ -1158,6 +1158,38 @@ The return was too low in its lower half: the real one rises from 96 at the opto
 
 - **Switch 5 "missing" in a test** (2 balls in each build) is the test's: it had lifted the ball before off that switch, so VPX took the next one for the ball leaving. In play no ball is lifted.
 
+## M7.1: the left ramp's chute as drawn (2026-12-22, test builds r184ch, r185fp; r188pc for the rolling balls)
+
+The chute was drawn from its two ends, narrowing evenly from 110 to 83. p17 draws the two steel walls, and they narrow fast at the bottom and hardly at the top. Laid over the LE
+photo and photo 0109e8ae, the drawn right wall lies along the real one. The old edge ran up to 25 right of it.
+
+| y | Old width | Now | Left wall, right wall |
+|:--|:--|:--|:--|
+| 561 (flap's top edge) | 110 | 126 | 124, 250 |
+| 450 (opto 34) | 100 | 98 | 121, 219 |
+| 402 | 96 | 86 | 120, 207 |
+| 324 | 89 | 69 | 121, 190 |
+| 255 | 83 | 63 | 121, 184 |
+| 110 (into the U) | 70 | 66 | 120, 186 |
+
+- **Five pieces:** LeftRampChute, ChuteMid, ChuteUp, ChuteBend, ChuteTop. VPX narrows a ramp evenly along its length, so a curve in the width needs several. At every joint both pieces
+  have the same place, height, width and direction. Heights are unchanged.
+- **Rolling balls (r188pc on SERVER, path logged every 20 ms): 65 of 65 clean.** None stood still for 0.3 s, none left the ramp, none hopped more than 7.
+
+| Ball, five each | Result |
+|:--|:--|
+| Left and right return, crawling from rest (0.5 per 10 ms) | 10 of 10 into the cup and over the held bat |
+| The same at the fastest speed a real shot has there (12 and 12.5) | 10 of 10 |
+| The same at twice that | 10 of 10 |
+| Up the chute at a real shot's 37 | 5 of 5 round the U, down the return, into the cup |
+| Down the chute, crawling from its top | 5 of 5 over all joints and off the flap |
+| Up over one joint, slowly, to a stop 20 beyond it and back: y 561, 402, 324, 255, 205 | 25 of 25 |
+
+- **Backhand (left flipper, 6.5, 8 and 9 %): the bat decides, not the chute.** Balls that leave the bat at 40 or more per 10 ms went over 17 of 17 times on the old chute and 19 of 19 on
+  the new one. Slower balls that got into the chute: 4 of 8 and 3 of 10. The rest, 5 and 11, were slow too and missed the ramp. The plain totals (21 of 30 old, 22 of 40 new) only count
+  how many strong flips a run happened to have.
+- **The test's garage lock box has no height:** a backhand that stopped on the ramp at 147,272 (107 high) was logged as "LOCK garage in". It was never in the lock.
+
 ## M7.1: the left return at its measured height (2026-12-22, test build r183lr)
 
 About 9 too low by the trunk; the cup's floor was right. Three side photos of three machines and both overhead photos agree within 3 to 4 (`left-return-height.md` in the
