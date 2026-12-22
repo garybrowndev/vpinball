@@ -237,8 +237,8 @@ physics, so key to coil read 41 ms against 2.8 and bats fired late (r93pp; the r
 **One physics item on any test build**, the normal AUTOTEST one included: `Play-Test -Vpw on -Scenario 'phys:tap:L:70 x5',
 'phys:catch:R:6 x5'`. The report ends with PASS or FAIL per item (`physics_report.py --items <build>/<tag>`): tap = reached the
 other bat, catch = stopped, inlane = stayed on the held bat, cradle = came to rest. Inlane balls start `slow` (top of the inlane),
-`ramp` (off the ramp) or `g80` (let go 80 units before the bat). `:e66` or `:b60` after an item's name tries another raised angle
-or bat bounce for that item, without a rebuild. In a -Physics build, a rerun item's tag is joined to the full run's, later ones winning:
+`ramp` (off the ramp) or `g80` (let go 80 units before the bat). `:e66`, `:b60` or `:f30` after an item's name tries another
+raised angle, bat bounce or bat friction for that item, without a rebuild. In a -Physics build, a rerun item's tag is joined to the full run's, later ones winning:
 `physics_report.py <build> physon1+../<rN>pp/tapon1 physoff1+...`. Reports are kept in `titles/<set>/physics-report.md`.
 ```powershell
 pwsh -File scripts/Build-Table.ps1 -Title ehoh -Rev <rN>ph -AutoTest -Physics
