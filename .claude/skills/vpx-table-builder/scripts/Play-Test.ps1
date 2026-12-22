@@ -101,6 +101,8 @@ if ($Scenario) {
       } elseif ($c -match '^\s*((?:flip|shot|plunge|dwell|phys):.+?)(?=\s+(?:x\d+|gate|newgame|coil|expect|after|wait|roll\s+[\d.]+)\b|\s*$)') {
          $name = $Matches[1]; if ($name -notlike 'phys:*') { $cases[$name] = $exp }   # physics items: physics_report.py judges them
          "$name;;;;;;$rep;$gate;$first;$wait;$coil;$new"
+      } elseif ($c -match "^\s*fine\s+($n),($n)\s+($n),($n)\s*$") {   # log every ball inside this box every 1 ms (FINE lines): what does it hit there
+         "fine;$($Matches[1]);$($Matches[2]);$($Matches[3]);$($Matches[4]);0;0;0;;0"
       } elseif ($c -match '^\s*skill\b') {   # the skill shot: each served ball is plunged and dropped through the spec's top lane first (N times)
          if (-not $s.test.skill_switch) { throw 'the spec has no test.skill_switch' }
          $cases["skill:$($s.test.skill_switch)"] = @("$($s.test.skill_switch)"); "skill;;;;;;$rep;0;;0"
@@ -248,7 +250,10 @@ $cabOn = $false; $cabLive = $false
 $lines = @(
    if ($CabinetRuns) { @{ Hosts = @('cabinet'); Ks = [Collections.Generic.List[int]]@($Runs..($Runs + $CabinetRuns - 1)); Ticket = 0; Said = ''; Next = [datetime]::MinValue } }
    if ($Runs) { @{ Hosts = @('server'); Ks = [Collections.Generic.List[int]]@(0..($Runs - 1)); Ticket = 0; Said = ''; Next = [datetime]::MinValue } }
-   if ($auto) { @{ Hosts = @($autoHosts); Ks = [Collections.Generic.List[int]]@(0..($auto - 1)); Ticket = 0; Said = ''; Next = [datetime]::MinValue } }
+   # the suite's copy 0 has the plunges: cabinet only (SERVER with three copies runs the game's CPU at 0.86-0.92 of real time)
+   $pin = $Suite -and $auto -and 'cabinet' -in $autoHosts
+   if ($pin) { @{ Hosts = @('cabinet'); Ks = [Collections.Generic.List[int]]@(0); Ticket = 0; Said = ''; Next = [datetime]::MinValue } }
+   if ($auto -gt [int]$pin) { @{ Hosts = @($autoHosts); Ks = [Collections.Generic.List[int]]@([int]$pin..($auto - 1)); Ticket = 0; Said = ''; Next = [datetime]::MinValue } }
 )
 $label = "$($s.table.work_folder)-$Rev$(if ($Tag) { "-$Tag" })"
 function Get-NextCopy {

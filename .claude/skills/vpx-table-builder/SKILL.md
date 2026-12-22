@@ -158,6 +158,8 @@ pwsh -File scripts/Suite-Test.ps1 -Title ehoh -Rev r77                # run_in_b
 - **Shots that need the game or change it** (same `suite.shots`): `at` = no search, only repeats round this % (a lock or an open
   lid: a search would use it up); `first` + `wait` = switches closed as if hit before every try, then seconds; `gate` = the test
   opens the control gate at the stroke (only then); `targets_down` / `targets_up` = drop targets set before the stroke;
+  a lock behind a post is proven by `"<name> in"` in `made` (test.lock_watch: the ball rests in it), not by a switch the next
+  served ball can close too;
   `every_copy` = every copy runs it, first in the list (the house is lit once per game: 6 copies, 6 lit tries).
 - **Plunges**: `suite.plunges`, the real plunger pulled to a depth and let go: `item` (`plunge:d51g`), `label`, `made`, `avoid`.
 - **Ready for Gary** (Gary, 2026-12-21: "there should really never be a time when you tell me to test something and it doesn't
@@ -196,6 +198,7 @@ pwsh -File scripts/Suite-Test.ps1 -Title ehoh -Rev r77                # run_in_b
 - `suite.only` (prefix list, like `test.only`) trims the suite for a quick check of one shot; never install on that.
 - Copies: `Suite-Test.ps1 -Copies 6` (default) runs `Play-Test.ps1 -Copies N -Machine auto -Suite`: free cabinet slots
   first, then SERVER's (3 each, all sessions counted), with the global slot claims, so windows never stack.
+  Copy 0 only runs on the cabinet and has all the plunges: the plunger's timing needs the game's CPU at full speed.
   Copies split the items by name (a shot and all its tries on one copy) and quit when their list is done ("suite done").
   Trials: `suite.only` and a lower `repeat`, a few minutes on 2-3 copies.
 - **Start spots**: for every failed shot, kicker that kept a ball and trap, the report gives the ball's place and speed just

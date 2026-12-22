@@ -116,10 +116,14 @@ def lock_releases(log, lw):
         k = re.match(r'LOCK %s (out|left another way): ball (\d+)' % lw['name'], msg)
         if k:
             how = locked.pop(k.group(2), None)
-            if k.group(1) == 'out' and out and k.group(2) in out[-1]['balls'] and t - out[-1]['t'] < 5:
+            if k.group(1) == 'out' and out and k.group(2) in out[-1]['balls'] and t - out[-1]['drop'] < 5:
                 out[-1]['out'].append((k.group(2), round(t - out[-1]['t'], 2)))
-        if re.match(r'coil %d \S+ True' % lw['coil'], msg) and locked and not (out and t - out[-1]['t'] < 5):
-            out.append({'t': t, 'balls': dict(locked), 'out': []})
+        if re.match(r'coil %d \S+ True' % lw['coil'], msg) and locked:
+            # the game drops the post once per ball, 2.6 s apart (r112gv): the same release while balls of it are still locked
+            if out and t - out[-1]['drop'] < 5 and set(locked) <= set(out[-1]['balls']) - {b for b, _ in out[-1]['out']}:
+                out[-1]['drop'] = t; out[-1]['drops'] += 1
+            else:
+                out.append({'t': t, 'drop': t, 'drops': 1, 'balls': dict(locked), 'out': []})
     return out
 
 
@@ -319,8 +323,8 @@ def main(log, bg, stem, spec=None):
     for one in log.split(';') if lw else []:   # a full lock must empty: every ball out through its lane
         for r in lock_releases(one, lw):
             full, all_out = len(r['balls']) >= lw['balls'], len(r['out']) == len(r['balls'])
-            print('%s %s lock release at %.1f s: %d locked (by %s), %d out%s' % ('     ' if not full else 'PASS' if all_out else 'FAIL', lw['name'], r['t'],
-                  len(r['balls']), ', '.join(r['balls'].values()), len(r['out']), ' within %.1f s' % r['out'][-1][1] if r['out'] else ''))
+            print('%s %s lock release at %.1f s: %d locked (by %s), %d out%s, %d drop(s) of the post' % ('     ' if not full else 'PASS' if all_out else 'FAIL', lw['name'], r['t'],
+                  len(r['balls']), ', '.join(r['balls'].values()), len(r['out']), ' within %.1f s' % r['out'][-1][1] if r['out'] else '', r['drops']))
             fails += full and not all_out
     # repeats: did each item's runs do the same thing?
     by = {}

@@ -37,6 +37,7 @@ TRY = re.compile(r'AIM (.+?) try (\d+) (\w+) pct (-?[\d.]+) fired (-?\d+) ms (-?
 WIN = re.compile(r'AIM (.+?) window (-?[\d.]+)-(-?[\d.]+) % \((-?\d+)-(-?\d+) ms[^)]*\), width ([\d.]+) %, centre (-?[\d.]+) %, holes ([^,]*), (\d+) tries off the pattern(.*)')
 COIL_OUT = re.compile(r'coil (\d+) \S+ out, balls \d+')
 VPW = re.compile(r'(?:BLD )?VPW physics (?:forced )?(on|off)\b')
+MOVE = re.compile(r'AIM (.+?) recentre (-?[\d.]+) -> (-?[\d.]+) %')
 REP = re.compile(r'AIM (.+?) repeats (\d+)/(\d+) at (-?[\d.]+) %')
 TR = re.compile(r'TR (-?\d+),(-?\d+)(?:,(-?[\d.]+))?(?:,(-?[\d.]+),(-?[\d.]+)(?:,(-?[\d.]+))?)?')
 STUCK = re.compile(r'STUCK (\w+) (-?\d+),(-?\d+) after (.+)')
@@ -89,6 +90,8 @@ def parse(log, R):
         lk = re.match(r'LOCK (\S+) (in|out): ball', msg)   # the lock watch (spec test.lock_watch): 'garage in', 'garage out'
         if lk:
             stream.append((at, '%s %s' % lk.groups()))
+            if cur and lk.group(2) == 'in':   # proof of a lock shot: a switch can also be closed by the next ball the game serves
+                cur['sw'].append('%s in' % lk.group(1))
         if msg.startswith('track on '):
             cur = {'name': msg[9:], 'pts': [], 'sw': [], 'ev': [], 'state0': dict(state), 'rescued': False, 'vpw': vpw, 'log': log}
             R['plays'].append(cur)
@@ -112,12 +115,18 @@ def parse(log, R):
                 R['tries'].setdefault(t.group(1), []).append({
                     'try': key(t.group(1)) + int(t.group(2)), 'phase': t.group(3), 'pct': float(t.group(4)), 'fired': int(t.group(5)),
                     'ms': int(t.group(6)), 'balls': int(t.group(7) or 1), 'result': t.group(8), 'first': t.group(9), 'side': t.group(10),
-                    'miss': int(t.group(11)), 'how': t.group(12) or '', 'drained': bool(t.group(13))})
+                    'miss': int(t.group(11)), 'how': t.group(12) or '', 'drained': bool(t.group(13)), 'log': log})
             elif WIN.match(msg):
                 w = WIN.match(msg)
                 R['window'][w.group(1)] = {'lo': float(w.group(2)), 'hi': float(w.group(3)), 'ms_lo': int(w.group(4)),
                                            'ms_hi': int(w.group(5)), 'width': float(w.group(6)), 'centre': float(w.group(7)), 'holes': w.group(8).strip(),
                                            'odd': int(w.group(9)), 'note': w.group(10).strip(', ')}
+            elif MOVE.match(msg):   # the repeats start anew at a better %: the ones before were still searching
+                r = MOVE.match(msg)
+                for x in R['tries'].get(r.group(1), []):
+                    if x['phase'] == 'rep' and x['log'] == log:
+                        x['phase'] = 'near'
+                R['moved'][r.group(1)] = float(r.group(3))
             elif REP.match(msg):
                 r = REP.match(msg)
                 R['repeats'][r.group(1)] = (int(r.group(2)), int(r.group(3)), float(r.group(4)))
@@ -144,7 +153,7 @@ def parse(log, R):
                 cur['ev'].append(['p', at, int(t.group(1)), int(t.group(2)), float(t.group(3) or 0), t.group(4) and float(t.group(4)), t.group(5) and float(t.group(5)), t.group(6) and float(t.group(6))])
             else:
                 s = re.match(r'sw (\d+)', msg)
-                if s:
+                if s and int(s.group(1)) != FLIP.get('lane'):
                     cur['sw'].append(int(s.group(1)))
                     cur['ev'].append(['s', at, int(s.group(1))])
 
@@ -239,6 +248,7 @@ FLIP = {}   # flipper geometry for end_where(): set by main() from the spec
 def set_flippers(spec):
     """Where a ball passes between the bats without either one able to touch it: tip to tip less a ball radius (25) on each
     side, at the raised tips' height and just above the resting tips (the harness catches the ball right below them)."""
+    FLIP['lane'] = spec.get('suite', {}).get('lane_switch')   # the shooter lane's switch: a served ball, not the shot
     f = {p['name']: p for p in spec['parts'] if p['type'] == 'flipper'}
     l, r = f['LeftFlipper'], f['RightFlipper']
 
@@ -259,6 +269,32 @@ def x_at(pts, y):
     return x
 
 
+def first_arrival(pts):
+    """The first time the ball comes back down to the bats, which is when a player plays it: 'flippers' = it touched a bat or came
+    down over one, 'down the middle' = between them, None = it never got there. The test doesn't flip, so what a ball does after it
+    bounced off a resting bat says nothing (rs17-ready: right orbits landed on the left bat, bounced to the sling, then drained)."""
+    i = next((k for k, p in enumerate(pts) if p[1] < 1400), None)   # it left the bat it was shot from
+    if i is None:
+        return None
+    up = None   # where it came down through the raised tips' height
+
+    def between(x):
+        return up is not None and FLIP['up'][1] <= up <= FLIP['up'][2] and FLIP['down'][1] <= x <= FLIP['down'][2]
+    for (x0, y0), (x1, y1) in zip(pts[i:], pts[i + 1:]):
+        inside = FLIP['outer'][0] < x0 < FLIP['outer'][1]
+        if y0 > 1660 and y0 - y1 > 200:   # not a bounce: the test caught it at the drain and put it back up the table
+            return None if not inside else 'down the middle' if between(x0) else 'flippers'
+        if y0 > 1660 and y1 <= y0 and inside:   # turned on a bat (the slings end above that)
+            return 'flippers'
+        if y0 < FLIP['up'][0] <= y1:
+            up = x0 + (x1 - x0) * (FLIP['up'][0] - y0) / (y1 - y0)
+        h = FLIP['down'][0]
+        if y0 < h <= y1:
+            x = x0 + (x1 - x0) * (h - y0) / (y1 - y0)
+            return None if not FLIP['outer'][0] < x < FLIP['outer'][1] else 'down the middle' if between(x) else 'flippers'
+    return None
+
+
 def end_where(track):
     """Where a try's ball ended. The flippers stay down between tries, so a ball that comes back always drains in the end:
     'flippers' = it came down where a player can flip it; 'down the middle' = between the bats, out of reach of both."""
@@ -267,6 +303,9 @@ def end_where(track):
     x, y = track['pts'][-1]
     if x >= 850 and y > 1450:
         return 'shooter lane'
+    first = first_arrival(track['pts'])
+    if first:
+        return first
     if track['rescued']:
         if not FLIP['outer'][0] < x < FLIP['outer'][1]:
             return 'outlane'
@@ -282,7 +321,7 @@ def end_ok(track, made_at, end):
 
 def new_run():
     return {'tracks': {}, 'tries': {}, 'window': {}, 'repeats': {}, 'bad': {}, 'drops': {}, 'done': 0, 'errors': {}, 'stuck': [],
-            'plays': [], 'stream': {}, 'logs_of': {}}
+            'plays': [], 'stream': {}, 'logs_of': {}, 'moved': {}}
 
 
 def judged(tr, shot, way=None):
@@ -485,6 +524,8 @@ def main(logs, bg, out, spec_path, build):
                     name, start['scenario'], ' '.join(map(str, sp['switches'])) or '-', ' '.join(map(str, sp['right'])) or '-', t['try'], t['pct'], kind, sp['then']))
         win = ('%g-%g %% (%d-%d ms), centre %g' % (w['lo'], w['hi'], w['ms_lo'], w['ms_hi'], w['centre'])) if w else 'fixed at %g %%' % s['at'] if s.get('at') is not None else '-'
         width = ('%g %% = %.1f units' % (w['width'], w['width'] * L / 100)) if w else '-'
+        if name in R['moved']:
+            why.append('repeats moved to %g %%' % R['moved'][name])
         if w and w['note']:
             why.append(w['note'])
         if w and w['holes'] not in ('', 'none'):
