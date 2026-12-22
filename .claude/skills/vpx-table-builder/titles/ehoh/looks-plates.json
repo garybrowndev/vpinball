@@ -724,11 +724,11 @@
       },
       {
        "name": "centre_plate",
-       "poly": [[161, -14, 276], [240, -14, 276], [240, -14, 289], [161, -14, 289]],
+       "poly": [[161, -14, 276], [240, -14, 276], [240, -14, 287.5], [161, -14, 287.5]],
        "out": [0, 1, 0],
        "both": true,
        "tex": "#33373c",
-       "src": "the bracket that shows between tower and turret (01, cf), +-3"
+       "src": "the bracket that shows between tower and turret (01, cf), +-3; it ends at 287.5, just under the turning cap (288)"
       },
       {
        "name": "right_front",
@@ -1389,8 +1389,8 @@
         [247.2, 139, 50],
         [247.0, 135, 58.7],
         [246.5, 124, 58.7],
-        [245.4, 98, 58.7],
-        [245.4, 98, 70.6],
+        [244.2, 71, 58.7],
+        [244.2, 71, 78.0],
         [233.3, -179, 147],
         [233.2, -180, 147]
        ],
@@ -1398,7 +1398,7 @@
        "both": true,
        "back": "#3c3b39",
        "tex": ["01", "b8"],
-       "src": "outline 5.30 side view (3.62 per point), plan p17 16579, checked in 01, b8, fe +-6, measured. Really on the wood from y 112 back to front; here it stands from y 148 on, orbit balls run behind that"
+       "src": "outline 5.30 side view (3.62 per point), plan p17 16579, checked in 01, b8, fe +-6, measured. Really on the wood from y 112 back to front; here it stands from y 148 on, orbit balls run behind that. The notch's step stood 27 further to the front; on the real rail the gargoyle's wing tip hangs down into the notch, its step is at t 69 to 72 of the right rail (gargoyle video 565 s, camera solved, +-3) and hidden by the wing in the LE photo, which shows the low edge from t 76 on"
       },
       {
        "name": "rail_left",
@@ -1414,8 +1414,8 @@
         [145.3, 129.5, 50],
         [145.5, 125.5, 58.7],
         [146.2, 114.5, 58.7],
-        [147.7, 88.5, 58.7],
-        [147.7, 88.5, 70.6],
+        [149.3, 61.5, 58.7],
+        [149.3, 61.5, 78.0],
         [164.3, -188.5, 147],
         [164.4, -189.5, 147]
        ],
@@ -1423,7 +1423,7 @@
        "both": true,
        "back": "#3c3b39",
        "tex": ["fe", "cf", "b8"],
-       "src": "as rail_right, plan p17 15158, checked in fe +-6"
+       "src": "as rail_right, plan p17 15158, checked in fe +-6; the notch's step moved back by the same 27 as on the right, estimated"
       },
       {
        "name": "steps_top",

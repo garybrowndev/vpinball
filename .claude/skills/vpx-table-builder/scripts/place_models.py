@@ -7,6 +7,7 @@ gen_table.py can call place(pack, looks, work_dir) right after it has written ta
 images stay in the work folder on SERVER ("mesh"/"image" are paths inside it): they are models of someone's toys, not for the repo. They come out
 of Blender by hand, so each has its content in its name (ready.py keep): a new one gets a new name, and older builds keep theirs.
 A model's "lit" (0..1) is how much of its own colour shows without light, as at the plates (looks_build.py, LIT).
+"reshape" on a model, or on one of its parts, corrects its shape by measured numbers, without a new file: see reshape().
 A toy that swings with a moving part ("hinge") is not static: its mesh is written in that part's frame, and script_lines(looks) gives the
 VBScript that turns and slides it with the motor.
 """
@@ -52,6 +53,21 @@ def save(path, obj):
         f.write('\n')
 
 
+def reshape(V, steps):
+    """moves regions of a mesh (its own zero and axes, VPX units). Each step: "box": [[x0, y0, z0], [x1, y1, z1]] moves whole, null = no limit there;
+    "soft": [x, y, z] the way from there to where nothing moves (or [below, above]); "by": [dx, dy, dz]"""
+    V = V.copy()
+    for q in steps:
+        w = np.ones(len(V))
+        for i, (lo, hi, soft) in enumerate(zip(*q['box'], q['soft'])):
+            a, b = soft if isinstance(soft, list) else (soft, soft)
+            out = np.maximum(0 if lo is None else (lo - V[:, i]) / max(a, 1e-6), 0 if hi is None else (V[:, i] - hi) / max(b, 1e-6))
+            t = 1 - np.clip(out, 0, 1)
+            w *= t * t * (3 - 2 * t)
+        V += w[:, None] * q['by']
+    return V
+
+
 def place(pack, looks, work_dir, group='Layout'):
     from PIL import Image
     table = load(os.path.join(pack, 'table.json'))
@@ -81,11 +97,17 @@ def place(pack, looks, work_dir, group='Layout'):
         src, dst, h = os.path.join(work_dir, m['mesh']), os.path.join(pack, 'meshes', n + '.glb'), p.get('hinge')     # VPX keeps one mesh file per part
         k, at = float(p.get('scale', 1)), [p['x'], p['y'], p['z']]
         turns = {'prim_rot1_z': float(p.get('rot_z', 0))}
+        fix = m.get('reshape', []) + p.get('reshape', [])
+        if fix and h:
+            raise SystemExit(f'{n}: "reshape" is not made for a toy on a hinge')
         if h:
             on_hinge(src, dst, p)
             k, at = 1., h['position']
             s = next((s for s in h['states'] if s[0] == h.get('start', 0)), h['states'][0])
             turns = {'prim_rot1_x': float(s[1]), 'prim_trans_y': float(s[2]), 'prim_trans_z': float(s[3]), 'prim_rot2_z': float(h['turn'])}
+        elif fix:
+            V, T, UV, N = toy_mesh.read_glb(src)[:4]
+            toy_mesh.write_glb(dst, reshape(V, fix), T, UV, N)
         else:
             shutil.copy2(src, dst)
         save(os.path.join(pack, 'parts', n + '.json'),

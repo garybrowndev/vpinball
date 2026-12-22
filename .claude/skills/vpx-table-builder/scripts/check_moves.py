@@ -1,14 +1,20 @@
 """Does a moving looks part cut through something on its way? Offline, no VPX: a finished pack's own movement code, swept through its whole travel.
 
-    python -X utf8 check_moves.py <pack folder> [--deep 1.5] [--steps 24] [--only name,name*]
+    python -X utf8 check_moves.py <pack folder> [--deep 1.5] [--steps 24] [--only name,name*] [--known <file>|none]
 
 The looks block of script.vbs (BldLooksTimer_Timer) is read and calculated here for every motor position, coil and spinner angle, so the parts
 stand exactly where the table puts them. Then every triangle of a moving part is tested against every triangle near it that VPX draws: the still
 parts, and the moving ones at the same moment. Listed: which pair, how deep (how far a triangle's shorter end sticks through the other's
 plane, VPX units), where, and from which position to which. "touches at rest": the pair already meets where the ROM parks the part; that is how
 hinges and stacked plates look, and only what goes deeper than that is worth a look. pose_stills.py takes the picture.
-Not covered: VPX's own gates, targets and walls that drop straight down. Exit 1 when a pair goes deeper than --deep beyond its rest."""
+Not covered: VPX's own gates, targets and walls that drop straight down. Exit 1 when a pair goes deeper than --deep beyond its rest.
+
+Known cuts: titles/<set>/moves-known.json (the title whose work_folder is in the pack's path) lists cuts somebody looked at and left, each with
+its reason: {"pair": [moving, other], "within": [[x, y, h], [x, y, h]], "deep": most, "why": "..."}. Only that place counts as known: the same
+pair somewhere else, or deeper than "deep", is listed and fails again. --known none shows everything."""
 import fnmatch
+import glob
+import json
 import math
 import os
 import re
@@ -96,8 +102,28 @@ def tris(p, pack):
     return T[np.linalg.norm(n, axis=1) > 1e-6]
 
 
-def poke(A, B):
-    """edges of A through triangles of B: (depth, place) of the deepest"""
+def known_cuts(pack, file):
+    """[{pair, within, deep, why}] for this pack"""
+    if file == 'none':
+        return []
+    if not file:
+        way = os.path.abspath(pack).lower().replace('\\', '/').split('/')
+        for q in glob.glob(os.path.join(HERE, '..', 'titles', '*', 'spec.json')):
+            with open(q, encoding='utf-8-sig') as f:
+                if str(json.load(f).get('table', {}).get('work_folder', '')).lower() in way:
+                    file = os.path.join(os.path.dirname(q), 'moves-known.json')
+        if not file or not os.path.exists(file):
+            return []
+    with open(file, encoding='utf-8-sig') as f:
+        K = json.load(f)['cuts']
+    for k in K:
+        if not k.get('why') or len(k['pair']) != 2:
+            raise SystemExit('%s: a known cut needs a pair and its reason: %s' % (file, k))
+    return K
+
+
+def poke(A, B, known=()):
+    """edges of A through triangles of B: (depth, place) of the deepest that isn't known"""
     best = (0., None)
     n = np.cross(B[:, 1] - B[:, 0], B[:, 2] - B[:, 0])
     n /= np.linalg.norm(n, axis=1)[:, None]
@@ -114,13 +140,19 @@ def poke(A, B):
             ok &= (np.cross(b - a, X - a) * n[k]).sum(1) > 1e-6
         if ok.any():
             d = np.minimum(abs(d0[k]), abs(d1[k])) * ok
+            for q in known:
+                lo, hi = np.array(q['within'], float)
+                there = (d > 0) & (d <= q['deep']) & (X >= lo - .5).all(1) & (X <= hi + .5).all(1)
+                if there.any():
+                    q['met'] = max(q.get('met', 0.), float(d[there].max()))
+                    d[there] = 0.
             m = int(d.argmax())
             if d[m] > best[0]:
                 best = (float(d[m]), X[m])
     return best
 
 
-def cut(A, B):
+def cut(A, B, known=()):
     if not len(A) or not len(B):
         return 0., None
     la, ha, lb, hb = A.min(1), A.max(1), B.min(1), B.max(1)
@@ -132,7 +164,7 @@ def cut(A, B):
     for s in range(0, len(A), 400):
         i, j = np.nonzero((la[s:s + 400, None] <= hb[None]).all(-1) & (ha[s:s + 400, None] >= lb[None]).all(-1))
         if len(i):
-            for q in (poke(A[s:s + 400][i], B[j]), poke(B[j], A[s:s + 400][i])):
+            for q in (poke(A[s:s + 400][i], B[j], known), poke(B[j], A[s:s + 400][i], known)):
                 best = max(best, q, key=lambda v: v[0])
     return best
 
@@ -145,7 +177,8 @@ def main(a):
         v = a[i + 1]
         del a[i:i + 2]
         return v
-    deep, steps, only = float(opt('--deep', 1.5)), int(opt('--steps', 24)), opt('--only', '')
+    deep, steps, only, file = float(opt('--deep', 1.5)), int(opt('--steps', 24)), opt('--only', ''), opt('--known', '')
+    known = known_cuts(a[0], file)
     pack = pv.load_pack(a[0])
     B = Block(open(os.path.join(a[0], 'script.vbs'), encoding='utf-8-sig').read())
     glow = lambda p: p['$type'] == 'primitive' and p['add_blend'] and p['lightmap']
@@ -166,7 +199,7 @@ def main(a):
             now = {n: tris({**pack['parts'][n], **q}, pack) for n, q in B.at(by, float(v)).items() if n in who}
             for i, n in enumerate(who):
                 for m, T in [*still.items(), *((k, now[k]) for k in who[i + 1:])]:
-                    d, x = cut(now[n], T)
+                    d, x = cut(now[n], T, [q for q in known if q['pair'] == [n, m]])
                     if d > .05:
                         seen.setdefault((n, m), []).append((float(v), d, x))
         print('%s, %g to %g: %s' % (by, lo, hi, ', '.join(who) or '(lamps only)'))
@@ -180,7 +213,12 @@ def main(a):
                 print(say)
             elif d > deep:
                 print(say + ' - no deeper than at rest')
-    print('%d pairs go deeper than %g beyond their rest' % (len(bad), deep))
+    for q in known:
+        if 'met' in q:
+            print('known: %s through %s, %.1f deep (up to %g allowed there). %s' % (*q['pair'], q['met'], q['deep'], q['why']))
+        elif not only:
+            print('known, but not there any more, take it out of the list: %s through %s' % tuple(q['pair']))
+    print('%d pairs go deeper than %g beyond their rest%s' % (len(bad), deep, ', beside the %d known cuts' % sum('met' in q for q in known) if known else ''))
     return 1 if bad else 0
 
 
