@@ -261,6 +261,9 @@ class Looks:
             text = re.sub(r' : %s\.Visible = [^:\n]*?(?= :|\n)' % re.escape(n), '', text)
             if re.search(r'\b%s\.Visible\s*=' % re.escape(n), text):
                 raise SystemExit('looks: the script shows %s, which is hidden' % n)
+        for by, path in self.last:                         # bumper rings, sling rubbers, bats: they follow play's own events ("moves")
+            if by == 'hardware':
+                text = importlib.import_module('hardware_look').script(path, text)
         f, figures = self.followers(), self.figures()
         if not f and not figures:
             return text

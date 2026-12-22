@@ -13,6 +13,8 @@ Items of a mesh: {"kit": name | "shape": {...}, "at": [[x, y, h, turn], ...]}. A
   {"band": [[x, y], ...], "R": R, "tube": r, "h": h, "cell": c}   a rubber stretched round posts, centre line at R from their middles
   {"tube": [[x, y, h], ...], "r": r, "cell": c}               a wire along points
   {"print": [[x, y], ...], "h": h, "size": [w, h]}            a flat face that takes a table-wide picture by its place on the table
+  {"bat": [r0, r1, length], "rings": [[inset, h, cell?], ...]}  a flipper bat round its pivot, tip away from the player (angle 0): the outline of
+                                                              two circles, `inset` smaller at each height; the last ring is closed by a flat top
 A cell is a part of the shared image: {"cell": [u0, v0, u1, v1]}, 0..1 from its top left. "map": "top" lays it flat from above instead
 of round the part."""
 import json
@@ -155,6 +157,25 @@ class Build:
                 q = [a + k for k in range(seg)]
                 self.face(q if f else q[::-1], [self.uv(cell, .5, .5)] * seg)
 
+    def bat(self, s, T):
+        r0, r1, L = s['bat']
+        al = math.asin((r0 - r1) / L)
+        n = s.get('seg', 12)
+        tip = [(-(math.pi / 2 - al) + (math.pi - 2 * al) * i / n, r1, L) for i in range(n + 1)]
+        pivot = [(math.pi / 2 - al + (math.pi + 2 * al) * i / (n + 4), r0, 0) for i in range(n + 5)]
+        P, rows, cell, cells = tip + pivot, [], s.get('cell', 'steel'), []
+        for q in s['rings']:
+            if len(q) > 2:
+                cell = q[2]
+            cells.append(cell)
+            rows.append(self.verts(T([[(r - q[0]) * math.sin(a), -c - (r - q[0]) * math.cos(a), q[1]] for a, r, c in P])))
+        m = len(P)
+        for i in range(len(rows) - 1):
+            for k in range(m):
+                k2, c = (k + 1) % m, cells[i]
+                self.face([rows[i] + k, rows[i] + k2, rows[i + 1] + k2, rows[i + 1] + k], [self.uv(c, k / m, .95), self.uv(c, (k + 1) / m, .95), self.uv(c, (k + 1) / m, .05), self.uv(c, k / m, .05)])
+        self.face([rows[-1] + k for k in range(m)], [self.uv(cell, .5, .5)] * m)
+
     def print(self, s, T):
         q = np.array(s['print'], float)
         if sum(q[i - 1][0] * q[i][1] - q[i][0] * q[i - 1][1] for i in range(len(q))) < 0:
@@ -192,7 +213,7 @@ class Build:
         def T(P):
             P = np.asarray(P, float) * sc
             return np.c_[P[:, 0] * c - P[:, 1] * d + x, P[:, 0] * d + P[:, 1] * c + y, P[:, 2] + h]
-        k = [k for k in ('lathe', 'slab', 'sheet', 'print', 'band', 'tube') if k in s and not (k == 'tube' and 'band' in s)][0]
+        k = [k for k in ('lathe', 'slab', 'sheet', 'bat', 'print', 'band', 'tube') if k in s and not (k == 'tube' and 'band' in s)][0]
         if k == 'tube':
             self.ring(s['tube'], s['r'], s.get('cell', 'steel'), T, s.get('seg', 6), s.get('closed', False))
         else:
