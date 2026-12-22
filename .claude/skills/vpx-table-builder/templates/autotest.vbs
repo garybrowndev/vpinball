@@ -58,6 +58,7 @@ Dim atFollow : Set atFollow = CreateObject("Scripting.Dictionary")   ' ball -> A
 Dim atFlipRetry : atFlipRetry = 0   ' how often this flipper shot was tried again because the ball did not settle on the bat
 Dim atCaseReady : atCaseReady = -1   ' the list position whose first switches were closed
 Dim atSkillAsk : atSkillAsk = 1   ' skill shots to make (last copy): one in a sweep, as many as the scenario "skill xN" says, else none
+Dim atSkillTo, atSkillNext : atSkillTo = 0 : atSkillNext = 0   ' "skill d51 xN": how far the plunger is pulled for the game's own ball, which then finds the lane by itself; not again before that second
 Dim atFlashOf : Set atFlashOf = CreateObject("Scripting.Dictionary")   ' scenario "lamps 183 187": lamp number -> second it was last lit; each new flash is logged
 If atSuite Then atTargets = BldSuite
 If atScenario <> "" Then ATScenarioList atScenario
@@ -90,6 +91,7 @@ Sub ATScenarioList(txt)
 		f = Split(r, ";") : hit = Empty
 		If f(0) = "skill" Then
 			atSkillAsk = CInt(f(6))
+			If f(1) <> "" Then atSkillTo = CDbl(f(1))
 		ElseIf f(0) = "fine" Then
 			atFine = Array(CDbl(f(1)), CDbl(f(2)), CDbl(f(3)), CDbl(f(4)))
 		ElseIf f(0) = "lamps" Then
@@ -627,7 +629,7 @@ Sub ATFollowOut(bl, s)
 End Sub
 ' coins and START again: the game is over
 Sub ATNewGame
-	atNoBallSince = 0 : atBackSince = 0 : atCrowdSince = 0 : atT0 = GameTime - 11500 : atStep = 0 : atNextLaunch = 0 : atNextFlip = 0 : atLastLog = 0
+	atNoBallSince = 0 : atBackSince = 0 : atCrowdSince = 0 : atSkillNext = 0 : atT0 = GameTime - 11500 : atStep = 0 : atNextLaunch = 0 : atNextFlip = 0 : atLastLog = 0
 End Sub
 ' how much a ball rolls along its own path: 0 slides, 1 rolls, below 0 spins backwards (the scenario's "roll", the other way round)
 Function ATRoll(bl)
@@ -949,7 +951,15 @@ Sub AutoTestTimer_Timer
 					If atLastItem = "" Then atItemT0 = s   ' NOT BACK counts from the game's first launch, not from second 0 (r87ph: a false NOT BACK at 25 s in both runs)
 				End If
 				' the first served ball on the copy with the skill shot: a full pull of the plunger, then the top lane (TrackTimer)
-				If atSkill = 1 And b(a).X >= 850 And b(a).Y > 1900 And Not atFlip And atPlungeMs = 0 Then atSkill = 2 : atPlungeMs = 600 : atPlungeTo = 0 : atPlungeGate = False : atPlungeLabel = "skill:" & BldSkillShot()(0) : atManualUntil = s + 4
+				If atSkill = 1 And b(a).X >= 850 And b(a).Y > 1900 And Not atFlip And atPlungeMs = 0 And atPlungeY = 0 And s > atSkillNext Then
+					atPlungeTo = atSkillTo : atPlungeGate = False
+					If atSkillTo > 0 Then   ' "skill d51": the real skill shot. Only the plunger touches the ball, and the game opens its own gate
+						atSkillAsk = atSkillAsk - 1 : atSkill = IIf(atSkillAsk > 0, 1, 0) : atSkillNext = s + 15
+						atPlungeMs = 6000 : atPlungeLabel = "skill:d" & atSkillTo : atManualUntil = s + 9
+					Else
+						atSkill = 2 : atPlungeMs = 600 : atPlungeLabel = "skill:" & BldSkillShot()(0) : atManualUntil = s + 4
+					End If
+				End If
 				' a ball waiting in the shooter lane: press the Launch button (swLaunch) every 4 s
 				If b(a).X >= 850 And b(a).Y > 1900 And atPlungeMs > 0 And s > atBallSince + 1 Then
 					If atPlungeTo > 0 Then   ' TrackTimer lets go at that depth

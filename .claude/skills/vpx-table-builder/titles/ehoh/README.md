@@ -490,7 +490,7 @@ Every playfield lamp is placed, coloured and lit by the ROM: 120 lamp numbers. `
 
   | Lamp | ROM event | In the test |
   |:--|:--|:--|
-  | 183 pop bumper flash | a **skill shot**: a top lane (63 or 64) as the first lane after a plunge; about 16 strobes of 67 ms. 90 pop hits in the probe never lit it | the last copy plunges its first served ball and drops it through 63 |
+  | 183 pop bumper flash | a **skill shot**: a top lane (63 or 64) as the first lane after a plunge; about 16 strobes of 67 ms. 90 pop hits in the probe never lit it. A real plunge does it too: 5 of 5 (r125sk to r125sk3, `skill d51`), 83, lane 64, the flash 0.07-0.12 s later | the last copy plunges its first served ball and drops it through 63; `-Scenario 'skill d51 x4','flip:L:50 x3 newgame','lamps 183'` leaves the ball to the plunger |
   | 187 trunk flash | the **trunk lid opens** (targets 25-27 complete, coil 10), and again on a trunk lock; strobes of 33 ms | targets 25-27 and the ramp stay on one copy, in order |
 
   Both also flash in the lock light shows: about 1 s after a ball reaches the cellar, and as a garage ball locks (r91lp, r92lp logs).

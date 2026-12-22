@@ -719,7 +719,7 @@
         "name": "house at game start",
         "every_copy": true,
         "flipper": "R",
-        "at": 50.5,
+        "at": 50,
         "made": [
           43
         ],
@@ -855,7 +855,7 @@
           424,
           800
         ],
-        "guess": 48,
+        "guess": 50,
         "ways": [
           {
             "name": "lit",
@@ -957,10 +957,10 @@
           "flippers"
         ],
         "aim": [
-          820,
+          790,
           950
         ],
-        "guess": 85,
+        "guess": 82,
         "_end": "rules.md D6: round to 32 only when the game opens the control gate (coil 19), and then onto the playfield above the left flipper, not into the inlane (2, Gary); else a top lane and the pops",
         "ways": [
           {
@@ -1142,7 +1142,7 @@
           "flippers"
         ],
         "aim": [
-          820,
+          790,
           950
         ],
         "_src": "rules.md D6: all the way round when the gate is open. The game opened it for 14 of 39 right orbits, so the test opens it (coil 19's own handler)"
@@ -1217,7 +1217,7 @@
       {
         "name": "trunk lock",
         "flipper": "R",
-        "at": 70,
+        "at": 68.5,
         "first": [
           25,
           26,
