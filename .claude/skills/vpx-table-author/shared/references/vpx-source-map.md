@@ -10,7 +10,7 @@ relative to the repo root (checked 2026-12-20).
 | How does a pack load? (images, sounds, meshes, materials, orphan files) | `src/parts/pintable.cpp` around `:2700-2990`; the spec is `docs/VPZ File Format.md` (preliminary) |
 | Good part JSON to copy | `src/assets/exampleTable.vpz/parts/` (Spinner, Ramp1, Kicker1 ...), `src/assets/blankTable.vpz/` |
 | Which property can the script set at run time? | `src/core/vpinball.idl` (e.g. ball `X/Y/Z/VelX/VelY/VelZ`, `GetBalls`, `CreateBall`) and `docs/Script API Reference.md` |
-| Why does a trigger or light fire/glow in the wrong place? | `src/parts/trigger.cpp`, `light.cpp`: wire/polygon triggers and classic lights use their drag-point outline, not `radius` (builder lesson 4) |
+| Why does a trigger or light fire/glow in the wrong place? | `src/parts/trigger.cpp`, `light.cpp`: wire/polygon triggers and classic lights use their drag-point outline, not `radius` (builder lessons 5, 11) |
 | Command-line options (`-Convert`, `-Audit`, `-PrefPath`, `-Ini`, `-TableIni`, `-CaptureAttract`) | `src/core/AppCommands.cpp:697-765`, `docs/Command Line.md` |
 | Where do logs and settings live? | `src/core/FileLocator.cpp` (`SetupPrefPath`, `SetPrefPath`), `src/utils/Logger.cpp:160`; `docs/FileLayout.md` |
 | `Debug.Print` silent? | `src/core/ScriptInterpreter.cpp:717-745`: skipped for locked tables |

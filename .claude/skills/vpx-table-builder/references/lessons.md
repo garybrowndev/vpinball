@@ -1,4 +1,4 @@
-# Lessons: every trap hit building Elvira M1 (2026-12-20), with the fix
+# Lessons: every trap hit building Elvira (from 2026-12-20 on), with the fix
 
 Each was found by a failing run, not by reading. The fix is in the generator or scripts unless it says otherwise.
 
@@ -13,6 +13,7 @@ Each was found by a failing run, not by reading. The fix is in the generator or 
 | 7 | `Wrong number of arguments or invalid property assignment: 'SolAutoPlunger'` on every coil 2 | core.vbs defines a global `Sub SolAutoPlunger(p, e)`; it loads after the table through `ExecuteGlobal` and replaced the table's sub | Generated procedures are prefixed `Bld`; `Test-VbsSyntax.ps1` reports any top-level name a system script also defines |
 | 8 | `cvpmImpulseP.AutoFire` can fail on its sound | `AutoFire` plays `mExitSndBall`, unset unless `InitExitSnd` is called | Generator calls `InitEntrySnd ""` and `InitExitSnd "", ""` |
 | 9 | curl / Invoke-WebRequest: TLS failure on `wp.sternpinball.com` | Schannel handshake rejected (SEC_E_ILLEGAL_MESSAGE) | Python `urllib` downloads it |
+| 10 | `vpmu_view --devices` not in 1.2.16's help | Flag documented in the README only | `PINMAME_DEVICES=<folder>` while `vpmu_view <set> --seconds 25` runs writes `<set>.csv` |
 | 11 | (avoided) Insert lights would glow somewhere else | Classic lights, like wire triggers, light the area inside their drag-point outline, and the template's is elsewhere | Generator gives each light a 16-point circle around its centre |
 | 12 | Page 22's light figure does not line up with page 17 | It is a raster on its own frame and scale | Fit on two features both figures show (flipper pivots), check on a third (pop ring): `map` in `lights-p22.json` |
 | 13 | The test game ended before the sweep reached every switch | Three balls drain faster than ~30 placements | Harness starts a new game after 15 s with no ball |
@@ -65,7 +66,6 @@ Each was found by a failing run, not by reading. The fix is in the generator or 
 | 64 | Gary, M6 to M6.7: the crypt ball never comes out. Three builds changed the kicker (enabled, stronger, no hood) and it still sat in the hole | The kick worked: the ball moved 10 units and hit standup target 91, which stood in the kicker's mouth, then rolled back in. The 3 right-bank targets were 8-14 units above their drawn faces, a sleeve post in front of the mouth was missing, and the kicker sat at playfield level although the notes said coil 17 lifts the ball into a hood | Targets and post at their drawn places; kicker on a 60-high floor (`surface`), so the ball leaves over the post (50) and the target (57). r88cr: 4 of 4 kicks out, 3 straight onto target 26. Rules: when a kick "does nothing", print the ball's first samples after the coil and list every part within a ball radius of the kick line, before changing force or type; an up-kicker (VUK) never fires at playfield level |
 | 65 | Fixes took 15-30 min of testing each, because every try ran a long list of shots (Gary: "that is crazy ... tests for figuring out an element should maybe take like 5 minutes") | The list answers "does everything still work", not "why does this ball stop here". The logged paths already held the answer: r88's left orbit lost a quarter of its speed at one wall corner (75,391) | `Play-Test.ps1 -Scenario`: place the ball just before the trouble spot with the speed and spin a real shot has there, 3-5 times, 1 copy; read the printed path (a `!` marks a hit); change that part; rebuild (about 20 s); run it again. Real flipper shots are the proof at the end, the full suite only before an install. If a device must be qualified first, `after 25 26 27` closes those switches so the game readies it |
 | 66 | The M6.8 install was cut off in the middle: its VPX copy and the cabinet lock stayed behind | I stopped the waiting install task to correct one line of its text, without checking whether the wait was over. It had started 40 s earlier | Before stopping a background task that changes something, check its state (lock owner, processes). Better: let it finish and correct the text afterwards |
-| 10 | `vpmu_view --devices` not in 1.2.16's help | Flag documented in the README only | `PINMAME_DEVICES=<folder>` while `vpmu_view <set> --seconds 25` runs writes `<set>.csv` |
 
 ## Facts established (were UNVERIFIED in the plans)
 
