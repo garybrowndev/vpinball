@@ -12,8 +12,9 @@ The data file (numbers only; the images are made at build time and never go into
   lines      name -> plan polyline [[x, y], ...], or {"chain": c, "edge": -1 | 1, "out": d}: the left/right edge of a chain, d further out,
              or {"photo": p, "h": rule, "px": [[u, v], ...]}: read in a photo and put on its height, or {"smooth": points}
   materials  name -> VPX material fields over MATERIAL
-  images     name -> {"clear": zones} | {"brushed": ...} | {"screw": ...} | {"strip": ...} | {"flat": ...}   (see the image functions)
-  meshes     one VPX primitive each: name, material, image, items [...] (see ITEMS), and optional part fields
+  images     name -> {"clear": zones} | {"brushed": ...} | {"screw": ...} | {"strip": ...} | {"flat": ...} | {"seen": ...}   (see the image functions)
+  meshes     one VPX primitive each: name, material, image, items [...] (see ITEMS), and optional part fields. An item with "seen": tile takes its
+             picture from a "seen" image: every place shows what the photo's camera saw there. For steel, whose look is what it mirrors
 Heights (h) are a number, [[y, h], ...] (by table y), {"chain": c, "plus": number or [[y, h], ...]} or {"along": [[x, y, h], ...]} (by the
 distance along that line: a tilted plate). Units are VPX units, 47.06 to the inch.
 """
@@ -29,8 +30,9 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
 
 UNITS_PER_M = 50 / (.0254 * 1.0625)
-# image columns of the clear sheet: u of the plain sheet, of a bend (it catches the light) and of a cut edge
-SHEET, BEND, EDGE = .1, .5, .9
+# image columns of the clear sheet: u of the plain sheet, of a bend (it catches the light), of a cut edge that faces away from the player (light
+# comes out of it: white) and of one that faces him (dark blue)
+SHEET, BEND, LIT, EDGE = .06, .36, .65, .94
 MATERIAL = {'$type': 'material', 'type': 0, 'wrap_lighting': 0.0, 'roughness': 0.75, 'glossy_image_lerp': 1.0, 'thickness': 0.05, 'edge': 1.0,
             'edge_alpha': 1.0, 'opacity': 1.0, 'base_color': 0xffffff, 'glossy_color': 0, 'clearcoat_color': 0, 'refraction_tint': 0xffffff,
             'is_opacity_active': False, 'elasticity': 0.0, 'elasticity_falloff': 0.0, 'friction': 0.0, 'scatter_angle': 0.0}
@@ -313,8 +315,15 @@ def between(L, m, it):
         m.grid(P - [0, 0, it['thick']], UV, (0, 0, -1))
 
 
-def band(L, m, line, h0, h1, u=(EDGE, EDGE), out=None, closed=False, tile=None):
-    """an upright sheet along a plan line from h0 to h1 (each a number, a rule or one per point)"""
+def cut_u(ny, light=1.):
+    """image column of a cut edge of clear plastic; ny: how far its outside faces the player, 1 = straight at him; light: how white it is elsewhere"""
+    u = BEND + (LIT - BEND) * light
+    return u + (EDGE - u) * np.clip((ny - .6) / .25, 0, 1)
+
+
+def band(L, m, line, h0, h1, u=(EDGE, EDGE), out=None, closed=False, tile=None, outer=None, light=1.):
+    """an upright sheet along a plan line from h0 to h1 (each a number, a rule or one per point). A cut edge of clear plastic is dark where it faces
+    the player (y grows toward him) and light elsewhere, as far as "light" (0..1) says; outer: the side its outside is on, when that is not "out\""""
     p = np.asarray(line, float)[:, :2]
     if closed:
         p = np.vstack([p, p[:1]])
@@ -322,9 +331,11 @@ def band(L, m, line, h0, h1, u=(EDGE, EDGE), out=None, closed=False, tile=None):
     P = np.dstack([np.repeat(p[:, None], 2, 1), np.c_[a, b]])
     s = run(p)
     UV = np.dstack([np.tile(np.array(u, float), (len(p), 1)), np.repeat((s / 50)[:, None], 2, 1)])
+    n = normals2(p)
+    if tuple(u) == (EDGE, EDGE):
+        UV[..., 0] = cut_u(n[:, 1] * (outer or out or 1), light)[:, None]
     if tile:
         UV = np.dstack([np.repeat((s / tile)[:, None], 2, 1), P[..., 2] / tile])
-    n = normals2(p)
     m.grid(P, UV, np.dstack([np.repeat(n[:, None], 2, 1), np.zeros((len(p), 2))]) * (out or 1))
 
 
@@ -347,7 +358,8 @@ def wall(L, m, it):
 def channel(L, m, it):
     """a formed clear channel along a centre line. "shape" = stations [[place, floor, foot, top, height, flange, fillet, lip], ...]:
     half widths of the flat floor, of the wall's foot and of its top, wall height, half width to the flange's outer edge, and the
-    radii of the bend at the floor and at the rim. place: 0..1 along the line, or [x, y]: the nearest place on it."""
+    radii of the bend at the floor and at the rim. place: 0..1 along the line, or [x, y]: the nearest place on it.
+    "rim": [[place, 0..1], ...] how white the bent rim is there (0: like every bend)"""
     c = np.asarray(L.line(it['line']), float)
     n = it.get('n', max(12, int(run(c)[-1] / 14)))
     c = resample(c[:, :2], n)
@@ -359,6 +371,8 @@ def channel(L, m, it):
     at = s / s[-1]
     f, w, tp, H, g, r, lip = (np.interp(at, st[:, 0], st[:, k]) for k in range(1, 8))
     rows, k = [], 5
+    rim = np.array([[place(q[0]), q[1]] for q in it.get('rim', [[0, 0]])], float)
+    rim = BEND + (LIT - BEND) * np.interp(at, rim[:, 0], rim[:, 1])
     ang = np.linspace(0, np.pi / 2, k)
     prof, us = [], []
     half = []                                       # from the middle of the floor outward
@@ -368,7 +382,7 @@ def channel(L, m, it):
         half.append((f + (w - f) * np.sin(a), r * (1 - np.cos(a)), BEND if j == 2 else SHEET))
     half.append((tp, H - lip, SHEET))
     for j, a in enumerate(ang[1:], 1):              # rim: a quarter turn outward
-        half.append((tp + lip * (1 - np.cos(a)), H - lip + lip * np.sin(a), BEND if j == 2 else SHEET))
+        half.append((tp + lip * (1 - np.cos(a)), H - lip + lip * np.sin(a), rim if j == 2 else SHEET))
     half.append((g, H, SHEET))
     sides = it.get('sides', [1, 1])                 # [left, right]: 0 leaves that side's wall out, null the floor's half too
     for sg, on in ((-1, sides[0]), (1, sides[1])):
@@ -377,11 +391,11 @@ def channel(L, m, it):
         q = half if on else half[:2]
         P = np.dstack([np.stack([c[:, 0] + sg * d * nr[:, 0] for d, _, _ in q], 1), np.stack([c[:, 1] + sg * d * nr[:, 1] for d, _, _ in q], 1),
                        np.stack([h + z for _, z, _ in q], 1)])
-        U = np.dstack([np.tile([u for *_, u in q], (n, 1)), np.repeat((s / 50)[:, None], len(q), 1)])
+        U = np.dstack([np.stack([np.broadcast_to(u, n) for *_, u in q], 1), np.repeat((s / 50)[:, None], len(q), 1)])
         m.grid(P, U, (0, 0, 1))
         if on:                                      # the cut edge of the flange, one sheet thick
             t = it.get('thick', 5.9)
-            band(L, m, P[:, -1, :2], P[:, -1, 2] - t, P[:, -1, 2], out=sg)
+            band(L, m, P[:, -1, :2], P[:, -1, 2] - t, P[:, -1, 2], out=sg, light=.3)       # beside the white rim it is only a faint line
         for end, i in zip(it.get('cut', [0, 0]), (0, -1)):   # an open end shows the sheet's cut face all along its shape
             if end:
                 d = np.gradient(P[i], axis=0)
@@ -390,7 +404,8 @@ def channel(L, m, it):
                 nn /= np.maximum(np.linalg.norm(nn, axis=1), 1e-9)[:, None]
                 nn *= np.sign(nn[0, 2]) or 1
                 Q = np.stack([P[i], P[i] - nn * it.get('thick', 5.9) * .8], 0)
-                m.grid(Q, np.dstack([np.full(Q.shape[:2], EDGE), np.zeros(Q.shape[:2])]), np.r_[tang if i else -tang, 0.])
+                tang = tang if i else -tang
+                m.grid(Q, np.dstack([np.full(Q.shape[:2], cut_u(tang[1] / np.hypot(*tang), .3)), np.zeros(Q.shape[:2])]), np.r_[tang, 0.])
 
 
 def plate(L, m, it):
@@ -434,7 +449,7 @@ def cup(L, m, it):
     P = np.dstack([np.stack([x + d * c for d, _, _ in q], 1), np.stack([y + d * s for d, _, _ in q], 1), np.tile([z for _, z, _ in q], (len(a), 1))])
     m.grid(P, np.dstack([np.tile([u for *_, u in q], (len(a), 1)), np.repeat((a * r / 50)[:, None], len(q), 1)]), (0, 0, 1))
     t = it.get('thick', 5.9)
-    band(L, m, np.c_[x + g * c, y + g * s], h + H - t, h + H, out=1)
+    band(L, m, np.c_[x + g * c, y + g * s], h + H - t, h + H, out=1, outer=-1, light=.3)
     b = np.linspace(0, 2 * np.pi, 29)
     band(L, m, np.c_[x + it['hole'] * np.cos(b), y + it['hole'] * np.sin(b)], h - it.get('collar', t), h, out=1)
 
@@ -488,8 +503,41 @@ ITEMS = {'between': between, 'wall': wall, 'channel': channel, 'plate': plate, '
 def build(L, me):
     m = Mesh()
     for it in me['items']:
+        k = len(m.V)
         ITEMS[it['kind']](L, m, it)
+        if 'seen' in it:
+            seen_uv(L, m, k, me, it)
     return m.done()
+
+
+def seen_tiles(im):
+    """a "seen" image's tiles on one sheet, side by side: name -> (left, width, height) in sheet pixels, and the sheet's size"""
+    q, x, at = im['seen'], 0, {}
+    for n, t in q['tiles'].items():
+        w, h = (int(round((b - a) * t.get('scale', q.get('scale', 2)))) for a, b in zip(t['px'][:2], t['px'][2:])) if 'px' in t else t['size']
+        at[n], x = (x, w, h), x + w
+    return at, (-(-x // 4) * 4, -(-max(h for *_, h in at.values()) // 4) * 4)
+
+
+def seen_uv(L, m, k, me, it):
+    """gives the sheets an item has just added (from the k-th on) their places in the photo's tile. A sheet that turns its back to the
+    photo's camera takes the "plain" tile. "seen": tile name, or [name, [dx, dy]]: the photographed part stands that far off its drawn place"""
+    im = L.d['images'][me['image']]
+    n, off = it['seen'] if isinstance(it['seen'], list) else (it['seen'], im['seen']['tiles'][it['seen']].get('moved', [0, 0]))
+    (at, (W, H)), cam = seen_tiles(im), L.cams[im['seen']['photo']]
+    for i in range(k, len(m.V)):
+        V = m.V[i]
+        if ((cam.eye() - V) * m.N[i]).sum(1).mean() > 0:
+            x, w, h = at[n]
+            u0, v0, u1, v1 = im['seen']['tiles'][n]['px']
+            q = (cam.px(V + np.r_[off, 0.]) - [u0, v0]) / [u1 - u0, v1 - v0]
+            if q.min() < 0 or q.max() > 1:
+                raise SystemExit('%s, %s: the photo tile "%s" is too small: %s to %s of it' % (me['name'], it.get('what', it['kind']), n, q.min(0).round(2), q.max(0).round(2)))
+        else:
+            x, w, h = at['plain']
+            q = m.UV[i] - m.UV[i].min(0)
+            q = .02 + .96 * q / np.maximum(q.max(0), 1.)
+        m.UV[i] = np.c_[(x + 1 + q[:, 0] * (w - 2)) / W, (1 + q[:, 1] * (h - 2)) / H]
 
 
 def write_glb(path, V, N, UV, T):
@@ -558,11 +606,11 @@ def inside(poly, xy):
 
 
 def clear_image(L, work, im):
-    """the clear plastic, 64 x 4: plain sheet | bend | cut edge, each [r, g, b, alpha 0..1]; between them they blend"""
+    """the clear plastic, 128 x 4: plain sheet | bend | cut edge that catches the light ("lit") | cut edge, each [r, g, b, alpha 0..1]; between them they blend"""
     z = im['clear']
-    a = np.interp(np.arange(64) / 63, [0, .2, .42, .58, .8, 1], [0, 0, 1, 1, 2, 2])
-    c = np.array([z['sheet'], z['bend'], z['edge']], float) * [1, 1, 1, 255]
-    row = np.stack([np.interp(a, [0, 1, 2], c[:, k]) for k in range(4)], 1)
+    a = np.interp(np.arange(128) / 127, [0, .12, .30, .42, .59, .71, .88, 1], [0, 0, 1, 1, 2, 2, 3, 3])
+    c = np.array([z['sheet'], z['bend'], z.get('lit', z['edge']), z['edge']], float) * [1, 1, 1, 255]
+    row = np.stack([np.interp(a, range(4), c[:, k]) for k in range(4)], 1)
     return Image.fromarray(np.tile(row.round().astype(np.uint8)[None], (4, 1, 1)), 'RGBA')
 
 
@@ -617,8 +665,12 @@ def grab(L, work, sh, xyz, xy):
         r = np.clip(np.arange(len(a)) + int(round(q['along'] * sh['px_per_unit'])), 0, len(a) - 1)
         w = np.asarray(Image.fromarray((m * 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(q.get('soft', 1.5))), float)[..., None] / 255
         a = a * (1 - w) + a[r] * w
-    uv = L.cams[sh['photo']].px(xyz + np.r_[sh.get('moved', [0, 0]), 0.]) if sh.get('heal') else None
-    for q in sh.get('heal', []):
+    return heal(a, L.cams[sh['photo']].px(xyz + np.r_[sh.get('moved', [0, 0]), 0.]), sh['heal']) if sh.get('heal') else a
+
+
+def heal(a, uv, lines):
+    """closes thin lines in a picture (rows x columns x 3) from both sides, along its columns; uv: the photo pixel of every place"""
+    for q in lines:
         d = np.full(a.shape[:2], 1e9)
         for p0, p1 in zip(np.array(q['px'][:-1], float), np.array(q['px'][1:], float)):
             t = np.clip(((uv - p0) * (p1 - p0)).sum(-1) / ((p1 - p0) ** 2).sum(), 0, 1)
@@ -651,6 +703,28 @@ def strip_image(L, work, im):
     return Image.fromarray(srgb(grab(L, work, st, np.dstack([xy, h]), xy)).round().astype(np.uint8), 'RGB')
 
 
+def seen_image(L, work, im):
+    """steel as the photo's camera saw it, one tile for each part, side by side, "scale" times the photo: "tiles": name -> {"px": [u0, v0, u1, v1], "gain": light times
+    this, "heal": as in grab(), "copy": [{"in": [[u, v], ...], "from": [du, dv]}] what hides the steel, covered from beside it}, or
+    {"size": [w, h], "brushed": ...} for sheets the camera did not see. The pictures only fit from about the photo's own direction"""
+    q, (at, (W, H)) = im['seen'], seen_tiles(im)
+    A, out = lin(photo(L, work, q['photo'])), np.zeros((H, W, 3))
+    for n, t in q['tiles'].items():
+        x, w, h = at[n]
+        if 'px' in t:
+            u0, v0, u1, v1 = t['px']
+            uv = np.dstack(np.meshgrid(u0 + (np.arange(w) + .5) * (u1 - u0) / w, v0 + (np.arange(h) + .5) * (v1 - v0) / h))
+            a = sample(A, uv)
+            for c in t.get('copy', []):
+                k = np.asarray(Image.fromarray((inside(c['in'], uv) * 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(c.get('soft', 4))), float)[..., None] / 255
+                a = a * (1 - k) + sample(A, uv + c['from']) * k
+            a = srgb(heal(a, uv, t.get('heal', [])) * np.array(t.get('gain', 1.), float))
+        else:
+            a = np.asarray(brushed_image(L, work, {'brushed': {**t['brushed'], 'size': max(w, h)}}), float)[:h, :w]
+        out[:h, x:x + w] = a
+    return Image.fromarray(np.clip(out, 0, 255).round().astype(np.uint8), 'RGB')
+
+
 def flat_image(L, work, im):
     """a flat printed plate from above, over its plan box. "cut": [{"in": outline, "alpha": a}]: what is print; the rest is clear sheet"""
     fl = im['flat']
@@ -670,7 +744,7 @@ def flat_image(L, work, im):
     return Image.fromarray(np.dstack([C, A]).round().astype(np.uint8), 'RGBA')
 
 
-IMAGES = {'clear': clear_image, 'brushed': brushed_image, 'screw': screw_image, 'strip': strip_image, 'flat': flat_image}
+IMAGES = {'clear': clear_image, 'brushed': brushed_image, 'screw': screw_image, 'strip': strip_image, 'flat': flat_image, 'seen': seen_image}
 
 
 def image(L, work, name):
