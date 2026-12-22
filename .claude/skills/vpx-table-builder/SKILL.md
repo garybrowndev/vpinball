@@ -78,7 +78,7 @@ cabinet load check (#39); Gary's play pending. Details and receipts: `titles/eho
    load check (one Play-Test copy, `-Tag loadcheck`) that fails on any script error in the log (`-SkipLoadCheck` skips
    it). New folder per revision, never reused. The build fails when the audit says a part reaches into the ball,
    unless that spec part has `audit_ok: "<reason>"`; a gate whose bracket stands in a lane takes `bracket: false`
-   (lessons 55).
+   (lessons 57).
 5. **Test on SERVER** (VPMU runs here: see `references/lessons.md`) - an `-AutoTest` build with
    `F:\Spike2\builder\test\server-test.ini` (`-Ini`, never the shared ini) and a PinMAME folder of its own
    (`F:\Spike2\builder\pinmame-test`: `roms` junction, `nvram` restored from the post-Guided-Setup copy before
