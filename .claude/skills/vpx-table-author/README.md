@@ -4,7 +4,7 @@ This folder is not a skill. It holds what the two authoring skills share, plus t
 
 | Skill | Job | State (2026-12-20) |
 |:--|:--|:--|
-| `vpx-table-editor` | Change an existing table: add or move parts, rewire switches, stop leftover script that fights the ROM | Godzilla LE, 70th B&W and NBC Pro edited and passed by Gary on the cabinet; NBC has a known script error (`vpx-table-editor/references/godzilla.md`) |
+| `vpx-table-editor` | Change an existing table: add or move parts, rewire switches, stop leftover script that fights the ROM | Godzilla LE, 70th B&W and NBC Pro fixed and passed by Gary on the cabinet |
 | `vpx-table-builder` | Build a table from scratch from the manual and the real ROM | Elvira M1 played on the cabinet; M2 on SERVER |
 
 Gary's goal for both (2026-12-20): a skill does the whole job as close to one shot as possible. Gary checks the result;
