@@ -3,7 +3,8 @@
 Until 2026-12-22 the only description was Elvira's own spec. This one was written for the second title, from `scripts/gen_table.py` and
 test specs with other games' numbers (last section).
 
-Start with `scripts/new_title.py new`: it writes the numbers. This page is for the parts it leaves in `unplaced`.
+Start with `scripts/draft_spec.py` (`figures.md`): it writes the numbers and the places it can read. Without a manual, `scripts/new_title.py new`
+writes the numbers alone. This page is for the parts left in `unplaced`, and for checking the others.
 
 ## Coordinates
 
@@ -76,6 +77,23 @@ What the numbers do, calculated from its formula (10 ms steps; not measured in V
 So set `radius` and `grab` from what the real magnet does on video, and the strength last. To try one without the game:
 `Play-Test.ps1 -Scenario 'hold: x,y 0,-8.6 x3 coil 16'` with the magnet's own x and y. The coil comes on 1 s after the ball starts, for 1.6 s;
 thrown up the table at 8.6, the ball is back after 1.3 s.
+
+## A wire ramp
+
+A `ramp` with a `ramp_type`: 1 = four wires, 2 = two, 3 = three with the side rail on the left in driving order, 4 = three with it on the right,
+5 = one wire (a ball guide). `points`, `height_bottom` and `height_top` as on every ramp. What VPX does differently (read in `ramp.cpp`):
+
+- **One width.** VPX doesn't read `width_bottom` and `width_top` of a wire ramp: it collides as wide as its wires are apart plus 20. `gen_table.py` sets
+  that from `width_bottom`, so the spec's width holds, and stops when `width_top` differs. Take 52 to 56. Measured with real balls on a ramp 55
+  wide, 2026-12-22: the ball's middle runs at most 2.6 off the ramp's, 25.0 to 25.2 over its floor. Before that fix the same ramp was 58 wide.
+- **Its own side walls.** `wall` is not read: 62 high with four wires, 31 with two; with three 62 on the side rail's side and 18.5 on the other.
+- A single wire is a wall 31 high and `width_bottom` thick (6 to 8).
+
+Ramps that join (6 units or less apart) are drawn as one piece. The look is `scripts/wire_look.py`: `{"by": "wire_look"}` in the looks file's "add" draws
+every wire ramp of the spec; a looks file without "playfield" is allowed, so this works before there is a photo. Run `wire_look.py <spec> --check` when a
+wire ramp is new or moved. It says when a ball would stand in a wire and which width is right, and lists the uprights with what each stands on.
+
+Not there: turns that lean, rails that spread or end early (a hole in the floor at the end, a stop loop), upright loops.
 
 ## What the tests work out from the spec
 

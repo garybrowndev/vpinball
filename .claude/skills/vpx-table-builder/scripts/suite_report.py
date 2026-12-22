@@ -379,26 +379,31 @@ def arrival(pts):
     """The first time the ball comes back down to the bats, which is when a player plays it: 'flippers' = it touched a bat or came
     down over one, 'down the middle' = between them, None = it never got there. The test doesn't flip, so what a ball does after it
     bounced off a resting bat says nothing (rs17-ready: right orbits landed on the left bat, bounced to the sling, then drained).
-    Returns that and the x where it was seen."""
+    Returns that and the x where it first touched a bat, else where it was seen. The touch counts for the side: r192m71's balls out of the pops
+    met the right bat near its middle, slid off it and turned on the left one, and were counted as the left flipper's."""
     i = next((k for k, p in enumerate(pts) if p[1] < FLIP['off_y']), None)   # it left the bat it was shot from
     if i is None:
         return None, None
     up = None   # where it came down through the raised tips' height
+    touch, fall = None, 0   # x at the first touch: at the bats' height the ball loses more than half of its speed downwards
 
     def between(x):
         return up is not None and FLIP['up'][1] <= up <= FLIP['up'][2] and FLIP['down'][1] <= x <= FLIP['down'][2]
     for (x0, y0), (x1, y1) in zip(pts[i:], pts[i + 1:]):
         inside = FLIP['outer'][0] < x0 < FLIP['outer'][1]
+        if touch is None and inside and y0 > FLIP['bats_y'] and fall > 8 and y1 - y0 < fall / 2:
+            touch = x0
+        fall = y1 - y0
         if y0 > FLIP['bats_y'] and y0 - y1 > 200:   # not a bounce: the test caught it at the drain and put it back up the table
-            return (None if not inside else 'down the middle' if between(x0) else 'flippers'), x0
+            return (None if not inside else 'down the middle' if between(x0) else 'flippers'), x0 if touch is None else touch
         if y0 > FLIP['bats_y'] and y1 <= y0 and inside:   # turned on a bat (the slings end above that)
-            return 'flippers', x0
+            return 'flippers', x0 if touch is None else touch
         if y0 < FLIP['up'][0] <= y1:
             up = x0 + (x1 - x0) * (FLIP['up'][0] - y0) / (y1 - y0)
         h = FLIP['down'][0]
         if y0 < h <= y1:
             x = x0 + (x1 - x0) * (h - y0) / (y1 - y0)
-            return (None if not FLIP['outer'][0] < x < FLIP['outer'][1] else 'down the middle' if between(x) else 'flippers'), x
+            return (None if not FLIP['outer'][0] < x < FLIP['outer'][1] else 'down the middle' if between(x) else 'flippers'), x if touch is None else touch
     return None, None
 
 

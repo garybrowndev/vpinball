@@ -12,7 +12,7 @@ The JSON (titles/<title>/looks-hardware.json):
   root, out, blender     work folder, where the results go below it, blender.exe. Results stay there: some images come from photos
   image, cells           one shared picture for all meshes; a cell is a colour or a small drawing of our own in it
   kit, meshes            see hardware_mesh.py. In "at": [x, y, h, turn]; h may be "plate:<name>+dz" (top of a plate in looks-plastics.json);
-                         "posts:<name,name*>" takes the places of spec parts, "targets:<names>" places and turns; "band": "band:<rubber>" and
+                         "posts:<name,name*>" takes the places of spec parts, "targets:<names>" and "flippers:<names>" places and turns; "band": "band:<rubber>" and
                          "wall:<name>" take a spec part's posts or outline. A mesh with "for" is made once and stands at every place in it
                          Sizes straight from the spec: an item with "fit": "Post_A,Post_B*" is made for each of those parts, and numbers in its
                          shapes may be "r+4", "t", "h-5": r = the part's radius (post_r), t = its rubber's thickness, h = its height.
@@ -23,13 +23,14 @@ The JSON (titles/<title>/looks-hardware.json):
                          is exactly what the ball hits.
                          {"spring": [x, y0, y1, h], "R": 8.7, "r": 1.6, "pitch": 13.4, "tight": 5} a coil spring along the table
   mirror                 a rail's face shows the playfield before it, as polished steel does: "photo" (a camera in looks-plastics.json), "eye" [x, y, h]
-                         of the player, "strength" and "base" (the steel's own colour), both measured; without it a tall rail is a flat grey band
+                         of the player, "strength" and "base" (the steel's own colour), both measured; without it a tall rail is a flat grey band.
+                         A rail may have a "base" and "strength" of its own
   targets                pictures for VPX's own target meshes: the face cut out of a photo by its four corners (top left, top right, bottom
                          right, bottom left as seen from the front), the rest of the mesh in plain colours
   materials, parts       as in the pack files; names may end in *, a colour may be #rrggbb. "image": "@name" = made here
   photos, views          for compare: more cameras than looks-plastics.json has; the table regions to compare
   glow                   the lit faces: a mesh a hair larger, drawn added on top while its lamp is lit ("lamp": number)
-  moves                  what the script moves (bumper rings, sling rubbers): script(path, text) writes it into the table script
+  moves                  what the script moves (bumper rings, sling rubbers, bats): script() writes it into the table script; looks_build.py calls it
 gen_table.py: see "_gen_table" in the JSON."""
 import fnmatch
 import glob
@@ -75,7 +76,7 @@ def rgb(h):
 def cell(c, rnd):
     """our own drawing of one cell, no photo in it"""
     w, h = c['size']
-    k, col = c.get('draw', 'flat'), rgb(c['color'])
+    k, col = c.get('draw', 'flat'), rgb(c.get('color', '#000000'))
     a = np.tile(col, (h, w, 1))
     Y, X = np.mgrid[0:h, 0:w]
     u, v = (X + .5) / w, (Y + .5) / h
@@ -104,6 +105,20 @@ def cell(c, rnd):
             g = np.clip(1 - r / c.get('spot', .75), 0, 1)[..., None] ** 1.2
             a = a * (1 - g) + rgb(c['color3']) * g * (.72 + .28 * s[..., None])
         a = a * np.clip(1.25 - .45 * r, 0, 1.2)[..., None]
+    elif k == 'star':                                    # a lit lamp dome from above: deep red, dark ribs, and in the middle the lamp behind the ribs,
+        n = c.get('n', 40)                               # a yellow star: one streak a rib, longest toward the player, none at the back. The lamp stands
+        r, an = np.hypot(u - .5, v - .5 - c.get('low', 0.) / 2) * 2, np.arctan2(v - .5 - c.get('low', 0.) / 2, u - .5)      # low in the dome: seen from the front it lies nearer the player than the dome's top
+        i = np.floor((an / (2 * np.pi) + .5) * n).astype(int) % n
+        s = np.clip(1.8 * np.sin(((an / (2 * np.pi) + .5) * n % 1) * np.pi) - .15, 0, 1)                  # 1 on a rib's middle, 0 between two
+        back = abs((an + np.pi / 2 + np.pi) % (2 * np.pi) - np.pi)                                        # angle from the table's back
+        a = a + (rgb(c['color2']) - a) * ((1 - s) * np.clip((r - .15) * 5, 0, 1) * .8)[..., None]
+        end = c.get('spot', .62) * (.78 + .22 * np.sin(back / 2)) * (1 - .28 * rnd.random(n)[i])
+        g = np.clip((end - r) / .16, 0, 1) * np.clip((r - .1) / .08, 0, 1) * np.clip((back - .2) * 4, 0, 1) * (.4 + .6 * s)
+        a = a + (rgb(c['color4']) - a) * np.clip(g * 2, 0, 1)[..., None]
+        a = a + (rgb(c['color3']) - a) * np.clip(g * 2 - 1, 0, 1)[..., None]
+    elif k == 'screw':                                   # a chromed screw or nut with or without its washer: ramp_look.py draws them all
+        from ramp_look import screw_top
+        a = screw_top(w, c.get('washer', 0.), c.get('recess', .36))
     elif k == 'dimples':                                 # the pyramid pattern on a lane guide's top
         n, m = c.get('n', [9, 14])
         p = np.maximum(abs((u * n) % 1 - .5), abs((v * m) % 1 - .5)) * 2
@@ -129,7 +144,7 @@ def atlas(J, out):
             x, y, row = 2, y + row + 4, 0
         a = c['picture'] if 'picture' in c else cell(c, rnd)
         im[y - 2:y + h + 2, x - 2:x + w + 2] = np.pad(a, ((2, 2), (2, 2), (0, 0)), 'edge')
-        cells[n] = {'cell': [x / SIZE, y / SIZE, (x + w) / SIZE, (y + h) / SIZE], **({'map': 'top'} if c.get('map') else {})}
+        cells[n] = {'cell': [x / SIZE, y / SIZE, (x + w) / SIZE, (y + h) / SIZE], **({'map': 'top'} if c.get('map') else {}), **({'flat': True} if c.get('draw', 'flat') == 'flat' else {})}
         x, row = x + w + 4, max(row, h)
     if y + row > SIZE:
         raise SystemExit('the cells do not fit into %d x %d' % (SIZE, SIZE))
@@ -213,7 +228,7 @@ class Places:
                 k, _, n = q.partition(':')
                 for name in self.names(n):
                     p = self.spec[name]
-                    out.append([p['x'], p['y'], 0, p.get('rot', 0) if k == 'targets' else 0])
+                    out.append([p['x'], p['y'], 0, p.get('rot', 0) if k == 'targets' else p['start'] if k == 'flippers' else 0])
             else:
                 out.append([q[0], q[1], self.h(q[2]) if len(q) > 2 else 0., q[3] if len(q) > 3 else 0.])
         return out
@@ -261,8 +276,8 @@ class Places:
         if 'rail' in s:
             s['slab'] = self.rail(s)
             if self.mirror:
-                s['cell'] = 'mirror:' + s['rail'].partition(':')[2]
-            for k in ('rail', 'from', 'to', 'thick'):
+                s['cell'] = rail_cell(s)
+            for k in ('rail', 'from', 'to', 'thick', 'base', 'strength'):
                 s.pop(k, None)
         if 'ring' in s:
             g = s.pop('ring')
@@ -288,6 +303,11 @@ class Places:
         if 'h' in s:
             s['h'] = [self.h(x) for x in s['h']] if isinstance(s['h'], list) else self.h(s['h'])
         return s
+
+
+def rail_cell(s):
+    """the picture of one rail; a wall can carry several (from other corners, or of other heights)"""
+    return 'mirror:' + s['rail'].partition(':')[2] + (':%g,%g' % tuple(s['from']) if isinstance(s.get('from'), list) else '')
 
 
 def mirrors(J, folder):
@@ -318,8 +338,8 @@ def mirrors(J, folder):
         F = X + r * (X[..., 2:] / np.maximum(-r[..., 2:], 1e-6))
         c = np.stack([F[..., 0], F[..., 1], np.ones((h, w))], -1) @ M[:, :3].T
         i = np.clip((c[..., :2] / c[..., 2:]).round().astype(int), 0, [im.shape[1] - 1, im.shape[0] - 1])
-        a = np.where(f < 0, base + g['strength'] * im[i[..., 1], i[..., 0]], plain) ** (1 / 2.2) * 255
-        J['cells']['mirror:' + s['rail'].partition(':')[2]] = {'size': [w, h], 'picture': np.clip(a + rnd.normal(0, 3, (h, 1, 1)), 0, 255)}
+        a = np.where(f < 0, ((rgb(s['base']) / 255) ** 2.2 if 'base' in s else base) + s.get('strength', g['strength']) * im[i[..., 1], i[..., 0]], plain) ** (1 / 2.2) * 255
+        J['cells'][rail_cell(s)] = {'size': [w, h], 'picture': np.clip(a + rnd.normal(0, 3, (h, 1, 1)), 0, 255)}
 
 
 def jobs(J, folder, cells):
@@ -428,7 +448,7 @@ def put(J, folder, pack, group):
             os.makedirs(os.path.join(pack, 'meshes'), exist_ok=True)
             shutil.copy(os.path.join(src, m['name'] + '.glb'), os.path.join(pack, 'meshes', name + '.glb'))
             pv_ = m.get('pivot', [0, 0, 0])
-            k = {a: b for a, b in m.items() if a not in ('name', 'items', 'for', 'pivot', 'smooth', 'lamp', 'image') and not a.startswith('_')}
+            k = {a: b for a, b in m.items() if a not in ('name', 'items', 'for', 'pivot', 'smooth', 'lamp', 'image', 'by_script') and not a.startswith('_')}
             lamp = m['lamp'][i] if isinstance(m.get('lamp'), list) else m.get('lamp')
             if lamp is not None:
                 k['lightmap'] = lamp_part(files, lamp)
@@ -437,9 +457,15 @@ def put(J, folder, pack, group):
             img = m.get('image', J['image'])
             p = primitive(name, group, image=image(img) if not img.startswith('=') else img[1:], **k)
             p['position'].update(x=float(x + pv_[0]), y=float(y + pv_[1]), z=float(h + pv_[2]))
-            p['prim_rot2_z'] = float(turn)
+            p['prim_rot1_z' if m.get('by_script') else 'prim_rot2_z'] = float(turn)        # RotZ: the script turns it further
             save(os.path.join(pack, 'parts', name + '.json'), p)
             done['parts'].append(name)
+    for m in J.get('moves', []):                               # a bat that stands in for a flipper has the outline the ball meets
+        if 'flipper' in m and m['flipper'] in files:
+            p = load(files[m['flipper']])
+            for s in [s for x in J['meshes'] if m['bat'].startswith(x['name']) for i in x['items'] for s in (J['kit'][i['kit']] if 'kit' in i else [i['shape']]) if 'bat' in s]:
+                if max(abs(a - b) for a, b in zip(s['bat'], (p['base_radius'], p['end_radius'], p['flipper_radius_max']))) > .05:
+                    done['missing'].append('%s is not the shape of %s (%.2f, %.2f, %.2f)' % (m['bat'], m['flipper'], p['base_radius'], p['end_radius'], p['flipper_radius_max']))
     for pat, ch in J['parts'].items():
         if pat.startswith('_'):
             continue
@@ -459,10 +485,19 @@ def put(J, folder, pack, group):
     return done
 
 
-def script(path, text):
+def ticks(path):
+    """does this file need the looks timer?"""
+    return any('sling' in m for m in load(path).get('moves', []))
+
+
+def script(path, text, tick):
     """the table script with the moving hardware in it ("moves"). It only follows what play does: no part of play reads it.
       {"bumper": name, "ring": mesh, "times": f}          the ring goes down with the bumper's own (hidden) ring
-      {"sling": wall, "rest": mesh, "hit": mesh, "ms": n}  the stretched rubber with the arm shows for n ms after a kick"""
+      {"sling": wall, "rest": mesh, "hit": mesh, "ms": n}  the stretched rubber with the arm shows for n ms after a kick. `tick` gets the line that
+                                                           ends it, for the looks timer: a mesh has no timer of its own, and core.vbs's
+                                                           queue (50 places, steps of 40 ms) belongs to play
+      {"flipper": name, "bat": mesh}                       the bat stands as the (hidden) flipper does, in the same frame
+    check_play_same.py knows these lines: change both together"""
     out = []
     for m in load(path).get('moves', []):
         if 'bumper' in m:
@@ -470,13 +505,19 @@ def script(path, text):
             if re.search(r'(?im)^\s*Sub\s+%s_Animate\b' % n, text):
                 raise SystemExit('the script has its own %s_Animate' % n)
             out.append('Sub %s_Animate : %s.TransZ = %s.CurrentRingOffset * %g : End Sub' % (n, m['ring'], n, m['times']))
+        elif 'flipper' in m:
+            n = m['flipper']
+            if re.search(r'(?im)^\s*Sub\s+%s_Animate\b' % n, text):
+                raise SystemExit('the script has its own %s_Animate' % n)
+            out.append('Sub %s_Animate : %s.RotZ = %s.CurrentAngle : End Sub' % (n, m['bat'], n))
         elif 'sling' in m:
             n = m['sling']
-            text, k = re.subn(r'(?im)^(\s*Sub\s+%s_Slingshot\s*(?:\(\s*\))?)[ \t]*:?[ \t]*' % n, lambda q: '%s : HwSling_%s True : ' % (q[1].rstrip(), n), text, count=1)
+            text, k = re.subn(r'(?im)^(\s*Sub\s+%s_Slingshot\s*(?:\(\s*\))?)[ \t]*:?[ \t]*' % n, lambda q: '%s : HwSling_%s : ' % (q[1].rstrip(), n), text, count=1)
             if not k:
                 raise SystemExit('the script has no %s_Slingshot' % n)
-            out += ['Sub HwSling_%s(k)' % n, '\t%s.Visible = Not k : %s.Visible = k' % (m['rest'], m['hit']),
-                    '\tIf k Then vpmTimer.AddTimer %d, "HwSling_%s False \'"' % (m['ms'], n), 'End Sub']
+            a, b = m['rest'], m['hit']
+            out += ['Dim HwBack_%s : HwBack_%s = 0' % (n, n), 'Sub HwSling_%s : %s.Visible = False : %s.Visible = True : HwBack_%s = GameTime + %d : End Sub' % (n, a, b, n, m['ms'])]
+            tick.append('If HwBack_%s > 0 Then If GameTime >= HwBack_%s Then HwBack_%s = 0 : %s.Visible = False : %s.Visible = True' % (n, n, n, b, a))
         else:
             raise SystemExit('moves: what is %s' % m)
     return text.rstrip('\n') + '\n\n' + "' looks: small hardware that moves with play. Follows it, changes nothing in it\n" + '\n'.join(out) + '\n' if out else text

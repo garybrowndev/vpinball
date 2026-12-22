@@ -84,3 +84,31 @@ The limits are my proposal: 6 units is how well the photo itself fits (5.8 at wo
    both sides, one gargoyle all around.
 3. **Gargoyles and the skull:** simple models of our own for now, or leave them out until they look right?
 4. **If it gets too much for 144 frames a second,** what should go first: clear plastics and reflections, or detail on the toys?
+
+## 6. What it took (measured, 2026-12-22)
+
+Clock times from branches and commits. The runbook for the next title (`references/looks-runbook.md`) has the same as durations, with what to do better.
+
+| Step | Started | First usable | In the build | Last repair |
+|:--|:--|:--|:--|:--|
+| L0 view, baseline of the speed | - | 00:35, 00:52 | - | stills' lens right at 03:11 |
+| L1 playfield | 00:05 | 01:21 (l1b) | 01:21 | raised parts out 01:39, real layout 02:29, garage road 03:42 |
+| L2 plastics, apron | 00:13 | 01:25, 01:29 | 01:53 (l2b) | 02:41, 03:25 |
+| L3 ramps | not known | 01:27 | 02:15 (l3a) | steel 03:33 |
+| L4 house | 00:12 | 00:48, finished 02:22 | 02:44 (l4a) | none |
+| L5 crypt, trunk, signs | 00:31 | 01:36 | 02:54 (l5a) | signs 03:28 |
+| L6 back panel, sides | 00:13 | 01:48, finished 02:22 | 03:00 (l6a) | gaps 03:11 |
+| L7 gargoyles, skull | 00:12 | 02:16 | 03:11 (l7a) | paint 03:34 |
+| L8 light | 00:31 | 01:12 on paper | 03:15 (l8d) | 03:38 |
+| L9 sounds | 00:14 | 00:50 | 01:11 | - |
+| L10 hardware | not known | 02:11 domes, 03:04 rails and posts | 03:17 | 03:52 |
+| L11 backglass | first file 02:57 | 03:21 | - | - |
+| Review beside the real machine | - | 03:11 | - | - |
+
+First full build: r187m71, 03:51. Until then 16 looks builds: l1a to l8e and r187m71 (l8b failed: two versions of `place_models.py`; l8c had two blank signs).
+
+**Read by hand:** 235 points in 27 outlines of what hides the playfield, 22 areas of the layout under the parts, 208 corners in five photos of the house, 94 in ten photos of crypt, trunk, signs and hood.
+**Described in numbers:** 37 plates (892 outline points, most of them traced by script), 69 ramp items, 64 hardware items, 53 parts of the spec hidden.
+
+**`looks_lint.py` on the old builds:** l3b 6 meshes with zero normals; l3b and l6a the 13 wires; l6a all 11 blocks over prints that `looks-review.md` lists (point 1); l8c the two blank signs, l8d
+none; r187m71 and lstep2 no fault. `lstep2` is the trial of `Looks-Step.ps1` (`builder-next` of 04:27, picture `review\looks\lstep2.jpg`): every check passed.

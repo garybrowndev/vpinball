@@ -139,6 +139,26 @@ Raw data: `F:\Spike2\builder\elvira\build\sp4li\speed-go3\` and `speed-go4\`. Al
 | L1, playfield art | l1b | - | 4.83 | 5.70 | 0 | 0.4 | 2026-12-22 |
 | L1 to L6 (playfield, plastics, ramps, crypt, back panel), today's light | l6a (M7.1) | - | **5.29** | **6.27** | 0 | 0.8 in play, none in the lamp show | 2026-12-22 |
 
+| L1 to L8: all the art, the light plan, steps 1 and 2 | r187m71 (M7.1) | - | **4.10** | **5.02** | 0 | **2.0 in play, 1.1 in the lamp show** | 2026-12-22 |
+
+**r187m71, 3:59 AM: it passes, no further saving is needed.** Measured at 3840 x 2160, milliseconds per frame:
+
+| Run | Scene | Mean | 99 % | Highest | Over 6.1 | Frames |
+|:--|:--|--:|--:|--:|--:|--:|
+| As built | in play, 88 s | 2.88 | **4.10** | 5.36 | 0 | 12501 |
+| As built | lamp show | 2.90 | **5.02** | 5.49 | 0 | 1202 |
+| As built, again | lamp show | 2.96 | 4.95 | 5.42 | 0 | 1203 |
+| No playfield reflection (step 4) | lamp show | 2.63 | 4.58 | 5.08 | 0 | 1202 |
+| Reflection of still parts and balls only (step 5) | lamp show | 2.74 | 5.05 | 6.61 | 1 | 1202 |
+
+No late frame in any run. Against l6a (same art, old light) the mean in play fell by 1.28 and the 99 % value by 1.19. In the 6 s between the lamp show and the game 2 of 831 frames were over 6.1
+(highest 6.63): the ROM is still booting then. If a saving is ever needed, take the playfield reflection off altogether: 0.27 to 0.33 on the mean, and it shows less than step 5 (looks-light.md, section 4).
+Raw data: `F:\Spike2\builder\elvira\build\sp187\speed-go11\`.
+
+**What r187m71 still pays for,** one part at a time (4:13 AM, all lamps lit, one ball; the base came back 11 times at 2.88 to 2.94, 99 % 4.29 over 3651 frames): playfield reflection 0.27, small parts 0.19,
+fill lights 0.18, all bulbs with the fills 0.15, bloom 0.11, light from below 0.05, inserts 0.04, ball 0.03, clear parts 0.02, lamp faces and ball shadows nothing measurable. With all of that off 2.47 is left.
+Steps of 2 s: good to about 0.03. Raw data: `speed-go12\`.
+
 **l6a, 3:02 AM:** in play a mean of 4.16 (l1b 3.61, no art 3.47), so L2 to L6 cost 0.55 on average and 0.46 at 99 %. 2 of 12501 frames were over 6.1, highest 6.23, no late frame. In the lamp show, which
 runs while the game boots, 29 of 1203 frames were over 6.1 (highest 6.71), also without a late frame. That scene does not happen in play, but it fails the limit. Raw data:
-`F:\Spike2\builder\elvira\build\sp6li\speed-go5\`. Next: the same with the light plan and steps 1 and 2 (plans `go7.json`, `go8.json` in `sp6li\plans\`).
+`F:\Spike2\builder\elvira\build\sp6li\speed-go5\`.
