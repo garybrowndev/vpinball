@@ -13,6 +13,11 @@
 # a table). They are numbered after the SERVER runs and share the sweep (AT_SHARDS = Runs + CabinetRuns); their logs land in
 # the same run<k>\at.log layout, so one plot_tracks call reads both machines. -Runs 0 -CabinetRuns N = cabinet only.
 #   pwsh -File Play-Test.ps1 -Title ehoh -Rev r76 -Runs 2 -CabinetRuns 3 -Tag both1
+# -Scenario runs only the situations you name, without a rebuild (Gary, 2026-12-21: put the ball in the right place, run just
+# that a few times, track the path). One string each; the report prints every path with speeds and marks the hits:
+#   -Scenario 'lane corner: 61,480 2,-27 roll 1 x5 expect 32 83', 'flip:R:75 x3 expect 32'   (add 'gate' to open the control gate)
+#   'trunk open: 225,860 -2,-34 roll 0.5 x3 after 25 26 27 wait 4 expect 34'   (after = switches closed first, as if hit: what the
+#   game needs before the shot counts; wait = seconds for its motor, default 2)
 # -Tag puts this play test's runs in build\<Rev>\<Tag>\ (a new folder), so repeated tests of one build never mix logs.
 param(
    [Parameter(Mandatory)][string]$Title,
@@ -23,11 +28,12 @@ param(
    [int]$Fps = 60,
    [int]$CabinetRuns = 0,
    [string]$Tag = '',
+   [string[]]$Scenario = @(),    # only these situations: 'name: x,y vx,vy [roll 0..1] [xN] [gate] [after 25 26 27 [wait 2]] [expect 32 83]' or '<item> [xN] [after ...] [expect ...]'
    [int]$Copies = 0,             # with -On: how many copies in all (instead of -Runs / -CabinetRuns)
    [Alias('Machine')][ValidateSet('auto', 'server', 'cabinet')][string]$On = 'auto',   # -Machine works too ($Host is reserved)
    [int]$CabinetMax = 3,         # measured 2026-12-21 (SKILL.md "Cabinet test runs"): 3 copies hold real time, 4 don't
    [string]$SlotDir = 'F:\Spike2\builder\slots',
-   [int]$MaxServerCopies = 3,   # Gary, 2026-12-21: at most 3 VPX on SERVER at once, all sessions counted (4 froze his RDP)
+   [int]$MaxServerCopies = 3,   # Gary, 2026-12-21 5:50 PM: 3, all sessions counted (4 froze his RDP; 2 for a while that day, before the restart and the below-normal priority)
    [string]$Work = 'F:\Spike2\builder',
    [string]$Ini = 'F:\Spike2\builder\test\server-test.ini',
    [string]$PinMameBase = 'F:\Spike2\builder\pinmame-test',   # roms junction + nvram the runs copy
@@ -97,10 +103,36 @@ $total = $Runs + $CabinetRuns
 if ($total -lt 1) { throw 'nothing to run' }
 $items = Join-Path $out 'test-items.json'
 $buildDir = $out   # build-info.json, test-items.json, spec.json
+$env:AT_SCENARIO = ''
+$cases = [ordered]@{}
+if ($Scenario) {
+   $n = '-?\d+(?:\.\d+)?'
+   $rows = foreach ($c in $Scenario) {
+      $rep = if ($c -match '\sx(\d+)\b') { [int]$Matches[1] } else { 3 }
+      [string[]]$exp = if ($c -match '\sexpect\s+([\d ,]+)') { $Matches[1] -split '[ ,]+' | Where-Object { $_ } } else { @() }   # typed: one switch stays a list
+      $gate = if ($c -match '\sgate\b') { 1 } else { 0 }
+      $first = if ($c -match '\safter\s+([\d ,]+)') { @($Matches[1] -split '[ ,]+' | Where-Object { $_ }) -join ',' } else { '' }
+      $wait = if ($c -match "\swait\s+($n)") { $Matches[1] } else { '2' }
+      if ($c -match "^\s*([^:;|]+):\s*($n),($n)\s+($n),($n)") {
+         $m = $Matches; $name = $m[1].Trim(); $roll = if ($c -match "\sroll\s+($n)") { $Matches[1] } else { '0' }
+         $cases["shot:$name"] = $exp; "$name;$($m[2]);$($m[3]);$($m[4]);$($m[5]);$roll;$rep;$gate;$first;$wait"
+      } elseif ($c -match '^\s*((?:flip|shot|plunge|dwell):.+?)(?=\s+(?:x\d+|gate|expect|after|wait|roll)\b|\s*$)') {
+         $name = $Matches[1]; $cases[$name] = $exp; "$name;;;;;;$rep;$gate;$first;$wait"
+      } else { throw "cannot read the scenario '$c' (name: x,y vx,vy [roll 0..1] [xN] [gate] [expect 32 83])" }
+   }
+   $env:AT_SCENARIO = $rows -join '|'
+   "scenario: $env:AT_SCENARIO"
+   if (-not $Tag) { throw '-Scenario needs a -Tag (a new folder per try, so paths can be compared)' }
+}
 if ($Tag) { $out = Join-Path $out $Tag }   # the runs, shots, load and plots of this play test; the build stays one up
 foreach ($k in 0..($total - 1)) { if (($k -ge $Runs -or $CabinetRuns) -and (Test-Path (Join-Path $out "run$k\at.log"))) { throw "run$k\at.log exists in $out (a new -Tag keeps tests apart)" } }
 $shots = Join-Path $out 'shots'
 New-Item -ItemType Directory -Force $shots | Out-Null
+$checks = $spec
+if ($cases.Count) {   # the report checks only these situations; the table's parts stay (ramps, for the hop filter)
+   $checks = Join-Path $out 'scenario.json'
+   [ordered]@{ scenario = $cases; parts = $s.parts } | ConvertTo-Json -Depth 30 | Set-Content -LiteralPath $checks -Encoding utf8
+}
 $invoke = Join-Path $skill '..\vpx-table-author\shared\scripts\Invoke-Vpx.ps1'
 $baseIni = Get-Content $Ini -Raw
 $t0 = Get-Date
@@ -262,7 +294,7 @@ for ($k = 0; $k -lt $Runs; $k++) {
       param($i, $v, $n, $p, $sec, $shard, $shards, $suite)
       $env:AT_SHARD = $shard; $env:AT_SHARDS = $shards; $env:AT_SUITE = $(if ($suite) { '1' } else { '' })
       & pwsh -NoProfile -File $i -Command Play -Source $v -Ini $n -PrefPath $p -TimeoutSec $sec 2>&1
-   } -ArgumentList $invoke, $runVpx, $runIni, (Join-Path $rd 'pref'), $Seconds, $k, $total, [bool]$Suite
+   } -ArgumentList $invoke, $runVpx, $runIni, (Join-Path $rd 'pref'), $Seconds, $k, $total, ([bool]$Suite)   # brackets: without them the argument is the text '[bool]False', which is true
    $slotOf[$k] = $slot
    $logSrc[$k] = Join-Path $rd 'pref\vpinball.log'
    # a caption window under the copy: which test item is running, in a plain sentence, and the time left (Gary,
@@ -270,12 +302,12 @@ for ($k = 0; $k -lt $Runs; $k++) {
    $capJobs += Start-Job -ScriptBlock {
       param($c, $lg, $it, $k, $n, $sec, $x, $su)
       & pwsh -NoProfile -STA -File $c -Log $lg -Items $it -Run $k -Runs $n -Seconds $sec -X $x -Y 900 -Width 360 -Suite:$su 2>&1
-   } -ArgumentList $cap, $logSrc[$k], $items, $k, $total, $Seconds, $x, [bool]$Suite
+   } -ArgumentList $cap, $logSrc[$k], $items, $k, $total, $Seconds, $x, ([bool]$Suite)
    "run${k}: SERVER slot $slot (x $x) at $((Get-Date).ToString('HH:mm:ss'))"
    for ($i = 0; $i -lt 5; $i++) { Start-Sleep -Seconds 1; Step-Watch }   # stagger, and let this copy show up before the next count
    $new = @(Get-Process VPinballX* -ErrorAction SilentlyContinue | Where-Object { $_.Id -notin $before } | ForEach-Object Id)
    $script:myPids += $new
-   foreach ($id in $new) { $pidRun[$id] = $k }
+   foreach ($id in $new) { $pidRun[$id] = $k; try { (Get-Process -Id $id).PriorityClass = 'BelowNormal' } catch { } }   # Gary works on SERVER: his windows come first
 }
 while (@($jobs.Values | Where-Object State -eq 'Running').Count -or $cabLive) {
    Start-Sleep -Seconds 1
@@ -318,7 +350,7 @@ if ($Suite) {   # the pre-install suite's own report (shot windows, n/N made, en
    $bspec = Join-Path $buildDir 'spec.json'; if (-not (Test-Path $bspec)) { $bspec = $spec }
    python -X utf8 (Join-Path $PSScriptRoot 'suite_report.py') ($logs -join ';') $bg (Join-Path $out 'suite') $bspec $buildDir
 } else {
-   python -X utf8 (Join-Path $PSScriptRoot 'plot_tracks.py') ($logs -join ';') $bg (Join-Path $out 'tracks') $spec
+   python -X utf8 (Join-Path $PSScriptRoot 'plot_tracks.py') ($logs -join ';') $bg (Join-Path $out 'tracks') $checks
 }
 $plotCode = $LASTEXITCODE
 # every run's log, reviewed: script errors, dialogs, missing files and sounds, plugin errors (Gary, 2026-12-21: "you
