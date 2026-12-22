@@ -153,12 +153,17 @@ def strip(line, width):
     return (p + n).tolist() + (p - n)[::-1].tolist()
 
 
-def standing(spec):
+def standing(spec, looks=None, here='.'):
     """what the spec puts on the playfield: (name, outline, lowest, highest). A clear ramp is left out (the playfield shows through it;
-    its walls come from the plastics file)"""
-    out = []
+    its walls come from the plastics file). Of a wire ramp only the wires hide something, when the looks file has them drawn (wire_look.py)"""
+    out, drawn = [], next((a for a in (looks or {}).get('add', []) if a['by'] == 'wire_look'), None)
+    if drawn:
+        import wire_look
+        out, drawn = wire_look.shapes(spec, lc.load(os.path.join(here, drawn['file'])) if 'file' in drawn else None)
     for p in spec['parts']:
         t, n = p['type'], p['name']
+        if drawn and n in drawn:
+            continue
         if t == 'wall' and (p.get('visible', True) or 'guide' in p):
             o = p.get('points')
             if o is None:
@@ -254,7 +259,7 @@ def make(spec_path, work, map_path=None, fresh=False):
             pdoc = lc.load(q)
         else:
             print('playfield image: WARNING: no %s: plastics, domes and ramp walls stay printed on the playfield' % mk['plastics'])
-    shapes = [s for s in standing(spec) if s[0] not in mk.get('skip', [])] if mk.get('parts') else []
+    shapes = [s for s in standing(spec, looks, here) if s[0] not in mk.get('skip', [])] if mk.get('parts') else []
     code = b''.join(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), f), 'rb').read() for f in ('playfield_image.py', 'continue_art.py', 'looks_camera.py'))
     key = hashlib.sha256(code + json.dumps([pf, looks['photos'], [i[2].tolist() for i in lc.inserts(lights)], shapes, pdoc and [pdoc.get(n) for n in ('plates', 'occluders', 'thickness')],
                                             tb['width'], tb['height']], sort_keys=True).encode()).hexdigest()[:20]

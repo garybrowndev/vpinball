@@ -8,7 +8,7 @@
  ],
  "_rule": "What is seen stands where the ball hits: a rail's face is the wall's own outline, a post has the spec's radius, a rubber's outside is the spec's radius + thickness, a bracket's front is the front of VPX's target. Where the real part differs it is said below.",
  "root": "F:/Spike2/builder/elvira",
- "out": "models/hardware2c",
+ "out": "models/hardware2d",
  "blender": "F:/Spike2/builder/tools/blender-5.3.1/Blender Foundation/Blender 5.3/blender.exe",
  "image": "Hw2Atlas",
  "mirror": {
@@ -143,7 +143,14 @@
      "shape": {"rail": "wall:TrunkBackGuide", "from": [84, 838], "to": [99, 922], "thick": 3, "h": [0, 46.5], "cell": "brushed", "top": "edge"},
      "_h": "estimated: just under the plate that stands over it (LeftStrip99 51)"
     },
-    {"shape": {"rail": "wall:CryptRightWall", "thick": 3, "h": [0, 28], "cell": "brushed", "top": "edge"}, "_h": "measured: its upper edge in both overhead photos (22 to 30 and 26 to 34)"},
+    {
+     "shape": {"rail": "wall:CryptRightWall", "from": [831, 690], "to": [775, 803], "thick": 3, "h": [0, 28], "cell": "brushed", "top": "edge"},
+     "_h": "measured: its upper edge in both overhead photos (22 to 30 and 26 to 34). Not its back edge at y 690: that stands in the doorway, where the scoop swings"
+    },
+    {
+     "shape": {"slab": [[775, 803], [775, 705], [778, 705], [778, 803]], "h": [0, 28], "cell": "brushed", "top": "edge"},
+     "_what": "the same wall's side to the alley, from in front of the scoop (its side plates reach y 699: check_moves.py)"
+    },
     {
      "shape": {"rail": "wall:RightBankBlockTop", "from": [784, 1049], "to": [866, 880], "thick": 3, "h": [0, 50], "cell": "brushed", "top": "edge"},
      "_h": "measured: beside the sleeve in 39774039; both overhead photos 46 to 54"
@@ -250,14 +257,14 @@
    "edge": 0.6
   },
   "Hw2Rubber": {"roughness": 0.4, "glossy_color": 2105376, "edge": 0.4},
-  "Hw2Gloss": {"_why": "hard clear plastic, drawn solid", "roughness": 0.85, "glossy_color": 8421504, "clearcoat_color": 4210752},
+  "Hw2Gloss": {"_why": "hard clear plastic, drawn solid", "roughness": 0.85, "glossy_color": 3158064, "clearcoat_color": 1052688},
   "Hw2Clear": {
    "_why": "the clear moulded lane guides (69aa712f shows their edge under the print)",
    "roughness": 0.9,
-   "opacity": 0.3,
-   "base_color": 15395562,
-   "glossy_color": 6316128,
-   "clearcoat_color": 8421504,
+   "opacity": 0.12,
+   "base_color": 9474192,
+   "glossy_color": 3158064,
+   "clearcoat_color": 3158064,
    "is_opacity_active": true
   }
  },

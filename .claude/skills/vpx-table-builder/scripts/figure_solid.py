@@ -331,6 +331,10 @@ def walls(solid, inner, gray, off, seeds, lanes=()):
         reach[(over[-1] if len(over) else y - 400):np.flatnonzero(inner[:, a])[-1] + 1, a:b] = True
     out = []
     for m, x0, y0 in without_holes(~reach & inner):
+        g = gray[y0:y0 + m.shape[0], x0:x0 + m.shape[1]][m]
+        if m.sum() < 2500 and (g < 110).mean() < 0.01:       # a corner of wood between inserts, nothing stands there
+            reach[y0:y0 + m.shape[0], x0:x0 + m.shape[1]] |= m
+            continue
         p = contour(m) + [x0 + off, y0 + off]
         out.append({'pts': simplify(p, 1.6).tolist(), 'area': int(m.sum()), 'box': [int(x0 + off), int(y0 + off), int(x0 + off + m.shape[1]), int(y0 + off + m.shape[0])]})
     out.sort(key=lambda o: -o['area'])

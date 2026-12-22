@@ -67,7 +67,10 @@ three ramps, VPW physics, and the crypt, house, trunk and garage driven by the R
      this file says p17, p22 or p38 it means Elvira's switch, light and rubber figure.
    - Geometry: `scripts/render_figure.py` renders the switch figure at **1 px = 1 VPX unit** (`manual\pf_switches.png`; the frame goes in
      the spec); `scripts/register_figure.py` lines the rubber figure up with it (`manual\pf_rubbers.png`; drawn without ramps, so
-     walls come from this one: lesson 68). Then read positions off zoomed, gridded crops.
+     walls come from this one: lesson 68).
+   - Places: `scripts/read_figures.py` reads switches, inserts, posts, flippers and walls from those figures by itself, each with a
+     confidence, and `scripts/draft_spec.py` makes the first draft of the spec and `look.html`, a small picture of everything that still
+     needs a look. Only those are read off zoomed, gridded crops. What it finds and what not: `references/figures.md`.
    - The test ROM folder with Guided Setup done: `scripts/New-TestRom.ps1 -Set <set> -WorkFolder <work_folder>`; look at its picture.
    **Rules first, before modelling** (Gary, 2026-12-21): write `titles/<set>/rules.md` like `titles/ehoh/rules.md`: every shot
    with its flipper, its switches in order, what must be hit first and where the ball returns; the same for each plunge
@@ -75,8 +78,9 @@ three ramps, VPW physics, and the crypt, house, trunk and garage driven by the R
    readme inside the ROM zip (`data/*README*`), then a rulesheet and two videos. How: `references/how-pinball-plays.md`
    section 9. The spec, the shot `expect` lists and the suite's `made`/`end` come from this file, never from memory.
 2. **Spec** - `titles/<set>/spec.json`: parts in VPX units, `src` for where each value came from, `approx` for
-   hand-read ones. `scripts/new_title.py new` writes it with every number from the device list and puts each device without a position
-   under `unplaced`, with a guessed part type and milestone; `new_title.py left <spec>` shows what is left. What each part needs, and
+   hand-read ones. `scripts/draft_spec.py` writes it: every number from the device list (`new_title.py`), every place it could read
+   from the figures; each device without a position stays under `unplaced`, with a guessed part type and milestone;
+   `new_title.py left <spec>` shows what is left. What each part needs, and
    the smallest set that plays: `references/spec-format.md`. The tests take their places (shooter lane, flipper heights, outlanes) from the
    spec (`scripts/table_places.py`); that page's last section says what is still Elvira's. `<set>` in a path is the set's name up to the first `_` (`ehoh`, `munsters`).
    Switch/coil numbers only from the manual + device CSV, never from vpmu-patcher maps. Lamps come
@@ -575,6 +579,9 @@ copies per play test. Re-measure after a VPX, VPMU or table change that adds loa
 | `scripts/Get-DeviceList.ps1` | VPMU's device list of a set (every switch, coil, motor, lamp) and its cabinet numbers, offline |
 | `scripts/manual_index.py` | A manual's figures by name with page and frame, its parts pages, and all its numbers checked against the device list; exit 1 on a difference |
 | `scripts/new_title.py` | `new`: a spec skeleton with every number from the device list; `left`: the devices without a place, per milestone |
+| `scripts/read_figures.py` | Part places from the manual's figures, drawings and pictures alike: switches, inserts, posts, bands, flippers, slings, walls, drains, each with a confidence and how it was found (`references/figures.md`). Uses `figure_lines.py` (the drawing's lines as shapes), `figure_labels.py` (the numbers), `figure_align.py` (pages lined up), `figure_parts.py` (what a shape can be), `figure_solid.py` (walls: where a ball can't go) |
+| `scripts/draft_spec.py` | The first draft of a spec from those places, its lights file, and `look.html` with a picture of everything to look at |
+| `scripts/check_figures.py` | How well the reading did against a finished spec: hit rate and distance per kind, walls by what a ball touches |
 | `scripts/New-TestRom.ps1` | A title's own ROM folder for tests, with Stern's Guided Setup done, and a picture to check that |
 | `scripts/Build-Table.ps1` | The whole offline build for one revision, with receipts |
 | `scripts/gen_table.py` | spec.json -> VPZ folder pack (parts cloned from `src/assets/exampleTable.vpz`), script from `templates/` |
@@ -594,6 +601,7 @@ copies per play test. Re-measure after a VPX, VPMU or table change that adds loa
 | `scripts/playfield_image.py` (+ `continue_art.py`) | The playfield image from a photo laid flat: raised parts cut out by part, filled from a second photo, from the art beside them, or from "ground", the print's real layout drawn by outline and colour. Kept in the work folder until something it is made of changes |
 | `scripts/check_looks.py` | The built playfield image against the drawing: every insert's place, the known points, every insert light's image. Exit 1 above the limit |
 | `scripts/photo_cam.py` | Where the camera stood: several photos solved together with the points they share (plan from the manual's figure, heights free). Gives heights too. Data: the title's `looks-*.json` |
+| `scripts/wire_look.py` | **Wire ramps** from the spec's own ramps (`ramp_type` 1 to 5): rails where a ball rolls on them, cross wires, uprights on what stands below, end ring; one still mesh for all of them, collision untouched. `--check`, `--side <png>` without VPX. `references/spec-format.md`, "A wire ramp" |
 | `scripts/plates.py` | Toys made of flat printed faces: sizes in `looks-*.json` -> one `.glb` per moving part + a texture atlas cut from the photos; picture beside the photo from the same camera, corner errors, faces too close to a ball path. Results stay outside the repo |
 | `scripts/toy_cam.py` | Cameras for **figures** (gargoyle, skull; method and traps in `references/toys-3d.md`): as `photo_cam.py`, plus one figure that stands in several copies, solved as one shape, so every photo of every copy counts |
 | `scripts/toy_mesh.py` | A figure's shape from measured numbers: rounded bodies, limbs, cuts, sheets -> closed mesh, fewer triangles, texture layout with computed colours (no photo in it), and the `.glb` VPX reads; `toy_mesh.py <file.glb>` checks one |

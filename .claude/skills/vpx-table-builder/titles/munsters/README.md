@@ -114,7 +114,7 @@ Checked 2026-12-22 against `../../references/looks-runbook.md`, section 1. **Loo
 | The player's view | The same cabinet: the values in `legacy_view.py`; read his ini again before the first still |
 
 - **As soon as the manual, the photos and the inserts' places are here:** cameras, outlines of the plates, sizes of the toys, the list of sounds. **Only after M5:** ramps, hardware, joining.
-- **New against the first title:** two wire ramps (no script gives them a look yet), and figures: Herman, the Dragula car, and Spot, who moves with the trap door. Lamps 89 to 92
+- **New against the first title:** two wire ramps (`scripts/wire_look.py` draws them; their wire, distances and feet have to be measured on p48 and in the photos), and figures: Herman, the Dragula car, and Spot, who moves with the trap door. Lamps 89 to 92
   sit in the back panel.
 
 ## Guided Setup
@@ -130,6 +130,9 @@ rules and for which shot is where, read them before looking for videos (`vpmu_vi
 ## Next steps
 
 1. Get the manual (list above). Then `manual_index.py source\Munsters_Pro_web.pdf manual --devices devices\munsters_128.csv`.
-2. Put page, frame and height into `spec.json` (`table`), render the switch figure (`render_figure.py`), register the rubber figure.
-3. Place the 18 M1 lines of `unplaced`, following `references/spec-format.md`. Overlay, then the review gate.
+2. `read_figures.py`, then `draft_spec.py` with `--work munsters` (`references/figures.md`). Go through `look.html` and `walls.png`. The draft takes the
+   place of `spec.json` here: it is made from the same device list. This is the reader's first manual besides Elvira's: check it more
+   closely than the confidences say. Two things Elvira doesn't have: two targets on one switch (28, 31), two left return lanes.
+3. Render the switch figure (`render_figure.py`), register the rubber figure. What is left of M1 in `unplaced`: `references/spec-format.md`. Overlay,
+   then the review gate.
 4. `Build-Table.ps1 -Title munsters -Rev r1 -AutoTest`.

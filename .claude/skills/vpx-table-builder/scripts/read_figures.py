@@ -278,36 +278,51 @@ def slot_on(rub, x, y, rot):
     return None if a is None or b is None else a - 0.6 * b
 
 
-def find_slot(rub, near, reach=80):
-    """Looks for a rollover slot on the rubber figure round a place, in every direction: (score, x, y, rot)."""
-    best = (0, 0, 0, 0)
-    c = np.array(near)
+def slots_on(rub, man):
+    """Every rollover slot the rubber figure shows: its outline, no line a little outside it, bare wood round it. [{'x', 'y', 'rot', 'proof'}]"""
+    s = rub.strong[-rub.off:-rub.off + man.height, -rub.off:-rub.off + man.width].astype(np.float32)
+    H, W = s.shape
+    found, st, edge = [], 3, 56
     for rot in range(0, 180, 6):
-        for step, spread, about in ((3, reach, c), (1, 4, None)):
-            if about is None:
-                about = np.array(best[1:3])
-                if best[0] < 0.55 or best[3] != rot:
-                    break
-            g = np.arange(-spread, spread + 1, step)
-            X, Y = np.meshgrid(about[0] + g, about[1] + g)
-            q = np.stack([X.ravel(), Y.ravel()], 1)
-            o, w = stadium(0, 0, rot, n=14), stadium(0, 0, rot, FP.SLOT + 11, 19.8, n=14)
-            f = lambda s: rub.at(rub.strong, (q[:, None] + s[None]).reshape(-1, 2)).reshape(len(q), -1).mean(1)
-            v = f(o) - 0.6 * f(w) - 0.004 * np.hypot(*(q - c).T)     # the nearer one, when two look alike
+        tot = np.zeros((len(range(edge, H - edge, st)), len(range(edge, W - edge, st))), np.float32)
+        for pts, k in ((stadium(0, 0, rot, n=12), 1.0), (stadium(0, 0, rot, FP.SLOT + 11, 19.8, n=12), -0.6)):
+            for dx, dy in np.rint(pts).astype(int):
+                tot += k / len(pts) * s[edge + dy:H - edge + dy:st, edge + dx:W - edge + dx:st]
+        top = tot > 0.5                                  # only the best place of its neighbourhood
+        big = np.pad(tot, 2, constant_values=-9)
+        for dy in range(-2, 3):
+            for dx in range(-2, 3):
+                if dx or dy:
+                    n = big[2 + dy:2 + dy + tot.shape[0], 2 + dx:2 + dx + tot.shape[1]]
+                    top &= tot >= n if (dy, dx) > (0, 0) else tot > n
+        ys, xs = np.nonzero(top)
+        found += [(float(tot[y, x]), int(x * st + edge), int(y * st + edge), rot) for y, x in zip(ys, xs)]
+    move = np.array([[dx, dy] for dx in (-3, -1.5, 0, 1.5, 3) for dy in (-3, -1.5, 0, 1.5, 3)])
+
+    def alone(x, y, rot, wood, on):
+        """Bare wood round it, and its long sides don't run on past the ends, as a rail's or a leader line's do."""
+        ring = stadium(x, y, rot, FP.SLOT + 18, 26)
+        bare = (np.abs(rub.at(rub.gray, ring).astype(int) - rub.grey) < 9)[~rub.at(rub.hidden, ring)]
+        c, u = np.array([x, y]), np.array([math.cos(math.radians(rot)), math.sin(math.radians(rot))])
+        w = np.array([-u[1], u[0]]) * 4.4
+        past = rub.at(rub.strong, [c + e * u * (FP.SLOT / 2 + k) + f * w for e in (1, -1) for f in (1, -1) for k in (4, 5, 6, 7)])
+        return len(bare) and bare.mean() > wood and past[:8].mean() < on and past[8:].mean() < on and rub.at(rub.hidden, stadium(x, y, rot)).mean() < 0.3
+    out, tried = [], []
+    for v, x, y, rot in sorted(found, reverse=True):
+        if any(abs(x - q[0]) + abs(y - q[1]) < 7 and abs((rot - q[2] + 90) % 180 - 90) < 13 for q in tried) or any(dist((x, y), (q['x'], q['y'])) < 14 for q in out) or not alone(x, y, rot, 0.55, 0.9):
+            continue
+        tried.append((x, y, rot))
+        best = (0.0, x, y, rot)
+        for r in range(rot - 5, rot + 6):
+            f = lambda q: rub.at(rub.strong, (move[:, None] + [x, y] + q[None]).reshape(-1, 2)).reshape(len(move), -1).mean(1)
+            v = f(stadium(0, 0, r)) - 0.6 * f(stadium(0, 0, r, FP.SLOT + 11, 19.8))
             i = int(np.argmax(v))
             if v[i] > best[0]:
-                best = (float(v[i]), float(q[i, 0]), float(q[i, 1]), rot)
-    s, x, y, rot = best
-    s += 0.004 * dist((x, y), c)
-    best = (s, x, y, rot)
-    if s > 0.5:
-        for r in range(rot - 5, rot + 6):
-            for dx in (-2, -1, 0, 1, 2):
-                for dy in (-2, -1, 0, 1, 2):
-                    v = slot_on(rub, x + dx, y + dy, r)
-                    if v is not None and v > best[0]:
-                        best = (v, x + dx, y + dy, r)
-    return best
+                best = (float(v[i]), x + move[i, 0], y + move[i, 1], r)
+        v, x, y, rot = best
+        if v > 0.85 and alone(x, y, rot, 0.75, 0.7):
+            out.append({'x': float(x), 'y': float(y), 'rot': float(rot % 180), 'proof': float(v)})
+    return out
 
 
 # ---- switches ----
@@ -321,8 +336,12 @@ def switches(man, rows, labels, shapes, rub, report):
         s['proof'] = slot_on(rub, s['x'], s['y'], s['rot']) if rub.ok else None
         # a half hidden slot: which way it goes on is a guess until the other figure shows it
         s['base'] = 0.95 if s['proof'] is not None and s['proof'] > 0.5 or s['whole'] else 0.6 if s['seen'] > 34 else 0.35
+    if rub.ok:
+        for q in slots_on(rub, man):
+            if all(dist((q['x'], q['y']), (s['x'], s['y'])) > 12 for s in slots if s['base'] > 0.9):
+                slots.append({**q, 'length': FP.SLOT, 'whole': True, 'seen': FP.SLOT, 'base': 0.7, 'rubber': True})       # a rail can look like one
     best = sorted(slots, key=lambda s: (-s['base'], -(s['proof'] or 0), -s['seen']))
-    slots = [s for i, s in enumerate(best) if all(abs(s['x'] - o['x']) + abs(s['y'] - o['y']) > 60 or dist((s['x'], s['y']), (o['x'], o['y'])) > 45 or abs((s['rot'] - o['rot'] + 90) % 180 - 90) > 6 for o in best[:i])]
+    slots = [s for i, s in enumerate(best) if all(dist((s['x'], s['y']), (o['x'], o['y'])) > 45 or abs((s['rot'] - o['rot'] + 90) % 180 - 90) > 6 for o in best[:i])]
     faces = FP.faces(seg)
     caps = [dict(c, src='switch figure') for c in FP.caps(shapes)]
     if rub.ok:
@@ -348,13 +367,8 @@ def switches(man, rows, labels, shapes, rub, report):
     for l, (j, c, more) in zip(ls, pair(ls, slots, lambda l, s: dist((l['x'], l['y']), (s['x'], s['y'])) + 60 * (0.95 - s['base']), 105)):
         n = l['numbers'][0]
         s = slots[j] if j is not None else None
-        if (s is None or s['base'] < 0.6) and rub.ok:
-            v, x, y, rot = find_slot(rub, (l['x'], l['y']))
-            if v > 0.7:
-                add(l, n, 'trigger', x, y, sure(0.8, 99, l['score']), 'slot, on the rubber figure only', rot=round(rot, 1))
-                continue
         if s:
-            how = 'slot, whole' if s['whole'] and s['length'] > 74 else 'slot, one end hidden%s' % (', whole on the rubber figure' if s['base'] > 0.9 else '')
+            how = 'slot, on the rubber figure only' if s.get('rubber') else 'slot, whole' if s['whole'] and s['length'] > 74 else 'slot, one end hidden%s' % (', whole on the rubber figure' if s['base'] > 0.9 else '')
             add(l, n, 'trigger', s['x'], s['y'], sure(s['base'], more, l['score']), how, rot=round(s['rot'], 1))
     # stand-up targets: the face
     ls = of('target')
@@ -412,7 +426,7 @@ def insert_places(man, shapes, rub, solid, slabels):
                 inside = np.concatenate([c + (p - c) * k for k in (0.2, 0.45, 0.7)])
                 v = rub.at(rub.gray, inside)[~rub.at(rub.hidden, inside)]
                 s['on'] = bool(d > 0.7 and len(v) and np.percentile(v, 5) > 120)
-        s['base'] = 0.95 if s['on'] else 0.7 if s['on'] is None and s['whole'] else 0.35 if s['on'] is None else 0.1    # 0.1: not in the wood
+        s['base'] = 0.95 if s['on'] else (0.7 if rub.ok else 0.8) if s['on'] is None and s['whole'] else 0.35 if s['on'] is None else 0.1    # 0.1: not in the wood
         s['from'] = 'switch figure' + (', and on the rubber figure' if s['on'] else '')
         out.append(s)
     if rub.ok:
@@ -574,6 +588,7 @@ def base_solid(man, rub):
     grey = FS.wood(rub.gray, inner & ~rub.hidden)
     s = FS.standing(rub.gray, grey) & ~rub.hidden
     s[~inner] = True
+    rub.grey = grey
     rub.flat, rub.items = FS.flat_things(rub.gray, s)
     more, items = FS.windows(rub.gray, grey)
     rub.flat |= more & inner
@@ -676,7 +691,7 @@ def slings(man, outlines, sw, flips, screws):
             t.append(p + (p - c) / dist(p, c) * 8)          # the rubber runs round the post
         t.sort(key=lambda q: q[1])                          # the top corner first
         rest = sorted(t[1:], key=lambda q: -q[0] if left else q[0])   # then the one toward the middle: these two carry the rubber face
-        out.append({'switch': s['switch'], 'side': 'left' if left else 'right', 'points': [[round(float(v), 1) for v in q] for q in (t[0], rest[0], rest[1])], 'conf': 0.55 + 0.05 * n, 'how': 'the solid by the number, reduced to three corners, %d of them at a screw' % n})
+        out.append({'switch': s['switch'], 'side': 'left' if left else 'right', 'points': [[round(float(v), 1) for v in q] for q in (t[0], rest[0], rest[1])], 'conf': round(0.55 + 0.05 * n, 2), 'how': 'the solid by the number, reduced to three corners, %d of them at a screw' % n})
     return out
 
 
@@ -713,15 +728,15 @@ def read(a):
     print(json.dumps(report['pages'], indent=1), flush=True)
     lab = {n: man.labels(n, of(k)) for n, k in (('switches', 'switch'), ('lights', 'lamp'), ('drivers', 'coil'))}
     rub = Rubber(man)
+    solid = inner = ln = None
+    if rub.ok:
+        solid, inner, report['wood_grey'] = base_solid(man, rub)
     sw, slots, lost_sw = switches(man, of('switch'), lab['switches'], shapes, rub, report)
     flips = sorted(FP.bats(shapes), key=lambda f: (-f['y'], f['x']))
     low = [f for f in flips if f['y'] > 0.7 * man.height]
-    solid = inner = ln = None
     for s in sw:
         if re.search(r'^shooter lane$', s['name'], re.I) and lane(man, shapes, s['x'], s['y']):
             ln = (*lane(man, shapes, s['x'], s['y']), s['y'])
-    if rub.ok:
-        solid, inner, report['wood_grey'] = base_solid(man, rub)
     ins = insert_places(man, shapes, rub, solid, lab['switches'])
     la, lost_la = lamps(man, of('lamp'), lab['lights'], ins)
     co, lost_co = coils(of('coil'), lab['drivers'], sw)
