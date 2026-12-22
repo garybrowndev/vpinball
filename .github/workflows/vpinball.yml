@@ -1,6 +1,16 @@
 name: vpinball
 on:
   push:
+    # Fork-local: a push that changes only Claude files (skills, settings, notes) builds nothing.
+    # To build such a commit anyway, start this workflow by hand on its branch.
+    paths-ignore:
+      - '.claude/**'
+      - '**/.claude/**'
+      - 'CLAUDE.md'
+      - '**/CLAUDE.md'
+      - '**/CLAUDE.local.md'
+      - '**/AGENTS.md'
+      - '.mcp.json'
   # pull_request:
   workflow_dispatch:
     inputs:
