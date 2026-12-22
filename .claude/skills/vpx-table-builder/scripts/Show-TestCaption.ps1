@@ -8,14 +8,15 @@ param(
    [Parameter(Mandatory)][string]$Log,
    [Parameter(Mandatory)][string]$Items,
    [int]$Run = 0, [int]$Runs = 1, [int]$Seconds = 600,
-   [int]$X = 20, [int]$Y = 900, [int]$Width = 360, [int]$Height = 150
+   [int]$X = 20, [int]$Y = 900, [int]$Width = 360, [int]$Height = 150,
+   [switch]$Suite   # a suite run (Play-Test -Suite): its items are the suite's, counted in suite_count
 )
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
 $desc = @{}; $total = 0
 if (Test-Path $Items) {
    $j = Get-Content $Items -Raw | ConvertFrom-Json
    foreach ($p in $j.items.PSObject.Properties) { $desc[$p.Name] = $p.Value }
-   $total = [math]::Ceiling($j.count / [math]::Max(1, $Runs))   # each copy runs every Runs-th item (AT_SHARD)
+   $total = [math]::Ceiling($(if ($Suite -and $j.suite_count) { $j.suite_count } else { $j.count }) / [math]::Max(1, $Runs))   # each copy runs every Runs-th item (AT_SHARD)
 }
 $t0 = Get-Date
 $state = @{ pos = 0L; item = 'starting the game (coins, START)'; n = 0; note = '' }

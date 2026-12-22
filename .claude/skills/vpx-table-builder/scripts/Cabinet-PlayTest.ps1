@@ -191,7 +191,7 @@ function Start-CabRuns {
          $vpxArgs = "-PrefPath `"$crd\pref`" -Ini `"$crd\test.ini`" -Play `"$crd\$($Vpx.Name)`""
          $capArgs = "-NoProfile -STA -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$($c.CabDir)\Show-TestCaption.ps1`" -Log `"$crd\pref\vpinball.log`" -Items `"$($c.CabDir)\test-items.json`" -Run $k -Runs $Shards -Seconds $Seconds -X $(20 + 380 * $j) -Y 900 -Width 360"
          @(
-            "`$env:AT_SHARD = '$k'; `$env:AT_SHARDS = '$Shards'; `$env:AT_VPW = '$Vpw'"
+            "`$env:AT_SHARD = '$k'; `$env:AT_SHARDS = '$Shards'; `$env:AT_VPW = '$Vpw'; `$env:AT_SUITE = '$(if ($Suite) { '1' })'"
             "Set-Location (Split-Path $(& $q $Exe))"
             "`$p = Start-Process -FilePath $(& $q $Exe) -ArgumentList $(& $q $vpxArgs) -PassThru"
             "`"started pid `$(`$p.Id) `$(Get-Date -Format s)`" | Set-Content $(& $q "$crd\launcher.log")"
