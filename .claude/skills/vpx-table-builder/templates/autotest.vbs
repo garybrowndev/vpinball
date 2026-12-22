@@ -1004,7 +1004,9 @@ Sub ATKeepClear
 		If atFlip Then
 			run = (atFlipStage >= 0)   ' before that the shot's ball is not chosen yet
 		ElseIf atTrackUntil > 0 Then
-			run = (Left(atTrackName, 5) = "flip:" Or Left(atTrackName, 4) = "aim:")
+			run = (Left(atTrackName, 5) = "flip:" Or Left(atTrackName, 4) = "aim:" Or Left(atTrackName, 10) = "shot:solo ")   ' solo: a replayed ball (same_play.py)
+			' must meet nobody: in rs47 a ball let go at rest was 44 units away after 0.02 s, hit by another one. Other placed balls keep theirs: a lock is
+			' tested with a second ball in play
 		End If
 	End If
 	If Not run Then atOutSince = 0
