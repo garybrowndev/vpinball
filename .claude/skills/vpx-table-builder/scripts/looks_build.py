@@ -5,10 +5,11 @@ The title's looks file (spec table.looks_file) names them:
           {"file": "looks-ramps.json", "by": "ramp_look"},                                    clear ramps, strips, domes, screws (ramp_look.make)
           {"file": "looks-plates.json", "by": "plates", "toys": ["house"],                    .glb meshes with an atlas (plates.py build)
            "material": "PlasticPrint", "follow": {"HouseTurret": {"mech": 3, "axis": "RotZ", "at": [[0, 0], [360, 360]]}}}]
-          {"file": "looks-models.json", "by": "models"},                                      3D figures, on a hinge or standing (place_models.py)
+          {"file": "looks-models.json", "by": "place_models"},                                3D figures, on a hinge or standing (place_models.py)
           {"file": "looks-hardware.json", "by": "hardware"}                                   domes, target faces, other small parts (hardware_look.py)
           "skip" works for ramp_look too: parts another file draws better
   "raise": {"HouseBracketL": 66.7}     a wall of the spec looks this high: a block without collision on top of it. [66.7, [[x, y], ...]]: only there
+  "no_top": ["ShooterLaneWall", ...]   a block whose flat top lies over something better: only its sides are drawn
   "hide": ["RightBankBlock", ...]      parts of the spec that a plate covers: not drawn, still solid
   "material": {"Apron": "ApronSide"}   another material for a part of the spec (looks only: its physics stay)
 "follow": what moves or lights a part. Axis: a primitive's script property (RotX, RotZ, TransZ ...).
@@ -60,7 +61,7 @@ class Looks:
         self.spec_path, self.work = spec_path, work
         for a in self.doc.get('add', []):
             path = os.path.join(here, a['file'])
-            {'plastics_image': self.plastics, 'plates': self.plates, 'ramp_look': self.ramps, 'models': self.at_end, 'hardware': self.at_end}[a['by']](a, path, work, out)
+            {'plastics_image': self.plastics, 'plates': self.plates, 'ramp_look': self.ramps, 'place_models': self.models, 'hardware': self.at_end}[a['by']](a, path, work, out)
         if name:
             spec = load(spec_path)
             for n, h in self.doc.get('raise', {}).items():
@@ -99,8 +100,16 @@ class Looks:
         """ramp_look.py writes into the finished pack itself"""
         self.late.append((os.path.basename(path), a.get('skip', [])))
 
+    def models(self, a, path, work, out):
+        """3D figures: place_models.py gives the same lists as the others. No spec for it: its "caps" lift a whole bracket, "raise" can lift a piece"""
+        walls, meshes, images, materials = importlib.import_module('place_models').make(path, work, os.path.join(out, 'looks'))
+        self.walls += walls
+        self.meshes += meshes
+        self.images.update(images)
+        self.materials.update(materials)
+
     def at_end(self, a, path, work, out):
-        """place_models.py and hardware_look.py want the finished table.json"""
+        """hardware_look.py wants the finished table.json"""
         self.last.append((a['by'], path))
 
     def plates(self, a, path, work, out):
@@ -144,6 +153,8 @@ class Looks:
                 part['side_visible'] = False
             if 'show_bracket' in part:                     # a spinner's wire
                 part['show_bracket'] = False
+        if name in self.doc.get('no_top', []):
+            part['visible'] = False                        # a wall's top; side_visible stays
         m = self.doc.get('material', {}).get(name)
         if m:
             for k in ('top_material', 'side_material', 'material'):
@@ -152,7 +163,7 @@ class Looks:
 
     def check(self, names):
         """names that no part of the spec has, and names used twice"""
-        bad = ['looks file: "%s" is no part of the spec' % n for n in list(self.doc.get('hide', [])) + list(self.doc.get('material', {})) if n not in names]
+        bad = ['looks file: "%s" is no part of the spec' % n for n in [*self.doc.get('hide', []), *self.doc.get('no_top', []), *self.doc.get('material', {})] if n not in names]
         return bad + ['looks part %s has the name of a part of the spec' % n for n in self.names() if n in names]
 
     def names(self):
@@ -160,7 +171,7 @@ class Looks:
 
     def followers(self):
         """the parts the script moves"""
-        return [m for m in self.meshes if m.get('follow') and 'lamp' not in m['follow']]
+        return [dict(m, follow=w) for m in self.meshes for w in (m['follow'] if isinstance(m.get('follow'), list) else [m.get('follow')]) if w and 'lamp' not in w]
 
     def write(self, tpl, group, dragpoints, save, out):
         """parts, images, meshes and materials into the pack folder `out`"""
@@ -180,6 +191,10 @@ class Looks:
             w.update(part_group=group, named_layer=group, ui_locked=False, collidable=False, toy=True, hitEvent=False, image=p['image'], material=p['material'],
                      mesh='meshes/%s.glb' % p['name'], static_rendering=not p.get('follow'), prim_rot2_z=float(p['turn']), disable_lighting_top=float(p.get('lit', LIT)),
                      disable_lighting_below=1.0, position={'x': float(x), 'y': float(y), 'z': float(z), 'w': 0.0})
+            for w1 in p['follow'] if isinstance(p.get('follow'), list) else [p['follow']] if p.get('follow') else []:   # as the script will find it: at its first position
+                key = {'Rot': 'prim_rot1_', 'Tra': 'prim_trans_'}.get(w1.get('axis', '')[:3])
+                if key and 'mech' in w1:
+                    w[key + w1['axis'][-1].lower()] = float(sorted(w1['at'])[0][1])
             if 'lamp' in (p.get('follow') or {}):          # VPX scales it with the lamp's brightness (primitive.cpp, lightmap); it needs no script
                 light = 'L%d' % p['follow']['lamp']
                 if not os.path.exists(os.path.join(out, 'parts', light + '.json')):
@@ -210,12 +225,9 @@ class Looks:
             self.more += [n for n in r['parts'] if n not in skip]
 
     def finish(self, save, out):
-        """what needs table.json: 3D figures and hardware. Returns how many parts they add"""
+        """what needs table.json: hardware. Returns how many parts it adds"""
         n = 0
         for by, path in self.last:
-            if by == 'models':
-                n += len(importlib.import_module('place_models').place(out, load(path), self.work, self.group))
-                continue
             hw = importlib.import_module('hardware_look')
             J = load(path)
             r = hw.put(J, os.path.dirname(path), out, self.group)
@@ -236,26 +248,17 @@ class Looks:
             print('looks: normals of length 0 mended (black dots on the screen): %s' % ', '.join('%s %d' % (f[:-4], k) for f, k in mended.items()))
         return n
 
-    def figures(self):
-        """{motor: script lines} of the 3D figures on a hinge"""
-        out = {}
-        for by, path in self.last:
-            if by == 'models':
-                for m, lines in importlib.import_module('place_models').script_lines(load(path), 'v').items():
-                    out.setdefault(m, []).extend(lines)
-        return out
-
     def timers(self):
         """the timer part for gen_table's make_part, if something follows a motor"""
-        return [{'type': 'timer', 'name': TIMER, 'interval': EVERY, 'enabled': True}] if self.followers() or self.figures() else []
+        return [{'type': 'timer', 'name': TIMER, 'interval': EVERY, 'enabled': True}] if self.followers() else []
 
     def script(self, text):
         for n in self.doc.get('hide', []):                 # a part that comes and goes with a motor: still solid or not as before, never drawn
             text = re.sub(r' : %s\.Visible = [^:\n]*?(?= :|\n)' % re.escape(n), '', text)
             if re.search(r'\b%s\.Visible\s*=' % re.escape(n), text):
                 raise SystemExit('looks: the script shows %s, which is hidden' % n)
-        f, figures = self.followers(), self.figures()
-        if not f and not figures:
+        f = self.followers()
+        if not f:
             return text
         say = ['', "' looks: parts that move with the game. Reads what the game did, changes nothing in play"]
         coils = [m for m in f if 'coil' in m['follow']]
@@ -289,8 +292,6 @@ class Looks:
                 say.append('\t%s.%s = %s.CurrentAngle * %g' % (n, w['axis'], w['spinner'], w.get('times', 1)))
             else:
                 raise SystemExit('looks: %s: follow what? %s' % (n, w))
-        for m, lines in figures.items():
-            say += ['\tv = BldMechPos(%d) : If IsEmpty(v) Then v = 0' % m] + ['\t' + l for l in lines]
         return text.rstrip('\n') + '\n' + '\n'.join(say + ['End Sub', ''])
 
 
