@@ -250,14 +250,14 @@
    "edge": 0.6
   },
   "Hw2Rubber": {"roughness": 0.4, "glossy_color": 2105376, "edge": 0.4},
-  "Hw2Gloss": {"_why": "hard clear plastic, drawn solid", "roughness": 0.85, "glossy_color": 8421504, "clearcoat_color": 4210752},
+  "Hw2Gloss": {"_why": "hard clear plastic, drawn solid", "roughness": 0.85, "glossy_color": 3158064, "clearcoat_color": 1052688},
   "Hw2Clear": {
    "_why": "the clear moulded lane guides (69aa712f shows their edge under the print)",
    "roughness": 0.9,
-   "opacity": 0.3,
-   "base_color": 15395562,
-   "glossy_color": 6316128,
-   "clearcoat_color": 8421504,
+   "opacity": 0.12,
+   "base_color": 9474192,
+   "glossy_color": 3158064,
+   "clearcoat_color": 3158064,
    "is_opacity_active": true
   }
  },

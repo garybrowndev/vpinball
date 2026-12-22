@@ -28,6 +28,8 @@
    "colour_src": "read by eye off 8188e163 (LE) and the picture of the single part: ivory bone, yellow eyes with green irises, black rims, seams and cracks. The texture is computed; no photo is in it",
    "checked": "outline against three of Stern's photos and the drawing: 0.7 to 1.6 units off on average; against the picture of the single part (front, left, above): 0.9",
    "not_seen": "its right side's seams (taken as the left side's mirror image) and the back in colour (the drawing shows its shape; the crypt hides it)",
+   "lit": 0.25,
+   "lit_src": "as the plates round it, like the gargoyles",
    "material_name": "Toy Skull",
    "image_name": "Toy_Skull",
    "material": {"roughness": 0.4, "glossy_color": 3158064}

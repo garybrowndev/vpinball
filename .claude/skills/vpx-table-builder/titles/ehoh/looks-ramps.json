@@ -159,7 +159,7 @@
         "cut": [
           {
             "what": "purple frame",
-            "alpha": 0.8,
+            "alpha": 0.95,
             "in": {
               "photo": "le",
               "h": 160,
@@ -185,7 +185,7 @@
           },
           {
             "what": "blue frame",
-            "alpha": 0.78,
+            "alpha": 0.93,
             "in": {
               "photo": "le",
               "h": 160,
@@ -194,7 +194,7 @@
           },
           {
             "what": "red frame",
-            "alpha": 0.78,
+            "alpha": 0.93,
             "in": {
               "photo": "le",
               "h": 160,
@@ -203,7 +203,7 @@
           },
           {
             "what": "two faces",
-            "alpha": 0.62,
+            "alpha": 0.85,
             "soft": 5,
             "in": {
               "photo": "le",

@@ -4,6 +4,23 @@ Two rounds, 2026-12-22. The second one counts; the first is kept below for its r
 Places are table units (x right, y toward the player, h up). "Photo" = Stern's overhead LE photo cf9b4a57. Brightness = ours against the photo in linear light, with the
 middle of the playfield as 1.
 
+## After M7.1: what is left
+
+The real work from the second round below (its numbers), worst first. "File" = where it is done.
+
+| # | What | File | To do |
+|:--|:--|:--|:--|
+| 1 | Lit inserts lose their letters under GI | looks-light.json, looks-ehoh.json ("inserts.dim") | @@ONE@@ |
+| 4 | The real print under the clear ramps: pool with skull, hooks and white rims, WILD MARKET VALUE, HAND OF FATE ring and pot under the returns | looks-ehoh.json, playfield_image.py | Read it from 0109e8ae and cfec19ed (cameras in looks-crypt.json) and from the overhead photos through the clear plastic |
+| 2 | Purple stones and wood rims round the four gargoyle brackets | looks-ehoh.json, playfield_image.py | The same two photos |
+| 6 | Steel without shine or rivets: both ramp flaps, bowl, gate plate | looks-ramps.json (ramp_look.py), looks-hardware3.json | Paint the photo's light-to-dark run into the steel pictures; rivets at (161,595), (245,576), (586,596), (651,613), +-5 |
+| 7 | Flippers olive, half as bright as the photo | looks-hardware.json, looks_build.py | A thin bat face without collision, light 0.25 or more, that follows the flipper; "follow" needs to learn a flipper's angle |
+| 8 | Black hole above the trunk, x 20-70, y 920-985 | looks-ramps.json | Brushed plate with two screws at the end of the left clear ramp |
+| 11 | Dark blue rims over the pops | looks-ramps.json (ramp_look.py) | Curved rims light (214,212,232), only the straight lips blue |
+| 9 | The green tombstone in the garage grey behind its cover | looks-hardware3.json, looks-plastics.json | The target's picture as bright as the prints |
+| 13 | Many screws are grey buttons | looks-hardware2.json | RampScrew.png's look |
+| 14 | Lit domes flat orange | looks-hardware.json, looks-light.json | Deep red with a yellow star in the lit picture |
+
 ## Second round: real VPX stills of r189m71
 
 Gary's view, his picture settings, GI on; lit inserts from the all-lamps still. Pictures on SERVER only, `review\looks\round2`: **`second-list.png` has the numbers below on our still and on the photo.**
