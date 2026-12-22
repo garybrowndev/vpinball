@@ -47,6 +47,7 @@ detail. So the toys and plates must be `static_rendering`, and clear plastic is 
 | Playfield material | grey 180, sheen 150 | white, sheen 48 | The photo brings its own |
 | Insert areas in the playfield image | as in the photo | 0.62 of the sRGB value | A white insert under GI: unlit 129, lit 251. Without: 212 and 253 |
 | Inserts | strength 2.5 | 1.6 | GI brightens them again |
+| The five red domes | glow 140 wide, strength 5 | 30 wide, strength 3, yellow in the middle | On the LE photo only the dome glows (looks-review.md). A guess until a still shows it |
 | Reflection, bloom, screen-space reflection | 0.29, 1.8, 1.0 | 0.15, 1.0, 0.5 | They lay grey over the art |
 | Printed plates, plastics, toys | - | `disable_lighting_top` 0.25 | Stands in for the GI they can't get |
 
@@ -138,6 +139,10 @@ passes 17 of 17. Without the fills, with the old colour table, and with undimmed
 - What steps 1 and 2 do to the picture. A first look: only the fronts of the flippers and outlines of clear parts change clearly (Delta E above 5 on 0.3 and 0.5 % of the table). Those stills were
   packed with loss, so smaller changes could not be told from the packing. The next ones are PNG.
 - Whether the photo's own shadows plus ambient occlusion are too much. The model leaves out ambient occlusion, reflections and everything standing on the playfield.
+- Twelve GI bulbs stand inside steel walls and will show once those walls' tops are gone. The plan has room for them (model): 1.01 to 1.53 of the art's own colour at the bulb, only L172_2 (864, 1546) reaches
+  1.68 beside it; the limit is 1.6.
+- Black speckles at the FOR SALE sign (looks-review.md): in the cabinet stills of l1b (6 pixels), l5a and l6a (about 760) with all lamps lit. None in 20 SERVER stills of an M7.1 build with all lamps lit, and none in
+  l1b with the light plan. They look like the sample pattern of screen-space reflections or ambient occlusion. Stills of l6a with each one off are planned.
 - The insert colours in the model are examples, not read from the photo.
 - The colour limit (4) comes from invented art. If the real art misses it narrowly, look at the picture before changing a value.
 - The lamp show runs only while the game boots, and booting alone costs 0.5 ms at 99 %. A show later in the game would give a cleaner worst case; that needs a change in `templates/autotest.vbs`.
