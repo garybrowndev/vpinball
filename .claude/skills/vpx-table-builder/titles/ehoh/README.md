@@ -779,7 +779,7 @@ Tested on its own before that:
 | Left ramp's return | 120 to 124, then 104 at the cup (118 to 102) | Section below |
 | Left ramp's chute | As p17 draws its walls: 126 wide at the flap, 86 at y 402, 64 at y 283 (was 110 to 79) | Right flips at 68 %: 12 of 12 over and back (r185fo). Backhand at 6.5, 8 and 9 %: 16 of 30 (r185fp); 21 of 30 before the change (r183lr) |
 | Lane under the spinner | The plate's edge point by point from p17 | M6.11 section below (r162pl) |
-| Sounds | "Mechanical sounds" in F12 really turns them down: half = 6 dB less, 0.05 = 26 (3 and 13 before) | `replay_sounds.py --check`. Heard on the cabinet by a level meter with M6.11's sounds: `sounds-heard.md`, shared notes folder |
+| Sounds | Both F12 sliders really work now: half = 6 dB less, 0.1 = 20 (3 and 10 before); "Ball rolling sound" at 2 = 6 dB more | `replay_sounds.py --check`. Heard on the cabinet by a level meter with M6.11's sounds: `sounds-heard.md`, shared notes folder |
 
 | Shot (real strokes) | Aim, down the bat | Suite | Later runs | #52 |
 |:--|:--|:--|:--|:--|
