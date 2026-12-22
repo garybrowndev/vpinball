@@ -2175,6 +2175,7 @@ def main(spec_path, tpl_dir, out_dir, work_dir, *flags):
         t['scatter'] = 0.0
         t['default_scatter'] = 0.0
     save(os.path.join(out_dir, 'table.json'), t)
+    figures = lx.finish(save, out_dir)
 
     m = load(os.path.join(tpl_dir, 'manifest.json'))
     m['name'] = tb['table_name']
@@ -2199,7 +2200,7 @@ def main(spec_path, tpl_dir, out_dir, work_dir, *flags):
     if PHYS_ITEMS:   # what physics_report.py needs: each bounce item's part class, contact point and the VPW curve
         with open(os.path.join(os.path.dirname(os.path.abspath(out_dir)), 'physics-items.json'), 'w', encoding='utf-8') as f:
             json.dump(PHYS_ITEMS, f, indent=1)
-    print('pack written:', out_dir, '-', len(names), 'parts' + (' + %d looks parts' % len(lx.names()) if lx.names() else ''))
+    print('pack written:', out_dir, '-', len(names), 'parts' + (' + %d looks parts' % (len(lx.names()) + figures) if lx.names() else ''))
 
 
 if __name__ == '__main__':
