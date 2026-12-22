@@ -5,7 +5,7 @@
   "After a change here: hardware_look.py build <this file> and plates.py build <this file> ramp34."
  ],
  "_corrections": {
-  "poster with four figures": "there is none. The women are printed on the playfield (web-ref/house/place-without-house_whole_281s.jpg): it belongs to the playfield's art, about x 238 to 300, y 262 to 330 there",
+  "poster with four figures": "there is none. The women are printed on the playfield (web-ref/house/place-without-house_whole_281s.jpg): it belongs to the playfield's art, about x 226 to 311, y 249 to 311 there (height 0 in cf9b4a57, +-3)",
   "blue GARAGE tile": "no garage part: Stern's plastic 830-5066-28, the cover of the receiver of switch 34 (5.18 item 3; p17 draws its bracket at x 233 to 270, y 400 to 470). It stands 56 to 138 high, so it is 45 units nearer the player than it looks at height 50",
   "top right gate's bracket": "in looks-hardware2.json already"
  },
@@ -19,15 +19,16 @@
   "teal": {"size": [32, 32], "color": "#0c4a55"},
   "boss": {"size": [64, 64], "draw": "round", "color": "#0f5661", "color2": "#2f9aa2", "n": 2},
   "bossTop": {"size": [32, 32], "color": "#17707a", "map": "top"},
-  "dark": {"size": [64, 48], "draw": "brushed", "color": "#55565c", "spread": 5},
+  "brushed": {"size": [128, 96], "draw": "brushed", "color": "#747276", "spread": 6},
+  "steelTop": {"size": [32, 32], "draw": "brushed", "color": "#9e9ca6", "spread": 5},
   "chrome": {"size": [32, 32], "color": "#a9afb6"},
   "steel": {"size": [32, 32], "draw": "brushed", "color": "#7f8286", "spread": 5},
   "cross": {"size": [64, 64], "draw": "cross", "map": "top", "color": "#aeb5bc", "color2": "#46545e"}
  },
  "kit": {
-  "_guide_src": "550-7401-05 (5.3, p39). Measured in both overhead photos (cf9b4a57, d0617d71): top 51 to 52 high, 32.9 wide, 130 to 182; the side walls hang down to about 35; a smooth round boss of 12 round each screw. 10 pyramids across, 16 to 17 along, counted in an owner's picture. Drawn solid: see-through it would cost a draw call every frame, and in the photos hardly anything shows through",
+  "_guide_src": "550-7401-05 (5.3, p39). Measured in both overhead photos (cf9b4a57, d0617d71): top 51 to 52 high, 32.9 wide, 130 to 182; the side walls hang down to about 35; a smooth round boss of 12 round each screw (looks-hardware2.json draws the screws, at 51). 10 pyramids across, 16 to 17 along, counted in an owner's picture. Drawn solid: see-through it would cost a draw call every frame, and in the photos hardly anything shows through",
   "guide": [{"slab": [[-16.4, -26], [16.4, -26], [16.4, 26], [-16.4, 26]], "h": [36, 51], "bevel": 1.2, "cell": "teal", "top": "pyramids"}],
-  "boss": [{"lathe": [[12, 37, "boss"], [12, 51.6], [11.2, 52.2, "bossTop"], [0, 52.2]], "seg": 24}],
+  "boss": [{"lathe": [[12, 37, "boss"], [12, 50.9], [11.4, 51.4, "bossTop"], [0, 51.4]], "seg": 24}],
   "screw": [{"lathe": [[8.9, 0, "chrome"], [8.9, 1.3], [6.4, 1.3]], "seg": 20}, {"lathe": [[6.8, 1.2, "chrome"], [6.7, 2.8], [6, 4, "cross"], [3.4, 5.2], [0, 5.6]], "seg": 16}],
   "rivet": [{"lathe": [[5.2, 0, "chrome"], [4.8, 1.4, "cross"], [0, 1.8]], "seg": 16}]
  },
@@ -51,7 +52,7 @@
    "smooth": 40,
    "items": [
     {
-     "shape": {"slab": [[479.6, 61], [523.3, 77.8], [517.3, 95.2], [469.1, 84.7], [470.9, 72.2]], "h": [48, 50], "cell": "dark"},
+     "shape": {"slab": [[479.6, 61], [523.3, 77.8], [517.3, 95.2], [469.1, 84.7], [470.9, 72.2]], "h": [48, 50], "cell": "brushed", "top": "steelTop"},
      "at": [[0, 0, 0]],
      "_what": "the control gate's plate",
      "_src": "web-ref/house/place-without-house_whole_281s.jpg, its camera from 10 known places (2 to 6 px off, one 11): corners at height 50 (estimated: the level of the plates round it; 10 higher moves it 8 toward the player). p17 draws the bracket at 458 to 562, 50 to 128"
@@ -64,7 +65,7 @@
  "targets": {},
  "materials": {
   "Hw3Plastic": {"_why": "hard clear plastic, drawn solid", "roughness": 0.85, "glossy_color": 8421504, "clearcoat_color": 4210752},
-  "Hw3Steel": {"_why": "as Hw2Steel", "type": 1, "roughness": 0.45, "glossy_image_lerp": 1.0}
+  "Hw3Steel": {"_why": "the values of Hw2Steel (looks-hardware2.json): not a VPX metal, that comes out black", "base_color": 11842740, "roughness": 0.55, "glossy_color": 5263440, "glossy_image_lerp": 1.0, "clearcoat_color": 2105376, "edge": 0.6}
  },
  "parts": {},
  "photos": {
