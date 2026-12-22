@@ -22,8 +22,10 @@ import sys
 from PIL import Image, ImageDraw
 
 import shot_ways
+import table_places as places
 
-AT = re.compile(r"AT ([\d,]+\.\d+)s (.*?)'?\s*$")   # VBScript writes 1,033.52 past 999 s: [\d,] (r74: every line after 999 s was dropped)
+LANE_Y = {'y': 1900}   # below this a ball waits on the plunger: from the spec's own plunger, set by main
+AT =re.compile(r"AT ([\d,]+\.\d+)s (.*?)'?\s*$")   # VBScript writes 1,033.52 past 999 s: [\d,] (r74: every line after 999 s was dropped)
 COLORS = [(230, 25, 75), (60, 180, 75), (0, 130, 200), (245, 130, 48), (145, 30, 180), (70, 240, 240),
           (240, 50, 230), (210, 245, 60), (250, 190, 212), (0, 128, 128), (170, 110, 40), (128, 0, 0)]
 
@@ -70,7 +72,7 @@ def parse(log):
                    'on': {k for k, v in state.items() if v is True}}   # coils the game holds: a launch's right way depends on its gate
         elif msg.startswith('track off ') and cur:
             # a ball the game served at the end of the run and nobody launched is not a failed launch (r88 run2, 864.6 s)
-            if cur['name'] == 'launch' and not cur.get('fired') and min((y for _, y in cur['pts']), default=0) > 1900:
+            if cur['name'] == 'launch' and not cur.get('fired') and min((y for _, y in cur['pts']), default=0) > LANE_Y['y']:
                 print('launch: a ball was served and never launched (no launch button, no plunger coil): not counted')
             else:
                 tracks.append(cur)
@@ -92,7 +94,7 @@ def parse(log):
             if cur is not None:
                 cur['rescued'] = True
         elif cur is not None:
-            if msg.startswith(('Launch (', 'coil 2 auto plunger')) or 'lunger pulled' in msg:
+            if msg.startswith('Launch (') or re.match(r'coil \d+ auto plunger', msg) or 'lunger pulled' in msg:
                 cur['fired'] = True
             t = re.match(r'TR (-?\d+),(-?\d+)(?:,(-?[\d.]+))?', msg)
             if t:
@@ -166,6 +168,8 @@ def draw(tracks, bg, path):
 
 def main(log, bg, stem, spec=None):
     tracks, hops, rescues = [], [], []
+    if spec:
+        LANE_Y['y'] = places.places(json.load(open(spec, encoding='utf-8')))['LANE_Y']
     for one in log.split(';'):   # several parallel runs: their logs joined with ';'
         t, h, r = parse(one)
         tracks += t; hops += h; rescues += r
@@ -196,9 +200,9 @@ def main(log, bg, stem, spec=None):
             expect['launch'] = [str(x) for x in le]
         cases = json.load(open(spec, encoding='utf-8')).get('scenario', {})   # Play-Test -Scenario: item name -> its switches ([] = just run it)
         expect.update({k: [str(x) for x in (v or [])] for k, v in cases.items()})
-    groups = {'shots': [t for t in tracks if t['name'].startswith('shot:')],
-              'flipL': [t for t in tracks if t['name'].startswith('flip:L')],
-              'flipR': [t for t in tracks if t['name'].startswith('flip:R')]}
+    groups = {'shots': [t for t in tracks if t['name'].startswith('shot:')]}
+    for k in sorted({t['name'][5] for t in tracks if t['name'].startswith('flip:')}):   # one picture per flipper: L, R, and U ... for more
+        groups['flip' + k] = [t for t in tracks if t['name'].startswith('flip:' + k)]
     for g, ts in groups.items():
         if ts:
             draw(ts, bg, '%s_%s.png' % (stem, g))

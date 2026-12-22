@@ -23,6 +23,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(__file__))
 from gen_table import lamp_channels, lights_from_figure   # noqa: E402
+from looks_build import move_lamps   # noqa: E402
 
 LINE = re.compile(r'AT ([\d.]+)s LAMP (\d+) (\S+) (-?[\d.]+),(-?[\d.]+) s=([\d.]+)')
 
@@ -43,7 +44,7 @@ def main():
         print('lamps: the spec has no lights_file, nothing to check')
         return 0
     # one entry per lamp number a part answers to (an RGB LED: three channels, one part)
-    want = {name: dict(p, lamp=n, part=p['name']) for p in lights_from_figure(os.path.join(os.path.dirname(a.spec), lf)) for n, name in lamp_channels(p)}
+    want = {name: dict(p, lamp=n, part=p['name']) for p in move_lamps(lights_from_figure(os.path.join(os.path.dirname(a.spec), lf)), a.spec) for n, name in lamp_channels(p)}
     seen = {}
     for lg in a.logs.split(';'):
         if not lg or not os.path.exists(lg):

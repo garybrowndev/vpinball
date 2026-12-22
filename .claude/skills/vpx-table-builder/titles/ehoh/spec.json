@@ -1,10 +1,10 @@
 {
   "_about": "Elvira's House of Horrors (Stern 2019), milestone 1. Coordinates are VPX units on a 952 x 2107 playfield, read off the LE/Premium manual's Figure 3.3.1 (page 17, switch locations) rendered at 1 px per unit by scripts/render_figure.py. Switch and coil numbers are the manual's Switch / Driver Reference (pages 12-16). 'src' says where a value came from; 'approx' marks hand-read values to check on the overlay.",
   "table": {
-    "file_stem": "Elvira's House of Horrors (Stern 2019) Claude M6.11",
+    "file_stem": "Elvira's House of Horrors (Stern 2019) Claude M7.1",
     "table_name": "Elvira's House of Horrors (Claude build)",
     "author": "Claude (vpx-table-builder)",
-    "version": "0.6.11-m6",
+    "version": "0.7.1-m7",
     "rom": "ehoh_113h",
     "work_folder": "elvira",
     "b2s_name": "ehoh_113h",
@@ -12,6 +12,7 @@
     "height": 2107,
     "playfield_image": "manual/pf_switches.png",
     "lights_file": "lights-p22.json",
+    "looks_file": "looks-ehoh.json",
     "sounds": "sounds.json",
     "figure": {
       "pdf_page": 17,
@@ -92,7 +93,7 @@
     {"type": "wall", "name": "CryptRightWall", "points": [[775, 690], [831, 690], [824.2, 715.9], [806.7, 761.6], [787.7, 805.9], [775, 803]], "height": 60, "visible": true, "material": "Metal", "milestone": "M6.9", "approx": true, "src": "fig p17 path 3246: the right orbit's left wall beside the right gargoyle (787.7,805.9 -> 806.7,761.6 -> 824.2,715.9 -> 838.1,668.7), also on p38. Until M6.8c this was a straight wall at x 790 with a spike at 760,895 that no figure draws: VPW flipper shots (L 80 %) clipped the spike, then hit the lane wall at 45 degrees and lost 40 % of their speed (r83lp2, r84ph, vpwfix1: 27 -> 17.5)"},
     {"type": "wall", "name": "ShooterFlap", "points": [[864, 880], [914, 677], [921, 630], [925.5, 592], [926, 592], [925, 640], [919, 682], [871, 905], [866, 905]], "height": 60, "visible": true, "material": "Metal", "milestone": "M6.9", "approx": true, "src": "p38 rubber figure (drawn without ramps; x 3.925, -170 / -578): the long double line 873,907 -> 920,677 and the curve from there to the right wall at 925,590: a one-way spring flap. For an orbit ball it is the lane's right wall; a launched ball pushes past it from the shooter lane, and a short plunge that has passed it comes back down the orbit through the spinner (Gary: soft plunge = back through the spinner). The LE photo shows it as the thin strip right of the car art. Works through 'flaps'. Replaces ShooterGate (899,530) and the pocket gate, which no figure draws"},
     {"type": "trigger", "name": "ShooterFlapIn", "x": 899, "y": 1000, "radius": 25, "role": "flap_in", "milestone": "M6.9", "src": "not a part of the machine: tells the script a ball is coming up the shooter lane, so ShooterFlap gives way"},
-    {"type": "wall", "name": "RightBankBlockTop", "points": [[798, 1028], [798, 1049], [783, 1049], [835.5, 943], [864.6, 877.6], [866, 880], [872, 906], [872, 1028]], "height": 60, "visible": true, "material": "Metal", "milestone": "M6.11", "approx": true, "src": "M6.11: the lane's side as p38 draws it, one smooth line from ShooterFlap (its face 914,677 -> 864,880) into the plate and down to 783,1049 at the sleeve post. The old corner 862,879 stood 2.2 proud of the flap: every slow ball coming down the right orbit hit it and jumped from 14 to 45 degrees left, straight between the bats (16 of 16 on r125m69 and r155m610); the edge ended at 797,1027. Before: p38 rubber figure (drawn without ramps; x 3.925, -170 / -578): the right side of the orbit's mouth, 785,1050 -> 835,943 (below the spinner's right bracket) -> 862,878, where ShooterFlap goes on; it ends at the crypt kicker hood's top (y 1028). Slopes down-left, so a ball coming down the lane runs out toward the flippers. Was a curve from 850,880 to 790,1006"},
+    {"type": "wall", "name": "RightBankBlockTop", "points": [[798, 1028], [798, 1049], [784, 1049], [785.6, 1045.6], [803.8, 1007.1], [831.5, 951.2], [833, 946.8], [841.8, 928.7], [864.6, 877.6], [866, 880], [872, 906], [872, 1028]], "height": 60, "visible": true, "material": "Metal", "milestone": "M6.11", "approx": true, "src": "M6.11: the edge point by point from p17 (15172 833,946.8 -> 831.5,951.2; 16836 803.8,1007.1 -> 785.6,1045.6; 6492 841.8,928.7): its last piece, where a ball leaves it, leans 0.473, not 0.495. Real balls leave with 446 to 513 units per s sideways (R17 and R18 on video), ours had 516. M6.11: the lane's side as p38 draws it, one smooth line from ShooterFlap (its face 914,677 -> 864,880) into the plate and down to 783,1049 at the sleeve post. The old corner 862,879 stood 2.2 proud of the flap: every slow ball coming down the right orbit hit it and jumped from 14 to 45 degrees left, straight between the bats (16 of 16 on r125m69 and r155m610); the edge ended at 797,1027. Before: p38 rubber figure (drawn without ramps; x 3.925, -170 / -578): the right side of the orbit's mouth, 785,1050 -> 835,943 (below the spinner's right bracket) -> 862,878, where ShooterFlap goes on; it ends at the crypt kicker hood's top (y 1028). Slopes down-left, so a ball coming down the lane runs out toward the flippers. Was a curve from 850,880 to 790,1006"},
     {"type": "wall", "name": "RightBankBlock", "points": [[803, 1100], [849, 1100], [849, 1207], [818, 1247], [806, 1130]], "height": 60, "visible": true, "material": "Plastic White", "milestone": "M3", "approx": true, "src": "the right 3-bank housing: face from fig p17 path 344 (788,1073-810,1247), moved 10 right so the targets stand in front; bottom from path 281. Top slopes down to the LEFT (849,990 -> 790,1030) so a ball coming down the right loop lane rolls out under the crypt box onto the playfield. r13: no block, ball stuck at 825,1088; r14: top sloped the other way (as path 281), ball stuck at 825,992. M6.7: its top (y 990-1100) cut away: the crypt kicker (828,1064) sat inside this block, so the crypt ball was made inside a wall and never came out (Gary on #47; caught by the new geometry check). Was [[790, 1030], [849, 990], [849, 1207], [818, 1247], [800, 1073]]"},
     {"type": "wall", "name": "RightOrbitGuide", "guide": [[812, 141], [849, 227], [849, 290], [845, 346], [828, 402], [825, 411]], "thick": 26, "height": 60, "visible": true, "material": "Metal", "milestone": "M6.9", "approx": true, "src": "the right orbit's inner wall beside the right pop. Right face = p38: 822,131 -> 861,222 -> 861,345, then along rubber band 2 (posts 845,346 and 828,402); p17 3534 has the same x 863.7. Until M6.8c its face was 5-15 further right (lane 55 at the bend) and it had a tail to 816,440 for the pocket gate; no figure draws the tail"},
     {"type": "post", "name": "Post_TopLaneL_Top", "x": 617.6, "y": 127.5, "radius": 12.6, "milestone": "M3.2", "src": "m32-rubbers.json (p17 + p38), ring id 1, confidence medium. M6.9: p38 draws the rubber as the whole rounded end of the lane divider, so the ring has that radius and the divider wall stops at it (before, the ring sat inside the wall and no ball touched it: r89pj); radius = the drawn rubber's outer 16.6 less the ring's 4 (the ring goes round the outside of the post: at 16.6 a ball in lane 64 had 49.7 between the rubbers and nearly stopped, r90tb)", "ring": 4},
@@ -926,7 +927,7 @@
           126,
           1123
         ],
-        "guess": 82.5
+        "guess": 83.5
       },
       {
         "name": "right ramp",

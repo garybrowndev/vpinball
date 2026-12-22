@@ -273,6 +273,7 @@ class Toy:
             P = np.array(d.get('outline', wall.P), float)
             P = P + ((wall.P[0] - P) @ wall.N + w.get('lift', .5))[:, None] * wall.N      # onto the wall, then a little out
             f = Face('window' + n, P, wall.N, wall.tex, d.get('ppu', wall.ppu))
+            f.origin = wall.o - f.o         # own drawing on the wall is measured from the wall's corner
             m = w['prefix'] + n
             home = next(k for k, F in self.mesh.items() if wall in F)
             self.meshes[m] = {'pivot': [round(float(v), 2) for v in P.mean(0)], 'follows': 'lamp ' + n, 'home': home}
@@ -462,7 +463,7 @@ def bake(toy, m, f):
         img, ok = seam(img, c, ok, inside, f.ppu), ok | True
         how['copy of ' + g.name] = max(0., 1 - sum(how.values()))
     if tex.get('rest') and not (ok | ~inside).all():
-        img, ok = seam(img, draw(img + rgb(tex.get('fill', '#404040')) * ~ok[..., None], f.ppu, tex['rest']), ok, inside, f.ppu), ok | True
+        img, ok = seam(img, draw(img + rgb(tex.get('fill', '#404040')) * ~ok[..., None], f.ppu, tex['rest'], getattr(f, 'origin', (0, 0))), ok, inside, f.ppu), ok | True
         how['own drawing'] = max(0., 1 - sum(how.values()))
     if ok.any():
         img = fill(img, ok)
@@ -477,7 +478,7 @@ def bake(toy, m, f):
         img[:] = rgb(tex.get('fill', '#404040'))
         how['plain ' + tex.get('fill', '#404040')] = 1.
     if tex.get('paint'):
-        img = draw(img, f.ppu, tex['paint'])
+        img = draw(img, f.ppu, tex['paint'], getattr(f, 'origin', (0, 0)))
         how['own drawing on top'] = 0.
     return img, how
 
@@ -511,24 +512,25 @@ def boards(w, h, u, o):
     return rgb(o['fill']) * light[..., None] * a + rgb(o.get('gap', '#2a262d')) * (1 - a)
 
 
-def draw(img, ppu, L):
-    """own drawing over a picture, at double sharpness"""
+def draw(img, ppu, L, origin=(0, 0)):
+    """own drawing over a picture, at double sharpness; origin: where the drawing's corner lies on the picture (units)"""
     h, w = img.shape[:2]
     im = Image.fromarray(np.clip(img, 0, 255).astype(np.uint8)).resize((w * 2, h * 2), Image.BILINEAR)
     d, u = ImageDraw.Draw(im), 2 * ppu
+    at = lambda x, y: ((x + origin[0]) * u, (y + origin[1]) * u)
     for o in L:
         if 'boards' in o:
-            x0, y0, x1, y1 = (int(v * u) for v in o['boards'])
+            (x0, y0), (x1, y1) = (tuple(int(v) for v in at(*o['boards'][i:i + 2])) for i in (0, 2))
             im.paste(Image.fromarray(np.clip(boards(x1 - x0, y1 - y0, u, o), 0, 255).astype(np.uint8)), (x0, y0))
         elif 'rect' in o:
-            d.rectangle([v * u for v in o['rect']], fill=o['fill'])
+            d.rectangle([*at(*o['rect'][:2]), *at(*o['rect'][2:])], fill=o['fill'])
         elif 'circle' in o:
             x, y, r = o['circle']
-            d.ellipse([(x - r) * u, (y - r) * u, (x + r) * u, (y + r) * u], fill=o['fill'])
+            d.ellipse([*at(x - r, y - r), *at(x + r, y + r)], fill=o['fill'])
         elif 'line' in o:
-            d.line([(x * u, y * u) for x, y in o['line']], fill=o['fill'], width=max(1, round(o.get('wide', 1) * u)), joint='curve')
+            d.line([at(*p) for p in o['line']], fill=o['fill'], width=max(1, round(o.get('wide', 1) * u)), joint='curve')
         else:
-            d.polygon([(x * u, y * u) for x, y in o['poly']], fill=o['fill'])
+            d.polygon([at(*p) for p in o['poly']], fill=o['fill'])
     return np.asarray(im.resize((w, h), Image.LANCZOS), np.float32)
 
 

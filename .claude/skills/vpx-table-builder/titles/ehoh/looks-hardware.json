@@ -34,11 +34,33 @@
    "items": [{"kit": "domeLit", "at": [[0, 0, 0]]}]
   }
  ],
- "targets": {"_all": {"rest": "#121214", "tab": "#8d949b"}},
+ "targets": {
+  "_about": "begun here, handed to the house worker (looks-hardware2.json) on 2026-12-22. Corners are photo pixels: top left, top right, bottom right, bottom left of the printed face as seen from the front, read by eye on 3x to 12x zooms (+-1 px). Which face belongs to which switch: the labels in the photos (-10 to -12, -17 to -19) and p17. VPX's own meshes fit: standup type 4 has a square face 17 to 53 high (the real ones end at 43 to 49, estimated-heights.md) with a narrow tab above it, like the metal clip on the real ones; drop target type 2 shows its upper face",
+  "_warning": "sw38 must stay visible in VPX: a hidden drop target never drops (hittarget.cpp UpdateAnimation), so only its image and material may change. Standups may be hidden, they only lose their little nod",
+  "_all": {"rest": "#121214", "tab": "#8d949b", "mesh": "hitTargetRectangleMesh"},
+  "HwTarget25": {"photo": "source/stern-site/89847500*", "corners": [[1419, 1069.3], [1610, 1010.7], [1588, 1154.7], [1399.3, 1204.3]]},
+  "HwTarget26": {"photo": "source/stern-site/89847500*", "corners": [[1645, 1006.7], [1829, 961.7], [1802.7, 1103.3], [1620.7, 1147.3]]},
+  "HwTarget27": {"photo": "source/stern-site/89847500*", "corners": [[1885, 957.3], [2056.7, 915], [2015, 1052.7], [1844.3, 1092.3]]},
+  "HwTarget91": {"photo": "source/stern-site/39774039*", "corners": [[227.2, 183.8], [281.8, 187], [288.3, 224.6], [236, 220.2]]},
+  "HwTarget90": {"photo": "source/stern-site/39774039*", "corners": [[293.5, 192.6], [348.5, 196.4], [352.4, 232.2], [298.2, 226.6]]},
+  "HwTarget89": {"photo": "source/stern-site/39774039*", "corners": [[356.8, 198.2], [413.5, 199.3], [418.2, 235.2], [363.7, 232.8]]},
+  "HwTarget68": {"photo": "source/stern-site/cf9b4a57*", "corners": [[1334, 1011.2], [1398.1, 948.9], [1391.6, 987.6], [1327.9, 1049]]},
+  "HwTarget38": {"mesh": "dropTargetT2Mesh", "tab": "#1a1a1c", "photo": "source/stern-site/cf9b4a57*", "corners": [[941.9, 908.2], [1007.9, 902.2], [1012.4, 933.5], [947.9, 940]]}
+ },
  "materials": {
+  "HwPrint": {"_why": "a printed face behind clear film", "roughness": 0.7, "glossy_color": 8421504},
   "HwDome": {"_why": "hard shiny plastic; the red is in the picture", "roughness": 0.85, "glossy_color": 9474192, "clearcoat_color": 4210752, "edge": 1.0}
  },
- "parts": {},
+ "parts": {
+  "sw25": {"image": "@HwTarget25", "material": "HwPrint"},
+  "sw26": {"image": "@HwTarget26", "material": "HwPrint"},
+  "sw27": {"image": "@HwTarget27", "material": "HwPrint"},
+  "sw89": {"image": "@HwTarget89", "material": "HwPrint"},
+  "sw90": {"image": "@HwTarget90", "material": "HwPrint"},
+  "sw91": {"image": "@HwTarget91", "material": "HwPrint"},
+  "sw68": {"image": "@HwTarget68", "material": "HwPrint"},
+  "sw38": {"image": "@HwTarget38", "material": "HwPrint"}
+ },
  "views": {
   "_hide": "House*,CryptBox,CryptDoor,CryptKicker*,LeftRamp*,RightRamp*,CryptRight*",
   "domes-left": {"box": [0, 1380, 160, 1500], "scale": 2},

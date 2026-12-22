@@ -116,6 +116,10 @@ class Looks:
             d.polygon([tuple((v - (x0, y0)) * self.k) for v in np.array(o, float)], fill=255)
         for o in plate.get('hide', {}).get(n, []):
             put(o)
+        if n in plate.get('only', {}):                          # the print is clean only here (plan polygons)
+            keep = 255 - self.mask(plate['only'][n], box) * 255
+            solid.paste(Image.fromarray(keep.astype('uint8')))
+            d = ImageDraw.Draw(solid)
         for q in self.d['plates']:                              # a printed plate higher up, or the prints on a clear one
             if q['height'] <= plate['height'] + 5:
                 continue
@@ -163,7 +167,7 @@ class Looks:
             take = np.clip((good - best) / .3, 0, 1)[..., None]
             rgb = rgb * (1 - take) + t * take
             see, best = np.maximum(see, vis), np.maximum(best, good)
-        rgb = self.fill(plate, rgb, see, body)
+        rgb = self.fill(plate, rgb, see, body, box)
         for p in plate.get('paint', []):                        # what has to go: a lit dome, a glare spot
             m = self.mask([p['outline']], box, 1.2)[..., None]
             c = np.array([int(p['color'][i:i + 2], 16) for i in (1, 3, 5)], float)
@@ -181,8 +185,27 @@ class Looks:
             a = a * (1 - self.mask([hole], box, .8))
         return rgb, a, box
 
-    def fill(self, plate, rgb, see, body):
-        """close what no photo shows: a mirrored tile of the same print, one colour, or the surrounding colours running in"""
+    def shapes(self, new, L, box):
+        """plain shapes of our own over the filler: {"poly": [[x, y], ...]}, {"ring": [x, y, r0, r1]}, {"sector": [x, y, r0, r1, from, to]}
+        (degrees, 0 = to the right, 90 = toward the player), each with its "color" """
+        (x0, y0), (w, h) = box
+        X, Y = np.meshgrid(x0 + (np.arange(w) + .5) / self.k, y0 + (np.arange(h) + .5) / self.k)
+        for s in L:
+            c = np.array([int(s['color'][i:i + 2], 16) for i in (1, 3, 5)], float)
+            if 'poly' in s:
+                m = self.mask([s['poly']], box, .6)
+            else:
+                x, y, r0, r1 = (s.get('ring') or s['sector'])[:4]
+                r = np.hypot(X - x, Y - y)
+                m = np.clip((r - r0) * self.k + .5, 0, 1) * np.clip((r1 - r) * self.k + .5, 0, 1) if r0 > 0 else np.clip((r1 - r) * self.k + .5, 0, 1)
+                if 'sector' in s:
+                    a0, a1 = s['sector'][4:]
+                    m = m * ((np.degrees(np.arctan2(Y - y, X - x)) - a0) % 360 < a1 - a0)
+            new = new * (1 - m[..., None]) + c * m[..., None]
+        return new
+
+    def fill(self, plate, rgb, see, body, box):
+        """close what no photo shows: a mirrored tile of the same print, one colour, or the surrounding colours running in; "shapes" on top"""
         f = plate.get('fill', {})
         keep = np.clip((see - .3) / .5, 0, 1)[..., None]
         h, w = see.shape
@@ -211,6 +234,8 @@ class Looks:
                 big = np.dstack([np.asarray(Image.fromarray(new[..., i].astype('float32')).resize((W, H), Image.BILINEAR)) for i in range(3)])
                 n = np.minimum(q * 2, 1)[..., None]
                 new = c / np.maximum(q, 1e-6)[..., None] * n + big * (1 - n)
+        if 'shapes' in f:
+            new = self.shapes(np.broadcast_to(new, (h, w, 3)), f['shapes'], box)
         return rgb * keep + new * (1 - keep)
 
     def sheets(self):
