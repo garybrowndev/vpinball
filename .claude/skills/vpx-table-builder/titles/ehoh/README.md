@@ -462,3 +462,4 @@ passes, no script errors in any run.
   and torque damping 0.375 alone, 3.4 with all of them and VPW's script. That equals 1-3 ms of timing. VPW's values stay.
 - **Open:** 6 of the 8 dampened post rings sit where no ball can touch them (lesson 76).
 - **Not done from m7-physics-plan.md:** ramp elasticity (zCol_Ramp), sling material, SlingshotCorrection. Inlane speed limits: tried, see above.
+
