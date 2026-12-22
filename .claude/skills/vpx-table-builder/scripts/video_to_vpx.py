@@ -1,11 +1,14 @@
-"""Ball positions in a video's pixels -> VPX units, speed and heading.
+"""Ball positions and flipper bats in a video's pixels -> VPX units, speed and heading, and the bats' angles.
 
     python video_to_vpx.py <title folder> <points.json>
 
 points.json:
     {"lamps":  {"18": [1065.2, 651.0], ...},        lamp number: where its middle is in the video picture, 8 or more
      "pivots": {"L": [996.8, 635.4], "R": [...]},   optional: the two flipper pivots
-     "ball":   [[2254.17, 1070.1, 594.3], ...]}     time in s, x, y (video_ball.js: VB.points)
+     "ball":   [[2254.17, 1070.1, 594.3], ...],     optional: time in s, x, y (video_ball.js: VB.points)
+     "bats":   {"L up": [[x, y], [x, y]], ...}}     optional, needs both pivots: a bat's two ends (video_ball.js: VB.bats).
+                                                    The name starts with L or R. Printed: degrees above the line through
+                                                    both pivots. Good to about 2 degrees; check it on the bat at rest
 
 The lamps' places come from the title's lights file (spec `lights_file`), the pivots from its spec. The picture is mapped with
 a homography, so it is exact only on the playfield's surface and only between the lamps used: positions outside them are
@@ -65,6 +68,15 @@ def main():
     worst = max(errors, key=errors.get)
     print(f'{len(src)} known points, average error {sum(errors.values()) / len(errors):.1f} units, worst {errors[worst]:.1f} ({worst})')
     top, bottom = min(d[1] for d in dst), max(d[1] for d in dst)
+    if points.get('bats'):
+        (xl, yl), (xr, yr) = (apply(h, points['pivots'][side]) for side in 'LR')
+        level = math.degrees(math.atan2(yl - yr, xr - xl))
+        for name, ends in points['bats'].items():
+            (xa, ya), (xb, yb) = sorted(apply(h, p) for p in ends)
+            angle = math.degrees(math.atan2(ya - yb, xb - xa)) - level
+            print(f'bat {name}: {angle if name[0] == "L" else -angle:+.1f} degrees')
+    if not points.get('ball'):
+        return
     ball = [(t, *apply(h, (x, y))) for t, x, y, *_ in points['ball']]
     for i, (t, x, y) in enumerate(ball):
         step = ''

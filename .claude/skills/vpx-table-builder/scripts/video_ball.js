@@ -13,6 +13,9 @@
 //                                         bottom bar is dark (on Elvira: mode intros, endings, bonus). Fast at 144p
 //   VB.slice([[t0, seconds], ...], PF, LCD)   time-slice pictures; VB.show(0, 1) draws two of them
 //   VB.trail([[t0, frames], ...], PF)     the ball's path in one picture; VB.points = [time, x, y] in video pixels
+//   VB.bats([t, ...], [leftBox, rightBox])  the two flipper bats at those times: angle in the picture, and both ends in video
+//                                         pixels for video_to_vpx.py. A box holds one bat, resting and raised. Yellow bats;
+//                                         for another colour give a test (r, g, b) => true or false as third argument
 window.VB = (() => {
 	const vid = () => document.querySelector('video');
 	const px = (crop) => crop.map((q, i) => q * (i % 2 ? vid().videoHeight : vid().videoWidth));
@@ -183,6 +186,47 @@ window.VB = (() => {
 			VB.points.push(pts);
 		}
 		return JSON.stringify(VB.points);
+	});
+
+	// The longest thin blob of the bat's colour in each box, and its long axis. Positive degrees = its right end is higher.
+	const yellow = (r, g, b) => r > 150 && g > 130 && b < 110 && Math.min(r, g) - b > 70;
+	const bat = (box, isBat) => {
+		const [bx, by, bw, bh] = px(box).map(Math.round), g = new OffscreenCanvas(bw, bh).getContext('2d', { willReadFrequently: true });
+		g.drawImage(vid(), bx, by, bw, bh, 0, 0, bw, bh);
+		const d = g.getImageData(0, 0, bw, bh).data, M = new Uint8Array(bw * bh);
+		for (let k = 0; k < M.length; k++) M[k] = isBat(d[4 * k], d[4 * k + 1], d[4 * k + 2]) ? 1 : 0;
+		let best = null;
+		for (let k = 0; k < M.length; k++) {
+			if (!M[k]) continue;
+			const todo = [k], P = []; M[k] = 0;
+			while (todo.length) {
+				const p = todo.pop(), x = p % bw, y = Math.floor(p / bw);
+				P.push([x, y]);
+				for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+					const X = x + a, Y = y + b;
+					if (X >= 0 && Y >= 0 && X < bw && Y < bh && M[Y * bw + X]) { M[Y * bw + X] = 0; todo.push(Y * bw + X); }
+				}
+			}
+			if (P.length < 25) continue;
+			const mx = P.reduce((s, p) => s + p[0], 0) / P.length, my = P.reduce((s, p) => s + p[1], 0) / P.length;
+			let xx = 0, yy = 0, xy = 0;
+			for (const [x, y] of P) { xx += (x - mx) ** 2; yy += (y - my) ** 2; xy += (x - mx) * (y - my); }
+			const th = 0.5 * Math.atan2(2 * xy, xx - yy), cs = Math.cos(th), sn = Math.sin(th);
+			let lo = 1e9, hi = -1e9, half = 0;
+			for (const [x, y] of P) {
+				const along = (x - mx) * cs + (y - my) * sn;
+				lo = Math.min(lo, along); hi = Math.max(hi, along); half = Math.max(half, Math.abs((y - my) * cs - (x - mx) * sn));
+			}
+			if (hi - lo < 4 * half || (best && hi - lo <= best.length)) continue;
+			const end = (q) => [+(bx + mx + q * cs).toFixed(1), +(by + my + q * sn).toFixed(1)];
+			best = { deg: +((-th * 180) / Math.PI).toFixed(1), length: +(hi - lo).toFixed(1), a: end(lo), b: end(hi) };
+		}
+		return best;
+	};
+	VB.bats = job(async (times, boxes, isBat = yellow) => {
+		VB.batAngles = [];
+		for (const t of times) { await seek(t, 50); VB.batAngles.push([t, ...boxes.map((b) => bat(b, isBat))]); }
+		return JSON.stringify(VB.batAngles);
 	});
 	return VB;
 })();

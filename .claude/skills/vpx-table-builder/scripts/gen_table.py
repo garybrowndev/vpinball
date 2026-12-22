@@ -1038,6 +1038,10 @@ def build_script(spec, autotest=False):
     en_coils = sorted({e['enable']['coil'] for lk in locks for e in lk['entries'] if 'coil' in e.get('enable', {})})
     for c in en_coils:
         say('Dim BldCoil%d   \' on while the ROM holds coil %d' % (c, c))
+    # core.vbs gives every cvpmBallStack placeholder sound names (ball_stack_exit_ball_default_snd ...) that no table has, so
+    # each kick logged "sound was not found". The table has no sounds yet: set them all to none
+    def quiet_stack(bs):
+        return '\t%s.InitEntrySnd "", "" : %s.InitExitSnd "", "" : %s.InitAddSnd ""' % (bs, bs, bs)
     say('Sub BuilderInit')
     # Spike 2 holds a coil on at a low level after a full-power pulse (ehoh: trunk lid, garage post, house lock at 16/255,
     # m6-rom-probe.md). core.vbs calls a coil on only at >= half power unless SolOnAboveZero is set, so without this a held
@@ -1048,6 +1052,7 @@ def build_script(spec, autotest=False):
     say('\tbsTrough.Balls = %d' % tr['balls'])
     rel = next(p for p in spec['parts'] if p.get('role') == 'trough_exit')
     say('\tbsTrough.InitKick %s, %s, %s' % (rel['name'], rel.get('kick_angle', 90), rel.get('kick_force', 4)))
+    say(quiet_stack('bsTrough'))
     imp = next(p for p in spec['parts'] if p.get('role') == 'impulse_plunger')
     say('\tSet plungerIM = New cvpmImpulseP')
     say('\tplungerIM.InitImpulseP %s, %s, %s' % (imp['name'], imp.get('power', 50), imp.get('time', 0.5)))
@@ -1062,6 +1067,7 @@ def build_script(spec, autotest=False):
     for p in vuks:   # a hole the ball rests in: the game sees its switch, its coil kicks the ball out
         say('\tSet bs%s = New cvpmBallStack' % p['name'])
         say('\tbs%s.InitSaucer %s, %d, %s, %s' % (p['name'], p['name'], p['switch'], p.get('kick_angle', 180), p.get('kick_force', 8)))
+        say(quiet_stack('bs' + p['name']))
     for lk in locks:   # a lock: balls leave the table at its entries and wait, one per switch; its coil makes one at the exit
         sw = (list(lk['switches']) + [0] * 7)[:7]
         say('\tSet bsLock%s = New cvpmBallStack' % lk['name'])
@@ -1070,7 +1076,7 @@ def build_script(spec, autotest=False):
         if lk.get('kick_angle_spread') or lk.get('kick_force_spread'):   # no coil throws every ball alike: plus or minus this much
             say('\tRandomize')
             say('\tbsLock%s.KickAngleVar = %g : bsLock%s.KickForceVar = %g' % (lk['name'], 2 * lk.get('kick_angle_spread', 0), lk['name'], 2 * lk.get('kick_force_spread', 0)))
-        say('\tbsLock%s.InitExitSnd "", "" : bsLock%s.InitAddSnd ""' % (lk['name'], lk['name']))
+        say(quiet_stack('bsLock' + lk['name']))
     lamps = {}
     for p in spec['parts']:
         if p['type'] == 'light':
