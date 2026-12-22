@@ -1,10 +1,10 @@
 {
   "_about": "Elvira's House of Horrors (Stern 2019), milestone 1. Coordinates are VPX units on a 952 x 2107 playfield, read off the LE/Premium manual's Figure 3.3.1 (page 17, switch locations) rendered at 1 px per unit by scripts/render_figure.py. Switch and coil numbers are the manual's Switch / Driver Reference (pages 12-16). 'src' says where a value came from; 'approx' marks hand-read values to check on the overlay.",
   "table": {
-    "file_stem": "Elvira's House of Horrors (Stern 2019) Claude M7.1",
+    "file_stem": "Elvira's House of Horrors (Stern 2019) Claude M7.2",
     "table_name": "Elvira's House of Horrors (Claude build)",
     "author": "Claude (vpx-table-builder)",
-    "version": "0.7.1-m7",
+    "version": "0.7.2-m7",
     "rom": "ehoh_113h",
     "work_folder": "elvira",
     "b2s_name": "ehoh_113h",
