@@ -109,7 +109,7 @@ if ($Scenario) {
    $n = '-?\d+(?:\.\d+)?'
    $rows = foreach ($c in $Scenario) {
       $rep = if ($c -match '\sx(\d+)\b') { [int]$Matches[1] } else { 3 }
-      $exp = if ($c -match '\sexpect\s+([\d ,]+)') { @($Matches[1] -split '[ ,]+' | Where-Object { $_ }) } else { @() }
+      [string[]]$exp = if ($c -match '\sexpect\s+([\d ,]+)') { $Matches[1] -split '[ ,]+' | Where-Object { $_ } } else { @() }   # typed: one switch stays a list
       $gate = if ($c -match '\sgate\b') { 1 } else { 0 }
       $first = if ($c -match '\safter\s+([\d ,]+)') { @($Matches[1] -split '[ ,]+' | Where-Object { $_ }) -join ',' } else { '' }
       $wait = if ($c -match "\swait\s+($n)") { $Matches[1] } else { '2' }
@@ -294,7 +294,7 @@ for ($k = 0; $k -lt $Runs; $k++) {
       param($i, $v, $n, $p, $sec, $shard, $shards, $suite)
       $env:AT_SHARD = $shard; $env:AT_SHARDS = $shards; $env:AT_SUITE = $(if ($suite) { '1' } else { '' })
       & pwsh -NoProfile -File $i -Command Play -Source $v -Ini $n -PrefPath $p -TimeoutSec $sec 2>&1
-   } -ArgumentList $invoke, $runVpx, $runIni, (Join-Path $rd 'pref'), $Seconds, $k, $total, [bool]$Suite
+   } -ArgumentList $invoke, $runVpx, $runIni, (Join-Path $rd 'pref'), $Seconds, $k, $total, ([bool]$Suite)   # brackets: without them the argument is the text '[bool]False', which is true
    $slotOf[$k] = $slot
    $logSrc[$k] = Join-Path $rd 'pref\vpinball.log'
    # a caption window under the copy: which test item is running, in a plain sentence, and the time left (Gary,
@@ -302,7 +302,7 @@ for ($k = 0; $k -lt $Runs; $k++) {
    $capJobs += Start-Job -ScriptBlock {
       param($c, $lg, $it, $k, $n, $sec, $x, $su)
       & pwsh -NoProfile -STA -File $c -Log $lg -Items $it -Run $k -Runs $n -Seconds $sec -X $x -Y 900 -Width 360 -Suite:$su 2>&1
-   } -ArgumentList $cap, $logSrc[$k], $items, $k, $total, $Seconds, $x, [bool]$Suite
+   } -ArgumentList $cap, $logSrc[$k], $items, $k, $total, $Seconds, $x, ([bool]$Suite)
    "run${k}: SERVER slot $slot (x $x) at $((Get-Date).ToString('HH:mm:ss'))"
    for ($i = 0; $i -lt 5; $i++) { Start-Sleep -Seconds 1; Step-Watch }   # stagger, and let this copy show up before the next count
    $new = @(Get-Process VPinballX* -ErrorAction SilentlyContinue | Where-Object { $_.Id -notin $before } | ForEach-Object Id)

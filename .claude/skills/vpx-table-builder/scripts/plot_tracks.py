@@ -138,7 +138,7 @@ def main(log, bg, stem, spec=None):
         if le:   # every ball the game launched itself must reach these (the skill-shot gate path)
             expect['launch'] = [str(x) for x in le]
         cases = json.load(open(spec, encoding='utf-8')).get('scenario', {})   # Play-Test -Scenario: item name -> its switches ([] = just run it)
-        expect.update({k: [str(x) for x in v] for k, v in cases.items()})
+        expect.update({k: [str(x) for x in (v or [])] for k, v in cases.items()})
     groups = {'shots': [t for t in tracks if t['name'].startswith('shot:')],
               'flipL': [t for t in tracks if t['name'].startswith('flip:L')],
               'flipR': [t for t in tracks if t['name'].startswith('flip:R')]}
