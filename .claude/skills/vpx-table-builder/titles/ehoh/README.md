@@ -757,12 +757,13 @@ Tested on its own before that:
   ball got in. The fix opens it to 80.9 units, with target 38 further in. On r125m69: target 8 of 10, lock 7 of 10.
   Pictures: `build\r111\colliders\garage` and `build\r112gr\colliders\garage`.
 
-## M7.2 results: installed as #54 (2026-12-22)
+## M7.2 results: installed as #54 (2026-12-22, 8:44 AM)
 
-New flippers, closed outlanes, and the first version whose suite passes completely. **`[__]`** = filled in by the builder after the install.
+New flippers, closed outlanes, and the first version whose suite passes completely.
 
-- **Installed:** r207m72, commit `5d74c2f14`, sha256 `0C3D7164...F8F8`. [__ install: time, hashes on the cabinet, load check, NVRAM].
-- **Three screens:** [__ what the builder saw on the playfield, the backglass with its moving lights, and the display].
+- **Installed:** r207m72, commit `5d74c2f14`, sha256 `0C3D7164...F8F8`; all four files on the cabinet have the build's hashes. Load check: no script errors, NVRAM restored.
+- **Three screens** (the installed table with the real game, 8:46 to 8:52 AM, sound and DOF off): backglass, LCD and playfield each on top at 240 of 240 points. The light strips beside the backglass move in attract
+  mode and in play, and stay dark while the ball waits in the shooter lane, as in the ROM's own recording. VPX and B2S are gone 1 s after closing. Pictures: `review\m72-screens` and `m72-screens-play`.
 - **Tested:** r206m72, the same table with the test harness (spec, generator, looks and backglass hashes equal), with real randomness. VPW physics on, no script errors, game speed 1.00.
 - **Suite** (`build\r206m72\suite1\suite\report.md`, 7:52 to 8:12 AM): **all 19 shots pass**, the 16 required ones and the three that are not (For Sale, both ramp backhands). All 24 plunges
   ended where they should, and all 161 dropped balls found a way out. The later runs are on the same build. Every question in its "Ready for Gary" table says yes.
@@ -821,7 +822,7 @@ New flippers, closed outlanes, and the first version whose suite passes complete
 
 **Known bad or open in #54**
 - **Both slingshots are too thin, by a third of an inch**, since M1: the ball sinks 14 to 20 into the drawn rubber, and the lanes beside them are 12 to 17 too wide. A measured shape is ready (`openings-check.md`,
-  shared notes folder), for the next version.
+  shared notes folder); the fix for the next version is in work on `claude/elvira-launch-7aa195`.
 - **Lit inserts stand out less than they did in the last build that passed the light test.** With the general lighting on, a lit insert is 2.0 times as bright as an unlit one (middle of 69, whole face); 3.7 times
   on r187m71, where the inserts had twice today's strength (0.5 now). `check_light.py` counts 8 inserts under 1.6 times, its limit is 3. It reads only a small spot in each middle: L129 and L105 are covered by other
   parts there, L13 partly. #53 has the same 0.5 and was not measured.
@@ -838,7 +839,7 @@ New flippers, closed outlanes, and the first version whose suite passes complete
 
 ## M7.1 results: installed as #53 (2026-12-22, 5:55 AM)
 
-The first build with artwork. **`[__]`** = the backglass on the cabinet's own screen, still being checked.
+The first build with artwork.
 
 - **Installed:** r195m71, commit `9da585b45`, sha256 `6DE634D4...2EBE`; all four files on the cabinet have the build's hashes. Load check: no script errors, NVRAM restored.
 - **Tested:** r194m71, the same table with the test harness (spec, generator, looks and backglass hashes equal), with real randomness. VPW physics on, no script errors.
@@ -854,7 +855,7 @@ The first build with artwork. **`[__]`** = the backglass on the cabinet's own sc
 | Light | One plan for the whole table (`looks-light.md`): five large fills, weaker reflection and bloom, no colour table. Inserts at 0.5 | `check_light.py`: 19 of 19 inside their limits, on SERVER and on the cabinet (r187m71, inserts still at 1.0). Not run again on this build |
 | Speed at 4K on the cabinet | Screen-space reflections off, ambient occlusion for still parts only | r194m71: 99 % of the frames within **3.98 ms** in a game (12,283 frames, highest 5.06) and 4.91 in the lamp show while booting; limit 6.1, none late. Between the two, with the lamps off and no game yet, one frame of 830 was late (7.89). #51 without art 4.85 |
 | Lamps | 164 light parts on 123 lamps (156 on 120): back panel 175, 193, 194 are new | 164 of 164 lit (`suite1`), none out of place against this build's own `lights-p22.json`. `suite1\lamps.txt` says 5 are: the test ran with an older lights file, from before `0da9ba1ec` moved 144 to 148 |
-| Backglass | The LE's translite, a still picture, `<table>.directb2s`. The 12 speaker lights are off: they cost 0.26 ms a frame, the limit was 0.1 (`backglass.json`) | Shown in a copy of the cabinet's own B2S program on SERVER (`b2s_check.py`). On the cabinet's third screen with this table: [__] |
+| Backglass | The LE's translite, a still picture, `<table>.directb2s`. The 12 speaker lights are off: they cost 0.26 ms a frame, the limit was 0.1 (`backglass.json`) | Shown in a copy of the cabinet's own B2S program on SERVER (`b2s_check.py`). On the cabinet with this table: seen on all three screens (builder session, 2026-12-22) |
 | Right ramp's return | Rises from 96 to 105.5 (fell from 91 to 82) | Section below: the timings match the real ones, at most 0.01 s outside |
 | Left ramp's return | 120 to 124, then 104 at the cup (118 to 102) | Section below |
 | Left ramp's chute | As p17 draws its walls: 126 wide at the flap, 86 at y 402, 64 at y 283 (was 110 to 79) | Section below: 65 of 65 rolling balls clean |

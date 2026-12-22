@@ -110,7 +110,7 @@ Map sources: setup-log, TEST-GUIDE and the tables session's handoff. "assumed" =
 | 46 | none (script inside the .vpx) | yes | pass (2026-12-22 ~12:35 AM) | not played yet |
 | 47 | none (script inside the .vpx) | yes | pass (2026-12-22 ~1:40 AM, on the test build) | not played yet |
 | 48 | none (script inside the .vpx) | yes | pass (2026-12-22 ~5:55 AM) | not played yet |
-| 49 | none (script inside the .vpx) | yes | [__ install: load check, time] | not played yet |
+| 49 | none (script inside the .vpx) | yes | pass (2026-12-22 ~8:44 AM) | not played yet |
 
 "pass (before direct flip)": Gary passed the table on 2026-12-19 before direct flip was added later that day; its load check
 after the change passed, play-feel not yet confirmed. S(A) = own-LoadVPMALT start block by hand.
