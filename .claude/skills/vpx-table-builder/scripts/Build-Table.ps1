@@ -86,9 +86,14 @@ if ($s.table.sounds) {   # the sounds are part of the build too: their script, t
    $sj = Join-Path (Split-Path $spec) $s.table.sounds
    $genFiles += @(Get-Item (Join-Path $PSScriptRoot 'gen_sounds.py'), $sj, (Join-Path $skill "sound-sets\$((Get-Content $sj -Raw | ConvertFrom-Json).set).json"))
 }
+if ($s.table.looks_file) {   # and the looks: every script that draws, the title's looks file and the files it adds
+   $lj = Join-Path (Split-Path $spec) $s.table.looks_file
+   $genFiles += @('looks_build.py', 'playfield_image.py', 'continue_art.py', 'looks_camera.py', 'plastics_image.py', 'plates.py', 'ramp_look.py' | ForEach-Object { Get-Item (Join-Path $PSScriptRoot $_) }) + @(Get-Item $lj)
+   $genFiles += @((Get-Content $lj -Raw | ConvertFrom-Json).add.file | Sort-Object -Unique | ForEach-Object { Get-Item (Join-Path (Split-Path $spec) $_) })
+}
 $genHash = (Get-FileHash -InputStream ([IO.MemoryStream]::new([Text.Encoding]::UTF8.GetBytes((($genFiles | ForEach-Object { "$($_.Name) $((Get-FileHash $_.FullName).Hash)" }) -join "`n"))))).Hash
 [ordered]@{ rev = $Rev; autotest = [bool]$AutoTest; real_random = [bool]$RealRandom; spec_sha256 = (Get-FileHash $spec).Hash; generator_sha256 = $genHash
-   generator_files = @($genFiles.Name); git_head = (git rev-parse HEAD); git_dirty = [bool](git status --porcelain -- $skill); built = (Get-Date -Format s) } |
+   generator_files = @($genFiles.Name); looks_sha256 = $(if ($s.table.looks_file) { (Get-FileHash (Join-Path (Split-Path $spec) $s.table.looks_file)).Hash } else { '' }); git_head = (git rev-parse HEAD); git_dirty = [bool](git status --porcelain -- $skill); built = (Get-Date -Format s) } |
    ConvertTo-Json | Set-Content (Join-Path $out 'build-info.json') -Encoding utf8
 "spec sha256 $((Get-FileHash $spec).Hash)  generator sha256 $genHash"
 Get-ChildItem $out -File | Select-Object Name, Length | Format-Table -AutoSize | Out-String

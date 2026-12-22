@@ -1,0 +1,1086 @@
+{
+  "_about": "How the two ramps look (step L3 of m7-looks-plan.md): numbers only. scripts/ramp_look.py turns them into toy meshes, images and materials at build time; its header explains the fields. Pictures cut from the photos stay in the work folder on SERVER and in the build on Gary's cabinet, never in the repo (his decision, 2026-12-22). Nothing here collides. The channels follow the spec's own ramps (chains), so the ball rolls where the plastic is; a changed spec ramp changes its look with it.",
+  "_gen_table": [
+    "After the parts, images and materials are written and before table.json: r = ramp_look.make(spec_path, work_dir, out_dir, GROUP); names += r['parts']. It writes meshes/, images/, materials/ and parts/ into the pack and sets visible false on the parts in 'hide'. t['materials'] is read from the folder already",
+    "In lights_from_figure: a flash lamp named in 'lamps' gets that x, y and height (184, 186, 188, 191, 195 stand elsewhere in lights-p22.json, up to 27 units off)",
+    "Build-Table.ps1: ramp_look.py and looks-ramps.json belong into the generator hash",
+    "Covers of the playfield image (looks-ehoh.json) with 'until: L2' over the red domes can go: the wings, prints and domes are here (820-8439-34 to -37, 830-5066-11, -19, -59). The plastics list must not draw them a second time"
+  ],
+  "_sources": {
+    "plan": "measured: vector paths of manual p17, 952 units wide (outlines of covers, wings, flaps, cups, screws, strip)",
+    "heights": "measured: spec.json floors (left-ramp-height.md); covers 177 and 160, wing screws 154, flap rivets 10 to 17: the two photos solved together; flanges 146.5 (5.19), 112 and 116.6 (5.17), sheet thickness 5.9 = 1/8 inch (5.21): scale drawings p48/p49",
+    "section": "measured on p17: right return floor lines 31.4 apart, walls 56, rims 73, flange edges 88; left return 38.7, 62.7, 82, 93. So the bend at the floor has a radius of 12 and the rim 9",
+    "estimated": "dome height (0.8 of its radius), steel wall height at the entry (50; 53 at the U is measured), screw head shape, brushing of the steel, cable ties, foam pad on the left (48)"
+  },
+  "photos": {
+    "le": {
+      "file": "source/stern-site/cf9b4a57fcc2327a16b2537a64f5c036.webp",
+      "camera": [3394.2844, -0.30917913, -0.00015153355, -0.0023441355, -520.43151, -1165.5037, 2440.1537, 1329.6647, 2156.0723],
+      "src": "both cameras solved together from flat points and 17 screws (left-ramp-height-scripts/stereo.py); inserts between y 950 and 1380 then sit within 1.9 units"
+    },
+    "an": {
+      "file": "source/stern-site/0109e8aead576064f5d9acd9e8eca7bd.webp",
+      "camera": [2698.6638, -0.86204636, -0.08055418, -0.80094971, -491.29122, 223.35221, 1095.7321, 1250.0, 834.0]
+    }
+  },
+  "chains": {
+    "left": ["LeftRampChute", "LeftRampChuteBend", "LeftRampChuteTop"],
+    "leftU": ["LeftRampUTurn"],
+    "leftReturn": ["LeftRampReturn", "LeftRampReturnTrunk"],
+    "leftEnd": ["LeftRampReturnEnd"],
+    "right": ["RightRampChute", "RightRampChuteTop", "RightRampUTurnUp", "RightRampUTurnOver", "RightRampReturn", "RightRampReturnLow", "RightRampReturnEnd"]
+  },
+  "lines": {
+    "_leftWall": "p17 paths 6312, 6311: the steel wall left of the strip. The spec's edge lies 2 to 8 further right, so a ball never reaches the drawn wall",
+    "leftWall": [[126.3, 581.6], [124.8, 567.1], [121.9, 540], [120.5, 517.7], [119.7, 496], [120.5, 400], [121.2, 326.8], [121.2, 268.7], [119.8, 180], [119.6, 112]],
+    "_leftWallR": "the spec's edge, NOT p17: the drawn wall stands 6 (y 540) to 29 (y 350) further left, and a ball along the spec's edge would run through it",
+    "leftWallR": {"chain": "left", "edge": 1},
+    "_leftStrip": "read in the LE photo and put on the spec's floor; p17 (paths 6153, 6155) has the same edges within 6",
+    "leftStripL": {
+      "photo": "le",
+      "h": {"chain": "left", "plus": 0},
+      "px": [[740, 1208], [733, 1170], [727, 1100], [724, 1000], [729, 860], [736, 760], [739, 700], [742, 600], [746, 539]]
+    },
+    "leftStripR": {"photo": "le", "h": {"chain": "left", "plus": 0}, "px": [[909, 1178], [886, 1100], [864, 1000], [845, 900], [826, 800], [817, 700], [815, 600], [815, 539]]},
+    "_rightStrip": "read in the LE photo, the top 45 (under the purple frame) in the second photo; the two agree within 6",
+    "rightStripL": {"photo": "le", "h": {"chain": "right", "plus": 0}, "px": [[1433, 1242], [1450, 1147], [1468, 1047], [1482, 997], [1500, 963], [1513, 950], [1548, 922], [1563, 910]]},
+    "rightStripR": {
+      "photo": "le",
+      "h": {"chain": "right", "plus": 0},
+      "px": [[1533, 1265], [1544, 1197], [1555, 1147], [1567, 1097], [1580, 1047], [1590, 1013], [1597, 993], [1614, 958], [1618, 949]]
+    },
+    "leftEndLine": {"smooth": [[58.8, 1196.6], [58.8, 1256], [59.5, 1285], [63, 1320], [72, 1360], [88, 1395], [104, 1418], [116.9, 1428.5]]}
+  },
+  "materials": {
+    "RampClear": {
+      "_why": "measured across the cover edges in the LE photo: the sheet lets 79 to 112 % of the light through and adds 0.001 to 0.008 of white, so the plain sheet gets opacity 0.07 and a dark colour (in the image's alpha and colour: RampClear). fs_basic.sc multiplies the image's alpha with the opacity and GeometricOpacity (material.sh) then raises it where the sheet is seen edge-on (edge_alpha 1, thickness 0.05: x1.7 at 60 degrees). Not a metal, unlike Opacity80 (type 1, grey 200 at 0.25: a milky haze of about 0.15). White clearcoat = the shine; no glossy, no diffuse white",
+      "opacity": 1.0,
+      "is_opacity_active": true,
+      "edge": 1.0,
+      "edge_alpha": 1.0,
+      "thickness": 0.05,
+      "roughness": 0.9,
+      "base_color": 16777215,
+      "glossy_color": 0,
+      "clearcoat_color": 16777215
+    },
+    "RampPrintClear": {
+      "_why": "a print on a clear cover: the playfield's own base grey (180), so photo art has the same brightness everywhere; the image's alpha says where it is print",
+      "opacity": 1.0,
+      "is_opacity_active": true,
+      "edge_alpha": 1.0,
+      "thickness": 0.05,
+      "roughness": 0.9,
+      "base_color": 11842740,
+      "clearcoat_color": 6316128
+    },
+    "RampSteel": {
+      "_why": "VPX metal: the colour comes from the brushed image and the reflected surroundings; rougher than the template's Metal, brushed steel shows no clear mirror image",
+      "type": 1,
+      "roughness": 0.45,
+      "edge": 1.0,
+      "base_color": 16777215,
+      "clearcoat_color": 0,
+      "glossy_image_lerp": 1.0
+    },
+    "RampDome": {
+      "_why": "red lamp dome (550-5510-02): the flash lamp under it must shine through",
+      "opacity": 0.88,
+      "is_opacity_active": true,
+      "edge": 0.4,
+      "edge_alpha": 1.0,
+      "thickness": 0.2,
+      "roughness": 0.8,
+      "base_color": 131226,
+      "glossy_color": 1052704,
+      "clearcoat_color": 6316128
+    },
+    "RampFoam": {
+      "_why": "blue foam pad: median colour in the two photos #0276be and #028fda, times the playfield's base grey (180) in linear light, as the photo art has it",
+      "base_color": 8869888,
+      "roughness": 0.05,
+      "edge": 0.0
+    },
+    "RampBlack": {"base_color": 1315346, "roughness": 0.4, "edge": 0.3}
+  },
+  "images": {
+    "RampClear": {
+      "_src": "edge colour: lin. mean over a light and a dark ground in the LE photo (58, 72, 104); bend: the light streaks along rims and bends, by eye",
+      "clear": {"sheet": [70, 74, 92, 0.07], "bend": [214, 212, 232, 0.4], "edge": [66, 78, 124, 0.8]}
+    },
+    "RampSteel": {"brushed": {"size": 256, "grey": [102, 99, 100], "spread": 5, "seed": 3}},
+    "RampScrew": {"screw": {"steel": [140, 144, 150]}},
+    "RampStripLeft": {
+      "strip": {
+        "left": "leftStripL",
+        "right": "leftStripR",
+        "h": {"chain": "left", "plus": 0},
+        "photo": "le",
+        "px_per_unit": 4,
+        "_copy": "the red wing hides the left border from both cameras: film border and blue margin from 37.5 below and 28.75 above, where the perforations fall in step",
+        "copy": [{"u": [0, 0.219], "v": [0.294, 0.382], "along": -37.5}, {"u": [0, 0.219], "v": [0.375, 0.458], "along": 28.75}],
+        "heal": [{"what": "edge of cover -11", "px": [[720, 609], [830, 608]], "w": 2.9}]
+      }
+    },
+    "RampStripRight": {
+      "strip": {
+        "left": "rightStripL",
+        "right": "rightStripR",
+        "h": {"chain": "right", "plus": 0},
+        "photo": "le",
+        "px_per_unit": 4,
+        "patches": [
+          {
+            "photo": "an",
+            "in": {
+              "photo": "le",
+              "h": {"chain": "right", "plus": 0},
+              "px": [[1480, 975], [1516, 955], [1560, 986], [1577, 994], [1600, 985], [1650, 930], [1560, 880], [1480, 900]]
+            },
+            "like": {"photo": "le", "h": {"chain": "right", "plus": 0}, "px": [[1490, 985], [1590, 1010], [1580, 1050], [1475, 1025]]},
+            "soft": 2
+          }
+        ],
+        "heal": [{"what": "edge of cover -19", "px": [[1450, 1059.5], [1470, 1063.5], [1570, 1081], [1600, 1086.5]], "w": 2.7}]
+      }
+    },
+    "RampCoverRight": {
+      "flat": {
+        "box": [556, 300, 940, 580],
+        "h": 160,
+        "photo": "le",
+        "px_per_unit": 4,
+        "clear": [70, 74, 92, 0.07],
+        "heal": [{"what": "light on the rim under the faces", "px": [[1833, 806], [1860, 818], [1890, 837.5], [1927.5, 875], [1950, 908], [1960, 925]], "w": 4.5}],
+        "cut": [
+          {
+            "what": "purple frame",
+            "alpha": 0.8,
+            "in": {
+              "photo": "le",
+              "h": 160,
+              "px": [
+                [1568, 826],
+                [1583, 838],
+                [1578, 845],
+                [1600, 866],
+                [1642, 899],
+                [1659, 912],
+                [1645, 925],
+                [1590, 975],
+                [1577, 991],
+                [1562, 978],
+                [1564, 973],
+                [1499, 922],
+                [1493, 925],
+                [1479, 907],
+                [1494, 893],
+                [1550, 843]
+              ]
+            }
+          },
+          {
+            "what": "blue frame",
+            "alpha": 0.78,
+            "in": {
+              "photo": "le",
+              "h": 160,
+              "px": [[1600, 811], [1712, 819], [1706, 842], [1700, 862], [1693, 890], [1690, 906], [1667, 905], [1667, 898], [1620, 882], [1590, 852]]
+            }
+          },
+          {
+            "what": "red frame",
+            "alpha": 0.78,
+            "in": {
+              "photo": "le",
+              "h": 160,
+              "px": [[1733, 791], [1751, 801], [1753, 808], [1806, 832], [1791, 866], [1777, 903], [1762, 897], [1762, 890], [1720, 872], [1702, 873], [1709, 845]]
+            }
+          },
+          {
+            "what": "two faces",
+            "alpha": 0.62,
+            "soft": 5,
+            "in": {
+              "photo": "le",
+              "h": 160,
+              "px": [
+                [1806, 836],
+                [1815, 815],
+                [1838, 806],
+                [1870, 818],
+                [1905, 840],
+                [1935, 868],
+                [1956, 905],
+                [1960, 945],
+                [1955, 982],
+                [1935, 992],
+                [1895, 985],
+                [1866, 962],
+                [1855, 935],
+                [1842, 905],
+                [1815, 890],
+                [1803, 862]
+              ]
+            }
+          },
+          {
+            "what": "red drip (830-5066-59)",
+            "alpha": 1,
+            "in": {
+              "photo": "le",
+              "h": 160,
+              "px": [
+                [1784, 765],
+                [1812, 758],
+                [1818, 740],
+                [1835, 736],
+                [1862, 742],
+                [1880, 734],
+                [1905, 731],
+                [1925, 737],
+                [1944, 740],
+                [1958, 734],
+                [1970, 737],
+                [1972, 752],
+                [1960, 770],
+                [1961, 800],
+                [1968, 818],
+                [1974, 838],
+                [1962, 848],
+                [1952, 848],
+                [1947, 865],
+                [1940, 865],
+                [1930, 842],
+                [1908, 826],
+                [1893, 812],
+                [1868, 808],
+                [1842, 798],
+                [1822, 795],
+                [1812, 782],
+                [1800, 770]
+              ]
+            }
+          }
+        ]
+      }
+    },
+    "RampDecal34": {"flat": {"box": [98, 374, 156, 535], "h": 154, "photo": "le", "px_per_unit": 4}},
+    "RampDecal35": {"flat": {"box": [12, 1286, 118, 1492], "h": 146, "photo": "le", "px_per_unit": 4, "moved": [-2, -10]}},
+    "RampDecal36": {"flat": {"box": [793, 874, 854, 1040], "h": 116.6, "photo": "le", "px_per_unit": 4}},
+    "RampDecal37": {"flat": {"box": [750, 1346, 888, 1494], "h": 112, "photo": "le", "px_per_unit": 4, "moved": [1.5, -11.5]}}
+  },
+  "meshes": [
+    {
+      "name": "LookRampLeftSteel",
+      "material": "RampSteel",
+      "image": "RampSteel",
+      "items": [
+        {"kind": "between", "left": "leftWall", "right": "leftWallR", "h": {"chain": "left", "plus": 0}, "lift": -0.7, "tile": 60, "n": 60},
+        {
+          "kind": "between",
+          "left": {"chain": "leftU", "edge": -1},
+          "right": {"chain": "leftU", "edge": 1},
+          "h": {"chain": "leftU", "plus": 0},
+          "lift": -0.7,
+          "tile": 60,
+          "n": 40,
+          "across": 6
+        },
+        {"kind": "wall", "line": "leftWall", "side": -1, "h0": {"chain": "left", "plus": -2.4}, "h1": {"chain": "left", "plus": 50}},
+        {"kind": "wall", "line": "leftWallR", "side": 1, "h0": {"chain": "left", "plus": -2.4}, "h1": {"chain": "left", "plus": 50}},
+        {"kind": "wall", "line": {"chain": "leftU", "edge": 1}, "side": 1, "h0": {"chain": "leftU", "plus": -2.4}, "h1": 176},
+        {"kind": "wall", "line": {"chain": "leftU", "edge": -1}, "side": -1, "h0": {"chain": "leftU", "plus": -2.4}, "h1": 176},
+        {
+          "kind": "plate",
+          "what": "the U's tongue under the return, screws 1 to 4",
+          "outline": [[39.4, 108], [78.1, 108], [78.1, 150], [39.4, 150]],
+          "h": 118.4,
+          "thick": 2.4,
+          "tile": 60
+        },
+        {
+          "kind": "plate",
+          "what": "closes the seam between the chute and the U (their edges meet at an angle)",
+          "outline": [[118.5, 96], [190, 96], [190, 124], [118.5, 124]],
+          "h": 123.2,
+          "tile": 60
+        },
+        {"kind": "plate", "what": "the U's exit lip", "outline": [[29.5, 97], [94.5, 97], [94.5, 118], [29.5, 118]], "h": 122.8, "thick": 2.4, "tile": 60},
+        {"kind": "plate", "what": "opto bracket under the return", "outline": [[30, 167], [88, 167], [88, 191], [30, 191]], "h": 118.3, "thick": 2.4, "tile": 60}
+      ]
+    },
+    {
+      "name": "LookRampLeftFlap",
+      "material": "RampSteel",
+      "image": "RampSteel",
+      "items": [
+        {
+          "kind": "plate",
+          "outline": [
+            [143.8, 567.1],
+            [230, 548.9],
+            [238.5, 550.5],
+            [243.8, 556.9],
+            [246, 567.8],
+            [262.1, 640.4],
+            [263.6, 647],
+            [261.5, 655.5],
+            [254.1, 660.7],
+            [211.7, 669.5],
+            [163, 679.6],
+            [156.5, 677.5],
+            [153.3, 667.3],
+            [137.3, 591],
+            [135.1, 580.2],
+            [137, 571.5]
+          ],
+          "h": {"along": [[210, 675, 0.4], [207, 660, 0.7], [191, 561, 8.5], [189, 550, 9.6]]},
+          "thick": 1.2,
+          "tile": 60,
+          "grain": 12
+        },
+        {"kind": "screw", "at": [[144.6, 580.5], [235.1, 561.3]], "h": {"along": [[207, 660, 0.7], [191, 561, 8.5], [189, 550, 9.6]]}, "r": 5.1, "tall": 2}
+      ]
+    },
+    {
+      "name": "LookRampLeftStrip",
+      "material": "Playfield",
+      "image": "RampStripLeft",
+      "items": [{"kind": "between", "left": "leftStripL", "right": "leftStripR", "h": {"chain": "left", "plus": 0}, "lift": 0.1, "n": 60}]
+    },
+    {
+      "name": "LookRampLeftReturn",
+      "material": "RampClear",
+      "image": "RampClear",
+      "items": [
+        {
+          "kind": "channel",
+          "line": {"chain": "leftReturn", "edge": 0, "y": [118, 1020]},
+          "h": {"chain": "leftReturn", "plus": 0.2},
+          "n": 70,
+          "cut": [1, 1],
+          "shape": [
+            [0, 19.35, 31.3, 31.3, 56, 37, 12, 5],
+            [[61, 205], 19.35, 31.3, 31.3, 56, 37, 12, 5],
+            [[61, 247], 19.35, 31.3, 31.3, 30, 46.4, 12, 9],
+            [1, 19.35, 31.3, 31.3, 30, 46.4, 12, 9]
+          ]
+        },
+        {
+          "kind": "plate",
+          "what": "wing -34",
+          "outline": [
+            [99.3, 377.6],
+            [101.5, 376.9],
+            [138, 425.5],
+            [140.2, 429.9],
+            [152.6, 463.3],
+            [154, 472],
+            [153.3, 480],
+            [150.4, 487.9],
+            [144.6, 494.5],
+            [101.5, 533],
+            [99.3, 531]
+          ],
+          "holes": [[125.2, 473.1, 23.4]],
+          "h": 150,
+          "thick": 5.9
+        }
+      ]
+    },
+    {
+      "name": "LookRampLeftEnd",
+      "material": "RampClear",
+      "image": "RampClear",
+      "items": [
+        {
+          "kind": "channel",
+          "line": "leftEndLine",
+          "h": {"chain": "leftEnd", "plus": 0.2},
+          "n": 40,
+          "cut": [1, 0],
+          "shape": [[0, 16.8, 28.9, 28.9, 32, 44, 12, 9], [[59.5, 1285], 16.8, 29, 29, 32, 44, 12, 9], [1, 15.7, 28.5, 28.5, 44, 42, 12, 9]]
+        },
+        {"kind": "cup", "at": [137, 1445, 28.5], "arc": [-51, 129], "h": 102, "height": 44, "flange": 42, "hole": 25, "fillet": 3.5},
+        {
+          "kind": "plate",
+          "what": "wing -35",
+          "outline": [
+            [13.9, 1291],
+            [21.2, 1288],
+            [23.4, 1318.6],
+            [29.2, 1345.4],
+            [38, 1371.6],
+            [49.7, 1397],
+            [54.8, 1406.4],
+            [67.9, 1426.8],
+            [82.5, 1445.6],
+            [104.4, 1470.3],
+            [109.5, 1475.4],
+            [116.1, 1479.8],
+            [113.2, 1489.9],
+            [22.6, 1489.9],
+            [16, 1487],
+            [13.9, 1481.2]
+          ],
+          "holes": [[50, 1453.6, 24]],
+          "h": 146,
+          "thick": 5.9
+        },
+        {
+          "kind": "plate",
+          "what": "tab by the trunk",
+          "outline": [[102.9, 1206], [125.6, 1206], [130.7, 1210.4], [133.6, 1216.9], [133.6, 1223.5], [131.4, 1229.3], [102.9, 1269.9]],
+          "h": 146,
+          "thick": 5.9
+        },
+        {
+          "kind": "plate",
+          "what": "tab at the cup",
+          "outline": [[148.9, 1394.8], [164.3, 1410.1], [176, 1412.5], [184, 1422], [184, 1434], [173.8, 1461.6], [169, 1452], [168, 1440], [160, 1424]],
+          "h": 146,
+          "thick": 5.9
+        }
+      ]
+    },
+    {
+      "name": "LookRampLeftCover",
+      "material": "RampClear",
+      "image": "RampClear",
+      "items": [
+        {
+          "kind": "plate",
+          "what": "830-5066-11",
+          "outline": [
+            [188.4, 230.2],
+            [192, 227.3],
+            [192, 71.2],
+            [188, 57],
+            [178, 42],
+            [163, 30.5],
+            [144.6, 24.7],
+            [86.2, 24.7],
+            [62, 29],
+            [42, 40],
+            [28, 55],
+            [22.6, 71.2],
+            [22.6, 110.4],
+            [26.3, 113.3],
+            [112.4, 113.3],
+            [114.6, 114.7],
+            [115.4, 116.9],
+            [115.4, 227.3],
+            [119, 230.2]
+          ],
+          "h": 178.5,
+          "thick": 2.8
+        }
+      ]
+    },
+    {
+      "name": "LookRampRightStrip",
+      "material": "Playfield",
+      "image": "RampStripRight",
+      "items": [{"kind": "between", "left": "rightStripL", "right": "rightStripR", "h": {"chain": "right", "plus": 0}, "lift": -0.4, "n": 60}]
+    },
+    {
+      "name": "LookRampRightFlap",
+      "material": "RampSteel",
+      "image": "RampSteel",
+      "items": [
+        {
+          "kind": "plate",
+          "outline": [
+            [587, 608.5],
+            [657.8, 628.1],
+            [661.5, 631],
+            [662.2, 635.3],
+            [653.4, 667.3],
+            [645.5, 697],
+            [642, 702.5],
+            [637.3, 703.6],
+            [602.3, 693.4],
+            [566, 682.8],
+            [561.5, 679],
+            [562.9, 673.8],
+            [570.9, 644],
+            [579.7, 612.1],
+            [582.5, 609]
+          ],
+          "h": {"along": [[602, 693, 0.4], [612, 656, 0.7], [622, 618, 8.5], [625, 607, 10.5]]},
+          "thick": 1.2,
+          "tile": 60,
+          "grain": -15
+        },
+        {"kind": "screw", "at": [[584, 619], [655.2, 638.6]], "h": {"along": [[612, 656, 0.7], [622, 618, 8.5], [625, 607, 10.5]]}, "r": 5, "tall": 2}
+      ]
+    },
+    {
+      "name": "LookRampRightClear",
+      "material": "RampClear",
+      "image": "RampClear",
+      "items": [
+        {
+          "kind": "channel",
+          "line": {"chain": "right", "edge": 0},
+          "h": {"chain": "right", "plus": 0.2},
+          "n": 120,
+          "cut": [1, 0],
+          "sides": [1, null],
+          "shape": [
+            [0, 42, 52.5, 53, 34, 60, 11, 5],
+            [[626.5, 577], 42, 53, 58, 58, 66, 11, 7],
+            [[646.8, 478.9], 40, 52.5, 60, 62, 68, 12, 7],
+            [[690.5, 419], 34, 46, 54, 62, 62, 12, 7],
+            [[758.5, 391.1], 24, 36, 43, 62, 52, 12, 7],
+            [[830.8, 405.1], 19, 32, 39, 62, 48, 12, 7],
+            [[893, 506.6], 16, 28.2, 35, 62, 44, 12, 7],
+            [[893, 575], 15.7, 28, 28, 62, 44, 12, 9],
+            [[893, 690], 15.7, 28, 28, 30, 44, 12, 9],
+            [1, 15.7, 28, 28.5, 30, 41.3, 12, 9]
+          ]
+        },
+        {
+          "kind": "channel",
+          "what": "right side: only a low lip beside the steel guide (second photo: 7 above the floor at y 607 to 584, 17 at 541 to 518), the full wall from the U on",
+          "line": {"chain": "right", "edge": 0},
+          "h": {"chain": "right", "plus": 0.2},
+          "n": 120,
+          "cut": [1, 0],
+          "sides": [null, 1],
+          "shape": [
+            [0, 42, 51.5, 52, 7, 54, 4, 2],
+            [[626.5, 577], 42, 51.5, 52, 7.5, 54, 4, 2],
+            [[634, 541], 41, 51.5, 52, 17, 54, 8, 3],
+            [[639.2, 503.8], 40, 51.5, 52, 17, 54, 8, 3],
+            [[672.6, 437.3], 36, 48, 55, 60, 63, 12, 7],
+            [[690.5, 419], 34, 46, 54, 62, 62, 12, 7],
+            [[758.5, 391.1], 24, 36, 43, 62, 52, 12, 7],
+            [[830.8, 405.1], 19, 32, 39, 62, 48, 12, 7],
+            [[893, 506.6], 16, 28.2, 35, 62, 44, 12, 7],
+            [[893, 575], 15.7, 28, 28, 62, 44, 12, 9],
+            [[893, 690], 15.7, 28, 28, 30, 44, 12, 9],
+            [1, 15.7, 28, 28.5, 30, 41.3, 12, 9]
+          ]
+        },
+        {"kind": "cup", "at": [737, 1451.6, 28.5], "arc": [40.8, 220.8], "h": 82, "height": 30, "flange": 41.3, "hole": 25, "fillet": 3.5},
+        {
+          "kind": "plate",
+          "what": "wing -36",
+          "outline": [
+            [851.1, 876.6],
+            [848.1, 883.8],
+            [812.4, 925.2],
+            [809.4, 930.3],
+            [797, 964.4],
+            [795.5, 975],
+            [799, 986.5],
+            [807.3, 998.5],
+            [846.7, 1028.3],
+            [850.3, 1031.9],
+            [851.1, 1037.7]
+          ],
+          "holes": [[825.9, 974.6, 23.7]],
+          "h": 116.6,
+          "thick": 5.9
+        },
+        {
+          "kind": "plate",
+          "what": "wing -37",
+          "outline": [
+            [886.3, 1347.6],
+            [872.4, 1362.9],
+            [871.7, 1366.5],
+            [871.7, 1481.2],
+            [869, 1488.5],
+            [861.5, 1491.4],
+            [752, 1492],
+            [757.1, 1481.9],
+            [767.3, 1473.2],
+            [868, 1357.1]
+          ],
+          "holes": [[819.9, 1455.4, 24]],
+          "h": 112,
+          "thick": 5.9
+        },
+        {
+          "kind": "plate",
+          "what": "tab with the post, y 1252",
+          "outline": [[838, 1277], [815, 1294], [806.5, 1302], [801, 1296], [804, 1251], [810, 1242], [826, 1240], [849, 1240]],
+          "h": 115,
+          "thick": 5.9
+        }
+      ]
+    },
+    {
+      "name": "LookRampRightCover",
+      "material": "RampPrintClear",
+      "image": "RampCoverRight",
+      "items": [
+        {
+          "kind": "plate",
+          "what": "830-5066-19",
+          "outline": [
+            [560.7, 540.2],
+            [563, 549],
+            [570.2, 554],
+            [683.3, 578],
+            [690.5, 577],
+            [696.5, 570],
+            [719.8, 485.8],
+            [722.8, 476.3],
+            [727.9, 466.9],
+            [732.2, 464.7],
+            [801.6, 464.7],
+            [805.3, 466.2],
+            [846.9, 501],
+            [849.1, 505.4],
+            [849.1, 560],
+            [931.5, 560.5],
+            [937.4, 554.7],
+            [937.4, 318],
+            [934, 309.5],
+            [926, 306.4],
+            [845.4, 306.4],
+            [821.3, 312.5],
+            [710.3, 341.3],
+            [690.6, 347.1],
+            [650, 348],
+            [643.5, 353],
+            [642.5, 372],
+            [640.3, 375.4],
+            [624.2, 389.9],
+            [609.6, 405.9],
+            [597.2, 423.3],
+            [587, 442.2],
+            [578.9, 462.5],
+            [573.1, 483.6]
+          ],
+          "holes": [[888.3, 346.2, 23.5]],
+          "h": 160,
+          "print": [556, 300, 940, 580]
+        }
+      ]
+    },
+    {
+      "name": "LookRampRightCoverEdge",
+      "material": "RampClear",
+      "image": "RampClear",
+      "items": [
+        {
+          "kind": "band",
+          "line": [
+            [560.7, 540.2],
+            [563, 549],
+            [570.2, 554],
+            [683.3, 578],
+            [690.5, 577],
+            [696.5, 570],
+            [719.8, 485.8],
+            [722.8, 476.3],
+            [727.9, 466.9],
+            [732.2, 464.7],
+            [801.6, 464.7],
+            [805.3, 466.2],
+            [846.9, 501],
+            [849.1, 505.4],
+            [849.1, 560],
+            [931.5, 560.5],
+            [937.4, 554.7],
+            [937.4, 318],
+            [934, 309.5],
+            [926, 306.4],
+            [845.4, 306.4],
+            [821.3, 312.5],
+            [710.3, 341.3],
+            [690.6, 347.1],
+            [650, 348],
+            [643.5, 353],
+            [642.5, 372],
+            [640.3, 375.4],
+            [624.2, 389.9],
+            [609.6, 405.9],
+            [597.2, 423.3],
+            [587, 442.2],
+            [578.9, 462.5],
+            [573.1, 483.6]
+          ],
+          "h0": 157,
+          "h1": 160,
+          "closed": true
+        }
+      ]
+    },
+    {
+      "name": "LookRampDecal34",
+      "material": "Playfield",
+      "image": "RampDecal34",
+      "items": [
+        {
+          "kind": "plate",
+          "outline": [
+            [99.3, 377.6],
+            [101.5, 376.9],
+            [138, 425.5],
+            [140.2, 429.9],
+            [152.6, 463.3],
+            [154, 472],
+            [153.3, 480],
+            [150.4, 487.9],
+            [144.6, 494.5],
+            [101.5, 533],
+            [99.3, 531]
+          ],
+          "holes": [[125.2, 473.1, 23]],
+          "h": 150.6,
+          "print": [98, 374, 156, 535]
+        }
+      ]
+    },
+    {
+      "name": "LookRampDecal35",
+      "material": "Playfield",
+      "image": "RampDecal35",
+      "items": [
+        {
+          "kind": "plate",
+          "outline": [
+            [13.9, 1291],
+            [21.2, 1288],
+            [23.4, 1318.6],
+            [29.2, 1345.4],
+            [38, 1371.6],
+            [49.7, 1397],
+            [54.8, 1406.4],
+            [67.9, 1426.8],
+            [82.5, 1445.6],
+            [104.4, 1470.3],
+            [109.5, 1475.4],
+            [116.1, 1479.8],
+            [113.2, 1489.9],
+            [22.6, 1489.9],
+            [16, 1487],
+            [13.9, 1481.2]
+          ],
+          "holes": [[50, 1453.6, 23]],
+          "h": 146.6,
+          "print": [12, 1286, 118, 1492]
+        }
+      ]
+    },
+    {
+      "name": "LookRampDecal36",
+      "material": "Playfield",
+      "image": "RampDecal36",
+      "items": [
+        {
+          "kind": "plate",
+          "outline": [
+            [851.1, 876.6],
+            [848.1, 883.8],
+            [812.4, 925.2],
+            [809.4, 930.3],
+            [797, 964.4],
+            [795.5, 975],
+            [799, 986.5],
+            [807.3, 998.5],
+            [846.7, 1028.3],
+            [850.3, 1031.9],
+            [851.1, 1037.7]
+          ],
+          "holes": [[825.9, 974.6, 23]],
+          "h": 117.2,
+          "print": [793, 874, 854, 1040]
+        }
+      ]
+    },
+    {
+      "name": "LookRampDecal37",
+      "material": "Playfield",
+      "image": "RampDecal37",
+      "items": [
+        {
+          "kind": "plate",
+          "outline": [
+            [886.3, 1347.6],
+            [872.4, 1362.9],
+            [871.7, 1366.5],
+            [871.7, 1481.2],
+            [869, 1488.5],
+            [861.5, 1491.4],
+            [752, 1492],
+            [757.1, 1481.9],
+            [767.3, 1473.2],
+            [868, 1357.1]
+          ],
+          "holes": [[819.9, 1455.4, 23]],
+          "h": 112.6,
+          "print": [750, 1346, 888, 1494]
+        }
+      ]
+    },
+    {
+      "name": "LookRampDomes",
+      "material": "RampDome",
+      "sort_h": 125,
+      "items": [
+        {"kind": "dome", "lamp": "191", "at": [125.2, 473.1, 22.8], "h": 147},
+        {"kind": "dome", "lamp": "188", "at": [50, 1453.6, 22.8], "h": 143},
+        {"kind": "dome", "lamp": "186", "at": [825.9, 974.6, 22.8], "h": 113.6},
+        {"kind": "dome", "lamp": "195", "at": [819.9, 1455.4, 22.8], "h": 109},
+        {"kind": "dome", "lamp": "184", "at": [888.3, 346.2, 22.8], "h": 157}
+      ]
+    },
+    {
+      "name": "LookRampScrews",
+      "material": "RampSteel",
+      "image": "RampScrew",
+      "items": [
+        {"kind": "screw", "what": "cover -11", "at": [[64.5, 37], [144.9, 37]], "h": 178.5, "washer": 8.9},
+        {"kind": "screw", "what": "U plate and opto bracket", "at": [[43.8, 136.5], [69.7, 136.9], [46, 179], [71.9, 179]], "h": 118.4, "r": 4.4, "tall": 2},
+        {"kind": "screw", "what": "wing -34", "at": [[125.2, 435.3], [104.4, 502.5]], "h": 150.6, "washer": 8.9},
+        {"kind": "screw", "what": "left tabs", "at": [[118.3, 1220.6], [174.9, 1432.6]], "h": 146, "washer": 8.9},
+        {"kind": "screw", "what": "cover -19", "at": [[654.1, 360.5], [793.9, 331.5], [844.7, 346.4], [915.1, 372.9], [835.2, 468.7]], "h": 160, "washer": 8.9},
+        {"kind": "screw", "what": "return bracket", "at": [[880.4, 568.2], [906.4, 568.2]], "h": {"chain": "right", "plus": 0}, "r": 4.6, "tall": 2},
+        {
+          "kind": "screw",
+          "what": "on the floor beside the strip: both photos, rays 0.1 apart",
+          "at": [[671.5, 532.6]],
+          "h": {"chain": "right", "plus": 0},
+          "r": 7.5,
+          "tall": 5
+        },
+        {"kind": "screw", "what": "wings -36, -37", "at": [[825.5, 936.8]], "h": 117.2, "washer": 8.9},
+        {"kind": "screw", "at": [[852.7, 1474.7], [857.7, 1422.4]], "h": 112.6, "washer": 8.9},
+        {"kind": "screw", "what": "tab, y 1252", "at": [[819.9, 1251.8]], "h": 115, "washer": 8.9},
+        {"kind": "screw", "what": "hanger bracket", "at": [[566.3, 533.1]], "h": 107.5}
+      ]
+    },
+    {
+      "name": "LookRampMetalParts",
+      "material": "RampSteel",
+      "image": "RampSteel",
+      "items": [
+        {
+          "kind": "plate",
+          "what": "opto bracket under the right return, 5.17 item 13",
+          "outline": [[866, 557], [921, 557], [921, 579], [866, 579]],
+          "h": {"chain": "right", "plus": -1},
+          "thick": 2.4,
+          "tile": 60
+        },
+        {
+          "kind": "plate",
+          "what": "hanger bracket on the rim of the right chute",
+          "outline": {"photo": "le", "h": 107, "px": [[1386, 1064], [1433, 1068], [1424, 1140], [1410, 1136], [1383, 1118]]},
+          "h": 107.4,
+          "thick": 3,
+          "tile": 60
+        },
+        {
+          "kind": "wall",
+          "what": "steel guide right of the ramp: plan p17 16841/16842, heights from the two photos (eight places of its upper edge, five of its lower edge, all within 1.7 of the drawn line)",
+          "line": [[701.5, 488], [679, 577.2], [655.6, 665.8]],
+          "side": -1,
+          "thick": 2.9,
+          "h0": [[488, 89], [560, 61], [590, 49], [617, 38.5], [644, 28.5], [666, 19.5]],
+          "h1": [[488, 148.5], [515, 134.5], [541, 123], [564, 111.5], [606, 93], [627, 86], [649, 78.5], [669, 70]]
+        },
+        {
+          "kind": "wall",
+          "what": "steel guide behind the foam pad (spec part RightRampPad, hidden)",
+          "line": [[568.7, 596.1], [573.5, 575], [578, 552], [580, 537]],
+          "side": -1,
+          "h0": 0,
+          "h1": [[537, 52], [600, 48]]
+        },
+        {"kind": "post", "what": "posts under the left tabs and wing -34", "at": [[174.9, 1432.6]], "r": 6, "sides": 6, "h0": 0, "h1": 140},
+        {"kind": "post", "at": [[118.3, 1220.6]], "r": 6, "sides": 6, "h0": 50, "h1": 140},
+        {"kind": "post", "at": [[104.4, 502.5]], "r": 6, "sides": 6, "h0": 0, "h1": 144},
+        {"kind": "post", "what": "right tab", "at": [[819.9, 1251.8]], "r": 6, "sides": 6, "h0": 50, "h1": 109}
+      ]
+    },
+    {
+      "name": "LookRampFoam",
+      "material": "RampFoam",
+      "items": [
+        {
+          "kind": "box",
+          "what": "right ramp, left side (242 in the photos: top 62 at the front, 45 to 55 in estimated-heights.md)",
+          "outline": [[550.5, 628.1], [561.4, 630.3], [568.7, 596.1], [557.8, 593.9]],
+          "h0": 0,
+          "h1": [[594, 55], [630, 48]]
+        },
+        {"kind": "box", "what": "left ramp, right side", "outline": [[252.2, 560.8], [264.8, 558.6], [270, 594.4], [257.3, 596.7]], "h0": 0, "h1": 60.6},
+        {"kind": "box", "what": "left ramp, left side: p17 path 16674", "outline": [[120.5, 614.3], [131.4, 611.4], [140.9, 644.8], [130, 647.7]], "h0": 0, "h1": 60.6}
+      ]
+    },
+    {
+      "name": "LookRampTies",
+      "material": "RampBlack",
+      "items": [
+        {"kind": "box", "what": "cable ties 040-5001-00B on the rims, p17", "outline": [[96, 368], [111, 368], [111, 374], [96, 374]], "h0": 142, "h1": 150},
+        {"kind": "box", "outline": [[8, 1282], [21, 1283], [21, 1288], [8, 1287]], "h0": 140, "h1": 148.5},
+        {"kind": "box", "outline": [[37, 1408], [50, 1400], [53, 1403], [40, 1411]], "h0": 140, "h1": 148.5},
+        {"kind": "box", "outline": [[844, 919], [858, 919], [858, 925], [844, 925]], "h0": 111, "h1": 119},
+        {"kind": "box", "outline": [[815, 1289], [826, 1295], [824, 1299], [813, 1293]], "h0": 108, "h1": 117},
+        {"kind": "box", "outline": [[710, 1411], [719, 1418], [716, 1422], [707, 1415]], "h0": 107, "h1": 114.5}
+      ]
+    }
+  ],
+  "hide": [
+    "LeftRampFlap",
+    "LeftRampChute",
+    "LeftRampChuteBend",
+    "LeftRampChuteTop",
+    "LeftRampUTurn",
+    "LeftRampReturn",
+    "LeftRampReturnTrunk",
+    "LeftRampReturnEnd",
+    "LeftRampCup",
+    "RightRampFlap",
+    "RightRampChute",
+    "RightRampChuteTop",
+    "RightRampPad",
+    "RightRampUTurnUp",
+    "RightRampUTurnOver",
+    "RightRampReturn",
+    "RightRampReturnLow",
+    "RightRampReturnEnd",
+    "RightRampCup"
+  ],
+  "lamps": {
+    "_what": "the domes stand here: x, y and 2 above the top of the dome. VPX draws clear parts and lights by height, so a flash lamp at this height glows on its dome; lower, the dome would cover it",
+    "191": [125.2, 473.1, 167],
+    "188": [50, 1453.6, 163],
+    "186": [825.9, 974.6, 134],
+    "195": [819.9, 1455.4, 129],
+    "184": [888.3, 346.2, 177]
+  },
+  "checks": [
+    {
+      "what": "left strip, right edge: p17 path 6155",
+      "photo": "le",
+      "h": {"chain": "left", "plus": 0},
+      "points": [[182.5, 308.6, 826.4, 802], [189.8, 348.5, 838.5, 866], [199.3, 388.5, 850.5, 930], [241.7, 539.5, 909, 1178]]
+    },
+    {
+      "what": "left strip, left edge: p17 path 6153/6176",
+      "photo": "le",
+      "h": {"chain": "left", "plus": 0},
+      "points": [[122.7, 403, 724.5, 953], [122.7, 497, 727, 1100], [128.5, 563.5, 740, 1208]]
+    },
+    {
+      "what": "left strip, top corners: second photo",
+      "photo": "an",
+      "h": {"chain": "left", "plus": 0},
+      "points": [[127.3, 121.1, 295, 1118.2], [173.7, 121, 406.8, 1033.5]]
+    },
+    {"what": "right strip, bottom right corner: second photo", "photo": "an", "h": {"chain": "right", "plus": 0}, "points": [[653.2, 612.4, 2343, 1000]]},
+    {
+      "what": "right strip, right edge: second photo",
+      "photo": "an",
+      "h": {"chain": "right", "plus": 0},
+      "on": "rightStripR",
+      "px": [[2303, 950], [2190, 850], [2130, 770], [2075, 712]]
+    },
+    {
+      "what": "right strip, left edge: second photo",
+      "photo": "an",
+      "h": {"chain": "right", "plus": 0},
+      "on": "rightStripL",
+      "px": [[1871, 740], [1861, 720], [1855, 700], [1846, 680], [1840, 660]]
+    },
+    {"what": "cover -11, lower corners: second photo", "photo": "an", "h": 177, "points": [[190.9, 229.1, 502.4, 1049.1], [116.5, 229.1, 312.6, 1193.2]]},
+    {"what": "cover -19, lower left corner", "photo": "le", "h": 160, "points": [[561.5, 546, 1399, 1045]]},
+    {
+      "what": "cover -19, lower edge",
+      "photo": "le",
+      "h": 158,
+      "on": [
+        [560.7, 540.2],
+        [563, 549],
+        [570.2, 554],
+        [683.3, 578],
+        [690.5, 577],
+        [696.5, 570],
+        [719.8, 485.8],
+        [722.8, 476.3],
+        [727.9, 466.9],
+        [732.2, 464.7],
+        [801.6, 464.7],
+        [805.3, 466.2],
+        [846.9, 501],
+        [849.1, 505.4],
+        [849.1, 560],
+        [931.5, 560.5],
+        [937.4, 554.7],
+        [937.4, 318],
+        [934, 309.5],
+        [926, 306.4],
+        [845.4, 306.4],
+        [821.3, 312.5],
+        [710.3, 341.3],
+        [690.6, 347.1],
+        [650, 348],
+        [643.5, 353],
+        [642.5, 372],
+        [640.3, 375.4],
+        [624.2, 389.9],
+        [609.6, 405.9],
+        [597.2, 423.3],
+        [587, 442.2],
+        [578.9, 462.5],
+        [573.1, 483.6]
+      ],
+      "px": [[1450, 1058], [1520, 1070], [1590, 1086], [1626, 1034]]
+    },
+    {"what": "left flap, lower corners", "photo": "le", "h": 0.5, "points": [[263.6, 647, 945.7, 1326], [254.1, 660.7, 923.7, 1345.7]]},
+    {"what": "left flap, lower edge", "photo": "le", "h": 0.5, "on": [[163, 679.6], [211.7, 669.5], [254.1, 660.7]], "px": [[797.5, 1370], [860, 1359]]},
+    {
+      "what": "right flap, lower edge",
+      "photo": "le",
+      "h": 0.5,
+      "on": [[566, 682.8], [602.3, 693.4], [637.3, 703.6]],
+      "px": [[1397.5, 1373], [1440, 1383], [1500, 1399.5]]
+    },
+    {"what": "foam pad right, top corners: second photo", "photo": "an", "h": 50, "points": [[561.4, 630.3, 2220, 1130], [557.8, 593.9, 2116.7, 1080]]},
+    {
+      "what": "steel guide right of the ramp, upper edge: second photo",
+      "photo": "an",
+      "h": [[488, 148.5], [515, 134.5], [541, 123], [564, 111.5], [606, 93], [627, 86], [649, 78.5], [669, 70]],
+      "on": [[701.5, 488], [679, 577.2], [655.6, 665.8]],
+      "px": [[2150, 578], [2255, 700], [2400, 855], [2500, 965]]
+    },
+    {
+      "what": "wing -34, outline",
+      "photo": "le",
+      "h": 150,
+      "on": [
+        [99.3, 377.6],
+        [101.5, 376.9],
+        [138, 425.5],
+        [140.2, 429.9],
+        [152.6, 463.3],
+        [154, 472],
+        [153.3, 480],
+        [150.4, 487.9],
+        [144.6, 494.5],
+        [101.5, 533],
+        [99.3, 531],
+        [99.3, 377.6]
+      ],
+      "px": [[752.7, 940], [724, 880], [700, 1003]]
+    },
+    {"what": "wing -36, dome", "photo": "le", "h": 116.6, "points": [[825.9, 974.6, 1843.2, 1697]]},
+    {
+      "what": "KNOWN: right end stands about 12 further up on the real machine than p17 and the spec",
+      "photo": "le",
+      "h": 112,
+      "limit": 15,
+      "points": [[852.7, 1474.7, 1939, 2498.5], [819.9, 1455.4, 1877.5, 2466]]
+    },
+    {"what": "KNOWN: left end, about 10 further up", "photo": "le", "h": 146, "limit": 15, "points": [[174.9, 1432.6, 702.9, 2418.7]]}
+  ]
+}
