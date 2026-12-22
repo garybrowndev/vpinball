@@ -1,0 +1,239 @@
+{
+ "_about": "Elvira's metal guides, gargoyle brackets, posts, rubbers and screws (m7-looks-plan.md, L10, second half). Numbers only: photos and results stay under 'root', never in git. Read by scripts/hardware_look.py, like looks-hardware.json. VPX units (47.06 = 1 inch), h = height above the playfield.",
+ "_gen_table": [
+  "looks_build.py: one more kind in looks-ehoh.json's 'add' list, by hardware_look: r = hardware_look.make(spec_path, work_dir, out_dir, GROUP) after the pack's parts are written; names += r['parts']; stop when r['missing'] is not empty. One call does every looks-hardware*.json of the title.",
+  "Before it, when the spec, looks-plastics.json or this file changed: hardware_look.py build <this file> (Blender, about 5 seconds). make() says so in r['missing'] if it was forgotten: rails and posts are cut from the spec.",
+  "Build-Table.ps1: hardware_look.py, hardware_mesh.py, pack_view.py and the looks-hardware*.json files belong into the generator hash.",
+  "'parts' only changes what is drawn. Every wall, post and rubber keeps its collision; no name, place or physics value is touched."
+ ],
+ "_rule": "What is seen stands where the ball hits: a rail's face is the wall's own outline, a post has the spec's radius, a rubber's outside is the spec's radius + thickness, a bracket's front is the front of VPX's target. Where the real part differs it is said below.",
+ "root": "F:/Spike2/builder/elvira",
+ "out": "models/hardware2",
+ "blender": "F:/Spike2/builder/tools/blender-5.3.1/Blender Foundation/Blender 5.3/blender.exe",
+ "image": "Hw2Atlas",
+ "cells": {
+  "_src": "own drawings; colours: the ramps' steel (102,99,100 on average) for what touches it, the rest read off 89847500 and 39774039 (purple post 25,2,77 to 64,34,121; rubber 30,31,40)",
+  "brushed": {"size": [128, 96], "draw": "brushed", "color": "#747276", "spread": 6},
+  "steel": {"size": [32, 32], "draw": "brushed", "color": "#7f8286", "spread": 5},
+  "edge": {"size": [16, 16], "color": "#a4a6aa"},
+  "chrome": {"size": [32, 32], "color": "#a9afb6"},
+  "alu": {"size": [48, 32], "draw": "round", "color": "#a3a1ad", "color2": "#d3d1dc", "n": 3},
+  "cross": {"size": [64, 64], "draw": "cross", "map": "top", "color": "#aeb5bc", "color2": "#46545e"},
+  "rubber": {"size": [16, 16], "color": "#1c1d22"},
+  "sleeve": {"size": [16, 16], "color": "#121318"},
+  "back": {"size": [16, 16], "color": "#101013"},
+  "purple": {"size": [96, 64], "draw": "round", "color": "#2c0660", "color2": "#7a35c4", "n": 4},
+  "glass": {"size": [64, 32], "draw": "round", "color": "#7f8498", "color2": "#dfe3ee", "n": 4},
+  "teal": {"size": [96, 64], "draw": "round", "color": "#07343c", "color2": "#2a8f98", "n": 4}
+ },
+ "kit": {
+  "_purple_src": "89847500, da023d5c, 39774039: a clear purple post with a steel foot. Radius: spec (p17). Drawn solid: dark with bright streaks, as the photos show it, and free in frame time",
+  "purple": [
+   {"lathe": [["r+0.7", 0, "steel"], ["r+0.7", 1.6], ["r", 1.6]], "seg": 20},
+   {"lathe": [["r", 1.6, "purple"], ["r", "h-5"], [4, "h-5"]], "seg": 20},
+   {"lathe": [[4, "h-5", "steel"], [4, "h-1.2"]], "seg": 10}
+  ],
+  "_teal_src": "cf9b4a57: the top lanes' posts, blue-green",
+  "teal": [
+   {"lathe": [["r+0.7", 0, "steel"], ["r+0.7", 1.6], ["r", 1.6]], "seg": 20},
+   {"lathe": [["r", 1.6, "teal"], ["r", "h-5"], [4, "h-5"]], "seg": 20},
+   {"lathe": [[4, "h-5", "steel"], [4, "h-1.2"]], "seg": 10}
+  ],
+  "_spike_src": "89847500 against a height scale (camera of looks-crypt.json), measured, +-1.5: washer r 10.5, nut to 9, shaft r 4.2, ring centre 31 and 9.5 across (spec 9.9), tip 52. The spec's ring sits at 25: at 31 its outside is 0.6 further from the ball, too little to see",
+  "spike": [
+   {"lathe": [["r+4.6", 0, "steel"], ["r+4.6", 1.7], ["r+1.5", 1.7]], "seg": 20},
+   {"lathe": [["r+1.9", 1.7, "steel"], ["r+1.9", 8.4], ["r-1.6", 9.2]], "seg": 6, "flat": true},
+   {"lathe": [["r-1.7", 9, "steel"], ["r-1.7", 28]], "seg": 12},
+   {"lathe": [["r-2.2", 34, "steel"], ["r-2.6", 41], [1, 51], [0, 52]], "seg": 12}
+  ],
+  "_sleeve_src": "89847500 (TrunkTop) and 39774039 (RightBankTop), measured, +-2: hex foot to 10, black rubber sleeve to 54 and 58, screw with washer. Real sleeve radius 8.6 to 9; drawn where the ball hits: 9 (RightBankTop) and 10.3 (TrunkTop)",
+  "foot": [{"lathe": [["r+t+2.6", 0, "steel"], ["r+t+2.6", 1.6], ["r+t", 1.6]], "seg": 20}, {"lathe": [["r+t+1.1", 1.6, "steel"], ["r+t+1.1", 9.6], ["r+t-1", 10]], "seg": 6, "flat": true}],
+  "sleeve54": [{"lathe": [["r+t", 9.8, "sleeve"], ["r+t", 54], ["r+t-4", 54]], "seg": 20}],
+  "sleeve58": [{"lathe": [["r+t", 9.8, "sleeve"], ["r+t", 58], ["r+t-4", 58]], "seg": 20}],
+  "_peg_src": "two clear screw pegs on the plate TrunkTargets, black ring on each: places and heights from 89847500 and cf9b4a57 together (rays meet within 1 to 3), measured. No ball gets there",
+  "peg": [{"lathe": [[8.6, 0, "glass"], [8.6, 6], [7.4, 7]], "seg": 6, "flat": true}, {"lathe": [[7.4, 6.5, "glass"], [5.2, 23], [5.2, 30], [3.4, 33], [3, 37], [1.8, 39.4], [0, 40]], "seg": 14}],
+  "_ring_src": "height of the real ones 28 (measured, two posts), 11 thick, standing 6 to 7 off the post; ours stand 4 off it, where the spec has the ball meet them",
+  "ring": [{"ring": {"out": "r+t", "tube": 5.2, "h": 28}}],
+  "screw": [{"lathe": [[8.9, 0, "chrome"], [8.9, 1.3], [6.4, 1.3]], "seg": 20}, {"lathe": [[6.8, 1.2, "chrome"], [6.7, 2.8], [6, 4, "cross"], [3.4, 5.2], [0, 5.6]], "seg": 16}],
+  "flat": [{"lathe": [[6.2, 0, "chrome"], [6, 0.8, "cross"], [0, 1.3]], "seg": 16}],
+  "nut": [
+   {"lathe": [[8.9, 0, "chrome"], [8.9, 1.3], [6, 1.3]], "seg": 20},
+   {"lathe": [[7.4, 1.2, "chrome"], [7.4, 6.6], [6.2, 7.4]], "seg": 6, "flat": true},
+   {"lathe": [[5, 7.2, "steel"], [4.4, 8.6], [0, 9]], "seg": 12}
+  ],
+  "_cap_src": "six photos (0109e8ae, b81c37e7, cfec19ed, c635fa5a, cf9b4a57, 8188e163), cameras of looks-crypt.json and looks-plates.json: 31.5 wide, front from 20 to 66.7 high, measured; 24 corners in three photos: 2.4 off on average, worst 4.8. Top 66.7: looks-models.json. No print on them: the green in the photos is the lit insert mirrored in the steel. Hinge pin and side tabs seen in c635fa5a, cfec19ed",
+  "cap": [
+   {"sheet": [[-66, 64.7], [-1, 64.7], [1.8, 64.2], [3.6, 62.8], [4.5, 60.4], [4.5, 20]], "wide": 31.5, "thick": 2, "cell": "brushed"},
+   {"slab": [[-16.9, -9], [-15.7, -9], [-15.7, 3], [-16.9, 3]], "h": [49, 62], "cell": "steel"},
+   {"slab": [[15.7, -9], [16.9, -9], [16.9, 3], [15.7, 3]], "h": [49, 62], "cell": "steel"},
+   {"tube": [[-20.5, -4, 56.5], [20.5, -4, 56.5]], "r": 2.2, "cell": "chrome", "seg": 8}
+  ],
+  "capShort": [
+   {"sheet": [[-58, 64.7], [-1, 64.7], [1.8, 64.2], [3.6, 62.8], [4.5, 60.4], [4.5, 20]], "wide": 31.5, "thick": 2, "cell": "brushed"},
+   {"slab": [[-16.9, -9], [-15.7, -9], [-15.7, 3], [-16.9, 3]], "h": [49, 62], "cell": "steel"},
+   {"slab": [[15.7, -9], [16.9, -9], [16.9, 3], [15.7, 3]], "h": [49, 62], "cell": "steel"},
+   {"tube": [[-20.5, -4, 56.5], [20.5, -4, 56.5]], "r": 2.2, "cell": "chrome", "seg": 8}
+  ],
+  "capPillars": [{"lathe": [[3, 0, "steel"], [3, 58]], "seg": 10}],
+  "capBack": [{"slab": [[-12.5, -1.5], [12.5, -1.5], [12.5, 3.6], [-12.5, 3.6]], "h": [1, 50], "cell": "back"}],
+  "spikeRing": [{"ring": {"out": "r+t", "tube": 3.4, "high": 5.3, "h": 31}}]
+ },
+ "meshes": [
+  {
+   "name": "Hw2Metal",
+   "material": "Hw2Steel",
+   "static_rendering": true,
+   "smooth": 40,
+   "items": [
+    {
+     "shape": {"rail": "wall:TopLeftArc", "from": [430, 0], "to": [101, 914], "thick": 3, "h": [0, 52], "cell": "brushed", "top": "edge"},
+     "_h": "estimated: the same strip as TopRightArc; in both overhead photos the strongest edge on two of its four stretches is at 50 to 54"
+    },
+    {
+     "shape": {"rail": "wall:TopRightArc", "from": [925.7, 592], "to": [680, 0], "thick": 3, "h": [0, 53.5], "cell": "brushed", "top": "edge"},
+     "_h": "measured: its bright upper edge at seven places in both overhead photos, 51.5 to 56.5"
+    },
+    {"shape": {"rail": "wall:LeftOrbitDivider", "thick": 3, "h": [0, 45.5], "cell": "brushed", "top": "edge"}, "_h": "estimated: just under the plate that stands over it (InnerOrbit 50)"},
+    {"shape": {"rail": "wall:GarageLoop", "thick": 3, "h": [0, 45.5], "cell": "brushed", "top": "edge"}, "_h": "estimated: just under the plate that stands over it (InnerOrbit 50)"},
+    {"shape": {"rail": "wall:GarageLockRight", "thick": 3, "h": [0, 50], "cell": "brushed", "top": "edge"}, "_h": "spec"},
+    {"shape": {"rail": "wall:LeftOrbitLowerGuide", "thick": 3, "h": [0, 26.5], "cell": "brushed", "top": "edge"}, "_h": "measured: 5.22 (p50), plate at 48 to 50 on 1/2 in spacers"},
+    {
+     "shape": {"rail": "wall:LeftRampGuide", "thick": 3, "h": [0, 50], "cell": "brushed", "top": "edge"},
+     "_h": "estimated: just under the plate that stands over it (RightStrip16 55); spec 60"
+    },
+    {"shape": {"rail": "wall:RightOrbitGuide", "thick": 3, "h": [0, 50], "cell": "brushed", "top": "edge"}, "_h": "estimated, covered by the pops' plastics; spec 60"},
+    {"shape": {"rail": "wall:TopLaneGuideL", "thick": 3, "h": [0, 46], "cell": "brushed", "top": "edge"}, "_h": "estimated: under the hood"},
+    {"shape": {"rail": "wall:TopLaneGuideR", "thick": 3, "h": [0, 50], "cell": "brushed", "top": "edge"}, "_h": "spec"},
+    {
+     "shape": {"rail": "wall:TrunkBackGuide", "from": [84, 838], "to": [99, 922], "thick": 3, "h": [0, 46.5], "cell": "brushed", "top": "edge"},
+     "_h": "estimated: just under the plate that stands over it (LeftStrip99 51)"
+    },
+    {"shape": {"rail": "wall:CryptRightWall", "thick": 3, "h": [0, 28], "cell": "brushed", "top": "edge"}, "_h": "measured: its upper edge in both overhead photos (22 to 30 and 26 to 34)"},
+    {
+     "shape": {"rail": "wall:RightBankBlockTop", "from": [784, 1049], "to": [866, 880], "thick": 3, "h": [0, 50], "cell": "brushed", "top": "edge"},
+     "_h": "measured: beside the sleeve in 39774039; both overhead photos 46 to 54"
+    },
+    {
+     "shape": {"rail": "wall:GargoyleBracketL", "from": [664, 663], "to": [645, 813], "thick": 3, "h": [0, 45], "cell": "brushed", "top": "edge"},
+     "_h": "spec; its left face is LookRampMetalParts' guide"
+    },
+    {"shape": {"rail": "wall:GargoyleBracketR", "thick": 3, "h": [0, 45], "cell": "brushed", "top": "edge"}, "_h": "spec"},
+    {"kit": "cap", "at": "targets:sw45,sw46"},
+    {"kit": "capShort", "at": "targets:sw74,sw75"},
+    {"kit": "spike", "fit": "Post_LOutlaneAdj,Post_LInlaneTop,Post_ROutlaneAdj,Post_RInlaneTop"},
+    {"kit": "foot", "fit": "Post_TrunkTop,Post_RightBankTop"},
+    {"shape": {"lathe": [[6, 46, "steel"], [6, 54.2]], "seg": 12}, "at": [[118.3, 1220.4, 0], [59, 1305, 0]]},
+    {
+     "kit": "screw",
+     "at": [
+      [117.7, 1029, "plate:TrunkTargets"],
+      [793, 1059.5, 58],
+      [854.3, 1185.3, "plate:RightTargets23"],
+      [856.3, 1317.4, "plate:RightTargets23"],
+      [813.8, 1291, "plate:RightTargets23"],
+      [799.1, 187.6, "plate:LaneRight26"],
+      [567.3, 345.8, "plate:SaleSign32"],
+      [31.1, 744.3, "plate:LeftStrip99"],
+      [25.8, 828.5, "plate:LeftStrip99"],
+      [30.1, 917.3, "plate:LeftStrip99"],
+      [91.5, 911.3, "plate:LeftStrip99"],
+      [708.9, 127.9, "plate:LaneHood2"],
+      [708.9, 184.3, "plate:LaneHood2"],
+      [617.6, 127.5, "plate:LaneHood1"],
+      [617.6, 183, "plate:LaneHood1"],
+      [798.3, 120.8, 58]
+     ],
+     "_src": "printed in the plastics' picture (looks-plastics.json), moved to where a head 4.5 over the plate stands: within 1.2 of the spec's posts where there is one, measured; 813.8,1291 from 39774039"
+    },
+    {
+     "shape": {"sheet": [[-70, 53], [-31.5, 53], [-27.5, 59], [-25, 60], [25, 60], [27.5, 59.2], [30.5, 56.2], [59, 56]], "wide": 21, "thick": 2, "cell": "steel"},
+     "at": [[830.6, 81.5, 0, 42.6]],
+     "_what": "the steel strap over the right orbit that carries the one-way gate (TopRightGate, p17 rod 800,125 -> 867,55)",
+     "_src": "its four corners and two screws in both overhead photos: 21 wide, 52.5 long, measured; height 62: best fit of both photos (58 to 66 fit nearly as well), a ball passes below it"
+    },
+    {"kit": "nut", "at": [[867.6, 30.9, 55], [59, 1298.5, "plate:TrunkTargets"], [799.3, 215, "plate:LaneRight26"]], "_src": "89847500, cf9b4a57"},
+    {
+     "kit": "flat",
+     "at": [[116.6, 1660.7, "plate:LaneGuideLeft01"], [241.6, 1747.2, "plate:LaneGuideLeft01"], [755.2, 1660.7, "plate:LaneGuideRight03"], [630.8, 1746.5, "plate:LaneGuideRight03"]],
+     "_src": "as the screws"
+    }
+   ]
+  },
+  {
+   "name": "Hw2Rubber",
+   "material": "Hw2Rubber",
+   "static_rendering": true,
+   "smooth": 60,
+   "items": [
+    {"kit": "ring", "fit": "Post_TopLane*,Post_HouseRight_*"},
+    {"kit": "spikeRing", "fit": "Post_LOutlaneAdj,Post_LInlaneTop,Post_ROutlaneAdj,Post_RInlaneTop"},
+    {"kit": "sleeve54", "fit": "Post_TrunkTop"},
+    {"kit": "sleeve58", "fit": "Post_RightBankTop"},
+    {"shape": {"band": "band:@", "R": "r+t-5.4", "tube": 5.4, "h": 28, "cell": "rubber", "seg": 12}, "fit": "Band_*"},
+    {"kit": "capBack", "at": "targets:sw45,sw46,sw74,sw75"},
+    {"shape": {"ring": {"out": 10.2, "tube": 3.6, "high": 5.2, "h": 28.4}}, "at": [[58.5, 1268, "plate:TrunkTargets"], [59, 1215.5, "plate:TrunkTargets"]]},
+    {"shape": {"slab": [[104, 1016], [108, 1016], [108, 1206], [104, 1206]], "h": [1, 53], "cell": "back"}, "_what": "dark behind the left bank: switches and brackets, not modelled"},
+    {"shape": {"slab": [[811, 1098], [815, 1098], [831, 1236], [827, 1236]], "h": [1, 45], "cell": "back"}, "_what": "the same behind the right bank"}
+   ]
+  },
+  {
+   "name": "Hw2Posts",
+   "material": "Hw2Gloss",
+   "static_rendering": true,
+   "smooth": 40,
+   "items": [
+    {"kit": "purple", "fit": "Post_HouseRight_*,Post_RightOrbitBand_*,Post_RightLoopBand_*,Post_CryptLinkBand_*,Post_TrunkPlateBand_*"},
+    {"kit": "teal", "fit": "Post_TopLane*"},
+    {
+     "shape": {"lathe": [[5.4, 58, "alu"], [5.4, 144.5], [0, 144.5]], "seg": 6, "flat": true},
+     "at": [[118.3, 1220.6, 0]],
+     "_what": "hex spacers that carry the ramps (89847500, 39774039, cf9b4a57); tops: looks-ramps.json, LookRampScrews"
+    },
+    {"shape": {"lathe": [[5.4, 50, "alu"], [5.4, 113.5], [0, 113.5]], "seg": 6, "flat": true}, "at": [[819.9, 1251.8, 0]]},
+    {"shape": {"lathe": [[5.4, 52, "alu"], [5.4, 144.5], [0, 144.5]], "seg": 6, "flat": true}, "at": [[174.9, 1432.6, 0]]},
+    {"kit": "peg", "at": [[58.5, 1268, "plate:TrunkTargets"], [59, 1215.5, "plate:TrunkTargets"]]}
+   ]
+  }
+ ],
+ "targets": {},
+ "materials": {
+  "Hw2Steel": {"_why": "the ramps' steel (looks-ramps.json RampSteel)", "type": 1, "roughness": 0.45, "glossy_image_lerp": 1.0},
+  "Hw2SteelWall": {"_why": "Hw2Steel for parts without a picture: its grey is in the material", "type": 1, "roughness": 0.45, "glossy_image_lerp": 1.0, "base_color": 8025720},
+  "Hw2Rubber": {"roughness": 0.4, "glossy_color": 2105376, "edge": 0.4},
+  "Hw2Gloss": {"_why": "hard clear plastic, drawn solid", "roughness": 0.85, "glossy_color": 8421504, "clearcoat_color": 4210752},
+  "Hw2Clear": {
+   "_why": "the clear moulded lane guides (69aa712f shows their edge under the print)",
+   "roughness": 0.9,
+   "opacity": 0.3,
+   "base_color": 15395562,
+   "glossy_color": 6316128,
+   "clearcoat_color": 8421504,
+   "is_opacity_active": true
+  }
+ },
+ "parts": {
+  "TopLeftArc,TopRightArc,LeftOrbitDivider,GarageLoop,GarageLockRight,LeftOrbitLowerGuide,LeftRampGuide,RightOrbitGuide,TopLaneGuideL,TopLaneGuideR,TrunkBackGuide,CryptRightWall,RightBankBlockTop": {"_why": "drawn as thin steel (Hw2Metal); a solid block hid the art", "visible": false, "side_visible": false},
+  "HouseBracketL,HouseBracketR,GargoyleBracketL,GargoyleBracketR": {"_why": "drawn as the steel caps (Hw2Metal)", "visible": false, "side_visible": false},
+  "TopLaneDivider,RightBankBlock,TrunkBlock": {
+   "_why": "the hood, the plastics and the trunk over them are drawn; there is no block in the machine. TrunkBlock (60) covered the print TARGETS OPEN TRUNK (58)",
+   "visible": false,
+   "side_visible": false
+  },
+  "Post_*[!g]": {"_why": "drawn by Hw2Posts, Hw2Metal, Hw2Rubber (names ending in g are the rings)", "visible": false, "side_visible": false},
+  "Post_*_ring,Band_*": {"visible": false},
+  "sw45,sw46,sw74,sw75": {"_why": "the steel caps stand in for them. A hidden standup only loses its little nod", "visible": false},
+  "ControlGate,TopRightGate": {"_why": "the wire in the same steel", "material": "Hw2SteelWall"},
+  "LeftLaneGuide,RightLaneGuide": {"_why": "clear plastic under the print", "visible": false, "side_visible": true, "side_material": "Hw2Clear"},
+  "ShooterFlap,GarageLockFloor,GarageLockPost,HouseDiverter,HouseTopGuide,HouseTopRight,HouseTopPlate,HouseLowPlate": {"_why": "thin already, or they move: VPX's own wall in the same steel", "side_material": "Hw2SteelWall", "top_material": "Hw2SteelWall"}
+ },
+ "views": {
+  "_hide": "House*,LookRamp*,LeftRamp*,RightRamp*,CryptBox,CryptDoor,CryptKicker*,ShooterLane*",
+  "top-lanes": {"box": [570, 60, 900, 260], "scale": 1.7},
+  "left-orbit": {"box": [0, 380, 340, 900], "scale": 1.25},
+  "trunk-band": {"box": [0, 990, 170, 1345], "scale": 1.7},
+  "house-brackets": {"box": [320, 360, 620, 480], "scale": 2},
+  "crypt-brackets": {"box": [600, 600, 830, 890], "scale": 1.8},
+  "right-bank": {"box": [760, 1030, 900, 1345], "scale": 1.9},
+  "inlane": {"box": [60, 1380, 300, 1780], "scale": 1.4}
+ }
+}
