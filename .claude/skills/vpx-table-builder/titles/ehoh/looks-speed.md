@@ -104,7 +104,7 @@ pwsh -File scripts/Measure-Speed.ps1 -Title ehoh -Rev <rN> -PlayRev <rNtest> -Ta
 ## Which parts cost what: how to measure it again
 
 ```powershell
-python -X utf8 scripts/speed_pack.py --pack <build>/<rev>/pack --out <build>/<copy>/pack     # then convert it and copy the .ini and .nix beside it
+python -X utf8 scripts/speed_pack.py --pack <build>/<rev>/pack --out <build>/<copy>/pack     # convert it, and only then copy the .ini and .nix beside it: saving deletes an .ini that lies there
 pwsh -File scripts/Measure-Speed.ps1 -Title ehoh -Rev <copy> -Tag <name> -Plan <runs>.json -WaitMinutes 25     # run_in_background, at most 5 min of runs
 ```
 
@@ -137,3 +137,8 @@ Raw data: `F:\Spike2\builder\elvira\build\sp4li\speed-go3\` and `speed-go4\`. Al
 |:--|:--|--:|--:|--:|--:|--:|:--|
 | L0, no art | r156m610 | 4.92 | 4.85 | 5.67 | 0 | 0.4 | 2026-12-22 |
 | L1, playfield art | l1b | - | 4.83 | 5.70 | 0 | 0.4 | 2026-12-22 |
+| L1 to L6 (playfield, plastics, ramps, crypt, back panel), today's light | l6a (M7.1) | - | **5.29** | **6.27** | 0 | 0.8 in play, none in the lamp show | 2026-12-22 |
+
+**l6a, 3:02 AM:** in play a mean of 4.16 (l1b 3.61, no art 3.47), so L2 to L6 cost 0.55 on average and 0.46 at 99 %. 2 of 12501 frames were over 6.1, highest 6.23, no late frame. In the lamp show, which
+runs while the game boots, 29 of 1203 frames were over 6.1 (highest 6.71), also without a late frame. That scene does not happen in play, but it fails the limit. Raw data:
+`F:\Spike2\builder\elvira\build\sp6li\speed-go5\`. Next: the same with the light plan and steps 1 and 2 (plans `go7.json`, `go8.json` in `sp6li\plans\`).
