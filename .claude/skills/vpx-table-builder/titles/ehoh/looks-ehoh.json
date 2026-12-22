@@ -342,6 +342,7 @@
            "follow": {
              "HouseTurret": {"mech": 3, "axis": "RotZ", "at": [[0, 0], [360, 360]], "why": "one turn of the motor is one turn of the turret. Which way: Stern's film (youtube WdzHFTi47kg, 144 to 146 s), the pictures come from the right in the order eye, spider, bats, Elvira. Elvira is in front at rest in a game (youtube q5ngZGecHmE, 20 to 620 s)"},
              "HouseWin148": [{"lamp": 148}, {"mech": 3, "axis": "RotZ", "at": [[0, 0], [360, 360]], "why": "the lamp in the turret: its lit pictures turn with it"}],
+             "HouseWin192": [{"lamp": 192}, {"mech": 2, "axis": "RotX", "at": [[0, 0], [45, 2], [90, 7], [135, 12], [180, 14], [225, 12], [270, 7], [315, 2], [360, 0]], "why": "the lit skull lies in the stairs and lifts with them"}],
              "HouseStairs": {"mech": 2, "axis": "RotX", "at": [[0, 0], [45, 2], [90, 7], [135, 12], [180, 14], [225, 12], [270, 7], [315, 2], [360, 0]], "why": "a cam: down at 0, up at 180. The ROM rests it at 340 to 360 and at 150 to 180 (logs of r170m611). 14 degrees: measured in Stern's film (youtube WdzHFTi47kg, 133.0 s), its camera solved from both hoods and the G, O and jackpot inserts: 13.8 to 14.2 whatever the focal length, flap's front edge 78 high; the curve between is estimated"}}},
           {"file": "looks-crypt.json", "by": "plates", "take": true, "toys": ["crypt", "trunk", "forsale", "beastbooster", "kickerhood"],
            "follow": {
