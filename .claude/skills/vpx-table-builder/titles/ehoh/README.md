@@ -1362,3 +1362,70 @@ Narrow ones: garage 62.5 % (5 of 5; 62 and 63 5 of 8), target 27 at 83 %. No goo
 
 The drawn bats (`looks-hardware.json`, kit `bat`) must have the length of the solid ones; the generator stops if not. Their meshes are in `models/hardware1b-bat1165`.
 Evidence: `F:\Spike2\builder\elvira\build\` r175se88 and r175se6 (`cmain`, `ctrunk`), r161se6rr\cfeel, r162se6e73\cbk, r162se6e74\cbk74, r190fp\plunge, r198fp (all tags); every run at game speed 1.00, no script errors.
+
+## After M7.1: the outlanes as measured (2026-12-22, test builds r195a, g, t, m, b and r196ol)
+
+**The fault:** the dividers between inlane and outlane started at y 1485, 64 below the inlane posts. A ball is 50 wide. In 535 test logs 231 different balls went down an outlane, and
+86 of them (37 %) had slipped through that gap. The rubber figure (p38) draws the dividers up to the posts, y 1430.
+
+| Part | Was | Now | Source |
+|:--|:--|:--|:--|
+| Top of both dividers | y 1485 | 1430 | p38, photos |
+| Their faces | 83, 100 and 768, 785 | 84, 98.6 and 771.4, 786 | p17 |
+| Outer walls beside the outlanes | x 18 and 850 | 23.4 and 845.5 | p17, p38 |
+| Outlane posts | y 1327 | 1318, the top one of three holes (1318, 1330.5, 1342) | p38; so it stands in all four overhead photos (LE twice, Premium, Blood Red Kiss) |
+| Inlane posts | 88, 1411 and 778, 1411 | 89.5, 1414.3 and 777, 1414.3 | p38, photos |
+| Switches 1, 6 / 2, 5 | y 1530 / 1545 | 1497 / 1532, the middle of the drawn slots | p17, p38, photos |
+
+- **The post's hole is the owner's difficulty setting.** Entrance between the rubbers: top hole 89, middle 78 (the manual's drawing), bottom 68; it was 78.
+- **Replay on SERVER:** 391 real balls from the logs, each put down at a lane entrance with its own place and speed. The share is of all balls that come to a lane entrance.
+
+| Table | Into an outlane | Share |
+|:--|:--|:--|
+| Before | 77 of 391 | 12.1 % |
+| Only the gap closed | 51 | 8.0 % |
+| **As built, top hole** | **54** | **8.7 %** |
+| Middle hole | 52 | 7.8 % |
+| Bottom hole | 42 | 7.1 % |
+
+- All four moved switches close: 24 of 24 balls, six per lane. How it was measured: `outlane-check.md` in the shared notes folder.
+- **It also cures the lost ball of r194m71:** a ball that rolled off sideways under the right ring went through this gap into the outlane. Replayed with the divider closed, 5 of 5 reach switch 5.
+
+## After M7.1: the trunk's back guide and the lifted stairs (2026-12-22)
+
+- **`TrunkBackGuide`** stood 5 to 9 too far right between y 942 and 978. It now follows the plate as measured in four photos: 101, 924.5 to 78.6, 951 to 62, 974. Below that the trunk hides it, so
+  the end point 54, 1012 stays. A ball in the trunk's mouth now rests at 85, 987 (was 96, 985), so `TrunkMouth` moved to 85, 986. The drawn slot's middle is 84.5, 982.5.
+- **The mouth holds a slow ball now.** In the wider pocket the `lucky a` ball turned back right over the eject slot and rolled out again at about 1 per 10 ms (r202: 0 of 5 locked). The slot is 9 to 10
+  wide in the wood (p38: 75, 992 to 96, 970), so on the machine a ball that slow stays in it. Our floor is flat, so the lock takes a ball under 1.5 there (`catch_speed`). Tested on r203: lucky a, b
+  and c lock 12 of 12 and are kicked out 12 of 12; mouth a and c (balls on their way out) 0 of 8 locked. On r202, targets 27 and 25: 4 of 4 and 3 of 4; trunk lock with the lid open: 4 of 4.
+- **`HouseRampStairsUp`**: 75 at the foot and 82 at the top (was 55 and 83, an estimate). Measured in Stern's film: `stairs-up-height.md`, notes folder of server-vpxbh-main. Balls under the lifted stairs into the cellar: 8 of 8, four at
+  flipper speed and four slow (r202).
+
+## After M7.1: the rings at both ramps' ends at their drawn places (2026-12-22, test builds r200a and r200c, r201a and r201c)
+
+On r194m71 a soft right ramp backhand came back out of the ring in 3 of 24 tries, up to 80 units up the ramp, and dropped about a second later. The height was right (the rim stands 30 above the
+floor, as measured) and so was the bounce. The **place** was wrong: our end piece bent by 3 degrees just before the ring, and the ring stood 4 further down the channel than drawn. A fast ball met the
+round wall off its middle, ran round it and left through the open side at up to 12 per 10 ms.
+
+| | Was | Now (p17: four concentric arcs each) |
+|:--|:--|:--|
+| Right ring's middle | 737, 1452 | 739.7, 1449.3 |
+| Right end piece | bends just before the ring | straight along the middle of the drawn channel |
+| Left ring's middle | 137, 1445 | 132.8, 1445.8, turned 10 degrees to face the channel |
+| Left end piece | up to 4 too far left, meets the ring at 10 degrees | the middle line of the drawn channel |
+
+- **Right ring, replayed on SERVER:** the nine real backhands of r194m71 that got up the ramp, each with small changes, 63 balls. 57 reached the ring.
+
+| | Back out by more than 10 | By more than 40 | Opto 71 to switch 5 |
+|:--|:--|:--|:--|
+| Before | 23 of 57 | 7 | 1.08 to 1.69 s, middle 1.18 |
+| Now | **0 of 57** | 0 | 1.07 to 1.28 s, middle 1.13 |
+
+- Real balls do bounce back now and then, but only for about 0.2 s (once in 9 right and once in 6 left ramp shots on video).
+- **Placed balls don't show this fault.** 78 balls started right before the ring, with every mix of speed along and across, all fell through. The likely reason is the side spin a ball picks up in the U-turn, so
+  a test of the ring has to start in front of the ramp.
+
+## The test's garage lock ignores balls on the ramp above it (2026-12-22)
+
+A ball that stopped on the left ramp over the lock's box was logged as "LOCK garage in". The box has a height limit now (`lock_watch.max_height`, default 30). Twelve balls that stop there: the old
+script logged 11 of them, the new one none. All 7 real garage locks of the same test were still seen and let go (r195k, r198old, r198new).
