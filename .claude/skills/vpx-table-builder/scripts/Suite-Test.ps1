@@ -3,8 +3,8 @@
 # sure it makes it to a drain or kicker or whatever. This is the test you do before install").
 #   pwsh -File Suite-Test.ps1 -Title ehoh -Rev r84 [-Copies 6] [-Tag suite1]
 # -Rev is an AUTOTEST build (Build-Table.ps1 -AutoTest) made with this harness (its script has BldSuite).
-# It runs, spread over every free test slot (Play-Test.ps1 -Copies N -Machine auto -Suite: free SERVER slots first, then
-# the cabinet; each copy takes whole shots, split by item name, and quits when its list is done):
+# It runs, spread over every free test slot (Play-Test.ps1 -Copies N -Machine auto -Suite: free cabinet slots first, then
+# SERVER's; each copy takes whole shots, split by item name, and quits when its list is done):
 #   1. the shot map (spec suite.shots): per shot, a ball cradled on its flipper, fired at a % down the bat; each try's
 #      path says early or late, the search finds both edges of the window that makes the shot, then `repeat` shots at the
 #      window's middle must each close the shot's switches in order and end where it says;
