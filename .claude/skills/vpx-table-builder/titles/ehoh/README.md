@@ -905,3 +905,30 @@ The crypt kicker's hood was a guess in height. It is now as two photos show it (
 - So the ball lands about 50 further out and rolls the last 330 to the trunk targets, as rules.md says (coil 17, then one of 25, 26, 27).
 - **Every kick is the same**, because the lock has no spread. The real kicker is not exact (rules.md, section 3), but no source says by how much.
 - Not measured: the kick's speed (35, chosen in M6.8) and the direction inside the hood. No collision picture was taken of this build.
+
+## After M6.10: the trunk's lucky bounce (2026-12-22, test builds ck2 to ck4)
+
+**The opening was already right (M6.9).** Checked against three sources; the build follows all three:
+- p38 (drawn without ramps) shows it: the steel guide from 104,913 back to 54,1012, the lip with its peak at 100,1010, the sleeve post at 118,1029.
+- p17 has the same lip and post as vector lines.
+- Stern's photo 89847500 (lid shut): the build's outline, drawn into it with the camera worked out from the inserts, falls on the plate's foot, the eject slot and the post.
+- It is 97 wide, from the guide's end to the lip, at the trunk's back end. A ball stays only if it lies left of the lip's peak; right of it the lip slopes back to the playfield.
+
+**What was wrong: the lock also took balls that were on their way out.** It locked anything slower than 6 in the pocket. Now only a ball that comes to rest there locks
+(`max_speed` 1, `catch_still`), as on the real table, where the ball has to lie on micro switch 28.
+
+| | Before | After |
+|:--|:--|:--|
+| Balls at a launch's speed (11.1 to 11.9) in the mouth | 20 of 58 locked, each at 4.6 to 4.8 after its bounce (303 logs, M6.9 and M6.10) | 0 of 14 locked (ck2 to ck4) |
+| Lucky balls that roll in (three starts) | Counted up to 125 times each (lesson 92) | 24 of 24 locked, each counted once (ck3, ck4) |
+| Trunk balls kicked out by coil 11 | 60 of 60 (twelve builds) | 44 of 44, 35 of them lucky or set down in the mouth (ck3, ck4) |
+| Real strokes at the trunk targets (R 85.5, 82.5, 81 %) | 0 of 80 in the mouth (the shots at 25 and 27) | 0 of 15 (ck4) |
+| Real strokes at the left ramp and trunk lock (R 68 %) | 0 of 73 in the mouth | 0 of 13; 9 balls went through the open lid, all 9 kicked out (ck4) |
+| Balls left lying in or at the mouth | One (ck1) | None |
+
+- **How rare it is:** of 2,249 real strokes in twelve M6.9 and M6.10 builds, 2 ended in the mouth. Of 185 launches that came round, 7 did, 6 of them by way of the right slingshot.
+  On video, 0 of 22 real full launches did (`launch-and-right-orbit.md`, shared notes); there the player had the left bat up.
+- A slow ball (3.7) that comes down right of the lip's peak rolls out again (5 of 5 on ck3 and ck4). That follows from the drawn lip; no source shows such a ball.
+- Not tested: a launch round the orbit onto a raised left bat, and the pre-install suite.
+- The list, to run again: `'lucky a: 190,960 -8,1 roll 1 x4','lucky b: 190,940 -7,1.5 roll 1 x4','lucky c: 170,930 -4,2 roll 1 x4'` must lock (28, then 29);
+  `'mouth a: 342,1197 -9.1,-10.6 roll 1 x4','mouth c: 338,1197 -9.1,-10.6 roll 1 x4'` must not.
