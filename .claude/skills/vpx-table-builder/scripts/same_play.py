@@ -5,17 +5,19 @@
 
 Why not hit rates: 10 shots a side can't tell 80 % from 60 %, and two runs of one table differ as much as two repeats in one run (the flipper
 picks one of a few end points at random: r132e74, median 14 units apart at y 1050). A ball PLACED with a given speed is different: in a test
-build with fixed randomness it runs the same path every time, 0 to 1 unit apart after half a second, in other runs too (rp8, r157ln, r145rr).
+build with fixed randomness it runs the same path every time (the other balls are held in the air: the names start with "solo"), 0 to 1 unit apart after half a second, in other runs too (rp8, r157ln, r145rr).
 
 make: takes real flipper shots, plunges and drops from the tested build's suite and writes each as a placed ball, from the moment it had left the
 bat or the plunger: made and missed shots, so the balls cross the ramps, the house, the crypt, the garage and the orbits as they do in play.
 compare: the tested table ran the list twice, the new build once (or twice). For each ball: how long do two runs stay within TOL units? Every
 path splits up some time (pops, slings, a grazed post), so the question is only who splits first. A ball is "odd" for one run when the
 others still agree with each other at the moment it leaves them. With nothing changed, each run is the odd one equally often.
-A changed collider makes the new build the odd one, early, and again in the repeat: --again writes those balls for a second round.
+A big change makes the new build the odd one too often. A small one touches one or two balls of a hundred and drowns in that total (rs48: an old
+lane corner put back, 2.2 units, p 0.17), so those balls run again in more runs of both builds, and `again` judges each ball by itself.
 """
 import collections
 import glob
+import itertools
 import json
 import math
 import os
@@ -38,12 +40,14 @@ def logs_of(folder):
     return sorted(glob.glob(os.path.join(folder, 'run*', 'at.log')))
 
 
-def leaves(track):
+def leaves(track, below=None):
     """The first sample after the bat or the plunger let the ball go (where it is fastest in the first 160 ms), flat on the playfield."""
     p = [e for e in track['ev'] if e[0] == 'p' and e[5] is not None]
     k = next((i for i, e in enumerate(p) if math.hypot(e[5], e[6]) >= 10), None)
     if k is None:
         return None
+    if below:   # a plunge: well up the lane, not where the next served ball lies (rs48: the two met at once)
+        return next((e for e in p[k:] if e[3] < below and abs(e[4]) < 3), None)
     e = max(p[k:k + 9], key=lambda e: math.hypot(e[5], e[6]))
     return e if abs(e[4]) < 3 else None
 
@@ -66,19 +70,19 @@ def make(build, out):
             spot = e and (e[2], e[3], e[5], e[6])
             if e and spot not in seen and len(picked) < per:
                 seen.add(spot)
-                picked.append("%s %d: %d,%d %g,%g roll %g x1%s" % (re.sub(r'[^\w -]+', ' ', name), len(picked) + 1, *spot, e[7] or 0, ' gate' if shot.get('gate') else ready))
+                picked.append("solo %s %d: %d,%d %g,%g roll %g x1%s" % (re.sub(r'[^\w -]+', ' ', name), len(picked) + 1, *spot, e[7] or 0, ' gate' if shot.get('gate') else ready))
         rows += picked
     for item in sorted({p['name'] for p in R['plays'] if p['name'].startswith('plunge:')}):
-        e = next((e for e in (leaves(p) for p in R['plays'] if p['name'] == item) if e), None)
+        e = next((e for e in (leaves(p, 1750) for p in R['plays'] if p['name'] == item) if e), None)
         if e:
-            rows.append('%s: %d,%d %g,%g roll %g x1%s' % (item.replace(':', ' '), e[2], e[3], e[5], e[6], e[7] or 0, ' gate' if item.endswith('g') else ''))
+            rows.append('solo %s: %d,%d %g,%g roll %g x1%s' % (item.replace(':', ' '), e[2], e[3], e[5], e[6], e[7] or 0, ' gate' if item.endswith('g') else ''))
     drops = sorted(tuple(map(int, k[5:].split(','))) for k in json.load(open(os.path.join(build, 'test-items.json'), encoding='utf-8'))['items'] if k.startswith('drop:'))
     n = min(opt('--drops', 40), len(drops))
     for i in range(n):
         x, y = drops[int((i + 0.5) * len(drops) / n)]
-        rows.append('drop %d %d: %d,%d 0,0 x1' % (x, y, x, y))
+        rows.append('solo drop %d %d: %d,%d 0,0 x1' % (x, y, x, y))
     open(out, 'w', encoding='utf-8').write('\n'.join(rows) + '\n')
-    print('%d balls: %d from shots, %d plunges, %d drops -> %s' % (len(rows), len([r for r in rows if not r.startswith(('drop', 'plunge'))]), len([r for r in rows if r.startswith('plunge')]), n, out))
+    print('%d balls: %d from shots, %d plunges, %d drops -> %s' % (len(rows), len([r for r in rows if not r.startswith(('solo drop', 'solo plunge'))]), len([r for r in rows if r.startswith('solo plunge')]), n, out))
 
 
 def balls(folder):
@@ -221,30 +225,54 @@ def compare(spec_path, out, refs, news):
     json.dump({'same': same, 'balls': len(names), 'odd': dict(odd), 'p': p, 'agree_middle_s': agree[len(agree) // 2], 'path': far, 'rows': [[r, t, n] for r, t, n, *_ in rows]},
               open(os.path.join(out, 'same-play.json'), 'w', encoding='utf-8'), indent=1)
     print('\n'.join(md))
-    if '--list' in sys.argv:   # the balls where the new build was the odd one, three times each, for a second round: a real difference comes back
+    if '--list' in sys.argv:   # the balls where the new build was the odd one, for the second round: a real difference comes back in every run
         src = {l.split(':')[0]: l.strip() for l in open(opt('--list', ''), encoding='utf-8') if l.strip()}
-        again = [re.sub(r' x1\b', ' x3', src[n.split(' #')[0]]) for r, t, n, *_ in rows if r.startswith('new') and n.split(' #')[0] in src]
+        again = [src[n.split(' #')[0]] for r, t, n, *_ in rows if r.startswith('new') and t < CAP and n.split(' #')[0] in src]
         open(os.path.join(out, 'again.txt'), 'w', encoding='utf-8').write('\n'.join(again) + '\n')
         print('again.txt: %d balls' % len(again))
     return 0 if same else 1
 
 
+CAP = 3.0      # s: how long two balls stay together after that says nothing more
+
+
 def again(spec_path, out, refs, news):
-    """The second round: each ball three times in both builds. Real = both builds repeat themselves, but not each other."""
+    """The second round, ball by ball over independent runs of both builds (a run can settle on one of two paths and repeat it three times, so
+    repeats inside one run count for little: rs47). For each ball: how long do two runs of the same build stay together, how long two of different
+    builds? If the builds are alike, the names could be swapped: every way to deal the runs into two groups of these sizes is tried, and the real
+    one must be the most divided of all, by 0.2 s at least. One such ball is a real difference, and it says where."""
     spec = json.load(open(spec_path, encoding='utf-8'))
     s.set_flippers(spec)
     toys_of(spec)
-    a, b = ({k: v for f in fs for k, v in balls(f).items()} for fs in (refs, news))
-    md, real = ['', '## The odd balls again, three times in each build', '', '| Ball | Tested table repeats itself for | New build repeats itself for | They split after | Verdict |', '|:--|--:|--:|--:|:--|'], 0
-    for n in sorted({k.split(' #')[0] for k in a} & {k.split(' #')[0] for k in b}):
-        x, y = ([v for k, v in g.items() if k.split(' #')[0] == n] for g in (a, b))
-        within = [min((min(split(g[i], g[j])) for i in range(len(g)) for j in range(i + 1, len(g))), default=0) for g in (x, y)]
-        cross = max(min(split(p, q)[0], split(p, q)[1] if split(p, q)[0] == math.inf else math.inf) for p in x for q in y)   # the longest any pair stays together
-        same_game = not any(game_differs(p, q, cross) for p in x for q in y)
-        bad = cross + LEAD < min(within) and same_game
+    runs = [balls(f) for f in refs + news]
+    nr = len(refs)
+    md, real = ['', '## The odd balls again: %d runs of the tested table, %d of the new build' % (nr, len(news)), '',
+                '| Ball | Same build together for | Across the builds | More divided dealings | It parts at | Verdict |', '|:--|--:|--:|--:|:--|:--|'], 0
+    names = sorted(set.intersection(*[{k.split(' #')[0] for k in r} for r in runs[1:]]) if len(runs) > 1 else [])
+    for n in names:
+        b = [next((r[k] for k in r if k.split(' #')[0] == n), None) for r in runs]
+        if None in b:
+            continue
+        N = range(len(b))
+        T = {(i, j): min(CAP, *split(b[i], b[j])) for i in N for j in N if i < j}
+        mean = lambda v: sum(v) / len(v) if v else 0.0
+
+        def gap(g):
+            return mean([v for (i, j), v in T.items() if (i in g) == (j in g)]) - mean([v for (i, j), v in T.items() if (i in g) != (j in g)])
+        mine = frozenset(range(nr))
+        deals = {frozenset(c) for c in itertools.combinations(N, nr)}
+        if 2 * nr == len(b):   # equal groups: each dealing twice
+            deals = {min(d, frozenset(N) - d, key=sorted) for d in deals}
+            mine = min(mine, frozenset(N) - mine, key=sorted)
+        more = sum(gap(d) >= gap(mine) - 1e-9 for d in deals if d != mine)
+        cross = sorted(v for (i, j), v in T.items() if (i < nr) != (j < nr))[-1]
+        toy = sum(game_differs(b[i], b[j], T[i, j]) for i, j in T if (i < nr) != (j < nr)) * 2 > sum((i < nr) != (j < nr) for i, j in T)
+        bad = more == 0 and gap(mine) >= 0.2 and not toy
         real += bad
-        md.append('| %s | %.2f s | %.2f s | %.2f s | %s |' % (n, *within, cross, '**a real difference**' if bad else 'the game did something else' if not same_game else 'chance'))
-    md += ['', '**%s**' % ('DIFFERENT: %d balls really run another way' % real if real else 'SAME: none of them comes back')]
+        where = at(b[-1]['path'], min(v for (i, j), v in T.items() if (i < nr) != (j < nr)))
+        md.append('| %s | %.2f s | %.2f s | %d of %d | %s | %s |' % (n, mean([v for (i, j), v in T.items() if (i < nr) == (j < nr)]), mean([v for (i, j), v in T.items() if (i < nr) != (j < nr)]),
+                  more, len(deals) - 1, '%d,%d height %d' % where if where else '-', '**a real difference**' if bad else 'a toy stood another way' if more == 0 and toy else 'chance'))
+    md += ['', '**%s**' % ('DIFFERENT: %d balls really run another way' % real if real else 'SAME: no ball tells the two builds apart')]
     open(os.path.join(out, 'same-play.md'), 'a', encoding='utf-8').write('\n'.join(md) + '\n')
     print('\n'.join(md))
     return 1 if real else 0

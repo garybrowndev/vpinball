@@ -92,20 +92,24 @@ measured fine print and half a pixel of misalignment. Now it looks at what a lig
 | Five more balls in multiball | +0.25 | estimated: 0.05 each |
 | **With everything, nothing given up** | **about 5.7** | 0.4 left |
 | **With steps 1 and 2 below** | **about 4.8** | 1.3 left. The two together saved 0.97 (measured with l1b) |
+| **Measured with everything in (r187m71), in play** | **4.10** | 2.0 left, 12501 frames, none over 6.1 |
+| **... and in the lamp show** | **5.02** | 1.1 left, 1202 frames, none over 6.1 |
 
-So the art fits as it is, with little to spare. Proposal: **take steps 1 and 2 right away, if stills with and without show no loss worth keeping** (rule in the JSON,
-`take_now`). They cost the least looks and bring the most time. The rest is a reserve, one step at a time:
+**Steps 1 and 2 are taken, and that is enough.** They cost the least looks and bring the most time. The rest is a reserve, one step at a time:
 
 | Step | Given up | Saves, ms |
 |:--|:--|--:|
 | 1 | Screen-space reflections | 0.34 |
 | 2 | Ambient occlusion on moving and clear parts (still parts keep it) | 0.76 |
 | 3 | Moving and clear parts in the playfield's reflection | 0.08 |
-| 4 | The reflection shows still parts and balls only | 0.27 (measured after steps 1 and 2) |
-| 5 | The playfield's reflection altogether | 0.33 |
+| 4 | The playfield's reflection altogether | 0.27 to 0.33 |
+| 5 | The reflection shows still parts and balls only | 0.16 to 0.22: saves less than step 4 and looks worse, so skip it |
 | 6 | Clear plastics that hide no lamp: solid | 0.007 a part |
 | 7 | Five fills down to three | about 0.1 (estimated) |
 | 8 | Bloom | 0.10 |
+
+**Why no reflection beats half a reflection** (SERVER stills of r187m71, all lamps; the strength is only 20): without it the picture is hard to tell from the full one. With still parts only, things show up
+in the reflection that clear or moving parts hide otherwise: mirrored lettering on the house's wall, a bright line beside the right ramp.
 
 **Not worth touching:** ball shadows (0.01), the light from below (0.04), the inserts (0.05). **What costs and what doesn't for L2 to L7:** solid parts that stand still are free,
 however detailed. A clear part costs 0.007, a full-screen effect 0.1 to 0.8.
@@ -137,16 +141,33 @@ must expect them. Everything else is a changed value.
 **The check was tried on known cases:** today's real renders fail (brightness 0.48, 41 % of the points without light). Made-up stills with invented coloured art: the proposal
 passes 17 of 17. Without the fills, with the old colour table, and with undimmed inserts it fails, each on its own line.
 
+**r187m71 (all the art, this light), 2026-12-22: 19 of 19 pass,** on SERVER and in Gary's own view on the cabinet:
+
+| | Limit | SERVER | Cabinet |
+|:--|:--|--:|--:|
+| Brightness of the art, GI / all lamps | 0.9 to 1.6 | 0.97 / 0.98 | 0.95 / 0.96 |
+| Darkest 5 % against the median | at least 0.6 | 0.72 / 0.72 | 0.72 / 0.73 |
+| Brightest 5 % against the median | at most 1.8 | 1.57 / 1.56 | 1.65 / 1.64 |
+| Colours moved | at most 2 | 0.63 / 0.46 | 0.78 / 0.76 |
+| Colour strength | 0.9 to 1.1 | 0.97 / 0.97 | 0.99 / 0.99 |
+| Points without light, % | at most 2 | 0.00 / 0.16 | 0.49 / 0.49 |
+| Weak inserts, against dark / against GI | at most 3 | 0 / 0 | 2 / 1 |
+
+On SERVER it was 17 of 19 at first: 5 and 4 weak inserts. All of them (L11, L14, L99, L99_1, L132) lie under parts that cover them on the real machine too, so `test.hidden_inserts` takes them out of the
+count. The two weak ones on the cabinet are L133 (1.3) and L37 (1.9).
+
 ## 6. Not known
 
 - What steps 1 and 2 do to the picture. A first look: only the fronts of the flippers and outlines of clear parts change clearly (Delta E above 5 on 0.3 and 0.5 % of the table). Those stills were
-  packed with loss, so smaller changes could not be told from the packing. The next ones are PNG.
+  packed with loss, so smaller changes could not be told from the packing. VPX writes no other format, so `still_diff.py` now averages squares of 10 x 10 pixels first.
 - Whether the photo's own shadows plus ambient occlusion are too much. The model leaves out ambient occlusion, reflections and everything standing on the playfield.
 - Twelve GI bulbs stand inside steel walls and will show once those walls' tops are gone. The plan has room for them (model): 1.01 to 1.53 of the art's own colour at the bulb, only L172_2 (864, 1546) reaches
   1.68 beside it; the limit is 1.6.
 - Black speckles at the FOR SALE sign (looks-review.md): in the cabinet stills of l1b (6 pixels), l5a and l6a (about 760) with all lamps lit. None in 20 SERVER stills of an M7.1 build with all lamps lit, and none in
   l1b with the light plan. With the lamps off l6a has none, so a lit lamp makes them;
-  the scattered pattern looks as if screen-space reflections or ambient occlusion spread them. The next stills take l6a with GI alone, with the flashers alone and with each effect off.
+  the scattered pattern looks as if screen-space reflections or ambient occlusion spread them. **At 4:13 AM they were gone:** none at the sign in four cabinet stills of r187m71 (the new light, screen-space
+  reflections off), and none in four of the unchanged l6a either (all lamps, GI alone, flashers alone, ambient occlusion for still parts only). So they don't come with every take and the cause is not
+  found. What is left there is one thin broken line, the edge of the clear right ramp seen end-on.
 - The insert colours in the model are examples, not read from the photo.
 - The colour limit (4) comes from invented art. If the real art misses it narrowly, look at the picture before changing a value.
 - The lamp show runs only while the game boots, and booting alone costs 0.5 ms at 99 %. A show later in the game would give a cleaner worst case; that needs a change in `templates/autotest.vbs`.

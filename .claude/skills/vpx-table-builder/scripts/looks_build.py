@@ -44,6 +44,11 @@ TIMER = 'BldLooksTimer'
 EVERY = 20                                                 # its interval, ms
 
 
+def digest(p):
+    with open(p, 'rb') as f:
+        return hashlib.sha256(f.read()).hexdigest()
+
+
 def load(p):
     with open(p, encoding='utf-8-sig') as f:
         return json.load(f)
@@ -58,7 +63,7 @@ class Looks:
         name = load(spec_path)['table'].get('looks_file')
         self.doc = load(os.path.join(here, name)) if name else {}
         self.walls, self.meshes, self.images, self.materials, self.late, self.more, self.last, self.group = [], [], {}, {}, [], [], [], 'Layout'
-        self.spec_path, self.work = spec_path, work
+        self.spec_path, self.work, self.sums = spec_path, work, {}
         for a in self.doc.get('add', []):
             path = os.path.join(here, a['file'])
             {'plastics_image': self.plastics, 'plates': self.plates, 'ramp_look': self.ramps, 'models': self.at_end, 'hardware': self.at_end}[a['by']](a, path, work, out)
@@ -122,6 +127,8 @@ class Looks:
             image, made = 'Toy_' + toy, hashlib.sha256()
             for name, p in load(os.path.join(d['root'], d['toys'][toy]['out'], toy + '-parts.json')).items():
                 self.images[image] = (p['image'], True)
+                for k in ('mesh', 'image'):                # what the parts list says it is; an older list has no sums: what it is now
+                    self.sums[p[k]] = p.get(k + '_sha256') or digest(p[k])
                 made.update(open(p['mesh'], 'rb').read())
                 f = a.get('follow', {}).get(name)
                 lamp = re.match(r'(?:lamp |light part L)(\d+)\b', p.get('follows') or '')
@@ -135,6 +142,13 @@ class Looks:
         unknown = set(a.get('follow', {})) - {m['name'] for m in self.meshes}
         if unknown:
             raise SystemExit('looks: "follow" names no mesh of %s: %s' % (', '.join(a['toys']), sorted(unknown)))
+
+    def copy(self, src, dst):
+        """a toy's mesh and picture are one set (an old mesh with a new picture shows mirrored prints): stop when somebody made it anew meanwhile"""
+        shutil.copy2(src, dst)
+        if src in self.sums and digest(dst) != self.sums[src]:
+            raise SystemExit('looks: %s is not the file its parts list names: the toy was made anew while this build read it, or only half of it was replaced. Build again; '
+                             'if it stays, make the toy again (plates.py build)' % src)
 
     # ---- what gen_table.py asks for
     def dress(self, name, part):
@@ -187,17 +201,18 @@ class Looks:
                 key = {'Rot': 'prim_rot1_', 'Tra': 'prim_trans_'}.get(w1.get('axis', '')[:3])
                 if key and 'mech' in w1:
                     w[key + w1['axis'][-1].lower()] = float(sorted(w1['at'])[0][1])
-            if 'lamp' in (p.get('follow') or {}):          # VPX scales it with the lamp's brightness (primitive.cpp, lightmap); it needs no script
-                light = 'L%d' % p['follow']['lamp']
+            lamp = next((w1['lamp'] for w1 in (p['follow'] if isinstance(p.get('follow'), list) else [p.get('follow') or {}]) if 'lamp' in w1), None)
+            if lamp is not None:                           # VPX scales it with the lamp's brightness (primitive.cpp, lightmap); it needs no script
+                light = 'L%d' % lamp
                 if not os.path.exists(os.path.join(out, 'parts', light + '.json')):
-                    raise SystemExit('looks: %s glows with lamp %d, but there is no light %s' % (p['name'], p['follow']['lamp'], light))
+                    raise SystemExit('looks: %s glows with lamp %d, but there is no light %s' % (p['name'], lamp, light))
                 w.update(add_blend=True, lightmap=light, use_depth_mask=False, reflection_enabled=False, disable_lighting_top=1.0)
             save(os.path.join(out, 'parts', p['name'] + '.json'), w)
             os.makedirs(os.path.join(out, 'meshes'), exist_ok=True)
-            shutil.copy2(p['mesh'], os.path.join(out, 'meshes', p['name'] + '.glb'))
+            self.copy(p['mesh'], os.path.join(out, 'meshes', p['name'] + '.glb'))
         for name, (f, opaque) in self.images.items():
             ext = os.path.splitext(f)[1]
-            shutil.copy2(f, os.path.join(out, 'images', name + ext))
+            self.copy(f, os.path.join(out, 'images', name + ext))
             with Image.open(f) as im:
                 w, h = im.size
             save(os.path.join(out, 'images', name + '.json'), {'$type': 'image', 'import_path': name + ext, 'width': w, 'height': h, 'alpha_test': -1.0, 'opaque': opaque})
@@ -254,15 +269,19 @@ class Looks:
 
     def timers(self):
         """the timer part for gen_table's make_part, if something follows a motor"""
-        return [{'type': 'timer', 'name': TIMER, 'interval': EVERY, 'enabled': True}] if self.followers() or self.figures() else []
+        return [{'type': 'timer', 'name': TIMER, 'interval': EVERY, 'enabled': True}] if self.followers() or self.figures() or any(by == 'hardware' and importlib.import_module('hardware_look').ticks(p) for by, p in self.last) else []
 
     def script(self, text):
         for n in self.doc.get('hide', []):                 # a part that comes and goes with a motor: still solid or not as before, never drawn
             text = re.sub(r' : %s\.Visible = [^:\n]*?(?= :|\n)' % re.escape(n), '', text)
             if re.search(r'\b%s\.Visible\s*=' % re.escape(n), text):
                 raise SystemExit('looks: the script shows %s, which is hidden' % n)
+        tick = []
+        for by, path in self.last:                         # bumper rings, sling rubbers, bats: they follow play's own events ("moves")
+            if by == 'hardware':
+                text = importlib.import_module('hardware_look').script(path, text, tick)
         f, figures = self.followers(), self.figures()
-        if not f and not figures:
+        if not f and not figures and not tick:
             return text
         say = ['', "' looks: parts that move with the game. Reads what the game did, changes nothing in play"]
         coils = [m for m in f if 'coil' in m['follow']]
@@ -296,6 +315,7 @@ class Looks:
                 say.append('\t%s.%s = %s.CurrentAngle * %g' % (n, w['axis'], w['spinner'], w.get('times', 1)))
             else:
                 raise SystemExit('looks: %s: follow what? %s' % (n, w))
+        say += ['\t' + l for l in tick]
         for m, lines in figures.items():
             say += ['\tv = BldMechPos(%d) : If IsEmpty(v) Then v = 0' % m] + ['\t' + l for l in lines]
         return text.rstrip('\n') + '\n' + '\n'.join(say + ['End Sub', ''])

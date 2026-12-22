@@ -22,14 +22,14 @@ Class MockDebug
 	Public Sub Print(s) : WScript.Echo T & "|log|" & s : End Sub
 End Class
 Class MockTable
-	Public Function Option_(n, a, b, c, d, u) : Option_ = d : If n = "Mechanical sounds" And mSlider >= 0 Then Option_ = mSlider
+	Public Function Option_(n, a, b, c, d, u) : Option_ = d : If n = mSlName Then Option_ = mSlider
 	End Function
 End Class
 Dim Debug : Set Debug = New MockDebug
 Dim BldSndTimer : Set BldSndTimer = New MockTimer
 Dim Table1 : Set Table1 = New MockTable
-Dim LeftFlipper, RightFlipper, ActiveBall, mBalls, mQuiet, mSlider
-mSlider = -1   ' not moved: the option's default
+Dim LeftFlipper, RightFlipper, ActiveBall, mBalls, mQuiet, mSlider, mSlName
+mSlName = ""   ' no slider moved: each option's default
 Set LeftFlipper = New MockFlipper : Set RightFlipper = New MockFlipper
 LeftFlipper.X = %LX% : LeftFlipper.Y = %LY% : LeftFlipper.StartAngle = 121 : LeftFlipper.EndAngle = 72 : LeftFlipper.CurrentAngle = 121
 RightFlipper.X = %RX% : RightFlipper.Y = %RY% : RightFlipper.StartAngle = -121 : RightFlipper.EndAngle = -72 : RightFlipper.CurrentAngle = -121
@@ -74,7 +74,7 @@ Do Until ts.AtEndOfStream
 		Case "balls" : BldSndBallBall MakeBall(p(3)), MakeBall(p(4)), CDbl(p(2))
 		Case "plunger" : BldSndPlunger (p(2) = "1")
 		Case "pause" : BldSndQuiet
-		Case "slider" : mSlider = CDbl(p(2)) : BldSndOptions
+		Case "slider" : mSlName = p(2) : mSlider = CDbl(p(3)) : BldSndOptions
 		Case "steel" : For i = 0 To BldSndRows - 1 : BldSndLow(i) = String(BldSndCols, "M") : Next
 		Case "cost"   ' p(2) ticks with p(3) balls rolling about
 			mQuiet = True
@@ -174,17 +174,20 @@ def check(pack):
     out = run(pack, fly(1, free) + ['0.08|pause'])
     if not any(o[1] == 'stop' for o in out):
         bad.append('pause: no StopSound'); print('BAD  pause: no StopSound')
-    # the F12 slider "Mechanical sounds": VPX plays the root of a volume, so half must be 6 dB less, not 3; full must stay as the set says
-    steps, ev = (1, .75, .5, .25, .1, .05, 0), []
-    for k, v in enumerate(steps):
-        ev += ['%d|slider|%g' % (k, v), '%d.1|flip|0|1' % k, '%d.3|flip|0|0' % k]
-    base = [float(o[6]) for o in run(pack, ['0|flip|0|1']) if o[1] == 'play'][0]
-    up = {int(float(o[0])): float(o[6]) for o in run(pack, ev) if o[1] == 'play' and 'Flipperup' in o[2]}
-    db = [10 * math.log10(up[k] / base) if up.get(k) else -math.inf for k in range(len(steps))]
-    ok = all(abs(d - (20 * math.log10(v) if v else -math.inf)) < 0.1 if v else d == -math.inf for d, v in zip(db, steps))
-    print('%-4s F12 slider, flipper up: %s' % ('ok' if ok else 'BAD', ', '.join('%g = %s' % (v, '%.1f dB' % d if v else 'silent') for v, d in zip(steps, db))))
-    if not ok:
-        bad.append('F12 slider')
+    # the two F12 sliders: VPX plays the root of a volume, so half must be 6 dB less, not 3; 1 must stay as the set says
+    flip = lambda t: ['%g|flip|0|1' % (t + .1), '%g|flip|0|0' % (t + .3)]
+    roll = lambda t: ['%.2f|%s' % (t + .1 + float(e.split('|')[0]), e.split('|', 1)[1]) for e in fly(1, free) + ['0.08|tick|']]
+    for name, sound, act, steps in (('Mechanical sounds', 'Flipperup', flip, (1, .75, .5, .25, .1, .05, 0)), ('Mechanical sounds', 'roll_playfield', roll, (1, .5, .1)),
+                                    ('Ball rolling sound', 'roll_playfield', roll, (2, 1.5, 1, .75, .5, .25, .1, 0)), ('Ball rolling sound', 'Flipperup', flip, (2, 1, .1))):
+        vol = lambda ev: {int(float(o[0])): float(o[6]) for o in run(pack, ev) if o[1] == 'play' and sound in o[2]}   # the last one of each step
+        base = vol(act(0))[0]
+        got = vol([e for k, v in enumerate(steps) for e in ['%d|slider|%s|%g' % (k, name, v)] + act(k)])
+        moves = name[0] == 'M' or sound[0] == 'r'      # the rolling slider must leave the flippers alone
+        db = [10 * math.log10(got[k] / base) if got.get(k) else -math.inf for k in range(len(steps))]
+        ok = all(d == -math.inf if moves and not v else abs(d - (20 * math.log10(v) if moves else 0)) < 0.1 for d, v in zip(db, steps))
+        print('%-4s F12 "%s", %s: %s' % ('ok' if ok else 'BAD', name, sound, ', '.join('%g = %s' % (v, 'silent' if d == -math.inf else '%.1f dB' % d) for v, d in zip(steps, db))))
+        if not ok:
+            bad.append('F12 slider "%s", %s' % (name, sound))
     ride = []
     for k in range(24):   # round an arc of radius 300 at speed 40, all steel: one knock, not twenty
         a = math.pi - 40 / 300 * k
