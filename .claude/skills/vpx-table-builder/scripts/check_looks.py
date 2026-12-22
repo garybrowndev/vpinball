@@ -45,7 +45,7 @@ def main():
     for i in ins:
         if i[0] in hidden:
             continue
-        d, _ = lc.measure(im, H, i)
+        d, _ = lc.measure(im, H, i, colour=True)   # colours for all of them: a red insert on pink has no edge in brightness (lamp 40: 8.7 off by brightness, 0.4 by colour)
         off[i[0]] = float(np.hypot(*d))
         got[i[0]] = lc.apply(H, i[1] + d)[0]
         if off[i[0]] > tol:

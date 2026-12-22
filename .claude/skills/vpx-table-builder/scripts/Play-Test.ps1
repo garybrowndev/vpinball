@@ -40,7 +40,7 @@ param(
    [Alias('Machine')][ValidateSet('auto', 'server', 'cabinet')][string]$On = 'auto',   # -Machine works too ($Host is reserved)
    [int]$CabinetMax = 3,         # cabinet slots, all sessions counted. Measured 2026-12-21 (SKILL.md "Cabinet test runs"): 3 copies hold real time, 4 don't
    [string]$SlotDir = 'F:\Spike2\builder\slots',
-   [string]$LampShow = '',      # not a play test: pictures of the lamps in place. One SERVER run per range of lamp numbers, e.g. '1-999,138-148': the script lights the range while the ROM boots (autotest.vbs ATLampShowStep) and VPX saves one off-screen still (-CaptureAttract: works with the RDP session disconnected), run<k>\lamps_<range>.webp and .png
+   [string]$LampShow = '',      # not a play test: pictures of the lamps in place. One run per range of lamp numbers, on SERVER or with -Machine cabinet there, e.g. '1-999,138-148': the script lights the range while the ROM boots (autotest.vbs ATLampShowStep) and VPX saves one off-screen still (-CaptureAttract: works with the RDP session disconnected), run<k>\lamps_<range>.webp and .png
    [int]$MaxServerCopies = 3,   # Gary, 2026-12-21 5:50 PM: 3, all sessions counted (4 froze his RDP; 2 for a while that day, before the restart and the below-normal priority)
    [string]$Work = 'F:\Spike2\builder',
    [string]$Ini = 'F:\Spike2\builder\test\server-test.ini',
@@ -70,7 +70,12 @@ function Remove-Slot([int]$i) {
 }
 
 $ranges = @($LampShow -split ',' | ForEach-Object Trim | Where-Object { $_ })
-if ($ranges) { $Runs = $ranges.Count; $CabinetRuns = 0; $PSBoundParameters['Runs'] = $Runs; if (-not $Tag) { $Tag = 'lampshow' } }
+if ($ranges) {   # -Machine cabinet: there, off-screen too, at the cabinet's own 2160x3840; else SERVER
+   $Runs = 0; $CabinetRuns = 0
+   if ($On -eq 'cabinet') { $CabinetRuns = $ranges.Count } else { $Runs = $ranges.Count }
+   $PSBoundParameters['Runs'] = $Runs; $PSBoundParameters['CabinetRuns'] = $CabinetRuns
+   if (-not $Tag) { $Tag = 'lampshow' }
+}
 # --- which host runs each copy. -Runs / -CabinetRuns given: as given. Otherwise -Copies N (default 1) and -On:
 # server | cabinet | auto (default): each copy takes the first slot that comes free on either machine; with both free the
 # cabinet's, because Gary works on SERVER.
@@ -303,7 +308,7 @@ while ($true) {
    if ($turn.On -eq 'cabinet') {
       try {
          Start-CabRuns -Indices $k -Slots $slot -Shards $total -RunRoot $out -Vpx $vpx -BaseIni $baseIni -Seconds $Seconds -Fps $Fps `
-            -Rom $s.table.rom -PinMameBase $PinMameBase -Items $items -Label $label -Vpw $(@{ on = '1'; off = '0' }[$Vpw] ?? '')
+            -Rom $s.table.rom -PinMameBase $PinMameBase -Items $items -Label $label -Vpw $(@{ on = '1'; off = '0' }[$Vpw] ?? '') -LampShow $(if ($ranges) { $ranges[$k] } else { '' })
          $cabOn = $true; $cabLive = $true
          New-Item -ItemType Directory -Force (Join-Path $out "run$k") | Out-Null
          $logSrc[$k] = @($script:Cab.Runs | Where-Object K -eq $k)[-1].Log
@@ -389,12 +394,16 @@ while (@($jobs.Values | Where-Object State -eq 'Running').Count -or $cabLive) {
    foreach ($q in $lines) { Remove-SlotTicket $q.Ticket }
    foreach ($i in @($slotOf.Values)) { Remove-Slot $i }
 }
-if (-not $logSrc.Count) { 'no copy ran'; if ($script:Cab) { $script:Cab.Report | ForEach-Object { "cabinet: $_" } }; exit 2 }
+if (-not $logSrc.Count -and -not ($ranges -and $jobs.Count)) { 'no copy ran'; if ($script:Cab) { $script:Cab.Report | ForEach-Object { "cabinet: $_" } }; exit 2 }
 $Runs = $jobs.Count   # how many really ran on SERVER
 Save-NewLog   # the last lines
 $jobs.Values | ForEach-Object { Receive-Job $_ | Select-Object -Last 2 }
 $jobs.Values | Remove-Job
 if ($ranges) {
+   if ($script:Cab) {   # the cabinet's pictures come back beside their log
+      foreach ($r in $script:Cab.Runs) { Get-ChildItem -LiteralPath $r.Dir -Filter 'lamps_*.webp' | Copy-Item -Destination (Join-Path $out "run$($r.K)") }
+      $script:Cab.Report | ForEach-Object { "cabinet: $_" }
+   }
    $webp = @(Get-ChildItem $out -Recurse -Filter 'lamps_*.webp')
    foreach ($w in $webp) { python -I -c "import sys; from PIL import Image; Image.open(sys.argv[1]).convert('RGB').save(sys.argv[2])" $w.FullName ([IO.Path]::ChangeExtension($w.FullName, '.png')); "picture: $([IO.Path]::ChangeExtension($w.FullName, '.png'))" }
    if ($webp.Count -ne $ranges.Count) { "FAIL: $($webp.Count) of $($ranges.Count) pictures (see run<k>\pref\vpinball.log)"; exit 1 }
