@@ -144,7 +144,7 @@ def atlas(J, out):
             x, y, row = 2, y + row + 4, 0
         a = c['picture'] if 'picture' in c else cell(c, rnd)
         im[y - 2:y + h + 2, x - 2:x + w + 2] = np.pad(a, ((2, 2), (2, 2), (0, 0)), 'edge')
-        cells[n] = {'cell': [x / SIZE, y / SIZE, (x + w) / SIZE, (y + h) / SIZE], **({'map': 'top'} if c.get('map') else {}), **({'flat': True} if c.get('draw', 'flat') == 'flat' else {})}
+        cells[n] = {'cell': [x / SIZE, y / SIZE, (x + w) / SIZE, (y + h) / SIZE], **({'map': 'top'} if c.get('map') else {}), **({'flat': True} if c.get('draw', 'flat') == 'flat' and 'picture' not in c else {})}
         x, row = x + w + 4, max(row, h)
     if y + row > SIZE:
         raise SystemExit('the cells do not fit into %d x %d' % (SIZE, SIZE))
