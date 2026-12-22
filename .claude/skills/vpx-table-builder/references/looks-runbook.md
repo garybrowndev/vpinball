@@ -65,7 +65,7 @@ One person, before anybody draws. The first title skipped most of this, and poin
 | 2 | Printed plates, apron | 2.2, 2.3 | outlines by `trace_outline.py` or `unfold_part.py`; `plastics_image.py --check --compare`: sheets and walls | corners within 8 units; no lamp hidden that the photo shows | glare in the photo |
 | 3 | Ramps | 2.2, 2.3 | `ramp_look.py`: clear walls, strips, flaps, domes, screws. `ramp_view.py`: picture beside the photo | `ramp_look.py --check`: 8 units, exit 1 above it; a ball on the ramp stays visible | how milky the clear parts are in VPX |
 | 3b | Wire ramps | 2.3, the spec's `ramp_type` | `wire_look.py`: rails, cross wires, uprights, end ring, all wire ramps in one still mesh. `--side <png>`: picture from the side and from above, with balls | `--check`: a ball at most 2 units deep in a wire, every upright on something solid | the machine's own wire: distances, side rail height and steel start as general values. Measure them in the photo, read the feet off the top view |
-| 4 | Toys with flat printed faces: buildings, boxes, signs | 2.2, 2.5 | `plates.py build`, then `render`, `corners`, `clear`; missing prints by `flat_art.py`, `tint_art.py`, `paint_wall.py` | corners within 8 units; `clear` names no face in a ball's way | a blank face: `looks_lint.py` |
+| 4 | Toys with flat printed faces: buildings, boxes, signs | 2.2, 2.5 | corners by `find_corners.py` (below); `plates.py build`, then `render`, `corners`, `clear`; missing prints by `flat_art.py`, `tint_art.py`, `paint_wall.py` | corners within 8 units; `clear` names no face in a ball's way | a blank face: `looks_lint.py` |
 | 5 | Back panel, cabinet sides | 2.2, 2.4, 2.5 | `flat_art.py`, then `plates.py` | its lamps sit in their holes; `check_play_same.py`: view within 5 px | colours where no photo looks |
 | 6 | Figures | 2.2 | `toy_cam.py`, `toy_mesh.py`, `toy_render.py`, `place_models.py` (`toys-3d.md`) | outline within 2 units in two photos, one of them from above | the face: look at it close up, also from the player's height |
 | 7 | Hardware: posts, rubbers, bats, bumpers, targets, guides, screws, gate plates | 2, 3, 2.6 | `hardware_look.py build`, `compare` | nothing white is left (`looks_lint.py`: template look) | parts nobody listed: hold the photo beside it |
@@ -73,6 +73,38 @@ One person, before anybody draws. The first title skipped most of this, and poin
 | 9 | Sounds | the spec | `gen_sounds.py` (`sound-sources.md`) | every part in the list is heard at its place; no missing-sound line in the log | the ear |
 | 10 | Backglass | a picture of it | `backglass.py build`, `check`, `b2s_check.py` | upright, lights follow the ROM recording | - |
 | 11 | Review beside the machine | any build | `table_view.py looks-review.json`: player's view, photo, brightness per part, what hides the ball | the list "what a player notices" has no open point in the upper half | VPX's own light: take a still too |
+
+**Corners of a toy without reading each one** (step 4). It needs the photos' cameras (2.2) and two photos from clearly different sides. A third one makes the heights better.
+
+1. `find_corners.py find <looks file> <toy> --photos a,b,c --box=s0,t0,h0,s1,t1,h1 --frame x,y,h,turn --turn`. The box may be 5 to 10 units too large. The pictures land in
+   the work folder. `--turn` says which way the toy's edges run: use it to set the frame's turn before anything else, when it is "2 times clearer" or more.
+2. Look at `-overview.jpg` and `-points.jpg` once. `take ... "1=signTL 4=signTR"` writes the right ones into the looks file, as "corners" and as "see" of each photo.
+3. For each corner that is missing: read a rough place off `-photos.jpg` (it has the photo's own pixels along its edges) and ask
+   `near ... <name>@<photo>:x,y <name>@<other photo>:x,y`. Up to 6 units off is good enough. It answers with three places, close up in every photo. `take` the right one.
+4. What neither finds is read by hand, as before: ends hidden in one photo, rounded ends, edges shorter than 5 units.
+
+Tried on the first title, 2026-12-22, against the corners people had read by hand in two photos or more. Found = within 3 units of them
+(the hand readings of one corner differ by 0.1 to 1.7 units among themselves). On the blind parts the found ones were 0.8 to 2.7 units off, 1.5 in the middle.
+
+| Toy, photos | Corners | In find's list | Within near's reach | Right one among near's three, after one rough reading up to 6 units off | List: points on no part of the table |
+|:--|--:|--:|--:|--:|--:|
+| Sign, 2 | 3 | 3 | 3 | 100 % | 10 of 40 |
+| Sign with a steel box, 3 | 8 | 7 | 7 | 87 % | 14 of 40 |
+| Hood over a kicker, 2 | 6 | 5 | 5 | 83 % | 11 of 40 |
+| Crypt, 4 | 11 | 3 | 9 | 78 % | 8 of 60 |
+| Trunk's box, 2 | 2 | 0 | 0 | 0 % | 13 of 40 |
+| Trunk's lid, 2, `--part` | 3 | 3 | 3 | 95 % | not comparable |
+| House, porch, 4 (blind) | 7 | 3 | 6 | 59 % | 7 of 40 |
+| House, tower, 4 (blind) | 7 | 7 | 7 | 95 % | 8 of 40 |
+| House, gable, 4 (blind) | 5 | 3 | 5 | 91 % | 12 of 40 |
+
+Blind = the house was never used to set anything in the script. The rough readings were made by the computer: the hand reading, moved by 2 to 6 units in a random direction.
+
+- Signs and plain towers: the list alone does it. Buildings with printed bricks and shingles: 49 of the crypt's 60 points lie on the
+  crypt, but most are corners of its print, not the ones a model needs. There `near` is the way.
+- The trunk's box: one end hides behind a plate, the other is rounded. Its lid stands open in one photo: `--part` takes the photo's "pose" of it back, so the pose must be
+  known first, and an error in it goes into the heights.
+- A big building goes part by part: a tower takes 1 to 2 minutes on a full SERVER; the whole house in one box was stopped after 20.
 
 **Every step goes into the build the same way.** Add the group to "add", its covered blocks to "hide" or "no_top", moving parts to "follow", then:
 
@@ -162,7 +194,7 @@ About 8 sessions at the same time, 3 h 46 min from the first branch to the first
 |:--|:--|:--|:--|
 | 1 | Build, checks, still, picture, comparison: typed one by one for every step | do it in one | **Built:** `Looks-Step.ps1`, with the still's ini out of `legacy_view.py` |
 | 2 | Looking for faults we know in every picture | find them in the pack, in less than a minute | **Built:** `looks_lint.py`. Tried on seven old builds: it finds the blocks over prints, wires, blank signs and black dots that people had found by eye, and none where they were mended |
-| 3 | Reading each toy corner in each photo (some 300 readings on the first title) | place the corners by the known cameras, find the nearest edge, ask only where there is none | open; the largest piece |
+| 3 | Reading each toy corner in each photo (some 300 readings on the first title) | find the corners in all photos at once, ask for a yes or no | **Built:** `find_corners.py` (section 3, below the table). One rough reading in one photo in place of an exact one in each. Open: the shape itself, which corners form a face |
 | 4 | Outlines on the photo of everything that hides the playfield ("covers") | draw the finished toys from the photo's camera and use that as the mask | **Built:** `floor_views.py`, for every photo. It needs the finished parts, so the playfield is made twice. Hand work that stays: some ten outlines a photo where our part is wider than the real one, or where steel mirrors the print |
 | 5 | Brightness of each material, by trying | compare a VPX still with the photo, part by part, and propose the factor | open; `table_view.py` does it without VPX's light |
 | 6 | The layout under the parts ("ground"), traced from the bare playfield | trace areas of one colour | open |
