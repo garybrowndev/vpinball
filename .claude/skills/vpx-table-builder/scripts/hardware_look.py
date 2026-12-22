@@ -111,7 +111,7 @@ def atlas(J, out):
 
 
 # ---------------------------------------------------------------- pictures for VPX's own target meshes
-FACES = {'hitTargetRectangleMesh': (lambda c, n: n[1] > .9 and c[1] > .15 and .53 < c[2] < 1.31), 'dropTargetT2Mesh': (lambda c, n: n[1] > .9 and c[2] > .5)}
+FACES = {'hitTargetRectangleMesh': (lambda c, n: n[1] > .9 and c[1] > .15 and .53 < c[2] < 1.6), 'dropTargetT2Mesh': (lambda c, n: n[1] > .9 and c[2] > .5)}
 
 
 def homography(src, dst):
@@ -154,7 +154,7 @@ def target_image(t, root, size=256):
             c[(s2 < 0) | (s2 > 1) | (r2 < 0) | (r2 > 1)] = rgb(t['rest'])
         else:
             z = P[..., 2].mean()
-            c = np.tile(rgb(t['tab'] if 'tab' in t and z > t.get('tab_from', 1.4) else t['rest']), (*X.shape, 1))
+            c = np.tile(rgb(t['tab'] if 'tab' in t and z > t.get('tab_from', 1.67) else t['rest']), (*X.shape, 1))
         out[lo[1]:hi[1], lo[0]:hi[0]][ok] = c[ok]
         have[lo[1]:hi[1], lo[0]:hi[0]] |= ok
     return Image.fromarray(np.clip(out, 0, 255).astype(np.uint8))
