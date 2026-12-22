@@ -587,14 +587,18 @@ Sub AutoTestTimer_Timer
 				' back before it reached inlane switch 5, its proof)
 				Dim backNow : backNow = False
 				If s - atBallSince > 3 And Not (b(a).X >= 850 And b(a).Y > 1900) And Not atFlip And Not atDropOn And Not atSuiteDone Then
-					If Not ATHeldWait(b(a), s) Then backNow = (atDropSkipBack Or ATBack(b(a), s))
+					If atSuite And atTrackRescued Then   ' its ball reached a drain: the try is over. With no flips the rescued ball just falls
+						backNow = True                     ' between the flippers again and again, never back for 1.5 s (rs3-trial: 25 s lost on every try)
+					ElseIf Not ATHeldWait(b(a), s) Then
+						backNow = (atDropSkipBack Or ATBack(b(a), s))
+					End If
 				End If
 				If Not backNow Then
 					atBackSince = 0
 				ElseIf atBackSince = 0 Then
 					atBackSince = s
 				End If
-				If backNow And (atAimName = "" Or s - atBackSince >= 1.5) And Not ATCrowded(b, a, s) Then
+				If backNow And (atAimName = "" Or atTrackRescued Or s - atBackSince >= 1.5) And Not ATCrowded(b, a, s) Then
 					atBackSince = 0
 					atDropSkipBack = False
 					If atTrackUntil > 0 Then atTrackUntil = 0 : ATLog "track off " & atTrackName   ' the last item's path ends once its ball is back

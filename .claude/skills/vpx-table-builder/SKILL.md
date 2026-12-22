@@ -114,8 +114,8 @@ pwsh -File scripts/Suite-Test.ps1 -Title ehoh -Rev r77                # run_in_b
 ```
 
 - **The shot map** is spec `suite.shots`, one per shot: `flipper` (L/R), `made` (the switches that prove it, in order;
-  the first is what a try must close first), `end` (switch numbers, or `"flippers"` = back down at the flippers, not
-  drained, not in the shooter lane), `aim` (the shot's entrance: misses are judged against it), `guess` (first try, % down
+  the first is what a try must close first), `end` (switch numbers, or `"flippers"` = back down where a flipper can
+  reach it: not between the bats, not an outlane, not the shooter lane), `aim` (the shot's entrance: misses are judged against it), `guess` (first try, % down
   the bat, from `flip_contact.py`), optional `range` (default 5-95). `repeat` (default 5) shots at the window's centre.
 - **The search** (`templates/autotest.vbs`, `aim:` items): the ball is cradled on the flipper, the bat drops and fires
   when the ball has rolled p % down it. A try is a HIT if the first switch it closes is `made[0]`. A miss is EARLY or

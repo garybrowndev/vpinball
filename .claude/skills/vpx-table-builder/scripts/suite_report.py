@@ -109,33 +109,57 @@ def in_order(sw, made):
     return i, None
 
 
-def end_ok(track, made_at, end):
-    sw, pts = track['sw'], track['pts']
-    for e in end:
-        if e == 'flippers':
-            if pts and pts[-1][1] > 1400 and pts[-1][0] < 850 and not track['rescued']:   # back = y > 1450; the last 20 ms sample can be ~20 short
-                return True
-        elif e in sw[made_at:]:
-            return True
-    return False
+FLIP = {}   # flipper geometry for where_back(): set by main() from the spec
+
+
+def set_flippers(spec):
+    """Where a ball passes between the bats without either one able to touch it: tip to tip less a ball radius (25) on each
+    side, at the raised tips' height and just above the resting tips (the harness catches the ball right below them)."""
+    f = {p['name']: p for p in spec['parts'] if p['type'] == 'flipper'}
+    l, r = f['LeftFlipper'], f['RightFlipper']
+
+    def tip(p, a):
+        a = math.radians(float(p[a]))
+        return p['x'] + float(p['length']) * math.sin(a), p['y'] - float(p['length']) * math.cos(a)
+    FLIP['up'] = (min(tip(l, 'end')[1], tip(r, 'end')[1]), tip(l, 'end')[0] + 25, tip(r, 'end')[0] - 25)
+    FLIP['down'] = (min(tip(l, 'start')[1], tip(r, 'start')[1]) - 40, tip(l, 'start')[0] + 25, tip(r, 'start')[0] - 25)
+    FLIP['outer'] = (l['x'] - 130, r['x'] + 130)   # beyond the inlanes at flipper height: the outlanes
+
+
+def x_at(pts, y):
+    """Where the path last came down through height y, or None."""
+    x = None
+    for (x0, y0), (x1, y1) in zip(pts, pts[1:]):
+        if y0 < y <= y1:
+            x = x0 + (x1 - x0) * (y - y0) / (y1 - y0)
+    return x
 
 
 def end_where(track):
-    if track['rescued']:
-        return 'drained'
+    """Where a try's ball ended. The flippers stay down between tries, so a ball that comes back always drains in the end:
+    'flippers' = it came down where a player can flip it; 'down the middle' = between the bats, out of reach of both."""
     if not track['pts']:
         return 'no path'
     x, y = track['pts'][-1]
     if x >= 850 and y > 1450:
-        return 'shooter lane %d,%d' % (x, y)
-    if y > 1400:
-        return 'flippers %d,%d' % (x, y)
-    return 'stopped at %d,%d' % (x, y)
+        return 'shooter lane'
+    if track['rescued']:
+        if not FLIP['outer'][0] < x < FLIP['outer'][1]:
+            return 'outlane'
+        gaps = [(x_at(track['pts'], h), a, b) for h, a, b in (FLIP['up'], FLIP['down'])]
+        if all(g is not None and a <= g <= b for g, a, b in gaps):
+            return 'down the middle'
+        return 'flippers'
+    return 'flippers' if y > 1400 else 'stopped at %d,%d' % (x, y)   # back = y > 1450; the last 20 ms sample can be ~20 short
 
+
+def end_ok(track, made_at, end):
+    return any(e in track['sw'][made_at:] if e != 'flippers' else end_where(track) == 'flippers' for e in end)
 
 def main(logs, bg, out, spec_path, build):
     spec = json.load(open(spec_path, encoding='utf-8'))
     su = spec.get('suite', {})
+    set_flippers(spec)
     os.makedirs(out, exist_ok=True)
     R = {'tracks': {}, 'tries': {}, 'window': {}, 'repeats': {}, 'bad': {}, 'drops': {}, 'done': 0, 'errors': {}}
     nlogs = 0
