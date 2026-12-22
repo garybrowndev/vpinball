@@ -30,7 +30,7 @@ MOTOR_KEY = re.compile(r'^mech$')
 # top-level spec sections that are not parts of the machine (shots, test setup, logging)
 NOT_DEVICE_SECTIONS = {'_about', 'table', 'shots', 'test', 'flipper_shots', 'log_coils'}
 # roles that are VPX plumbing rather than a part of the machine
-INFRA_ROLES = {'drain', 'trough_exit', 'impulse_plunger'}
+INFRA_ROLES = {'drain', 'trough_exit', 'impulse_plunger', 'flap_in'}
 STOP = {'the', 'and', 'of', 'to', 'opto', 'sw', 'switch', 'target', 'lane'}
 
 

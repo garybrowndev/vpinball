@@ -98,7 +98,9 @@ cabinet load check (#39); Gary's play pending. Details and receipts: `titles/eho
    1. From the logged path of the failure, take the spot just before it goes wrong: position, speed, how much the ball rolls.
    2. Run only that, 3-5 times, no rebuild needed to change it:
       `Play-Test.ps1 -Title ehoh -Rev rN -Copies 1 -Seconds 300 -Tag s1 -Scenario 'lane corner: 61,480 2,-27 roll 1 x5 expect 32 83'`
-      (`roll` 0 slides, 1 rolls; `gate` opens the control gate; an existing item works by name: `'flip:R:75 x3 expect 32'`).
+      (`roll` 0 slides, 1 rolls; `gate` opens the control gate; `coil 13` pulses that coil 1 s after the ball is placed; an existing item works by name: `'flip:R:75 x3 expect 32'`).
+      Plunges: `plunge:d42g` pulls slowly until the ball is 42 back, then lets go (`g` opens the control gate). Use the depth, not
+      a time: a timed pull (`plunge:450g`, ms) ends a frame early or late, and near the back-door strength one frame is 3 speed units.
    3. If the game must qualify the shot first, add what qualifies it: `after 25 26 27 wait 4` closes the three trunk
       standups as if hit, waits for the motor, then places the ball. `'skill x3'` plunges each served ball and drops it
       through the skill-shot lane; `'lamps 183 187'` logs every flash of those lamps and fails if one stays dark.
@@ -106,6 +108,16 @@ cabinet load check (#39); Gary's play pending. Details and receipts: `titles/eho
    5. When it passes, prove it with real flipper shots. The full suite runs only before an install.
    Each session does this on its own branch and commits every step that passes; the builder session merges the branches in
    the shared local git repo.
+   **Spec keys for lanes and flaps** (M6.9; `titles/ehoh/spec.json` has one of each):
+   - `flaps`: a spring flap a ball pushes past one way. `wall` = the flap, `trigger` (role `flap_in`) = just before it on
+     the push side, `zone` = the outline a ball must leave before the flap is solid again (its face minus a ball radius).
+     For an orbit ball the flap is the lane's wall; a gate part across the lane mouth is not.
+   - `flipper_shots.checks`: rules for real flipper shots. A shot that closes one of `enters` counts as in the lane, and
+     must then close all of `expect` (or one of `expect_any`) without losing more than `max_step_loss.pct` of its speed in
+     one step between the `y` limits. `gate_open: <coil>` opens that gate for the shot (the ROM opens it only sometimes).
+   - `roll` on a shot: 0 slides, 1 rolls. A real flipper ball slides just off the bat, half rolls at mid table and rolls
+     fully in the lanes; a placed ball without spin loses about three times as much speed there. Default 0.55 for fast
+     upward shots.
    **Read the log review after every test** (Gary, 2026-12-21: "you should be looking at the logs after you run a
    test"; lesson 58). Play-Test ends with `scripts/Review-RunLogs.ps1` over its runs: one row per distinct problem line
    (dialog, script error, missing file/ROM/setting, plugin, missing sound, other ERROR/WARN), with count, first time and
@@ -197,8 +209,28 @@ the default: strength 3250, ramp-up 2.5, EOS torque 0.375 over 6); adds `Trigger
 appends `templates/vpw-physics.vbs` (nFozzy FlipperPolarity, FlipperTricks/EOS, live catch, cradle collision, post and
 sleeve dampeners, TargetBouncer; VPW's code verbatim from a pinned commit, changes marked `ADAPTED`). In F12 the table
 option **VPW physics** (On/Off) is the A/B lever: Off restores EOS torque 0.75/6 and skips all the script corrections.
+`"coil_rampup": 0|1|2` in the same block picks VPW's coil ramp-up (0 fast, the default; 2 slow, which VPW's comment ties to
+tap passes): a feel choice for Gary, one line to compare.
 Test flipper shots (`ATBat`) go through the same path as a player's press. Not yet in it: SlingshotCorrection, inlane
 speed limits, dampener collections (each ring's own `_Hit` calls VPW's `dPosts_Hit` / `dSleeves_Hit`).
+
+**Physics tests** (plan section 3; spec `test.physics`): `Build-Table -AutoTest -Physics` builds a test copy whose items
+are only the `phys:` items (`templates/autotest-physics.vbs`) plus the flipper shots: bounce (COR) per part class at
+4/6/16/30, empty-bat swing time, key-to-coil delay through the ROM, a ball down the inlane onto a held bat, cradle
+bounces, live catch at bat-up offsets, tap passes, and every flipper shot's exit angle and speed. The generator picks
+each bounce item's approach (no other part in the way) and stops if a part has none: that part may be walled in
+(lesson 69). `Play-Test -Vpw on|off` forces the F12 option in every copy (`AT_VPW`), so one build gives both sides;
+`scripts/physics_report.py <build> <tag on> <tag off>` writes `physics-report.md`, summary table first, and exits 1 on a
+failed check. Run both sides on the cabinet (3 copies, about 7 minutes a side): on a busy SERVER game time runs ahead of the
+physics, so key to coil read 41 ms against 2.8 and bats fired late (r93pp; the report leaves such shots out and counts them).
+One failed item: fix it, then rerun just that with `-Scenario 'phys:tap:R:80 x3'` and join the tags, later ones winning:
+`physics_report.py <build> physon1+../<rN>pp/tapon1 physoff1+...`. Reports are kept in `titles/<set>/physics-report.md`.
+```powershell
+pwsh -File scripts/Build-Table.ps1 -Title ehoh -Rev <rN>ph -AutoTest -Physics
+pwsh -File scripts/Play-Test.ps1 -Title ehoh -Rev <rN>ph -Copies 3 -Machine cabinet -Seconds 600 -Vpw on -Tag physon1
+pwsh -File scripts/Play-Test.ps1 -Title ehoh -Rev <rN>ph -Copies 3 -Machine cabinet -Seconds 600 -Vpw off -Tag physoff1
+python -X utf8 scripts/physics_report.py F:\Spike2\builder\elvira\build\<rN>ph physon1 physoff1
+```
 
 ## Rules
 
@@ -338,6 +370,7 @@ copies per play test. Re-measure after a VPX, VPMU or table change that adds loa
 | `scripts/Get-GameSpeed.ps1` | Game speed of one copy from its log: `AT` game seconds per wall-clock second, per minute |
 | `scripts/Cabinet-PlayTest.ps1` | Cabinet copies for Play-Test (dot-sourced): slot and shared lock, new test folder, NVRAM backup and hash check, `/it` launch with a self-closing launcher, stop at once if Gary starts a table, PresentMon frame rate, junction cleanup |
 | `scripts/plot_tracks.py` | Draw an AUTOTEST run's ball paths (shots, flipper shots) over the playfield photo and list each path's switches |
+| `scripts/physics_report.py` | The physics tests' report (`Build-Table -Physics`): VPW on vs off per test, the bounce checks against VPX's formula and VPW's rubber curve, exit 1 on a failed check |
 | `scripts/check_lamps.py` | Lamp check (Play-Test runs it): every light part lit by the ROM at least once (the harness's lamp watch logs each), at its lights-file place, with its colours (from the round-trip pack). Writes `build\<Rev>\<Tag>\lamps.txt` |
 | `scripts/lamp_colors.py` | Close-up sheets of every lamp on the rectified photo, to read insert colours by eye (`color` = ring, `color2` = centre: one lamp can show two colours), and a swatch to review what the lights file holds |
 | `scripts/find_circles.py` | Find circles (posts, rings, inserts) in a vector playfield figure page; writes a JSON list |

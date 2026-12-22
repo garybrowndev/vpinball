@@ -15,6 +15,7 @@ closed the same switches (consistent) or not. RESCUE lines (balls caught before 
 Only the last run in the log counts: a log can hold several runs (each starts with 'AT 0.00s start').
 """
 import json, math
+import os
 import re
 import sys
 
@@ -143,6 +144,8 @@ def main(log, bg, stem, spec=None):
         # plunges with required switches (a full plunge must reach the left orbit: #47)
         pexp = json.load(open(spec, encoding='utf-8')).get('plunge_tests', {}).get('expect', {})
         expect.update({'plunge:' + ms: [str(x) for x in sw] for ms, sw in pexp.items()})
+        for ms, sw in json.load(open(spec, encoding='utf-8')).get('plunge_tests', {}).get('expect_any', {}).items():   # the top lanes: 63 or 64
+            expect.setdefault('plunge:' + ms, []); ANY['plunge:' + ms] = [str(x) for x in sw]
         sks = json.load(open(spec, encoding='utf-8')).get('test', {}).get('skill_switch')
         if sks:   # the skill shot: the plunged ball's first switch is that top lane
             expect['skill:%d' % sks] = [str(sks)]
@@ -203,10 +206,53 @@ def main(log, bg, stem, spec=None):
     for h, x, y, fx, fy in sorted(hops, reverse=True)[:15]:
         print('  HOP %3d at %4d,%-4d from %4d,%d' % (h, x, y, fx, fy))
     fails = 0
+    listed, up = None, os.path.dirname(os.path.abspath(log.split(';')[0]))   # this build's items (gen_table's test-items.json, above the run folders)
+    for _ in range(4):
+        if os.path.exists(os.path.join(up, 'test-items.json')):
+            listed = set(json.load(open(os.path.join(up, 'test-items.json'), encoding='utf-8'))['items'])   # item name -> its sentence
+            break
+        up = os.path.dirname(up)
+    # flipper_shots.checks: a flipper shot that gets into a lane must finish it. {"side": "L", "at_pct": [80, 82], "enters":
+    # [81, 83], "expect": [32]}: every such shot whose first switches are 81 then 83 must close 32 without a hard bounce, and
+    # at least one must get in. A shot that hits a target instead says nothing about the lane, so it is only counted.
+    for c in (json.load(open(spec, encoding='utf-8')).get('flipper_shots', {}).get('checks', []) if spec else []):
+        names = ['flip:%s:%d' % (c['side'], q) for q in c['at_pct']]
+        runs = [t for t in tracks if t['name'] in names]
+        if not runs:
+            print('NOT RUN flipper check %s' % c['name']); fails += 1; continue
+        ent = [str(x) for x in c['enters']]
+        inside = [t for t in runs if [w for i, w in enumerate(t['sw']) if w not in t['sw'][:i]][:len(ent)] == ent]
+        ok = 0
+        for t in inside:
+            miss = [str(w) for w in c.get('expect', []) if str(w) not in t['sw']]
+            if c.get('expect_any') and not any(str(w) in t['sw'] for w in c['expect_any']):
+                miss.append('any of ' + ' '.join(map(str, c['expect_any'])))
+            ml = c.get('max_step_loss')   # no single 20 ms step on the way up the lane may lose more than this (a hit on a corner)
+            if ml:
+                tp = t.get('tp', []); v = []
+                for a, b in zip(tp, tp[1:]):
+                    if 0 < b[0] - a[0] <= 0.05:
+                        v.append((math.hypot(b[1] - a[1], b[2] - a[2]) / (b[0] - a[0]) / 100, b[1], b[2]))
+                    if v and b[2] < ml['y'][0]:
+                        break   # only the way up
+                # the step that contains a bounce measures the chord, not the speed: r90se, 34 -> 24 -> 30 on a wall the ball only
+                # grazed; and a frame that hangs logs a step of almost nothing (r90se, 28 -> 1 -> 19 -> 27 with no hit). A real
+                # loss stays, so the speed after a step is the best of it and the next two
+                for k, ((v0, _, y0), (v1, x, y)) in enumerate(zip(v, v[1:])):
+                    v1 = max(q[0] for q in v[k + 1:k + 4])
+                    if v0 > 8 and v1 < (1 - ml['pct'] / 100.0) * v0 and ml['y'][0] <= y <= ml['y'][1] and y0 <= ml['y'][1]:
+                        miss.append('a hit at %d,%d (speed %.0f -> %.0f)' % (x, y, v0, v1)); break
+            ok += not miss
+            print('%s %s (%s): %s' % ('FAIL' if miss else 'PASS', c['name'], t['name'], 'missing ' + ', '.join(miss) if miss else 'closed ' + ' '.join(w for i, w in enumerate(t['sw']) if w not in t['sw'][:i])))
+        print('%s %s: %d of %d shots got in, %d of those went all the way' % ('PASS' if inside and ok == len(inside) else 'FAIL', c['name'], len(inside), len(runs), ok))
+        fails += max(1, len(inside) - ok) if not inside or ok < len(inside) else 0
     for name, want in expect.items():
         runs = [t for t in tracks if t['name'] == name]
         if not runs:
-            print('NOT RUN %s' % name); fails += 1; continue
+            physics = listed and any(n.startswith('phys:') for n in listed)   # a -Physics build has no skill shot either
+            if listed is None or name in listed or not name.startswith(('shot:', 'plunge:') + (('skill:',) if physics else ())):   # a build with only some items (test.only, -Physics)
+                print('NOT RUN %s' % name); fails += 1
+            continue
         for k, t in enumerate(runs):
             miss, shown = [w for w in want if w not in t['sw']], ' '.join(want)
             if name in ANY and not any(w in t['sw'] for w in ANY[name]):

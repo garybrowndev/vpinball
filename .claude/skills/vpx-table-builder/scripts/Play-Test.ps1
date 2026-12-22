@@ -30,7 +30,8 @@ param(
    [int]$Fps = 60,
    [int]$CabinetRuns = 0,
    [string]$Tag = '',
-   [string[]]$Scenario = @(),    # only these situations: 'name: x,y vx,vy [roll 0..1] [xN] [gate] [after 25 26 27 [wait 2]] [expect 32 83]' or '<item> [xN] [after ...] [expect ...]'
+   [ValidateSet('', 'on', 'off')][string]$Vpw = '',   # force the F12 "VPW physics" option in every copy (AT_VPW); '' = the option as set
+   [string[]]$Scenario = @(),    # only these situations: 'name: x,y vx,vy [roll 0..1] [xN] [gate] [coil 13] [after 25 26 27 [wait 2]] [expect 32 83]' or '<item> [xN] [after ...] [expect ...]'
    [int]$Copies = 0,             # with -On: how many copies in all (instead of -Runs / -CabinetRuns)
    [Alias('Machine')][ValidateSet('auto', 'server', 'cabinet')][string]$On = 'auto',   # -Machine works too ($Host is reserved)
    [int]$CabinetMax = 3,         # cabinet slots, all sessions counted. Measured 2026-12-21 (SKILL.md "Cabinet test runs"): 3 copies hold real time, 4 don't
@@ -87,11 +88,13 @@ if ($Scenario) {
       $gate = if ($c -match '\sgate\b') { 1 } else { 0 }
       $first = if ($c -match '\safter\s+([\d ,]+)') { @($Matches[1] -split '[ ,]+' | Where-Object { $_ }) -join ',' } else { '' }
       $wait = if ($c -match "\swait\s+($n)") { $Matches[1] } else { '2' }
+      $coil = if ($c -match '\scoil\s+(\d+)') { $Matches[1] } else { '' }   # pulsed 1 s after the ball is placed
       if ($c -match "^\s*([^:;|]+):\s*($n),($n)\s+($n),($n)") {
          $m = $Matches; $name = $m[1].Trim(); $roll = if ($c -match "\sroll\s+($n)") { $Matches[1] } else { '0' }
-         $cases["shot:$name"] = $exp; "$name;$($m[2]);$($m[3]);$($m[4]);$($m[5]);$roll;$rep;$gate;$first;$wait"
-      } elseif ($c -match '^\s*((?:flip|shot|plunge|dwell):.+?)(?=\s+(?:x\d+|gate|expect|after|wait|roll)\b|\s*$)') {
-         $name = $Matches[1]; $cases[$name] = $exp; "$name;;;;;;$rep;$gate;$first;$wait"
+         $cases["shot:$name"] = $exp; "$name;$($m[2]);$($m[3]);$($m[4]);$($m[5]);$roll;$rep;$gate;$first;$wait;$coil"
+      } elseif ($c -match '^\s*((?:flip|shot|plunge|dwell|phys):.+?)(?=\s+(?:x\d+|gate|coil|expect|after|wait|roll\s+[\d.]+)\b|\s*$)') {
+         $name = $Matches[1]; if ($name -notlike 'phys:*') { $cases[$name] = $exp }   # physics items: physics_report.py judges them
+         "$name;;;;;;$rep;$gate;$first;$wait;$coil"
       } elseif ($c -match '^\s*skill\b') {   # the skill shot: each served ball is plunged and dropped through the spec's top lane first (N times)
          if (-not $s.test.skill_switch) { throw 'the spec has no test.skill_switch' }
          $cases["skill:$($s.test.skill_switch)"] = @("$($s.test.skill_switch)"); "skill;;;;;;$rep;0;;0"
@@ -257,7 +260,7 @@ while ($true) {
    if ($turn.On -eq 'cabinet') {
       try {
          Start-CabRuns -Indices $k -Slots $slot -Shards $total -RunRoot $out -Vpx $vpx -BaseIni $baseIni -Seconds $Seconds -Fps $Fps `
-            -Rom $s.table.rom -PinMameBase $PinMameBase -Items $items -Label $label
+            -Rom $s.table.rom -PinMameBase $PinMameBase -Items $items -Label $label -Vpw $(@{ on = '1'; off = '0' }[$Vpw] ?? '')
          $cabOn = $true; $cabLive = $true
          New-Item -ItemType Directory -Force (Join-Path $out "run$k") | Out-Null
          $logSrc[$k] = @($script:Cab.Runs | Where-Object K -eq $k)[-1].Log
@@ -313,10 +316,10 @@ while ($true) {
       continue
    }
    $jobs[$k] = Start-Job -ScriptBlock {
-      param($i, $v, $n, $p, $sec, $shard, $shards, $suite)
-      $env:AT_SHARD = $shard; $env:AT_SHARDS = $shards; $env:AT_SUITE = $(if ($suite) { '1' } else { '' })
+      param($i, $v, $n, $p, $sec, $shard, $shards, $suite, $vpw)
+      $env:AT_SHARD = $shard; $env:AT_SHARDS = $shards; $env:AT_SUITE = $(if ($suite) { '1' } else { '' }); $env:AT_VPW = $vpw
       & pwsh -NoProfile -File $i -Command Play -Source $v -Ini $n -PrefPath $p -TimeoutSec $sec 2>&1
-   } -ArgumentList $invoke, $runVpx, $runIni, (Join-Path $rd 'pref'), $Seconds, $k, $total, ([bool]$Suite)   # brackets: without them the argument is the text '[bool]False', which is true
+   } -ArgumentList $invoke, $runVpx, $runIni, (Join-Path $rd 'pref'), $Seconds, $k, $total, ([bool]$Suite), $(@{ on = '1'; off = '0' }[$Vpw] ?? '')   # brackets: without them the argument is the text '[bool]False', which is true
    $slotOf[$k] = $slot
    $logSrc[$k] = Join-Path $rd 'pref\vpinball.log'
    # a caption window under the copy: which test item is running, in a plain sentence, and the time left (Gary,
@@ -388,7 +391,7 @@ $plotCode = $LASTEXITCODE
 $lampArgs = @(($logs -join ';'), $spec, '--out', (Join-Path $out 'lamps.txt'))
 $rt = Join-Path (Split-Path $vpx.FullName) 'roundtrip'   # the built .vpx converted back (Build-Table step 5): its light colours
 if (Test-Path $rt) { $lampArgs += @('--pack', $rt) }
-if ($Scenario) { $lampArgs += @('--need', "$needLamps") }   # a scenario lights only what its shots light: only the lamps it names must be lit
+if ($Scenario -or (Test-Path (Join-Path (Split-Path $vpx.FullName) 'physics-items.json'))) { $lampArgs += @('--need', "$needLamps") }   # a scenario lights only what its shots light: only the lamps it names must be lit
 python -X utf8 (Join-Path $PSScriptRoot 'check_lamps.py') @lampArgs
 $lampCode = $LASTEXITCODE
 if ($lampCode -eq 2) { $lampCode = 0 }   # a build from before the lamp watch: nothing to check
