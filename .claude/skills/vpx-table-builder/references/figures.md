@@ -48,7 +48,7 @@ An insert is doubted for three more reasons (2026-12-22, from five on two manual
 **What is only a drawn line is opened** (2026-12-22), in two steps. `figure_floor.py` lays a ball on the finished walls together with the posts, bands,
 slings, targets and pops, and opens the ways that can't be meant to be shut: a line between two floors; the upper end of an outlane or a return lane
 (a wire ramp's lower end is often drawn just there, and its ring reads as a wall); a plate across the end of a rollover lane (usually a one-way
-gate: it is open both ways in the draft, and `unplaced` has it with its place). Then `draft_spec.py` has `check_floor.py` mend the draft: pockets, level
+gate: with its frame found it is a `gate` in the draft, else it is open both ways, and `unplaced` has it with its place). Then `draft_spec.py` has `check_floor.py` mend the draft: pockets, level
 floors, walls just before a target. So there is one set of rules for where a ball lies still, for a draft and for a finished spec. The spec's `opened`
 lists all of it, and every wall's `src` says what was done to it. **A part no ball gets to after that is on the page to look at, however sure its place
 looked:** of the five on two manuals two are at the wrong place; the other three look closed in by walls read off ramps and plates.
@@ -74,8 +74,9 @@ What the figures say and what is a guess. The guesses are marked `approx`, with 
 | Up-posts | 0 of 1 | 1 of 1 | 1 of 2 |
 | Ramp entries, place only | 3 of 3: 7.5, 14.3 and 0.9 off, width within 1.4, direction within 3 degrees | 2 of 2 | 2 of 2 |
 
-Elvira's distances are against her finished spec (`check_figures.py`, "DEVICES"; the ramps by hand). The other two were judged by eye on the figures: everything counted as placed lies on
-its drawn part. All sizes in the tool were measured on these three manuals, so the next one is the real test.
+Elvira's distances are against her finished spec (`check_figures.py`, "DEVICES"; the ramps by hand). The other two were judged by eye on the figures: what is counted as placed lies on
+its drawn part, except two on Ghostbusters. Its spinner isn't drawn, and the half ring of its subway hole may be only the lip a ball rolls out over. The directions of the
+gates and kicks there are unproven. All sizes in the tool were measured on these three manuals, so the next one is the real test.
 
 The numbers are read from the pixels against the device list: a number the game doesn't have can't be read. Pages that are pictures are lined
 up with the switch figure by themselves (Elvira: median miss 0.4 to 0.5 units on all of them, where the map made by hand was up to 28 off).

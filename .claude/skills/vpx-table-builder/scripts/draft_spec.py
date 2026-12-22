@@ -329,6 +329,9 @@ WHY = [
     (lambda p: p['how'].startswith('label') and p.get('part') == 'light beam', 'a light beam has no outline: find its two brackets and the lane between them'),
     (lambda p: p['how'].startswith('label'), 'only the number\'s place is known: which part is it?'),
     (lambda p: 'hidden' in p['how'], 'a slot of which one end is covered'),
+    (lambda p: p['how'].startswith('half a ring'), 'only half a ring is drawn: is the hole there, or just the lip a ball rolls out over?'),
+    (lambda p: p['how'].startswith('not drawn'), 'the figure doesn\'t show it: does it hang across this lane?'),
+    (lambda p: p['how'].startswith('half its slot'), 'only half its slot shows'),
     (lambda p: 'reduced to three corners' in p['how'], 'the plastic\'s outline, not the rubber: set the three posts'),
     (lambda p: True, 'another outline is nearly as close, or the number was hard to read'),
 ]
