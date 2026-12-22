@@ -48,6 +48,7 @@ On Error GoTo 0
 Dim atCaseRoll : Set atCaseRoll = CreateObject("Scripting.Dictionary")   ' scenario -> how much the placed ball already rolls (0 slides, 1 rolls)
 Dim atCaseGate : Set atCaseGate = CreateObject("Scripting.Dictionary")   ' scenarios that open the control gate as the ball is placed
 Dim atCaseFirst : Set atCaseFirst = CreateObject("Scripting.Dictionary")   ' scenario -> Array("25,26,27", seconds): switches to close before the ball is placed
+Dim atFine : atFine = Empty
 Dim atCaseCoil : Set atCaseCoil = CreateObject("Scripting.Dictionary")   ' scenario -> a coil to pulse 1 s after the ball is placed (13: the garage lock post drops)
 Dim atCaseReady : atCaseReady = -1   ' the list position whose first switches were closed
 Dim atSkillAsk : atSkillAsk = 1   ' skill shots to make (last copy): one in a sweep, as many as the scenario "skill xN" says, else none
@@ -83,6 +84,8 @@ Sub ATScenarioList(txt)
 		f = Split(r, ";") : hit = Empty
 		If f(0) = "skill" Then
 			atSkillAsk = CInt(f(6))
+		ElseIf f(0) = "fine" Then
+			atFine = Array(CDbl(f(1)), CDbl(f(2)), CDbl(f(3)), CDbl(f(4)))
 		ElseIf f(0) = "lamps" Then
 			For Each lp In Split(f(8), ",") : atFlashOf(CInt(lp)) = -99 : Next
 		ElseIf f(1) <> "" Then
@@ -104,7 +107,7 @@ Sub ATScenarioList(txt)
 				Next
 			End If
 		End If
-		If f(0) = "skill" Or f(0) = "lamps" Then
+		If f(0) = "skill" Or f(0) = "lamps" Or f(0) = "fine" Then
 			' not a list item
 		ElseIf IsEmpty(hit) Then
 			Debug.Print "AT 0.00s SCENARIO not in this build: " & f(0)
@@ -445,9 +448,13 @@ Sub ATFreeBall(bl)
 End Sub
 Function ATHeldWait(bl, s)
 	ATHeldWait = False
-	If Sqr(bl.VelX ^ 2 + bl.VelY ^ 2) < 0.3 And ATRestSpot(bl) And bl.Y < 1650 Then   ' kickers only: not a ball cradled on a flipper or on the plunger (r49)
+	If (Sqr(bl.VelX ^ 2 + bl.VelY ^ 2) < 0.3 And ATRestSpot(bl) And bl.Y < 1650) Or ATInLock(bl) Then   ' kickers only: not a ball cradled on a flipper or on the plunger (r49)
 		If atHeldSince = 0 Then atHeldSince = s : ATLog "waiting for a held ball at " & CInt(bl.X) & "," & CInt(bl.Y)
-		If s - atHeldSince < 10 Then ATHeldWait = True : Exit Function
+		Dim lim : lim = 10
+		If ATInLock(bl) And Not atSuite Then   ' the lock is full: the game lets the balls go one by one, 8 to 15 s later (r112gs). Nested: VBScript's And looks at both sides, and a table without a lock has no entry 9
+			If atLocked.Count >= BldLockWatch()(9) Then lim = 40
+		End If
+		If s - atHeldSince < lim Then ATHeldWait = True : Exit Function
 		If atSuite Then ATFreeBall bl   ' the game never let it go: report it, free it, carry on (rs4-trial: one stuck crypt ball stopped the whole run)
 	End If
 	atHeldSince = 0
@@ -507,7 +514,7 @@ Function ATActive(b)
 	Dim i, best, bestT, t, s : best = 0 : bestT = 1E9 : s = (GameTime - atT0) / 1000
 	For i = 0 To UBound(b)
 		t = 0   ' how long it has been still: 0 when moving, 1E6 once reported as a stall, 5E5 held in a kicker
-		If Sqr(b(i).VelX ^ 2 + b(i).VelY ^ 2) < 0.3 And ATRestSpot(b(i)) Then
+		If (Sqr(b(i).VelX ^ 2 + b(i).VelY ^ 2) < 0.3 And ATRestSpot(b(i))) Or ATInLock(b(i)) Then
 			t = 5E5   ' r19: a ball in the crypt VUK was taken for the ball in play
 			If b(i).Y >= 1650 Then t = 4E5   ' the ball served to the shooter lane is the next one in play, not the one in a lock (r90tb: every garage shot took the locked ball back out)
 		End If
@@ -546,6 +553,10 @@ End Function
 ' a lock behind a post (spec test.lock_watch: a box where a ball rests, and the box it leaves through): which shot locked each
 ' ball, and whether every one of them comes out: "LOCK garage in", "LOCK garage out"
 Dim atLocked : Set atLocked = CreateObject("Scripting.Dictionary")
+Function ATInLock(bl)   ' in the lock's box, at rest or still rolling to the post: not the test's to move (r112gm: a ball was taken out 0.4 s after it locked)
+	Dim w : w = BldLockWatch : ATInLock = False
+	If UBound(w) >= 0 Then ATInLock = (bl.X > w(1) And bl.Y > w(2) And bl.X < w(3) And bl.Y < w(4))
+End Function
 Sub ATLockWatch(bl, s)
 	Dim w : w = BldLockWatch
 	If UBound(w) < 0 Then Exit Sub
@@ -671,7 +682,15 @@ Sub TrackTimer_Timer
 	End If
 End Sub
 
+' scenario row "fine x0,y0 x1,y1": every ball inside that box, every 1 ms, with its speed: what does it hit there
+Sub ATFineLog
+	Dim bl
+	For Each bl In GetBalls
+		If bl.X > atFine(0) And bl.X < atFine(2) And bl.Y > atFine(1) And bl.Y < atFine(3) And bl.VelX ^ 2 + bl.VelY ^ 2 > 1 Then ATLog "FINE " & Round(bl.X, 1) & "," & Round(bl.Y, 1) & "," & Round(bl.Z - bl.Radius, 1) & " moving " & Round(bl.VelX, 1) & "," & Round(bl.VelY, 1) & "," & Round(bl.VelZ, 1)
+	Next
+End Sub
 Sub FlipTimer_Timer
+	If IsArray(atFine) Then ATFineLog
 	If atPhys <> "" Then ATPhysTick : Exit Sub   ' a physics test item runs 1 ms at a time
 	If atAimArmed And Not IsArray(atAimP2) Then AimMeasure (GameTime - atT0) / 1000
 	If Not atFlip Then Exit Sub
@@ -680,7 +699,7 @@ Sub FlipTimer_Timer
 	Dim i, a : a = 0
 	If UBound(b) >= 0 Then a = ATActive(b)
 	For i = 0 To UBound(b)
-		If b(i).ID = atTrackID Then a = i
+		If b(i).ID = atTrackID And atFlipStage <> -1 Then a = i   ' a new shot takes the ball in play, not the one followed last (r112go: that one sat in the garage lock)
 	Next
 	If atPhysBuild And atFlipStage >= 0 And atTrackID >= 0 Then ATPhysParkOthers atTrackID   ' r89pj: shots of one contact point 17 degrees apart, another ball in the way
 	' a flipper shot in progress: 0 settle in the cradle, 1 dropped, 2 fired, 3 released, then tracked to the end

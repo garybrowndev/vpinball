@@ -1091,11 +1091,22 @@ def build_script(spec, autotest=False):
     say('\tFor i = 1 To n : Controller.Switch(sw(i - 1)) = True : Next%s' % L('trough switches set again, balls " & bsTrough.Balls & "'))
     say('End Sub')
     say('')
+    if any(p.get('multi_ball') for p in spec['parts']):
+        say('Function BldBallIn(x, y, r)   \' from an _UnHit: is any other ball in this square zone (the leaving ball sits on its edge)')
+        say('\tDim bl : BldBallIn = False')
+        say('\tFor Each bl In GetBalls')
+        say('\t\tIf bl.ID <> ActiveBall.ID And Abs(bl.X - x) < r And Abs(bl.Y - y) < r Then BldBallIn = True')
+        say('\tNext')
+        say('End Function')
     for p in spec['parts']:
         n = p['name']
         if p['type'] == 'trigger' and 'switch' in p:
             say('Sub %s_Hit   : Controller.Switch(%d) = True%s : End Sub  \' %s' % (n, p['switch'], L('sw %d on (%s)' % (p['switch'], n)), p.get('label', '')))
-            say('Sub %s_UnHit : Controller.Switch(%d) = False : End Sub' % (n, p['switch']))
+            state = 'False'
+            if p.get('multi_ball'):   # two balls can be in it at once: it opens only when the last one has left (r112gt: the garage opto went off with the next ball in it, and the game thought the lock was empty)
+                state = 'BldBallIn(%g, %g, %g)' % (p['x'], p['y'], p.get('radius', 25))
+            say('Sub %s_UnHit : Controller.Switch(%d) = %s%s : End Sub' % (n, p['switch'], state,
+                    L('sw %d off (%s)' % (p['switch'], n)) if p['switch'] in (spec.get('test', {}).get('lock_watch') or {}).get('optos', []) else ''))   # the test logs when a lock's optos open: the game ends the post's pulse on one
         elif p['type'] == 'wall' and 'switch' in p:
             say('Sub %s_Slingshot : vpmTimer.PulseSw %d%s : End Sub' % (n, p['switch'], L('sw %d pulse (%s)' % (p['switch'], n))))
         elif p['type'] == 'bumper':
@@ -1601,7 +1612,7 @@ def build_script(spec, autotest=False):
         say('End Function')
         lw = test.get('lock_watch')   # a lock behind a post: its box and the box its balls leave through (ATLockWatch)
         say('Function BldLockWatch')
-        say('\tBldLockWatch = Array(%s)' % (', '.join(['"%s"' % lw['name']] + ['%g' % x for x in lw['in'] + lw['out']]) if lw else ''))
+        say('\tBldLockWatch = Array(%s)' % (', '.join(['"%s"' % lw['name']] + ['%g' % x for x in lw['in'] + lw['out'] + [lw['balls']]]) if lw else ''))
         say('End Function')
         say('Function BldLampNums   \' the lamps with light parts: the lamp watch (autotest.vbs ATLampWatch) logs each part as it lights')
         say('\tBldLampNums = Array(%s)' % ', '.join(str(n) for n in sorted(lamps)))
