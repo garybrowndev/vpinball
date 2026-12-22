@@ -26,6 +26,7 @@ What comes back, in this order:
    Outlines and colours may be read off any photo; the pictures come only from the photos named in the looks file and from here.
    "gaps_from_ground": outlines in which the small gaps of the first list (posts, guides) take the ground too, not the art beside them.
 "copies" then put an insert back that the photo shows only in part, from its twin or from another photo ("turn", "mirror", "photo").
+"ours": true takes it from the finished picture itself, as far as it is by then; "put": "#rrggbb" is plain colour.
 "inserts.dim": how bright an unlit insert is against the photo (1 = as the photo has it).
 --map paints what came from where: photo grey, other photo blue (through plastic light blue), continued yellow, plain red, copied green.
 
@@ -436,17 +437,19 @@ def make(spec_path, work, map_path=None, fresh=False):
     copied = np.zeros((size[1], size[0]))
     missing = np.asarray(Image.fromarray(((gap | under) * 255).astype('u1')).filter(ImageFilter.GaussianBlur(k / 2)), float) / 255
     for c in pf.get('copies', []):
-        s = flat(looks['photos'][c['photo']]) if 'photo' in c else src
+        s = img.copy() if c.get('ours') else flat(looks['photos'][c['photo']]) if 'photo' in c else src
         a, r = math.radians(c.get('turn', 0)), c['r']
         R = np.array([[math.cos(a), -math.sin(a)], [math.sin(a), math.cos(a)]]) @ np.diag([-1 if c.get('mirror') else 1, 1])
         yy, xx = np.mgrid[int((c['to'][1] - r) * sy):int((c['to'][1] + r) * sy) + 1, int((c['to'][0] - r) * sx):int((c['to'][0] + r) * sx) + 1]
         p = np.stack([(xx + .5) / sx - c['to'][0], (yy + .5) / sy - c['to'][1]], -1)
         far = np.hypot(p[..., 0], p[..., 1])
-        q = p @ R + np.array(c['from'])                                   # R turns and mirrors, so its transpose goes back
+        q = p @ R + np.array(c.get('from', c['to']))                                   # R turns and mirrors, so its transpose goes back
         u, v = np.clip(q[..., 0] * sx - .5, 0, size[0] - 2), np.clip(q[..., 1] * sy - .5, 0, size[1] - 2)
         i, j = u.astype(int), v.astype(int)
         fu, fv = (u - i)[..., None], (v - j)[..., None]
         got = (s[j, i] * (1 - fu) + s[j, i + 1] * fu) * (1 - fv) + (s[j + 1, i] * (1 - fu) + s[j + 1, i + 1] * fu) * fv
+        if 'put' in c:
+            got = color(c['put'])
         w = np.clip((r - far) * k / 4, 0, 1)
         if 'outline' in c:                                                # a shaped insert: with its printed rim
             w = polygon(size, sx, sy, c['outline'], soft=k / 2)[yy, xx]
