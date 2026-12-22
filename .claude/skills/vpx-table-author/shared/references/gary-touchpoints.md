@@ -26,6 +26,8 @@ table's author; Gary advises and reviews.**
 | "Can I close VPX?" | Closing while he plays ends his game | Fold into the play-test question set (done since the first run) |
 | "Run the load check on the 70th copy?" | The copy existed but had never been checked | Load-check every copy you make in the same cabinet window; don't leave copies untested |
 | "Swap the EDIT tables in for the originals?" | Retiring an original is his call | Ask once at the end of a job, with a recommendation, for all copies together |
+| "Push, PR and merge?" (editor: once per branch, 4 PRs in two days) | No standing OK for the editor (the builder has one). He asked back: "what are we pushing? what changes?" | One ask per job, together with the swap. Say what is in it: which files, and whether VPX code or a live table changes |
+| "Is anything else broken?" (NBC, 2026-12-20: "Smooth, all fine", while the script failed on every tick) | Used his impression as the proof | Read the log for script errors first; ask him only about look and feel |
 | Waited 90 min for an answer while holding the plan | He was away | Never hold the cabinet or a lock while waiting. Do all offline work before asking |
 | Stern EULA tick per code card; vpforums login; VPU DIF patcher clicks (builder, spike-tables) | Licence, login, desktop app | Batch them into one "Waiting on you" list early in the job, carry on with everything else |
 

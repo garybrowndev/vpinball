@@ -8,7 +8,8 @@ What the added block does (it never ships: AUTOTEST copies stay on SERVER):
   (x, y, z, velocity) every `period` seconds, for `rounds` rounds; with no ball for 20 s it coins up and starts again;
 - a trace line `AT <t>s <Sub name>` at the top of every Sub named in "trace", so the log says which part the ball hit;
 - the game's own side comes from VPMU's `switch closures:` lines (Read-VpmuSwitches.ps1).
-Log lines go through Debug.Print -> vpinball.log as  Script.Print 'AT ...'.
+Trace lines go to `trace_file` (default F:\\Spike2\\editor\\test\\autotest-trace.log, appended to: delete it before a run, and give
+parallel runs one each). They also go through Debug.Print, but VPX skips that for locked tables.
 
 tests.json:
 { "hook": "Sub Table1_Init",             # a Sub that runs once at start; ATBoot is called at its top
