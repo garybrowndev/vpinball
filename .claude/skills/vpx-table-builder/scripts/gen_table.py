@@ -508,18 +508,18 @@ def lights_from_figure(path):
             p = {'type': 'light', 'name': 'L%d' % lamp + ('_%d' % k if k else ''), 'lamp': lamp, 'x': x, 'y': y,
                  'src': extra.get('src', 'fig p22 label (%s,%s)' % (x22, y22))}
             if kind == 'window':   # a house window: a bulb at window height (it is on the toy, not in the playfield)
-                p.update(radius=14, falloff=30, intensity=8, bulb=True, height=extra.get('height', 100), color=INSERT_COLOR)
+                p.update(radius=14, falloff=30, intensity=2.5, bulb=True, height=extra.get('height', 100), color=INSERT_COLOR)
             elif kind == 'gi':
-                p.update(radius=110, falloff=110, intensity=6, bulb=True, height=extra.get('height', 30), color=GI_COLOR)
-            elif kind == 'flash':
-                p.update(radius=140, falloff=140, intensity=25, bulb=True, height=extra.get('height', 40), color=16777215)
+                p.update(radius=110, falloff=110, intensity=1.2, bulb=True, height=extra.get('height', 30), color=GI_COLOR)
+            elif kind == 'flash' and 'r' not in extra:   # a dome; with a radius it is a flasher under an insert (below)
+                p.update(radius=140, falloff=140, intensity=5, bulb=True, height=extra.get('height', 40), color=16777215)
             elif kind == 'flood':
-                p.update(radius=180, falloff=180, intensity=10, bulb=True, height=extra.get('height', 60))
+                p.update(radius=180, falloff=180, intensity=2.5, bulb=True, height=extra.get('height', 60))
             elif kind == 'pop':
-                p.update(radius=90, falloff=90, intensity=12, bulb=True, height=extra.get('height', 60), color=16777215)
+                p.update(radius=90, falloff=90, intensity=3, bulb=True, height=extra.get('height', 60), color=16777215)
             else:
                 r = extra.get('r', 18)
-                p.update(radius=r, falloff=round(r * 1.3, 1), falloff_power=0.5, intensity=2.5, color=INSERT_COLOR)
+                p.update(radius=r, falloff=round(r * 1.3, 1), falloff_power=0.5, intensity=5 if kind == 'flash' else 2.5, color=INSERT_COLOR)
                 if 'outline' in extra:
                     p.update(outline=extra['outline'], falloff=round(1.1 * max(math.dist((x, y), q) for q in extra['outline']), 1))
             if ch:
