@@ -22,6 +22,7 @@ param(
    [int]$Fps = 60,
    [int]$CabinetRuns = 0,
    [string]$Tag = '',
+   [ValidateSet('', 'on', 'off')][string]$Vpw = '',   # force the F12 "VPW physics" option in every copy (AT_VPW); '' = the option as set
    [int]$Copies = 0,             # with -On: how many copies in all (instead of -Runs / -CabinetRuns)
    [Alias('Machine')][ValidateSet('auto', 'server', 'cabinet')][string]$On = 'auto',   # -Machine works too ($Host is reserved)
    [int]$CabinetMax = 3,         # measured 2026-12-21 (SKILL.md "Cabinet test runs"): 3 copies hold real time, 4 don't
@@ -156,7 +157,7 @@ if ($CabinetRuns) {
    $started = $false
    try {
       Start-CabRuns -Indices ($Runs..($total - 1)) -Shards $total -RunRoot $out -Vpx $vpx -BaseIni $baseIni -Seconds $Seconds -Fps $Fps `
-         -Rom $s.table.rom -PinMameBase $PinMameBase -Items $items -Label "$($s.table.work_folder)-$Rev$(if ($Tag) { "-$Tag" })"
+         -Rom $s.table.rom -PinMameBase $PinMameBase -Items $items -Vpw $(@{ on = '1'; off = '0' }[$Vpw] ?? '') -Label "$($s.table.work_folder)-$Rev$(if ($Tag) { "-$Tag" })"
       $started = $true
    } catch {
       "cabinet: not started: $_"
@@ -207,10 +208,10 @@ for ($k = 0; $k -lt $Runs; $k++) {
    Set-Content -Path $runIni -Value $txt -Encoding utf8
    $before = @(Get-Process VPinballX* -ErrorAction SilentlyContinue | ForEach-Object Id)
    $jobs[$k] = Start-Job -ScriptBlock {
-      param($i, $v, $n, $p, $sec, $shard, $shards)
-      $env:AT_SHARD = $shard; $env:AT_SHARDS = $shards
+      param($i, $v, $n, $p, $sec, $shard, $shards, $vpw)
+      $env:AT_SHARD = $shard; $env:AT_SHARDS = $shards; $env:AT_VPW = $vpw
       & pwsh -NoProfile -File $i -Command Play -Source $v -Ini $n -PrefPath $p -TimeoutSec $sec 2>&1
-   } -ArgumentList $invoke, $runVpx, $runIni, (Join-Path $rd 'pref'), $Seconds, $k, $total
+   } -ArgumentList $invoke, $runVpx, $runIni, (Join-Path $rd 'pref'), $Seconds, $k, $total, $(@{ on = '1'; off = '0' }[$Vpw] ?? '')
    $slotOf[$k] = $slot
    $logSrc[$k] = Join-Path $rd 'pref\vpinball.log'
    # a caption window under the copy: which test item is running, in a plain sentence, and the time left (Gary,

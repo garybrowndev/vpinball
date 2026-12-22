@@ -353,7 +353,61 @@
     "launch_expect": [
       32
     ],
-    "_launch_note": "M6.7: a ball the game serves and launches gets the control gate (coil 19) and must go all the way round to the left orbit (32), as a full plunge does on the real game (Gary; #47 sent it into the house). Hand-placed plunges get no gate (r73), so they cannot test this"
+    "_launch_note": "M6.7: a ball the game serves and launches gets the control gate (coil 19) and must go all the way round to the left orbit (32), as a full plunge does on the real game (Gary; #47 sent it into the house). Hand-placed plunges get no gate (r73), so they cannot test this",
+    "physics": {
+      "cor": [
+        "Post_HouseRight_R_ring",
+        "Post_LInlaneTop_ring",
+        "Post_RInlaneTop_ring",
+        "Band_RightLoopBand",
+        "TrunkBlock",
+        "LeftLaneGuide",
+        "RightBankBlock",
+        "sw25",
+        "sw89"
+      ],
+      "speeds": [
+        4,
+        6,
+        16,
+        30
+      ],
+      "repeat": 2,
+      "inlane": {
+        "L": [
+          125,
+          1500
+        ],
+        "R": [
+          743,
+          1500
+        ]
+      },
+      "cradle_vy": [
+        2,
+        8
+      ],
+      "catch_offsets": [
+        -8,
+        -4,
+        0,
+        4,
+        8,
+        12,
+        16,
+        24
+      ],
+      "tap_ms": [
+        40,
+        60,
+        80,
+        100,
+        120
+      ],
+      "lat_items": 2,
+      "swing_repeat": 3,
+      "src": "M7 step 5 (m7-physics-plan.md section 3): bounce per part class (the one post ring with a clear 60-unit approach, 2 sleeves, a band, 2 metal walls, a plastic wall, 2 standups; gen_table physics_items checks the approach), swing, key-to-coil, cradle, live catch, tap pass. inlane = the left/right inlane roll shots. Build-Table -Physics, Play-Test -Vpw on|off, physics_report.py"
+    }
   },
   "flipper_shots": {
     "at_pct": [

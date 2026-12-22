@@ -30,10 +30,12 @@ Dim atAnchor : Set atAnchor = CreateObject("Scripting.Dictionary")   ' ball ID -
 atRest = BldRestSpots
 atTargets = BldSweep   ' generated from the spec: shots, flipper shots, every switch part, VUKs, outlanes last
 Dim atDrains, atRescue, atShard, atShards : atDrains = BldDrainSpots : atRescue = BldRescue
+Dim atVpwEnv : atVpwEnv = ""
 atShard = 0 : atShards = 1
 On Error Resume Next
 atShard = CInt(CreateObject("WScript.Shell").Environment("PROCESS")("AT_SHARD"))
 atShards = CInt(CreateObject("WScript.Shell").Environment("PROCESS")("AT_SHARDS"))
+atVpwEnv = CStr(CreateObject("WScript.Shell").Environment("PROCESS")("AT_VPW"))   ' Play-Test -Vpw on|off: 1 / 0
 On Error GoTo 0
 If atShards < 1 Then atShards = 1 : atShard = 0
 If atShards > 1 Then ATShardSplit
@@ -67,6 +69,7 @@ Sub AutoTestStart
 	TrackTimer.Enabled = True
 	FlipTimer.Interval = 1   ' timers fire inside the 1 ms physics loop (ACCURATETIMERS, src/core/stdafx.h)
 	FlipTimer.Enabled = True
+	If atVpwEnv = "0" Or atVpwEnv = "1" Then BldVpwForceSet CInt(atVpwEnv)   ' the F12 "VPW physics" option forced for this copy
 	ATLog "start (shard " & atShard & " of " & atShards & ", " & (UBound(atTargets) + 1) & " items)"
 End Sub
 
@@ -219,6 +222,7 @@ Sub TrackTimer_Timer
 End Sub
 
 Sub FlipTimer_Timer
+	If atPhys <> "" Then ATPhysTick : Exit Sub   ' a physics test item runs 1 ms at a time
 	If Not atFlip Then Exit Sub
 	Dim s : s = (GameTime - atT0) / 1000
 	Dim b : b = GetBalls
@@ -276,12 +280,14 @@ Sub FlipTimer_Timer
 					Next
 				End If
 				If frac * 100 >= atFlipDelay Or s >= atFlipT + 2 Then
-					ATBat atFlipSide, True : atFlipStage = 2 : atFlipT = s : atItemT0 = s
+					ATBat atFlipSide, True : atFlipStage = 2 : atFlipT = s : atItemT0 = s : atFlipExit = False : atFlipFrac = frac
 					ATLog "fire " & atFlipSide & " with the ball " & Round(frac * 100) & "% down the bat (wanted " & atFlipDelay & "%)"
 				End If
 			Case 2
+				If UBound(b) >= 0 Then ATFlipExitCheck b(a), s
 				If s >= atFlipT + 0.35 Then ATBat atFlipSide, False : atFlipStage = 3
 			Case 3
+				If UBound(b) >= 0 Then ATFlipExitCheck b(a), s
 				If s >= atFlipT + 0.6 Then atFlip = False : atBallSince = s - 2.9   ' the next item once this ball is back (ATBack); its path is followed until then
 		End Select
 	End If
@@ -305,7 +311,7 @@ Sub AutoTestTimer_Timer
 			If s > 16.4 Then Controller.Switch(swStartButton) = False : ATLog "START up" : atStep = 3 : atNextFlip = s + 2 : atNoBallSince = s   ' no ball 15 s after START (the game was still booting, r12): coin up and START again
 		Case 3
 			' both flippers every 3 s, except during a flipper shot (it holds one flipper itself)
-			If s > atNextFlip And Not atFlip And (atTrackUntil = 0 Or ATTrackedDown()) Then   ' flip while the tracked ball is down: tracks now last until the ball comes back (r70: balls piled up at the flippers)
+			If s > atNextFlip And Not atFlip And atPhys = "" And Not atPhysBuild And (atTrackUntil = 0 Or ATTrackedDown()) Then   ' flip while the tracked ball is down: tracks now last until the ball comes back (r70: balls piled up at the flippers)
 				Controller.Switch(swLLFlip) = True : Controller.Switch(swLRFlip) = True
 				vpmTimer.AddTimer 250, "If Not atFlip Then Controller.Switch(swLLFlip) = False : Controller.Switch(swLRFlip) = False'"
 				atNextFlip = s + 3
@@ -338,7 +344,8 @@ Sub AutoTestTimer_Timer
 					atBallSince = s + 5   ' no placement for 8 s: r74's one launch that fired was put on the next item 0.1 s later
 				End If
 				' a ball out of the shooter lane for 3 s: put it on the next item
-				If s - atBallSince > 3 And Not (b(a).X >= 850 And b(a).Y > 1900) And Not atFlip And Not ATHeldWait(b(a), s) And ATBack(b(a), s) Then
+				If s - atBallSince > 3 And Not (b(a).X >= 850 And b(a).Y > 1900) And Not atFlip And atPhys = "" And Not ATHeldWait(b(a), s) And (atPhysSkip Or ATBack(b(a), s)) Then
+					atPhysSkip = False
 					If atTrackUntil > 0 Then atTrackUntil = 0 : ATLog "track off " & atTrackName   ' the last item's path ends once its ball is back
 					' the copy's list is done (every item once, with its repeats): end VPX so the test slot frees for someone else (Gary
 					' 2026-12-21: copies kept repeating their list until their time was up, holding a slot)
@@ -348,7 +355,9 @@ Sub AutoTestTimer_Timer
 					End If
 					Dim tg : tg = atTargets(atTarget Mod (UBound(atTargets) + 1))
 					atLastItem = tg(0) : atItemT0 = s
-					If Left(tg(0), 5) = "flip:" Then   ' the ball is placed by TrackTimer once the flipper is up
+					If Left(tg(0), 5) = "phys:" Then   ' a physics test item (templates/autotest-physics.vbs): it places the ball itself
+						ATPhysBegin tg, b(a), s
+					ElseIf Left(tg(0), 5) = "flip:" Then   ' the ball is placed by TrackTimer once the flipper is up
 						atFlipSide = Mid(tg(0), 6, 1) : atFlipDelay = CInt(Mid(tg(0), 8)) : atFlipX = tg(1) : atFlipY = tg(2)
 						ATBat atFlipSide, True : atFlip = True : atFlipStage = -1 : atFlipT = s
 					Else
@@ -368,13 +377,14 @@ Sub AutoTestTimer_Timer
 					If BldShotGate(tg(0)) Then BldTestGate True : vpmTimer.AddTimer 4000, "BldTestGate False'"
 					BldShotPrep tg(0)   ' drop targets the shot needs down (spec shots targets_down)
 					If Left(tg(0), 6) = "dwell:" Then ATTrackStart tg(0), 20 : atBallSince = s + 17   ' left alone 20 s: does it ever leave (TRAPPED check)
-					If Not atFlip Then atProbe = s + 1.5
+					If Not atFlip And atPhys = "" Then atProbe = s + 1.5
 				End If
 				' where the placed ball is 1.5 s later (shots: did it go round the orbit, or fall into the shooter lane)
 				If atProbe > 0 And s > atProbe Then atProbe = 0 : ATLog "probe: ball at " & CInt(b(a).X) & "," & CInt(b(a).Y)
 			Else
 				If atBallSince >= 0 Then ATLog "no ball on the table" : atBallSince = -1 : atNoBallSince = s
 				If atFlip Then atFlip = False : ATBat atFlipSide, False   ' drained during a flipper shot
+				If atPhys <> "" Then ATPhysLog Replace(Mid(atPhys, 6), ":", " ") & " result=noball" : ATPhysEnd
 				' game over (no ball for 15 s): coin up and start another, so the sweep goes on where it stopped
 				If atNoBallSince > 0 And s - atNoBallSince > 15 Then ATLog "no ball for 15 s: new game" : atNoBallSince = 0 : atT0 = GameTime - 11500 : atStep = 0 : atNextLaunch = 0 : atNextFlip = 0 : atLastLog = 0
 			End If

@@ -101,6 +101,20 @@ option **VPW physics** (On/Off) is the A/B lever: Off restores EOS torque 0.75/6
 Test flipper shots (`ATBat`) go through the same path as a player's press. Not yet in it: SlingshotCorrection, inlane
 speed limits, dampener collections (each ring's own `_Hit` calls VPW's `dPosts_Hit` / `dSleeves_Hit`).
 
+**Physics tests** (plan section 3; spec `test.physics`): `Build-Table -AutoTest -Physics` builds a test copy whose items
+are only the `phys:` items (`templates/autotest-physics.vbs`) plus the flipper shots: bounce (COR) per part class at
+4/6/16/30, empty-bat swing time, key-to-coil delay through the ROM, cradle bounces, live catch at bat-up offsets, tap
+passes, and every flipper shot's exit angle and speed. `Play-Test -Vpw on|off` forces the F12 option in every copy
+(`AT_VPW`), so one build gives both sides; `scripts/physics_report.py <build> <tag on> <tag off>` writes
+`physics-report.md` and exits 1 on a failed check. Run both sides on the same machine (`-Machine server`): the numbers
+are compared side by side.
+```powershell
+pwsh -File scripts/Build-Table.ps1 -Title ehoh -Rev r84ph -AutoTest -Physics
+pwsh -File scripts/Play-Test.ps1 -Title ehoh -Rev r84ph -Copies 3 -Machine server -Seconds 420 -Vpw on -Tag physon
+pwsh -File scripts/Play-Test.ps1 -Title ehoh -Rev r84ph -Copies 3 -Machine server -Seconds 420 -Vpw off -Tag physoff
+python -X utf8 scripts/physics_report.py F:\Spike2\builder\elvira\build\r84ph physon physoff
+```
+
 ## Rules
 
 - New file names only. Never overwrite a cabinet table, never edit the live Tables folder in place.
@@ -214,6 +228,7 @@ copies per play test. Re-measure after a VPX, VPMU or table change that adds loa
 | `scripts/Get-GameSpeed.ps1` | Game speed of one copy from its log: `AT` game seconds per wall-clock second, per minute |
 | `scripts/Cabinet-PlayTest.ps1` | Cabinet copies for Play-Test (dot-sourced): lock, new test folder, NVRAM backup and hash check, `/it` launch with a self-closing launcher, stop at once if Gary starts a table, PresentMon frame rate, junction cleanup |
 | `scripts/plot_tracks.py` | Draw an AUTOTEST run's ball paths (shots, flipper shots) over the playfield photo and list each path's switches |
+| `scripts/physics_report.py` | The physics tests' report (`Build-Table -Physics`): VPW on vs off per test, the bounce checks against VPX's formula and VPW's rubber curve, exit 1 on a failed check |
 | `scripts/find_circles.py` | Find circles (posts, rings, inserts) in a vector playfield figure page; writes a JSON list |
 | `scripts/register_figure.py` | Align a raster manual figure (e.g. the rubber-location page) onto the reference figure: scale and offset from edge cross-correlation |
 | `references/story-deck.md` | **When Gary asks for the slides / presentation / "what have you done"**: a picture-led deck of the work so far, with how each thing was worked out, republished to the same artifact |
