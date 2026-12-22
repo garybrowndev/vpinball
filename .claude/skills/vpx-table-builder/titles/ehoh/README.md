@@ -444,7 +444,7 @@ Known bad in #49: both orbits, as above. Also open from rules.md section 4: no p
   - Drop target 38 moved to its slot in the LE photo (279,336), at the back of the mouth. The mouth's right side (`HouseLeftWing`) and the lane's right side follow p38's straight lines. The old corner at 270,389 was the edge of a clear plastic, and it threw real shots back out.
   - Lock floor, post and optos 39-41 moved so that each resting ball closes its own opto.
   - The game drops the post once per ball. It raises the post 10-70 ms after the topmost closed opto opens, so each drop lets one ball out. The first drop comes about 8 s after the third lock, the next ones 2.6 s apart.
-  - Proof, real right-flipper shots at 61 % down the bat: target down, three locked, three out by the left lane within 5.8-6.1 s, in each of three games (r112gv, r113gy, r114gz). At 61.5 % none of 14 shots locked, so the window is narrow.
+  - Proof, real right-flipper shots at 61 % down the bat: target down, three locked, three out by the left lane within 5.8-6.1 s, in each of three games (r112gv, r113gy, r114gz). The best aim is 60.5-61 %; the drawn mouth of M6.10 has its best aim at 59.5-60 % (see "M6.10: left ramp entrance").
 - **Top lanes:** the five lane rubbers have their drawn size, and the dividers stop at them, so a ball meets rubber there.
 - **Plunges:** plunger `speed_fire` 180 (was 240). By how far the ball goes back with the plunger (full is about 67): up to 50 it falls back through the spinner, 50.5-52 a top lane, 53-55 the back door, 57 and more round to the left orbit (r90te on the cabinet). At 240 no pull reached the top lanes. The setting also scales the cabinet's real plunger, whose feel only Gary can judge.
 - **Test harness:** real flipper shots are checked for getting in, going round and hits on the way (`flipper_shots.checks`); placed balls carry spin; plunges pull to a depth (lessons 69, 70).
@@ -651,3 +651,58 @@ Tested on its own before that:
   about half of the floor plate that p38 draws open: 0 of 16 shots at 60.5-63% locked (r112gl `find1`, same mouth), though a placed
   ball got in. The fix opens it to 80.9 units, with target 38 further in. On r125m69: target 8 of 10, lock 7 of 10.
   Pictures: `build\r111\colliders\garage` and `build\r112gr\colliders\garage`.
+
+## M6.10: left ramp entrance and garage mouth as drawn (2026-12-21, in test; builds r130lh with the raised flippers at 70, r134le with them at 74)
+
+The left ramp's entrance and the garage mouth are the same spot. Up to M6.9 three walls there were ours, not the machine's. Now both sides follow p38, p17 and the LE photo, which agree.
+
+| Part | Up to M6.9 | Now, as drawn |
+|:--|:--|:--|
+| Right side (`LeftRampGuide`, new) | Open, plus an invisible wall on the entry plate down to 263,651 | Steel guide from 249,425 to 266,550, foam pad ending at 257.8,596.2 / 269.5,594.0 |
+| Left side (`LeftOrbitLowerGuide`) | Ended at y 605; a second wall (`LeftOrbitRampWall`) ran on to 150,690 | Steel guide to 126,635, foam pad ending at 130.0,647.7 / 141.0,644.8. `LeftOrbitRampWall` is gone |
+| Entry plate (`LeftRampFlap`) | Invisible 30-high walls on both sides (M4, r42: a ball climbed the bare edge and jumped 36) | Bare plate (5.18 on p48) |
+
+The "blue target near 120,630" of older notes is the left foam pad.
+
+**How sure:** the pads come from p17 vector lines (16671/16672 and 16674), good to about 2 units; the guides' edges from the p38 raster, about 2 units. The height (60) is an estimate. The bounce is the steel guide's (0.4); foam is not measured and probably softer.
+
+**Garage, real right-flipper shots, raised flippers at 70 as in M6.9.** Counted: shots that reached the mouth with the drop target down. Left out: the shot that dropped the target, and shots knocked off line in mid-table.
+
+| Down the bat | M6.9 (r125m69: `garageA`-`C`, `suite1`) | M6.10 (r130lh: `garage1`-`3`) |
+|:--|:--|:--|
+| 59.5 % | not shot | 5 of 6 |
+| 60 % | 0 of 1 | **16 of 18** |
+| 60.5 % | 3 of 3 | 2 of 6 |
+| 61 % | **20 of 24** | 2 of 6 |
+
+- At its best aim the drawn mouth locks as often as M6.9's. The best aim moved from 61 to 60 %.
+- The opening is still narrower: 96 units across the path for a ball of 50, 1.9 degrees of aim, against 111 and 2.9 (computed on straight paths). Shots at 60.5 and 61 % that cross y 800 at x 317-325 hit the right pad; M6.9 let those in.
+- The first try of the drawn right side (r122gm, target 45 still 43 wide) locked 5 of 8 at 60 %. Target 45 at its drawn width lets in the shots that cross at x 363-368.
+- Three-ball release: 3 of 3 games, all three balls out in 5.0, 6.5 and 6.6 s.
+
+**The same with the raised flippers at 74** (`62a672587`). r132e74 has M6.9's mouth and the 74 bats, r134le the drawn mouth and the 74 bats. The first two rows are the same shot lists on both builds, run at the same time on SERVER.
+
+| Shots that reached the mouth, target down | M6.9 mouth (r132e74) | Drawn mouth (r134le) |
+|:--|:--|:--|
+| Shot list 58-61 % (`mouthctl1`, `mouthnew1`) | 11 of 16 | 15 of 20 |
+| 60.5 % x18 (`mouthctl2`, `mouthnew2`) | 10 of 13 | 6 of 11 |
+| Both lists | 21 of 29 | 21 of 31 |
+| 59 %, all runs | 3 of 4 | 8 of 9 |
+| 60.5 %, all runs | 10 of 13 | 6 of 11 |
+| 61 %, all runs | 4 of 6 | 15 of 21 |
+
+- Both mouths lock less often at 74 than at 70: M6.9's 21 of 29 (was 20 of 24 at its best aim), the drawn one 21 of 31 (was 16 of 18). So the bats lower both. At 74 the two are too close to tell apart on these counts.
+- The drawn mouth is the tighter one on the left, as drawn: M6.9's still locks balls that cross y 800 at x 321-332; on the drawn one most of those hit the right pad.
+- Three-ball release at 74: 5 of 5 games on r134le, all balls out in 3.6-6.5 s.
+- Left ramp at 74: 66-68 % (21 of 24 shots that closed 34 went over the top, all positions). Left orbit: 75-78 %. Trunk at 67 %: 5 of 7 games; in the other two the ball left the bat 2.5 degrees further right and hit the right pad, with the lid open.
+- The suite's aims are not changed: the raised angle is still being chosen (72-74), and every aim moves with it.
+
+**The other shots past this spot (r130lh):**
+
+- Left orbit, 77 %: 5 of 6 go 32, 64; the sixth hit target 26 on its way up.
+- Left ramp and trunk, 69 %: 14 of 16 normal flips went over the top (34, 35), against 26 of 37 in M6.9. Three weak flips (speed off the bat 43-45 instead of 50-56) hit the left pad. Trunk: with 25-27 closed first, one real shot locked a ball (28) in 8 of 8 games (`trunk2`), and in `trunk1` two balls locked (28, 29) and both came out.
+- Pads: 13 placed balls (10 at the left pad and the plate, 3 down the orbit lane) and, on r122gm, 19 at the right pad. None stuck. The highest hop off a pad or the plate's edge was 25, by a weak flip (`trunk1`).
+
+**Still open:** measure again after the bat's scatter and flipper angle work (M7): one setting spreads shots over about 40 units at the mouth, as wide as the opening. A softer pad would change where a missed ball goes, not the width.
+
+**Question for Gary:** the garage opening is tight on purpose: about 1.9 degrees of aim as the manual draws it (2.9 in M6.9). Does that match the real machine?

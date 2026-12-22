@@ -156,7 +156,7 @@ Each part with what ties it to the real machine: a device number from the device
 | Post_CryptLinkBand_R | post | drawing only | m32-rubbers.json (p17 + p38), ring id 3, confidence medium; height 40 so it stays clear of the right ramp c... |
 | Post_TrunkPlateBand_Top | post | drawing only | m32-rubbers.json (p17 + p38), ring id 4, confidence medium |
 | Post_TrunkPlateBand_Bot | post | drawing only | m32-rubbers.json (p17 + p38), ring id 4, confidence low |
-| LeftOrbitRampWall | wall | drawing only | the left orbit's right side where the left ramp is still low: the flap's left edge (fig p17 152,667 - 135,5... |
+| LeftRampGuide | wall | drawing only | the steel guide right of the left ramp with the blue foam pad on its end (p38, p17 16671/16672, LE photo) |
 | LeftRampEndDrop | ramp | VPX stand-in | VPX stand-in, not a real part: the real ball drops through the hole in the cup floor (5.21) at ~137,1445 on... |
 | HouseRampEndStop | ramp | VPX stand-in | VPX stand-in for the back panel at the top of the house stairs: a steep invisible rise so a ball at the top... |
 | RightRampEndDrop | ramp | VPX stand-in | VPX stand-in, not a real part (as LeftRampEndDrop): puts the ball at the top of the right inlane (switch 5 ... |
@@ -254,7 +254,7 @@ Each part with what ties it to the real machine: a device number from the device
 | TopLaneDivider | wall | - | 5.3-10 | assembly |
 | TopLaneGuideR | wall | - | 5.3-10 | assembly |
 | TrunkBlock | wall | - | fig-trunk | assembly |
-| LeftOrbitRampWall | wall | - | - | drawing only |
+| LeftRampGuide | wall | - | - | drawing only |
 | LeftRampFlap | ramp | - | 5.18-1 | assembly |
 | LeftRampChute | ramp | - | 5.18-1 | assembly |
 | LeftRampUTurn | ramp | - | 5.18-1 | assembly |
@@ -381,7 +381,7 @@ From `titles/ehoh/assemblies.json`. Status: built / not built / not a ball-path 
 
 | Id | Page | Section / item | Part number | Description | Spec part | Note |
 |:--|--:|:--|:--|:--|:--|:--|
-| 5.3-9 | 39 | 5.3 Playfield assemblies, top / 9 | 535-1429-38 | Ball guide | - (candidates: GaragePassageRight, LeftOrbitRampWall) | figure 5.3.1's label 9 sits on the left side between the left ramp and the garage passage, with no leader line, so the exact guide it names cannot be read off the page. |
+| 5.3-9 | 39 | 5.3 Playfield assemblies, top / 9 | 535-1429-38 | Ball guide | - (candidates: GaragePassageRight, LeftOrbitLowerGuide) | figure 5.3.1's label 9 sits on the left side between the left ramp and the garage passage, with no leader line, so the exact guide it names cannot be read off the page. |
 | 5.4-10 | 40 | 5.4 Playfield assemblies, bottom / 10 | 535-1429-22 | Ball guide (under the playfield) | - | figure 5.4.1 places it at the playfield's back edge on the underside; what ball path it guides (a subway, a lock) is not stated. |
 | 5.4-tube | 40 | 5.4 Playfield assemblies, bottom (figure only) / none | - | Bent ball tube drawn under the playfield (no item number) | - (candidates: CryptEnter, CryptVUK) | figure 5.4.1 draws a bent tube on the right half of the underside. If the underside view is front-at-top and left-right kept, it spans about the crypt mouth to the crypt kicker, i.e. the crypt subway (the spec's 'Crypt' lock stands in for it). The view's orientation is not stated, so this is not confirmed. |
 | 5.15 | 47 | 5.15 VUK assembly / assembly (items 1-4) | 500-1172-00 | V.U.K. assembly without actuator, R.H., with brackets | - (candidates: CryptVUK, CellarVUK) | the section does not say which of the two VUKs it is: crypt (driver 17, 23-800; switch 86) or cellar (driver 18, 26-1200; switch 48), both micro switch 180-5209-00 (pp12, 16). Its item list has no coil, so the coil type cannot decide it (m6-mechs-notes.md finding 6). |
