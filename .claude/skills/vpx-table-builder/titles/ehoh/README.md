@@ -792,7 +792,9 @@ Tested on its own before that:
 **Known bad or open in #51:**
 - **A left orbit often drains after the pops:** 7 of the 16 that got there rolled between the bats, and so did 2 of the 4 skill shots. The corner of
   `RightBankBlockTop` stood 2.2 into the right orbit's lane and turned every slow ball toward the middle. Ours crossed y 1600 at x 471 to 487;
-  on video 9 of 9 cross it at 536 to 593 and reach the right flipper (video R18 in `rules.md`, 1120 to 2748 s). Fixed for M6.11 (`72660556c`), not in #51.
+  on video 9 of 9 reach the right flipper (video R18 in `rules.md`, 1120 to 2748 s). They cross it at 562 to 594 (8 balls), on a second machine at 578 to
+  596 (R17, 4 balls). Read from the ball's outline; a first reading of 536 to 593 had followed the bright streak on the ball. Fixed for M6.11
+  (`72660556c`), not in #51.
 - For Sale target: very hard, 0 of 10. The gap is as small as the manual draws it.
 - The house shot has a hole at 44.5 to 47 % down the bat: the ball hits target 46 (0 of 3 here, 0 of 15 in rs40-aims). From 47.5 to 51.5 % it went in
   62 of 86 times. rs40-aims had put the hole up to 48 %; this build made 12 of 17 at 47.5 to 48.5 %. Of the 65 counted shots 51 went in, 10 hit 45 first
