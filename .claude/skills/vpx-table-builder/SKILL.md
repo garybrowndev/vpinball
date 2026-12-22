@@ -86,6 +86,17 @@ cabinet load check (#39); Gary's play pending. Details and receipts: `titles/eho
    `Script.Print 'AT ...'`; VPMU's `switch closures` / `solenoid pulses` lines are the game's side.
    `scripts/Save-ProcessWindows.ps1` saves the playfield and LCD windows by handle.
    More copies at once: `-CabinetRuns N` runs N more on the cabinet (see "Cabinet test runs").
+   **Fixing one thing: test that exact situation, not the list** (Gary, 2026-12-21; lesson 65). About 5 minutes, 1 copy:
+   1. From the logged path of the failure, take the spot just before it goes wrong: position, speed, how much the ball rolls.
+   2. Run only that, 3-5 times, no rebuild needed to change it:
+      `Play-Test.ps1 -Title ehoh -Rev rN -Copies 1 -Seconds 300 -Tag s1 -Scenario 'lane corner: 61,480 2,-27 roll 1 x5 expect 32 83'`
+      (`roll` 0 slides, 1 rolls; `gate` opens the control gate; an existing item works by name: `'flip:R:75 x3 expect 32'`).
+   3. If the game must qualify the shot first, add what qualifies it: `after 25 26 27 wait 4` closes the three trunk
+      standups as if hit, waits for the motor, then places the ball.
+   4. Read the printed path (`x,y:speed`, `!` = it hit something), reason out what it touched, change that part, rebuild, rerun.
+   5. When it passes, prove it with real flipper shots. The full suite runs only before an install.
+   Each session does this on its own branch and commits every step that passes; the builder session merges the branches in
+   the shared local git repo.
    **Read the log review after every test** (Gary, 2026-12-21: "you should be looking at the logs after you run a
    test"; lesson 58). Play-Test ends with `scripts/Review-RunLogs.ps1` over its runs: one row per distinct problem line
    (dialog, script error, missing file/ROM/setting, plugin, missing sound, other ERROR/WARN), with count, first time and

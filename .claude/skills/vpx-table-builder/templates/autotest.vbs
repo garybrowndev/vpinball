@@ -36,9 +36,15 @@ atShard = 0 : atShards = 1
 On Error Resume Next
 atShard = CInt(CreateObject("WScript.Shell").Environment("PROCESS")("AT_SHARD"))
 atShards = CInt(CreateObject("WScript.Shell").Environment("PROCESS")("AT_SHARDS"))
+Dim atScenario : atScenario = "" & CreateObject("WScript.Shell").Environment("PROCESS")("AT_SCENARIO")
 atSuite = (CreateObject("WScript.Shell").Environment("PROCESS")("AT_SUITE") = "1")
 On Error GoTo 0
+Dim atCaseRoll : Set atCaseRoll = CreateObject("Scripting.Dictionary")   ' scenario -> how much the placed ball already rolls (0 slides, 1 rolls)
+Dim atCaseGate : Set atCaseGate = CreateObject("Scripting.Dictionary")   ' scenarios that open the control gate as the ball is placed
+Dim atCaseFirst : Set atCaseFirst = CreateObject("Scripting.Dictionary")   ' scenario -> Array("25,26,27", seconds): switches to close before the ball is placed
+Dim atCaseReady : atCaseReady = -1   ' the list position whose first switches were closed
 If atSuite Then atTargets = BldSuite
+If atScenario <> "" Then ATScenarioList atScenario
 If atShards < 1 Then atShards = 1 : atShard = 0
 ' ---- the pre-install suite (Suite-Test.ps1). Two kinds of item:
 ' "aim:<shot>": the shot map's shot (BldAim) on its flipper. Each try is a flipper shot fired at a % down the bat; the try
@@ -57,6 +63,37 @@ Dim atAimOdd, atAimSkips, atAimTries, atAimCentre, atTrackRescued, atDropOn, atD
 atAimName = "" : atAimArmed = False : atAimFired = False : atAimFirstSw = -1 : atTrackRescued = False
 atDropOn = False : atDropSkipBack = False : atSuiteDone = False : atDropWhere = ""
 If atShards > 1 Then ATShardSplit
+' Scenarios given at run time (Play-Test.ps1 -Scenario; Gary 2026-12-21: put the ball in the right place, run just that a few
+' times, track the path). AT_SCENARIO = rows split by |, fields by ; : name;x;y;vx;vy;roll;repeats;gate;first switches;wait. A row without x is an
+' item this build already has ("flip:R:75"; any flip:<side>:<percent> works). They replace the build's own list
+Sub ATScenarioList(txt)
+	Dim r, f, k, n, hit, lst, all : all = atTargets : n = -1 : ReDim lst(0)
+	For Each r In Split(txt, "|")
+		f = Split(r, ";") : hit = Empty
+		If f(1) <> "" Then
+			hit = Array("shot:" & f(0), CDbl(f(1)), CDbl(f(2)), CDbl(f(3)), CDbl(f(4)))
+			atCaseRoll(hit(0)) = CDbl(f(5))
+		Else
+			For k = 0 To UBound(all)
+				If all(k)(0) = f(0) Then
+					hit = all(k)
+				ElseIf IsEmpty(hit) And Left(f(0), 5) = "flip:" And Left(all(k)(0), 7) = Left(f(0), 7) Then
+					hit = Array(f(0), all(k)(1), all(k)(2), 0, 0)
+				End If
+			Next
+		End If
+		If IsEmpty(hit) Then
+			Debug.Print "AT 0.00s SCENARIO not in this build: " & f(0)
+		Else
+			If f(7) = "1" Then atCaseGate(hit(0)) = True
+			If f(8) <> "" Then atCaseFirst(hit(0)) = Array(f(8), CDbl(f(9)))
+			For k = 1 To CInt(f(6))
+				n = n + 1 : ReDim Preserve lst(n) : lst(n) = hit
+			Next
+		End If
+	Next
+	If n >= 0 Then atTargets = lst
+End Sub
 ' Split by item NAME, not by position: a shot's repeats sit next to each other, so taking every n-th item put the same
 ' shot on every copy at the same moment (Gary 2026-12-21). Each distinct name goes to one copy, round robin in list order,
 ' with all its repeats. A Sub, so its names stay local: a script-level "Dim atN" was VBScript's Atn (names ignore case)
@@ -634,6 +671,15 @@ Sub AutoTestTimer_Timer
 						Exit Sub
 					End If
 					tg = atTargets(atTarget Mod (UBound(atTargets) + 1))
+					' what qualifies the shot, closed the way a hit closes it (the trunk opens after standups 25, 26 and 27), so the game
+					' itself gets the mech ready; then a wait for its motor, then the ball (Gary, 2026-12-21)
+					If atCaseFirst.Exists(tg(0)) And atCaseReady <> atTarget Then
+						Dim fsw, fi : fsw = Split(atCaseFirst(tg(0))(0), ",")
+						For fi = 0 To UBound(fsw) : vpmTimer.AddTimer 1 + 400 * fi, "vpmTimer.PulseSw " & fsw(fi) & "'" : Next
+						ATLog "first: switches " & atCaseFirst(tg(0))(0) & " closed as if hit, then " & atCaseFirst(tg(0))(1) & " s"
+						atCaseReady = atTarget : atBallSince = s - 3 + 0.4 * (UBound(fsw) + 1) + atCaseFirst(tg(0))(1)
+						Exit Sub
+					End If
 					If Left(tg(0), 4) = "aim:" Then   ' a suite shot: judge the last try (its ball is back), pick the next
 						am = BldAim(tg(0))
 						If atAimName <> tg(0) Then
@@ -662,7 +708,10 @@ Sub AutoTestTimer_Timer
 					Else
 						b(a).X = tg(1) : b(a).Y = tg(2) : b(a).VelX = tg(3) : b(a).VelY = tg(4) : b(a).VelZ = 0 : b(a).Z = 25   ' on the playfield: a ball taken off a ramp kept its height and flew over the next switch (r51)
 						atTrackID = b(a).ID
+						' a scenario's spin: rolling = speed / radius, so angular momentum = 0.4 x mass 1 x radius 25 x speed
+						If atCaseRoll.Exists(tg(0)) Then b(a).AngMomX = -10 * tg(4) * atCaseRoll(tg(0)) : b(a).AngMomY = 10 * tg(3) * atCaseRoll(tg(0)) : b(a).AngMomZ = 0
 					End If
+					If atCaseGate.Exists(tg(0)) Then BldTestGate True : vpmTimer.AddTimer 4000, "BldTestGate False'"
 					If atStill.Exists(b(a).ID) Then atStill.Remove b(a).ID
 					ATLog "ball placed on " & tg(0) & " at " & tg(1) & "," & tg(2)
 					If Left(tg(0), 4) <> "aim:" Then atTarget = atTarget + 1   ' a suite shot moves on only when its search is done
