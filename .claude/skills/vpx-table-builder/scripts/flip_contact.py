@@ -38,7 +38,7 @@ def main(logs, spec):
             m = AT.search(l)
             if not m:
                 continue
-            t, msg = float(m.group(1)), m.group(2)
+            t, msg = float(m.group(1).replace(',', '')), m.group(2)   # 1,033.52 past 999 s (lesson 47)
             if msg.startswith('track on flip:'):
                 side, d = msg[14:].split(':')[:2]
                 cur = {'side': side, 'd': int(d.split()[0]), 't0': t, 'pts': [], 'sw': []}

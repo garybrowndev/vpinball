@@ -86,10 +86,71 @@ cabinet load check (#39); Gary's play pending. Details and receipts: `titles/eho
    `Script.Print 'AT ...'`; VPMU's `switch closures` / `solenoid pulses` lines are the game's side.
    `scripts/Save-ProcessWindows.ps1` saves the playfield and LCD windows by handle.
    More copies at once: `-CabinetRuns N` runs N more on the cabinet (see "Cabinet test runs").
-6. **Cabinet** (Gary's OK first, every time) - see "Cabinet rules". Copy set: `<stem>.vpx`, `.ini`, `.nix`
+   **Read the log review after every test** (Gary, 2026-12-21: "you should be looking at the logs after you run a
+   test"; lesson 58). Play-Test ends with `scripts/Review-RunLogs.ps1` over its runs: one row per distinct problem line
+   (dialog, script error, missing file/ROM/setting, plugin, missing sound, other ERROR/WARN), with count, first time and
+   which runs. Exit 3 = the shots passed but the review found script errors or a dialog: not a clean test. A script
+   `MsgBox` is never in vpinball.log; Play-Test reads each SERVER copy's dialog windows every 2 s into
+   `run<k>\dialogs.log` and `shots\dialog_*.png` (cabinet copies are not watched). Report every row to Gary, or fix it.
+   Run it by hand on any folder: `pwsh -File scripts/Review-RunLogs.ps1 -RunDir <build\rN[\tag]>`. A new harmless line
+   goes in its allowlist only with the reason.
+6. **Pre-install suite** (below) on an AUTOTEST build of the same spec. Every install names its report;
+   failures don't block it, they go out as known-bad.
+7. **Cabinet** (Gary's OK first, every time) - see "Cabinet rules". Copy set: `<stem>.vpx`, `.ini`, `.nix`
    (no `.vbs`: the pack's script is the only script source), launcher `Play <stem>.bat`, TEST-GUIDE row,
    setup-log entry, spike-tables inventory row. First boot of a set with no NVRAM opens Stern's Guided Setup: copy
    the SERVER post-setup `.nv` instead (with Gary's OK) or let Gary do it once.
+
+## Pre-install suite: before every install
+
+Gary (2026-12-21): "a basic test to ensure every shot is hittable, and feeds back to expected places, like a list of
+tracks ... You put the ball on the flipper and hit each shot, find the shot every time using binary search ... you also
+drop a ball everywhere on the playfield and let it go and make sure it makes it to a drain or kicker or whatever. This is
+the test you do before install." Quick targeted checks while working stay `test.only` sweeps (`Play-Test.ps1`).
+
+```powershell
+pwsh -File scripts/Build-Table.ps1 -Title ehoh -Rev r77 -AutoTest    # the AUTOTEST build of the spec to install
+pwsh -File scripts/Suite-Test.ps1 -Title ehoh -Rev r77                # run_in_background: Gary's budget is 30 min
+```
+
+- **The shot map** is spec `suite.shots`, one per shot: `flipper` (L/R), `made` (the switches that prove it, in order;
+  the first is what a try must close first), `end` (switch numbers, or `"flippers"` = back down where a flipper can
+  reach it: not between the bats, not an outlane, not the shooter lane), `aim` (the shot's entrance: misses are judged against it), `guess` (first try, % down
+  the bat, from `flip_contact.py`), optional `range` (default 5-95). `repeat` (default 5) shots at the window's centre.
+- **The search** (`templates/autotest.vbs`, `aim:` items): the ball is cradled on the flipper, the bat drops and fires
+  when the ball has rolled p % down it. A try is a HIT if the first switch it closes is `made[0]`. A miss is EARLY or
+  LATE from its path: which side of `aim` the ball passes, on its real path (sampled every 1 ms) where it reaches the
+  aim's depth, or on its heading just before its first bounce if it hits something first; a later hit sends the ball
+  further across (left flipper: further right; measured r73/r74). A straight line from the start of the flight was
+  wrong: gravity curves long shots (r76-suite-b). It halves the range until a hit, bisects to each edge of the window
+  (0.5 % apart: whole % missed narrow windows), tries the untried points inside it (the house hit at 19-20 and 25-26 %
+  but not 23: holes are reported), then repeats the middle of the longest run of hits. Window in % and in ms after the
+  bat dropped. A try is judged once its ball has been back for 1.5 s (a ramp ball on its return rail is not back until
+  its inlane switch). Tries off the early/late pattern are counted: many mean the aim point is wrong.
+- **The drop sweep** (`drop:` items): a grid (`suite.drop`: `box`, `step` 70, `limit_s` 20) over every point a ball can
+  reach (flood fill from `seed` through the walls, posts and bumpers, so pockets outside the outer walls are skipped;
+  `skip` boxes for anything else). Each ball must reach a drain, a kicker or lock, the shooter lane, or the bottom
+  (y > 1450, and 40 below where it started) within `limit_s`; otherwise DROP FAIL with where it was last.
+- **The report**: `build\<Rev>\suite\report.md` (shot | flipper | window | width | n/N made | ends where expected |
+  result | fails, then every drop that failed), `report.json`, `aim_<shot>.png` (every try's path: green hit, blue early,
+  red late; thick = the repeats), `drops.png`. Exit 1 on any failure. A shot passes only if every repeat closed `made` in
+  order and ended where `end` says.
+- **The install** (Gary, 2026-12-21: failures do not block an install; the install names the report it went out with):
+  `Build-Table.ps1` writes `build-info.json` (spec and generator hashes; the harness file is left out).
+  `Install-Cabinet.ps1` (through `scripts/Test-SuiteGate.ps1`) finds the newest suite report with the same two hashes, puts it
+  and its known-bad list (failing shots, trap spots) in the setup log and the TEST-GUIDE row, and installs. It stops only
+  when there is no such report, i.e. it tested an AUTOTEST
+  build of the same spec and generator. `-SkipSuite -SkipSuiteReason '<why>'` overrides and puts the reason in the
+  setup log. Tell Gary the known-bad list with every install.
+- `suite.only` (prefix list, like `test.only`) trims the suite for a quick check of one shot; never install on that.
+- Copies: `Suite-Test.ps1 -Copies 6` (default) runs `Play-Test.ps1 -Copies N -Machine auto -Suite`: free SERVER slots
+  first (3 at most, all sessions counted), then the cabinet (3), with the global slot claims, so windows never stack.
+  Copies split the items by name (a shot and all its tries on one copy) and quit when their list is done ("suite done").
+  Trials: `suite.only` and a lower `repeat`, a few minutes on 2-3 copies.
+- `avoid` on a shot: switches that must not close after it (right loop: not the left inlane, 2).
+- Script errors anywhere in a run's log (load time too) head the report as RUN BROKEN and fail it.
+- A kicker that keeps its ball 10 s (a lock that never lets go) is a trap spot: the harness logs `STUCK <kicker>`, frees the
+  ball and goes on, so one broken lock can't stop the suite (rs4-trial: the crypt).
 
 ## VPW physics (opt-in)
 
@@ -213,6 +274,10 @@ copies per play test. Re-measure after a VPX, VPMU or table change that adds loa
 | `scripts/rectify_photo.py` | Map an overhead playfield photo onto VPX units (homography from point pairs) and blend it with the figure |
 | `scripts/render_figure.py` | Render a manual figure at 1 px per VPX unit, plus a gridded copy for reading positions |
 | `scripts/Play-Test.ps1` | The play test: `-Copies N` placed automatically (SERVER slots, then the cabinet), or `-Runs` SERVER copies plus `-CabinetRuns N` on the cabinet, screenshots (SERVER), load, frame rate (cabinet), real-time ratio, then `plot_tracks.py` |
+| `scripts/Suite-Test.ps1` | **The pre-install suite** (before every install): shot-map window search + repeats, drop sweep, over every free slot (`Play-Test.ps1 -Copies N -Machine auto -Suite`); writes `build\<Rev>\<Tag>\suite\report.md`; exit 1 on any failure |
+| `scripts/Test-SuiteGate.ps1` | The install's suite check alone: the newest suite report with the build's spec and generator hashes, PASS or its known-bad list (`Install-Cabinet.ps1` runs it first; stops only with no report) |
+| `scripts/suite_report.py` | The suite's report and images from its logs (shot windows, n/N made, ends, drop failures); `report.json` carries the build's hashes for the install gate |
+| `scripts/Review-RunLogs.ps1` | Every run log of a test (`at.log` / `pref\vpinball.log` + `dialogs.log`), grouped: one row per distinct problem with count, first time, class, runs; exit 1 on script errors or dialogs; small allowlist with reasons. Play-Test and Build-Table's load check call it |
 | `scripts/Get-GameSpeed.ps1` | Game speed of one copy from its log: `AT` game seconds per wall-clock second, per minute |
 | `scripts/Cabinet-PlayTest.ps1` | Cabinet copies for Play-Test (dot-sourced): lock, new test folder, NVRAM backup and hash check, `/it` launch with a self-closing launcher, stop at once if Gary starts a table, PresentMon frame rate, junction cleanup |
 | `scripts/plot_tracks.py` | Draw an AUTOTEST run's ball paths (shots, flipper shots) over the playfield photo and list each path's switches |
