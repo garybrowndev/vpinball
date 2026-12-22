@@ -572,6 +572,8 @@ copies per play test. Re-measure after a VPX, VPMU or table change that adds loa
 | `scripts/Collider-Picture.ps1` (+ `collider_picture.py`) | The collision picture of a build: every collider VPX has, in red, over the manual's drawing, whole table or close-ups (step 4) |
 | `scripts/looks_build.py` | **The way into the build for everything that is only looks.** The title's looks file (`table.looks_file`, e.g. `looks-ehoh.json`) lists what to add (plates, ramps, toys, figures, hardware), what a motor, coil, spinner or lamp moves or lights, which old blocks are hidden, raised or drawn as thin steel. None of it can touch a ball, and none is in the geometry checks |
 | `scripts/check_play_same.py` | After every looks step: makes the table again without its looks and compares part by part, the script and the player's view. Exit 1 when play or the view would change. Offline, 20 s |
+| `scripts/Looks-Step.ps1` | **One looks step in one command**: build, the three offline checks (play the same, inserts, known faults), a still with all lamps in the player's view, and how much it changed against an earlier step; one line per check. `references/looks-runbook.md` says when |
+| `scripts/looks_lint.py` | The looks faults we have had, found in a build without VPX: blank prints, missing files, zero normals, wires for light beams, steel over prints, clear parts that hide lamps (exit 1), and things to look at (mirror metal, template white, parts drawn again every frame) |
 | `scripts/player_picture.py` | A build as the player sees it, drawn offline with its pictures. `--box` one spot, `--lit` the lamp faces, `--turn` moving parts |
 | `scripts/looks_camera.py` | One photo's camera from the inserts, whose places the manual draws: turn, distance and lens, with the error per insert. `--write` puts it into the looks file |
 | `scripts/playfield_image.py` (+ `continue_art.py`) | The playfield image from a photo laid flat: raised parts cut out by part, filled from a second photo, from the art beside them, or from "ground", the print's real layout drawn by outline and colour. Kept in the work folder until something it is made of changes |
@@ -646,6 +648,7 @@ copies per play test. Re-measure after a VPX, VPMU or table change that adds loa
 |:--|:--|
 | `references/next-titles.md` | Choosing a title: the candidates with code, manual, tables on the cabinet and how hard each playfield is |
 | `references/assets.md` | Starting a title: every asset, its source, how to get it, where it goes, the one question |
+| `references/looks-runbook.md` | **Starting the looks of a title (M7)**: what must be there, what to measure first, the steps with script, result and check, what runs at the same time, the traps, how long each step took |
 | `references/toys-3d.md` | Making a 3D figure: what VPX takes, the way that worked, traps, which pictures show Elvira's gargoyles and skull, their measured sizes |
 | `references/spec-format.md` | Writing a spec: what each part needs, the smallest table that plays, a third flipper, a magnet, what the tests work out from the spec |
 | `references/how-pinball-plays.md` | **A ball does something wrong** (symptom table at the top), or before building or testing an element: what a real orbit, ramp, gate, pop, scoop does, real speeds and sizes in VPX units, a test per element, how to find the cause |

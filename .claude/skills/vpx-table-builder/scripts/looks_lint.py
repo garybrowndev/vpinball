@@ -1,4 +1,4 @@
-"""Finds the known looks faults in a build before anybody looks at a picture. Offline, about 20 seconds.
+"""Finds the known looks faults in a build before anybody looks at a picture. Offline, 20 to 40 seconds.
 
     python -I -X utf8 looks_lint.py <build folder>
 

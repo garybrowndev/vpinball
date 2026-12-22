@@ -34,8 +34,8 @@ function Add-Result([string]$name, [int]$code, [string]$line) { if ($code) { $sc
 $t0 = Get-Date
 if ($Built) { if (-not (Test-Path "$out\roundtrip")) { throw "no finished build in $out" } }
 else {
-   pwsh -NoProfile -File (Join-Path $PSScriptRoot 'Build-Table.ps1') -Title $Title -Rev $Rev -AutoTest -SkipLoadCheck -Work $Work | Tee-Object -Variable log | Out-Host
-   if ($LASTEXITCODE) { "FAIL  build"; exit 1 }
+   pwsh -NoProfile -File (Join-Path $PSScriptRoot 'Build-Table.ps1') -Title $Title -Rev $Rev -AutoTest -SkipLoadCheck -Work $Work 2>&1 | Tee-Object -Variable log | ForEach-Object { "$_" } | Out-Host
+   if ($LASTEXITCODE) { "`nFAIL  build, because:"; $log | Where-Object { $_ -is [Management.Automation.ErrorRecord] } | ForEach-Object { "      $_" } | Select-Object -First 12; exit 1 }
    Add-Result 'build' 0 ('{0:N1} min' -f ((Get-Date) - $t0).TotalMinutes)
 }
 foreach ($c in @(
@@ -72,7 +72,7 @@ if ($Still -ne 'none') {
       python -I -c "import sys; from PIL import Image; Image.open(sys.argv[1]).convert('RGB').save(sys.argv[2], quality=92)" $png.FullName $jpg
       Add-Result 'still' ([int]($err -gt 0)) "$jpg$(if ($err) { "  ($err script errors)" })"
       if ($Before) {
-         $was = Get-ChildItem (Join-Path $workTitle "build\$Before") -Recurse -Filter $png.Name | Sort-Object LastWriteTime | Select-Object -Last 1
+         $was = Get-ChildItem (Join-Path $workTitle "build\$Before") -Recurse -Filter $png.Name | Sort-Object { $_.FullName -match '\\still\d*\\' }, LastWriteTime | Select-Object -Last 1   # a plain still before a light trial
          if ($was) { $d = python -X utf8 (Join-Path $PSScriptRoot 'still_diff.py') --base $was.FullName --also "$Rev=$($png.FullName)" --out "$out\$tag"; $d; Add-Result "against $Before" 0 ($d | Select-Object -Last 1) }
          else { Add-Result "against $Before" 1 "no $($png.Name) in its build folder" }
       }
