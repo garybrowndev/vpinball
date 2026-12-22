@@ -812,7 +812,7 @@ def build_script(spec, autotest=False):
             say('\tIf e Then Debug.Print "BLD coil %d %s kick, balls " & %s.Balls' % (lk['coil'], lk['name'], bs))
         say('\t%s.SolOut e' % bs)
         if autotest:   # 3 s after a kick, no ball may still sit at the exit (#47: the crypt ball never left a too-narrow hood)
-            say('\tIf e And %s.Balls >= 0 Then vpmTimer.AddTimer 3000, "BldExitCheck%s \'"' % (bs, lk['name']))
+            say('\tIf e And %s.Balls >= 0 Then vpmTimer.AddTimer 3000, "BldExitCheck%s\'"' % (bs, lk['name']))   # the ' comments out the argument core.vbs appends; the Sub takes none (check_callbacks)
         say('End Sub')
         if autotest:
             ex = {p['name']: p for p in spec['parts']}[lk['exit']]
@@ -839,7 +839,10 @@ def build_script(spec, autotest=False):
             if autotest:
                 say('\t\t\tATLog "sw " & Array(%s)(BldMin(bsLock%s.Balls, %d)) & " in (lock %s at %s, caught at rest)"' % (
                     ', '.join(str(x) for x in lk['switches']), lk['name'], len(lk['switches']) - 1, lk['name'], e['part']))
-            say('\t\t\tbsLock%s.AddBall %s : Exit Sub' % (lk['name'], e['part']))
+            # the ball itself is removed, then counted into the stack with no part: AddBall <trigger> left it on the table
+            # (Trigger.DestroyBall only takes balls in its hit volume) and it was caught again every 0.1 s until the stack
+            # overflowed ("Subscript out of range: 'mBalls'", r76-r83)
+            say('\t\t\tbl.DestroyBall : bsLock%s.AddBall 0 : Exit Sub' % lk['name'])
             say('\t\tEnd If')
         say('\tNext')
         say('End Sub')

@@ -87,6 +87,9 @@ if ($AutoTest -and -not $SkipLoadCheck) {
    $err = @(Select-String -LiteralPath $lg -Pattern 'Runtime error|Syntax error|Compile error' | ForEach-Object { $_.Line })
    if (-not (Select-String -LiteralPath $lg -Pattern 'Starting script' -Quiet)) { throw "load check: the script never started ($lg)" }
    if ($err.Count) { $err | Select-Object -First 10; throw "load check: $($err.Count) script error line(s) in $lg" }
+   # the whole log review too: a modal box (a script MsgBox is never in the log; Play-Test's window watch writes dialogs.log)
+   & (Join-Path $PSScriptRoot 'Review-RunLogs.ps1') -RunDir (Split-Path $lg -Parent)
+   if ($LASTEXITCODE) { throw "load check: the log review failed (script error or dialog, table above)" }
    "load check: no script errors in $lg"
 }
 "built: $vpx"
