@@ -6,23 +6,25 @@ Stern art, manuals, photos and ROMs are personal-use only.
 | Folder | Holds |
 |:--|:--|
 | `source\` | Downloaded originals, untouched (manual PDF, photos, scans) |
-| `manual\` | Text dump (`text.txt`), rendered figures (`pf_switches.png` + `_grid`, `pf_lights.png` + `_grid`), zooms |
+| `manual\` | Text dump and index (`text.txt`, `index.json`: `manual_index.py`), rendered figures (`pf_switches.png` + `_grid`, `pf_rubbers.png`, `pf_lights.png` + `_grid`), zooms |
 | `build\rN\` | One folder per build revision (Build-Table.ps1) |
-| `review\` | Overlays and images shown to Gary |
+| `review\` | Overlays and images shown to Gary; `review\photo\playfield.png` = the rectified overhead photo (Elvira: `le.png`) |
+| `devices\` | VPMU's device list `<set>.csv` and `<set>.cabinet.txt` (`Get-DeviceList.ps1`) |
+| `pinmame-test\` | The ROM set linked in and an NVRAM with Guided Setup done, for test games (`New-TestRom.ps1`) |
 | `<set>.after-guided-setup.nv` | NVRAM with Stern's Guided Setup done (copied to the cabinet on first install) |
 
 ## What to get, where from, how
 
 | Asset | Source (verified 2026-12-20 unless marked) | How | Needs Gary? |
 |:--|:--|:--|:--|
-| Game code card | sternpinball.com/support/sd-cards/ (`spike-tables` downloads.md) | Browser: click the model's entry, the EULA dialog opens; read the "DOWNLOAD GAME CODE" link's href; `spike2-pipeline.ps1` downloads, builds the VPMU set, copies to the cabinet | **Yes: the EULA tick, per card.** Ask together with the title (one question) |
+| Game code card | sternpinball.com/support/sd-cards/ (`spike-tables` downloads.md) | `stern_sources.py "<title>"` lists the card with its size (nothing is downloaded or accepted). After Gary's tick `spike2-pipeline.ps1` downloads, builds the VPMU set, copies to the cabinet | **Yes: the EULA tick, per card.** Ask together with the title (one question) |
 | Which card / set name | VPMU's `Build-RomSet.ps1` (`Spike2Set { Set = ..., Folder = ..., Title = ... }`) and VPMU README's supported list | `Select-String` the builder for the title | No |
-| Service manual | sternpinball.com/manuals/ (one PDF often covers several models: Elvira's LE/Premium/SE all point to `Elvira_LE_Pre_web.pdf`) | Browser `find` the title, read the href; download with **Python `urllib`** (curl and PowerShell fail TLS on wp.sternpinball.com) | No |
-| Switch / coil / lamp numbers | The manual's Light, Switch and Driver Reference (PyMuPDF `get_text`), and VPMU's device list | `PINMAME_DEVICES=<folder>` + `vpmu_view <set> --seconds 25 --mute --background` -> `<set>.csv` | No |
+| Service manual | sternpinball.com/manuals/ (one PDF often covers several models: Elvira's LE/Premium/SE all point to `Elvira_LE_Pre_web.pdf`) | `stern_sources.py "<title>"` gives address and size; download with **Python `urllib`** (curl and PowerShell fail TLS on wp.sternpinball.com). ManualsLib had The Munsters Pro's as text pages (2026-12-22): its contents list and number tables were read there before the download | No |
+| Switch / coil / lamp numbers | The manual's Light, Switch and Driver Reference (PyMuPDF `get_text`), and VPMU's device list | `Get-DeviceList.ps1` -> `<set>.csv`; `manual_index.py --devices` compares every number | No |
 | How the game plays | Stern's own readme in the ROM zip (`data/*README*.TXT`, its history of code changes; the Chicago Gaming sets have none), then a rulesheet, the feature matrix, two videos that show the playfield | Read the zip entry with Python `zipfile`; write `titles/<set>/rules.md` (`how-pinball-plays.md` section 9) | No |
-| Playfield geometry | The manual's top-view figures: "Playfield switch locations" (vector on Elvira p17), "Playfield light locations" (raster on p22), "Playfield driver locations", parts pages (rubber ring locations p38) | `scripts/render_figure.py`; frame from the longest lines (`page.get_drawings()`) for vector figures, from pixel row/column sums for rasters; then fit rasters to the vector frame on shared features | No |
-| Guided Setup NVRAM | `vpmu_view` on a scratch NVRAM folder | `--press <s>:-<interlock>:12000 --press <s>:<minus>:200 --press <s>:<select>:200`, timings from VPMU's spike2 README for the title | No |
-| Overhead playfield photos | **The Stern game page** (sternpinball.com/game/<title>/): its tall images include straight-down playfield shots, one per model (Elvira: 4 at 2500x4233, verified 2026-12-20). Python `urllib` reads the page and its image URLs (plasmic CDN); pick by aspect ratio and look | Rectify onto the figure frame with a homography from >= 4 shared points (playfield corners + flipper pivots; `rect.py` approach, see retro M3), then blend with the switch figure. Playfield-level parts line up; raised parts (ramps, wires) are shifted by parallax | No |
+| Playfield geometry | The manual's top-view figures: "Playfield switch locations", "Playfield light locations", "Playfield driver locations", rubber ring locations. The pages differ per manual; on Elvira the switch figure is vector and the others are pictures | `manual_index.py` finds the pages and the vector figure's frame; `render_figure.py` renders it; `register_figure.py` lines a picture up with it. A second check on features both show (flipper pivots) before use | No |
+| Guided Setup NVRAM | `New-TestRom.ps1` | Door open, Minus, Select in VPMU's viewer; **look at the picture it writes**: only that shows whether the setup was saved | No |
+| Overhead playfield photos | **The Stern game page** (sternpinball.com/game/<title>/): its tall images include straight-down playfield shots, one per model (Elvira: three at 2500x4233 and one at 1476x2500, read 2026-12-22). `stern_sources.py --game <slug>` lists them by name and pixel size ("Pro Playfield.webp"). Some titles have no page (Bond 60th, the Home Editions) | Rectify onto the figure frame with a homography from >= 4 shared points (playfield corners + flipper pivots; `rect.py` approach, see retro M3), then blend with the switch figure. Playfield-level parts line up; raised parts (ramps, wires) are shifted by parallax | No |
 | Playfield art scan | The rectified overhead photo is a first stand-in. Better: IPDB, vpuniverse / vpforums resources (Gary's logins), Pinside (login) - UNVERIFIED | M7 | Only if a login or a purchase is needed |
 | Cabinet / mech photos, assembly drawings | The manual's assembly pages (parts reference section) first; then the candidates above | As needed per mech milestone | Same |
 | Images embedded in the manual | The manual PDF itself: photos and raster figures inside it (Elvira p22 light figure is one) | PyMuPDF `page.get_images()` + `doc.extract_image(xref)` saves each at full resolution into `manual\images\` | No |
@@ -34,7 +36,8 @@ Stern art, manuals, photos and ROMs are personal-use only.
 
 ## Order (one batched question to Gary, then nothing until the review gate)
 
-1. Look up the title in VPMU (set name, supported version) and the cabinet (`Tables\pinmame\roms`, existing tables).
+1. Look up the title in VPMU (set name, supported version) and the cabinet (`Tables\pinmame\roms`, existing tables): `next-titles.md`.
+   **When the ROM set is already here, no licence tick is needed** and steps 2 to 4 shrink to the title and the manual.
 2. Ask Gary **once**: the title (if not given), the EULA tick for its card, and an OK for local SERVER test runs
    (a VPX window opens on SERVER's screen for a few minutes).
 3. Start the card download (`run_in_background`, hours); in parallel: manual, text dump, figures, device list.

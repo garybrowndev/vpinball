@@ -1,0 +1,275 @@
+{
+ "_about": "Proposal for Elvira's light (m7-looks-plan.md, L8). Nothing here is built. gen_table.py would read it like lights_file: 'table' goes into table.json, 'probe' into renderprobes/Playfield Reflections.json, 'materials' into materials/<name>.json, 'ini' into the table's own .ini, 'lights' into the light parts by kind, 'parts' are rules for the art parts. Each value has its reason; 'was' = build r156m610. How the numbers were found, what each effect costs and the test: looks-light.md. Colours of the art are numbers only, no photo.",
+ "table": {
+  "global_emission_scale": {"value": 0.4, "why": "How bright everything is with all lamps off. 2.0 x 0.40 x the environment's 0.563 = 0.45 of the art's own colour: dim, so lamps and GI stand out. GI then brings the playfield to where a mid grey of the art comes out as that grey (model).", "was": 0.52},
+  "env_emission_scale": {"value": 2.0, "why": "Unchanged: it only multiplies with global_emission_scale. The table's two scene lights do nothing for the playfield on this VPX (looks-light.md), so the environment is the only light besides the lamps.", "was": 2.0},
+  "env_image": {"value": "environment", "why": "Unchanged: ships with VPX. Its light from straight up is 0.563, grey (measured from the file).", "was": "environment"},
+  "tonemapper": {"value": 3, "why": "Neutral (made to keep image colours). Whole chain, 300 art colours under GI: colour error 1.2 (Lab), Reinhard 6.8. It takes 0.04 off every colour, and that is just about what sheen, lamps and bloom add as grey.", "was": 0},
+  "image_color_grade": {"value": "", "why": "No colour table. The example table's adds contrast and saturation, which hides Reinhard's grey veil (error 4.2 with it, 6.8 without). With Neutral there is no veil to hide.", "was": "ColorGradeLUT256x16_ConSat"},
+  "exposure": {"value": 1.0, "why": "Unchanged: one brightness knob is enough (global_emission_scale).", "was": 1.0},
+  "bloom_strength": {"value": 1.0, "why": "VPX's own default for a new table (pintable.cpp:3816). Bloom starts at 0, not at a threshold (fs_pp_bloom.sc: soft knee), so 1.8 puts a veil over bright art. VPW warns against a high value too (craft.md 2.6). The strength costs nothing; only 0 saves the pass.", "was": 1.8},
+  "enable_AO": {"value": 1, "why": "Contact shadows under plastics, toys and posts. No other shadow of parts exists in VPX.", "was": 1},
+  "AO_scale": {"value": 1.75, "why": "Unchanged for the first version (also VPX's default). Look at it once the art is in: the photo has its own shadows, so there may be too much.", "was": 1.75},
+  "enable_SSR": {"value": 1, "why": "On for the first version. It leaves the flat playfield alone (fs_pp_ssr.sc normal_fade_factor) and gives walls and toys some shine. First to go: 0.34 ms.", "was": 1},
+  "SSR_scale": {"value": 0.5, "why": "VPX's default (pintable.cpp:3803). 1.0 smears printed upright faces.", "was": 1.0},
+  "playfield_reflection_strength": {"value": 38, "why": "38 of 255 = 0.15. The reflection is added on top of the art, so it washes it out: white plastics at 0.29 add 0.26. A clear coat really reflects 5 to 9 % at 45 to 60 degrees (Fresnel, index 1.5); VPX's default is 0.2.", "was": 75},
+  "ball_playfield_reflection_strength": {"value": 1.0, "why": "Unchanged: the ball mirrors the art. No cost beyond the ball.", "was": 1.0}
+ },
+ "probe": {
+  "reflection_mode": {"value": 5, "why": "Dynamic, a valid value (the file says 6, which VPX treats as 5: enum ReflectionMode ends at 5). Fourth to go: 3 = static parts and balls.", "was": 6},
+  "roughness": {"value": 0, "why": "Unchanged: 0 needs no blur pass.", "was": 0}
+ },
+ "materials": {
+  "Playfield": {
+   "base_color": {"value": 16777215, "why": "White, so that the art's colours come through as they are. The old grey (180) takes 29 % off.", "was": 11842740},
+   "glossy_color": {"value": 3158064, "why": "Less sheen: the photo has its own, and GI multiplies ours with the art. Colour error 3.0 with the old value, 1.2 with this one (model).", "was": 9868950}
+  },
+  "_art_parts": {
+   "glossy_color": {"value": 8421504, "why": "For the materials of printed plates, plastics and toys. They get no GI, so they need a little sheen for Neutral to take away, or their dark tones go black (model)."}
+  }
+ },
+ "ini": {
+  "_about": "Lines for the table's own .ini (templates/spike2-table.ini). None in the first version; the give-up list uses them. Gary's VPinballX.ini is never touched."
+ },
+ "lights": {
+  "gi": {
+   "_about": "The 38 bulbs of strings 171-174, a local glow where the real bulb sits. Colour as in the lights file.",
+   "radius": {"value": 110, "why": "Unchanged: a local glow.", "was": 110},
+   "falloff": {"value": 110, "why": "Unchanged.", "was": 110},
+   "falloff_power": {"value": 2.0, "why": "Unchanged.", "was": 2.0},
+   "intensity": {"value": 0.8, "why": "Lower than today: the fill lights carry the level, this is only the bright spot at the bulb.", "was": 1.2},
+   "height": {"value": 30, "why": "Where the light sits: shadows and falloff start here.", "was": 30},
+   "bulb_halo_height": {"value": 0, "why": "The glow lies on the playfield. Today it hangs 30 above it, so it is shifted on the screen and covers low parts.", "was": 30},
+   "modulate_vs_add": {"value": 0.98, "why": "The lamp brightens the art (98 %) instead of laying grey over it. At 0.9 a strong GI adds a veil of 0.1 x its strength, which shows on black.", "was": 0.9},
+   "transmission_scale": {"value": 0.25, "why": "Unchanged: clear plastics glow from below. The whole pass costs 0.04 ms (measured).", "was": 0.25},
+   "shadows": {"value": 1, "why": "The ball gets real shadows from the bulbs near it (raytraced ball shadows). Cost with one ball: 0.01 ms for all 64 bulbs (measured).", "was": 0},
+   "light_radius": {"value": 9, "why": "Softness of that shadow, VPX's default for a bulb (0.45 x mesh radius 20).", "was": 9},
+   "show_reflection_on_ball": {"value": true, "why": "The real bulbs are what the ball should mirror (it shows the 8 strongest).", "was": true},
+   "fader": {"value": 0, "why": "None: the ROM already sends brightness levels, a second fade only lags (docs/Lights.md, craft.md 2.6).", "was": 1}
+  },
+  "gi_fill": {
+   "_about": "New: five large soft lights, one or two per GI string, in the same Lights(n) arrays as the string's bulbs. Without them 76 % of the open playfield gets nothing from GI (model; the lit render shows 162 against 161). Making the 38 bulbs bigger instead needs 7 to 21 playfields of drawing.",
+   "falloff": {"value": 600, "why": "With power 1 the five give the darkest 5 % of the playfield 0.6 of the median (search over 960 sets, looks-light.md)."},
+   "falloff_power": {"value": 1.0, "why": "A straight ramp: overlaps add up evenly."},
+   "height": {"value": 200, "why": "High above the table: no bright centre."},
+   "bulb_halo_height": {"value": 0, "why": "Lies on the playfield; ramps, plastics and toys hide it."},
+   "modulate_vs_add": {"value": 0.98, "why": "As for gi."},
+   "color": {"value": 15267583, "why": "Nearly white (255, 246, 232). The art is a photo and has the colour of its light in it already."},
+   "transmission_scale": {"value": 0.0, "why": "0: the bulbs light the plastics, not a lamp that isn't there."},
+   "shadows": {"value": 0, "why": "No bulb, no shadow."},
+   "show_reflection_on_ball": {"value": false, "why": "No bulb, no reflection: it would push real bulbs out of the ball's 8."},
+   "fader": {"value": 0, "why": "As for gi."},
+   "list": [
+    {
+     "name": "F171",
+     "lamp": 171,
+     "at": [434, 1650],
+     "intensity": 2.28,
+     "outline": [[952, 1650.0], [952, 1760.4], [952, 1866.5], [904.4, 1964.3], [834.0, 2050.0], [748.3, 2107], [650.5, 2107], [544.4, 2107], [434.0, 2107], [323.6, 2107], [217.5, 2107], [119.7, 2107], [34.0, 2050.0], [0, 1964.3], [0, 1866.5], [0, 1760.4], [0, 1650.0], [0, 1539.6], [0, 1433.5], [0, 1335.7], [34.0, 1250.0], [119.7, 1179.6], [217.5, 1127.4], [323.6, 1095.2], [434.0, 1084.3], [544.4, 1095.2], [650.5, 1127.4], [748.3, 1179.6], [834.0, 1250.0], [904.4, 1335.7], [952, 1433.5], [952, 1539.6]]
+    },
+    {
+     "name": "F172",
+     "lamp": 172,
+     "at": [860, 1500],
+     "intensity": 0.95,
+     "outline": [[952, 1500.0], [952, 1610.4], [952, 1716.5], [952, 1814.3], [952, 1900.0], [952, 1970.4], [952, 2022.6], [952, 2054.8], [860.0, 2065.7], [749.6, 2054.8], [643.5, 2022.6], [545.7, 1970.4], [460.0, 1900.0], [389.6, 1814.3], [337.4, 1716.5], [305.2, 1610.4], [294.3, 1500.0], [305.2, 1389.6], [337.4, 1283.5], [389.6, 1185.7], [460.0, 1100.0], [545.7, 1029.6], [643.5, 977.4], [749.6, 945.2], [860.0, 934.3], [952, 945.2], [952, 977.4], [952, 1029.6], [952, 1100.0], [952, 1185.7], [952, 1283.5], [952, 1389.6]]
+    },
+    {
+     "name": "F173",
+     "lamp": 173,
+     "at": [60, 900],
+     "intensity": 1.52,
+     "outline": [[625.7, 900.0], [614.8, 1010.4], [582.6, 1116.5], [530.4, 1214.3], [460.0, 1300.0], [374.3, 1370.4], [276.5, 1422.6], [170.4, 1454.8], [60.0, 1465.7], [0, 1454.8], [0, 1422.6], [0, 1370.4], [0, 1300.0], [0, 1214.3], [0, 1116.5], [0, 1010.4], [0, 900.0], [0, 789.6], [0, 683.5], [0, 585.7], [0, 500.0], [0, 429.6], [0, 377.4], [0, 345.2], [60.0, 334.3], [170.4, 345.2], [276.5, 377.4], [374.3, 429.6], [460.0, 500.0], [530.4, 585.7], [582.6, 683.5], [614.8, 789.6]]
+    },
+    {
+     "name": "F173_1",
+     "lamp": 173,
+     "at": [840, 1000],
+     "intensity": 1.52,
+     "outline": [[952, 1000.0], [952, 1110.4], [952, 1216.5], [952, 1314.3], [952, 1400.0], [952, 1470.4], [952, 1522.6], [950.4, 1554.8], [840.0, 1565.7], [729.6, 1554.8], [623.5, 1522.6], [525.7, 1470.4], [440.0, 1400.0], [369.6, 1314.3], [317.4, 1216.5], [285.2, 1110.4], [274.3, 1000.0], [285.2, 889.6], [317.4, 783.5], [369.6, 685.7], [440.0, 600.0], [525.7, 529.6], [623.5, 477.4], [729.6, 445.2], [840.0, 434.3], [950.4, 445.2], [952, 477.4], [952, 529.6], [952, 600.0], [952, 685.7], [952, 783.5], [952, 889.6]]
+    },
+    {
+     "name": "F174",
+     "lamp": 174,
+     "at": [476, 330],
+     "intensity": 1.9,
+     "outline": [[952, 330.0], [952, 440.4], [952, 546.5], [946.4, 644.3], [876.0, 730.0], [790.3, 800.4], [692.5, 852.6], [586.4, 884.8], [476.0, 895.7], [365.6, 884.8], [259.5, 852.6], [161.7, 800.4], [76.0, 730.0], [5.6, 644.3], [0, 546.5], [0, 440.4], [0, 330.0], [0, 219.6], [0, 113.5], [5.6, 15.7], [76.0, 0], [161.7, 0], [259.5, 0], [365.6, 0], [476.0, 0], [586.4, 0], [692.5, 0], [790.3, 0], [876.0, 0], [946.4, 15.7], [952, 113.5], [952, 219.6]]
+    }
+   ]
+  },
+  "insert": {
+   "_about": "Inserts, RGB arrows too. They show the playfield's own image (L1), so an unlit insert is not drawn at all (light.cpp:605-612).",
+   "intensity": {"value": 1.6, "why": "Lower than today: GI is drawn after the inserts and brightens them again. The strength matters less than it looks: VPX shows art + lamp, so any level above 0 already gives the full art (fs_classic_light.sc OverlayHDR, ScreenHDR); a dim lamp level cannot look dim.", "was": 2.5},
+   "art_dim_linear": {"value": 0.35, "why": "How bright the insert's own area is in the playfield image, in linear light. An unlit insert is dark on the machine. With 1.0 a white insert reads 212 unlit and 253 lit under GI: hardly a difference. With 0.35: 129 and 251 (model). In looks-ehoh.json this is playfield.inserts.dim = 0.62: that one multiplies the sRGB values."},
+   "falloff_factor": {"value": 1.3, "why": "Unchanged: falloff = 1.3 x the insert's radius (outline inserts: 1.1 x the farthest corner).", "was": 1.3},
+   "falloff_power": {"value": 0.5, "why": "Unchanged: bright to the rim.", "was": 0.5},
+   "fader": {"value": 0, "why": "As for gi.", "was": 1}
+  },
+  "flash_insert": {
+   "intensity": {"value": 3.2, "why": "Twice an insert, as today.", "was": 5.0}
+  },
+  "flash_dome": {
+   "intensity": {"value": 4.0, "why": "Lower than today: against the darker table it is as strong.", "was": 5.0},
+   "modulate_vs_add": {"value": 0.9, "why": "Unchanged: a flash may veil.", "was": 0.9},
+   "bulb_halo_height": {"value": 0, "why": "On the playfield; the dome itself lights as a part (parts.lamp_faces).", "was": "its height"},
+   "transmission_scale": {"value": 0.25, "why": "Unchanged: clear parts flash with it.", "was": 0.25}
+  },
+  "flood": {
+   "intensity": {"value": 2.0, "why": "As flash_dome.", "was": 2.5},
+   "bulb_halo_height": {"value": 0, "why": "As flash_dome.", "was": 60},
+   "transmission_scale": {"value": 0.0, "why": "The floods shine from above, not from below.", "was": 0.25}
+  },
+  "pop": {
+   "intensity": {"value": 2.4, "why": "As flash_dome.", "was": 3.0},
+   "transmission_scale": {"value": 0.25, "why": "Unchanged: the pop caps glow.", "was": 0.25}
+  },
+  "window": {
+   "transmission_scale": {"value": 0.0, "why": "The glow from below ignores what is in front (no depth test, RenderView.cpp:1190): a window would shine through the ramp before it.", "was": 0.25},
+   "drawn": {"value": false, "why": "Once the house has faces (L4): a light is a flat disc lying down, a window stands up. Use parts.lamp_faces; the light stays as the level and as a reflection on the ball.", "was": true}
+  }
+ },
+ "parts": {
+  "_about": "Rules for everything L2 to L7 add. They decide the speed more than any setting above.",
+  "static": {
+   "rule": "static_rendering true on every primitive that neither moves nor is clear. A wall or ramp with a solid material is static by itself.",
+   "why": "Static parts are drawn once and kept (the static prepass), also in the playfield's reflection. They cost next to nothing per frame, however detailed. Only moving and clear parts cost."
+  },
+  "disable_lighting_top": {"value": 0.25, "why": "For printed plates, plastics and toys. GI lights only the playfield, never them. They get 0.45 from the environment plus 2 x this value (material.sh DoPointLight: this share replaces the two scene lights, which are 0 here) = 0.95 of their own colour. As bright as the GI-lit playfield would be 0.33, but they keep their level when GI goes off, so this is the middle. The first value to judge by eye."},
+  "clear": {
+   "rule": "Clear plastic and ramps: opacity material, disable_lighting_below 0, no backfaces, no refraction probe, one layer where two would do.",
+   "why": "Only a part with an opacity material and opacity below 1 catches light from below (fs_basic.sc:240-247); static parts never do. Each clear layer is drawn again every frame, and once more in the reflection. A refraction probe copies the whole screen first."
+  },
+  "lamp_faces": {
+   "rule": "House windows, dome tops and lit signs: a copy of the face, 0.2 in front, add_blend true, lightmap = the lamp's light part, reflection_enabled false.",
+   "why": "VPX fades it with the lamp by itself (primitive.cpp, docs/Lights.md), no script. At level 0 it is not drawn."
+  },
+  "reflection_enabled": {
+   "rule": "true for static parts within about 150 of the playfield, false for clear ramps, small moving parts, lamp faces and anything higher.",
+   "why": "A moving or clear part in the reflection is drawn twice per frame."
+  }
+ },
+ "give_up_order": {
+  "_about": "If 99 % of the frames go over 6.1 ms: take one step, measure, stop as soon as it passes. Ordered by how little the player loses. Savings: looks-speed.md, means per frame at 4K on the cabinet.",
+  "take_now": "Steps 1 and 2, if the stills of the next batch show no loss worth keeping: Delta E above 2.3 on less than 1 % of the picture (still_diff.py). Otherwise they stay the first two steps of the order.",
+  "steps": [
+   {
+    "n": 1,
+    "do": "Screen-space reflections off",
+    "how": "table: enable_SSR 0",
+    "loses": "a faint shine on upright faces; the flat playfield never had it (fs_pp_ssr.sc normal_fade_factor)",
+    "saves": "0.34 ms (measured, alone)"
+   },
+   {
+    "n": 2,
+    "do": "Ambient occlusion for still parts only",
+    "how": "table .ini: [Player] DynamicAO = 0",
+    "loses": "the soft contact shadow round the ball, flippers, targets and on clear parts; everything that stands still keeps it, the playfield too (baked in 50 steps, RenderView.cpp:943; each frame only adds the reflection on top, primitive.cpp is_reflection_only_pass)",
+    "saves": "0.76 ms (measured with it off altogether; still-parts-only should cost the same, since the pass per frame is gone: RenderView.cpp:2314). With step 1 and bloom off together 0.82 was measured, not 1.20: savings do not simply add"
+   },
+   {
+    "n": 3,
+    "do": "Moving and clear parts out of the playfield's reflection",
+    "how": "part: reflection_enabled false (parts.reflection_enabled asks for it anyway)",
+    "loses": "moving and clear parts in the reflection",
+    "saves": "0.08 ms (measured)"
+   },
+   {
+    "n": 4,
+    "do": "Playfield reflects still parts and balls only",
+    "how": "probe: reflection_mode 3",
+    "loses": "as step 3, and correct hiding between still parts and balls in the reflection",
+    "saves": "part of the 0.33 ms of step 5 (not measured yet)"
+   },
+   {
+    "n": 5,
+    "do": "No playfield reflection",
+    "how": "table: playfield_reflection_strength 0",
+    "loses": "the clear-coat look; at 0.15 it is weak already",
+    "saves": "0.33 ms (measured)"
+   },
+   {
+    "n": 6,
+    "do": "Clear plastics that hide no lamp become solid",
+    "how": "solid material, static; hidden undersides and inner walls of ramps away",
+    "loses": "the glow from below on those plastics, some depth in the ramps",
+    "saves": "about 0.007 ms a part (measured: 0.11 for today's 15)"
+   },
+   {
+    "n": 7,
+    "do": "Five fill lights become three (171, 173 and 174 merged at the middle)",
+    "how": "lights.gi_fill.list",
+    "loses": "evenness of GI",
+    "saves": "about 0.1 of the fills' 0.2 ms (estimated from the measured cost per area)"
+   },
+   {
+    "n": 8,
+    "do": "Bloom off",
+    "how": "table: bloom_strength 0",
+    "loses": "the glow round lit lamps: the look changes clearly",
+    "saves": "0.10 ms (measured)"
+   }
+  ],
+  "not_worth_it": "GI ball shadows (all 64 bulbs: 0.01 ms), the light from below (0.04), the inserts (0.05). Measured.",
+  "not_ours": "Gary's own settings (FXAA 7, Sharpen 2, the LCD) stay as they are. 60 times a second VPMU draws the machine's LCD picture on the graphics card (0.8 to 1.3 ms on that frame); no table value changes that.",
+  "gary_question": "m7-looks-plan.md question 4 asks what should go first. Until he answers, this is the order."
+ },
+ "test": {
+  "_about": "The test for L8, ready to run when L1 to L7 are built. Commands and pass marks: looks-light.md, section 5.",
+  "scenes": [
+   {
+    "name": "dark",
+    "lamps": "0-0",
+    "shows": "brightness with no lamp"
+   },
+   {
+    "name": "gi",
+    "lamps": "171-174",
+    "shows": "GI alone: level, evenness, colours"
+   },
+   {
+    "name": "inserts",
+    "lamps": "1-137",
+    "shows": "inserts and arrows against dark art"
+   },
+   {
+    "name": "windows",
+    "lamps": "138-148",
+    "shows": "house windows"
+   },
+   {
+    "name": "flash",
+    "lamps": "180-195",
+    "shows": "pops, flashers"
+   },
+   {
+    "name": "all",
+    "lamps": "1-999",
+    "shows": "worst case"
+   }
+  ],
+  "limits": {
+   "gi_level": [0.9, 1.6],
+   "level_5pct_to_median": 0.6,
+   "level_95pct_to_median": 1.8,
+   "unlit_points_pct": 2,
+   "art_error_lab_mean": 4,
+   "clipped_pct": 1,
+   "insert_lit_to_dark": 2.0,
+   "insert_lit_to_gi": 1.6,
+   "weak_inserts": 3,
+   "gpu_p99_ms": 6.1,
+   "late_frames": 0
+  },
+  "dark_level": 0.45,
+  "view": {
+   "_about": "Where four inserts are in a -LampShow still with server-test.ini, as shares of its width and height: only the start of check_light.py's fit, which then finds every insert itself. Read off r97lp's still.",
+   "points": [[137.8, 841.8, 0.1759, 0.3229], [428.5, 1109.1, 0.45, 0.424], [435.8, 1809.3, 0.4463, 0.7896], [635.2, 1376.0, 0.6796, 0.5427]]
+  },
+  "ab": [
+   "Player|DynamicAO = 0",
+   "Player|SSRefl = 0",
+   "Player|PFReflection = 3",
+   "Player|ForceBloomOff = 1"
+  ]
+ }
+}
