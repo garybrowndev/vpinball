@@ -398,7 +398,8 @@ Every playfield lamp is placed, coloured and lit by the ROM: 120 lamp numbers. `
 
 ## VPW physics measured (2026-12-21): on against off, full report in `physics-report.md`
 
-Test build r97pp, 3 cabinet copies a side, F12 "VPW physics" forced on, then off. No script errors in any run.
+Test build r97pp, 3 cabinet copies a side, F12 "VPW physics" forced on, then off (one tap item rerun in r106pp). Every check
+passes, no script errors in any run.
 
 - **Rubbers follow VPW's curve.** Posts at speed 4 / 16 / 30: 0.996 / 0.886 / 0.796 on, 0.930 / 0.837 / 0.778 off. Every post and
   sleeve hit called the dampener (60 of 60 on, 0 of 60 off).
@@ -409,7 +410,7 @@ Test build r97pp, 3 cabinet copies a side, F12 "VPW physics" forced on, then off
 - **Live catch:** 10 of 10 balls landing in the first 8 ms were stopped on, 2 of 10 off.
 - **Cradle:** VPW on bounces a slow ball more (3.7-4.0 against 1.0-2.0 bounces), because its flipper curve gives slow bounces
   back at 0.99. The plan expected the opposite.
-- **Tap pass** (ball reaches the other bat): 18 of 54 on, 26 of 53 off. On, 70 ms works 6 of 6 and 60 ms never; off, 60 ms works
+- **Tap pass** (ball reaches the other bat): 18 of 54 on, 26 of 56 off. On, 70 ms works 6 of 6 and 60 ms never; off, 60 ms works
   6 of 6. A feel question for Gary; `table.coil_rampup` 1 or 2 is the slower coil to compare (not played yet).
 - **Key to coil through the ROM:** 4 to 7 ms on average, 43 ms at worst.
 - **Open:** a ball rolling down either inlane (6 units per 10 ms at the bat) runs over a held bat into the drain, 12 of 12, on and

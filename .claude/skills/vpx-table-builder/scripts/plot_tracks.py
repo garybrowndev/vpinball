@@ -201,7 +201,8 @@ def main(log, bg, stem, spec=None):
     for name, want in expect.items():
         runs = [t for t in tracks if t['name'] == name]
         if not runs:
-            if listed is None or name in listed or not name.startswith(('shot:', 'plunge:')):   # a build with only some items (test.only, -Physics)
+            physics = listed and any(n.startswith('phys:') for n in listed)   # a -Physics build has no skill shot either
+            if listed is None or name in listed or not name.startswith(('shot:', 'plunge:') + (('skill:',) if physics else ())):   # a build with only some items (test.only, -Physics)
                 print('NOT RUN %s' % name); fails += 1
             continue
         for k, t in enumerate(runs):
