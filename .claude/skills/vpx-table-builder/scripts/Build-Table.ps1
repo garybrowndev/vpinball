@@ -115,7 +115,7 @@ if ($s.table.sounds) {   # the sounds are part of the build too: their script, t
 }
 if ($s.table.looks_file) {   # and the looks: every script that draws, the title's looks file and the files it adds
    $lj = Join-Path (Split-Path $spec) $s.table.looks_file
-   $genFiles += @('looks_build.py', 'playfield_image.py', 'continue_art.py', 'looks_camera.py', 'plastics_image.py', 'plates.py', 'ramp_look.py', 'place_models.py', 'toy_mesh.py', 'toy_cam.py', 'hardware_look.py', 'pack_view.py', 'hardware_mesh.py', 'apply_light.py' | ForEach-Object { Get-Item (Join-Path $PSScriptRoot $_) }) + @(Get-Item $lj)
+   $genFiles += @('looks_build.py', 'playfield_image.py', 'continue_art.py', 'looks_camera.py', 'plastics_image.py', 'plates.py', 'ramp_look.py', 'wire_look.py', 'place_models.py', 'toy_mesh.py', 'toy_cam.py', 'hardware_look.py', 'pack_view.py', 'hardware_mesh.py', 'apply_light.py' | ForEach-Object { Get-Item (Join-Path $PSScriptRoot $_) }) + @(Get-Item $lj)
    $genFiles += @(@((Get-Content $lj -Raw | ConvertFrom-Json).add.file) + (Get-Content $lj -Raw | ConvertFrom-Json).light | Where-Object { $_ } | Sort-Object -Unique | ForEach-Object { Get-Item (Join-Path (Split-Path $spec) $_) })
 }
 if ($s.table.looks_file -and (Test-Path -LiteralPath $bg)) { $genFiles += @(Get-Item (Join-Path $PSScriptRoot 'backglass.py'), $bg) }   # the speaker lights' part of the script

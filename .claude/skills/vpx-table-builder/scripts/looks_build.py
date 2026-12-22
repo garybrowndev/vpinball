@@ -3,6 +3,7 @@
 The title's looks file (spec table.looks_file) names them:
   "add": [{"file": "looks-plastics.json", "by": "plastics_image", "skip": ["LeftWing34"]},    walls with a top image; skip: plates another file draws
           {"file": "looks-ramps.json", "by": "ramp_look"},                                    clear ramps, strips, domes, screws (ramp_look.make)
+          {"by": "wire_look"}, or with "file": "looks-wires.json"                             wire ramps: rails, cross wires, uprights, end ring (wire_look.make)
           {"file": "looks-plates.json", "by": "plates", "toys": ["house"],                    .glb meshes with an atlas (plates.py build)
            "material": "PlasticPrint", "follow": {"HouseTurret": {"mech": 3, "axis": "RotZ", "at": [[0, 0], [360, 360]]}}}]
           {"file": "looks-models.json", "by": "models"},                                      3D figures, on a hinge or standing (place_models.py)
@@ -65,8 +66,8 @@ class Looks:
         self.walls, self.meshes, self.images, self.materials, self.late, self.more, self.last, self.group = [], [], {}, {}, [], [], [], 'Layout'
         self.spec_path, self.work, self.sums = spec_path, work, {}
         for a in self.doc.get('add', []):
-            path = os.path.join(here, a['file'])
-            {'plastics_image': self.plastics, 'plates': self.plates, 'ramp_look': self.ramps, 'models': self.at_end, 'hardware': self.at_end}[a['by']](a, path, work, out)
+            path = os.path.join(here, a['file']) if a['by'] != 'wire_look' or 'file' in a else None
+            {'plastics_image': self.plastics, 'plates': self.plates, 'ramp_look': self.ramps, 'wire_look': self.wires, 'models': self.at_end, 'hardware': self.at_end}[a['by']](a, path, work, out)
         if name:
             spec = load(spec_path)
             for n, h in self.doc.get('raise', {}).items():
@@ -104,6 +105,10 @@ class Looks:
     def ramps(self, a, path, work, out):
         """ramp_look.py writes into the finished pack itself"""
         self.late.append((os.path.basename(path), a.get('skip', [])))
+
+    def wires(self, a, path, work, out):
+        """wire_look.py writes into the finished pack itself, like ramp_look.py"""
+        self.late.append((path, None))
 
     def at_end(self, a, path, work, out):
         """place_models.py and hardware_look.py want the finished table.json"""
@@ -221,8 +226,11 @@ class Looks:
         self.group = group
         for f, skip in self.late:
             spec = load(self.spec_path)
-            spec['table']['ramps_file'] = f
-            r = importlib.import_module('ramp_look').make(self.spec_path, self.work, out, group, spec)
+            if skip is None:                               # wire ramps
+                r, skip = importlib.import_module('wire_look').make(spec, load(f) if f else None, out, group), []
+            else:
+                spec['table']['ramps_file'] = f
+                r = importlib.import_module('ramp_look').make(self.spec_path, self.work, out, group, spec)
             clash = set(r['parts']) & set(self.names())
             if clash:
                 raise SystemExit('looks: two parts with one name: %s' % sorted(clash))
@@ -394,7 +402,7 @@ def moves(spec_path):
     name = load(spec_path)['table'].get('looks_file')
     out = {}
     for a in (load(os.path.join(here, name)).get('add', []) if name else []):
-        v = load(os.path.join(here, a['file'])).get('lamps', [])
+        v = load(os.path.join(here, a['file'])).get('lamps', []) if 'file' in a else []
         if isinstance(v, dict):                            # ramp_look.py: {"191": [x, y, height]}
             out.update({int(n): tuple(float(q) for q in p) for n, p in v.items() if n.isdigit()})
         else:                                              # plastics_image.py: [{"lamp", "at", "height"}]
