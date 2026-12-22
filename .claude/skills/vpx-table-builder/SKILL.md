@@ -72,7 +72,7 @@ what each step checks, its limits, and what to do after it. The steps below are 
      this file says p17, p22 or p38 it means Elvira's switch, light and rubber figure.
    - Geometry: `scripts/render_figure.py` renders the switch figure at **1 px = 1 VPX unit** (`manual\pf_switches.png`; the frame goes in
      the spec); `scripts/register_figure.py` lines the rubber figure up with it (`manual\pf_rubbers.png`; drawn without ramps, so
-     walls come from this one: lesson 68). Only the collision picture (step 4) needs that file; `read_figures.py` lines the page up by itself.
+     walls come from this one: lesson 68). `read_figures.py` writes the same file by itself.
    - Places: `scripts/read_figures.py` reads switches, inserts, posts, flippers and walls from those figures by itself, each with a
      confidence, and `scripts/draft_spec.py` makes the first draft of the spec and `look.html`, a small picture of everything that still
      needs a look. Only those are read off zoomed, gridded crops. What it finds and what not: `references/figures.md`.
@@ -598,7 +598,7 @@ copies per play test. Re-measure after a VPX, VPMU or table change that adds loa
 | `scripts/new_title.py` | `new`: a spec skeleton with every number from the device list; `left`: the devices without a place, per milestone |
 | `scripts/read_figures.py` | Part places from the manual's figures, drawings and pictures alike: switches, inserts, posts, bands, flippers, slings, walls, drains, each with a confidence and how it was found (`references/figures.md`). Uses `figure_lines.py` (the drawing's lines as shapes), `figure_trace.py` (the same out of a picture), `figure_labels.py` (the numbers), `figure_align.py` (pages lined up), `figure_parts.py` (what a shape can be), `figure_solid.py` (walls: where a ball can't go), `figure_floor.py` (what of them is only a drawn line). Also writes `pf_rubbers.png`, `pf_lights.png` and `pf_drivers.png`, lined up at 1 px per unit, beside the index |
 | `scripts/draft_spec.py` | The first draft of a spec from those places, its lights file, and `look.html` with a picture of everything to look at |
-| `scripts/check_floor.py` | Where a ball can go on a spec, without a build: parts it never gets to, lanes with one end, places where it rests; exit 1 when a milestone 1 part is cut off or a ball rests. `--mend`: opens a draft's read walls |
+| `scripts/check_floor.py` | Where a ball can go on a spec, without a build: parts it never gets to or can't touch, outlanes and return lanes closed from above, lanes with one end, places where it rests; exit 1 when a milestone 1 part is cut off or a ball rests. `--mend`: opens a draft's read walls |
 | `scripts/check_figures.py` | How well the reading did against a finished spec: hit rate and distance per kind, walls by what a ball touches |
 | `scripts/New-TestRom.ps1` | A title's own ROM folder for tests, with Stern's Guided Setup done, and a picture to check that |
 | `scripts/Build-Table.ps1` | The whole offline build for one revision, with receipts |

@@ -131,7 +131,7 @@ $md.Add('| Step | Seconds | Exit | |'); $md.Add('|:--|--:|--:|:--|')
 foreach ($r in $rows) { $md.Add("| $($r.Step) | $($r.Seconds) | $($r.Exit) | $($r.Note) |") }
 $md.Add(''); $md.Add("## The draft: $(@($s.parts).Count) parts, $(@($s.unplaced).Count) devices without a place"); $md.Add('')
 if ($manualExit) { $md.Add("- **The manual and the game differ in some numbers:** ``start\manual.txt``") }
-foreach ($m in $s.mended) { $md.Add("- mended ($($m.kind))$(if ($m.kind -ne 'sloped') { " at $($m.x), $($m.y)" }): $($m.what)") }
+foreach ($m in @($s.opened) + @($s.mended) | Where-Object { $_ }) { $md.Add("- opened ($($m.kind))$(if ($m.kind -ne 'sloped') { " at $($m.x), $($m.y)" }): $($m.what)") }
 Get-Content (Join-Path $log 'mend.txt') -ErrorAction SilentlyContinue | Where-Object { $_ -match '^(no way|one way|rests)' } | ForEach-Object { $md.Add("- $_") }
 if (-not $NoTest) {
    $md.Add(''); $md.Add('## Played'); $md.Add('')
