@@ -126,6 +126,8 @@ Sub ATPhysBegin(tg, bl, s)
 	atPhysD.RemoveAll
 	atTrackID = bl.ID
 	If atStill.Exists(bl.ID) Then atStill.Remove bl.ID
+	' off the bats before they go up: the last item's ball was still on one and was shot into the crypt (r93pp: 2 taps lost)
+	Dim pk : pk = BldRescue : ATPlace bl, pk(0), pk(1), 0, 0
 	Select Case p(1)
 		Case "cor"
 			v = Sqr(atPhysVX ^ 2 + atPhysVY ^ 2)

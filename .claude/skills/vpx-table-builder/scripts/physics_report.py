@@ -2,6 +2,9 @@
 
     python -X utf8 physics_report.py <build folder> <tag on> <tag off> [out.md]
 
+A tag may be several joined with +, later ones winning for the items they ran: "physon1+../r97pp/tapon1" is the full run
+with its tap items taken from a rerun of those items alone (Play-Test -Scenario), which may be another build's.
+
 Reads <build>/<tag>/run*/at.log (Play-Test -Tag <tag> -Vpw on|off), <build>/physics-items.json (written by gen_table.py
 --physics: each bounce item's part class and the VPW rubber curve) and <build>/pack/parts/<part>.json (the physics VPX
 uses). Prints a markdown report (summary first), writes it to out.md (default <build>/physics-report.md), exit 1 if a
@@ -58,7 +61,18 @@ def nums(rows, key):
     return [v for v in (num(r.get(key)) for r in rows) if v is not None]
 
 
-def read(build, tag):
+def read(build, tags):
+    """The PHYS lines of a side's run(s): a later tag replaces the items it ran."""
+    rows, errs = [], []
+    for tag in tags.split('+'):
+        new, e = read_one(build, tag)
+        ran = {item_name(r) for r in new}
+        rows = [r for r in rows if item_name(r) not in ran] + new
+        errs += e
+    return rows, errs
+
+
+def read_one(build, tag):
     rows, errs = [], []
     logs = sorted(glob.glob(os.path.join(build, tag, 'run*', 'at.log')))
     if not logs:
@@ -71,7 +85,8 @@ def read(build, tag):
                 m = LINE.match(line)
                 if m:
                     kv = dict(KV.findall(m.group(4)))
-                    kv.update(kind=m.group(2), who=m.group(3), t=float(m.group(1).replace(',', '')), log=os.path.relpath(lg, build))
+                    bare = re.match(r'\s+(-?\d+)\b', m.group(4))
+                    kv.update(bare=bare.group(1) if bare else '', kind=m.group(2), who=m.group(3), t=float(m.group(1).replace(',', '')), log=os.path.relpath(lg, build))
                     rows.append(kv)
     return rows, errs
 
@@ -102,7 +117,8 @@ def item_name(r):
     arg = {'cor': 'v', 'cradle': 'vy', 'catch': 'off', 'tap': 'ms'}.get(r['kind'])
     if r['kind'] == 'flipexit':
         return 'flip:%s:%s' % (r['who'], r.get('pct'))
-    return 'phys:%s:%s%s' % (r['kind'], r['who'], ':' + r[arg] if arg and arg in r else '')
+    val = r.get(arg) or r['bare']   # "PHYS tap R 80 result=noball" names its value without a key
+    return 'phys:%s:%s%s' % (r['kind'], r['who'], ':' + val if val else '')
 
 
 def main(build, tag_on, tag_off, out=None):
