@@ -637,26 +637,33 @@ VPW's aim correction. "Over the top" = switch 34, then 35. Strength 3250 through
 
 | End angle | Old trigger, measured ramp, 1-11 % | Fixed, 1-11 % | Fixed, real randomness, 5-11 % |
 |--:|--:|--:|--:|
-| 71 | 5 of 33 | - | - |
+| 70 | - | - | 30 of 49 |
+| 71 | 5 of 33 | - | 29 of 49 |
 | 72 | 2 of 33 | 11 of 33 | **28 of 49** |
 | 73 | 0 of 33 | 6 of 33 | 17 of 47 |
 | 74 | 0 of 33 | 4 of 33 | 16 of 49 |
 
 **Why 72:** the video says 72.8-75.8, error about 2. The rule was: nearest to the video with the backhand at about half. 73 got one more run at its best
 stretch (6-8 %) with the line set beforehand at half: 19 of 40. So it is close, and 73 stays a fair second choice. The final build at 72 made 13 of 24 at 7-10 %.
+Going lower gains nothing: 70, 71 and 72 make the same share.
+
+**The cup alone cures the drain at 70.** With the final cup a left ramp ball crosses the held bat at 70, 71 and 72 (12 of 12 each; r149rre70, r149rre71,
+r150rre72); with the old slide it came twice as fast and drained 5 of 5 at 70. So the video is the reason for the raised angle, not the drain.
+
+**Counting trap:** in builds before `62f4da43a` the test took a ramp ball away before switch 2, so "34, 35, 2" reads 0 even for balls that went over. Count 34, 35.
 
 **What still limits it:** the speed near the pivot. The ball needs about 38 off the bat. It stays on the bat for about 28 ms, to the very end of the stroke; one
 more push in the last ms adds 3-5 speed and turns it about 3 degrees left. A shorter stroke misses that push more often.
 
 **Left ramp:** floor 8 at y 561, 48 at 445, 84 at 335, 114 at 235, 125 at the top (was 150); return 118 to 114 (was 146 to 135), end piece down to 102, side walls
-30. The ball drops through a ring with a hole (`LeftRampCup`, as on the right) and is on switch 2 after 0.40-0.47 s; three real machines take 0.44-0.75 s.
+30. The ball drops through a ring with a hole (`LeftRampCup`, as on the right) and is on switch 2 after 0.32-0.94 s, middle 0.48 (22 balls, r150rre72); three real machines take 0.44-0.75 s, middle 0.52.
 
 **Proof** (cabinet, game speed 1.00, no script errors; r147rre72 = this spec with real randomness, r14xe72 = the same bats, test build):
 
 | Item | Result at 72 |
 |:--|:--|
-| Left ramp ball onto the held left bat | crosses 15 of 15 (r147rre72) |
-| Right ramp ball onto the held right bat | crosses 5 of 5 |
+| Left ramp ball onto the held left bat | crosses 27 of 27 (r147rre72, r150rre72) |
+| Right ramp ball onto the held right bat | crosses 10 of 10 |
 | Slow ball, left / right | cross 3 of 3 / 3 of 3 |
 | Live catch, 6 ms | 10 of 10 |
 | Tap pass | 20 of 20 at 80 and 90 ms |
@@ -668,7 +675,7 @@ more push in the last ms adds 3-5 speed and turns it about 3 degrees left. A sho
 
 | Shot | Aim | Made |
 |:--|:--|:--|
-| Left ramp | R 68 | 8 of 8 (at 67: 12 of 14) |
+| Left ramp | R 68 | 18 of 18, the last 10 followed to switch 2 (at 67: 12 of 14) |
 | Trunk lock, lid open | R 68 | 10 of 10 |
 | Garage lock | R 60.5 | 7 of 8 (r140e72), 6 of 12 with real randomness |
 | House | R 50 | 8 of 9 into 43 |
