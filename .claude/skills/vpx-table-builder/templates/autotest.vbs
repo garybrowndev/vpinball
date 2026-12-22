@@ -500,7 +500,8 @@ End Function
 ' or resting by design (a lock, a kicker, the plunger). Not back after 25 s: logged as NOT BACK (a report failure) and the
 ' test moves on so one trap doesn't stop the whole run.
 Function ATBack(bl, s)
-	ATBack = (bl.Y > 1450) Or ATRestSpot(bl)
+	' a ball still up on a return rail is not back: the right ramp's reached y 1450 at height 65, 0.05 s before its inlane switch 5 (r123mg)
+	ATBack = (bl.Y > 1450 And bl.Z - bl.Radius < 20) Or ATRestSpot(bl)
 	If ATBack Then Exit Function
 	If atLastItem = "" Then ATBack = (s > 60) : Exit Function   ' no item yet: the game's own first ball is still coming down (r88: a false NOT BACK in every run at 25.1 s)
 	If s - atItemT0 > 25 Then

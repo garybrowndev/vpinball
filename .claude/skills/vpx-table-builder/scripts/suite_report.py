@@ -421,10 +421,10 @@ def ready_table(su, R, build, used):
             note = '; '.join(x for x in (why, note) if x)
         path = '-' if not first else 'yes' if whole == first else '%d of %d' % (whole, first)
         rows.append('| %s | %s | %s | %s | %s | %s |' % (it['ask'], it['item'], how, '%d/%d' % (whole, n) if n else '-', path, 'yes' if ok else '**no**: ' + note))
-        res.append({'ask': it['ask'], 'item': it['item'], 'how': how, 'hits': whole, 'tries': n, 'whole_path': path, 'ready': ok, 'note': note})
+        res.append({'asked': it.get('asked', True), 'ask': it['ask'], 'item': it['item'], 'how': how, 'hits': whole, 'tries': n, 'whole_path': path, 'ready': ok, 'note': note})
     asks = []
     for r in res:
-        if r['ask'] not in asks + ['-']:
+        if r['ask'] not in asks + ['-'] and r['asked']:   # "asked": false = proven, but no question for him any more
             asks.append(r['ask'])
     good = [a for a in asks if all(r['ready'] for r in res if r['ask'] == a)]
     md = ['', '## Ready for Gary', '', 'Only what has a passing proof on this build, with a real flipper or plunger and VPW physics on. Hits = the whole path, start to end.', '',
