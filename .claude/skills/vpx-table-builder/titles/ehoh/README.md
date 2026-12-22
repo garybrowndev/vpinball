@@ -906,3 +906,5 @@ All on the cabinet at full game speed (`ln157c`, `ln152c`), no script errors. Ri
 - **How many balls come this way:** 36 of 104 on r125m69 and 41 of 95 on r155m610 (35 and 43 %), the others right of the house. On video 6 of the 11 followed
   house balls went down the right side (rules.md V5). So the pops are not the problem.
 - **Open:** where a real ball from this lane reaches the bats. The records session has been asked to look on video.
+- **Other steps of this kind:** `check_wall_steps.py` finds 7 more on the table. In the logs of r125m69 and r155m610 real balls turn at three of them. The garage lane (249,425; 1.3
+  units) turned 17 of 44, but the six fast balls that came with target 38 down on r155m610 all locked, so it stays. The other two (292,167 and 85,840) turned 3 balls between them.
