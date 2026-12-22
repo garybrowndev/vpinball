@@ -43,8 +43,10 @@ function Show-Once {
             $folder = [regex]::Match($p.CommandLine, 'builder-tests\\([^\\]+)\\(run\d+)').Groups
             $log = $null
             if ($test) {   # elvira-r83-q1-<stamp>\run2 -> F:\...\build\r83\q1\run2\at.log
-                $parts = $folder[1].Value -split '-'
-                $log = Get-ChildItem 'F:\Spike2\builder' -Recurse -Depth 4 -Filter at.log -ErrorAction SilentlyContinue | Where-Object { $_.FullName -match "\\$($parts[1])\\$($parts[2])\\$($folder[2].Value)\\at\.log$" } | Select-Object -First 1 -ExpandProperty FullName
+                # <work>-<rev>-<tag>-<date>-<time>: the rev or the tag may hold a hyphen, so match the pair against the folders on disk
+                $pair = $folder[1].Value -replace '^[^-]+-', '' -replace '-\d{8}-\d{6}$', ''
+                $log = Get-Item ('F:\Spike2\builder\*\build\*\*\' + $folder[2].Value + '\at.log') -ErrorAction SilentlyContinue |
+                    Where-Object { $tag = $_.Directory.Parent; "$($tag.Parent.Name)-$($tag.Name)" -eq $pair } | Select-Object -First 1 -ExpandProperty FullName
             }
             $rows += [pscustomobject]@{ Machine = 'CABINET'; Slot = $(if ($test) { "$k"; $k++ } else { 'GARY' }); Pid = $p.ProcessId; Start = $p.CreationDate; Run = $(if ($test) { "$($folder[1].Value)\$($folder[2].Value)" } else { 'Gary is playing: no tests' }); Log = $log }
         }

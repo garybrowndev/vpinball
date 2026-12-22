@@ -349,6 +349,7 @@ End Function
 Function ATBack(bl, s)
 	ATBack = (bl.Y > 1450) Or ATRestSpot(bl)
 	If ATBack Then Exit Function
+	If atLastItem = "" Then ATBack = (s > 60) : Exit Function   ' no item yet: the game's own first ball is still coming down (r88: a false NOT BACK in every run at 25.1 s)
 	If s - atItemT0 > 25 Then
 		If atNotBackItem = atItemT0 Then ATBack = True : Exit Function   ' logged once per item (r76 logged it every frame: 147 lines)
 		atNotBackItem = atItemT0
