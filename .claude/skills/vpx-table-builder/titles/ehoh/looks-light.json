@@ -10,13 +10,13 @@
   "bloom_strength": {"value": 1.0, "why": "VPX's own default for a new table (pintable.cpp:3816). Bloom starts at 0, not at a threshold (fs_pp_bloom.sc: soft knee), so 1.8 puts a veil over bright art. VPW warns against a high value too (craft.md 2.6). The strength costs nothing; only 0 saves the pass.", "was": 1.8},
   "enable_AO": {"value": 1, "why": "Contact shadows under plastics, toys and posts. No other shadow of parts exists in VPX.", "was": 1},
   "AO_scale": {"value": 1.75, "why": "Unchanged for the first version (also VPX's default). Look at it once the art is in: the photo has its own shadows, so there may be too much.", "was": 1.75},
-  "enable_SSR": {"value": 1, "why": "On for the first version. It leaves the flat playfield alone (fs_pp_ssr.sc normal_fade_factor) and gives walls and toys some shine. Second to go.", "was": 1},
+  "enable_SSR": {"value": 1, "why": "On for the first version. It leaves the flat playfield alone (fs_pp_ssr.sc normal_fade_factor) and gives walls and toys some shine. First to go: 0.34 ms.", "was": 1},
   "SSR_scale": {"value": 0.5, "why": "VPX's default (pintable.cpp:3803). 1.0 smears printed upright faces.", "was": 1.0},
   "playfield_reflection_strength": {"value": 38, "why": "38 of 255 = 0.15. The reflection is added on top of the art, so it washes it out: white plastics at 0.29 add 0.26. A clear coat really reflects 5 to 9 % at 45 to 60 degrees (Fresnel, index 1.5); VPX's default is 0.2.", "was": 75},
   "ball_playfield_reflection_strength": {"value": 1.0, "why": "Unchanged: the ball mirrors the art. No cost beyond the ball.", "was": 1.0}
  },
  "probe": {
-  "reflection_mode": {"value": 5, "why": "Dynamic, a valid value (the file says 6, which VPX treats as 5: enum ReflectionMode ends at 5). Third to go: 3 = static parts and balls.", "was": 6},
+  "reflection_mode": {"value": 5, "why": "Dynamic, a valid value (the file says 6, which VPX treats as 5: enum ReflectionMode ends at 5). Fourth to go: 3 = static parts and balls.", "was": 6},
   "roughness": {"value": 0, "why": "Unchanged: 0 needs no blur pass.", "was": 0}
  },
  "materials": {
@@ -41,8 +41,8 @@
    "height": {"value": 30, "why": "Where the light sits: shadows and falloff start here.", "was": 30},
    "bulb_halo_height": {"value": 0, "why": "The glow lies on the playfield. Today it hangs 30 above it, so it is shifted on the screen and covers low parts.", "was": 30},
    "modulate_vs_add": {"value": 0.98, "why": "The lamp brightens the art (98 %) instead of laying grey over it. At 0.9 a strong GI adds a veil of 0.1 x its strength, which shows on black.", "was": 0.9},
-   "transmission_scale": {"value": 0.25, "why": "Unchanged: clear plastics glow from below. The pass runs already and is in the measured 0.1 ms.", "was": 0.25},
-   "shadows": {"value": 1, "why": "The ball gets real shadows from the bulbs near it (raytraced ball shadows). Cost: one loop step per ball for each lit pixel.", "was": 0},
+   "transmission_scale": {"value": 0.25, "why": "Unchanged: clear plastics glow from below. The whole pass costs 0.04 ms (measured).", "was": 0.25},
+   "shadows": {"value": 1, "why": "The ball gets real shadows from the bulbs near it (raytraced ball shadows). Cost with one ball: 0.01 ms for all 64 bulbs (measured).", "was": 0},
    "light_radius": {"value": 9, "why": "Softness of that shadow, VPX's default for a bulb (0.45 x mesh radius 20).", "was": 9},
    "show_reflection_on_ball": {"value": true, "why": "The real bulbs are what the ball should mirror (it shows the 8 strongest).", "was": true},
    "fader": {"value": 0, "why": "None: the ROM already sends brightness levels, a second fade only lags (docs/Lights.md, craft.md 2.6).", "was": 1}
@@ -149,66 +149,68 @@
   }
  },
  "give_up_order": {
-  "_about": "If 99 % of the frames in the worst scene go over 6.1 ms: take one step, measure, stop as soon as it passes. Ordered by how little the player loses. No step has a measured saving yet; test.ab measures the first four in one go.",
+  "_about": "If 99 % of the frames go over 6.1 ms: take one step, measure, stop as soon as it passes. Ordered by how little the player loses. Savings: looks-speed.md, means per frame at 4K on the cabinet.",
+  "take_now": "Steps 1 and 2, if the stills of the next batch show no loss worth keeping: Delta E above 2.3 on less than 1 % of the picture (still_diff.py). Otherwise they stay the first two steps of the order.",
   "steps": [
    {
     "n": 1,
-    "do": "Ambient occlusion only for static parts",
-    "how": "table .ini: [Player] DynamicAO = 0",
-    "loses": "the soft contact shadow round the ball, flippers and other moving parts; the GI ball shadows stay",
-    "saves": "a full 4K pass with 32 texture reads per pixel (counted in fs_pp_ssao.sc)"
+    "do": "Screen-space reflections off",
+    "how": "table: enable_SSR 0",
+    "loses": "a faint shine on upright faces; the flat playfield never had it (fs_pp_ssr.sc normal_fade_factor)",
+    "saves": "0.34 ms (measured, alone)"
    },
    {
     "n": 2,
-    "do": "Screen-space reflections off",
-    "how": "table: enable_SSR 0",
-    "loses": "a faint shine on walls and toys",
-    "saves": "a full 4K pass: 12 reads per pixel, 44 where it does reflect (fs_pp_ssr.sc)"
+    "do": "Ambient occlusion for still parts only",
+    "how": "table .ini: [Player] DynamicAO = 0",
+    "loses": "the soft contact shadow round the ball, flippers, targets and on clear parts; everything that stands still keeps it, the playfield too (baked in 50 steps, RenderView.cpp:943; each frame only adds the reflection on top, primitive.cpp is_reflection_only_pass)",
+    "saves": "0.76 ms (measured with it off altogether; still-parts-only should cost the same, since the pass per frame is gone: RenderView.cpp:2314). With step 1 and bloom off together 0.82 was measured, not 1.20: savings do not simply add"
    },
    {
     "n": 3,
-    "do": "Playfield reflects static parts and balls only",
-    "how": "probe: reflection_mode 3",
+    "do": "Moving and clear parts out of the playfield's reflection",
+    "how": "part: reflection_enabled false (parts.reflection_enabled asks for it anyway)",
     "loses": "moving and clear parts in the reflection",
-    "saves": "the second drawing of every moving and clear part"
+    "saves": "0.08 ms (measured)"
    },
    {
     "n": 4,
-    "do": "Second layers of clear plastic away",
-    "how": "parts.clear: hidden undersides and inner walls of ramps",
-    "loses": "some depth in the ramps",
-    "saves": "blended drawing over the ramps' area"
+    "do": "Playfield reflects still parts and balls only",
+    "how": "probe: reflection_mode 3",
+    "loses": "as step 3, and correct hiding between still parts and balls in the reflection",
+    "saves": "part of the 0.33 ms of step 5 (not measured yet)"
    },
    {
     "n": 5,
-    "do": "Clear plastics that hide no lamp become solid",
-    "how": "solid material, static",
-    "loses": "the glow from below on those plastics",
-    "saves": "their drawing in every frame"
+    "do": "No playfield reflection",
+    "how": "table: playfield_reflection_strength 0",
+    "loses": "the clear-coat look; at 0.15 it is weak already",
+    "saves": "0.33 ms (measured)"
    },
    {
     "n": 6,
-    "do": "GI ball shadows off",
-    "how": "lights.gi.shadows 0",
-    "loses": "real ball shadows",
-    "saves": "little: only the 38 small glows"
+    "do": "Clear plastics that hide no lamp become solid",
+    "how": "solid material, static; hidden undersides and inner walls of ramps away",
+    "loses": "the glow from below on those plastics, some depth in the ramps",
+    "saves": "about 0.007 ms a part (measured: 0.11 for today's 15)"
    },
    {
     "n": 7,
     "do": "Five fill lights become three (171, 173 and 174 merged at the middle)",
     "how": "lights.gi_fill.list",
     "loses": "evenness of GI",
-    "saves": "part of the fills' 0.2 to 0.4 ms (estimated from their area)"
+    "saves": "about 0.1 of the fills' 0.2 ms (estimated from the measured cost per area)"
    },
    {
     "n": 8,
     "do": "Bloom off",
     "how": "table: bloom_strength 0",
     "loses": "the glow round lit lamps: the look changes clearly",
-    "saves": "the cut-off pass and two blurs at a quarter of the size; the transmission blur stays"
+    "saves": "0.10 ms (measured)"
    }
   ],
-  "not_ours": "Gary's own settings (FXAA 7, Sharpen 2, the LCD's size and rate) stay as they are. The LCD costs more than any of these steps is likely to save (+1.3 ms on 42 % of the frames); if it comes to that, ask him.",
+  "not_worth_it": "GI ball shadows (all 64 bulbs: 0.01 ms), the light from below (0.04), the inserts (0.05). Measured.",
+  "not_ours": "Gary's own settings (FXAA 7, Sharpen 2, the LCD) stay as they are. 60 times a second VPMU draws the machine's LCD picture on the graphics card (0.8 to 1.3 ms on that frame); no table value changes that.",
   "gary_question": "m7-looks-plan.md question 4 asks what should go first. Until he answers, this is the order."
  },
  "test": {

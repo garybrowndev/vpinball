@@ -38,10 +38,10 @@ he confirms a key design point are fine; questions a file, a figure or a test ru
   `vpx-table-editor` skill rather than duplicated; the original plan is `../vpx-table-author/planning/` (this skill
   supersedes builder-plan's pipeline and milestone list where they differ; the critic's corrections are all applied).
 
-**Where it stands:** the milestone table at the end of this file, and `titles/ehoh/README.md`, whose last section is the
-newest build. As of 2026-12-21, **Elvira's House of Horrors** (`ehoh_113h`, no table existed anywhere) plays whole games with
-three ramps, VPW physics, and the crypt, house, trunk and garage driven by the ROM. "Claude M6.8" is on the cabinet
-(TEST-GUIDE #49); its known faults are the two orbits. The playfield is still the manual's line drawing, with no toys.
+**Where it stands:** the milestone table at the end of this file, and `titles/ehoh/README.md`, whose newest "results"
+section is the build on the cabinet. As of 2026-12-22, **Elvira's House of Horrors** (`ehoh_113h`, no table existed anywhere) plays whole games with
+three ramps, VPW physics, and the crypt, house, trunk and garage driven by the ROM. "Claude M6.10" is on the cabinet
+(TEST-GUIDE #51); its known faults are in the README's "M6.10 results". The playfield is still the manual's line drawing, with no toys.
 
 ## Honest verdict (updated 2026-12-21 with what builds M1 to M6.8 proved)
 
@@ -49,7 +49,7 @@ three ramps, VPW physics, and the crypt, house, trunk and garage driven by the R
 |:--|:--|:--|
 | M1: a table that starts, flips, scores and drains | **Done on SERVER in one session** | r5/r6 runs: GAME ON, 3 balls, 2,311,560 on the LCD |
 | Every switch at its place, flat geometry traced | **Done in a day, then corrected for every build since** | The manual's switch figure is vector art, to scale (M2, M3: 2026-12-20). But labels sit beside their parts, and some lines are ramps, not walls: lessons 26, 34, 43, 53 |
-| Ramps, the crypt, house, trunk, garage, VUKs | **Built in two days**; faults show up in play | Ramps r44 79/81 (2026-12-20), mechs r59 46/49 (2026-12-21). The ROM drives the toys. Ramp heights are estimates: no 2D source has them |
+| Ramps, the crypt, house, trunk, garage, VUKs | **Built in two days**; faults show up in play | Ramps r44 79/81 (2026-12-20), mechs r59 46/49 (2026-12-21). The ROM drives the toys. Ramp heights were estimates until M6.10; the manual's assembly drawings are to scale and give them (lessons 88, 89) |
 | A community-quality look | **Not realistic for Claude alone** (not tried yet) | Needs modelled toys, plastics and baked lighting |
 
 ## Workflow
@@ -532,11 +532,15 @@ copies per play test. Re-measure after a VPX, VPMU or table change that adds loa
 | `scripts/Collider-Picture.ps1` (+ `collider_picture.py`) | The collision picture of a build: every collider VPX has, in red, over the manual's drawing, whole table or close-ups (step 4) |
 | `scripts/photo_cam.py` | Where the camera stood: several photos solved together with the points they share (plan from the manual's figure, heights free). Gives heights too. Data: the title's `looks-*.json` |
 | `scripts/plates.py` | Toys made of flat printed faces: sizes in `looks-*.json` -> one `.glb` per moving part + a texture atlas cut from the photos; picture beside the photo from the same camera, corner errors, faces too close to a ball path. Results stay outside the repo |
+| `scripts/blender_preview.py` | Lit picture of a finished toy from any side, moving parts turned as asked (Blender, headless): shows what the photo cameras cannot |
 | `scripts/rectify_photo.py` | Map an overhead playfield photo onto VPX units (homography from point pairs) and blend it with the figure |
 | `scripts/render_figure.py` | Render a manual figure at 1 px per VPX unit, plus a gridded copy for reading positions |
 | `scripts/Play-Test.ps1` | The play test: `-Copies N` placed automatically (the first free slot on either machine), or `-Runs` SERVER copies plus `-CabinetRuns N` on the cabinet, screenshots (SERVER), load, frame rate (cabinet), real-time ratio, then `plot_tracks.py`. **`-Scenario '<name>: x,y vx,vy ...'`** runs only the situations you name, with no rebuild, and prints each path (step 5) |
 | `scripts/Show-Slots.ps1` | What every test slot on both machines is doing now, who waits in line, who has asked for the cabinet alone; read-only, `-Watch 30` refreshes |
 | `scripts/Measure-Speed.ps1` (+ `speed_report.py`) | **Speed of a build on the cabinet at Gary's real settings, 4K** (looks steps, `titles/<set>/looks-speed.md`): graphics ms per frame, frame rate and late frames in attract mode, with all lamps lit and in a game. Copies only, all three cabinet slots held, his files hashed before and after; `-Set 'Player\|DynamicAO = 0'` tries one setting. Use it instead of `pm-audit.ps1`, which edits the live `.ini` and leaves the LCD's share out |
+| `scripts/speed_pack.py` (+ `Measure-Speed.ps1 -Plan`, `speed_report.py --phases`) | **What each part of the picture costs:** a test copy of a build that lights all lamps, rolls one ball and switches one effect or group of parts off at a time. `-Plan` runs any test copies, with settings in the copy's own `.ini`, at most 5 min in one go; `-WaitMinutes` asks for the cabinet as an install does. Means hold to 0.02 ms |
+| `scripts/still_diff.py` | What an effect does to the picture: stills with and without it (`-Plan`, `"still": true`), as Delta E |
+| `scripts/apply_light.py` | `looks-light.json` put into a copy of a built pack, to look at and to measure before `gen_table.py` reads it |
 | `scripts/light_model.py` | What VPX's light makes of the playfield art, calculated from its shaders without a run: lamps off, GI on, lit inserts, evenness, covered area; for a pack as it is and with `titles/<set>/looks-light.json` |
 | `scripts/check_light.py` | The light test: reads `Play-Test -LampShow` stills (dark, GI, inserts, all), finds the playfield in them by itself and checks brightness, evenness, colours and inserts against `looks-light.json`; exit 1 on a miss |
 | `scripts/Suite-Test.ps1` | **The pre-install suite** (before every install): shot-map window search + repeats, drop sweep, over every free slot (`Play-Test.ps1 -Copies N -Machine auto -Suite`); writes `build\<Rev>\<Tag>\suite\report.md`; exit 1 on any failure |
@@ -553,16 +557,23 @@ copies per play test. Re-measure after a VPX, VPMU or table change that adds loa
 | `scripts/video_ball.js` | Follow the real ball in a YouTube video, in the page: finds mode intros, draws time-slice and path pictures, measures the bats. **When sources disagree about a path** (`how-pinball-plays.md`, "Settle it on video"); one job at a time |
 | `scripts/video_to_vpx.py` | Ball positions and flipper bats read off a video -> VPX units, speed, heading, bat angles, from 8 or more lamps |
 | `scripts/find_circles.py` | Find circles (posts, rings, inserts) in a vector playfield figure page; writes a JSON list |
+| `scripts/unfold_part.py` | Exact outlines of flat parts from an exploded view in the manual, laid flat; also from views that are not isometric (the holes' ellipses give the true shape). Needs `iso_face.py` and `trace_outline.py` |
+| `scripts/tint_art.py` | One piece of artwork from two photos: fine lines from a sharp photo of another edition, colours from a small one of the right edition. The result stays outside the repo |
 | `scripts/flip_contact.py` | Where the ball met the bat in each flipper shot of a run (% from pivot to tip) and what it then hit: the numbers for Gary's shot sheets |
 | `scripts/register_figure.py` | Align a raster manual figure (e.g. the rubber-location page) onto the reference figure: scale and offset from edge cross-correlation |
 | `scripts/trace_outline.py` | A plate's exact outline from a manual figure: rough waypoints in, the drawn vector lines between them out, in VPX units |
 | `scripts/plastics_image.py` | The plastics and the apron as table-wide images: `titles/<id>/looks-plastics.json` (outlines, heights, photo cameras) + the photos -> one sheet per level with each plate's print corrected for its height, and `plates.json` with the walls. `--check` = plates against the photos, lamps under plates, walls that stick through; `--compare` = pictures beside the photos (they show the photos: never in git) |
+| `scripts/pack_view.py` | Any pack drawn from a photo's camera, beside the photo, without running VPX: the shapes VPX itself makes for every part plus the pack's .glb files. `--count` = draw calls and triangles, once or every frame |
+| `scripts/hardware_look.py` (+ `hardware_mesh.py`, which Blender runs) | The small hardware (flippers, bumpers, slings, targets, posts, screws, domes): `titles/<id>/looks-hardware.json` -> materials and images for VPX's own parts first, a small mesh only where they look wrong; `build`, `put` (into a test copy of a pack), `compare` |
 | `scripts/Show-TestCaption.ps1` | The caption window Play-Test puts under each running copy: the current test item as a plain sentence (from `test-items.json`, which the build writes beside the pack), item number, time run and left, and any TRAPPED / NOT BACK / STALL as it happens |
 | `scripts/Install-Cabinet.ps1` | Install a tested build on the cabinet in one go: waits for the cabinet lock (DCOM VPX check, `-WaitMinutes`), copy without overwriting + SHA-256, launcher, TEST-GUIDE row, load check with NVRAM backup and restore, setup-log entry. Every check fails loudly (lesson 40); `-SkipLoadCheck` while Gary is at the cabinet |
 | `scripts/parts_coverage.py` | Every ROM switch, coil and motor (device CSV) and every manual assembly (`titles/<id>/assemblies.json`) against the spec parts: covered, missing, unsure; writes `titles/<id>/parts-coverage.md` |
 | `scripts/check_wall_steps.py` | Corners of one wall that stand slightly past the wall they join, where a ball rolls: each throws the ball off its line (lesson 91). With `at.log` files it counts the real balls turned at each place. Run it after changing walls |
 | `scripts/spec_fmt.py` | Write a spec in its house format (one part or shot per line), so a scripted edit is a small diff; use `dump_spec()` from edit scripts |
 | `scripts/Save-ProcessWindows.ps1` | PNG of each window of a process, by handle (SERVER tests) |
+| `scripts/legacy_view.py` | What the player sees in VPX's Legacy view, without starting VPX: where a point lands on the screen, or a picture with the spec's blocks and the `.glb` parts. Before drawing detail: which part of a panel or toy is on the screen at all |
+| `scripts/iso_face.py` | True outline, holes and lines of a flat part out of an isometric drawing in the manual, with a known part (a washer) as the scale |
+| `scripts/flat_art.py` | The print of a flat face (back panel, cabinet side) put together from several photos: slides them onto each other, matches colours to a coarse colour chart, plain drawing where no photo looks, lit copies for lamps behind it. Its pictures feed `plates.py` |
 
 | Template | Is |
 |:--|:--|
@@ -603,8 +614,8 @@ copies per play test. Re-measure after a VPX, VPMU or table change that adds loa
 | M3.2 | Everything else at playfield level: every post and rubber (manual's rubber-location page), top-lane guides and lane dividers, wire rails and ball guides (top/bottom assembly pages), checked on the rectified photo (Gary 2026-12-20) | Elvira: done (r33), shipped inside M4.1 |
 | M4 | Ramps, one at a time: **left ramp** (with its plastic return to the left inlane), **right ramp**, **house ramp**; placed-ball and flipper-shot tests before Gary | Elvira: done (r44 79/81; left, right, house ramps; cabinet #42); house lift, lock and diverter are M5 |
 | M5 | Mechs: every coil- or motor-driven toy (crypt door, scoop and VUK; house diverter, house ramp lift, turret; trunk lock; garage up-down post; drop target; VUKs) | Elvira: M5.2 (garage lock, drop target, gargoyle targets, crypt opto; r51 86/90; cabinet #43), then the rest as the "M6" build (r59 46/49; cabinet #44): crypt door, crypt/trunk/house/cellar locks, stairs lift, manual plunger, every one driven by the ROM. Generator: `droptarget` parts; spec `mechs` (coil posts, drop resets), `locks`, `motors` (Controller.GetMech), held coils (`SolOnAboveZero`), `plunger` parts and `plunge_tests`. Control gate (coil 19) and back door (47) came in M6.1. Open: see `titles/ehoh/README.md` |
-| M6 | Physics: VPW standards (nFozzy flippers, rubber dampening, materials; craft.md), real bat size; Gary's feel verdicts | Elvira: started with build M6.8 (VPW walls and flippers, F12 switch to compare). **Build names run ahead of milestones here:** builds "Claude M6" to "M6.7" were the rest of M5 (mechs) plus geometry fixes; from M6.8 the build and milestone numbers agree again. M6.8 is on the cabinet as #49 (2026-12-21); both orbits still fail |
-| M7 | **Looks (required: Gary wants it as real and exact as possible)**: real playfield art, plastics, decals, toys (house, skull, For Sale sign), lighting | Elvira: art, plastics and toys not started (2026-12-21); lamp places and colours in test on their own branch |
+| M6 | Physics: VPW standards (nFozzy flippers, rubber dampening, materials; craft.md), real bat size; Gary's feel verdicts | Elvira: started with build M6.8 (VPW walls and flippers, F12 switch to compare). **Build names run ahead of milestones here:** builds "Claude M6" to "M6.7" were the rest of M5 (mechs) plus geometry fixes; from M6.8 the build and milestone numbers agree again. M6.8: cabinet #49. M6.9: both orbits, garage and plunges (r125m69, 15 of 19 suite shots; #50). M6.10: raised flippers at the real angle (72), ramps and house stairs at measured heights (r155m610, 14 of 17 required shots; #51, 2026-12-22). Open: a left orbit often drains after the pops (fixed for M6.11), For Sale is as narrow as drawn, and Gary's verdict. Results per shot: `titles/ehoh/README.md` |
+| M7 | **Looks (required: Gary wants it as real and exact as possible)**: real playfield art, plastics, decals, toys (house, skull, For Sale sign), lighting, mechanical sounds | Elvira: lamps placed and coloured since M6.9 (#50); sounds from M6.11 on; art, plastics, ramps, house, crypt, trunk, signs, back panel, toys and hardware in work on their own branches (2026-12-22). Plan: `titles/ehoh/m7-looks-plan.md`. No art, plastics or toys in M6.10 (#51, 2026-12-22) |
 | M8 | Generalise: a second title reaches M1 from a new spec | Prepared 2026-12-22: The Munsters Pro (`titles/munsters/README.md`), waiting for its manual. No part placed yet |
 
 **Coverage rule:** before a title starts, map every page of the manual's parts section (every location drawing and every

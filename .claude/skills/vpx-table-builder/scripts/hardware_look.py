@@ -1,0 +1,359 @@
+"""How the small hardware looks: flippers, bumpers, slingshots, targets, posts, rubbers, screws, domes, plunger. Data in, pack parts out.
+
+    python -I -X utf8 hardware_look.py build <looks-hardware.json> [mesh name ...]      images and .glb files into <root>/<out>
+    python -I -X utf8 hardware_look.py put   <looks-hardware.json> <pack folder>        everything into a finished pack (a test copy)
+    python -I -X utf8 hardware_look.py compare <looks-hardware.json> <pack folder> [view ...]   the pack beside both photos ("views")
+    from hardware_look import make; r = make(spec_path, work_dir, out_dir, group)       what gen_table.py calls at the end
+
+First VPX's own shapes: "parts" gives an existing part another material, image or visibility and never touches its collision. Only where
+that looks wrong a mesh stands in for it ("meshes": shapes in numbers, made by hardware_mesh.py in Blender). Everything here is a toy.
+
+The JSON (titles/<title>/looks-hardware.json):
+  root, out, blender     work folder, where the results go below it, blender.exe. Results stay there: some images come from photos
+  image, cells           one shared picture for all meshes; a cell is a colour or a small drawing of our own in it
+  kit, meshes            see hardware_mesh.py. In "at": [x, y, h, turn]; h may be "plate:<name>+dz" (top of a plate in looks-plastics.json);
+                         "posts:<name,name*>" takes the places of spec parts, "targets:<names>" places and turns; "band": "band:<rubber>" and
+                         "wall:<name>" take a spec part's posts or outline. A mesh with "for" is made once and stands at every place in it
+  targets                pictures for VPX's own target meshes: the face cut out of a photo by its four corners (top left, top right, bottom
+                         right, bottom left as seen from the front), the rest of the mesh in plain colours
+  materials, parts       as in the pack files; names may end in *. "image": "@name" = made here
+  glow                   the lit faces: a mesh a hair larger, drawn added on top while its lamp is lit ("lamp": number)
+gen_table.py: see "_gen_table" in the JSON."""
+import fnmatch
+import glob
+import json
+import math
+import os
+import re
+import shutil
+import subprocess
+import sys
+
+import numpy as np
+from PIL import Image
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import pack_view as pv   # noqa: E402
+
+SIZE = 512
+
+
+def load(p):
+    return json.load(open(p, encoding='utf-8'))
+
+
+def save(p, o):
+    os.makedirs(os.path.dirname(p), exist_ok=True)
+    with open(p, 'w', encoding='utf-8', newline='\n') as f:
+        json.dump(o, f, indent=1, ensure_ascii=False)
+        f.write('\n')
+
+
+def rgb(h):
+    return np.array([int(h[i:i + 2], 16) for i in (1, 3, 5)], float)
+
+
+# ---------------------------------------------------------------- the shared picture
+def cell(c, rnd):
+    """our own drawing of one cell, no photo in it"""
+    w, h = c['size']
+    k, col = c.get('draw', 'flat'), rgb(c['color'])
+    a = np.tile(col, (h, w, 1))
+    Y, X = np.mgrid[0:h, 0:w]
+    u, v = (X + .5) / w, (Y + .5) / h
+    r, an = np.hypot(u - .5, v - .5) * 2, np.arctan2(v - .5, u - .5)
+    if k == 'brushed':                                   # brushed steel: fine lines along u
+        a = a + (rnd.normal(0, c.get('spread', 7), (h, 1)) + rnd.normal(0, 2, (h, w)))[..., None]
+    elif k == 'round':                                   # a turned part of glass or plastic: light and dark streaks round it
+        s = .5 + .5 * np.cos(2 * np.pi * (u * c.get('n', 3)))
+        a = a * (1 - s ** 3)[..., None] + rgb(c['color2']) * (s ** 3)[..., None]
+        a = a * (.75 + .5 * (1 - v))[..., None]
+    elif k == 'cross':                                   # a screw head from above
+        d = np.minimum(np.maximum(abs(u - .5) - .24, abs(v - .5) - .055), np.maximum(abs(v - .5) - .24, abs(u - .5) - .055)) * w
+        m = np.clip(.5 - d, 0, 1)[..., None]
+        a = a * (1.08 - .25 * r[..., None] ** 2) * (1 - m) + rgb(c['color2']) * m
+    elif k == 'ribs':                                    # a lamp dome from above: ribs inside, light from one side
+        s = .5 + .5 * np.sin(an * c.get('n', 40))
+        s = s * np.clip((r - .12) * 4, 0, 1) * np.clip((1.02 - r) * 6, 0, 1)
+        a = a * (1 - s[..., None] * .55) + rgb(c['color2']) * (s[..., None] * .55)
+        if 'color3' in c:                                # lit: a bright middle
+            g = np.clip(1 - r / c.get('spot', .75), 0, 1)[..., None] ** 1.2
+            a = a * (1 - g) + rgb(c['color3']) * g * (.72 + .28 * s[..., None])
+        a = a * np.clip(1.25 - .45 * r, 0, 1.2)[..., None]
+    elif k == 'dimples':                                 # the pyramid pattern on a lane guide's top
+        n, m = c.get('n', [9, 14])
+        p = np.maximum(abs((u * n) % 1 - .5), abs((v * m) % 1 - .5)) * 2
+        side = np.where(abs((u * n) % 1 - .5) > abs((v * m) % 1 - .5), np.where((u * n) % 1 > .5, .55, .9), np.where((v * m) % 1 > .5, 1.5, 1.05))
+        a = a * side[..., None] + (rgb(c['color2']) - a) * (np.clip(.35 - p, 0, 1) * 1.6)[..., None]
+    elif k == 'grain':                                   # wood
+        s = np.cumsum(rnd.normal(0, 1, (h, 1)), 0)
+        s = (s - s.mean()) / (s.std() + 1e-6)
+        a = a + (s * c.get('spread', 9) + rnd.normal(0, 3, (h, w)))[..., None]
+    return np.clip(a, 0, 255)
+
+
+def atlas(J, out):
+    rnd = np.random.default_rng(7)
+    im, cells, x, y, row = np.zeros((SIZE, SIZE, 3)), {}, 2, 2, 0
+    for n, c in sorted(((n, c) for n, c in J['cells'].items() if not n.startswith('_')), key=lambda k: -k[1]['size'][1]):
+        w, h = c['size']
+        if x + w + 2 > SIZE:
+            x, y, row = 2, y + row + 4, 0
+        a = cell(c, rnd)
+        im[y - 2:y + h + 2, x - 2:x + w + 2] = np.pad(a, ((2, 2), (2, 2), (0, 0)), 'edge')
+        cells[n] = {'cell': [x / SIZE, y / SIZE, (x + w) / SIZE, (y + h) / SIZE], **({'map': 'top'} if c.get('map') else {})}
+        x, row = x + w + 4, max(row, h)
+    if y + row > SIZE:
+        raise SystemExit('the cells do not fit into %d x %d' % (SIZE, SIZE))
+    Image.fromarray(im.astype(np.uint8)).save(os.path.join(out, J['image'] + '.png'))
+    return cells
+
+
+# ---------------------------------------------------------------- pictures for VPX's own target meshes
+FACES = {'hitTargetRectangleMesh': (lambda c, n: n[1] > .9 and c[1] > .15 and .53 < c[2] < 1.6), 'dropTargetT2Mesh': (lambda c, n: n[1] > .9 and c[2] > .5)}
+
+
+def homography(src, dst):
+    A = []
+    for (x, y), (u, v) in zip(src, dst):
+        A += [[x, y, 1, 0, 0, 0, -u * x, -u * y, -u], [0, 0, 0, x, y, 1, -v * x, -v * y, -v]]
+    return np.linalg.svd(np.array(A))[2][-1].reshape(3, 3)
+
+
+def target_image(t, root, size=256):
+    V, N, uv, I = pv.builtin(t['mesh'])
+    im = np.asarray(Image.open(glob.glob(os.path.join(root, t['photo']))[0]).convert('RGB'), float)
+    front = [k for k, q in enumerate(I) if FACES[t['mesh']](V[q].mean(0), N[q].mean(0))]
+    q = V[I[front]].reshape(-1, 3)
+    x0, x1, z0, z1 = q[:, 0].min(), q[:, 0].max(), q[:, 2].min(), q[:, 2].max()
+    H = homography([(0, 0), (1, 0), (1, 1), (0, 1)], t['corners'])
+    m = t.get('margin', .035)
+    out, have = np.tile(rgb(t['rest']), (size, size, 1)), np.zeros((size, size), bool)
+    order = [k for k in range(len(I)) if k not in front] + front
+    for k in order:
+        a = uv[I[k]] * size
+        lo, hi = np.maximum(np.floor(a.min(0) - 1).astype(int), 0), np.minimum(np.ceil(a.max(0) + 1).astype(int) + 1, size)
+        D = (a[1][0] - a[0][0]) * (a[2][1] - a[0][1]) - (a[1][1] - a[0][1]) * (a[2][0] - a[0][0])
+        if (hi <= lo).any() or abs(D) < 1e-6:
+            continue
+        X, Y = np.meshgrid(np.arange(lo[0], hi[0]) + .5, np.arange(lo[1], hi[1]) + .5)
+        v = ((X - a[0][0]) * (a[2][1] - a[0][1]) - (Y - a[0][1]) * (a[2][0] - a[0][0])) / D
+        u = ((a[1][0] - a[0][0]) * (Y - a[0][1]) - (a[1][1] - a[0][1]) * (X - a[0][0])) / D
+        e = 1.5 / max(1., np.ptp(a, 0).max())
+        ok = (v >= -e) & (u >= -e) & (u + v <= 1 + e)
+        P = (1 - u - v)[..., None] * V[I[k][0]] + v[..., None] * V[I[k][1]] + u[..., None] * V[I[k][2]]
+        if k in front:
+            s, r = (P[..., 0] - x0) / (x1 - x0), (z1 - P[..., 2]) / (z1 - z0)
+            s2, r2 = (s - m) / (1 - 2 * m), (r - m) / (1 - 2 * m)
+            w = np.stack([s2, r2, np.ones_like(s2)], -1) @ H.T
+            pu, pv_ = np.clip(w[..., 0] / w[..., 2], 0, im.shape[1] - 1.01), np.clip(w[..., 1] / w[..., 2], 0, im.shape[0] - 1.01)
+            iu, iv = pu.astype(int), pv_.astype(int)
+            fu, fv = (pu - iu)[..., None], (pv_ - iv)[..., None]
+            c = (im[iv, iu] * (1 - fu) + im[iv, iu + 1] * fu) * (1 - fv) + (im[iv + 1, iu] * (1 - fu) + im[iv + 1, iu + 1] * fu) * fv
+            c[(s2 < 0) | (s2 > 1) | (r2 < 0) | (r2 > 1)] = rgb(t['rest'])
+        else:
+            z = P[..., 2].mean()
+            c = np.tile(rgb(t['tab'] if 'tab' in t and z > t.get('tab_from', 1.67) else t['rest']), (*X.shape, 1))
+        out[lo[1]:hi[1], lo[0]:hi[0]][ok] = c[ok]
+        have[lo[1]:hi[1], lo[0]:hi[0]] |= ok
+    return Image.fromarray(np.clip(out, 0, 255).astype(np.uint8))
+
+
+# ---------------------------------------------------------------- places
+class Places:
+    def __init__(self, J, folder):
+        self.spec = {p['name']: p for p in load(os.path.join(folder, 'spec.json'))['parts']}
+        f = os.path.join(folder, 'looks-plastics.json')
+        self.plates = {p['name']: p for p in load(f)['plates']} if os.path.exists(f) else {}
+
+    def names(self, pat):
+        return [n for n in self.spec if any(fnmatch.fnmatchcase(n, x) for x in pat.split(','))]
+
+    def h(self, v):
+        if isinstance(v, (int, float)):
+            return float(v)
+        m = re.match(r'plate:(\w+)([+-][\d.]+)?$', v)
+        return self.plates[m[1]]['height'] + float(m[2] or 0)
+
+    def at(self, a):
+        out = []
+        for q in ([a] if isinstance(a, str) else a):
+            if isinstance(q, str):
+                k, _, n = q.partition(':')
+                for name in self.names(n):
+                    p = self.spec[name]
+                    out.append([p['x'], p['y'], 0, p.get('rot', 0) if k == 'targets' else 0])
+            else:
+                out.append([q[0], q[1], self.h(q[2]) if len(q) > 2 else 0., q[3] if len(q) > 3 else 0.])
+        return out
+
+    def shape(self, s):
+        s = dict(s)
+        if isinstance(s.get('band'), str):
+            k, _, n = s['band'].partition(':')
+            s['band'] = [list(q) for q in (self.spec[n]['posts'] if k == 'band' else self.spec[n]['points'])]
+        if isinstance(s.get('slab'), str):
+            s['slab'] = [list(q) for q in self.spec[s['slab'].partition(':')[2]]['points']]
+        if 'h' in s:
+            s['h'] = [self.h(x) for x in s['h']] if isinstance(s['h'], list) else self.h(s['h'])
+        return s
+
+
+def jobs(J, folder, cells):
+    P, out = Places(J, folder), []
+    for m in J['meshes']:
+        items = []
+        for it in m['items']:
+            it = {k: v for k, v in it.items() if not k.startswith('_')}
+            if 'at' in it:
+                it['at'] = P.at(it['at'])
+            if 'shape' in it:
+                it['shape'] = P.shape(it['shape'])
+            items.append(it)
+        out.append({'name': m['name'], 'items': items, 'smooth': m.get('smooth', 40), 'pivot': m.get('pivot', [0, 0, 0])})
+    return {'cells': cells, 'kit': J['kit'], 'meshes': out}
+
+
+def build(path, only=()):
+    J, folder = load(path), os.path.dirname(os.path.abspath(path))
+    out = os.path.join(J['root'], J['out'])
+    os.makedirs(os.path.join(out, 'work'), exist_ok=True)
+    job = jobs(J, folder, atlas(J, out))
+    if only:
+        job['meshes'] = [m for m in job['meshes'] if m['name'] in only]
+    for n, t in J['targets'].items():
+        if not n.startswith('_'):
+            target_image({**J['targets']['_all'], **t}, J['root']).save(os.path.join(out, n + '.png'))
+    f = os.path.join(out, 'work', 'job.json')
+    save(f, job)
+    b = os.path.join(J['root'], J['blender']) if not os.path.isabs(J['blender']) else J['blender']
+    r = subprocess.run([b, '--background', '--factory-startup', '--threads', '4', '--python-exit-code', '1', '--python', os.path.join(HERE, 'hardware_mesh.py'), '--', f, out],
+                       capture_output=True, text=True, timeout=600)
+    print('\n'.join(x for x in r.stdout.splitlines() if x.startswith('MESH')))
+    if r.returncode or 'Error' in r.stderr:
+        raise SystemExit(r.stdout[-1500:] + r.stderr[-3000:])
+
+
+# ---------------------------------------------------------------- into the pack
+def primitive(name, group, **k):
+    p = {'$type': 'primitive', 'ui_locked': True, 'ui_visible': True, 'legacy_layer': 0, 'named_layer': group, 'part_group': group, 'add_blend': False, 'collidable': False,
+         'color': 16777215, 'collision_reduction_factor': 0.0, 'disable_lighting_below': 1.0, 'disable_lighting_top': 0.0, 'display_texture': False, 'draw_textures_inside': False,
+         'backfaces_enabled': False, 'ui_edge_factor': 0.25, 'elasticity': 0.3, 'elasticity_falloff': 0.0, 'alpha': 100.0, 'hitEvent': False, 'image': '', 'toy': True, 'lightmap': '',
+         'mesh_file': '', 'physics_material': '', 'material': '', 'normal_map': '', 'object_space_normal_map': False, 'overwrite_physics': True, 'depth_bias': 0.0,
+         'reflection_enabled': True, 'reflection_probe': '', 'refraction_probe': '', 'friction': 0.3, 'scatter': 0.0, 'reflection_strength': 1.0, 'refraction_thickness': 10.0,
+         **{'prim_%s_%s' % (a, b): 0.0 for a in ('rot1', 'trans', 'rot2') for b in 'xyz'}, 'side_color': 9868950, 'sides': 4, 'state_src_link': '', 'static_rendering': True,
+         'threshold': 2.0, 'visible': True, 'use_mesh': True, 'position': {'x': 0.0, 'y': 0.0, 'z': 0.0, 'w': 0.0}, 'size': {'x': 1.0, 'y': 1.0, 'z': 1.0, 'w': 0.0},
+         'use_depth_mask': True, 'mesh': 'meshes/%s.glb' % name}
+    bad = set(k) - set(p)
+    if bad:
+        raise SystemExit('%s: unknown %s' % (name, sorted(bad)))
+    p.update(k)
+    return p
+
+
+def lamp_part(parts, n):
+    """the light part of a lamp number: L184, or L171_2 for a further bulb"""
+    k = 'L%s' % n
+    return k if k in parts else next((x for x in sorted(parts) if x.startswith(k + '_')), '')
+
+
+def put(J, folder, pack, group):
+    """writes images, materials, meshes and parts into the pack; returns the new part names and what it changed"""
+    src, P = os.path.join(J['root'], J['out']), Places(J, folder)
+    files = {os.path.splitext(os.path.basename(f))[0]: f for f in glob.glob(os.path.join(pack, 'parts', '*.json'))}
+    done = {'parts': [], 'images': [], 'changed': {}, 'missing': []}
+
+    def image(n):
+        if n not in done['images']:
+            shutil.copy(os.path.join(src, n + '.png'), os.path.join(pack, 'images', n + '.png'))
+            w, h = Image.open(os.path.join(src, n + '.png')).size
+            save(os.path.join(pack, 'images', n + '.json'), {'$type': 'image', 'import_path': n + '.png', 'width': w, 'height': h, 'alpha_test': -1.0, 'opaque': True})
+            done['images'].append(n)
+        return n
+    base = {'$type': 'material', 'type': 0, 'wrap_lighting': 0.0, 'roughness': 0.6, 'glossy_image_lerp': 0.43, 'thickness': 0.05, 'edge': 1.0, 'edge_alpha': 1.0, 'opacity': 1.0,
+            'base_color': 16777215, 'glossy_color': 0, 'clearcoat_color': 0, 'refraction_tint': 16777215, 'is_opacity_active': False, 'elasticity': 0.0,
+            'elasticity_falloff': 0.0, 'friction': 0.0, 'scatter_angle': 0.0}
+    for n, m in J['materials'].items():
+        if not n.startswith('_'):
+            save(os.path.join(pack, 'materials', n + '.json'), {**base, **{k: v for k, v in m.items() if not k.startswith('_')}})
+    for m in J['meshes']:
+        places = P.at(m['for']) if 'for' in m else [[0, 0, 0, 0]]
+        for i, (x, y, h, turn) in enumerate(places):
+            name = m['name'] + (str(i + 1) if 'for' in m else '')
+            os.makedirs(os.path.join(pack, 'meshes'), exist_ok=True)
+            shutil.copy(os.path.join(src, m['name'] + '.glb'), os.path.join(pack, 'meshes', name + '.glb'))
+            pv_ = m.get('pivot', [0, 0, 0])
+            k = {a: b for a, b in m.items() if a not in ('name', 'items', 'for', 'pivot', 'smooth', 'lamp', 'image') and not a.startswith('_')}
+            lamp = m['lamp'][i] if isinstance(m.get('lamp'), list) else m.get('lamp')
+            if lamp is not None:
+                k['lightmap'] = lamp_part(files, lamp)
+                if not k['lightmap']:
+                    done['missing'].append('%s: no light for lamp %s' % (name, lamp))
+            img = m.get('image', J['image'])
+            p = primitive(name, group, image=image(img) if not img.startswith('=') else img[1:], **k)
+            p['position'].update(x=float(x + pv_[0]), y=float(y + pv_[1]), z=float(h + pv_[2]))
+            p['prim_rot2_z'] = float(turn)
+            save(os.path.join(pack, 'parts', name + '.json'), p)
+            done['parts'].append(name)
+    for pat, ch in J['parts'].items():
+        if pat.startswith('_'):
+            continue
+        hit = [n for n in files if any(fnmatch.fnmatchcase(n, x) for x in pat.split(','))]
+        if not hit:
+            done['missing'].append('no part named ' + pat)
+        for n in hit:
+            p = load(files[n])
+            for k, v in ch.items():
+                if k.startswith('_'):
+                    continue
+                if k not in p:
+                    raise SystemExit('%s (%s) has no %r' % (n, p['$type'], k))
+                p[k] = image(v[1:]) if isinstance(v, str) and v.startswith('@') else v
+            save(files[n], p)
+            done['changed'].setdefault(pat, []).append(n)
+    return done
+
+
+def make(spec_path, work_dir, out_dir, group):
+    folder = os.path.dirname(os.path.abspath(spec_path))
+    return put(load(os.path.join(folder, 'looks-hardware.json')), folder, out_dir, group)
+
+
+def compare(J, folder, pack, only):
+    """compare-<view>-<photo>.png into the out folder: the photo, and the pack drawn from the same camera"""
+    photos, work = load(os.path.join(folder, 'looks-plastics.json'))['photos'], J['root']
+    P = pv.load_pack(pack)
+    for n, v in J['views'].items():
+        if n.startswith('_') or only and n not in only:
+            continue
+        items = pv.items_of(P, v.get('only', ''), v.get('hide', J['views'].get('_hide', '')), v.get('lit', False))
+        for ph in v.get('photos', ['le', 'premium']):
+            a, b = pv.view(P, photos[ph], v['box'], items, work, v.get('scale', 1.5), v.get('height', 60))
+            g = os.path.join(J['root'], J['out'], 'compare-%s-%s.png' % (n, ph))
+            Image.fromarray((np.clip(np.hstack([a, np.ones((len(a), 6, 3)), b]), 0, 1) * 255).astype(np.uint8)).save(g)
+            print(g)
+
+
+def main(a):
+    if a[0] == 'compare':
+        compare(load(a[1]), os.path.dirname(os.path.abspath(a[1])), a[2], a[3:])
+    elif a[0] == 'build':
+        build(a[1], a[2:])
+    elif a[0] == 'put':
+        J, folder = load(a[1]), os.path.dirname(os.path.abspath(a[1]))
+        r = put(J, folder, a[2], 'Layout')
+        t = load(os.path.join(a[2], 'table.json'))
+        t['parts'] += [n for n in r['parts'] if n not in t['parts']]
+        t['materials'] = sorted(set(t['materials']) | {n for n in J['materials'] if not n.startswith('_')})
+        t['images'] = t['images'] + [n for n in r['images'] if n not in t['images']] if 'images' in t else t.get('images')
+        save(os.path.join(a[2], 'table.json'), {k: v for k, v in t.items() if v is not None})
+        print('%d new parts, %d images, changed: %s' % (len(r['parts']), len(r['images']), ', '.join('%s (%d)' % (k, len(v)) for k, v in r['changed'].items())))
+        for m in r['missing']:
+            print('MISSING', m)
+    else:
+        raise SystemExit(__doc__)
+
+
+if __name__ == '__main__':
+    main(sys.argv[1:])

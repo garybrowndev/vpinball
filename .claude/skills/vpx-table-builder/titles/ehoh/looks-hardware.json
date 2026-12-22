@@ -1,0 +1,70 @@
+{
+ "_about": "How Elvira's small hardware looks (m7-looks-plan.md, L10). Numbers only: photos and everything made from them stay under 'root', never in git. Read by scripts/hardware_look.py. VPX units (47.06 = 1 inch), h = height above the playfield.",
+ "_gen_table": [
+  "At the end, after parts, images, materials and the other looks steps: r = hardware_look.make(spec_path, work_dir, out_dir, GROUP); names += r['parts']. It copies the .glb files and images made by `hardware_look.py build` into the pack, writes the materials and changes 'parts' (material, image, visible only). r['missing'] must be empty.",
+  "Lamps under a dome or bumper cap: looks-plastics.json 'lamps' says where the light parts go. The lit faces here follow the light by its name (lightmap), wherever it stands.",
+  "Build-Table.ps1: hardware_look.py, pack_view.py, hardware_mesh.py and looks-hardware.json belong into the generator hash."
+ ],
+ "root": "F:/Spike2/builder/elvira",
+ "out": "models/hardware",
+ "blender": "F:/Spike2/builder/tools/blender-5.3.1/Blender Foundation/Blender 5.3/blender.exe",
+ "image": "HwAtlas",
+ "cells": {
+  "_src": "our own drawings; colours read off Stern's photos cf9b4a57 (LE), 89847500 and 39774039 with a median over a few pixels, then judged by eye",
+  "dome": {"size": [128, 128], "draw": "ribs", "map": "top", "color": "#a40808", "color2": "#3c0204", "n": 40},
+  "domeRim": {"size": [32, 8], "color": "#5e0507"},
+  "domeLit": {"size": [128, 128], "draw": "ribs", "map": "top", "color": "#e01404", "color2": "#7a0600", "color3": "#ffb020", "spot": 0.62, "n": 40}
+ },
+ "kit": {
+  "_dome_src": "p17 draws every dome as a circle of r 23.5 to 24.7 (measured); the outline in both overhead photos fits r 23 to 25. Height 21: from the close-up 39774039, +-2 (estimated). Ribs inside: seen in 39774039 and da023d5c, about 40 (counted roughly)",
+  "dome": [{"seg": 32, "lathe": [[24.5, 0, "domeRim"], [24.5, 1.7], [23.6, 2.3, "dome"], [23.1, 5.6], [21.6, 10], [18.8, 14.2], [14.8, 17.7], [10, 19.9], [5, 20.9], [0, 21.2]]}],
+  "domeLit": [{"seg": 32, "lathe": [[24.1, 2.2, "domeLit"], [23.5, 5.7], [21.95, 10.2], [19.1, 14.45], [15, 18], [10.1, 20.25], [5.1, 21.25], [0, 21.55]]}]
+ },
+ "meshes": [
+  {
+   "name": "HwDomes", "material": "HwDome", "static_rendering": true, "disable_lighting_top": 0.15, "smooth": 60,
+   "_places": "centres: circles on manual p17 (measured, off by 0.4 at most). Height: the plate as built, so the domes move with looks-plastics.json",
+   "items": [{"kit": "dome", "at": [[125, 473.1, "plate:LeftWing34"], [50.1, 1453.7, "plate:LeftWing35"], [823.9, 984.5, "plate:RightWing36"], [819.8, 1455.4, "plate:RightWing37"], [888.1, 346, "plate:RightSplat59"]]}]
+  },
+  {
+   "name": "HwDomeLit", "material": "HwDome", "static_rendering": false, "add_blend": true, "alpha": 85.0, "reflection_enabled": false, "smooth": 60,
+   "_what": "the lit dome: added on top while its lamp burns, nothing is drawn while it is dark (primitive.cpp skips an added part at 0)",
+   "for": [[125, 473.1, "plate:LeftWing34"], [50.1, 1453.7, "plate:LeftWing35"], [823.9, 984.5, "plate:RightWing36"], [819.8, 1455.4, "plate:RightWing37"], [888.1, 346, "plate:RightSplat59"]],
+   "lamp": [191, 188, 186, 195, 184],
+   "items": [{"kit": "domeLit", "at": [[0, 0, 0]]}]
+  }
+ ],
+ "targets": {
+  "_about": "begun here, handed to the house worker (looks-hardware2.json) on 2026-12-22. Corners are photo pixels: top left, top right, bottom right, bottom left of the printed face as seen from the front, read by eye on 3x to 12x zooms (+-1 px). Which face belongs to which switch: the labels in the photos (-10 to -12, -17 to -19) and p17. VPX's own meshes fit: standup type 4 has a square face 17 to 53 high (the real ones end at 43 to 49, estimated-heights.md) with a narrow tab above it, like the metal clip on the real ones; drop target type 2 shows its upper face",
+  "_warning": "sw38 must stay visible in VPX: a hidden drop target never drops (hittarget.cpp UpdateAnimation), so only its image and material may change. Standups may be hidden, they only lose their little nod",
+  "_all": {"rest": "#121214", "tab": "#8d949b", "mesh": "hitTargetRectangleMesh"},
+  "HwTarget25": {"photo": "source/stern-site/89847500*", "corners": [[1419, 1069.3], [1610, 1010.7], [1588, 1154.7], [1399.3, 1204.3]]},
+  "HwTarget26": {"photo": "source/stern-site/89847500*", "corners": [[1645, 1006.7], [1829, 961.7], [1802.7, 1103.3], [1620.7, 1147.3]]},
+  "HwTarget27": {"photo": "source/stern-site/89847500*", "corners": [[1885, 957.3], [2056.7, 915], [2015, 1052.7], [1844.3, 1092.3]]},
+  "HwTarget91": {"photo": "source/stern-site/39774039*", "corners": [[227.2, 183.8], [281.8, 187], [288.3, 224.6], [236, 220.2]]},
+  "HwTarget90": {"photo": "source/stern-site/39774039*", "corners": [[293.5, 192.6], [348.5, 196.4], [352.4, 232.2], [298.2, 226.6]]},
+  "HwTarget89": {"photo": "source/stern-site/39774039*", "corners": [[356.8, 198.2], [413.5, 199.3], [418.2, 235.2], [363.7, 232.8]]},
+  "HwTarget68": {"photo": "source/stern-site/cf9b4a57*", "corners": [[1334, 1011.2], [1398.1, 948.9], [1391.6, 987.6], [1327.9, 1049]]},
+  "HwTarget38": {"mesh": "dropTargetT2Mesh", "tab": "#1a1a1c", "photo": "source/stern-site/cf9b4a57*", "corners": [[941.9, 908.2], [1007.9, 902.2], [1012.4, 933.5], [947.9, 940]]}
+ },
+ "materials": {
+  "HwPrint": {"_why": "a printed face behind clear film", "roughness": 0.7, "glossy_color": 8421504},
+  "HwDome": {"_why": "hard shiny plastic; the red is in the picture", "roughness": 0.85, "glossy_color": 9474192, "clearcoat_color": 4210752, "edge": 1.0}
+ },
+ "parts": {
+  "sw25": {"image": "@HwTarget25", "material": "HwPrint"},
+  "sw26": {"image": "@HwTarget26", "material": "HwPrint"},
+  "sw27": {"image": "@HwTarget27", "material": "HwPrint"},
+  "sw89": {"image": "@HwTarget89", "material": "HwPrint"},
+  "sw90": {"image": "@HwTarget90", "material": "HwPrint"},
+  "sw91": {"image": "@HwTarget91", "material": "HwPrint"},
+  "sw68": {"image": "@HwTarget68", "material": "HwPrint"},
+  "sw38": {"image": "@HwTarget38", "material": "HwPrint"}
+ },
+ "views": {
+  "_hide": "House*,CryptBox,CryptDoor,CryptKicker*,LeftRamp*,RightRamp*,CryptRight*",
+  "domes-left": {"box": [0, 1380, 160, 1500], "scale": 2},
+  "domes-right": {"box": [780, 1380, 880, 1500], "scale": 2},
+  "dome-186": {"box": [780, 900, 870, 1050], "scale": 2}
+ }
+}
