@@ -206,8 +206,17 @@ class Mesh:
 
     def add(self, V, N, UV, T):
         V, N = np.asarray(V, float).reshape(-1, 3), np.asarray(N, float).reshape(-1, 3)
-        N = N / np.maximum(np.linalg.norm(N, axis=1), 1e-9)[:, None]
         T = np.asarray(T, int).reshape(-1, 3)
+        l = np.linalg.norm(N, axis=1)
+        if (l < 1e-6).any():                       # the tip of a dome, a corner two rows share: no slope of its own there. A normal of
+            f = np.cross(V[T[:, 1]] - V[T[:, 0]], V[T[:, 2]] - V[T[:, 0]])    # length 0 is a black hole on the screen, so take the faces round it
+            f = f * np.where((f * N[T].sum(1)).sum(1) < 0, -1, 1)[:, None]
+            g = np.zeros_like(V)
+            for i in range(3):
+                np.add.at(g, T[:, i], f)
+            g[np.linalg.norm(g, axis=1) < 1e-9] = [0, 0, 1]
+            N = np.where((l < 1e-6)[:, None], g, N)
+        N = N / np.maximum(np.linalg.norm(N, axis=1), 1e-9)[:, None]
         # winding: glTF is right handed with (x, height, y); there the triangle must face its normals
         g = V[:, [0, 2, 1]]
         c = np.cross(g[T[:, 1]] - g[T[:, 0]], g[T[:, 2]] - g[T[:, 0]])
