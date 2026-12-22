@@ -308,9 +308,12 @@ some spots on the bat the stroke turns that into 5 units or more. Elsewhere 1 ms
 numbers and `Table1.Friction` play no part (lesson 83 has every number and what is still a guess).
 - **Every test build** starts the script's random numbers from one fixed point, at load and again at every item (`ATSeed`), with
   difficulty and scatter 0. A **plain `flip:` shot** starts from a set ball state (`ATFlipPin`, from spec `flipper_shots.roll`); its repeats are
-  0, 0.25, -0.25, 0.5 and -0.5 ms along the roll, the same in every run, and other loose balls wait in the shooter lane
-  (`ATKeepClear`; built, not yet run in VPX). This makes runs comparable, **not identical**: at a bad spot one identical state still
-  ended in four places, up to 14 units apart. So never judge a fix by one shot; use x5 or more, before and after.
+  0, 0.25, -0.25, 0.5 and -0.5 ms along the roll, the same in every run, and other loose balls are held in the air over the
+  shooter lane (`ATKeepClear`; one lying there would move the shot by about 1 degree). This makes runs comparable, **not identical, and no script can**: the engine picks one of a few fixed end points at random
+  (the same ones on both machines), within 0.05 units at a good spot, up to 14 apart at a bad one. So never judge a fix by one shot: fire x5 or
+  more before and after, and compare which end points come up, not the average.
+- **A placed ball** (`shot:` items) skips the stroke and repeats best: five left orbits stayed within 1 unit for 0.5 s, the whole way
+  round, and only parted in the pops (rp8 g2).
 - **The suite keeps the natural roll**: it counts a hit rate over scattered repeats, which is what a player meets.
 - **`Build-Table.ps1 -AutoTest -RealRandom`** keeps what Gary's build has: difficulty 0.2, the parts' scatter, `Randomize`, plunger
   random 0.3, natural roll. Use it for the last proof before an install. Real builds always have all of it (the switch refuses one).

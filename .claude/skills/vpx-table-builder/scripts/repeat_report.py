@@ -99,6 +99,10 @@ def main(paths):
             d = [(sum(q[2] for q in v) / 2, abs(v[0][1] - v[1][1])) for v in spots.values() if len(v) == 2]
             print('  scan %-26s %d spots, two shots each: at y 1050 they are apart by a median of %.1f, worst %.1f; over 2 units at %d spots (ball x %s)' % (
                 name, len(d), st.median(q[1] for q in d), max(q[1] for q in d), sum(q[1] > 2 for q in d), ' '.join('%.0f' % q[0] for q in d if q[1] > 2) or '-'))
+        for (_, start, name), g in groups.items():   # few end points: the engine chose between them, so compare the sets, not the averages
+            e = collections.Counter(round(s['x1400'], 2) for s in g if s.get('x1400') is not None)
+            if 1 < len(e) <= 6 and '_sw' not in name:
+                print('  ends %s %s at y 1400: %s' % (start, name, ', '.join('%.2f x%d' % q for q in sorted(e.items()))))
         for name, vals in live.items():            print('  live %s: %s' % (name, vals))
 
 

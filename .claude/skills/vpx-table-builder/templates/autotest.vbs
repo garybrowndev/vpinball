@@ -755,10 +755,10 @@ End Sub
 ' one cradle point end about 0.1 apart (0.3 ms of roll), and at some spots on the bat the stroke makes 5 units of that at y 1400
 ' (rp2 b1). So the state is set as the bat fires: touching the bat at the asked %, at the speed a ball rolled down from the cradle
 ' has there (BldFlipRoll: speed^2 = k x (distance along the bat - d0), measured), fully rolling. The repeats fire 0, 0.25, -0.25,
-' 0.5, -0.5 ms along the roll, the same ones in every run. It is not a full cure: at a bad spot one identical state still ended in
-' 4 places up to 14 apart at y 1400 (rp5 e0). The suite and -RealRandom builds keep the natural roll
+' 0.5, -0.5 ms along the roll, the same ones in every run. It is not a full cure, and a script has none: the
+' engine picks one of a few fixed end points at random, up to 14 apart at y 1400 at a bad spot (rp5 e0, rp8 g1). The suite and -RealRandom builds keep the natural roll
 Dim atFlipSeen : Set atFlipSeen = CreateObject("Scripting.Dictionary")   ' shot name -> how often it was fired in this run
-' One ball for a flipper shot: any other loose ball waits in the shooter lane until the shot's path ends (rp3 d2: a ball the game
+' One ball for a flipper shot: any other loose ball is held over the shooter lane until the shot's path ends (rp3 d2: a ball the game
 ' kicked out of the crypt stopped a 50 % shot dead at 380,1679, in one run of two). Balls in locks and on the plunger stay. Not in
 ' the suite, nor in a -RealRandom build: they play with whatever is on the table
 Dim atClear : atClear = False   ' others are being held now: they rest by design (ATRestSpot)
@@ -776,7 +776,9 @@ Sub ATKeepClear
 		For Each r In atRest
 			If Abs(b(i).X - r(0)) < 40 And Abs(b(i).Y - r(1)) < 40 Then held = True
 		Next
-		If Not held Then ATPlace b(i), pk(0), pk(1) - 60 * n, 0, 0 : n = n + 1
+		' in the air, touching nothing: a ball lying in the lane has contacts, and each of them cuts the engine's 1 ms step for every ball on
+		' the table, the shot's too (PhysicsSimulateCycle takes the earliest hit of all balls)
+		If Not held Then ATPlace b(i), pk(0), pk(1) - 60 * n, 0, 0 : b(i).Z = 100 : n = n + 1
 	Next
 End Sub
 
