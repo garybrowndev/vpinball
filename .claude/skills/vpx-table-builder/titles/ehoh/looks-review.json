@@ -1,0 +1,73 @@
+{
+  "_about": "What table_view.py shows: the whole table with every looks part there is, as the player sees it, beside the LE's photo. Pictures stay in 'out' on SERVER. 'hide' in 'add' = the plain blocks of the spec that part stands for (not drawn; the build decides for itself in looks-ehoh.json). A part the build already holds is drawn from the build.",
+  "builds": "F:/Spike2/builder/elvira/build",
+  "work": "F:/Spike2/builder/elvira",
+  "out": "F:/Spike2/builder/elvira/review/looks/view",
+  "blender": "F:/Spike2/builder/tools/blender-5.3.1/Blender Foundation/Blender 5.3/blender.exe",
+  "photo": {
+    "file": "source/stern-site/cf9b4a57fcc2327a16b2537a64f5c036.webp",
+    "cam": [3551.779977, -0.3275715137, -0.0002783548397, -0.003091854419, -529.2057948, -1140.887586, 2550.171819, 1343.719777, 2128.48291],
+    "cam_src": "looks-ehoh.json: 65 inserts, 0.4 units off on average",
+    "scale": 0.5
+  },
+  "add": [
+    {
+      "parts": "models/house/house-parts.json",
+      "by": "claude/elvira-house3d",
+      "hide": ["HouseRamp*", "HouseBase*", "HouseRoof", "HouseTop*", "HouseLowPlate", "HouseDiverter", "HouseLeftWing"]
+    },
+    {"parts": "models/crypt/crypt-parts.json", "by": "claude/elvira-crypt3d-55aaf4", "hide": ["CryptBox", "CryptDoor"], "turn": {"CryptScoop": ["x", -12.3]}},
+    {"parts": "models/crypt/kickerhood-parts.json", "by": "claude/elvira-crypt3d-55aaf4", "hide": ["CryptKicker*"]},
+    {"parts": "models/trunk/trunk-parts.json", "by": "claude/elvira-crypt3d-55aaf4", "hide": ["LeftRampReturnTrunk"]},
+    {"parts": "models/signs/forsale-parts.json", "by": "claude/elvira-crypt3d-55aaf4"},
+    {"parts": "models/signs/beastbooster-parts.json", "by": "claude/elvira-crypt3d-55aaf4", "hide": ["sw81"]},
+    {"parts": "models/backpanel/backpanel-parts.json", "by": "claude/elvira-backpanel", "fresh": true},
+    {"parts": "models/backpanel/sides-parts.json", "by": "claude/elvira-backpanel", "fresh": true},
+    {"models": "looks-models.json", "from": "claude/elvira-models", "by": "claude/elvira-models"},
+    {"hardware": "looks-hardware.json"}
+  ],
+  "views": {
+    "today": {"say": "today: 85 % of the house"},
+    "whole-house-5": {"say": "ScaleX 1.00, PlayerX 83: whole house, 5 % shorter", "scale": [1.0, 1.2, 1.0], "pos": [83, 0, 0]},
+    "whole-house-10": {"say": "ScaleX 0.95, PlayerX 24: whole house and apron, 9.5 % shorter", "scale": [0.95, 1.2, 1.0], "pos": [24, 0, 0]}
+  },
+  "hide": [],
+  "try": {
+    "_why": "13 sensors that are light beams on the machine (spec.json 'src') and no wires; steel walls whose flat top (h 60) lies over the printed plastics (h 50 to 58)",
+    "hide": ["Backdoor", "CryptEnter", "HouseTop", "TrunkEnter", "TrunkMouth", "sw34", "sw35", "sw39", "sw40", "sw41", "sw43", "sw71", "sw76"],
+    "no_top": ["TopLeftArc", "TopRightArc", "TrunkBackGuide", "TrunkBlock", "ShooterLaneWall", "LeftOrbitLowerGuide", "LeftOrbitDivider", "LeftRampGuide", "RightBankBlockTop", "RightOrbitGuide", "CryptRightWall"]
+  },
+  "materials": {
+    "Playfield": {"_why": "looks-light.json proposes white and less sheen; the builds up to r180m71 still have 180 grey, which makes everything printed 2.2 times brighter than the playfield", "base_color": 16777215, "glossy_color": 3158064}
+  },
+  "by": {
+    "Playfield": "claude/elvira-looks",
+    "LookRamp*": "claude/elvira-ramps-look-96873f",
+    "House*": "claude/elvira-house3d",
+    "BackPanel*": "claude/elvira-backpanel",
+    "Side*": "claude/elvira-backpanel",
+    "CryptSkull": "claude/elvira-models",
+    "GargoyleHouse*": "claude/elvira-models",
+    "GargoyleCrypt*": "claude/elvira-models",
+    "TrunkBox": "claude/elvira-crypt3d-55aaf4",
+    "TrunkLid": "claude/elvira-crypt3d-55aaf4",
+    "ForSaleSign": "claude/elvira-crypt3d-55aaf4",
+    "BeastBooster*": "claude/elvira-crypt3d-55aaf4",
+    "KickerHood": "claude/elvira-crypt3d-55aaf4",
+    "Crypt*": "claude/elvira-crypt3d-55aaf4",
+    "*": "claude/elvira-plastics"
+  },
+  "ways_src": "real ball paths of the suite test of build r170m611 (2026-12-22): shots that repeat a good aim",
+  "ways": {
+    "plunge": {"log": "build/r170m611/suite1/run0/at.log", "track": "plunge:*", "least": 2},
+    "left orbit": {"log": "build/r170m611/suite1/run1/at.log", "track": "aim:left orbit:*:rep", "y": [0, 1000], "least": 2},
+    "right loop": {"log": "build/r170m611/suite1/run3/at.log", "track": "aim:right loop:*:rep", "y": [0, 1000], "least": 2},
+    "left ramp": {"log": "build/r170m611/suite1/run2/at.log", "track": "aim:left ramp:*:rep", "x": [0, 300], "y": [0, 1500], "least": 2},
+    "right ramp": {"log": "build/r170m611/suite1/run1/at.log", "track": "aim:right ramp:*:rep", "x": [540, 952], "y": [0, 1500], "least": 2},
+    "house": {"log": "build/r170m611/suite1/run3/at.log", "track": "aim:house:*:rep", "x": [200, 640], "y": [0, 520], "least": 2},
+    "crypt": {"log": "build/r170m611/suite1/run2/at.log", "track": "aim:crypt:*:rep", "x": [560, 830], "y": [500, 1000], "least": 2},
+    "garage": {"log": ["build/r170m611/suite1/run2/at.log", "build/r170m611/suite1/run3/at.log"], "track": "aim:garage *:rep", "x": [100, 340], "y": [0, 600], "least": 2},
+    "trunk": {"log": "build/r170m611/suite1/run2/at.log", "track": "aim:trunk lock:*:rep", "x": [0, 300], "y": [850, 1300], "least": 2},
+    "for sale": {"log": "build/r170m611/suite1/run2/at.log", "track": "aim:for sale target:*:rep", "x": [440, 640], "y": [330, 700], "least": 2}
+  }
+}

@@ -132,6 +132,9 @@ def main():
         if d:
             bad.append('table.json differs in %s' % ', '.join(sorted(d)))
         s1, s2 = (open(p, encoding='utf-8').read().rstrip() for p in (os.path.join(tmp, 'pack', 'script.vbs'), os.path.join(build, 'pack', 'script.vbs')))
+        shown = re.compile(r' : (\w+)\.Visible = [^:\n]*?(?= :|\n)')     # hidden parts: looks_build.py takes their Visible lines out
+        gone = {m[1] for m in shown.finditer(s1)} - {m[1] for m in shown.finditer(s2)}
+        s1 = shown.sub(lambda m: '' if m[1] in gone else m[0], s1)
         extra = s2[len(s1):].strip() if s2.startswith(s1) else None
         if extra is None:
             bad.append('the script differs before the looks block')
@@ -140,6 +143,8 @@ def main():
             for n in re.findall(r'(?m)^\s*(?:If .*? Then )?(\w+)\.\w+ = ', extra):
                 if n not in mine:
                     bad.append('the looks block sets a property of %s' % n)
+        if gone:
+            say.append('no longer drawn, solid as before: %s' % ', '.join(sorted(gone)))
         say.append('against the table without looks: %d parts the same but for their looks (%d hidden or repainted: %s); %s more, none can touch a ball; script %s' % (
             len(old & new), len(dressed), ', '.join(dressed) or '-', ', '.join('%d %s' % (n, k) for k, n in sorted(kinds.items())) or 'no part', 'the same' if not extra else 'the same + %d lines that move looks parts' % len(extra.splitlines())))
     finally:

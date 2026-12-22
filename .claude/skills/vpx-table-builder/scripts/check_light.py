@@ -77,18 +77,23 @@ def main():
     if 'dark' not in pic: sys.exit('no dark still')
     lamps = pic.get('inserts', pic.get('all')); dark = pic['dark']; hh, ww = dark.shape[:2]
     L = M.read_lights(a.pack); ins = [p for p in L if not p['bulb']]
-    v = J['test']['view']; H = fit([q[:2] for q in v['points']], [[q[2] * ww, q[3] * hh] for q in v['points']])
     diff = np.abs(lamps - dark).sum(-1)
-    for it, win in enumerate((40, 24, 14)):   # each lit insert pulls the fit to its own middle
-        P, Q = [], []
-        for p, (u, w) in zip(ins, place(H, [(p['x'], p['y']) for p in ins])):
-            u, w = int(u), int(w)
-            if not (win < u < ww - win and win < w < hh - win) or p['radius'] > 45: continue
-            k = diff[w - win:w + win + 1, u - win:u + win + 1]; m = k > max(40, .3 * k.max())
-            if m.sum() < 40 or m[[0, -1]].mean() > .3: continue
-            y, x = np.nonzero(m); P.append((p['x'], p['y'])); Q.append((u - win + x.mean(), w - win + y.mean()))
-        H = fit(P, Q); e = np.hypot(*(place(H, P) - Q).T); keep = e < max(3., 3 * np.median(e)); H = fit(np.array(P)[keep], np.array(Q)[keep]); e = e[keep]
-    say(f'playfield found in the still from {keep.sum()} of {len(ins)} inserts, median miss', float(np.median(e)), None, 3, ' px')
+
+    def find(points):   # each lit insert pulls the fit to its own middle, looked for in a window that fits its size on the picture
+        H = fit([q[:2] for q in points], [[q[2] * ww, q[3] * hh] for q in points])
+        for win in (30, 20, 14, 14):
+            P, Q = [], []
+            for p, (u, w), (u1, _) in zip(ins, place(H, [(p['x'], p['y']) for p in ins]), place(H, [(p['x'] + p['radius'], p['y']) for p in ins])):
+                u, w, k = int(u), int(w), max(win, int(1.4 * abs(u1 - u)))
+                if not (k < u < ww - k and k < w < hh - k) or p['radius'] > 45: continue
+                d = diff[w - k:w + k + 1, u - k:u + k + 1]; m = d > max(40, .3 * d.max())
+                if m.sum() < 40 or m[[0, -1]].mean() > .3: continue
+                y, x = np.nonzero(m); P.append((p['x'], p['y'])); Q.append((u - k + x.mean(), w - k + y.mean()))
+            if len(P) < 8: return H, np.array([99.])
+            H = fit(P, Q); e = np.hypot(*(place(H, P) - Q).T); keep = e < max(3., 3 * np.median(e)); H = fit(np.array(P)[keep], np.array(Q)[keep])
+        return H, np.hypot(*(place(H, np.array(P)[keep]) - np.array(Q)[keep]).T)
+    H, e = max((find(v) for v in J['test']['view']['points'].values()), key=lambda r: len(r[1]) / (1 + np.median(r[1])))   # the view that fits
+    say(f'playfield found in the still from {len(e)} of {len(ins)} inserts, median miss', float(np.median(e)), None, 3, ' px')
 
     env = M.read_hdr(glob.glob(os.path.join(a.pack, 'images', t['env_image'] + '.hdr'))[0])
     lf = [f for f in glob.glob(os.path.join(a.pack, 'images', t['image_color_grade'] + '.*')) if not f.endswith('.json')] if t['image_color_grade'] else []

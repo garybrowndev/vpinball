@@ -81,7 +81,18 @@ if ($inBall) { $inBall; throw "audit: $($inBall.Count) part(s) reach into the ba
 Step 7 'sidecars'
 $tp = Join-Path $skill 'templates'
 Copy-Item (Join-Path $tp 'spike2-table.ini') (Join-Path $out "$stem.ini")
-(Get-Content (Join-Path $tp 'spike2-lcd.nix') -Raw).Replace('%TITLE%', $s.table.table_name) | Set-Content (Join-Path $out "$stem.nix") -NoNewline -Encoding utf8
+$light = if ($s.table.looks_file) { (Get-Content (Join-Path (Split-Path $spec) $s.table.looks_file) -Raw | ConvertFrom-Json).light }
+if ($light) {   # the light plan's lines: "ini": {"Player": {"DynamicAO": {"value": 0}}}. A section is added to the one that is there
+   $ini = [Collections.Generic.List[string]](Get-Content (Join-Path $out "$stem.ini"))
+   $plan = (Get-Content (Join-Path (Split-Path $spec) $light) -Raw | ConvertFrom-Json).ini
+   foreach ($sec in $plan.PSObject.Properties | Where-Object Name -notlike '_*') {
+      if (-not $ini.Contains("[$($sec.Name)]")) { $ini.Add(''); $ini.Add("[$($sec.Name)]") }
+      foreach ($v in $sec.Value.PSObject.Properties) { $ini.Insert($ini.IndexOf("[$($sec.Name)]") + 1, "$($v.Name) = $($v.Value.value)") }
+   }
+   $ini | Set-Content (Join-Path $out "$stem.ini") -Encoding utf8
+}
+$dw, $dh = $s.table.display ?? (1360, 768)   # the game's own display in pixels: 1360 x 768 on most, 800 x 480 on Bond 60th and the Home Editions
+(Get-Content (Join-Path $tp 'spike2-lcd.nix') -Raw).Replace('%TITLE%', $s.table.table_name).Replace('%W%', $dw).Replace('%H%', $dh) | Set-Content (Join-Path $out "$stem.nix") -NoNewline -Encoding utf8
 Step 8 'build info'
 # what this build was made from: the spec (copied beside it) and the generator. Install-Cabinet.ps1 installs a build only
 # when a passing suite report (Suite-Test.ps1) has the same two hashes: an AUTOTEST build and the real build of one spec
@@ -94,8 +105,8 @@ if ($s.table.sounds) {   # the sounds are part of the build too: their script, t
 }
 if ($s.table.looks_file) {   # and the looks: every script that draws, the title's looks file and the files it adds
    $lj = Join-Path (Split-Path $spec) $s.table.looks_file
-   $genFiles += @('looks_build.py', 'playfield_image.py', 'continue_art.py', 'looks_camera.py', 'plastics_image.py', 'plates.py', 'ramp_look.py' | ForEach-Object { Get-Item (Join-Path $PSScriptRoot $_) }) + @(Get-Item $lj)
-   $genFiles += @((Get-Content $lj -Raw | ConvertFrom-Json).add.file | Sort-Object -Unique | ForEach-Object { Get-Item (Join-Path (Split-Path $spec) $_) })
+   $genFiles += @('looks_build.py', 'playfield_image.py', 'continue_art.py', 'looks_camera.py', 'plastics_image.py', 'plates.py', 'ramp_look.py', 'place_models.py', 'toy_mesh.py', 'toy_cam.py', 'hardware_look.py', 'pack_view.py', 'hardware_mesh.py', 'apply_light.py' | ForEach-Object { Get-Item (Join-Path $PSScriptRoot $_) }) + @(Get-Item $lj)
+   $genFiles += @(@((Get-Content $lj -Raw | ConvertFrom-Json).add.file) + (Get-Content $lj -Raw | ConvertFrom-Json).light | Where-Object { $_ } | Sort-Object -Unique | ForEach-Object { Get-Item (Join-Path (Split-Path $spec) $_) })
 }
 $genHash = (Get-FileHash -InputStream ([IO.MemoryStream]::new([Text.Encoding]::UTF8.GetBytes((($genFiles | ForEach-Object { "$($_.Name) $((Get-FileHash $_.FullName).Hash)" }) -join "`n"))))).Hash
 [ordered]@{ rev = $Rev; autotest = [bool]$AutoTest; real_random = [bool]$RealRandom; spec_sha256 = (Get-FileHash $spec).Hash; generator_sha256 = $genHash
