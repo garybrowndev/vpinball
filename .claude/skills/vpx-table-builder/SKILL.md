@@ -230,7 +230,7 @@ are only the `phys:` items (`templates/autotest-physics.vbs`) plus the flipper s
 4/6/16/30, empty-bat swing time, key-to-coil delay through the ROM, a ball down the inlane onto a held bat, cradle
 bounces, live catch at bat-up offsets, tap passes, and every flipper shot's exit angle and speed. The generator picks
 each bounce item's approach (no other part in the way) and stops if a part has none: that part may be walled in
-(lesson 69). `Play-Test -Vpw on|off` forces the F12 option in every copy (`AT_VPW`), so one build gives both sides;
+(lesson 76). `Play-Test -Vpw on|off` forces the F12 option in every copy (`AT_VPW`), so one build gives both sides;
 `scripts/physics_report.py <build> <tag on> <tag off>` writes `physics-report.md`, summary table first, and exits 1 on a
 failed check. Run both sides on the cabinet (3 copies, about 7 minutes a side): on a busy SERVER game time runs ahead of the
 physics, so key to coil read 41 ms against 2.8 and bats fired late (r93pp; the report leaves such shots out and counts them).
