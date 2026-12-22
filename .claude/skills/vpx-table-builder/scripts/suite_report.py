@@ -37,6 +37,7 @@ TRY = re.compile(r'AIM (.+?) try (\d+) (\w+) pct (-?[\d.]+) fired (-?\d+) ms (-?
 WIN = re.compile(r'AIM (.+?) window (-?[\d.]+)-(-?[\d.]+) % \((-?\d+)-(-?\d+) ms[^)]*\), width ([\d.]+) %, centre (-?[\d.]+) %, holes ([^,]*), (\d+) tries off the pattern(.*)')
 COIL_OUT = re.compile(r'coil (\d+) \S+ out, balls \d+')
 VPW = re.compile(r'(?:BLD )?VPW physics (?:forced )?(on|off)\b')
+MOVE = re.compile(r'AIM (.+?) recentre (-?[\d.]+) -> (-?[\d.]+) %')
 REP = re.compile(r'AIM (.+?) repeats (\d+)/(\d+) at (-?[\d.]+) %')
 TR = re.compile(r'TR (-?\d+),(-?\d+)(?:,(-?[\d.]+))?(?:,(-?[\d.]+),(-?[\d.]+)(?:,(-?[\d.]+))?)?')
 STUCK = re.compile(r'STUCK (\w+) (-?\d+),(-?\d+) after (.+)')
@@ -114,12 +115,18 @@ def parse(log, R):
                 R['tries'].setdefault(t.group(1), []).append({
                     'try': key(t.group(1)) + int(t.group(2)), 'phase': t.group(3), 'pct': float(t.group(4)), 'fired': int(t.group(5)),
                     'ms': int(t.group(6)), 'balls': int(t.group(7) or 1), 'result': t.group(8), 'first': t.group(9), 'side': t.group(10),
-                    'miss': int(t.group(11)), 'how': t.group(12) or '', 'drained': bool(t.group(13))})
+                    'miss': int(t.group(11)), 'how': t.group(12) or '', 'drained': bool(t.group(13)), 'log': log})
             elif WIN.match(msg):
                 w = WIN.match(msg)
                 R['window'][w.group(1)] = {'lo': float(w.group(2)), 'hi': float(w.group(3)), 'ms_lo': int(w.group(4)),
                                            'ms_hi': int(w.group(5)), 'width': float(w.group(6)), 'centre': float(w.group(7)), 'holes': w.group(8).strip(),
                                            'odd': int(w.group(9)), 'note': w.group(10).strip(', ')}
+            elif MOVE.match(msg):   # the repeats start anew at a better %: the ones before were still searching
+                r = MOVE.match(msg)
+                for x in R['tries'].get(r.group(1), []):
+                    if x['phase'] == 'rep' and x['log'] == log:
+                        x['phase'] = 'near'
+                R['moved'][r.group(1)] = float(r.group(3))
             elif REP.match(msg):
                 r = REP.match(msg)
                 R['repeats'][r.group(1)] = (int(r.group(2)), int(r.group(3)), float(r.group(4)))
@@ -314,7 +321,7 @@ def end_ok(track, made_at, end):
 
 def new_run():
     return {'tracks': {}, 'tries': {}, 'window': {}, 'repeats': {}, 'bad': {}, 'drops': {}, 'done': 0, 'errors': {}, 'stuck': [],
-            'plays': [], 'stream': {}, 'logs_of': {}}
+            'plays': [], 'stream': {}, 'logs_of': {}, 'moved': {}}
 
 
 def judged(tr, shot, way=None):
@@ -517,6 +524,8 @@ def main(logs, bg, out, spec_path, build):
                     name, start['scenario'], ' '.join(map(str, sp['switches'])) or '-', ' '.join(map(str, sp['right'])) or '-', t['try'], t['pct'], kind, sp['then']))
         win = ('%g-%g %% (%d-%d ms), centre %g' % (w['lo'], w['hi'], w['ms_lo'], w['ms_hi'], w['centre'])) if w else 'fixed at %g %%' % s['at'] if s.get('at') is not None else '-'
         width = ('%g %% = %.1f units' % (w['width'], w['width'] * L / 100)) if w else '-'
+        if name in R['moved']:
+            why.append('repeats moved to %g %%' % R['moved'][name])
         if w and w['note']:
             why.append(w['note'])
         if w and w['holes'] not in ('', 'none'):

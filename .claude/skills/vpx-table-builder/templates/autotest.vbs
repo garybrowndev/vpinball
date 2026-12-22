@@ -77,7 +77,7 @@ Dim atAimArmed, atAimFired, atAimFirstSw, atAimFire, atAimFireT, atAimP1, atAimP
 Dim atFireState : atFireState = ""
 Dim atAimRes, atAimU, atAimLast, atBackSince, atAimBalls, atCrowdSince, atFreed : atBackSince = 0 : atCrowdSince = 0 : atFreed = False
 Dim atLastSw : atLastSw = 0
-Dim atAimOdd, atAimSkips, atAimTries, atAimCentre, atTrackRescued, atDropOn, atDropT0, atDropWhere, atDropY0, atDropSkipBack, atSuiteDone, atAimNear, atAimSet, atAimReady : atAimSet = False : atAimReady = False
+Dim atAimOdd, atAimSkips, atAimTries, atAimCentre, atTrackRescued, atDropOn, atDropT0, atDropWhere, atDropY0, atDropSkipBack, atSuiteDone, atAimNear, atAimTally, atAimMoved, atAimSet, atAimReady : atAimSet = False : atAimReady = False
 atAimName = "" : atAimArmed = False : atAimFired = False : atAimFirstSw = -1 : atTrackRescued = False
 atDropOn = False : atDropSkipBack = False : atSuiteDone = False : atDropWhere = ""
 If atShards > 1 Then ATShardSplit
@@ -198,6 +198,7 @@ Sub AimBegin(n, am)
 	atAimName = n : atAimPhase = 0 : atAimTry = 0 : atAimPct = am(4) : atAimTries = 0 : atAimNear = 0
 	atAimMissLo = am(5) - 0.5 : atAimMissHi = am(6) + 0.5 : atAimHitMin = -999 : atAimHitMax = -999
 	atAimRep = 0 : atAimRepHits = 0 : atAimFired = False : atAimSkips = 0 : atAimOdd = 0 : atAimMsLo = 0 : atAimMsHi = 0
+	Set atAimTally = CreateObject("Scripting.Dictionary") : atAimMoved = 0   ' 2 x pct -> Array(hits, tries), every judged try
 	Set atAimRes = CreateObject("Scripting.Dictionary")   ' 2 x pct -> "H" / "M": every judged try, for the window's holes
 	If am(8) <> -999 Then atAimPhase = 4 : atAimCentre = am(8) : ATLog "AIM " & Mid(n, 5) & " fixed at " & am(8) & " %: no search, only repeats"   ' a shot that changes the game (a lock, an open lid): a search would use it up
 	ATLog "AIM " & Mid(n, 5) & " begin: " & am(0) & " flipper, proof switch " & am(1) & ", aim point " & am(2) & "," & am(3) & ", first try " & am(4) & "%, range " & am(5) & "-" & am(6) & "%"
@@ -249,6 +250,8 @@ Function AimNext(am, r)
 	End If
 	If r <> "" Then
 		atAimSkips = 0
+		If Not atAimTally.Exists(CLng(p * 2)) Then atAimTally(CLng(p * 2)) = Array(0, 0)
+		atAimTally(CLng(p * 2)) = Array(atAimTally(CLng(p * 2))(0) + IIf(r = "HIT", 1, 0), atAimTally(CLng(p * 2))(1) + 1)
 		If atAimPhase = 4 Then
 			atAimRep = atAimRep + 1
 			If r = "HIT" Then atAimRepHits = atAimRepHits + 1
@@ -308,6 +311,15 @@ Function AimNext(am, r)
 			Case 4
 				' the same % scatters (builder, 2026-12-21: a hit rate over more repeats, not one exact aim point): the centre and 0.5 %
 				' either side in turn, about 1.6 ms (a real Fish Tales' button to coil took 0.8-4.2 ms, tiltforums 3212 #52). All hit: enough; else twice as many
+				' fewer than half of the first round: one lucky hit can put the centre beside the shot (rs23-ready: the garage target at
+				' 61.5 %, 1 of 7, with 61 % at 3 of 4). Move to the best % so far, once or twice, and count anew from there
+				If atAimRep = am(7) And atAimRepHits * 2 < atAimRep And atAimMoved < 2 Then
+					Dim bp : bp = AimBest(am)
+					If bp <> atAimCentre Then
+						ATLog "AIM " & nm & " recentre " & atAimCentre & " -> " & bp & " % after " & atAimRepHits & "/" & atAimRep
+						atAimCentre = bp : atAimMoved = atAimMoved + 1 : atAimRep = 0 : atAimRepHits = 0
+					End If
+				End If
 				If atAimRep >= am(7) And (atAimRepHits = atAimRep Or atAimRep >= 2 * am(7)) Then ATLog "AIM " & nm & " repeats " & atAimRepHits & "/" & atAimRep & " at " & atAimCentre & " %" : Exit Function
 				AimNext = atAimCentre + Array(0, 0.5, -0.5)(atAimRep Mod 3)
 				If AimNext < am(5) Then AimNext = am(5)
@@ -328,6 +340,21 @@ Function AimNext(am, r)
 				End If
 		End Select
 	Loop
+End Function
+
+' the % with the best hit rate so far, together with its neighbours 0.5 % either side (what the repeats shoot at)
+Function AimBest(am)
+	Dim k, j, h, n, sc, top : top = -1 : AimBest = atAimCentre
+	For k = CLng(am(5) * 2) To CLng(am(6) * 2)
+		h = 0 : n = 0
+		For j = k - 1 To k + 1
+			If atAimTally.Exists(j) Then h = h + atAimTally(j)(0) : n = n + atAimTally(j)(1)
+		Next
+		If n > 0 And atAimTally.Exists(k) Then
+			sc = (h + 0.5) / (n + 1)   ' one lucky hit out of one does not beat 3 of 4
+			If sc > top Then top = sc : AimBest = k / 2
+		End If
+	Next
 End Function
 
 ' the try's path, every 1 ms from the moment the ball is 40 units off the bat: where it crosses the aim point's depth (the
