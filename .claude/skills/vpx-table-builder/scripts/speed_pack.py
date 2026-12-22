@@ -111,8 +111,8 @@ End Sub
 Sub SpdOff(s, off)   ' off = True: take it away; False: put it back
 	Dim v : v = CStr(Not off)
 	Select Case s
-		Case "ao off" : Table1.EnableAO = SpdYes(off)
-		Case "ssr off" : Table1.EnableSSR = SpdYes(off)
+		Case "ao off" : If off Then Table1.EnableAO = 0 Else Table1.EnableAO = {a.ao}
+		Case "ssr off" : If off Then Table1.EnableSSR = 0 Else Table1.EnableSSR = {a.ssr}
 		Case "bloom off" : If off Then Table1.BloomStrength = 0 Else Table1.BloomStrength = {a.bloom}
 		Case "reflection off" : If off Then Table1.PlayfieldReflectionStrength = 0 Else Table1.PlayfieldReflectionStrength = {a.refl}
 		Case "inserts off" : SpdProp spd_inserts, "Visible", v
@@ -156,8 +156,6 @@ Sub SpdOff(s, off)   ' off = True: take it away; False: put it back
 			SpdOff "clear parts off", off : SpdOff "small parts off", off : SpdOff "ball off", off : SpdOff "lamp faces off", off
 	End Select
 End Sub
-Function SpdYes(off) : SpdYes = 1 : If off Then SpdYes = 0
-End Function
 Sub SpdNext
 	Dim l : l = Split(spdSteps, "|")
 	If spdI >= 0 Then SpdOff l(spdI), False
@@ -173,15 +171,19 @@ End Sub''')
 def main():
     p = argparse.ArgumentParser(); p.add_argument('--pack', required=True); p.add_argument('--out', required=True)
     p.add_argument('--step', type=int, default=2500); p.add_argument('--boot', type=int, default=14000, help='from 12 s on the game is up and its LCD runs at 60 pictures a second')
+    p.add_argument('--still-ao', action='store_true', help="the table's .ini has DynamicAO = 0: ambient occlusion costs nothing per frame, so its steps are left out")
     p.add_argument('--hold', type=int, default=0, help='no steps: only the base, this many ms')
     p.add_argument('--x', type=float, default=476); p.add_argument('--y', type=float, default=1480); p.add_argument('--radius', type=float, default=100)
     p.add_argument('--speed', type=float, default=1852, help='VPX units per second (1852 = 1 m/s)')
     a = p.parse_args()
     if os.path.exists(a.out): sys.exit(f'exists (new folders only): {a.out}')
     g = read(a.pack); t = json.load(open(os.path.join(a.pack, 'table.json'), encoding='utf-8'))
+    a.ssr, a.ao = int(t['enable_SSR']), int(t['enable_AO'])
     a.bloom, a.refl = round(t['bloom_strength'], 4), int(t['playfield_reflection_strength'])
     sh = {json.load(open(os.path.join(a.pack, 'parts', n + '.json'), encoding='utf-8'))['shadows'] for n in g['bulbs']}
     a.steps = [x for x in STEPS if not (x == 'fill lights off' and not any(FILL.match(n) for n in g['bulbs']) or x == 'lamp faces off' and not g['faces'] or x == 'ball shadows on' and sh == {1} or x == 'ball shadows off' and sh <= {0})]
+    gone = [n for n, on in (('ssr', a.ssr), ('ao', a.ao and not a.still_ao)) if not on]   # already off in this build: such a step shows nothing
+    a.steps = [x for x in a.steps if x == 'everything off' or not set(x.removesuffix(' off').split('+')) & set(gone)]
     if a.hold: a.steps = []
     src = open(os.path.join(a.pack, 'script.vbs'), encoding='utf-8', newline='').read()
     for need in ('BallRelease', 'L11'):

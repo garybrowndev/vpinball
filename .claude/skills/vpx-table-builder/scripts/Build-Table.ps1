@@ -3,7 +3,7 @@
 # Steps (each prints its receipt; the build stops at the first failure):
 #   1. gen_table.py: spec -> VPZ folder pack           5. round trip: .vpx -> pack, diff against the generated pack
 #   2. Test-VbsSyntax: compile check + name clashes     6. -Audit: no part-load errors
-#   3. -Convert pack -> .vpx (pinned cabinet exe)       7. sidecars: <stem>.ini / <stem>.nix beside the .vpx
+#   3. -Convert pack -> .vpx (pinned cabinet exe)       7. sidecars: <stem>.ini / .nix (/ .directb2s) beside the .vpx
 #   4. (no sidecar .vbs is ever written: the pack's script.vbs is the one script source - critic D2)
 #   8. -AutoTest: load check, a short run (Play-Test -Tag loadcheck); a script Runtime error in its log fails the build
 #   Step 2 also fails on a script-level name that hides a VBScript built-in (atN = Atn: names ignore case)
@@ -93,6 +93,16 @@ if ($light) {   # the light plan's lines: "ini": {"Player": {"DynamicAO": {"valu
 }
 $dw, $dh = $s.table.display ?? (1360, 768)   # the game's own display in pixels: 1360 x 768 on most, 800 x 480 on Bond 60th and the Home Editions
 (Get-Content (Join-Path $tp 'spike2-lcd.nix') -Raw).Replace('%TITLE%', $s.table.table_name).Replace('%W%', $dw).Replace('%H%', $dh) | Set-Content (Join-Path $out "$stem.nix") -NoNewline -Encoding utf8
+$bgHash = ''
+$bg = Join-Path (Split-Path $spec) 'backglass.json'
+if ($s.table.looks_file -and (Test-Path -LiteralPath $bg)) {   # B2S Server shows <stem>.directb2s on the backglass screen (backglass.py). The test tools copy only .ini and .nix: no backglass in tests
+   $b = Get-Content -LiteralPath $bg -Raw | ConvertFrom-Json
+   $bf = Join-Path $b.root "$($b.out).directb2s"
+   if (-not (Test-Path -LiteralPath $bf)) { throw "backglass.json: $bf is not there. Make it: python -X utf8 scripts/backglass.py build $bg" }
+   Copy-Item -LiteralPath $bf -Destination (Join-Path $out "$stem.directb2s")
+   $bgHash = (Get-FileHash -LiteralPath $bf).Hash
+   "backglass: $bf"
+}
 Step 8 'build info'
 # what this build was made from: the spec (copied beside it) and the generator. Install-Cabinet.ps1 installs a build only
 # when a passing suite report (Suite-Test.ps1) has the same two hashes: an AUTOTEST build and the real build of one spec
@@ -110,7 +120,7 @@ if ($s.table.looks_file) {   # and the looks: every script that draws, the title
 }
 $genHash = (Get-FileHash -InputStream ([IO.MemoryStream]::new([Text.Encoding]::UTF8.GetBytes((($genFiles | ForEach-Object { "$($_.Name) $((Get-FileHash $_.FullName).Hash)" }) -join "`n"))))).Hash
 [ordered]@{ rev = $Rev; autotest = [bool]$AutoTest; real_random = [bool]$RealRandom; spec_sha256 = (Get-FileHash $spec).Hash; generator_sha256 = $genHash
-   generator_files = @($genFiles.Name); looks_sha256 = $(if ($s.table.looks_file) { (Get-FileHash (Join-Path (Split-Path $spec) $s.table.looks_file)).Hash } else { '' }); git_head = (git rev-parse HEAD); git_dirty = [bool](git status --porcelain -- $skill); built = (Get-Date -Format s) } |
+   generator_files = @($genFiles.Name); looks_sha256 = $(if ($s.table.looks_file) { (Get-FileHash (Join-Path (Split-Path $spec) $s.table.looks_file)).Hash } else { '' }); backglass_sha256 = $bgHash; git_head = (git rev-parse HEAD); git_dirty = [bool](git status --porcelain -- $skill); built = (Get-Date -Format s) } |
    ConvertTo-Json | Set-Content (Join-Path $out 'build-info.json') -Encoding utf8
 "spec sha256 $((Get-FileHash $spec).Hash)  generator sha256 $genHash"
 Get-ChildItem $out -File | Select-Object Name, Length | Format-Table -AutoSize | Out-String

@@ -20,11 +20,16 @@ The JSON (titles/<title>/looks-hardware.json):
                          where that differs);
                          {"rail": "wall:<name>", "from": [x, y], "to": [x, y], "thick": 3, "h": [0, 47]} sheet steel whose face is the wall's
                          outline from corner to corner in the spec's order (without: all round), lying inside the wall: what is seen
-                         is exactly what the ball hits
+                         is exactly what the ball hits.
+                         {"spring": [x, y0, y1, h], "R": 8.7, "r": 1.6, "pitch": 13.4, "tight": 5} a coil spring along the table
+  mirror                 a rail's face shows the playfield before it, as polished steel does: "photo" (a camera in looks-plastics.json), "eye" [x, y, h]
+                         of the player, "strength" and "base" (the steel's own colour), both measured; without it a tall rail is a flat grey band
   targets                pictures for VPX's own target meshes: the face cut out of a photo by its four corners (top left, top right, bottom
                          right, bottom left as seen from the front), the rest of the mesh in plain colours
-  materials, parts       as in the pack files; names may end in *. "image": "@name" = made here
+  materials, parts       as in the pack files; names may end in *, a colour may be #rrggbb. "image": "@name" = made here
+  photos, views          for compare: more cameras than looks-plastics.json has; the table regions to compare
   glow                   the lit faces: a mesh a hair larger, drawn added on top while its lamp is lit ("lamp": number)
+  moves                  what the script moves (bumper rings, sling rubbers): script(path, text) writes it into the table script
 gen_table.py: see "_gen_table" in the JSON."""
 import fnmatch
 import glob
@@ -37,7 +42,7 @@ import subprocess
 import sys
 
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageFilter
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -57,6 +62,11 @@ def save(p, o):
         f.write('\n')
 
 
+def colorref(h):
+    """#rrggbb as the pack files hold a colour: red in the low byte"""
+    return int(h[5:7] + h[3:5] + h[1:3], 16)
+
+
 def rgb(h):
     return np.array([int(h[i:i + 2], 16) for i in (1, 3, 5)], float)
 
@@ -72,7 +82,13 @@ def cell(c, rnd):
     r, an = np.hypot(u - .5, v - .5) * 2, np.arctan2(v - .5, u - .5)
     if k == 'brushed':                                   # brushed steel: fine lines along u
         a = a + (rnd.normal(0, c.get('spread', 7), (h, 1)) + rnd.normal(0, 2, (h, w)))[..., None]
+    elif k == 'bands':                                   # bent steel and what it mirrors: "stops" [place from the top 0..1, colour], fine lines along u
+        t = c['stops']
+        a = np.stack([np.interp(v[:, 0], [q[0] for q in t], [rgb(q[1])[i] for q in t]) for i in range(3)], -1)[:, None].repeat(w, 1)
+        a = a + (rnd.normal(0, c.get('spread', 5), (h, 1)) + rnd.normal(0, 2, (h, w)))[..., None]
     elif k == 'round':                                   # a turned part of glass or plastic: light and dark streaks round it
+        if c.get('across'):                              # on a wire or tube: there the picture's height runs round it
+            u, v = v, 1 - u
         s = .5 + .5 * np.cos(2 * np.pi * (u * c.get('n', 3)))
         a = a * (1 - s ** 3)[..., None] + rgb(c['color2']) * (s ** 3)[..., None]
         a = a * (.75 + .5 * (1 - v))[..., None]
@@ -93,6 +109,10 @@ def cell(c, rnd):
         p = np.maximum(abs((u * n) % 1 - .5), abs((v * m) % 1 - .5)) * 2
         side = np.where(abs((u * n) % 1 - .5) > abs((v * m) % 1 - .5), np.where((u * n) % 1 > .5, .55, .9), np.where((v * m) % 1 > .5, 1.5, 1.05))
         a = a * side[..., None] + (rgb(c['color2']) - a) * (np.clip(.35 - p, 0, 1) * 1.6)[..., None]
+    elif k == 'speckle':                                 # textured vinyl or crackle paint
+        s = rnd.normal(0, 1, (h, w))
+        s = (s + np.roll(s, 1, 0) + np.roll(s, 1, 1) + np.roll(s, (1, 1), (0, 1))) / 2
+        a = a + (s * c.get('spread', 14))[..., None]
     elif k == 'grain':                                   # wood
         s = np.cumsum(rnd.normal(0, 1, (h, 1)), 0)
         s = (s - s.mean()) / (s.std() + 1e-6)
@@ -107,7 +127,7 @@ def atlas(J, out):
         w, h = c['size']
         if x + w + 2 > SIZE:
             x, y, row = 2, y + row + 4, 0
-        a = cell(c, rnd)
+        a = c['picture'] if 'picture' in c else cell(c, rnd)
         im[y - 2:y + h + 2, x - 2:x + w + 2] = np.pad(a, ((2, 2), (2, 2), (0, 0)), 'edge')
         cells[n] = {'cell': [x / SIZE, y / SIZE, (x + w) / SIZE, (y + h) / SIZE], **({'map': 'top'} if c.get('map') else {})}
         x, row = x + w + 4, max(row, h)
@@ -170,7 +190,8 @@ def target_image(t, root, size=256):
 # ---------------------------------------------------------------- places
 class Places:
     def __init__(self, J, folder):
-        self.spec = {p['name']: p for p in load(os.path.join(folder, 'spec.json'))['parts']}
+        spec = load(os.path.join(folder, 'spec.json'))
+        self.spec, self.table, self.mirror = {p['name']: p for p in spec['parts']}, spec['table'], 'mirror' in J
         f = os.path.join(folder, 'looks-plastics.json')
         self.plates = {p['name']: p for p in load(f)['plates']} if os.path.exists(f) else {}
 
@@ -239,20 +260,66 @@ class Places:
         s = dict(s)
         if 'rail' in s:
             s['slab'] = self.rail(s)
+            if self.mirror:
+                s['cell'] = 'mirror:' + s['rail'].partition(':')[2]
             for k in ('rail', 'from', 'to', 'thick'):
                 s.pop(k, None)
         if 'ring' in s:
             g = s.pop('ring')
             c = g['out'] - g['tube']
             s.update(lathe=[[round(c + g['tube'] * math.cos(math.radians(a)), 2), round(g['h'] + g.get('high', g['tube']) * math.sin(math.radians(a)), 2)] for a in range(-125, 126, 25)], cell=g.get('cell', 'rubber'), seg=g.get('seg', 24))
+        if 'spring' in s:                                      # [x, y0, y1, h] along the table: `tight` turns together, then `pitch` from turn to turn
+            x, y0, y1, h = s.pop('spring')
+            R, p, q, n = s.pop('R'), s.pop('pitch'), [], s.pop('tight', 0) * 12
+            y = y0
+            while y <= y1:
+                a = 2 * math.pi * len(q) / 12
+                q.append([round(x + R * math.cos(a), 2), round(y, 2), round(h + R * math.sin(a), 2)])
+                y += (2.05 * s['r'] if len(q) < n else p) / 12
+            s['tube'] = q
         if isinstance(s.get('band'), str):
             k, _, n = s['band'].partition(':')
             s['band'] = [list(q) for q in (self.spec[n]['posts'] if k == 'band' else self.spec[n]['points'])]
         if isinstance(s.get('slab'), str):
             s['slab'] = [list(q) for q in self.spec[s['slab'].partition(':')[2]]['points']]
+        if isinstance(s.get('print'), str):                  # the outline of a plate; its picture is laid by table position
+            s['print'] = [list(q[:2]) for q in self.plates[s['print'].partition(':')[2]]['outline']]
+            s['size'] = [self.table['width'], self.table['height']]
         if 'h' in s:
             s['h'] = [self.h(x) for x in s['h']] if isinstance(s['h'], list) else self.h(s['h'])
         return s
+
+
+def mirrors(J, folder):
+    """a picture for every rail: what the player sees mirrored in its face. Into the JSON's cells; Places.shape gives the rail its name"""
+    g, P = J['mirror'], Places(J, folder)
+    ph = load(os.path.join(folder, 'looks-plastics.json'))['photos'][g['photo']]
+    M, eye = np.array(ph['P'], float), np.array(g['eye'], float)
+    im = Image.open(os.path.join(J['root'], ph['file'])).convert('RGB').filter(ImageFilter.GaussianBlur(g.get('blur', 5)))
+    im = (np.asarray(im, float) / 255) ** 2.2
+    base, plain, rnd = (rgb(g['base']) / 255) ** 2.2, (rgb(J['cells']['brushed']['color']) / 255) ** 2.2, np.random.default_rng(11)
+    for s in [i['shape'] for m in J['meshes'] for i in m['items'] if 'rail' in i.get('shape', {})]:
+        q = np.array(P.rail(s))
+        if sum(q[i - 1][0] * q[i][1] - q[i][0] * q[i - 1][1] for i in range(len(q))) < 0:
+            q = q[::-1]                                        # as hardware_mesh.py's slab runs round it
+        d = np.roll(q, -1, 0) - q
+        L = np.r_[0, np.cumsum(np.linalg.norm(d, axis=1))]
+        w, h = int(np.clip(L[-1] / 7, 24, 250)), 16
+        u = (np.arange(w) + .5) / w * L[-1]
+        k = np.clip(np.searchsorted(L, u, 'right') - 1, 0, len(q) - 1)
+        d = d / np.maximum(np.linalg.norm(d, axis=1), 1e-9)[:, None]
+        z0, z1 = (P.h(v) for v in s['h'])
+        z = z1 - (np.arange(h) + .5) / h * (z1 - z0)
+        X = np.concatenate([np.tile(q[k] + d[k] * (u - L[k])[:, None], (h, 1, 1)), np.tile(z[:, None, None], (1, w, 1))], -1)
+        n = np.c_[d[k][:, 1], -d[k][:, 0], np.zeros(w)]
+        v = X - eye
+        f = (v * n).sum(-1)[..., None]
+        r = v - 2 * f * n
+        F = X + r * (X[..., 2:] / np.maximum(-r[..., 2:], 1e-6))
+        c = np.stack([F[..., 0], F[..., 1], np.ones((h, w))], -1) @ M[:, :3].T
+        i = np.clip((c[..., :2] / c[..., 2:]).round().astype(int), 0, [im.shape[1] - 1, im.shape[0] - 1])
+        a = np.where(f < 0, base + g['strength'] * im[i[..., 1], i[..., 0]], plain) ** (1 / 2.2) * 255
+        J['cells']['mirror:' + s['rail'].partition(':')[2]] = {'size': [w, h], 'picture': np.clip(a + rnd.normal(0, 3, (h, 1, 1)), 0, 255)}
 
 
 def jobs(J, folder, cells):
@@ -281,6 +348,8 @@ def build(path, only=()):
     J, folder = load(path), os.path.dirname(os.path.abspath(path))
     out = os.path.join(J['root'], J['out'])
     os.makedirs(os.path.join(out, 'work'), exist_ok=True)
+    if 'mirror' in J:
+        mirrors(J, folder)
     job = jobs(J, folder, atlas(J, out))
     if only:
         job['meshes'] = [m for m in job['meshes'] if m['name'] in only]
@@ -350,7 +419,8 @@ def put(J, folder, pack, group):
             'elasticity_falloff': 0.0, 'friction': 0.0, 'scatter_angle': 0.0}
     for n, m in J['materials'].items():
         if not n.startswith('_'):
-            save(os.path.join(pack, 'materials', n + '.json'), {**base, **{k: v for k, v in m.items() if not k.startswith('_')}})
+            m = {k: colorref(v) if isinstance(v, str) and v.startswith('#') else v for k, v in m.items() if not k.startswith('_')}
+            save(os.path.join(pack, 'materials', n + '.json'), {**base, **m})
     for m in J['meshes']:
         places = P.at(m['for']) if 'for' in m else [[0, 0, 0, 0]]
         for i, (x, y, h, turn) in enumerate(places):
@@ -389,6 +459,29 @@ def put(J, folder, pack, group):
     return done
 
 
+def script(path, text):
+    """the table script with the moving hardware in it ("moves"). It only follows what play does: no part of play reads it.
+      {"bumper": name, "ring": mesh, "times": f}          the ring goes down with the bumper's own (hidden) ring
+      {"sling": wall, "rest": mesh, "hit": mesh, "ms": n}  the stretched rubber with the arm shows for n ms after a kick"""
+    out = []
+    for m in load(path).get('moves', []):
+        if 'bumper' in m:
+            n = m['bumper']
+            if re.search(r'(?im)^\s*Sub\s+%s_Animate\b' % n, text):
+                raise SystemExit('the script has its own %s_Animate' % n)
+            out.append('Sub %s_Animate : %s.TransZ = %s.CurrentRingOffset * %g : End Sub' % (n, m['ring'], n, m['times']))
+        elif 'sling' in m:
+            n = m['sling']
+            text, k = re.subn(r'(?im)^(\s*Sub\s+%s_Slingshot\s*(?:\(\s*\))?)[ \t]*:?[ \t]*' % n, lambda q: '%s : HwSling_%s True : ' % (q[1].rstrip(), n), text, count=1)
+            if not k:
+                raise SystemExit('the script has no %s_Slingshot' % n)
+            out += ['Sub HwSling_%s(k)' % n, '\t%s.Visible = Not k : %s.Visible = k' % (m['rest'], m['hit']),
+                    '\tIf k Then vpmTimer.AddTimer %d, "HwSling_%s False \'"' % (m['ms'], n), 'End Sub']
+        else:
+            raise SystemExit('moves: what is %s' % m)
+    return text.rstrip('\n') + '\n\n' + "' looks: small hardware that moves with play. Follows it, changes nothing in it\n" + '\n'.join(out) + '\n' if out else text
+
+
 def make(spec_path, work_dir, out_dir, group):
     """all of the title's looks-hardware*.json files"""
     folder, r = os.path.dirname(os.path.abspath(spec_path)), {'parts': [], 'images': [], 'changed': {}, 'missing': []}
@@ -400,7 +493,7 @@ def make(spec_path, work_dir, out_dir, group):
 
 def compare(J, folder, pack, only):
     """compare-<view>-<photo>.png into the out folder: the photo, and the pack drawn from the same camera"""
-    photos, work = load(os.path.join(folder, 'looks-plastics.json'))['photos'], J['root']
+    photos, work = {**load(os.path.join(folder, 'looks-plastics.json'))['photos'], **J.get('photos', {})}, J['root']
     P = pv.load_pack(pack)
     for n, v in J['views'].items():
         if n.startswith('_') or only and n not in only:

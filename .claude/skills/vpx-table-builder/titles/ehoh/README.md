@@ -1125,3 +1125,61 @@ The crypt kicker's hood was a guess in height. It is now as two photos show it (
 - Not tested: a launch round the orbit onto a raised left bat, and the pre-install suite.
 - The list, to run again: `'lucky a: 190,960 -8,1 roll 1 x4','lucky b: 190,940 -7,1.5 roll 1 x4','lucky c: 170,930 -4,2 roll 1 x4'` must lock (28, then 29);
   `'mouth a: 342,1197 -9.1,-10.6 roll 1 x4','mouth c: 338,1197 -9.1,-10.6 roll 1 x4'` must not.
+
+## M7.1: the right return at its measured height (2026-12-22, test build r182rr; control r182c0 = the same table with the old return)
+
+The return was too low in its lower half: the real one rises from 96 at the opto to 105.5 at the cup, ours fell from 91 to 82. Three sources agree within 3 to 4
+(`right-return-height.md` in the shared notes folder).
+
+| Place | Old floor | Now |
+|:--|:--|:--|
+| End of the climb to the U's top (y 457 to 391) | 83 to 91 | 83 to 93 |
+| Over the U (y 391 to 507) | 91 | 93 to 95 |
+| y 507 to 640, opto 71 at y 567 | 91 to 90.3 | 95 to 98 |
+| y 640 to 1209 | 90.3 to 85 | 98 to 103.5 |
+| y 1209 to the cup | 85 to 82 | 103.5 to 105.5 |
+| Cup's top edge | 112 | 135.5 |
+
+- **Wings -36 and -37 are drawn from `looks-ramps.json`,** with their prints, domes, lamps and screws. `looks-plastics.json` skips them and only gives their heights to other files. Both
+  files are changed: 132 and 135. Wing -36 now stands where p17 draws it; its place had been read from the photo at the old height, 10 too far up the table.
+- **Tests on the cabinet, no script errors:**
+
+| Check | New | Old |
+|:--|:--|:--|
+| Left flips at 66 %, 12 each: balls that got onto the ramp and went over | 6 of 6 | 8 of 8 |
+| The other shots | 6, all hit target 74 before the ramp | 4, the same |
+| Cup to switch 5, ramp shots (real 0.37 to 0.65 s, middle 0.47) | 0.43 to 0.50 s | 0.33 to 0.44 s |
+| Slow balls set down at y 510, 800 and 1210 | 12 of 12 roll into the cup | |
+| Balls set down over the cup, and 5 off its middle | 8 of 8 fall through | |
+| At real speeds (820 to 970 a second at opto 71), opto to cup (real 0.69 to 0.79 s) | 0.70 to 0.76 s | 0.66 to 0.72 s |
+| The same, opto 71 to switch 5 (real 1.16 to 1.28 s, middle 1.23) | 1.15 to 1.27 s | 1.08 to 1.15 s |
+| Fast balls (30 and 42 per 10 ms at y 700) | 7 of 7 stay in the ring; at 42 they go back up the end once and then drop | |
+| Onto the held right bat | 37 of 37 cross to the left bat | |
+
+- **Switch 5 "missing" in a test** (2 balls in each build) is the test's: it had lifted the ball before off that switch, so VPX took the next one for the ball leaving. In play no ball is lifted.
+
+## M7.1: the left return at its measured height (2026-12-22, test build r183lr)
+
+About 9 too low by the trunk; the cup's floor was right. Three side photos of three machines and both overhead photos agree within 3 to 4 (`left-return-height.md` in the
+shared notes folder). Both ramp ends stay where p17 draws them.
+
+| Place | Old floor | Now |
+|:--|:--|:--|
+| Under the U's exit (y 110) to y 1000 | 118 to 115 | 120 to 124 |
+| By the trunk, y 1000 to 1280 | 115 to 114 | 124 to 123 |
+| y 1280 to the cup | 114 to 102 | 123 to 104, its rim level, so the end piece is 50 deep |
+| Cup's top edge | 132 | 155 |
+
+- Wings -34 and -35 stand at 154 and 155, with their prints, domes, lamps, screws and posts. `looks-hardware2.json` has the same posts once more, thinner; its tops follow by hand.
+- **Tests on the cabinet, no script errors:**
+
+| Check | Result |
+|:--|:--|
+| Right flips at 68 %: up the ramp, over the return, switch 2 | 12 of 12 |
+| Trunk lock, lid open, right flips at 68.1 % | 6 of 6 |
+| Left orbit under the return, right flips at 76.5 % | 6 of 6 pass under it without a touch |
+| Slow balls set down at y 130, 600, 1010 and 1290 | 16 of 16 roll into the cup |
+| Balls set down over the cup, and 5 off its middle | 8 of 8 fall through |
+| Faster balls: 9 per 10 ms at y 150, 30 and 42 at y 700 | 12 of 12 stay in the ring |
+| Ramp ball onto the held left bat | 10 of 10 cross to the right bat (all 46 placed balls do) |
+| Cup to switch 2, ramp shots (real 0.44 to 0.75 s, middle about 0.5) | 0.43 to 0.49 s: at the quick end |

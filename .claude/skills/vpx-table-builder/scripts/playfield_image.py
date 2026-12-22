@@ -19,7 +19,7 @@ What comes back, in this order:
    (patches of open playfield from this photo). "soft": how wide its edge runs in, in units (default 1). "put": "ground" takes what
    the list "ground" has there: the layout of the print (roads, lanes, bare wood), painted in the order of the list. An entry has
    an "outline" or "circle", "put" (as above, or {"swirl": [colours dark to light]} in a circle), "line": a printed border so many
-   units wide, "shade": [[y, "#rrggbb", how much], ...] a colour that comes and goes along the table, "grain": rough asphalt; with "along": 16 it runs along the table, as wood does.
+   units wide, "edge": the same along an open line, "shade": [[y, "#rrggbb", how much], ...] a colour that comes and goes along the table, "grain": rough asphalt; with "along": 16 it runs along the table, as wood does.
    Outlines and colours may be read off any photo; the pictures come only from the photos named in the looks file and from here.
    "gaps_from_ground": outlines in which the small gaps of the first list (posts, guides) take the ground too, not the art beside them.
 "copies" then put an insert back that the photo shows only in part, from its twin or from another photo ("turn", "mirror", "photo").
@@ -96,8 +96,11 @@ def ground(pf, src, size, sx, sy, k, rng):
         if isinstance(put, dict):                          # water going round
             cx, cy, r = g['circle']
             d, th = np.hypot(X - cx, Y - cy) / r, np.arctan2(Y - cy, X - cx)
-            turn = np.log(d + .12)
-            v = .5 + .3 * np.sin(5 * th + 7 * turn) + .22 * np.sin(13 * th + 15 * turn + 1.5 * np.sin(3 * th)) + .14 * np.sin(29 * th + 24 * turn)
+            wob = sum(a * np.asarray(Image.fromarray(rng.normal(0, 1, (f, f)).astype('f4')).resize(shape[::-1], Image.BICUBIC), float) for f, a in ((7, .2), (19, .09), (60, .025)))
+            turn = np.log(d + .12) * 1.5 + wob              # arms that wind in, no two alike, with thin dark strokes between them
+            v = .66 + .14 * np.sin(3 * th + 5 * turn) + .12 * np.sin(8 * th + 13 * turn)
+            for n, k1, at, deep in ((5, 8, .86, .5), (9, 15, .88, .4), (14, 21, .9, .3)):
+                v = v - deep * np.clip((np.sin(n * th + k1 * turn + n) - at) / (1 - at), 0, 1) * np.clip(1.25 - .5 * d, .4, 1)
             v = np.clip(v * np.clip((d - .1) * 5, 0, 1), 0, 1) * (len(put['swirl']) - 1)
             cs = np.array([color(c) for c in put['swirl']])
             i = np.minimum(v.astype(int), len(cs) - 2)
@@ -120,6 +123,12 @@ def ground(pf, src, size, sx, sy, k, rng):
             l = Image.new('L', size)
             q = [(x * sx, y * sy) for x, y in o]
             ImageDraw.Draw(l).line(q + q[:2], fill=255, width=max(1, round(g['line'] * k)), joint='curve')
+            l = np.asarray(l.filter(ImageFilter.GaussianBlur(k * .4)), float)[..., None] / 255
+            img = img * (1 - l) + color(g.get('ink', '#0d1216')) * l
+        if g.get('edge'):
+            l = Image.new('L', size)
+            for q in g['edge']:
+                ImageDraw.Draw(l).line([(x * sx, y * sy) for x, y in q], fill=255, width=round(2.5 * k), joint='curve')
             l = np.asarray(l.filter(ImageFilter.GaussianBlur(k * .4)), float)[..., None] / 255
             img = img * (1 - l) + color(g.get('ink', '#0d1216')) * l
     return np.clip(img, 0, 255)
@@ -290,7 +299,15 @@ def make(spec_path, work, map_path=None, fresh=False):
         img, taken = from_other(img, gap | under, flat(o).astype(float), bad2 | ins, k)
         taken &= gap
     ins = ca.grow(area([{'outline': p.tolist()} for _, _, p, _ in lc.inserts(lights)]), 4 * k)
-    img = ca.fill(img, gap & ~taken, (under | ins | area(pf.get('not_from', []))) & ~gap, k, reach=pf.get('reach', 110))
+    hole, avoid, reach = gap & ~taken, (under | ins | area(pf.get('not_from', []))) & ~gap, pf.get('reach', 110)
+    f = hashlib.sha256(open(ca.__file__, 'rb').read() + np.clip(img, 0, 255).astype('u1').tobytes() + np.packbits(hole).tobytes() + np.packbits(avoid).tobytes() + repr((k, reach)).encode()).hexdigest()[:20]
+    f = os.path.join(work, 'looks-cache', 'fill-%s.png' % f)              # minutes of work, and most changes are elsewhere
+    if os.path.exists(f):
+        img = np.where(hole[..., None], np.asarray(Image.open(f).convert('RGB'), float), img)
+    else:
+        img = ca.fill(img, hole, avoid, k, reach=reach)
+        os.makedirs(os.path.dirname(f), exist_ok=True)
+        Image.fromarray(np.clip(img + .5, 0, 255).astype('u1')).save(f)
     rng = np.random.default_rng(1)
     if any(c['put'] == 'ground' for c in plain) or small.any():
         base = ground(pf, src, size, sx, sy, k, np.random.default_rng(2))
