@@ -189,6 +189,30 @@ def letters(img, q, sx, sy, k):
     return img
 
 
+def bridge(img, strip, known, k):
+    """a narrow strip between two pieces of print: across it, from the one side's colour to the other's. Copied patches (continue_art.py) would
+    set foreign pieces into it, and a clear edge hides most of it anyway"""
+    f = np.repeat(known[..., None], 3, -1) * 1.
+    s = [np.asarray(Image.fromarray(np.clip(v * 255, 0, 255).astype('u1')).filter(ImageFilter.GaussianBlur(k * .4)), float) for v in (img / 255 * f, f)]
+    even = s[0] / np.maximum(s[1], 1) * 255                               # the print beside the strip, without its noise
+    out, wide = img.copy(), np.full(strip.shape, 1e9)
+    for turn in (False, True):
+        m, c = (known.T, even.transpose(1, 0, 2)) if turn else (known, even)
+        n = m.shape[1]
+        i = np.arange(n)[None]
+        a = np.maximum.accumulate(np.where(m, i, -1), 1)
+        b = np.minimum.accumulate(np.where(m, i, n)[:, ::-1], 1)[:, ::-1]
+        y, x = np.nonzero((strip.T if turn else strip) & (a >= 0) & (b < n))
+        a, b = a[y, x], b[y, x]
+        u = ((x - a) / (b - a))[:, None]
+        v = c[y, a] * (1 - u) + c[y, b] * u
+        q = (x, y) if turn else (y, x)
+        near = b - a < wide[q]
+        q = (q[0][near], q[1][near])
+        out[q], wide[q] = v[near], (b - a)[near]
+    return out
+
+
 def capsule(x, y, r0, x1, y1, r1, n=10):
     """outline of a bat: a circle at each end and the straight sides between"""
     a = math.atan2(y1 - y, x1 - x)
@@ -367,7 +391,10 @@ def make(spec_path, work, map_path=None, fresh=False):
         img = np.where((how > 0)[..., None], real, img)
         r = round(pf.get('narrow', 6) * k)                                # a strip up to twice as wide between two pieces of print is continued, not drawn
         slit = ~ca.grow(~ca.grow(how > 0, r), r) & need & (how == 0)
-        gap, under, small = (gap | slit) & (how == 0), under & ~slit, small & ~slit
+        gap, under, small = gap & (how == 0) & ~slit, under & ~slit, small & ~slit
+        img = bridge(img, slit, ~(gap | under | small | slit) | (how > 0), k)
+        mine = (how > 0) | slit
+        mine |= ~need & ca.grow(mine, 4 * k)                              # where it meets the first photo there is no edge
     if pf.get('other') and not names:
         o = looks['photos'][pf['other']]
         hand = Image.fromarray(((area(covers)) * 255).astype('u1')).filter(ImageFilter.MaxFilter(2 * round(mk.get('other_grow', 9) * k) + 1))
@@ -406,9 +433,9 @@ def make(spec_path, work, map_path=None, fresh=False):
             new = quilt(t, (b[0].stop - b[0].start, b[1].stop - b[1].start), rng, round(pf.get('patch', 32) * k))
         img[b] = img[b] * (1 - m[b]) + new * m[b]
     if names:                                                             # what was drawn runs up to the print, never over it
-        w = seen.soft((how > 0) | slit, 1.5 * k)[..., None]
+        w = seen.soft(mine, 1.5 * k)[..., None]
         img = img * (1 - w) + done * w
-        under &= how == 0
+        under, gap = under & (how == 0), gap | slit                       # in the counts and on the map
     copied = np.zeros((size[1], size[0]))
     missing = np.asarray(Image.fromarray(((gap | under) * 255).astype('u1')).filter(ImageFilter.GaussianBlur(k / 2)), float) / 255
     for c in pf.get('copies', []):
