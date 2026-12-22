@@ -95,7 +95,7 @@ Top-view figures by page: drivers p13, **switches p16**, **lights p19**, rubbers
 | M2 | Targets 28, 31, 37 to 41, spinner 34, orbits 64 and 65, upper shooter lane 32, Dragula kicker, Grandpa eject, all lamps (numbers to 171) |
 | M3 | Orbits, lane guides, posts and rubbers |
 | M4 | Left and right ramp with their wire rails, 69 and 70 |
-| M5 | Trap door with Spot, magnet with the Herman opto, up post. **gen_table.py has no magnet part yet** |
+| M5 | Trap door with Spot, magnet with the Herman opto (a trigger with role `magnet` and a mech of kind `magnet`: `references/spec-format.md`), up post |
 | M6, M7 | Physics, looks |
 
 ## Guided Setup

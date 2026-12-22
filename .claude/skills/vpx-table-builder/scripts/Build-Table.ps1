@@ -74,7 +74,8 @@ if ($inBall) { $inBall; throw "audit: $($inBall.Count) part(s) reach into the ba
 Step 7 'sidecars'
 $tp = Join-Path $skill 'templates'
 Copy-Item (Join-Path $tp 'spike2-table.ini') (Join-Path $out "$stem.ini")
-(Get-Content (Join-Path $tp 'spike2-lcd.nix') -Raw).Replace('%TITLE%', $s.table.table_name) | Set-Content (Join-Path $out "$stem.nix") -NoNewline -Encoding utf8
+$dw, $dh = $s.table.display ?? (1360, 768)   # the game's own display in pixels: 1360 x 768 on most, 800 x 480 on Bond 60th and the Home Editions
+(Get-Content (Join-Path $tp 'spike2-lcd.nix') -Raw).Replace('%TITLE%', $s.table.table_name).Replace('%W%', $dw).Replace('%H%', $dh) | Set-Content (Join-Path $out "$stem.nix") -NoNewline -Encoding utf8
 Step 8 'build info'
 # what this build was made from: the spec (copied beside it) and the generator. Install-Cabinet.ps1 installs a build only
 # when a passing suite report (Suite-Test.ps1) has the same two hashes: an AUTOTEST build and the real build of one spec
