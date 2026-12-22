@@ -15,7 +15,7 @@ unknown or misspelt keys without a word, so after packing, convert the .vpx back
 The script is built from templates/spike2-native.vbs: the spec's switches, kickers and coils become the
 handlers between the  '#BEGIN GENERATED'  and  '#END GENERATED'  markers.
 """
-import copy, json, math, os, shutil, sys
+import copy, json, math, os, re, shutil, sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SKILL = os.path.dirname(HERE)
@@ -530,6 +530,31 @@ def check_geometry(spec):
     return sorted(set(errs))
 
 
+def check_callbacks(script):
+    """Subs called by name from strings must take the arguments the caller passes. core.vbs runs a vpmTimer.AddTimer
+    string as `Execute cb & " " & arg` (src/scripts/core.vbs:287): "Name '" comments the arg out (0 arguments), "Name a'"
+    passes a; a SolCallback string gets 1 (on/off). The compile check cannot see this: a mismatch is a run-time
+    "Wrong number of arguments" on every call (Gary's M6.7 games: BldPostUp13; every autotest: BldExitCheck*, so the
+    EXIT BLOCKED check never ran)."""
+    subs = {}
+    for m in re.finditer(r'(?im)^\s*(?:Public\s+|Private\s+)?Sub\s+(\w+)\s*(\(([^)]*)\))?', script):
+        subs[m.group(1).lower()] = len([a for a in (m.group(3) or '').split(',') if a.strip()])
+    bad = []
+    for m in re.finditer(r'AddTimer\s+[^,\n]+,\s*"(\w+)([^"\n]*)"', script):
+        name, rest = m.group(1), m.group(2)
+        if name.lower() not in subs or ':' in rest or '=' in rest:
+            continue   # a statement, not a call of one of our subs
+        args = rest.split("'")[0]
+        n = len([a for a in args.split(',') if a.strip()]) + (0 if "'" in rest else 1)
+        if subs[name.lower()] != n:
+            bad.append('vpmTimer.AddTimer "%s%s" calls %s with %d argument(s); Sub %s takes %d' % (name, rest, name, n, name, subs[name.lower()]))
+    for m in re.finditer(r'SolCallback\(\d+\)\s*=\s*"(\w+)"', script):
+        name = m.group(1)
+        if name.lower() in subs and subs[name.lower()] != 1:
+            bad.append('SolCallback "%s": Sub %s takes %d argument(s), the solenoid passes 1' % (name, name, subs[name.lower()]))
+    return sorted(set(bad))
+
+
 def first_sentence(text, n=150):
     t = (text or '').split('. ')[0].strip()
     return t if len(t) <= n else t[:n - 1].rsplit(' ', 1)[0] + '...'
@@ -821,7 +846,7 @@ def build_script(spec, autotest=False):
             say('\t\tvpmTimer.AddTimer %d, "BldPostUp%d \'"' % (int(m['min_down_ms']), m['coil']))
             say('\tEnd If')
             say('End Sub')
-            say('Sub BldPostUp%d(x) : %s.IsDropped = False : End Sub' % (m['coil'], m['part']))
+            say('Sub BldPostUp%d : %s.IsDropped = False : End Sub' % (m['coil'], m['part']))   # no argument: the timer string's ' drops core.vbs's (check_callbacks)
         elif m['kind'] == 'post':
             down = 'e' if m.get('down_when_on', True) else 'Not e'
             say('Sub %s(e) : %s.IsDropped = %s%s : End Sub  \' %s' % (cb, m['part'], down, L('coil %d %s " & e & "' % (m['coil'], m['part'])), m.get('label', '')))
@@ -899,9 +924,7 @@ def build_script(spec, autotest=False):
         say('End Sub')
         if autotest:
             ex = {p['name']: p for p in spec['parts']}[lk['exit']]
-            # no argument: the timer's code is "BldExitCheck<lock> '" (the ' comments out what vpmTimer appends). With an
-            # (x) the call failed, "Wrong number of arguments", so no EXIT BLOCKED check ever ran (r76: 430 errors)
-            say('Sub BldExitCheck%s' % lk['name'])
+            say('Sub BldExitCheck%s' % lk['name'])   # no argument (check_callbacks): with (x) it never ran, r76-r82 "Wrong number of arguments"
             say('\tDim bl')
             say('\tFor Each bl In GetBalls')
             say('\t\tIf (bl.X - %d) ^ 2 + (bl.Y - %d) ^ 2 < 1600 And Sqr(bl.VelX ^ 2 + bl.VelY ^ 2) < 1 Then ATLog "EXIT BLOCKED %s: a ball still at %s (" & CInt(bl.X) & "," & CInt(bl.Y) & ") 3 s after the kick"' % (
@@ -1123,6 +1146,16 @@ def build_script(spec, autotest=False):
             if s.get('gate_open'):
                 say('\tIf n = "shot:%s" Then BldShotGate = True' % s['name'])
         say('End Function')
+        # shots with targets_down: knock those drop targets down as the ball is fired, as a first hit would. The ROM keeps a
+        # hit target down (r50), so without this a shot's first run tests the raised target, later runs the open lane (r82ga)
+        names = {p['name'] for p in spec['parts'] if p['type'] == 'droptarget'}
+        say('Sub BldShotPrep(n)')
+        for s in spec.get('shots', []):
+            for t in s.get('targets_down', []):
+                if t not in names:
+                    raise SystemExit('shot %s: targets_down %s is not a drop target' % (s['name'], t))
+                say('\tIf n = "shot:%s" Then %s.IsDropped = True' % (s['name'], t))
+        say('End Sub')
         rg = spec.get('plunge_tests', {}).get('rom_gate', {})
         say('Function BldGateTimes')
         say('\tBldGateTimes = Array(%d, %d)' % (rg.get('delay_ms', 80), rg.get('hold_ms', 3100)))
@@ -1337,8 +1370,12 @@ def main(spec_path, tpl_dir, out_dir, work_dir, *flags):
     m['description'] = ''
     save(os.path.join(out_dir, 'manifest.json'), m)
 
+    script = build_script(spec, autotest)
+    bad = check_callbacks(script)
+    if bad:
+        raise SystemExit('callback argument mismatch (core.vbs would raise "Wrong number of arguments" at run time):\n  ' + '\n  '.join(bad))
     with open(os.path.join(out_dir, 'script.vbs'), 'w', encoding='utf-8', newline='\r\n') as f:
-        f.write(build_script(spec, autotest))
+        f.write(script)
     if TEST_ITEMS:   # beside the pack, not in it: the caption window over a running test reads it
         with open(os.path.join(os.path.dirname(os.path.abspath(out_dir)), 'test-items.json'), 'w', encoding='utf-8') as f:
             json.dump(TEST_ITEMS, f, indent=1)

@@ -40,14 +40,11 @@ If atSuite Then atTargets = BldSuite
 If atShards < 1 Then atShards = 1 : atShard = 0
 ' ---- the pre-install suite (Suite-Test.ps1). Two kinds of item:
 ' "aim:<shot>": the shot map's shot (BldAim) on its flipper. Each try is a flipper shot fired at a % down the bat; the try
-'   is a HIT when the first switch the ball closes is the shot's proof switch. A miss is judged from the path: the
-'   straight flight just off the bat (from 40 to 160 units out) passes left or right of the shot's aim point, and on the
-'   left flipper a later hit sends the ball further right (r73/r74 flip_contact: 20 % -> house 43, 60 % -> crypt
-'   target 74, 75 % -> 75), the right flipper the mirror (20 % -> 43, 60 % -> left ramp 34, 75 % -> left orbit 32).
-'   So a miss is EARLY or LATE, and the search halves the range on that side until it hits, then bisects down to each
-'   edge of the window (1 % apart), then fires `repeat` shots at the window's centre. Logged as "AIM ..." lines; every
-'   try is a track "aim:<shot>:<try>:<pct>:<phase>", which suite_report.py checks (repeats: every proof switch in order,
-'   the expected end).
+'   is a HIT when the first switch the ball closes is the shot's proof switch. A miss is EARLY or LATE from its path
+'   (AimMeasure: which side of the aim point the ball passes on its real path, or its heading at its first bounce), as a
+'   later hit sends the ball further across. The search halves the range until it hits, bisects to each edge of the window
+'   (0.5 % apart), tries the points inside (holes), then repeats the middle of the longest run of hits. Logged as "AIM ..."
+'   lines; every try is a track "aim:<shot>:<try>:<pct>:<phase>", which suite_report.py checks.
 ' "drop:x,y": a ball let go at x,y; it must reach a drain, a kicker or lock, the shooter lane, or the bottom (inlanes,
 '   flippers) within BldDropLimit s: "DROP OK <x,y> -> <where>" or "DROP FAIL <x,y> last <x,y>".
 ' After the last item: "suite done" (Play-Test.ps1 -Suite then closes that copy).
@@ -57,11 +54,25 @@ Dim atAimRes, atAimU, atAimLast, atBackSince, atAimBalls, atCrowdSince : atBackS
 Dim atAimOdd, atAimSkips, atAimTries, atAimCentre, atTrackRescued, atDropOn, atDropT0, atDropWhere, atDropY0, atDropSkipBack, atSuiteDone
 atAimName = "" : atAimArmed = False : atAimFired = False : atAimFirstSw = -1 : atTrackRescued = False
 atDropOn = False : atDropSkipBack = False : atSuiteDone = False : atDropWhere = ""
-If atShards > 1 Then   ' keep every atShards-th item, starting at atShard
-	Dim atAll, atK, atN : atAll = atTargets : atN = 0
-	ReDim atTargets((UBound(atAll) - atShard) \ atShards)
-	For atK = atShard To UBound(atAll) Step atShards : atTargets(atN) = atAll(atK) : atN = atN + 1 : Next
-End If
+If atShards > 1 Then ATShardSplit
+' Split by item NAME, not by position: a shot's repeats sit next to each other, so taking every n-th item put the same
+' shot on every copy at the same moment (Gary 2026-12-21). Each distinct name goes to one copy, round robin in list order,
+' with all its repeats. A Sub, so its names stay local: a script-level "Dim atN" was VBScript's Atn (names ignore case)
+' and broke VPW's "PI = 4 * Atn(1)" with a Type mismatch at load (r81)
+Sub ATShardSplit
+	Dim all, k, cnt, grp, g, mine : all = atTargets : cnt = 0 : Set grp = CreateObject("Scripting.Dictionary")
+	For k = 0 To UBound(all)
+		If Not grp.Exists(all(k)(0)) Then grp.Add all(k)(0), grp.Count Mod atShards
+		If grp(all(k)(0)) = atShard Then cnt = cnt + 1
+	Next
+	If cnt = 0 Then cnt = 1
+	ReDim mine(cnt - 1) : g = 0
+	For k = 0 To UBound(all)
+		If grp(all(k)(0)) = atShard Then mine(g) = all(k) : g = g + 1
+	Next
+	If g = 0 Then mine(0) = all(0)
+	atTargets = mine
+End Sub
 atStep = 0 : atTarget = 0 : atBallSince = -1 : atLastLog = 0 : atNextLaunch = 0 : atNoBallSince = 0 : atProbe = 0
 atTrackUntil = 0 : atTrackName = "" : atFlip = False : atFlipStage = 0 : atLastTR = "" : atTrackID = -1
 
@@ -637,6 +648,7 @@ Sub AutoTestTimer_Timer
 					End If
 					' a right orbit the ROM would open the control gate for (0.06 s after switch 83): open it for the shot
 					If BldShotGate(tg(0)) Then BldTestGate True : vpmTimer.AddTimer 4000, "BldTestGate False'"
+					BldShotPrep tg(0)   ' drop targets the shot needs down (spec shots targets_down)
 					If Left(tg(0), 6) = "dwell:" Then ATTrackStart tg(0), 20 : atBallSince = s + 17   ' left alone 20 s: does it ever leave (TRAPPED check)
 					If Not atFlip Then atProbe = s + 1.5
 				End If
