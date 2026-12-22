@@ -543,6 +543,7 @@ passes, no script errors in any run.
 - **The same shot scatters more with VPW's flipper values** (measured by the builder-tests session, rs9v-mix2, 50 crypt shots at 73 %
   of the left bat, spread where they cross y 1050): 0.8 with the old values, 7.5 with coil ramp-up 2.5 alone, 11.4 with strength 3250
   and torque damping 0.375 alone, 3.4 with all of them and VPW's script. That equals 1-3 ms of timing. VPW's values stay.
+  That was one spot: scanned along the bat, the old values have spots like it too, 7 of 36 against 8 of 36 as built (lesson 83).
 - **Known in M6.9:** a left-ramp ball onto a held left flipper falls between the flippers.
 - **Open:** 6 of the 8 dampened post rings sit where no ball can touch them (lesson 76).
 - **Not done from m7-physics-plan.md:** ramp elasticity (zCol_Ramp), sling material, SlingshotCorrection. Inlane speed limits: tried, see above.

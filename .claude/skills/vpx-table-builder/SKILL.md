@@ -318,6 +318,30 @@ pwsh -File scripts/Play-Test.ps1 -Title ehoh -Rev <rN>ph -Copies 3 -Machine cabi
 python -X utf8 scripts/physics_report.py F:\Spike2\builder\elvira\build\<rN>ph physon1 physoff1
 ```
 
+## Repeatable flipper shots
+
+**Measured 2026-12-21** (raised bat 70 degrees, left bat; spread = sd where the ball crosses y 1400). The same test shot spreads by about
+5 units at 73 % of the bat. It takes two things: the ball reaches the stroke about 0.1 units (0.3 ms of roll) different each time, and at
+some spots on the bat the stroke turns that into 5 units or more. Elsewhere 1 ms of flip timing is worth about 1.2 units. The script's random
+numbers and `Table1.Friction` play no part (lesson 83 has every number and what is still a guess).
+- **Every test build** starts the script's random numbers from one fixed point, at load and again at every item (`ATSeed`), with
+  difficulty and scatter 0. A **plain `flip:` shot** starts from a set ball state (`ATFlipPin`, from spec `flipper_shots.roll`); its repeats are
+  0, 0.25, -0.25, 0.5 and -0.5 ms along the roll, the same in every run, and other loose balls are held in the air over the
+  shooter lane (`ATKeepClear`; one lying there would move the shot by about 1 degree). This makes runs comparable, **not identical, and no script can**: the engine picks one of a few fixed end points at random
+  (the same ones on both machines), within 0.05 units at a good spot, up to 14 apart at a bad one. So never judge a fix by one shot: fire x5 or
+  more before and after, and compare which end points come up, not the average.
+- **A placed ball** (`shot:` items) skips the stroke and repeats best: five left orbits stayed within 1 unit for 0.5 s (from the
+  lane to the top middle), were 6 apart at 0.7 s and went their own ways in the pops (rp8 g2).
+- **The suite keeps the natural roll**: it counts a hit rate over scattered repeats, which is what a player meets.
+- **`Build-Table.ps1 -AutoTest -RealRandom`** keeps what Gary's build has: difficulty 0.2, the parts' scatter, `Randomize`, plunger
+  random 0.3, natural roll. Use it for the last proof before an install. Real builds always have all of it (the switch refuses one).
+- **To find out what a value does to the spread**, one build, any number of settings in turn, about 1.5 s a shot:
+  `Play-Test.ps1 ... -Scenario 'phys:repeat:L:73:cradle:base+vpw0_st2200:20 x1'`, then `python -I scripts/repeat_report.py <run folder>`.
+  Starts and settings: top of `templates/autotest-repeat.vbs`. One spot proves nothing about a value: scan the bat
+  (`calc` with `pc2`), because a change often only moves the bad spots.
+- **What a script can change while the table plays** (checked in the source): flipper strength, ramp-up, EOS torque, elasticity, friction and
+  scatter: yes. `Table1.Friction`: stored, but the engine read it at load. `Table1.GlobalDifficulty`: readable only (`put_` does nothing in play).
+
 ## Rules
 
 - **Never ask Gary to test something that hasn't passed** (Gary, 2026-12-21; lesson 82). Everything on his list has passed on the exact
@@ -465,6 +489,7 @@ copies per play test. Re-measure after a VPX, VPMU or table change that adds loa
 | `scripts/Cabinet-PlayTest.ps1` | Cabinet copies for Play-Test (dot-sourced): slot and shared lock, new test folder, NVRAM backup and hash check, `/it` launch with a self-closing launcher, stop at once if Gary starts a table, PresentMon frame rate, junction cleanup |
 | `scripts/plot_tracks.py` | Draw an AUTOTEST run's ball paths (shots, flipper shots) over the playfield photo and list each path's switches |
 | `scripts/physics_report.py` | The physics tests' report (`Build-Table -Physics`): VPW on vs off per test, the bounce checks against VPX's formula and VPW's rubber curve, exit 1 on a failed check |
+| `scripts/repeat_report.py` | How well one flipper shot repeats (`phys:repeat` items): spread per start and setting, how many different end points, where the paths part, and scans along the bat |
 | `scripts/check_lamps.py` | Lamp check (Play-Test runs it): every light part lit by the ROM at least once (the harness's lamp watch logs each), at its lights-file place, with its colours (from the round-trip pack). Writes `build\<Rev>\<Tag>\lamps.txt` |
 | `scripts/lamp_colors.py` | Close-up sheets of every lamp on the rectified photo, to read insert colours by eye (`color` = ring, `color2` = centre: one lamp can show two colours), and a swatch to review what the lights file holds |
 | `scripts/video_ball.js` | Follow the real ball in a YouTube video, in the page: finds mode intros, draws time-slice and path pictures, measures the bats. **When sources disagree about a path** (`how-pinball-plays.md`, "Settle it on video"); one job at a time |

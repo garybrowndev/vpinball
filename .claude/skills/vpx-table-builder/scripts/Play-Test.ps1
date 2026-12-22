@@ -126,7 +126,7 @@ elseif ($old -and $auto) { $autoHosts = @('server'); "note: run$($old[0])\at.log
 $shots = Join-Path $out 'shots'
 New-Item -ItemType Directory -Force $shots | Out-Null
 $checks = $spec
-if ($Scenario) {   # the report checks only these situations (none when they are all physics items: physics_report.py judges those); the table's parts stay (ramps, for the hop filter)
+if ($Scenario) {   # the report checks only these situations (none when they are all physics items: physics_report.py judges those, repeat_report.py the phys:repeat ones); the table's parts stay (ramps, for the hop filter)
    $checks = Join-Path $out 'scenario.json'
    [ordered]@{ scenario = $cases; parts = $s.parts; test = @{ lock_watch = $s.test.lock_watch } } | ConvertTo-Json -Depth 30 | Set-Content -LiteralPath $checks -Encoding utf8
 }
