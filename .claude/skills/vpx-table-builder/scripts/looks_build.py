@@ -45,8 +45,6 @@ import json
 import os
 import re
 import shutil
-import subprocess
-import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 LIT = .25                                                  # how much of a print's own colour shows without light: a plate is over the lamps, not under them
@@ -124,45 +122,32 @@ class Looks:
         self.last.append((a['by'], path))
 
     def plates(self, a, path, work, out):
-        """toys of flat printed faces, drawn into this build's own folder: somebody may be working on the one the file names"""
-        d = load(path)
-        if not a.get('take'):
-            for toy in a['toys']:
-                d['toys'][toy]['out'] = os.path.join(out, 'looks', toy)
-            path = os.path.join(out, 'looks', os.path.basename(path))
-            os.makedirs(os.path.dirname(path), exist_ok=True)
-            with open(path, 'w', encoding='utf-8') as f:
-                json.dump(d, f)
+        """toys of flat printed faces: the files of these numbers, made now if there are none yet (ready.py)"""
+        import plates
+        import ready
         for toy in a['toys']:
-            if not a.get('take'):
-                r = subprocess.run([sys.executable, '-X', 'utf8', os.path.join(HERE, 'plates.py'), 'build', path, toy], capture_output=True, text=True, encoding='utf-8')
-                if r.returncode:
-                    raise SystemExit('plates.py build %s failed:\n%s' % (toy, (r.stdout + r.stderr)[-1500:]))
-            image, made = 'Toy_' + toy, hashlib.sha256()
-            for name, p in load(os.path.join(d['root'], d['toys'][toy]['out'], toy + '-parts.json')).items():
+            image, f = 'Toy_' + toy, plates.ready_parts(path, toy)
+            for name, p in ready.parts(f).items():
                 self.images[image] = (p['image'], True)
-                for k in ('mesh', 'image'):                # what the parts list says it is; an older list has no sums: what it is now
-                    self.sums[p[k]] = p.get(k + '_sha256') or digest(p[k])
-                made.update(open(p['mesh'], 'rb').read())
-                f = a.get('follow', {}).get(name)
+                for k in ('mesh', 'image'):
+                    self.sums[p[k]] = p[k + '_sha256']
+                w = a.get('follow', {}).get(name)
                 lamp = re.match(r'(?:lamp |light part L)(\d+)\b', p.get('follows') or '')
-                if lamp and not f:
-                    f = {'lamp': int(lamp[1])}
-                if p.get('follows') and not f:
+                if lamp and not w:
+                    w = {'lamp': int(lamp[1])}
+                if p.get('follows') and not w:
                     raise SystemExit('looks: %s follows "%s", but %s gives it no "follow"' % (name, p['follows'], self.doc and 'the looks file'))
-                self.meshes.append(dict(name=name, mesh=p['mesh'], image=image, position=p['position'], turn=p['prim_rot2_z'], material=a.get('material', 'PlasticPrint'), follow=f))
-            made.update(open(self.images[image][0], 'rb').read())
-            print('looks: %s %s: %s' % (toy, 'taken ready-made' if a.get('take') else 'drawn', made.hexdigest()[:16]))
+                self.meshes.append(dict(name=name, mesh=p['mesh'], image=image, position=p['position'], turn=p['prim_rot2_z'], material=a.get('material', 'PlasticPrint'), follow=w))
+            print('looks: %s: %s' % (toy, os.path.basename(os.path.dirname(f))))
         unknown = set(a.get('follow', {})) - {m['name'] for m in self.meshes}
         if unknown:
             raise SystemExit('looks: "follow" names no mesh of %s: %s' % (', '.join(a['toys']), sorted(unknown)))
 
     def copy(self, src, dst):
-        """a toy's mesh and picture are one set (an old mesh with a new picture shows mirrored prints): stop when somebody made it anew meanwhile"""
+        """a toy's mesh and picture are one set (an old mesh with a new picture shows mirrored prints): stop when somebody changed a finished set by hand"""
         shutil.copy2(src, dst)
         if src in self.sums and digest(dst) != self.sums[src]:
-            raise SystemExit('looks: %s is not the file its parts list names: the toy was made anew while this build read it, or only half of it was replaced. Build again; '
-                             'if it stays, make the toy again (plates.py build)' % src)
+            raise SystemExit('looks: %s is not the file its parts list names: a finished set was changed by hand. Remove its folder; the next build makes it again' % src)
 
     # ---- what gen_table.py asks for
     def dress(self, name, part):

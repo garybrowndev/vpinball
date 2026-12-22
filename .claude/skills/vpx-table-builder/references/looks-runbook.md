@@ -6,11 +6,17 @@ and how to know that a step is good. How a script works stands in its own header
 Words: **looks file** = `titles/<set>/looks-<title>.json`, named in the spec as `table.looks_file`. **Work folder** = the title's folder on SERVER, outside
 the repo. **Unit** = VPX unit (47.06 = 1 inch, a ball is 50 across). **h** = height over the playfield.
 
-**Three rules that hold for every step**
+**Four rules that hold for every step**
 
 1. Looks never touch play. Everything goes in through `looks_build.py`, nothing collides, the spec stays as it is.
 2. No picture in git: no photo, no crop, no texture, no screenshot. JSON and scripts only. Check `git diff --cached --stat` before each commit.
 3. A photo needs the owner's yes, per title. The first title's yes was for that title and for his own cabinet only.
+4. A finished file never changes: other numbers, other name. What our scripts make goes through `ready.py` into a folder `<name>-<hash>`; the hash stands for all
+   that went in (the numbers in the JSON, the files they name, the script's own code). A build looks for the folder of its own numbers and makes it when it isn't
+   there, so nobody runs "build" by hand first and no branch can pull a file from under another one. What comes from outside (a figure out of Blender, a picture worked on by hand)
+   is named with its content: `ready.py keep <work> <file>`, then the new name into the JSON. A new script that makes files for a build asks `ready.get()`, too. Old folders stay
+   until a person clears them; `ready.py list <work>` shows which builds used which. Why: four times in one night a build broke or took a half-changed toy, because a worker's next
+   version had been written over the files it was reading.
 
 ## 1. What must be there before you start
 
@@ -61,11 +67,11 @@ One person, before anybody draws. The first title skipped most of this, and poin
 | # | Step | Needs | Script, and what comes out | Good when | The check can't see |
 |:--|:--|:--|:--|:--|:--|
 | 1 | Playfield image | 2.1, 2.2, 2.9 | `playfield_image.py`: one flat image, raised parts cut out and filled | `check_looks.py`: every insert within 6 units. `playfield-sources.png` looked at: large plain areas are drawn, not smeared | whether a filled place looks right |
-| 1b | The real print between, beside and under the parts | a build with ramps and toys (3, 4), the slanted photos | `floor_views.py --register`, then the outlines "free", "through", "not", "only" in the views file, then `playfield_image.py` again | squares agree within 0.5 units; `--share` goes up; each photo's outlines looked at, enlarged | steel that mirrors the print, a ramp's edge that bends it, printed plastic that looks like print: they pass every mask. Name them in "not" |
+| 1b | The real print between, beside and under the parts | a build with ramps and toys (3, 4), the slanted photos | "pack": a finished build, in the views file; `floor_views.py --register`; the outlines "free", "through", "not", "only"; the next build draws the playfield with them | squares agree within 0.5 units; `--share` goes up; each photo's outlines looked at, enlarged | steel that mirrors the print, a ramp's edge that bends it, printed plastic that looks like print: they pass every mask. Name them in "not" |
 | 2 | Printed plates, apron | 2.2, 2.3 | outlines by `trace_outline.py` or `unfold_part.py`; `plastics_image.py --check --compare`: sheets and walls | corners within 8 units; no lamp hidden that the photo shows | glare in the photo |
 | 3 | Ramps | 2.2, 2.3 | `ramp_look.py`: clear walls, strips, flaps, domes, screws. `ramp_view.py`: picture beside the photo | `ramp_look.py --check`: 8 units, exit 1 above it; a ball on the ramp stays visible | how milky the clear parts are in VPX |
 | 3b | Wire ramps | 2.3, the spec's `ramp_type` | `wire_look.py`: rails, cross wires, uprights, end ring, all wire ramps in one still mesh. `--side <png>`: picture from the side and from above, with balls | `--check`: a ball at most 2 units deep in a wire, every upright on something solid | the machine's own wire: distances, side rail height and steel start as general values. Measure them in the photo, read the feet off the top view |
-| 4 | Toys with flat printed faces: buildings, boxes, signs | 2.2, 2.5 | corners by `find_corners.py` (below); `plates.py build`, then `render`, `corners`, `clear`; missing prints by `flat_art.py`, `tint_art.py`, `paint_wall.py` | corners within 8 units; `clear` names no face in a ball's way | a blank face: `looks_lint.py` |
+| 4 | Toys with flat printed faces: buildings, boxes, signs | 2.2, 2.5 | corners by `find_corners.py` (below); `plates.py render`, `corners`, `clear`; missing prints by `flat_art.py`, `tint_art.py`, `paint_wall.py` ("made:<name>"). The build makes the files by itself | corners within 8 units; `clear` names no face in a ball's way | a blank face: `looks_lint.py` |
 | 5 | Back panel, cabinet sides | 2.2, 2.4, 2.5 | `flat_art.py`, then `plates.py` | its lamps sit in their holes; `check_play_same.py`: view within 5 px | colours where no photo looks |
 | 6 | Figures | 2.2 | `toy_cam.py`, `toy_mesh.py`, `toy_render.py`, `place_models.py` (`toys-3d.md`) | outline within 2 units in two photos, one of them from above | the face: look at it close up, also from the player's height |
 | 7 | Hardware: posts, rubbers, bats, bumpers, targets, guides, screws, gate plates | 2, 3, 2.6 | `hardware_look.py build`, `compare` | nothing white is left (`looks_lint.py`: template look) | parts nobody listed: hold the photo beside it |
@@ -136,8 +142,8 @@ looks part seen moving; `Measure-Speed.ps1` in play and with all lamps; `Test-Sa
 | Physics | `spec.json`, `gen_table.py`, `templates/`. Looks workers report a wrong height, they don't change it |
 
 - Each worker has a worktree and a branch of its own. The one who joins merges them; he merges the main branch into his own before he builds.
-- The folders under `models/` are shared by all branches. A change that doesn't fit the older JSON gets a new folder (`hardware2` to `hardware2b`), so that builds of
-  other branches still work. "is older than the spec ... run hardware_look.py build" means: this branch's numbers and that folder are of two versions. Merge first.
+- The folders under `models/` are shared by all branches, and rule 4 keeps them apart: change your JSON, build, and your files lie beside the others'. No folder names by
+  hand any more (`hardware2b`, `house-c`).
 - "Done" from a worker names the commit and says that nothing of his is still running.
 
 ## 5. Traps, one line each
@@ -155,8 +161,9 @@ looks part seen moving; `Measure-Speed.ps1` in play and with all lamps; `Test-Sa
 | An insert light on a wall ("surface"), and VPX's Cupped Inserts miss it | They look only at lights that stand on no wall | A stand-in of the same outline that never shines (`insert_print.py` makes it, `check_play_same.py` asks for it) |
 | A grey veil over all art | Tone mapper, lamps that add light, the playfield's sheen, reflection, bloom: each a little (measured one by one) | The light plan: neutral tone mapper, `modulate_vs_add` 1, little sheen, reflection and bloom |
 | Milky ramps | Clear plastic adds white only to what lies under it; the white discs of the bulbs in front of it add more | Grey `clearcoat_color`, `edge` 0.4, bulbs under the plate |
-| Blank signs, no error | "take" copied a toy while its worker was building it | Wait for his "done"; the log prints a hash per toy; `looks_lint.py`: blank print |
-| A build stops, or a part is old, after a merge | Two versions of one script or of one models folder | Merge the main branch first; one owner per file |
+| Blank signs, or a part of an older version, no error | A build copied a toy while its worker was building it again | Can't happen any more: rule 4. The log names each toy's folder, `ready.txt` beside the pack all of them; `looks_lint.py`: blank print |
+| "a file below models/ can change under a build" | A looks file names a picture or a figure without its content in the name | `ready.py keep`, the new name into the JSON; or "made:<name>" when our own script draws it |
+| A build takes 5 minutes longer after a merge | The merge changed a number or a script, so files are made anew, once | Nothing: the next build finds them |
 | White smears or a second copy of a figure in the playfield | Art continued into a large gap | Continue only narrow gaps; draw large ones from "ground"; name figures in "not_from" |
 | A camera that looks wrong | Points read by hand are up to 8 units off | Measure the inserts; hand points only start the search |
 | A toy stands or leans wrong | Its height came from two photos with nearly the same direction | A third photo from another side, or the manual's scale drawing |

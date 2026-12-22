@@ -49,7 +49,7 @@
   "all": {"collidable": false, "toy": true, "hitEvent": false, "use_mesh": true},
   "BackPanel, SideLeft, SideRight": {"static_rendering": true, "disable_lighting_top": 0.25, "reflection_enabled": true, "material": "the one of the printed plates (looks-light.json)"},
   "BackPanelLit175, MoonLit193, SignLit194": {"static_rendering": false, "add_blend": true, "disable_lighting_top": 1, "reflection_enabled": false, "lightmap": {"BackPanelLit175": "L175", "MoonLit193": "L193", "SignLit194": "L194"}},
-  "needs": "the pictures in root/out must exist (flat_art.py, once); then looks_build.py takes backpanel and sides as they are: {\"file\": \"looks-backpanel.json\", \"by\": \"plates\", \"toys\": [\"backpanel\", \"sides\"]}. backpanel_lit needs add_blend and lightmap from the block above, which looks_build.py does not write yet",
+  "needs": "nothing by hand: a build draws the pictures (flat_art.py) and the meshes (plates.py) by itself when these numbers have none yet (ready.py)",
   "walls": "ShooterLaneRight (grey, 60 high) shows through nothing any more: SideRight has a black rail 0.6 over it"
  },
  "estimated": "how strong and how far the lit copies shine (glow spots); the tree, fence, figures, lower pylons and one UFO behind the house and the sign, and the two boards left of the grill (x 617 to 640, on the player's screen): own plain drawing after the flat photo, no Stern photo shows them; how bright the print is (tone.scale 0.7); the sides below h 85 at y 50 to 1000, hidden by ramps in every photo; the BACK DOOR sign printed flat on the panel (it stands 18 in front of it); the rails' plain black",
@@ -150,23 +150,23 @@
   },
   "close_right": {"file": "source/stern-site/c635fa5a*", "edition": "Blood Red Kiss edition, crypt and right side"},
   "BackPanelArt": {
-   "file": "models/backpanel/BackPanelArt.png",
+   "file": "made:BackPanelArt",
    "cam": [48000.0, -1.570796327, -0.0, 0.0, -47.7, 381.1, 20038.5, 0.0, 0.0],
    "what": "made by flat_art.py: the camera that sees the face square on"
   },
   "SideLeftArt": {
-   "file": "models/backpanel/SideLeftArt.png",
+   "file": "made:SideLeftArt",
    "cam": [40000.0, -1.209199576, 1.209199576, 1.209199576, 2107.0, 418.5, 20000.0, 0.0, 0.0],
    "what": "made by flat_art.py: the camera that sees the face square on"
   },
   "SideRightArt": {
-   "file": "models/backpanel/SideRightArt.png",
+   "file": "made:SideRightArt",
    "cam": [40000.0, -1.209199576, -1.209199576, -1.209199576, 0.0, 418.5, 19051.0, 0.0, 0.0],
    "what": "made by flat_art.py: the camera that sees the face square on"
   },
-  "BackPanelLit175": {"file": "models/backpanel/BackPanelLit175.png", "cam": [20000.0, -1.570796327, -0.0, 0.0, -47.7, 381.1, 20038.8, 0.0, 0.0], "what": "made by flat_art.py"},
-  "MoonLit193": {"file": "models/backpanel/MoonLit193.png", "cam": [40000.0, -1.570796327, -0.0, 0.0, -765.0, 350.0, 20039.1, 0.0, 0.0], "what": "made by flat_art.py"},
-  "SignLit194": {"file": "models/backpanel/SignLit194.png", "cam": [40000.0, -1.570796327, -0.0, 0.0, -117.0, 342.0, 20039.1, 0.0, 0.0], "what": "made by flat_art.py"}
+  "BackPanelLit175": {"file": "made:BackPanelLit175", "cam": [20000.0, -1.570796327, -0.0, 0.0, -47.7, 381.1, 20038.8, 0.0, 0.0], "what": "made by flat_art.py"},
+  "MoonLit193": {"file": "made:MoonLit193", "cam": [40000.0, -1.570796327, -0.0, 0.0, -765.0, 350.0, 20039.1, 0.0, 0.0], "what": "made by flat_art.py"},
+  "SignLit194": {"file": "made:SignLit194", "cam": [40000.0, -1.570796327, -0.0, 0.0, -117.0, 342.0, 20039.1, 0.0, 0.0], "what": "made by flat_art.py"}
  },
  "_tint": "measured: VPX still of r189m71 with GI against the LE overhead photo, in linear light with the playfield as 1: panel 1.59, left side 1.23, right side 1.61. 0.81 and 0.86 of the sRGB value bring panel and the sides' mean to 1",
  "faces": [

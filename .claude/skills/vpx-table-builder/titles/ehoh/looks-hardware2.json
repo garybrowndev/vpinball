@@ -2,13 +2,13 @@
  "_about": "Elvira's metal guides, gargoyle brackets, posts, rubbers and screws (m7-looks-plan.md, L10, second half). Numbers only: photos and results stay under 'root', never in git. Read by scripts/hardware_look.py, like looks-hardware.json. VPX units (47.06 = 1 inch), h = height above the playfield.",
  "_gen_table": [
   "looks_build.py: one more kind in looks-ehoh.json's 'add' list, by hardware_look: r = hardware_look.make(spec_path, work_dir, out_dir, GROUP) after the pack's parts are written; names += r['parts']; stop when r['missing'] is not empty. One call does every looks-hardware*.json of the title.",
-  "Before it, when the spec, looks-plastics.json or this file changed: hardware_look.py build <this file> (Blender, about 5 seconds). make() says so in r['missing'] if it was forgotten: rails and posts are cut from the spec.",
+  "When the spec, looks-plastics.json or this file changed, a build makes the meshes anew by itself (Blender, about 5 seconds): rails and posts are cut from the spec.",
   "Build-Table.ps1: hardware_look.py, hardware_mesh.py, pack_view.py and the looks-hardware*.json files belong into the generator hash.",
   "'parts' only changes what is drawn. Every wall, post and rubber keeps its collision; no name, place or physics value is touched."
  ],
  "_rule": "What is seen stands where the ball hits: a rail's face is the wall's own outline, a post has the spec's radius, a rubber's outside is the spec's radius + thickness, a bracket's front is the front of VPX's target. Where the real part differs it is said below.",
  "root": "F:/Spike2/builder/elvira",
- "out": "models/hardware2g",
+ "out": "models/hardware2",
  "blender": "F:/Spike2/builder/tools/blender-5.3.1/Blender Foundation/Blender 5.3/blender.exe",
  "image": "Hw2Atlas",
  "mirror": {

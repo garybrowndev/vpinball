@@ -1,7 +1,8 @@
 """A .directb2s backglass for a SPIKE 2 table: the translite upright and undistorted, and beside it the backbox speaker lights, behind a
 hexagon grille, in the colours the ROM gives them. The game's LCD is not on it: it has its own screen (Nixie, <table>.nix).
 
-    python -X utf8 backglass.py build   <backglass.json>                       <root>/<out>.directb2s and <out>-off.png
+    python -X utf8 backglass.py build   <backglass.json>                       .directb2s and -off.png in <root>/<out>-<hash> (ready.py). Its last
+                                                                               line is the .directb2s: a table build asks this way, and it is made if need be
     python -X utf8 backglass.py script  <backglass.json>                       the VBScript that feeds the lights (stdout)
     python -X utf8 backglass.py preview <backglass.json> <lamps.npz> t [t..]   what the screen shows at those seconds of a ROM recording
     python -X utf8 backglass.py rate    <backglass.json> <lamps.npz>           how many calls to B2S the lights need
@@ -35,6 +36,9 @@ import xml.etree.ElementTree as E
 
 import numpy as np
 from PIL import Image, ImageFilter
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import ready   # noqa: E402
 
 LOOK = {'hues': 12, 'starts': [.15, .55], 'shown': [.37, .94], 'white': .35}      # see "look" above
 
@@ -84,7 +88,7 @@ class Glass:
         """other: values that count in place of the file's (backglass_speed.py)"""
         with open(path, encoding='utf-8-sig') as f:
             self.d = d = {**json.load(f), **other}
-        self.root = d['root']
+        self.root, self.at = d['root'], ''
         k = {**LOOK, **d.get('look', {})}
         self.hues, self.starts, self.shown, self.white, self.groups = k['hues'], k['starts'], k['shown'], k['white'], d.get('groups', 2)
         self.values = (self.hues + 1) * len(self.starts)
@@ -134,7 +138,7 @@ class Glass:
         """everything dark, the translite in its place"""
         im = Image.new('RGB', (self.w, self.h), (8, 8, 9))
         x, y, w, h = self.d['translite']['box']
-        with Image.open(os.path.join(self.root, self.d['translite']['file'])) as t:
+        with Image.open(self.translite()) as t:
             t = t.convert('RGB').resize((w, h), Image.LANCZOS)
         im.paste(t.filter(ImageFilter.UnsharpMask(1.0, 35, 2)), (x, y))
         for z in self.zones:
@@ -147,8 +151,32 @@ class Glass:
                 a[:, e - s] = 62
         return Image.fromarray(a.astype(np.uint8))
 
+    def translite(self):
+        return ready.check(self.root, self.d['translite']['file'])
+
+    def folder(self):
+        """where the files of these values lie; "at" set: there"""
+        a, n = os.path.split(self.d['out'])
+        return self.at or ready.folder(self.root, a, n, ready.key({k: v for k, v in self.d.items() if k not in ('root', 'out')}, [self.translite()], ('backglass.py',)))
+
     def file(self, end):
+        return os.path.join(self.folder(), os.path.basename(self.d['out']) + end)
+
+    def beside(self, end):
+        """pictures to look at: not part of the set"""
         return os.path.join(self.root, self.d['out'] + end)
+
+    def ready(self):
+        """the .directb2s of these values, made now if there is none yet"""
+        d = self.folder()
+
+        def make(new):
+            self.at = new
+            try:
+                build(self)
+            finally:
+                self.at = ''
+        return os.path.join(ready.get(d, make), os.path.basename(self.d['out']) + '.directb2s')
 
 
 def b64(im, **kw):
@@ -160,7 +188,7 @@ def b64(im, **kw):
 def build(g, more=()):
     """more: other sets of spots for the same glass (backglass_speed.py)"""
     base = g.base()
-    os.makedirs(os.path.dirname(g.file('')), exist_ok=True)
+    os.makedirs(g.folder(), exist_ok=True)
     r = E.Element('DirectB2SData', Version='1.26')
     val = lambda tag, v: E.SubElement(r, tag, Value=str(v))
     guid = lambda i: '%08X-0000-4000-8000-%012X' % (sum(map(ord, g.d['name'])) * 7919 + i, i)
@@ -189,8 +217,7 @@ def build(g, more=()):
     E.SubElement(im, 'BackglassImage', Value=b64(base, format='JPEG', quality=96, subsampling=0), FileName=os.path.basename(g.d['out']) + '.jpg')
     E.SubElement(im, 'ThumbnailImage', Value=b64(t, format='PNG'))
     for end, save in (('-off.png', lambda f: base.save(f, format='PNG')), ('.directb2s', lambda f: E.ElementTree(r).write(f, encoding='utf-8', xml_declaration=True))):
-        save(g.file(end) + '.new')                       # a build may be copying the old one: put the finished file in its place in one step
-        os.replace(g.file(end) + '.new', g.file(end))
+        save(g.file(end))
     print('%s  %.1f MB, %d spots, %d lamp pictures' % (g.file('.directb2s'), os.path.getsize(g.file('.directb2s')) / 1e6, len(g.zones), k))
 
 
@@ -265,12 +292,7 @@ def wire(path, text):
     g = Glass(path)
     if not g.d.get('lights', True) or not g.zones:
         return text
-    f = g.file('.directb2s')
-    if not os.path.exists(f):
-        raise SystemExit('backglass: %s is not there: backglass.py build' % f)
-    has = sorted({(q.attrib['B2SID'], q.attrib['B2SValue']) for _, q in E.iterparse(f) if q.tag == 'Bulb'})
-    if has != sorted((str(z['id']), str(n)) for z in g.zones for n in range(1, g.values + 1)):
-        raise SystemExit('backglass: %s was made with other values than %s has now (its spots would show wrong colours): backglass.py build' % (f, path))
+    g.ready()
     if 'LampCallback' in text:
         raise SystemExit('backglass: the script uses LampCallback already, and there is only one')
     m = re.search(r'(?ms)^Sub BuilderInit\n.*?(?=^End Sub\n)', text)
@@ -299,7 +321,7 @@ def preview(g, path, times):
         for z, n in zip(g.zones, numbers(g, V, at, min(len(t) - 1, int(np.searchsorted(t, s))))):
             if n:
                 im.paste(g.tile(z, n), z['box'][:2])
-        f = g.file('-%s-%gs.png' % (os.path.basename(path).split('.')[0], s))
+        f = g.beside('-%s-%gs.png' % (os.path.basename(path).split('.')[0], s))
         im.save(f)
         print(f)
 
@@ -355,7 +377,7 @@ def check(g):
 if __name__ == '__main__':
     what, g = sys.argv[1], Glass(sys.argv[2])
     if what == 'build':
-        build(g)
+        print(g.ready())
     elif what == 'script':
         print(script(g))
     elif what == 'preview':

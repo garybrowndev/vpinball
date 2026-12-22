@@ -1,13 +1,18 @@
 """What the photos really show of the playfield under, behind and between the raised parts, from every side.
 
-    python -I -X utf8 floor_views.py <spec.json> <work folder> <pack folder of a build> [--only name,name] [--sheet <png>]
+    python -X utf8 floor_views.py <spec.json> <work folder>                               every photo's flat picture and mask, made if missing; what each shows
+    python -X utf8 floor_views.py --register <spec.json> <work folder> [name,name]        lays photos on the first one
+    python -X utf8 floor_views.py --share <spec.json> <pack folder> <...-kind.png> [<map.png>]     how much of the playfield the player sees is real photo
 
 One photo from above shows half of the print: the rest lies under ramps, toys and plates. Other photos look past them from the side, and clear
-plastic lets some through. This script finds out where, with the finished parts themselves: it draws the build's own parts from each photo's
-camera. A place on the playfield that no part covers there is "free", one behind clear plastic only is "clear", everything else is hidden.
+plastic lets some through. This script finds out where, with the finished parts themselves: it draws a finished build's own parts from each
+photo's camera. A place on the playfield that no part covers there is "free", one behind clear plastic only is "clear", everything else is hidden.
 playfield_image.py then takes the print from these photos before it continues or draws anything (looks file, "playfield": {"views": "looks-views.json"}):
 
-  {"out": "models/playfield-views",                      where the results go, below the work folder (they show photos: never in git)
+  {"out": "models/print",                                where the results go, below the work folder: <name>-<hash> per photo (ready.py), flat.png and
+                                                         seen.png (255 free, 128 clear, 0 hidden). They show photos: never in git
+   "pack": "build/r194m71/pack",                         the finished build whose parts hide the playfield. Build folders are never written over, so its
+                                                         name says it all. Name a newer one when parts have moved
    "photos": [{"name": "right", "file": "source/<photo>", "cam": [9 numbers] or "P": 3x4,
                "floor": [[..],[..],[..]],                table -> photo pixel for the playfield, written by --register
                "side": "above",                          photos with the same word stand in one spot: they can't tell what the plastic does
@@ -19,13 +24,10 @@ playfield_image.py then takes the print from these photos before it continues or
 The first photo is always the one playfield.photo names, with its camera from the looks file ("first" in this file: its "side", "not"). The
 order is the order of trust; "off": true leaves a photo out.
 
---register  lines every photo up with the first one: small squares of print that both show free are laid over each other, and one flat fit goes
-            through the shifts (squares on raised parts drop out by themselves). Prints the error, writes "floor" into the views file.
---share <spec.json> <pack folder> <...-kind.png> [<map.png>]     how much of the playfield the player sees is real photo, in pixels of his screen
-For each photo: flat-<name>.png (the photo laid flat), seen-<name>.png (255 free, 128 clear, 0 hidden), and share.txt."""
+--register: small squares of print that both photos show free are laid over each other, and one flat fit goes through the shifts (squares on
+raised parts drop out by themselves). Prints the error, writes "floor" into the views file."""
 import glob
-import hashlib
-import json
+import inspect
 import os
 import sys
 
@@ -36,6 +38,7 @@ from PIL import Image, ImageChops, ImageDraw, ImageFilter
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import looks_camera as lc   # noqa: E402
 import pack_view as pv   # noqa: E402
+import ready   # noqa: E402
 
 K = 2                                                      # pixels per unit of the flat pictures, as playfield.px_per_unit
 MARGIN = 3.                                                # units round a part that are not trusted (its place, its shadow line)
@@ -188,69 +191,88 @@ def polygons(box, outlines):
     return np.asarray(m)
 
 
-def of_what(ph, box):
-    """a mark for all numbers a flat photo and its mask are made of"""
-    return hashlib.sha256(json.dumps([{k: v for k, v in ph.items() if k[0] != '_' and k not in ('fit', 'why')}, box, K, MARGIN], sort_keys=True).encode()).hexdigest()[:16]
+_packs = {}
 
 
-def usable(folder, photos, box):
-    """the photos whose flat picture is missing or older than its numbers"""
-    f = os.path.join(folder, 'made.json')
-    made = lc.load(f) if os.path.exists(f) else {}
-    return [p['name'] for p in photos if made.get(p['name']) != of_what(p, box)]
+def parts_of(work, vw):
+    d = os.path.join(work, vw['pack'])
+    if d not in _packs:
+        if not os.path.exists(os.path.join(d, 'table.json')):
+            raise SystemExit('floor views: %s is not there: name a finished build in "pack" (looks-views.json)' % d)
+        _packs[d] = pv.load_pack(d)
+    return _packs[d]
 
 
-def make(spec_path, work, pack_dir, only=None, reg=False):
-    lc.easy()
+def look(work, vw, ph, H):
+    """(photo, what solid parts hide, what clear ones let through), and says how large it shows the table"""
+    im = Image.open(find(work, ph['file'])).convert('RGB')
+    c = lc.apply(H, [[500., 700.], [540., 700.]])
+    px = max(np.hypot(*(c[1] - c[0])) / 40, .3)            # photo pixels per unit, about
+    return (im, *covered(parts_of(work, vw), matrix(ph), im.size, MARGIN * px))
+
+
+def floor(ph):
+    P = matrix(ph)
+    return np.array(ph['floor'], float) if 'floor' in ph else P[:, :3] / P[2, 2]
+
+
+def draw(new, work, vw, ph, box):
+    """flat.png and seen.png of one photo into the folder new"""
+    H = floor(ph)
+    im, solid, light = look(work, vw, ph, H)
+    s = seen(solid, light, H, box, fit(box))
+    for what, v in (('through', CLEAR), ('free', FREE), ('not', 0)):
+        s[polygons(box, ph.get(what))] = v
+    if ph.get('only'):
+        s[~polygons(box, ph['only'])] = 0
+    flat(im, H, box, fit(box)).save(os.path.join(new, 'flat.png'))
+    Image.fromarray(s).save(os.path.join(new, 'seen.png'))
+
+
+def sets(work, vw, first, box):
+    """(the photos in their order, {name: folder with flat.png and seen.png}): made now where these numbers have none yet"""
+    photos, at = [dict(first, **vw.get('first', {}))] + [p for p in vw['photos'] if not p.get('off')], {}
+    code = [inspect.getsource(f) for f in (matrix, covered, fit, flat, seen, polygons, look, floor, draw)]
+    for ph in photos:
+        k = ready.key([{a: v for a, v in ph.items() if a != 'fit'}, box, K, MARGIN, vw['pack'], code], [find(work, ph['file'])])
+        at[ph['name']] = ready.get(ready.folder(work, vw['out'], ph['name'], k), lambda new: draw(new, work, vw, ph, box))
+    return photos, at
+
+
+def files(spec_path):
     here = os.path.dirname(os.path.abspath(spec_path))
     tb = lc.load(spec_path)['table']
     looks = lc.load(os.path.join(here, tb['looks_file']))
     pf = looks['playfield']
-    lp = os.path.join(here, pf['views'])
-    vw = lc.load(lp)
-    box = (0., 0., float(tb['width']), float(tb['height']))
-    out = os.path.join(work, vw['out'])
-    os.makedirs(out, exist_ok=True)
-    pack = pv.load_pack(pack_dir)
-    first = dict(looks['photos'][pf['photo']], name=pf['photo'], **vw.get('first', {}))
-    base, ok, share, made = None, None, [], os.path.join(out, 'made.json')
-    marks = lc.load(made) if os.path.exists(made) else {}
-    for ph in [first] + vw['photos']:
-        if ph.get('off') or only and ph['name'] not in only + [first['name']]:
+    return os.path.join(here, pf['views']), dict(looks['photos'][pf['photo']], name=pf['photo']), (0., 0., float(tb['width']), float(tb['height']))
+
+
+def show(spec_path, work):
+    f, first, box = files(spec_path)
+    for n, d in sets(work, lc.load(f), first, box)[1].items():
+        s = np.asarray(Image.open(os.path.join(d, 'seen.png')))
+        print('%-12s free %4.1f %%, through clear plastic %4.1f %%   %s' % (n, 100 * (s == FREE).mean(), 100 * (s == CLEAR).mean(), d))
+
+
+def register_all(spec_path, work, only=''):
+    """every photo's flat fit to the first one, into the views file"""
+    f, first, box = files(spec_path)
+    vw = lc.load(f)
+    H = floor(first)
+    im, solid, light = look(work, vw, first, H)
+    base, ok = flat(im, H, box), seen(solid, light, H, box) == FREE
+    for ph in vw['photos']:
+        if ph.get('off') or only and ph['name'] not in only.split(','):
             continue
-        im = Image.open(find(work, ph['file'])).convert('RGB')
-        P = matrix(ph)
-        H = np.array(ph['floor'], float) if 'floor' in ph and not reg else P[:, :3] / P[2, 2]
-        c = lc.apply(H, [[(box[0] + box[2]) / 2 + d, 700.] for d in (0, 40)])
-        px = max(np.hypot(*(c[1] - c[0])) / 40, .3)        # photo pixels per unit, about
-        solid, light = covered(pack, P, im.size, MARGIN * px)
-        print('%s: %s, %d x %d, about %.1f pixels a unit' % (ph['name'], os.path.basename(ph['file'])[:12], *im.size, px))
-        if base is None:
-            base = flat(im, H, box)
-            ok = seen(solid, light, H, box) == FREE
-        elif reg:
-            H, off = register(base, ok, im, solid, light, H, box, print)
-            ph['floor'] = [[float('%.9g' % v) for v in r] for r in H]
-            if off:
-                ph['fit'] = off
-        s = seen(solid, light, H, box, fit(box))
-        for what, v in (('through', CLEAR), ('free', FREE), ('not', 0)):
-            s[polygons(box, ph.get(what))] = v
-        if ph.get('only'):
-            s[~polygons(box, ph['only'])] = 0
-        flat(im, H, box, fit(box)).save(os.path.join(out, 'flat-%s.png' % ph['name']))
-        Image.fromarray(s).save(os.path.join(out, 'seen-%s.png' % ph['name']))
-        marks[ph['name']] = of_what(ph, box)
-        with open(made, 'w', encoding='utf-8') as f:
-            json.dump(marks, f, indent=1)
-        share.append('%-10s free %.1f %%, through clear plastic %.1f %%' % (ph['name'], 100 * (s == FREE).mean(), 100 * (s == CLEAR).mean()))
-        print('   ' + share[-1])
-    with open(os.path.join(out, 'share.txt'), 'w', encoding='utf-8') as f:
-        f.write('parts: %s\n%s\n' % (pack_dir, '\n'.join(share)))
-    if reg:
-        with open(lp, 'w', encoding='utf-8', newline='\n') as f:
-            f.write(lc.dump(vw) + '\n')
-        print('wrote', lp)
+        print(ph['name'])
+        H = matrix(ph)[:, :3] / matrix(ph)[2, 2]
+        H, off = register(base, ok, *look(work, vw, ph, H), H, box, print)
+        ph['floor'] = [[float('%.9g' % v) for v in r] for r in H]
+        if off:
+            ph['fit'] = off
+    with open(f, 'w', encoding='utf-8', newline='\n') as o:
+        o.write(lc.dump(vw) + '\n')
+    print('wrote', f)
 
 
 # ---------------------------------------------------------------- for playfield_image.py
@@ -325,17 +347,17 @@ def tint(clear, plain, m, k):
     return np.array(out, 'f4')
 
 
-def compose(img, need, ok, folder, photos, k, say=print):
+def compose(img, need, ok, at, photos, k, say=print):
     """the print the photos show in the places of `need`: (picture, 0 nothing / 1 seen free / 2 seen through clear plastic).
-    img: the first photo laid flat, ok: where it shows playfield and nothing else. photos: the views file's entries, the first photo in front"""
+    img: the first photo laid flat, ok: where it shows playfield and nothing else. photos, at: from sets()"""
     base = LIN[img]
     pics, free, clear, plain, has = {}, {}, {}, np.zeros_like(base), np.zeros(need.shape, bool)
     for ph in photos:
         n = ph['name']
-        a = np.asarray(Image.open(os.path.join(folder, 'flat-%s.png' % n)).convert('RGB'))
-        s = np.asarray(Image.open(os.path.join(folder, 'seen-%s.png' % n)))
+        a = np.asarray(Image.open(os.path.join(at[n], 'flat.png')).convert('RGB'))
+        s = np.asarray(Image.open(os.path.join(at[n], 'seen.png')))
         if a.shape != img.shape:
-            raise SystemExit('floor_views: flat-%s.png has another size than the playfield picture: run floor_views.py again' % n)
+            raise SystemExit('floor views: %s has another size than the playfield picture: playfield.px_per_unit must be %d' % (n, K))
         pics[n], free[n], clear[n] = LIN[a], clean(s == FREE, 2 * k), clean(s == CLEAR, 2 * k)
         if ph is not photos[0]:
             g, whole = same_light(base, pics[n], ok & free[n], k)
@@ -403,18 +425,11 @@ def share(spec_path, pack_dir, kinds, picture=None):
 
 
 def main():
-    a = sys.argv[1:]
-    if '--share' in a:
-        a.remove('--share')
+    a = [v for v in sys.argv[1:] if not v.startswith('--')]
+    if '--share' in sys.argv:
         return share(*a)
-    only = None
-    if '--only' in a:
-        i = a.index('--only')
-        only = a[i + 1].split(',')
-        del a[i:i + 2]
-    reg = '--register' in a
-    a = [v for v in a if not v.startswith('--')]
-    make(a[0], a[1], a[2], only, reg)
+    lc.easy()
+    (register_all if '--register' in sys.argv else show)(*a)
 
 
 if __name__ == '__main__':
