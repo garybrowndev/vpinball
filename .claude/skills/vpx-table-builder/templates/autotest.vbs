@@ -76,7 +76,8 @@ Dim atAimName, atAimPhase, atAimTry, atAimPct, atAimMissLo, atAimMissHi, atAimHi
 Dim atAimArmed, atAimFired, atAimFirstSw, atAimFire, atAimFireT, atAimP1, atAimP2, atAimMs, atAimFiredPct, atAimMsLo, atAimMsHi
 Dim atFireState : atFireState = ""
 Dim atAimRes, atAimU, atAimLast, atBackSince, atAimBalls, atCrowdSince, atFreed : atBackSince = 0 : atCrowdSince = 0 : atFreed = False
-Dim atAimOdd, atAimSkips, atAimTries, atAimCentre, atTrackRescued, atDropOn, atDropT0, atDropWhere, atDropY0, atDropSkipBack, atSuiteDone, atAimNear, atAimSet, atAimReady : atAimSet = False : atAimReady = False
+Dim atLastSw : atLastSw = 0
+Dim atAimOdd, atAimSkips, atAimTries, atAimCentre, atTrackRescued, atDropOn, atDropT0, atDropWhere, atDropY0, atDropSkipBack, atSuiteDone, atAimNear, atAimTally, atAimMoved, atAimSet, atAimReady : atAimSet = False : atAimReady = False
 atAimName = "" : atAimArmed = False : atAimFired = False : atAimFirstSw = -1 : atTrackRescued = False
 atDropOn = False : atDropSkipBack = False : atSuiteDone = False : atDropWhere = ""
 If atShards > 1 Then ATShardSplit
@@ -151,6 +152,7 @@ Sub ATShardSplit
 	Dim all, k, cnt, grp, g, mine : all = atTargets : cnt = 0 : Set grp = CreateObject("Scripting.Dictionary")
 	For k = 0 To UBound(all)
 		If Not grp.Exists(BldSweepGroup(all(k)(0))) Then grp.Add BldSweepGroup(all(k)(0)), grp.Count Mod atShards
+		If atSuite And Left(all(k)(0), 7) = "plunge:" Then grp(BldSweepGroup(all(k)(0))) = 0   ' copy 0 always runs on the cabinet (Play-Test.ps1): SERVER runs the game's CPU too slowly for the plunger's timing
 		If grp(BldSweepGroup(all(k)(0))) = atShard Or (atSuite And BldEveryCopy(all(k)(0))) Then cnt = cnt + 1   ' every copy: what a game offers once (the lit house)
 	Next
 	If cnt = 0 Then cnt = 1
@@ -183,7 +185,10 @@ End Sub
 Sub ATLog(m)
 	Debug.Print "AT " & FormatNumber((GameTime - atT0) / 1000, 2) & "s " & m
 	If Left(m, 3) = "sw " Then   ' the suite listens to switch closures: an aim try's first switch, a drop that ends in a lock
-		If atAimArmed And atAimFirstSw < 0 Then atAimFirstSw = CInt(Split(m, " ")(1))
+	atLastSw = GameTime   ' the game starts its ball search 10.5 s after the last switch (ATKeepAwake)
+		If atAimArmed And atAimFirstSw < 0 Then
+			If CInt(Split(m, " ")(1)) <> BldLaneSwitch Then atAimFirstSw = CInt(Split(m, " ")(1))   ' a ball the game serves closes the lane switch, never the shot
+		End If
 		If atDropOn And atDropWhere = "" And InStr(m, " in (") > 0 Then atDropWhere = "lock (sw " & Split(m, " ")(1) & ")"
 	End If
 End Sub
@@ -193,6 +198,7 @@ Sub AimBegin(n, am)
 	atAimName = n : atAimPhase = 0 : atAimTry = 0 : atAimPct = am(4) : atAimTries = 0 : atAimNear = 0
 	atAimMissLo = am(5) - 0.5 : atAimMissHi = am(6) + 0.5 : atAimHitMin = -999 : atAimHitMax = -999
 	atAimRep = 0 : atAimRepHits = 0 : atAimFired = False : atAimSkips = 0 : atAimOdd = 0 : atAimMsLo = 0 : atAimMsHi = 0
+	Set atAimTally = CreateObject("Scripting.Dictionary") : atAimMoved = 0   ' 2 x pct -> Array(hits, tries), every judged try
 	Set atAimRes = CreateObject("Scripting.Dictionary")   ' 2 x pct -> "H" / "M": every judged try, for the window's holes
 	If am(8) <> -999 Then atAimPhase = 4 : atAimCentre = am(8) : ATLog "AIM " & Mid(n, 5) & " fixed at " & am(8) & " %: no search, only repeats"   ' a shot that changes the game (a lock, an open lid): a search would use it up
 	ATLog "AIM " & Mid(n, 5) & " begin: " & am(0) & " flipper, proof switch " & am(1) & ", aim point " & am(2) & "," & am(3) & ", first try " & am(4) & "%, range " & am(5) & "-" & am(6) & "%"
@@ -244,6 +250,8 @@ Function AimNext(am, r)
 	End If
 	If r <> "" Then
 		atAimSkips = 0
+		If Not atAimTally.Exists(CLng(p * 2)) Then atAimTally(CLng(p * 2)) = Array(0, 0)
+		atAimTally(CLng(p * 2)) = Array(atAimTally(CLng(p * 2))(0) + IIf(r = "HIT", 1, 0), atAimTally(CLng(p * 2))(1) + 1)
 		If atAimPhase = 4 Then
 			atAimRep = atAimRep + 1
 			If r = "HIT" Then atAimRepHits = atAimRepHits + 1
@@ -303,6 +311,15 @@ Function AimNext(am, r)
 			Case 4
 				' the same % scatters (builder, 2026-12-21: a hit rate over more repeats, not one exact aim point): the centre and 0.5 %
 				' either side in turn, about 1.6 ms (a real Fish Tales' button to coil took 0.8-4.2 ms, tiltforums 3212 #52). All hit: enough; else twice as many
+				' fewer than half of the first round: one lucky hit can put the centre beside the shot (rs23-ready: the garage target at
+				' 61.5 %, 1 of 7, with 61 % at 3 of 4). Move to the best % so far, once or twice, and count anew from there
+				If atAimRep = am(7) And atAimRepHits * 2 < atAimRep And atAimMoved < 2 Then
+					Dim bp : bp = AimBest(am)
+					If bp <> atAimCentre Then
+						ATLog "AIM " & nm & " recentre " & atAimCentre & " -> " & bp & " % after " & atAimRepHits & "/" & atAimRep
+						atAimCentre = bp : atAimMoved = atAimMoved + 1 : atAimRep = 0 : atAimRepHits = 0
+					End If
+				End If
 				If atAimRep >= am(7) And (atAimRepHits = atAimRep Or atAimRep >= 2 * am(7)) Then ATLog "AIM " & nm & " repeats " & atAimRepHits & "/" & atAimRep & " at " & atAimCentre & " %" : Exit Function
 				AimNext = atAimCentre + Array(0, 0.5, -0.5)(atAimRep Mod 3)
 				If AimNext < am(5) Then AimNext = am(5)
@@ -323,6 +340,21 @@ Function AimNext(am, r)
 				End If
 		End Select
 	Loop
+End Function
+
+' the % with the best hit rate so far, together with its neighbours 0.5 % either side (what the repeats shoot at)
+Function AimBest(am)
+	Dim k, j, h, n, sc, top : top = -1 : AimBest = atAimCentre
+	For k = CLng(am(5) * 2) To CLng(am(6) * 2)
+		h = 0 : n = 0
+		For j = k - 1 To k + 1
+			If atAimTally.Exists(j) Then h = h + atAimTally(j)(0) : n = n + atAimTally(j)(1)
+		Next
+		If n > 0 And atAimTally.Exists(k) Then
+			sc = (h + 0.5) / (n + 1)   ' one lucky hit out of one does not beat 3 of 4
+			If sc > top Then top = sc : AimBest = k / 2
+		End If
+	Next
 End Function
 
 ' the try's path, every 1 ms from the moment the ball is 40 units off the bat: where it crosses the aim point's depth (the
@@ -366,10 +398,15 @@ End Sub
 Function ATCrowded(b, a, s)
 	ATCrowded = False
 	If Not atSuite Or UBound(b) < 1 Then atCrowdSince = 0 : Exit Function
-	If Left(atTargets(atTarget Mod (UBound(atTargets) + 1))(0), 4) <> "aim:" Then atCrowdSince = 0 : Exit Function
+	Dim nx : nx = atTargets(atTarget Mod (UBound(atTargets) + 1))(0)
+	If Left(nx, 4) <> "aim:" And Left(nx, 7) <> "plunge:" Then atCrowdSince = 0 : Exit Function
 	Dim i, n : n = 0
 	For i = 0 To UBound(b)
-		If i <> a And Not ATRestSpot(b(i)) Then n = n + 1
+		If i <> a And Not ATRestSpot(b(i)) Then
+			n = n + 1
+		ElseIf i <> a And Left(nx, 7) = "plunge:" And b(i).X >= 850 And b(i).Y > 1900 Then
+			n = n + 1   ' a served ball already on the plunger: the placed one would sit on top of it (rs19-ready: let go 50 short)
+		End If
 	Next
 	If n = 0 Then atCrowdSince = 0 : Exit Function
 	If atCrowdSince = 0 Then atCrowdSince = s
@@ -450,7 +487,7 @@ Function ATHeldWait(bl, s)
 	If (Sqr(bl.VelX ^ 2 + bl.VelY ^ 2) < 0.3 And ATRestSpot(bl) And bl.Y < 1650) Or ATInLock(bl) Then   ' kickers only: not a ball cradled on a flipper or on the plunger (r49)
 		If atHeldSince = 0 Then atHeldSince = s : ATLog "waiting for a held ball at " & CInt(bl.X) & "," & CInt(bl.Y)
 		Dim lim : lim = 10
-		If ATInLock(bl) And Not atSuite Then   ' the lock is full: the game lets the balls go one by one, 8 to 15 s later (r112gs). Nested: VBScript's And looks at both sides, and a table without a lock has no entry 9
+		If ATInLock(bl) Then   ' the lock is full: the game lets the balls go one by one, 8 to 15 s later (r112gs). Nested: VBScript's And looks at both sides, and a table without a lock has no entry 9
 			If atLocked.Count >= BldLockWatch()(9) Then lim = 40
 		End If
 		If s - atHeldSince < lim Then ATHeldWait = True : Exit Function
@@ -489,6 +526,21 @@ Function ATTrackedBack(s)
 		If b(i).ID = atTrackID And b(i).Y < 1450 Then ATTrackedBack = ATRestSpot(b(i)) And Sqr(b(i).VelX ^ 2 + b(i).VelY ^ 2) < 0.3
 	Next
 End Function
+' the followed ball is out of play: gone into a lock, or at rest in one (the garage). Then the ball the game served for it is the one in
+' play: rs19-ready let that one drain, the only other ball was the locked one, and the game was over
+Function ATTrackedOut(b)
+	Dim i : ATTrackedOut = True
+	For i = 0 To UBound(b)
+		If b(i).ID = atTrackID Then ATTrackedOut = ATInLock(b(i)) Or (b(i).Y < 1650 And ATRestSpot(b(i)) And Sqr(b(i).VelX ^ 2 + b(i).VelY ^ 2) < 0.3)
+	Next
+End Function
+' a suite shot holds its ball on the bat without the flipper button, so the game thinks the ball is lost: 10.5 s after the last
+' switch it fires every coil, opens the control gate and drops the garage post (rs17-ready: a lit house ball let go with that gate
+' open rolled into the back door). A real game doesn't search while the button holds the bat up. So: a slingshot switch, not logged
+Sub ATKeepAwake
+	If Not atSuite Or BldKeepAwake = 0 Or (atAimName = "" And Left(atLastItem, 7) <> "plunge:") Then Exit Sub
+	If GameTime - atLastSw > 6000 Then atLastSw = GameTime : vpmTimer.PulseSw BldKeepAwake
+End Sub
 ' the spin of a ball rolling at a fraction f of its speed (0 = none). Rolling: spin = speed / radius about the axis across the
 ' path; angular momentum = 0.4 x mass 1 x radius 25 ^ 2 x that = 10 x speed
 Sub ATSpin(bl, f)
@@ -627,12 +679,15 @@ Sub TrackTimer_Timer
 		End If
 		Dim dr : For Each dr In atDrains   ' about to drain: back into play (suite: only the tracked ball or the last one; extra
 		' multiball balls drain, or they stay in play for the rest of the run and crowd the flippers: r76-suite-c)
-		If atSuite And UBound(b) >= 1 And bl.ID <> atTrackID Then Exit For
+		If atSuite And UBound(b) >= 1 And bl.ID <> atTrackID And Not ATTrackedOut(b) Then Exit For
 		If atEnding > 0 Then Exit For   ' the old game's balls have to go
 			If (bl.X - dr(0)) ^ 2 + (bl.Y - dr(1)) ^ 2 < dr(2) ^ 2 Then
 				ATLog "RESCUE from " & CInt(bl.X) & "," & CInt(bl.Y)
-				If bl.ID = atTrackID Then atTrackRescued = True   ' a suite try or drop ended in a drain
-				If bl.ID = atTrackID And atTrackUntil > 0 Then atTrackUntil = 0 : ATLog "track off " & atTrackName & " (caught at the drain)"
+				Dim mine : mine = (bl.ID = atTrackID)
+				' a lock keeps the ball and lets out a new one with another ID: its drain ends the try too (rs17-ready: 25 s lost after each lit house)
+				If atSuite And atAimName <> "" And Not mine Then mine = ATTrackedOut(b)
+				If mine Then atTrackRescued = True   ' a suite try or drop ended in a drain
+				If mine And atTrackUntil > 0 Then atTrackUntil = 0 : ATLog "track off " & atTrackName & " (caught at the drain)"
 				bl.X = atRescue(0) : bl.Y = atRescue(1) : bl.Z = bl.Radius : bl.VelX = 0 : bl.VelY = 0 : bl.VelZ = 0   ' on the playfield (r27: a false HOP 50 at the rescue point)
 				If atHop.Exists(bl.ID) Then atHop.Remove bl.ID
 				Exit For
@@ -855,6 +910,7 @@ End Sub
 Sub AutoTestTimer_Timer
 	Dim s : s = (GameTime - atT0) / 1000
 	ATLampShowStep s
+	ATKeepAwake
 	Select Case atStep
 		Case 0
 			If s > 12 Then
@@ -994,7 +1050,7 @@ Sub AutoTestTimer_Timer
 					End If
 				End If
 				If IsArray(tg) Then   ' place the ball for this item
-					atLastItem = tg(0) : atItemT0 = s
+					atLastItem = tg(0) : atItemT0 = s : atHeldSince = 0   ' the wait for a held ball starts anew (rs21-ready: a ball just locked was taken out, the wait still ran from the lock before)
 					If Left(tg(0), 5) = "phys:" Then   ' a physics test item (templates/autotest-physics.vbs): it places the ball itself
 						ATPhysBegin tg, b(a), s
 					ElseIf Left(tg(0), 5) = "flip:" Or Left(tg(0), 4) = "aim:" Then   ' the ball is placed by TrackTimer once the flipper is up
@@ -1004,6 +1060,7 @@ Sub AutoTestTimer_Timer
 							atFlipSide = Mid(tg(0), 6, 1) : atFlipDelay = CDbl(Mid(tg(0), 8))
 						End If
 						atFlipX = tg(1) : atFlipY = tg(2)
+						atTrackID = b(a).ID   ' the ball in play, not the last shot's: that one may be locked in the garage (rs20-ready: it was taken back out for the next try)
 						ATBat atFlipSide, True : atFlip = True : atFlipStage = -1 : atFlipT = s
 					Else
 						b(a).X = tg(1) : b(a).Y = tg(2) : b(a).VelX = tg(3) : b(a).VelY = tg(4) : b(a).VelZ = 0 : b(a).Z = 25 : ATSpin b(a), BldShotRoll(tg(0))   ' on the playfield: a ball taken off a ramp kept its height and flew over the next switch (r51)

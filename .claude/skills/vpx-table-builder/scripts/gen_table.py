@@ -961,11 +961,15 @@ def suite_items(spec, say, flippers):
         if s.get('at') is not None and not lo <= s['at'] <= hi:
             raise SystemExit('suite shot %s: at %s is outside its range' % (s['name'], s['at']))
         aims.append((s['name'], side, s['made'][0], s['aim'][0], s['aim'][1], s.get('guess', s.get('at', 50)), lo, hi, s))
+    plunges = []
     for p in su.get('plunges', []):   # the real plunger: pulled to a depth and let go, `repeat` times each
         rest = spec.get('plunge_tests', {}).get('rest')
         if not rest or not re.fullmatch(r'plunge:(d[\d.]+|\d+)g?', p['item']):
             raise SystemExit('suite plunge %s: needs plunge_tests.rest and an item like plunge:d51g' % p.get('item'))
-        items += [(p['item'], rest[0], rest[1], 0, 0)] * int(su.get('repeat', 5))
+        plunges += [(p['item'], rest[0], rest[1], 0, 0)] * (int(su.get('repeat', 5)) + 1)   # one spare
+    # first what every copy runs (one lit house per game), then the plunges while no shot has locked a ball yet
+    first = {'aim:' + s['name'] for s in su.get('shots', []) if s.get('every_copy')}
+    items = [i for i in items if i[0] in first] + plunges + [i for i in items if i[0] not in first]
     if not su.get('no_drop'):
         items += [('drop:%d,%d' % (x, y), x, y, 0, 0) for x, y in drop_points(spec)]
     only = su.get('only')
@@ -990,6 +994,8 @@ def suite_items(spec, say, flippers):
     say('Function BldEveryCopy(n)')
     say('\tBldEveryCopy = %s' % (' Or '.join('n = "aim:%s"' % s['name'] for s in su.get('shots', []) if s.get('every_copy')) or 'False'))
     say('End Function')
+    say('Const BldKeepAwake = %d   \' a switch the harness closes when a suite shot has had none for 6 s (spec test.keep_awake; 0 = none)' % int(spec.get('test', {}).get('keep_awake', 0)))
+    say('Const BldLaneSwitch = %d   \' the shooter lane: closed by a served ball, never by a shot (suite.lane_switch)' % int(su.get('lane_switch', 0)))
     say('Function BldDropLimit : BldDropLimit = %d : End Function' % int(su.get('drop', {}).get('limit_s', 20)))
     if TEST_ITEMS is not None:
         for n, x, y, _, _ in items:

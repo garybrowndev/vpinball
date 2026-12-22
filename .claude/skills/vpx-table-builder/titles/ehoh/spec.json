@@ -229,6 +229,7 @@
     {"name": "backdoor", "x": 430, "y": 85, "vx": -4, "vy": 0, "expect": [48], "note": "M6b: a slow ball rolling left behind the house drops through the back door into the cellar (48; the lock pulses 47 itself). r62: from y 45 it rolled above the hole into the left orbit"}
   ],
   "test": {
+    "keep_awake": 7,
     "skill_switch": 63,
     "slam_switch": 114,
     "lock_watch": {"name": "garage", "coil": 13, "balls": 3, "optos": [39, 40, 41], "in": [120, 240, 192, 412], "out": [20, 560, 140, 700], "_note": "the garage lock behind the up-down post, and the left orbit lane its balls leave through: which shot locked each ball, and do all of them come out when the post drops"},
@@ -709,6 +710,7 @@
     }
   },
   "suite": {
+    "lane_switch": 22,
     "_about": "The pre-install suite (Suite-Test.ps1; Gary 2026-12-21: every shot hittable and feeding back to its expected place, and a ball dropped anywhere finds its way out). shots = the shot map: flipper, the switches that prove the shot in order (made; the first one is what a try must close first), where it must end (end: switches, or 'flippers' = back down at the flippers, not drained and not in the shooter lane), the aim point its search judges a miss against (the shot's entrance), and the first try (guess, % down the bat). Guesses from r73/r74 flip_contact.py",
     "repeat": 5,
     "shots": [
@@ -716,7 +718,7 @@
         "name": "house at game start",
         "every_copy": true,
         "flipper": "R",
-        "at": 48.5,
+        "at": 50.5,
         "made": [
           43
         ],
@@ -763,7 +765,7 @@
             ]
           }
         ],
-        "_src": "the house is lit once per game, at its start, so every copy of the suite shoots it first: 6 copies, 6 lit tries. 48.5 % from rs11-back; take the middle of the house window"
+        "_src": "the house is lit once per game, at its start, so every copy of the suite shoots it first: 6 copies, 6 lit tries. rs17-ready: at 48-49 % the ball passed 19-52 to the right (7 of 20 reached 43 first, most hit 46), so later; rs19-ready: 51 %: 4 of 6, 51.5 %: 2 of 8, 52 %: 1 of 6, the hits 8-14 to the right, so a little earlier again; take the middle of the house window once it is measured"
       },
       {
         "name": "left orbit",
@@ -1173,17 +1175,8 @@
         "targets_down": [
           "sw38"
         ],
-        "made": [
-          41
-        ],
-        "end": [
-          39,
-          40,
-          41
-        ],
-        "avoid": [
-          32
-        ],
+        "made": [41, "garage in"],
+        "end": ["garage in"],
         "aim": [
           279,
           336
