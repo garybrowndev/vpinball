@@ -71,6 +71,7 @@ def parse(log, R):
             R['logs_of'][shot] = R['logs_of'].get(shot, 0) + 1
         return base[shot]
     state = {}   # what the game last did with each coil it holds and each motor toy
+    after = []   # switches a scenario closed first, as if hit ('... after 25 26 27')
     for l in lines[start:]:
         m = AT.search(l)
         if not m:
@@ -92,8 +93,11 @@ def parse(log, R):
             stream.append((at, '%s %s' % lk.groups()))
             if cur and lk.group(2) == 'in':   # proof of a lock shot: a switch can also be closed by the next ball the game serves
                 cur['sw'].append('%s in' % lk.group(1))
+        if msg.startswith('first: switches '):
+            after = [int(n) for n in re.findall(r'\d+', msg.split(' closed', 1)[0])]
         if msg.startswith('track on '):
-            cur = {'name': msg[9:], 'pts': [], 'sw': [], 'ev': [], 'state0': dict(state), 'rescued': False, 'vpw': vpw, 'log': log}
+            cur = {'name': msg[9:], 'pts': [], 'sw': [], 'ev': [], 'state0': dict(state), 'rescued': False, 'vpw': vpw, 'log': log, 'after': after}
+            after = []
             R['plays'].append(cur)
             stream.append((at, ('item', cur['name'])))
         elif msg.startswith('track off'):
@@ -364,15 +368,27 @@ def ready_table(su, R, build, used):
             w = R['window'].get(s['name'])
             tr = [R['tracks'].get((s['name'], t['try'])) for t in R['tries'].get(s['name'], []) if t['phase'] == 'rep']
             band = (at - 1, at + 1) if at is not None else (w['lo'] - 0.5, w['hi'] + 0.5) if w else None
-            for p in more['plays'] if band else []:   # a lane's -Scenario 'flip:R:48 x5' on this build, inside the shot's window
+            series = {}   # (log, aim) -> its tries: a lane's -Scenario 'flip:R:48 x5' on this build
+            for p in more['plays']:
                 m = re.match(r'flip:([LR]):(-?[\d.]+)$', p['name'])
-                if m and m.group(1) == s['flipper'] and band[0] <= float(m.group(2)) <= band[1] and not s.get('gate') and not s.get('first'):
-                    tr.append(p)
+                if m and m.group(1) == s['flipper'] and not s.get('gate') and not s.get('targets_up') and p['after'] == s.get('first', []):   # not where the suite sets the gate or the targets itself: a lane's plain stroke may meet them the other way
+                    series.setdefault((p['log'], float(m.group(2))), []).append(p)
+                    if band and band[0] <= float(m.group(2)) <= band[1]:   # inside the shot's window: more tries of the same
+                        tr.append(p)
             off = sum(1 for x in tr if x and not x['vpw'])
             got = [g for g in (judged(x, s, it.get('way')) for x in tr if x and x['vpw']) if g]
             note = '%d tries without VPW physics left out' % off if off else ''
             if not w and at is None:
                 note = 'its window was not found'
+            if len(got) < need or sum(g[1] for g in got) < rate_min * len(got):
+                # the suite aimed badly: the newest series at one aim, long enough to be a proof by itself, counts instead; the note keeps the suite's own result
+                for (log, pct), xs in sorted(series.items(), key=lambda kv: os.path.getmtime(kv[0][0]), reverse=True):
+                    own = [g for g in (judged(x, s, it.get('way')) for x in xs if x['vpw']) if g]
+                    if len(own) >= need:
+                        if got:
+                            note = '; '.join(x for x in (note, "the suite's own aim gave %d/%d" % (sum(g[1] for g in got), len(got))) if x)
+                        got, how = own, how + ' at %g %%' % pct
+                        break
         elif it.get('play'):
             how = 'plunger, pulled to a depth'
             p = plunges[it['play']]
@@ -420,7 +436,7 @@ def ready_table(su, R, build, used):
             why = 'not run' if not n else '%d of %d tries needed' % (n, need) if n < need else 'made too seldom' if whole / n < rate_min else 'script errors'
             note = '; '.join(x for x in (why, note) if x)
         path = '-' if not first else 'yes' if whole == first else '%d of %d' % (whole, first)
-        rows.append('| %s | %s | %s | %s | %s | %s |' % (it['ask'], it['item'], how, '%d/%d' % (whole, n) if n else '-', path, 'yes' if ok else '**no**: ' + note))
+        rows.append('| %s | %s | %s | %s | %s | %s |' % (it['ask'], it['item'], how, '%d/%d' % (whole, n) if n else '-', path, 'yes' + (' (%s)' % note if note else '') if ok else '**no**: ' + note))
         res.append({'asked': it.get('asked', True), 'ask': it['ask'], 'item': it['item'], 'how': how, 'hits': whole, 'tries': n, 'whole_path': path, 'ready': ok, 'note': note})
     asks = []
     for r in res:
