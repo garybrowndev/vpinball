@@ -691,7 +691,7 @@ The "blue target near 120,630" of older notes is the left foam pad.
 | 60.5 %, all runs | 10 of 13 | 6 of 11 |
 | 61 %, all runs | 4 of 6 | 15 of 21 |
 
-- Both mouths lock less often at 74 than at 70, by about the same amount. So the bats cause the drop, not the drawn mouth.
+- Both mouths lock less often at 74 than at 70: M6.9's 21 of 29 (was 20 of 24 at its best aim), the drawn one 21 of 31 (was 16 of 18). So the bats lower both. At 74 the two are too close to tell apart on these counts.
 - The drawn mouth is the tighter one on the left, as drawn: M6.9's still locks balls that cross y 800 at x 321-332; on the drawn one most of those hit the right pad.
 - Three-ball release at 74: 5 of 5 games on r134le, all balls out in 3.6-6.5 s.
 - Left ramp at 74: 66-68 % (21 of 24 shots that closed 34 went over the top, all positions). Left orbit: 75-78 %. Trunk at 67 %: 5 of 7 games; in the other two the ball left the bat 2.5 degrees further right and hit the right pad, with the lid open.
