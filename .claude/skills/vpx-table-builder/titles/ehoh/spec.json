@@ -1156,12 +1156,12 @@
           279,
           336
         ],
-        "guess": 60
+        "guess": 61
       },
       {
         "name": "garage lock",
         "flipper": "R",
-        "at": 60,
+        "at": 61,
         "first": [
           38
         ],
