@@ -269,15 +269,19 @@ class Looks:
 
     def timers(self):
         """the timer part for gen_table's make_part, if something follows a motor"""
-        return [{'type': 'timer', 'name': TIMER, 'interval': EVERY, 'enabled': True}] if self.followers() or self.figures() else []
+        return [{'type': 'timer', 'name': TIMER, 'interval': EVERY, 'enabled': True}] if self.followers() or self.figures() or any(by == 'hardware' and importlib.import_module('hardware_look').ticks(p) for by, p in self.last) else []
 
     def script(self, text):
         for n in self.doc.get('hide', []):                 # a part that comes and goes with a motor: still solid or not as before, never drawn
             text = re.sub(r' : %s\.Visible = [^:\n]*?(?= :|\n)' % re.escape(n), '', text)
             if re.search(r'\b%s\.Visible\s*=' % re.escape(n), text):
                 raise SystemExit('looks: the script shows %s, which is hidden' % n)
+        tick = []
+        for by, path in self.last:                         # bumper rings, sling rubbers, bats: they follow play's own events ("moves")
+            if by == 'hardware':
+                text = importlib.import_module('hardware_look').script(path, text, tick)
         f, figures = self.followers(), self.figures()
-        if not f and not figures:
+        if not f and not figures and not tick:
             return text
         say = ['', "' looks: parts that move with the game. Reads what the game did, changes nothing in play"]
         coils = [m for m in f if 'coil' in m['follow']]
@@ -311,6 +315,7 @@ class Looks:
                 say.append('\t%s.%s = %s.CurrentAngle * %g' % (n, w['axis'], w['spinner'], w.get('times', 1)))
             else:
                 raise SystemExit('looks: %s: follow what? %s' % (n, w))
+        say += ['\t' + l for l in tick]
         for m, lines in figures.items():
             say += ['\tv = BldMechPos(%d) : If IsEmpty(v) Then v = 0' % m] + ['\t' + l for l in lines]
         return text.rstrip('\n') + '\n' + '\n'.join(say + ['End Sub', ''])
