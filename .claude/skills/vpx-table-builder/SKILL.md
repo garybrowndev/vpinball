@@ -530,6 +530,11 @@ copies per play test. Re-measure after a VPX, VPMU or table change that adds loa
 | `scripts/Collider-Picture.ps1` (+ `collider_picture.py`) | The collision picture of a build: every collider VPX has, in red, over the manual's drawing, whole table or close-ups (step 4) |
 | `scripts/photo_cam.py` | Where the camera stood: several photos solved together with the points they share (plan from the manual's figure, heights free). Gives heights too. Data: the title's `looks-*.json` |
 | `scripts/plates.py` | Toys made of flat printed faces: sizes in `looks-*.json` -> one `.glb` per moving part + a texture atlas cut from the photos; picture beside the photo from the same camera, corner errors, faces too close to a ball path. Results stay outside the repo |
+| `scripts/toy_cam.py` | Cameras for **figures** (gargoyle, skull; method and traps in `references/toys-3d.md`): as `photo_cam.py`, plus one figure that stands in several copies, solved as one shape, so every photo of every copy counts |
+| `scripts/toy_mesh.py` | A figure's shape from measured numbers: rounded bodies, limbs, cuts, sheets -> closed mesh, fewer triangles, texture layout with computed colours (no photo in it), and the `.glb` VPX reads; `toy_mesh.py <file.glb>` checks one |
+| `scripts/toy_render.py` | The figure from the photo's own camera beside the photo, with both outlines and their distance in VPX units; seconds per picture, no graphics card |
+| `scripts/toy_blender.py` | The last steps in Blender (headless): fewer triangles with more kept where it counts, soft-light pictures of the finished `.glb` |
+| `scripts/place_models.py` | `titles/<set>/looks-models.json` -> mesh, image, material and one part per toy in a generated pack, never colliding; `script_lines()` gives the VBScript for a toy that swings with a motor (`hinge`). Meshes and images stay on SERVER |
 | `scripts/blender_preview.py` | Lit picture of a finished toy from any side, moving parts turned as asked (Blender, headless): shows what the photo cameras cannot |
 | `scripts/rectify_photo.py` | Map an overhead playfield photo onto VPX units (homography from point pairs) and blend it with the figure |
 | `scripts/render_figure.py` | Render a manual figure at 1 px per VPX unit, plus a gridded copy for reading positions |
@@ -584,6 +589,7 @@ copies per play test. Re-measure after a VPX, VPMU or table change that adds loa
 |:--|:--|
 | `references/next-titles.md` | Choosing a title: the candidates with code, manual, tables on the cabinet and how hard each playfield is |
 | `references/assets.md` | Starting a title: every asset, its source, how to get it, where it goes, the one question |
+| `references/toys-3d.md` | Making a 3D figure: what VPX takes, the way that worked, traps, which pictures show Elvira's gargoyles and skull, their measured sizes |
 | `references/spec-format.md` | Writing a spec: what each part needs, the smallest table that plays, the numbers in the code that are Elvira's |
 | `references/how-pinball-plays.md` | **A ball does something wrong** (symptom table at the top), or before building or testing an element: what a real orbit, ramp, gate, pop, scoop does, real speeds and sizes in VPX units, a test per element, how to find the cause |
 | `references/sources.md` | The numbered sources behind `how-pinball-plays.md`, and what each one gave |

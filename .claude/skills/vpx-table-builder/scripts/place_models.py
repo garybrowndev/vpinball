@@ -5,14 +5,18 @@ per toy. Toys never touch play: no collision, no hit events, `toy` on.
 
 gen_table.py can call place(pack, looks, work_dir) right after it has written table.json; it returns the part names added. The meshes and
 images stay in the work folder on SERVER ("mesh"/"image" are paths inside it): they are models of someone's toys, not for the repo.
-A toy that follows a motor ("follows") is not static; script_lines(looks) gives the VBScript that shows, hides and slides it.
+A toy that swings with a moving part ("hinge") is not static: its mesh is written in that part's frame, and script_lines(looks) gives the
+VBScript that turns and slides it with the motor.
 """
 import json
 import os
 import shutil
 import sys
 
+import numpy as np
+
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import toy_cam
 import toy_mesh
 
 # every key a primitive carries (src/parts/primitive.h; a part file of exampleTable.vpz has the same set), with a toy's values
@@ -71,36 +75,60 @@ def place(pack, looks, work_dir, group='Layout'):
         m, n = looks['models'][p['model']], p['name']
         if n in table['parts'] or os.path.exists(os.path.join(pack, 'parts', n + '.json')):
             raise SystemExit(f'{n}: the pack already has a part of that name')
-        shutil.copy2(os.path.join(work_dir, m['mesh']), os.path.join(pack, 'meshes', n + '.glb'))     # VPX keeps one mesh file per part
-        k = float(p.get('scale', 1))
+        src, dst, h = os.path.join(work_dir, m['mesh']), os.path.join(pack, 'meshes', n + '.glb'), p.get('hinge')     # VPX keeps one mesh file per part
+        k, at = float(p.get('scale', 1)), [p['x'], p['y'], p['z']]
+        turns = {'prim_rot1_z': float(p.get('rot_z', 0))}
+        if h:
+            on_hinge(src, dst, p)
+            k, at = 1., h['position']
+            s = next((s for s in h['states'] if s[0] == h.get('start', 0)), h['states'][0])
+            turns = {'prim_rot1_x': float(s[1]), 'prim_trans_y': float(s[2]), 'prim_trans_z': float(s[3]), 'prim_rot2_z': float(h['turn'])}
+        else:
+            shutil.copy2(src, dst)
         save(os.path.join(pack, 'parts', n + '.json'),
              dict(PRIMITIVE, part_group=group, named_layer=group, image=m.get('image_name', 'Toy_' + p['model']), material=m.get('material_name', 'Toy ' + p['model']),
-                  static_rendering='follows' not in p, visible='follows' not in p, mesh='meshes/' + n + '.glb', prim_rot1_z=float(p.get('rot_z', 0)),
-                  position={'x': float(p['x']), 'y': float(p['y']), 'z': float(p['z']), 'w': 0.0}, size={'x': k, 'y': k, 'z': k, 'w': 0.0}))
+                  static_rendering=not h, mesh='meshes/' + n + '.glb', position=dict(zip('xyzw', [*map(float, at), 0.0])),
+                  size={'x': k, 'y': k, 'z': k, 'w': 0.0}, **turns))
         names.append(n)
     table['parts'] += names
     save(os.path.join(pack, 'table.json'), table)
     return names
 
 
+def turn_x(p, deg):
+    """VPX's RotX: positive lifts what lies toward the player"""
+    a = np.radians(deg)
+    return np.stack([p[:, 0], p[:, 1] * np.cos(a) - p[:, 2] * np.sin(a), p[:, 1] * np.sin(a) + p[:, 2] * np.cos(a)], 1)
+
+
+def on_hinge(src, dst, p):
+    """Write the toy's mesh in the frame of the part it swings with: zero = the pivot, RotX 0 = that part's own rest pose.
+    p's x, y, z, rot_z say where the toy was measured, hinge.measured_at the RotX of that pose."""
+    h, k = p['hinge'], float(p.get('scale', 1))
+    V, T, UV, N = toy_mesh.read_glb(src)[:4]
+    out = []
+    for q, off in ((V * k, np.array([p['x'], p['y'], p['z']], float) - h['position']), (N, 0)):
+        out.append(turn_x(toy_cam.turned(toy_cam.turned(q, p.get('rot_z', 0)) + off, -h['turn']), -h['measured_at']))
+    toy_mesh.write_glb(dst, out[0], T, UV, out[1])
+
+
 def script_lines(looks, pos='bldP'):
-    """VBScript per motor: {mech number: [lines]}, for the motor timer after it has read the position into `pos`.
-    follows: {"mech": n, "from": a, "to": b, "lift": h}: hidden up to a, then sliding down from h above its place, there at b"""
+    """VBScript per motor: {mech number: [lines]}, for the motor timer after it has read the position into `pos`: straight lines between
+    hinge.states [[motor, RotX, TransY, TransZ], ...]. VPX moves the toy (Trans) before it turns it (RotX), so Trans is a slide on the swinging part."""
     out = {}
     for p in looks['parts']:
-        f = p.get('follows')
-        if not f:
+        h = p.get('hinge')
+        if not h:
             continue
-        n, a, b = p['name'], float(f['from']), float(f['to'])
-        out.setdefault(int(f['mech']), []).extend([
-            f'{n}.Visible = ({pos} > {a:g})',
-            f'If {pos} >= {b:g} Then',
-            f'\t{n}.TransZ = 0',
-            f'ElseIf {pos} > {a:g} Then',
-            f'\t{n}.TransZ = {float(f.get("lift", 0)):g} * ({b:g} - {pos}) / {b - a:g}',
-            'End If'])
+        st, what = sorted(h['states']), ('RotX', 'TransY', 'TransZ')
+        rest = lambda s: [f'\t{p["name"]}.{w} = {v:g}' for w, v in zip(what, s[1:])]
+        lines = [f'If {pos} <= {st[0][0]:g} Then', *rest(st[0])]
+        for a, b in zip(st, st[1:]):
+            lines.append(f'ElseIf {pos} < {b[0]:g} Then')
+            for w, u, v in zip(what, a[1:], b[1:]):
+                lines.append(f'\t{p["name"]}.{w} = {u:g}' + (f' + ({pos} - {a[0]:g}) * ({(v - u) / (b[0] - a[0]):.6g})' if v != u else ''))
+        out.setdefault(int(h['mech']), []).extend(lines + ['Else', *rest(st[-1]), 'End If'])
     return out
-
 
 if __name__ == '__main__':
     a = sys.argv[1:]
