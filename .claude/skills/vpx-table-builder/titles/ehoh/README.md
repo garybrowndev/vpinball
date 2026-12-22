@@ -578,6 +578,24 @@ The best-tracked real ball (ramp return, right bat held) lands on the left bat a
    ones are in `suite.shots` (`at`) and `flipper_shots` (`at_pct`) in `spec.json`.
 4. Gary plays it: the raised flippers will look a little flatter.
 
+**Result of 1 and 2 (2026-12-21): 74 holds, 73 not needed.** Builds r132e70 and r132e74 differ only in the end angle (base `21b792ee1`,
+Claude M6.10). Cabinet, one copy each, game speed 1.00, no script errors. VPW on unless it says off.
+
+| Item | At 70 | At 74 |
+|:--|:--|:--|
+| Left-ramp ball onto the held left bat | between the bats, 5 of 5 | crosses 5 of 5, at 74 % |
+| Right-ramp ball onto the held right bat | crosses 5 of 5, at 91-92 % | crosses 5 of 5, at 69-72 % |
+| Slow ball, left / right | cross 5 / 5 of 5, at 69-70 % | cross 5 / 5 of 5, at 55 % |
+| Swing to the end angle | 27 ms | 29 ms |
+| Slow drop onto the held bat (speed 2), left / right | still after 1.3 / 1.3 s, 3.0 / 3.7 bounces | still after 3.2 / 3.2 s, 5.0 / 4.7 bounces |
+| Faster drop (speed 8), left / right | still after 4.3 / 4.2 s | still after 5.2 / 5.3 s |
+| Live catch | 10 of 10 stopped | 10 of 10 stopped |
+| Tap pass, 70 ms | 10 of 10 | 10 of 10 |
+| Live catch, VPW off (must bounce) | 0 of 6 stopped | 0 of 10 stopped |
+
+A dropped ball takes longer to settle on the flatter bat, but it always does (12 of 12). Proofs 3 and 4 are open: no exit angle and no aim
+has been measured at 74.
+
 The generator follows the end angle by itself for the VPW flipper triggers and the test's bat positions. With
 both bats held up, ours drains 12 of 12 with this side's bat at 70 and at 74 (the other at 70). What the real game does then isn't known.
 

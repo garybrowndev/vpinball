@@ -24,8 +24,8 @@
     "physics": "vpw"
   },
   "parts": [
-    {"type": "flipper", "name": "LeftFlipper", "x": 276, "y": 1776, "length": 118, "start": 121.5, "end": 70, "src": "fig p17 bat outline (manual p38: flipper rubber)"},
-    {"type": "flipper", "name": "RightFlipper", "x": 592, "y": 1776, "length": 118, "start": -121.5, "end": -70, "src": "mirror of left about x=434"},
+    {"type": "flipper", "name": "LeftFlipper", "x": 276, "y": 1776, "length": 118, "start": 121.5, "end": 74, "src": "fig p17 bat outline (manual p38: flipper rubber); end angle from video of two real machines, raised bat 14.2-17.2 deg above the pivot line = 72.8-75.8 (sources 188, 189; was 70)"},
+    {"type": "flipper", "name": "RightFlipper", "x": 592, "y": 1776, "length": 118, "start": -121.5, "end": -74, "src": "mirror of left about x=434"},
     {"type": "wall", "name": "LeftSlingShot", "points": [[172, 1440], [242, 1622], [168, 1600]], "sling": [0, 1], "height": 50, "visible": true, "material": "Plastic White", "switch": 7, "src": "fig p17 sling plastic + posts", "approx": true},
     {"type": "wall", "name": "RightSlingShot", "points": [[696, 1440], [626, 1622], [700, 1600]], "sling": [0, 1], "height": 50, "visible": true, "material": "Plastic White", "switch": 8, "src": "mirror", "approx": true},
     {"type": "wall", "name": "LeftLaneGuide", "points": [[83, 1485], [100, 1485], [100, 1595], [137, 1650], [218, 1709], [281, 1754], [209, 1721], [128, 1662], [83, 1647]], "height": 50, "visible": true, "material": "Metal", "src": "fig p17 outlane/inlane divider; inlane-to-flipper part re-traced 2026-12-20 so its inner edge runs straight into the flipper's top edge (35.8 deg, from start angle 121.5, base 20.59 / end 11.77 radii, length 118) and ends 7 units short of it, tip tapered: Gary saw a ball hop at the inlane-to-flipper transfer (old last segment 48 deg vs the bat 35.8)", "approx": true},
