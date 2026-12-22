@@ -315,9 +315,15 @@ def between(L, m, it):
         m.grid(P - [0, 0, it['thick']], UV, (0, 0, -1))
 
 
-def band(L, m, line, h0, h1, u=(EDGE, EDGE), out=None, closed=False, tile=None, outer=None):
+def cut_u(ny, light=1.):
+    """image column of a cut edge of clear plastic; ny: how far its outside faces the player, 1 = straight at him; light: how white it is elsewhere"""
+    u = BEND + (LIT - BEND) * light
+    return u + (EDGE - u) * np.clip((ny - .6) / .25, 0, 1)
+
+
+def band(L, m, line, h0, h1, u=(EDGE, EDGE), out=None, closed=False, tile=None, outer=None, light=1.):
     """an upright sheet along a plan line from h0 to h1 (each a number, a rule or one per point). A cut edge of clear plastic is dark where it faces
-    the player (y grows toward him) and light elsewhere; outer: the side its outside is on, when that is not "out\""""
+    the player (y grows toward him) and light elsewhere, as far as "light" (0..1) says; outer: the side its outside is on, when that is not "out\""""
     p = np.asarray(line, float)[:, :2]
     if closed:
         p = np.vstack([p, p[:1]])
@@ -327,7 +333,7 @@ def band(L, m, line, h0, h1, u=(EDGE, EDGE), out=None, closed=False, tile=None, 
     UV = np.dstack([np.tile(np.array(u, float), (len(p), 1)), np.repeat((s / 50)[:, None], 2, 1)])
     n = normals2(p)
     if tuple(u) == (EDGE, EDGE):
-        UV[..., 0] = (LIT + (EDGE - LIT) * np.clip((n[:, 1] * (outer or out or 1) - .6) / .25, 0, 1))[:, None]
+        UV[..., 0] = cut_u(n[:, 1] * (outer or out or 1), light)[:, None]
     if tile:
         UV = np.dstack([np.repeat((s / tile)[:, None], 2, 1), P[..., 2] / tile])
     m.grid(P, UV, np.dstack([np.repeat(n[:, None], 2, 1), np.zeros((len(p), 2))]) * (out or 1))
@@ -389,7 +395,7 @@ def channel(L, m, it):
         m.grid(P, U, (0, 0, 1))
         if on:                                      # the cut edge of the flange, one sheet thick
             t = it.get('thick', 5.9)
-            band(L, m, P[:, -1, :2], P[:, -1, 2] - t, P[:, -1, 2], out=sg)
+            band(L, m, P[:, -1, :2], P[:, -1, 2] - t, P[:, -1, 2], out=sg, light=.3)       # beside the white rim it is only a faint line
         for end, i in zip(it.get('cut', [0, 0]), (0, -1)):   # an open end shows the sheet's cut face all along its shape
             if end:
                 d = np.gradient(P[i], axis=0)
@@ -398,7 +404,8 @@ def channel(L, m, it):
                 nn /= np.maximum(np.linalg.norm(nn, axis=1), 1e-9)[:, None]
                 nn *= np.sign(nn[0, 2]) or 1
                 Q = np.stack([P[i], P[i] - nn * it.get('thick', 5.9) * .8], 0)
-                m.grid(Q, np.dstack([np.full(Q.shape[:2], EDGE), np.zeros(Q.shape[:2])]), np.r_[tang if i else -tang, 0.])
+                tang = tang if i else -tang
+                m.grid(Q, np.dstack([np.full(Q.shape[:2], cut_u(tang[1] / np.hypot(*tang), .3)), np.zeros(Q.shape[:2])]), np.r_[tang, 0.])
 
 
 def plate(L, m, it):
@@ -442,7 +449,7 @@ def cup(L, m, it):
     P = np.dstack([np.stack([x + d * c for d, _, _ in q], 1), np.stack([y + d * s for d, _, _ in q], 1), np.tile([z for _, z, _ in q], (len(a), 1))])
     m.grid(P, np.dstack([np.tile([u for *_, u in q], (len(a), 1)), np.repeat((a * r / 50)[:, None], len(q), 1)]), (0, 0, 1))
     t = it.get('thick', 5.9)
-    band(L, m, np.c_[x + g * c, y + g * s], h + H - t, h + H, out=1, outer=-1)
+    band(L, m, np.c_[x + g * c, y + g * s], h + H - t, h + H, out=1, outer=-1, light=.3)
     b = np.linspace(0, 2 * np.pi, 29)
     band(L, m, np.c_[x + it['hole'] * np.cos(b), y + it['hole'] * np.sin(b)], h - it.get('collar', t), h, out=1)
 

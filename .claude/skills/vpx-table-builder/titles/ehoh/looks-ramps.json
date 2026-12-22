@@ -108,20 +108,20 @@
   "images": {
     "RampClear": {
       "_src": "edge: lin. mean over a light and a dark ground in the LE photo (58, 72, 104), on the straight lips that face the player. lit: the other cut edges and the bent rim of the U, 205 to 255 in the LE photo from the entry round to (834, 407), weak after that. bend: the light streaks along rims and bends, by eye",
-      "clear": {"sheet": [70, 74, 92, 0.07], "bend": [214, 212, 232, 0.4], "lit": [255, 255, 255, 0.75], "edge": [66, 78, 124, 0.8]}
+      "clear": {"sheet": [70, 74, 92, 0.07], "bend": [214, 212, 232, 0.4], "lit": [255, 255, 255, 0.9], "edge": [66, 78, 124, 0.8]}
     },
     "RampSteelSeen": {
-      "_why": "polished steel looks like what it mirrors, and VPX's room is dark: so these parts show the light as Stern's camera saw it. It stands where the player looks from (51 to 57 degrees down, he 1 to 3 flatter), so the light lies right for him",
+      "_why": "polished steel looks like what it mirrors, and VPX's room is dark: so these parts show the light as Stern's camera saw it. It looks at them from 0.5 to 3.1 degrees beside the player's own direction (he looks 45 to 56 degrees down), so the light lies right for him",
       "seen": {
         "photo": "le",
         "scale": 2,
         "_gain": "a VPX still against the photo, in linear light: a face that looks up came out at 0.63 to 0.67, the bowl's upright wall at 1.06, the prints beside them at 0.8 to 0.9",
         "tiles": {
-          "leftFlap": {"px": [748, 1172, 950, 1374], "moved": [0.5, -1.5], "gain": 1.55},
+          "leftFlap": {"px": [748, 1172, 950, 1374], "moved": [0.5, -1.5], "gain": 1.4},
           "rightFlap": {
             "px": [1388, 1246, 1556, 1404],
             "moved": [0, -1],
-            "gain": 1.55,
+            "gain": [2.2, 1.6, 1.5],
             "copy": [{"what": "a gargoyle's ear", "in": [[1494, 1356], [1545, 1352], [1560, 1424], [1500, 1424]], "from": [-44, -22]}]
           },
           "bowl": {
@@ -142,9 +142,9 @@
               {"what": "the 1 printed on it", "px": [[588, 461], [595, 461]], "w": 8}
             ]
           },
-          "strap": {"px": [1706, 524, 1820, 638], "gain": 1.4},
-          "chute": {"px": [704, 460, 936, 1242], "scale": 1, "gain": 1.2},
-          "guide": {"px": [1532, 968, 1630, 1342], "gain": 1.0},
+          "strap": {"px": [1706, 524, 1820, 638], "gain": 1.5},
+          "chute": {"px": [704, 460, 936, 1242], "scale": 1, "gain": 1.15},
+          "guide": {"px": [1532, 968, 1630, 1342], "gain": 1.3},
           "hanger": {"px": [1376, 1056, 1440, 1148], "gain": 1.3},
           "rightOpto": {"px": [1864, 1110, 1972, 1158], "gain": 1.4},
           "plain": {"size": [64, 256], "brushed": {"grey": [78, 80, 86], "spread": 5, "seed": 4}}
@@ -431,10 +431,10 @@
         },
         {
           "kind": "between",
-          "what": "the strap of the right orbit's gate, as a skin on the one in looks-hardware2.json: its light and its bright fold",
+          "what": "the strap of the right orbit's gate, as a skin on the one in looks-hardware2.json (2 thick, top 62): its light and its bright fold",
           "left": [[840.4, 55.2], [801.1, 97.9]],
           "right": [[856.0, 69.5], [816.7, 112.2]],
-          "h": {"along": [[848.2, 62.4, 60.4], [812.3, 101.4, 60.4], [810.3, 103.6, 59.4], [808.9, 105.1, 57]]},
+          "h": {"along": [[848.2, 62.4, 62.3], [812.3, 101.4, 62.3], [810.3, 103.6, 61.4], [808.9, 105.1, 58.6]]},
           "n": 30,
           "seen": "strap"
         },
@@ -443,7 +443,7 @@
           "what": "its foot: the photographed screw stands 5 nearer the player",
           "left": [[801.1, 97.9], [782.9, 117.8]],
           "right": [[816.7, 112.2], [798.5, 132.1]],
-          "h": {"along": [[808.9, 105.1, 57], [790.7, 124.9, 56.4]]},
+          "h": {"along": [[808.9, 105.1, 58.6], [790.7, 124.9, 58.2]]},
           "n": 30,
           "seen": ["strap", [1.9, 5]]
         },
