@@ -394,7 +394,13 @@ small ball model) and the manual's drawings (`m6-mechs-notes.md`), not from gues
 - **Trunk eject (coil 11):** out of that mouth, up and right along the drawn slot, toward the pops. The designers say the same on the reveal stream (R4, 22:13), and 5 of 5 balls on video do it: 47-48 degrees right of straight up, 30-40 units per 10 ms. Far end on video: into the pops, off the part right of the stairs' front, or back down the middle.
 - **Estimates:** landing 75 high (5.30 side view), roof 140 (no source).
 - **Bottom of the left orbit:** the wall now ends on the drawn edge of the guide (p38), and the trunk's sleeve post is a round rubber post. Every ball that comes down the lane reaches the left flipper (x 307-324 at y 1690 in the r108hs games).
-- **Proof (r108hs, three separate games):**
+- **Trunk eject spread:** 43 degrees plus or minus 3, speed 40 plus or minus 3 (spec `kick_angle_spread`, `kick_force_spread`), because the two balls on video ran 20-25 units apart. Set both to 0 for the same path every time.
+- **How long the house holds the ball:** until the haunt's intro ends, 11.6 s or more (r111hs, five games). Pressing both flippers skips the intro, and coil 15 fires 0.10-0.17 s later (r110hs, 3 of 3).
+- **Proof with the video-matched kicks:**
+  - Lit house by real flipper shots (R 50 % down the bat, one game each): 43, 54, held, coil 15, 63, pops: 5 of 5 (r111hs lit2).
+  - Trunk, two balls a game, placed at the mouth with the lid shut: 28, 29, then coil 11 twice, 1.15 s apart. All 6 balls in three games went up and right: 1 into the pops, 1 left along the house front, 4 back off the post at 577,515 (r111hs tk3).
+  - Left orbit by real flipper shots with the trunk guide in: 75 % 3 of 3 and 76 % 3 of 3 go 32, 64 (r110hs fl1).
+- **Proof of the walls (r108hs, three separate games):**
   - Lit house: 43, 54, coil 15, then 63 and the pops: 3 of 3.
   - Unlit house: 43, 32: 6 of 6 placed at flipper speed, and 4 of 4 real flipper shots that reached the stairs (50 % down the bat, either flipper). One more left-flipper shot hit gargoyle target 46; one right-flipper try was skipped by the harness.
   - Weak shot: back down the stairs 3 of 3.
