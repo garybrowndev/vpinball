@@ -12,6 +12,7 @@ Items of a mesh: {"kit": name | "shape": {...}, "at": [[x, y, h, turn], ...]}. A
   {"sheet": [[s, h], ...], "wide": w, "thick": t, "cell": c}  bent sheet steel: the side view s (toward the player), h; w across
   {"band": [[x, y], ...], "R": R, "tube": r, "h": h, "cell": c}   a rubber stretched round posts, centre line at R from their middles
   {"tube": [[x, y, h], ...], "r": r, "cell": c}               a wire along points
+  {"print": [[x, y], ...], "h": h, "size": [w, h]}            a flat face that takes a table-wide picture by its place on the table
 A cell is a part of the shared image: {"cell": [u0, v0, u1, v1]}, 0..1 from its top left. "map": "top" lays it flat from above instead
 of round the part."""
 import json
@@ -154,6 +155,13 @@ class Build:
                 q = [a + k for k in range(seg)]
                 self.face(q if f else q[::-1], [self.uv(cell, .5, .5)] * seg)
 
+    def print(self, s, T):
+        q = np.array(s['print'], float)
+        if sum(q[i - 1][0] * q[i][1] - q[i][0] * q[i - 1][1] for i in range(len(q))) < 0:
+            q = q[::-1]
+        a = self.verts(T(np.c_[q, np.full(len(q), s['h'])]))
+        self.face([a + i for i in range(len(q))], [(x / s['size'][0], y / s['size'][1]) for x, y in q])
+
     def band(self, s, T):
         P = [tuple(p) for p in s['band']]
         P = sorted(set(P))
@@ -184,7 +192,7 @@ class Build:
         def T(P):
             P = np.asarray(P, float) * sc
             return np.c_[P[:, 0] * c - P[:, 1] * d + x, P[:, 0] * d + P[:, 1] * c + y, P[:, 2] + h]
-        k = [k for k in ('lathe', 'slab', 'sheet', 'band', 'tube') if k in s and not (k == 'tube' and 'band' in s)][0]
+        k = [k for k in ('lathe', 'slab', 'sheet', 'print', 'band', 'tube') if k in s and not (k == 'tube' and 'band' in s)][0]
         if k == 'tube':
             self.ring(s['tube'], s['r'], s.get('cell', 'steel'), T, s.get('seg', 6), s.get('closed', False))
         else:
