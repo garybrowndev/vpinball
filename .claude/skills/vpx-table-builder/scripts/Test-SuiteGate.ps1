@@ -22,7 +22,7 @@ if (-not $reports) { throw "suite check: no suite report for this spec and gener
 $r = $reports[0]
 $md = Join-Path (Split-Path $r.path) 'report.md'
 if ($r.pass) { "suite PASS: $md"; return }
-$bad = @($r.shots | Where-Object { -not $_.pass } | ForEach-Object { "$($_.name) ($($_.made)/$($_.repeats) made$(if ($_.window) { ", window $($_.window.lo)-$($_.window.hi) %" } else { ', no window' }))" })
+$bad = @($r.shots | Where-Object { -not $_.pass -and $_.required -ne $false } | ForEach-Object { "$($_.name) ($($_.made)/$($_.repeats) made$(if ($_.window) { ", window $($_.window.lo)-$($_.window.hi) %" } else { ', no window' }))" })
 $traps = @($r.drops.failed | ForEach-Object { "$($_.at -join ',')" }) + @($r.stuck | Where-Object { $_ } | Group-Object kicker | ForEach-Object { "$($_.Name) (kept the ball $($_.Count)x)" })
 $other = @($r.fails | Where-Object { $_ -notmatch '^(shot |drops$|\d+ balls stuck in )' })
 "suite FAIL, known-bad: shots $(if ($bad) { $bad -join '; ' } else { 'none' }); trap spots $(if ($traps) { $traps -join ' ' } else { 'none' })$(if ($other) { "; also $($other -join ', ')" }). Report: $md"

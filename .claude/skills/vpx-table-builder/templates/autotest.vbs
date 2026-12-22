@@ -139,7 +139,7 @@ End Sub
 ' ---- suite: the shot-window search (see the top of this block) ----
 Sub AimBegin(n, am)
 	atAimName = n : atAimPhase = 0 : atAimTry = 0 : atAimPct = am(4) : atAimTries = 0
-	atAimMissLo = am(5) - 0.5 : atAimMissHi = am(6) + 0.5 : atAimHitMin = -1 : atAimHitMax = -1
+	atAimMissLo = am(5) - 0.5 : atAimMissHi = am(6) + 0.5 : atAimHitMin = -999 : atAimHitMax = -999
 	atAimRep = 0 : atAimRepHits = 0 : atAimFired = False : atAimSkips = 0 : atAimOdd = 0 : atAimMsLo = 0 : atAimMsHi = 0
 	Set atAimRes = CreateObject("Scripting.Dictionary")   ' 2 x pct -> "H" / "M": every judged try, for the window's holes
 	ATLog "AIM " & Mid(n, 5) & " begin: " & am(0) & " flipper, proof switch " & am(1) & ", aim point " & am(2) & "," & am(3) & ", first try " & am(4) & "%, range " & am(5) & "-" & am(6) & "%"
@@ -196,8 +196,8 @@ Function AimNext(am, r)
 		Else
 			If r = "HIT" Then atAimRes(CLng(p * 2)) = "H" Else atAimRes(CLng(p * 2)) = "M"
 			If r = "HIT" Then
-				If atAimHitMin < 0 Or p < atAimHitMin Then atAimHitMin = p : atAimMsLo = atAimMs
-				If atAimHitMax < 0 Or p > atAimHitMax Then atAimHitMax = p : atAimMsHi = atAimMs
+				If atAimHitMin = -999 Or p < atAimHitMin Then atAimHitMin = p : atAimMsLo = atAimMs
+				If atAimHitMax = -999 Or p > atAimHitMax Then atAimHitMax = p : atAimMsHi = atAimMs
 			ElseIf atAimPhase = 0 Then
 				If r = "EARLY" And p > atAimMissLo Then atAimMissLo = p
 				If r = "LATE" And p < atAimMissHi Then atAimMissHi = p
@@ -213,7 +213,7 @@ Function AimNext(am, r)
 	Do
 		Select Case atAimPhase
 			Case 0
-				If atAimHitMin >= 0 Then
+				If atAimHitMin > -999 Then
 					atAimPhase = 1
 				ElseIf atAimTry = 0 Then
 					AimNext = am(4) : Exit Function
@@ -233,14 +233,14 @@ Function AimNext(am, r)
 					If Not atAimRes.Exists(k) Then AimNext = k / 2 : Exit Function
 				Next
 				' the longest run of hits (untried points between two hits count as hits); its middle is where the repeats go
-				best0 = -1 : best1 = -2 : run0 = -1 : holes = ""
+				best0 = 0 : best1 = -1 : run0 = -999 : holes = ""   ' (below 0 %: a backhand, the ball hit before it is level with the pivot)
 				For k = CLng(atAimHitMin * 2) To CLng(atAimHitMax * 2)
 					If atAimRes.Exists(k) Then
 						If atAimRes(k) = "H" Then
-							If run0 < 0 Then run0 = k
+							If run0 = -999 Then run0 = k
 							If k - run0 > best1 - best0 Then best0 = run0 : best1 = k
 						Else
-							run0 = -1 : holes = holes & " " & (k / 2)
+							run0 = -999 : holes = holes & " " & (k / 2)
 						End If
 					End If
 				Next

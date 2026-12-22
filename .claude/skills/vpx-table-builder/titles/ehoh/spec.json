@@ -359,10 +359,38 @@
       "step": 70,
       "_note": "M6.4/M6.5: pocket hunt over the upper playfield (lesson 42); points inside walls are skipped"
     },
-    "launch_expect": [
-      32
+    "launch_ways": [
+      {
+        "name": "gate opened by the game",
+        "when": {
+          "coil 19": true
+        },
+        "made": [
+          [
+            32,
+            48
+          ]
+        ]
+      },
+      {
+        "name": "gate shut",
+        "when": {
+          "coil 19": false
+        },
+        "made": [
+          [
+            63,
+            64
+          ],
+          [
+            65,
+            66,
+            67
+          ]
+        ]
+      }
     ],
-    "_launch_note": "M6.7: a ball the game serves and launches gets the control gate (coil 19) and must go all the way round to the left orbit (32), as a full plunge does on the real game (Gary; #47 sent it into the house). Hand-placed plunges get no gate (r73), so they cannot test this"
+    "_launch_note": "rules.md D5: a ball the game serves and launches goes round (32) or into the back door (48) when the game opens the control gate (coil 19), else into a top lane and the pops"
   },
   "flipper_shots": {
     "at_pct": [
@@ -584,8 +612,15 @@
         "flipper": "R",
         "made": [
           32,
-          83,
-          81
+          [
+            63,
+            64
+          ],
+          [
+            65,
+            66,
+            67
+          ]
         ],
         "end": [
           "flippers"
@@ -595,7 +630,7 @@
           850
         ],
         "guess": 75,
-        "_end": "Gary 2026-12-21: a left orbit that goes round comes out down the right loop, through spinner 81, out toward the left flipper"
+        "_end": "rules.md D1 (video V1): a normal left orbit goes through a top lane into the pops. Before 2026-12-21 this was 32, 83, 81"
       },
       {
         "name": "left ramp",
@@ -612,7 +647,38 @@
           225,
           860
         ],
-        "guess": 62
+        "guess": 62,
+        "ways": [
+          {
+            "made": [
+              34,
+              35,
+              2
+            ],
+            "end": [
+              2
+            ]
+          },
+          {
+            "name": "trunk open",
+            "when": {
+              "coil 10": true
+            },
+            "made": [
+              34,
+              35,
+              [
+                28,
+                29
+              ]
+            ],
+            "end": [
+              28,
+              29
+            ]
+          }
+        ],
+        "_end": "rules.md: with the trunk lid held open (coil 10) the ball drops into the trunk"
       },
       {
         "name": "house",
@@ -628,7 +694,35 @@
           424,
           800
         ],
-        "guess": 20
+        "guess": 20,
+        "ways": [
+          {
+            "name": "lit",
+            "when": {
+              "motor 1": "UP"
+            },
+            "made": [
+              43,
+              54
+            ],
+            "end": [
+              54
+            ]
+          },
+          {
+            "name": "not lit",
+            "when": {
+              "motor 1": "DOWN"
+            },
+            "made": [
+              43
+            ],
+            "end": [
+              "flippers"
+            ]
+          }
+        ],
+        "_end": "rules.md D7: lit = the diverter is UP and the lock keeps the ball (54)"
       },
       {
         "name": "left 3-bank",
@@ -672,19 +766,19 @@
           "flippers"
         ],
         "aim": [
-          717,
-          760
+          707,
+          790
         ],
         "guess": 71,
-        "_end": "86 = into the crypt; with the door shut (the ROM moves it) the ball comes back to the flippers (r76-suite-a: 2 of 2 repeats)"
+        "_end": "86 = into the crypt; with the door shut (the ROM moves it) the ball comes back to the flippers (r76-suite-a: 2 of 2 repeats)",
+        "_aim": "the middle of the alley between targets 74 and 75 at their new places, on the line to the opto"
       },
       {
         "name": "right loop",
         "flipper": "L",
         "made": [
           81,
-          83,
-          32
+          83
         ],
         "end": [
           "flippers"
@@ -694,10 +788,48 @@
           950
         ],
         "guess": 85,
-        "avoid": [
-          2
-        ],
-        "_end": "Gary 2026-12-21: round the other way it comes out of the left orbit lane onto the playfield above the left flipper, not into the inlane (2)"
+        "_end": "rules.md D6: round to 32 only when the game opens the control gate (coil 19), and then onto the playfield above the left flipper, not into the inlane (2, Gary); else a top lane and the pops",
+        "ways": [
+          {
+            "name": "gate opened by the game",
+            "when": {
+              "coil 19": true
+            },
+            "made": [
+              81,
+              83,
+              32
+            ],
+            "end": [
+              "flippers"
+            ],
+            "avoid": [
+              2
+            ]
+          },
+          {
+            "name": "gate shut",
+            "when": {
+              "coil 19": false
+            },
+            "made": [
+              81,
+              83,
+              [
+                63,
+                64
+              ],
+              [
+                65,
+                66,
+                67
+              ]
+            ],
+            "end": [
+              "flippers"
+            ]
+          }
+        ]
       },
       {
         "name": "right 3-bank",
@@ -713,6 +845,115 @@
           1158
         ],
         "guess": 52
+      },
+      {
+        "name": "crypt backhand",
+        "flipper": "R",
+        "made": [
+          76
+        ],
+        "end": [
+          86,
+          "flippers"
+        ],
+        "aim": [
+          707,
+          790
+        ],
+        "guess": -4,
+        "range": [
+          -14,
+          30
+        ],
+        "_src": "rules.md D8: players backhand the crypt from the right flipper and call that the safe way"
+      },
+      {
+        "name": "for sale target",
+        "flipper": "L",
+        "made": [
+          68
+        ],
+        "end": [
+          "flippers"
+        ],
+        "aim": [
+          532,
+          408
+        ],
+        "guess": 38,
+        "_src": "rules.md D12: target 68, the last shot of the final mode"
+      },
+      {
+        "name": "left ramp backhand",
+        "flipper": "L",
+        "required": false,
+        "made": [
+          34,
+          35,
+          2
+        ],
+        "ways": [
+          {
+            "made": [
+              34,
+              35,
+              2
+            ],
+            "end": [
+              2
+            ]
+          },
+          {
+            "name": "trunk open",
+            "when": {
+              "coil 10": true
+            },
+            "made": [
+              34,
+              35,
+              [
+                28,
+                29
+              ]
+            ],
+            "end": [
+              28,
+              29
+            ]
+          }
+        ],
+        "aim": [
+          225,
+          860
+        ],
+        "guess": -8,
+        "range": [
+          -14,
+          30
+        ],
+        "_src": "rules.md D9: possible, not required"
+      },
+      {
+        "name": "right ramp backhand",
+        "flipper": "R",
+        "required": false,
+        "made": [
+          71,
+          5
+        ],
+        "end": [
+          5
+        ],
+        "aim": [
+          612,
+          760
+        ],
+        "guess": 5,
+        "range": [
+          -14,
+          40
+        ],
+        "_src": "rules.md D9: possible, not required (Gary: about 1 in 10)"
       }
     ],
     "drop": {
@@ -729,6 +970,7 @@
         1500
       ],
       "_note": "a ball let go at every grid point a ball can reach (flood fill from seed) must reach a drain, a kicker or lock, the shooter lane, or the bottom (y > 1450) within limit_s"
-    }
+    },
+    "_ways": "made = the switches in order, a list inside it = any one of them; ways = several right endings, each with `when` (what the game did); see scripts/shot_ways.py. range below 0 % = a backhand, the ball hit before it is level with the pivot. required false = shown, never a failure"
   }
 }

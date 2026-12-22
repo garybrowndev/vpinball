@@ -25,10 +25,12 @@ import sys
 
 from PIL import Image, ImageDraw
 
+import shot_ways as W
+
 AT = re.compile(r"AT ([\d,]+\.\d+)s (.*?)'?\s*$")   # 1,033.52 past 999 s (lesson 47)
-TRY = re.compile(r'AIM (.+?) try (\d+) (\w+) pct ([\d.]+) fired (-?\d+) ms (-?\d+)(?: balls (\d+))? -> (\w+) first (\S+) path (\S+) (\d+)(?: \(([^)]*)\))?( drained)?')
-WIN = re.compile(r'AIM (.+?) window ([\d.]+)-([\d.]+) % \((-?\d+)-(-?\d+) ms[^)]*\), width ([\d.]+) %, centre ([\d.]+) %, holes ([^,]*), (\d+) tries off the pattern(.*)')
-REP = re.compile(r'AIM (.+?) repeats (\d+)/(\d+) at ([\d.]+) %')
+TRY = re.compile(r'AIM (.+?) try (\d+) (\w+) pct (-?[\d.]+) fired (-?\d+) ms (-?\d+)(?: balls (\d+))? -> (\w+) first (\S+) path (\S+) (\d+)(?: \(([^)]*)\))?( drained)?')
+WIN = re.compile(r'AIM (.+?) window (-?[\d.]+)-(-?[\d.]+) % \((-?\d+)-(-?\d+) ms[^)]*\), width ([\d.]+) %, centre (-?[\d.]+) %, holes ([^,]*), (\d+) tries off the pattern(.*)')
+REP = re.compile(r'AIM (.+?) repeats (\d+)/(\d+) at (-?[\d.]+) %')
 TR = re.compile(r'TR (-?\d+),(-?\d+)(?:,(-?[\d.]+))?(?:,(-?[\d.]+),(-?[\d.]+)(?:,(-?[\d.]+))?)?')
 STUCK = re.compile(r'STUCK (\w+) (-?\d+),(-?\d+) after (.+)')
 BAD = re.compile(r'AIM (.+?) (NO WINDOW|ABORTED)(.*)')
@@ -46,13 +48,19 @@ def parse(log, R):
                 e = (kind + l.split(kind, 1)[1]).strip()
                 R['errors'][e] = R['errors'].get(e, 0) + 1
     cur = last = None
+    state = {}   # what the game last did with each coil it holds and each motor toy
     for l in lines[start:]:
         m = AT.search(l)
         if not m:
             continue
         msg, at = m.group(2), float(m.group(1).replace(',', ''))
+        sc = W.state_change(msg)
+        if sc:
+            state[sc[0]] = sc[1]
+            if cur:
+                cur['ev'].append(['c', at, sc[0], sc[1]])
         if msg.startswith('track on '):
-            cur = {'name': msg[9:], 'pts': [], 'sw': [], 'ev': [], 'rescued': False} if msg[9:].startswith('aim:') else None
+            cur = {'name': msg[9:], 'pts': [], 'sw': [], 'ev': [], 'state0': dict(state), 'rescued': False} if msg[9:].startswith('aim:') else None
         elif msg.startswith('track off'):
             if cur:
                 if 'caught at the drain' in msg:
@@ -147,10 +155,10 @@ def start_spot(track, made):
     else:
         i = fly
         for m in made:
-            j = next((k for k in range(i, len(ev)) if ev[k][0] == 's' and ev[k][2] == m), None)
+            j = next((k for k in range(i, len(ev)) if ev[k][0] == 's' and ev[k][2] in W.one_of(m)), None)
             if j is None:
                 break
-            good.append(m)
+            good.append(ev[j][2])
             at, i = j, j + 1
     after = bounce(fly if at is None else at + 1)
     if at is None:
@@ -171,18 +179,27 @@ def scenario(name, s, expect):
                                                   '' if s.get('roll') is None else ' roll %g' % s['roll'], ' '.join(map(str, expect)))
 
 
-def in_order(sw, made):
-    """Index of the last `made` switch if they all closed in that order, else (None, the first one missing)."""
-    i = -1
-    for m in made:
-        try:
-            i = sw.index(m, i + 1)
-        except ValueError:
-            return None, m
-    return i, None
+def follow(track, shot):
+    """The way (shot_ways.py) this ball followed or came closest to, given what the game did during the shot."""
+    on = {int(k[5:]) for k, v in track['state0'].items() if k.startswith('coil ') and v}
+    motors = {k: v for k, v in track['state0'].items() if k.startswith('motor ')}
+    first, closed = W.one_of(W.ways(shot)[0]['made'][0]), False
+    for e in track['ev']:
+        if e[0] == 'c' and e[2].startswith('coil ') and e[3]:
+            on.add(int(e[2][5:]))
+        elif e[0] == 'c' and e[2].startswith('motor ') and not closed:   # where the toy stood when the ball got there
+            motors[e[2]] = e[3]
+        elif e[0] == 's' and e[2] in first:
+            closed = True
+    return W.follow(track['sw'], shot, on, motors)
 
 
-FLIP = {}   # flipper geometry for where_back(): set by main() from the spec
+def still_to_come(spot, made):
+    """The switches a replay should close: from the last right one on, leaving out 'any one of these'."""
+    return [m for m in made[max(0, len(spot['right']) - 1):] if not isinstance(m, list)]
+
+
+FLIP = {}   # flipper geometry for end_where(): set by main() from the spec
 
 
 def set_flippers(spec):
@@ -260,29 +277,31 @@ def main(logs, bg, out, spec_path, build):
             if not tr:
                 why.append('try %d: no path logged' % t['try'])
                 continue
-            at, miss = in_order(tr['sw'], s['made'])
+            way, _, at, miss = follow(tr, s)
+            called = ' (%s)' % way['name'] if way.get('name') else ''
             if t['result'] != 'HIT' and tr['sw']:   # a bounce into the shot is not the shot: the proof switch must come first
                 why.append('try %d: hit %s first, not %s' % (t['try'], t['first'], s['made'][0]))
                 wrong.append(('hit %s first' % t['first'], t))
                 continue
-            if at is None:
-                why.append('try %d: switch %s never closed in order (closed %s)' % (t['try'], miss, ' '.join(map(str, tr['sw'])) or '-'))
+            if miss is not None:
+                miss = ' or '.join(map(str, W.one_of(miss)))
+                why.append('try %d: switch %s never closed in order%s (closed %s)' % (t['try'], miss, called, ' '.join(map(str, tr['sw'])) or '-'))
                 wrong.append(('never closed %s' % miss, t))
                 continue
             made_ok += 1
-            bad = [a for a in s.get('avoid', []) if a in tr['sw'][at + 1:]]   # switches that must not close after the shot (right loop: not the inlane)
+            bad = [a for a in way.get('avoid', []) if a in tr['sw'][at + 1:]]   # switches that must not close after the shot (right loop: not the inlane)
             if bad:
                 why.append('try %d: closed %s after the shot' % (t['try'], ' '.join(map(str, bad))))
                 wrong.append(('closed %s after the shot' % ' '.join(map(str, bad)), t))
-            elif end_ok(tr, at, s.get('end', ['flippers'])):
+            elif end_ok(tr, at, way.get('end', ['flippers'])):
                 end_ok_n += 1
             else:
-                why.append('try %d: ended %s, not %s' % (t['try'], end_where(tr), ' or '.join(map(str, s.get('end', ['flippers'])))))
+                why.append('try %d: ended %s, not %s' % (t['try'], end_where(tr), ' or '.join(map(str, way.get('end', ['flippers'])))))
                 wrong.append(('ended ' + end_where(tr).split(' at ')[0], t))
         n = len(reps)
         # search tries that completed the whole shot, not only its first switch
-        full = sorted({t['pct'] for t in tries if t['result'] == 'HIT' and (name, t['try']) in R['tracks'] and in_order(R['tracks'][(name, t['try'])]['sw'], s['made'])[0] is not None})
-        if len(s['made']) > 1:
+        full = sorted({t['pct'] for t in tries if t['result'] == 'HIT' and (name, t['try']) in R['tracks'] and follow(R['tracks'][(name, t['try'])], s)[3] is None})
+        if len(W.ways(s)[0]['made']) > 1:
             why.append('whole shot completed at %s' % (' '.join('%g' % p for p in full) + ' %' if full else 'no contact point tried'))
         need = int(su.get('repeat', 5))
         if name in R['bad']:
@@ -293,7 +312,8 @@ def main(logs, bg, out, spec_path, build):
             why.insert(0, 'only %d of %d repeats ran' % (n, need))
         ok = bool(w) and n >= need and made_ok == n and end_ok_n == n and name not in R['bad']
         start = None
-        if not ok:
+        need_it = s.get('required', True)   # a shot players can make but nobody has to (a backhand): shown, never a failure
+        if not ok and need_it:
             fails.append('shot ' + name)
             # where to start the next fix from: the most common failure of the repeats; with none, the search's nearest miss
             if wrong:
@@ -304,11 +324,13 @@ def main(logs, bg, out, spec_path, build):
             else:
                 near = sorted((t for t in tries if t['result'] != 'HIT' and (name, t['try']) in R['tracks']), key=lambda t: t['miss'])
                 t, kind = (near[0], 'nearest miss of the search') if near else (None, None)
-            sp = start_spot(R['tracks'][(name, t['try'])], s['made'] if t['result'] == 'HIT' else []) if t else None   # a miss: before its first bounce
+            tr = R['tracks'][(name, t['try'])] if t else None
+            made = follow(tr, s)[0]['made'] if t else []
+            sp = start_spot(tr, made if t['result'] == 'HIT' else []) if t else None   # a miss: before its first bounce
             if sp:
-                start = dict(sp, what=kind, scenario=scenario(name, sp, s['made'][len(sp['right']) - 1 if sp['right'] else 0:]), **{'try': t['try'], 'pct': t['pct']})
+                start = dict(sp, what=kind, scenario=scenario(name, sp, still_to_come(sp, made)), **{'try': t['try'], 'pct': t['pct']})
                 starts.append('| %s | `%s` | %s | %s | try %d at %g %%: %s | %s |' % (
-                    name, scenario(name, sp, s['made'][len(sp['right']) - 1 if sp['right'] else 0:]), ' '.join(map(str, sp['switches'])) or '-', ' '.join(map(str, sp['right'])) or '-', t['try'], t['pct'], kind, sp['then']))
+                    name, start['scenario'], ' '.join(map(str, sp['switches'])) or '-', ' '.join(map(str, sp['right'])) or '-', t['try'], t['pct'], kind, sp['then']))
         win = ('%g-%g %% (%d-%d ms), centre %g' % (w['lo'], w['hi'], w['ms_lo'], w['ms_hi'], w['centre'])) if w else '-'
         width = ('%g %% = %.1f units' % (w['width'], w['width'] * L / 100)) if w else '-'
         if w and w['note']:
@@ -318,8 +340,8 @@ def main(logs, bg, out, spec_path, build):
         if w and w['odd']:
             why.append('%d tries off the early/late pattern' % w['odd'])
         rows.append('| %s | %s | %s | %s | %d/%d | %d/%d | %s | %s |' % (
-            name, 'left' if side == 'L' else 'right', win, width, made_ok, n, end_ok_n, n, 'PASS' if ok else 'FAIL', '; '.join(why) or '-'))
-        shot_res.append({'name': name, 'flipper': side, 'pass': ok, 'window': w, 'made': made_ok, 'ended': end_ok_n, 'repeats': n,
+            name, 'left' if side == 'L' else 'right', win, width, made_ok, n, end_ok_n, n, 'PASS' if ok else 'FAIL' if need_it else 'not made (not required)', '; '.join(why) or '-'))
+        shot_res.append({'name': name, 'flipper': side, 'pass': ok, 'required': need_it, 'window': w, 'made': made_ok, 'ended': end_ok_n, 'repeats': n,
                          'tries': len(tries), 'why': why, 'start': start})
         draw_aim(bg, os.path.join(out, 'aim_%s.png' % re.sub(r'\W+', '_', name)), s, tries, R['tracks'], name)
     # drops

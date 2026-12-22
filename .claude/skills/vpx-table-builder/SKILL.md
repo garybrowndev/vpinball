@@ -161,6 +161,12 @@ pwsh -File scripts/Suite-Test.ps1 -Title ehoh -Rev r77                # run_in_b
 - **Start spots**: for every failed shot, kicker that kept a ball and trap, the report gives the ball's place and speed just
   before it went wrong as `x,y vx,vy`, with the last switches, so the next fix is tested on exactly that scenario (Gary,
   2026-12-21) and not with another suite run. Also in `report.json` (`shots[].start`, `stuck[].start`).
+- **Several right endings** (`scripts/shot_ways.py`, from `titles/<id>/rules.md`): a list inside `made` = any one of those
+  switches; `ways` = several endings, each with `when`: `"coil 19": true` (the game had it on during the shot) or
+  `"motor 1": "UP"` (where the toy stood when the ball got there). The right orbit goes round to 32 only when the game
+  opened its gate, else into a top lane and the pops. `test.launch_ways` judges launches the same way in the ordinary report.
+- `required: false` = players can make it but nobody has to (ramp backhands): shown, never a failure. `range` below 0 % = a
+  backhand, the ball hit before it is level with the pivot (it lies in the cradle at about -16 %).
 - `avoid` on a shot: switches that must not close after it (right loop: not the left inlane, 2).
 - Script errors anywhere in a run's log (load time too) head the report as RUN BROKEN and fail it.
 - A kicker that keeps its ball 10 s (a lock that never lets go) is a trap spot: the harness logs `STUCK <kicker>`, frees the

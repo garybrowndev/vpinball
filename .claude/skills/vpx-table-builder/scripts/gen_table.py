@@ -17,6 +17,9 @@ handlers between the  '#BEGIN GENERATED'  and  '#END GENERATED'  markers.
 """
 import copy, json, math, os, re, shutil, sys
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))   # Build-Table runs this with python -I, which leaves the script's own folder out
+import shot_ways
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 SKILL = os.path.dirname(HERE)
 
@@ -693,6 +696,8 @@ def suite_items(spec, say, flippers):
             raise SystemExit('suite shot %s: no %s flipper' % (s['name'], side))
         if not s.get('made'):
             raise SystemExit('suite shot %s: `made` (the switches that prove it, in order) is required' % s['name'])
+        if isinstance(s['made'][0], list) or any(w['made'][0] != s['made'][0] for w in s.get('ways', [])):
+            raise SystemExit('suite shot %s: every way starts with the same one switch, `made`[0] (it proves the try)' % s['name'])
         x, y = flip_drop_point(flippers[side])
         items.append(('aim:' + s['name'], x, y, 0, 0))
         lo, hi = s.get('range', [5, 95])
@@ -723,7 +728,7 @@ def suite_items(spec, say, flippers):
                 TEST_ITEMS['items'][n] = ('Shot map: "%s" from the %s flipper. Finding the window of contact points (%% down the bat) '
                                           'that make it, from where each try goes, then %d shots at its centre: each must close %s and end at %s.' % (
                                               s['name'], 'left' if s['flipper'] == 'L' else 'right', int(su.get('repeat', 5)),
-                                              ', '.join(map(str, s['made'])), ' or '.join(map(str, s.get('end', ['flippers'])))))
+                                              ', or '.join(shot_ways.text(w['made']) for w in shot_ways.ways(s)), ' or '.join(sorted({str(e) for w in shot_ways.ways(s) for e in w.get('end', ['flippers'])}))))
             else:
                 TEST_ITEMS['items'][n] = 'Drop test: a ball let go at %d,%d must reach a drain, a kicker, a flipper or an inlane within %d s.' % (
                     x, y, int(su.get('drop', {}).get('limit_s', 20)))
