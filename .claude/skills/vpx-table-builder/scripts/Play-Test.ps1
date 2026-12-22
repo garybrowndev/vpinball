@@ -141,19 +141,33 @@ $saver = Join-Path $PSScriptRoot 'Save-ProcessWindows.ps1'
 $load = Join-Path $out 'load.csv'
 'elapsed_s,cpu_pct,gpu_pct,vpx_processes,cab_cpu_pct,cab_gpu_pct' | Set-Content $load
 $next = $ShotEvery; $nextLoad = 5; $nextCab = 0
-# VPX keeps one log of at most 5 MB and drops the older part when it fills (src/utils/Logger.cpp:161); a long run's
-# ball tracks pass that (r73 kept only its last 2-10 minutes). Copy each log's new lines as they come into run<k>\at.log
-$logPos = @{}
-function Save-NewLog {
+# VPX keeps one log of at most 5 MB: when it fills, VPX deletes it and starts a new one (src/utils/Logger.cpp:161, plog's rollLogFiles). A long
+# run's ball tracks pass that (r73 kept only its last 2-10 minutes). So each log's new lines go into run<k>\at.log as they come, and a second name
+# (a hard link beside the log) keeps the deleted file readable until its last lines are copied too: without it, what VPX wrote since the last look
+# (every 5 s) was gone, 2.2 s of r155m610's run0. Every join is marked in at.log; suite_report.py names one that may have lost lines.
+$logPos = @{}; $logRolls = @{}
+function Read-LogFrom([string]$file, [long]$pos, [string]$dst) {   # appends what $file holds after $pos to $dst; returns the new position
+   $fs = [IO.File]::Open($file, 'Open', 'Read', 'ReadWrite')
+   try {
+      if ($fs.Length -gt $pos) { $fs.Seek($pos, 'Begin') | Out-Null; $buf = New-Object byte[] ($fs.Length - $pos); $n = $fs.Read($buf, 0, $buf.Length); $pos += $n
+         $a = [IO.File]::Open($dst, 'Append', 'Write', 'Read'); $a.Write($buf, 0, $n); $a.Close() }
+   } finally { $fs.Close() }
+   $pos
+}
+function Save-NewLog([switch]$Last) {
    foreach ($k in @($logSrc.Keys)) {
-      $src = $logSrc[$k]; $dst = Join-Path $out "run$k\at.log"
-      if (-not (Test-Path $src)) { continue }
+      $src = $logSrc[$k]; $dst = Join-Path $out "run$k\at.log"; $keep = "$src.keep"
+      if (-not (Test-Path -LiteralPath $src)) { continue }
       try {
-         $fs = [IO.File]::Open($src, 'Open', 'Read', 'ReadWrite'); $pos = [long]$logPos[$k]
-         if ($fs.Length -lt $pos) { $pos = 0 }   # rolled over: read the new file from its start
-         if ($fs.Length -gt $pos) { $fs.Seek($pos, 'Begin') | Out-Null; $buf = New-Object byte[] ($fs.Length - $pos); $n = $fs.Read($buf, 0, $buf.Length); $pos += $n
-            $a = [IO.File]::Open($dst, 'Append', 'Write', 'Read'); $a.Write($buf, 0, $n); $a.Close() }
-         $fs.Close(); $logPos[$k] = $pos
+         if ((Get-Item -LiteralPath $src).Length -lt [long]$logPos[$k]) {   # rolled over: the rest of the old file, then the new one from its start
+            $lost = $true
+            if (Test-Path -LiteralPath $keep) { $null = Read-LogFrom $keep $logPos[$k] $dst; Remove-Item -LiteralPath $keep -Force; $lost = $false }
+            [IO.File]::AppendAllText($dst, "$(Get-Date -Format 'yyyy-MM-dd HH:mm:ss.fff') INFO  [Play-Test] log rolled over: $(if ($lost) { 'lines may be lost' } else { 'nothing lost' })`r`n")
+            $logPos[$k] = 0; $logRolls[$k] = @($logRolls[$k] | Where-Object { $_ }) + $(if ($lost) { 'lost' } else { 'whole' })
+         }
+         if (-not (Test-Path -LiteralPath $keep)) { try { $null = New-Item -ItemType HardLink -Path $keep -Target $src -ErrorAction Stop } catch { } }
+         $logPos[$k] = Read-LogFrom $src ([long]$logPos[$k]) $dst
+         if ($Last) { Remove-Item -LiteralPath $keep -Force -ErrorAction SilentlyContinue }
       } catch { }
    }
 }
@@ -391,7 +405,8 @@ while (@($jobs.Values | Where-Object State -eq 'Running').Count -or $cabLive) {
 }
 if (-not $logSrc.Count) { 'no copy ran'; if ($script:Cab) { $script:Cab.Report | ForEach-Object { "cabinet: $_" } }; exit 2 }
 $Runs = $jobs.Count   # how many really ran on SERVER
-Save-NewLog   # the last lines
+Save-NewLog -Last   # the last lines
+foreach ($k in ($logRolls.Keys | Sort-Object)) { "log: run$k's 5 MB log rolled over $($logRolls[$k].Count) time(s), $(if ($logRolls[$k] -contains 'lost') { 'LINES MAY BE LOST at a join (see [Play-Test] in at.log)' } else { 'nothing lost' })" }
 $jobs.Values | ForEach-Object { Receive-Job $_ | Select-Object -Last 2 }
 $jobs.Values | Remove-Job
 if ($ranges) {

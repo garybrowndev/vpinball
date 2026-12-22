@@ -221,6 +221,10 @@ pwsh -File scripts/Suite-Test.ps1 -Title ehoh -Rev r77                # run_in_b
   `newgame`: `'flip:R:68 x10 newgame after 25 26 27 wait 1 expect 34 35 28'`, about 60 s a try. Shots with `gate` or `targets_up` can't be proven that way. **A plain `flip:` at one of the
   `at_pct` of a check with `gate_open` opens the control gate** (Elvira: `flip:L:80`, `82`, `84`): for the gate-shut route take
   81.9, not 82 (r125m69: 82 % gave ten shots at an open gate).
+- **Where balls come back** (`suite.feeds`: `name`, `from` = switches, `by` = the lane's switch, `end` = `right flipper` / `left flipper`,
+  `min` share, `tries`): counts every followed ball of the build folder that closed a `from` switch and then `by`, whatever shot it came
+  from, by where it first reaches the bats. Under `min` = a failure. Elvira: balls that leave the pops by the right lane reached the right
+  flipper 1 of 38 times on r155m610 (between the bats 36), 17 of 17 with the lane's corner fixed (r157ln); on video 9 of 9.
 - **The search** (`templates/autotest.vbs`, `aim:` items): the ball is cradled on the flipper, the bat drops and fires
   when the ball has rolled p % down it. A try is a HIT if the first switch it closes is `made[0]`. A miss is EARLY or
   LATE from its path: which side of `aim` the ball passes, on its real path (sampled every 1 ms) where it reaches the
@@ -434,7 +438,8 @@ cabinet without the lock: play tests would take it for Gary's.
 
 Cabinet copies are numbered after the SERVER runs and share the sweep (`AT_SHARDS` = all copies). Their logs come back
 into `build\<Rev>\<Tag>\run<k>\at.log`, so one `plot_tracks.py` call reads both machines. `-Tag` gives each play test
-its own folder; cabinet runs refuse to append to an existing `at.log`. What `scripts/Cabinet-PlayTest.ps1` does,
+its own folder; cabinet runs refuse to append to an existing `at.log`. `at.log` holds the whole run, also past the 5 MB where VPX
+deletes `vpinball.log` and starts over (lesson 92); the run's last lines say how often that happened and whether anything was lost. What `scripts/Cabinet-PlayTest.ps1` does,
 none of it optional:
 - Joins the play tests' cabinet lock (above) per copy, after a DCOM check that Gary isn't playing. A run closes, cleans up and
   checks only its own copies, folder and junctions, and each copy gives its slot back as soon as it is done.

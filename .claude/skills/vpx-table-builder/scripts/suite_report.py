@@ -53,8 +53,38 @@ DROP_FAIL = re.compile(r'DROP FAIL (\d+),(\d+) last (-?\d+),(-?\d+) after (\d+) 
 COL = {'HIT': (40, 170, 60), 'EARLY': (30, 110, 230), 'LATE': (220, 40, 40), 'LOST': (130, 130, 130)}
 
 
+def wall(line):
+    m = re.match(r'\ufeff?\d{4}-\d\d-\d\d (\d\d):(\d\d):(\d\d)\.(\d{3})', line)
+    return int(m[1]) * 3600 + int(m[2]) * 60 + int(m[3]) + int(m[4]) / 1000 if m else None
+
+
+def log_holes(lines, run, R):
+    """VPX deletes its log at 5 MB and starts a new one, and lines can get lost there (r155m610 run0: 2.2 s). Play-Test.ps1 marks each join, 'nothing lost' when
+    it could still read the deleted file. Any other join (a new file starts with a byte order mark) is a hole; its length is what the clock says at most.
+    A try number that is missing means a try was lost, not that it never ran."""
+    at, item, last = None, '', {}
+    for i, l in enumerate(lines):
+        if i and l.startswith('\ufeff') and 'nothing lost' not in lines[i - 1]:
+            a, b = next((w for w in map(wall, reversed(lines[max(0, i - 5):i])) if w is not None), None), wall(l)
+            R['holes'].append({'run': run, 'at': at, 'item': item, 's': round((b - a) % 86400, 1) if None not in (a, b) else None})
+        m = AT.search(l)
+        if not m:
+            continue
+        at = float(m.group(1).replace(',', ''))
+        p = re.match(r'(?:ball placed on|track on) (\S.*?)(?: at -?\d+,-?\d+)?$', m.group(2))
+        if p:
+            item = p.group(1)
+        t = re.match(r'AIM (.+?) try (\d+) ', m.group(2))
+        if t:
+            name, n = t.group(1), int(t.group(2))
+            if n > last.get(name, 0) + 1:
+                R['lost'].append({'run': run, 'shot': name, 'tries': list(range(last.get(name, 0) + 1, n))})
+            last[name] = n
+
+
 def parse(log, R):
     lines = open(log, encoding='utf-8', errors='replace').read().splitlines()
+    log_holes(lines, os.path.basename(os.path.dirname(log)), R)
     start = max((i for i, l in enumerate(lines) if 'AT 0.00s start' in l), default=0)
     for l in lines:   # script errors anywhere, load time included (a load-time error stops the harness before 'start'; r81)
         for kind in ('Runtime error', 'Compile error'):
@@ -309,13 +339,14 @@ def x_at(pts, y):
     return x
 
 
-def first_arrival(pts):
+def arrival(pts):
     """The first time the ball comes back down to the bats, which is when a player plays it: 'flippers' = it touched a bat or came
     down over one, 'down the middle' = between them, None = it never got there. The test doesn't flip, so what a ball does after it
-    bounced off a resting bat says nothing (rs17-ready: right orbits landed on the left bat, bounced to the sling, then drained)."""
+    bounced off a resting bat says nothing (rs17-ready: right orbits landed on the left bat, bounced to the sling, then drained).
+    Returns that and the x where it was seen."""
     i = next((k for k, p in enumerate(pts) if p[1] < 1400), None)   # it left the bat it was shot from
     if i is None:
-        return None
+        return None, None
     up = None   # where it came down through the raised tips' height
 
     def between(x):
@@ -323,16 +354,20 @@ def first_arrival(pts):
     for (x0, y0), (x1, y1) in zip(pts[i:], pts[i + 1:]):
         inside = FLIP['outer'][0] < x0 < FLIP['outer'][1]
         if y0 > 1660 and y0 - y1 > 200:   # not a bounce: the test caught it at the drain and put it back up the table
-            return None if not inside else 'down the middle' if between(x0) else 'flippers'
+            return (None if not inside else 'down the middle' if between(x0) else 'flippers'), x0
         if y0 > 1660 and y1 <= y0 and inside:   # turned on a bat (the slings end above that)
-            return 'flippers'
+            return 'flippers', x0
         if y0 < FLIP['up'][0] <= y1:
             up = x0 + (x1 - x0) * (FLIP['up'][0] - y0) / (y1 - y0)
         h = FLIP['down'][0]
         if y0 < h <= y1:
             x = x0 + (x1 - x0) * (h - y0) / (y1 - y0)
-            return None if not FLIP['outer'][0] < x < FLIP['outer'][1] else 'down the middle' if between(x) else 'flippers'
-    return None
+            return (None if not FLIP['outer'][0] < x < FLIP['outer'][1] else 'down the middle' if between(x) else 'flippers'), x
+    return None, None
+
+
+def first_arrival(pts):
+    return arrival(pts)[0]
 
 
 def carried_on(pts):
@@ -381,7 +416,7 @@ def end_ok(track, made_at, end):
 
 def new_run():
     return {'tracks': {}, 'tries': {}, 'window': {}, 'repeats': {}, 'bad': {}, 'drops': {}, 'done': 0, 'errors': {}, 'stuck': [],
-            'plays': [], 'stream': {}, 'lamps': {}, 'logs_of': {}, 'moved': {}, 'second': {}, 'bumped': {}, 'unready': {}, 'use': {}, 'cups': [], 'hangs': []}
+            'plays': [], 'stream': {}, 'lamps': {}, 'holes': [], 'lost': [], 'logs_of': {}, 'moved': {}, 'second': {}, 'bumped': {}, 'unready': {}, 'use': {}, 'cups': [], 'hangs': []}
 
 
 def judged(tr, shot, way=None):
@@ -397,6 +432,38 @@ def judged(tr, shot, way=None):
     w, _, at, miss = follow(tr, shot)
     first = tr['sw'][:1] and tr['sw'][0] in W.one_of(w['made'][0])
     return bool(first), bool(first and miss is None and not any(a in tr['sw'][at + 1:] for a in w.get('avoid', [])) and end_ok(tr, at, w.get('end', ['flippers'])))
+
+
+def feeds_table(su, R, more):
+    """Where balls come back that left the pops (or another place) by a lane: suite.feeds = [{name, from: [65, 66, 67], by: 81, end: 'right flipper', min: 0.8,
+    tries: 10}]. Counts every followed ball of this build folder that closed a `from` switch and after the last of them `by`, whatever shot it came from:
+    left orbits, skill shots, plunges. r155m610: those rolled between the bats, on video a real ball reaches the right flipper 9 of 9."""
+    rows, res, bad = [], [], []
+    mid = sum(FLIP['outer']) / 2
+    for f in su.get('feeds', []):
+        n, src = {}, {}
+        for tr in {id(x): x for x in list(R['plays']) + more['plays']}.values():
+            sw = tr['sw']
+            k = max((i for i, s in enumerate(sw) if s in f['from']), default=None)
+            if k is None or f['by'] not in sw[k + 1:] or not tr['pts'] or tr['name'].startswith('shot:'):
+                continue
+            where, x = arrival(tr['pts'] if tr['rescued'] else carried_on(tr['pts']))
+            where = 'path cut short' if x is None else 'outlane' if where is None else where if where != 'flippers' else 'left flipper' if x < mid else 'right flipper'
+            n[where] = n.get(where, 0) + 1
+            kind = tr['name'].split(':')[1] if tr['name'].startswith('aim:') else tr['name']
+            src[kind] = src.get(kind, 0) + 1
+        cut = n.pop('path cut short', 0)   # the path ended higher up (its item was over, another ball was followed): says nothing about the lane
+        total, good = sum(n.values()), n.get(f['end'], 0)
+        ok = total >= f.get('tries', 10) and good >= f.get('min', 0.8) * total
+        if total and good < f.get('min', 0.8) * total:
+            bad.append('%s: %d of %d balls reach the %s' % (f['name'], good, total, f['end']))
+        rows.append('| %s | %s | %d/%d | %s | %s | %s |' % (f['name'], f['end'], good, total, ', '.join('%s %d' % kv for kv in sorted(n.items(), key=lambda kv: -kv[1])) + (', path cut short %d' % cut if cut else '') or '-',
+                    ', '.join('%s %d' % kv for kv in sorted(src.items(), key=lambda kv: -kv[1])) or '-', 'PASS' if ok else 'too few balls' if total < f.get('tries', 10) else '**FAIL**'))
+        res.append({'name': f['name'], 'end': f['end'], 'good': good, 'balls': total, 'where': n, 'from_shots': src, 'pass': ok})
+    if not rows:
+        return [], [], []
+    return ['', '## Where balls come back', '', 'Every followed ball of this build that came that way, whatever shot it was. Where it first reaches the bats counts.', '',
+            '| Way | Should reach | Balls | Where they went | Shots they came from | Result |', '|:--|:--|:--|:--|:--|:--|'] + rows, res, bad
 
 
 def lamp_after(seq, lp):
@@ -420,13 +487,18 @@ def lamp_after(seq, lp):
     return res
 
 
-def ready_table(su, R, build, used):
-    """Every item Gary will be asked to try, with its proof on this build folder. Counts real flipper strokes and plunges
-    only (aim:, flip:, plunge:), never a placed ball (shot:), with VPW physics on. Other runs under build/<Rev>/ count too."""
+def other_runs(build, used):
+    """Every other run in this build folder (a lane's scenarios, physics items), without the load check."""
     more = new_run()
     for log in sorted(glob.glob(os.path.join(build, '*', 'run*', 'at.log'))):
         if os.path.abspath(log).lower() not in used and os.sep + 'loadcheck' + os.sep not in log:
             parse(log, more)
+    return more
+
+
+def ready_table(su, R, build, more):
+    """Every item Gary will be asked to try, with its proof on this build folder. Counts real flipper strokes and plunges
+    only (aim:, flip:, plunge:), never a placed ball (shot:), with VPW physics on. Other runs under build/<Rev>/ count too."""
     shots = {s['name']: s for s in su['shots']}
     plunges = {p['item']: p for p in su.get('plunges', [])}
     streams = list(R['stream'].values()) + list(more['stream'].values())
@@ -709,6 +781,11 @@ def main(logs, bg, out, spec_path, build):
         fails.append('%d balls hang in the %s, up to %.1f s' % (len(hs), name, max(hs)))
     if R['errors']:
         fails.append('%d script errors' % sum(R['errors'].values()))
+    if R['lost']:
+        fails.append('%d tries lost in a hole of the log (they ran, but nobody saw how): %s' % (sum(len(x['tries']) for x in R['lost']), ', '.join(sorted({x['shot'] for x in R['lost']}))))
+    more = other_runs(build, {os.path.abspath(l).lower() for l in logs.split(';')})
+    fmd, feeds, fbad = feeds_table(su, R, more)
+    fails += fbad
     if R['done'] < nlogs:
         fails.append('incomplete: %d of %d runs reached "suite done"' % (R['done'], nlogs))
     info_p = os.path.join(build, 'build-info.json')
@@ -731,10 +808,16 @@ def main(logs, bg, out, spec_path, build):
     if dfail:
         md += ['| Dropped at | Last seen |', '|:--|:--|'] + ['| %d,%d | %d,%d after %d s |' % (p + d['last'] + (d['t'],)) for p, d in dfail]
     if dmiss:
-        md += ['', 'Never ran: ' + ' '.join('%d,%d' % p for p in dmiss)]
+        md += ['', ('Never ran, or lost in a hole of the log (below): ' if R['holes'] else 'Never ran: ') + ' '.join('%d,%d' % p for p in dmiss)]
     if R['stuck']:
         md += ['', '## Balls the game never let out (freed by the test after 10 s)', '', '| Kicker | At | Item |', '|:--|:--|:--|'] + [
             '| %s | %d,%d | %s |' % ((k['kicker'],) + tuple(k['at']) + (k['after'],)) for k in R['stuck']]
+    if R['holes'] or R['lost']:
+        md += ['', '## Holes in the log', '', 'VPX starts a new log at 5 MB, and the test can miss the last lines of the old one. What was lost there is unknown, not "not run".', '']
+        md += ['- %s: up to %s s after %s s, during %s' % (h['run'], h['s'], h['at'], h['item'] or 'the start') for h in R['holes']]
+        md += ['- %s: %s, try %s is not in the log' % (x['run'], x['shot'], ' '.join(map(str, x['tries']))) for x in R['lost']]
+        if not R['lost']:
+            md += ['', 'No try number is missing.']
     if R['errors']:
         md += ['', '## Script errors', ''] + ['- %d x %s' % (n, e) for e, n in sorted(R['errors'].items(), key=lambda kv: -kv[1])]
     cup_max = CUP_MAX['s']
@@ -748,15 +831,17 @@ def main(logs, bg, out, spec_path, build):
                       *(', '.join('%.1f s' % h[1] for h in R['hangs'] if h[0] == name and hung(h) == bad) or 'none' for bad in (False, True))))
     md += ['', 'Images: `aim_<shot>.png` (each try\'s path: green hit, blue early, red late, grey not judged; thick = the repeats; '
            'cross = aim point), `drops.png` (green = found a way out, red = did not, with a line to where it was last).']
+    md += fmd
     ready = []
     if su.get('ready'):
-        rmd, ready = ready_table(su, R, build, {os.path.abspath(l).lower() for l in logs.split(';')})
+        rmd, ready = ready_table(su, R, build, more)
         md += rmd
     open(os.path.join(out, 'report.md'), 'w', encoding='utf-8').write('\n'.join(md) + '\n')
     rep = {'pass': not fails, 'fails': fails, 'build': os.path.basename(build.rstrip('\\/')), 'created': datetime.datetime.now().isoformat(timespec='seconds'),
            'spec_sha256': info.get('spec_sha256'), 'generator_sha256': info.get('generator_sha256'), 'shots': shot_res,
            'drops': {'planned': len(planned_drops), 'failed': [{'at': p, 'last': d['last']} for p, d in dfail], 'not_run': dmiss},
-           'stuck': R['stuck'], 'ready': ready, 'cups': R['cups'], 'hangs': [h[:2] for h in R['hangs'] if hung(h)], 'wobbles': [h[:2] for h in R['hangs'] if not hung(h)], 'cup_max_s': cup_max}
+           'stuck': R['stuck'], 'ready': ready, 'feeds': feeds, 'cups': R['cups'], 'hangs': [h[:2] for h in R['hangs'] if hung(h)], 'wobbles': [h[:2] for h in R['hangs'] if not hung(h)], 'cup_max_s': cup_max,
+           'log_holes': R['holes'], 'lost_tries': R['lost']}
     json.dump(rep, open(os.path.join(out, 'report.json'), 'w', encoding='utf-8'), indent=1)
     print('\n'.join(md))
     return 1 if fails else 0
