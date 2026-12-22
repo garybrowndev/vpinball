@@ -102,6 +102,11 @@ One player's machine, a few shots. It shows what does happen, not how often.
 | V3 | 22:22 | A second haunt start. Intro ends 1345.4 s, pop area flashes from 1347.4 s, the ball comes out at the same spot at 1350.2 s |
 | V4 | 37:48 | The back-door case the player describes: the stairs stand up from 2268.5 s and the ball is back in play below by 2275 s |
 
+**Ball speed on the real machine, measured from V1.** The right-flipper shot at 2254.17 s, five frames 1/30 s apart, pixels
+mapped to VPX units with 15 lamps and both flipper pivots (fit within 12 units): positions (440,1671), (381,1501), (328,1352),
+(277,1209), (222,1055). Mean **49 VPX units per 10 ms = 2.6 m/s = 5.9 mph** (steps 54, 48, 46, 49; about +-10 %, one shot,
+frame spacing assumed 1/30 s). Our own flipper shots over the same stretch: median 46, up to 56 with the ball half way down the
+bat (933 shots in 122 logs, r8x to r9x). So our bat strength is in the right range. [measured]
 ### The haunts, as shot sequences
 
 Only what a test needs: which shots, in which order. "House" ends almost every one. [R1; B], checked against [R2; A] where it names stages.
