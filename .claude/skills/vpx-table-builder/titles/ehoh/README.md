@@ -1435,3 +1435,31 @@ round wall off its middle, ran round it and left through the open side at up to 
 
 A ball that stopped on the left ramp over the lock's box was logged as "LOCK garage in". The box has a height limit now (`lock_watch.max_height`, default 30). Twelve balls that stop there: the old
 script logged 11 of them, the new one none. All 7 real garage locks of the same test were still seen and let go (r195k, r198old, r198new).
+
+## After M7.2: the openings between the parts (2026-12-22, on paper; nothing changed yet)
+
+**Left orbit entrance: it is right.** The missed shots touch the foam pad on the end of `LeftOrbitLowerGuide`, at 130, 648. The pad lies where p17, p38 and both overhead photos have it, and so does the
+outer wall opposite (p38 and photos; p17 doesn't show it). The opening is 80 wide, on the machine too.
+
+- **What decides is how far the ball passes from the pad.** 162 logged shots at 76.5 %, flippers up to M7.1: all 150 that cleared the pad or overlapped it by less than 10 went round, all 11 that
+  overlapped it by more missed (one more went far wide). They passed 15 from the pad and 47 from the trunk's corner on average, so the aim was right of the middle.
+- **The four misses of r202, r203 and the control r203k are one and the same shot**, 11 to 15 into the pad. 15 of 18 against 11 of 12 is chance (Fisher's test: p = 0.63).
+- **With the new flippers the aim is in the middle:** at 77.5 to 79.5 % 15 of 15 went round (r198fp), 38 from the pad and 29 from the corner on average.
+
+**The whole table, `check_gaps.py`** (79 openings up to 110 wide that a ball gets to):
+
+- **No way through that the machine doesn't have is left.** Control: on M7.1's spec the script lists both outlane gaps, 64 and 63 wide. What it still lists as "not drawn" are five places where the figure
+  is covered or misread: three in the garage loop (p38's own lines agree with the spec there) and two under the bottom pop's cap.
+- **No opening is narrower than drawn where it matters.** Under the bats the apron's edge is straight and the drawn one is curved, 8 lower at most; a ball there is lost anyway.
+- **The slingshots are too thin.** `LeftSlingShot` and `RightSlingShot` run through the middles of their posts. The rubber stands 14.7 outside them (p17, both photos at height 25, `looks-hardware.json`).
+
+| | Today | With the measured rubber |
+|:--|:--|:--|
+| Inlane mouth, inlane post to sling, left and right | 76.5 and 75.1 | 63.2 and 60.2 |
+| Inlane beside the sling | 70.6 and 72.6 | 58.9 and 59.4 |
+| Sling's lower end to the lane guide | 84.5 | 68.4 and 67.6 |
+
+- In 21 test logs 1,711 balls came within the rubber's reach on the kicking sides. **314 of them (18 %) went through the place where the rubber is** without turning, 43 of those on their way up.
+- **Proposal for the next version**, both walls with 17 points, the kicking edge is point 6 to 7: `review/openings/sling-proposal.json` in the work folder. To test: sling hits and their strength, the
+  way through both inlanes, and both ramps' cups. The left cup drops its ball 27 from the new wall, and a ball needs 25.
+- **Not settled:** a small bracket behind the crypt at 735 to 790, 435 to 465 (p38). It is drawn over the pop's cap, so it is probably above the ball; the crypt's roof hides it in both photos.
