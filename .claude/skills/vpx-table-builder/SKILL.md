@@ -190,8 +190,9 @@ what each step checks, its limits, and what to do after it. The steps below are 
    **Pictures of the lamps in place:** `Play-Test.ps1 -Title <set> -Rev rN -LampShow '1-999,138-148'` lights each range of
    lamp numbers from the script while the ROM boots and saves one 1080x1920 still per range (`lamps_<range>.png`). VPX
    renders it off-screen, so it works while the RDP session is disconnected (window screenshots are blank then).
-   With `-Machine cabinet` the still is 2160x3840 and takes about a minute. **For Gary's own view** add
-   `-Ini F:\Spike2\builder\test\server-cabview2.ini` (portrait); an ini with `ViewCabRotation = 270` gives his landscape picture.
+   With `-Machine cabinet` the still is 2160x3840 and takes about a minute. **For Gary's own view** add `-GaryView`: 2160x3840 on
+   SERVER, with the view and picture settings of his live ini. Good for comparing builds, but a little softer than his screen (letters on
+   lit inserts 22 to 1 there, 44 on the cabinet): take the final numbers from cabinet stills (`Measure-Speed.ps1 -Plan`).
    Between two runs, `scripts/player_picture.py <build> <out.jpg>` draws the same view offline in a minute, without a slot.
    Shots that only work in a row on one copy take the same `"group"` in the spec (lesson 62).
 6. **Pre-install suite** (below) on an AUTOTEST build of the same spec. Every install names its report;
@@ -644,7 +645,7 @@ copies per play test. Re-measure after a VPX, VPMU or table change that adds loa
 | `scripts/apply_light.py` | The light plan (`looks-light.json`): `gen_table.py` puts it into the finished pack when the looks file names it (`"light"`). As a program: into a copy of a pack, to try other values |
 | `scripts/insert_print.py` | Keeps the dark print on lit inserts dark, for 0 draw calls: the insert lights are drawn after GI, and the print gets more ink in the playfield picture. `looks_build.py` does it when the looks file has `"insert_print": {}`. As a program: what counts as print on each insert, and with `--still` how much brighter the ground is than the print, beside the photo |
 | `scripts/light_model.py` | What VPX's light makes of the playfield art, calculated from its shaders without a run: lamps off, GI on, lit inserts, evenness, covered area; for a pack as it is and with `titles/<set>/looks-light.json` |
-| `scripts/check_light.py` | The light test: reads `Play-Test -LampShow` stills (dark, GI, inserts, all), finds the playfield in them by itself and checks brightness, evenness, colours and inserts against `looks-light.json`; exit 1 on a miss. Judge the inserts on stills from the player's own view (`Measure-Speed.ps1 -Plan`, `"still": true`): another camera has other parts in front of them |
+| `scripts/check_light.py` | The light test: reads `Play-Test -LampShow` stills (dark, GI, inserts, all), finds the playfield in them by itself and checks brightness, evenness, colours and inserts against `looks-light.json`; exit 1 on a miss. Judge the inserts on stills from the player's own view (`Measure-Speed.ps1 -Plan`, `"still": true`): another camera has other parts in front of them. Lit against unlit has two limits: the middle of all inserts, and a floor for each |
 | `scripts/Suite-Test.ps1` | **The pre-install suite** (before every install): shot-map window search + repeats, drop sweep, over every free slot (`Play-Test.ps1 -Copies N -Machine auto -Suite`); writes `build\<Rev>\<Tag>\suite\report.md`; exit 1 on any failure |
 | `scripts/Proof-Test.ps1` | **The runs after the suite**, side by side on the same build (`titles/<id>/proofs.json`): skill shots and flashes, locks with a second ball, tap pass and catch, VPW off; then writes the suite's report again, so its "Ready for" table counts them. 12 min on r206m72 (3 cabinet slots, 2 on a busy SERVER) |
 | `scripts/aim_scan.py` | **Every shot's aim before the suite**: `--plan` prints the flipper items to run, then it reads those runs and gives the stretch of % that works for each shot, its middle, and what lies just outside; `--json` writes `aims-next.json` |

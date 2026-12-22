@@ -255,8 +255,8 @@ Pictures (SERVER only, they show Stern's photo): `review\looks\veil-*.jpg`. Copi
 
 ## 9. How much brighter a lit insert must be (2026-12-22, for question 37)
 
-**The limit is 3.0 times** (`insert_lit_to_gi`; at most 3 inserts may be weaker). It was 1.6, a number without a source. r187m71 passes it: none of 68 weaker, middle 4.7. **r206m72 (M7.2) fails it: 62 of 68,
-middle 2.3.** A lower limit has no reason on its side.
+**The limit is 3.0 times, for the middle of all inserts** (`insert_lit_to_gi`), and 2.1 times for each single one but three (`insert_lit_to_gi_each`). It was 1.6, a number without a source.
+**The build ins1 (M7.3 with the change below) passes all 20 checks, on stills from the cabinet in Gary's view:** middle 3.5 times, weakest 2.1. M7.2 (r206m72) fails both: 2.3, and 16 below 2.1. M7.1 (r187m71) had 4.7.
 
 **Real machines.** Stern's own photos don't help: every insert is lit in them. Four frames of owners' videos show twins side by side, one lit and one not, with the general lighting on
 (`source\web-ref`, SERVER only). Brightness on the screen, lit against unlit:
@@ -270,52 +270,52 @@ middle 2.3.** A lower limit has no reason on its side.
 
 - **The pairs are fair:** at 390 s the three white ones are all unlit, and within 3 % of each other.
 - **They are lower bounds:** 40 to 70 % of each lit face is clipped in at least one colour. The other way round, a phone's contrast curve can add a little; with an assumed exponent of 1.2, 3.6 would be 2.9. So 3.0 is the safe floor.
-- **Second reason, from our own stills:** unlit twins differ among themselves, because the general lighting isn't even: 1.2 times in the middle of 16 groups, 2.1 at the 90 % mark, 2.6 at most (the arrows). A lit insert that is
-  less than that above its own unlit self can't be told from a twin without comparing.
+- **The floor for a single insert** comes from our own stills: unlit twins differ among themselves, because the general lighting isn't even: 1.2 times in the middle of 16 groups, 2.1 at the 90 % mark, 2.6 at most (the arrows). A lit
+  insert that is less than that above its own unlit self can't be told from a twin without comparing.
 
-**Why M7.2 lost it.** Until M7.1 the general lighting was drawn over the lit insert and multiplied it by about 3. That greyed the letters, so since M7.2 the insert is drawn last (`insert_print.py`), without that gain.
+**Why M7.2 lost it.** Until M7.1 the general lighting was drawn over the lit insert and multiplied it by about 3. That greyed the letters, so since M7.2 the insert is drawn last (`insert_print.py`), without that gain. The picture inside the
+inserts is the same in both (0.97).
 
-**More strength helps only in part, and costs the letters little** (test copies is2 and is4, SERVER stills; never install them):
+**Are our unlit inserts too bright? No, so none was darkened.** On the frames with only the general lighting on (384, 385, 436 s) ours have 0.78 of the real ones' brightness against the print round them, and none is above 1.0. On LE #358
+(`sides\both_le358*`, every insert off, shop light) it is 0.5, but a ceiling light shines on the plastic there. Too bright beside #358 are the five jewels without letters (L36 to L40: 1.2 to 8 times, green and blue most) and the dark plates of LEVEL 1 to 4 (L20 to L23: about 2 times; their white
+print is darker than the real one). That is a matter of the picture, not of the ratio: a lit insert is the picture times the lamp, so darkening makes the lit one darker too.
 
-| Strength | Middle of 68 | Weaker than 3.0 | Ground against letters, lit |
+**The change: three values that belong together.**
+
+| What | M7.2 | Now | Why |
+|:--|--:|--:|:--|
+| Strength (`lights.insert.intensity`) | 0.5 | 2.5 | The brightness |
+| Lamp moved to white (`lamp_white`, also for L189 and L190) | 0 | 0.65 | The LEDs are white, and the plate's colour is in the picture already. The colours in `lights-p22.json` are often the printed ring's: JUNK IN THE TRUNK, white in the LE photo, turned blue at 2.5. White also gives more light than a red or blue lamp. RGB arrows keep their colours, the ROM mixes them |
+| Ink in the letters (`looks-ehoh.json`, `insert_print`) | 0.6 | 0.9 | A strong lamp makes dark grey letters light grey |
+
+**What was tried.** Stills at 3840 x 2160 in Gary's view, taken on SERVER (`Play-Test -LampShow -GaryView`). Letters: how much brighter the plate is than its letters, all lamps lit. Colour: distance of the lit plate from the LE photo (Lab a, b, middle).
+
+| Build | Strength | White | Ink | Lit against unlit, middle | Weaker than 3.0 | Letters | Colour |
+|:--|--:|--:|--:|--:|--:|--:|--:|
+| r206m72 (M7.2) | 0.5 | 0 | 0.6 | 2.3 | 61 of 67 (cabinet) | 22 | 4.7 |
+| is8 | 4.0 | 0 | 0.6 | - | - | 9 | - |
+| is5b | 2.5 | 0 | 0.9 | 3.2 | 25 | 18 | 11.9 |
+| is8b | 4.0 | 0 | 0.9 | 3.6 | 13 | 14 | 12.3 |
+| is12b | 6.0 | 0 | 0.9 | 4.0 | 7 | 11 | 12.9 |
+| **ins1** | **2.5** | **0.65** | **0.9** | **3.7** | **14** | **19** | **4.2** |
+
+The is copies are for trying only, never install them. SERVER's stills are softer than the cabinet's, so the final numbers are from there:
+
+| Cabinet stills | M7.2 | ins1 | Real |
 |:--|--:|--:|--:|
-| Today (0.5) | 2.3 | 62 | 10.6 |
-| 2 times | 2.7 | 45 | 10.1 |
-| 4 times | 3.3 | 27 | 9.1 |
+| Lit against unlit, middle | 2.3 | 3.5 | at least 3.6 to 7.2 |
+| 24 lit against the dial's 36 unlit | | 4.7 | 5.0 to 7.2 |
+| HAND lit against OF unlit | | 3.6 | 20 |
+| Letters, all lamps lit | 44 | 36 | 35 (LE photo) |
+| Colour of the lit plates, distance from the LE photo | 4.5 | 4.0 | 0 |
+| Brightness of the art | 0.96 | 0.96 | |
 
-What the lamp adds grows only with about the 0.4th power of its strength. So strength alone doesn't bring every insert to 3.0. (The letters' numbers are for stills of 1080 x 1920; at 4K they are higher.)
+Red stays far behind the real one: a screen's red is only a fifth as bright as its white, and the camera shows HAND as yellow-white. Pictures: `review\looks\round2\lit-inserts-beside-le.jpg` and `lit-inserts-all.jpg` (SERVER only).
 
-**Covered in the player's view, so not counted** (`test.hidden_inserts`): L11, L14, L99, L99_1, L132, and new L13 (clear end of the right ramp). L129 and L105 are free there. Only the play test's cabinet camera has them behind
-parts. **So judge inserts on stills from the player's view:** a plan for `Measure-Speed.ps1` with four runs, `"still": true`, lamps `0-0`, `171-174`, `1-137`, `1-999`; copy each `still.png` to `lamps_<range>.png` in one folder.
+**17 of 67 are still below 3.0 on their own:** 4X 2.1, PHASE 3 2.2, FATE, SHOOT AGAIN, PHASE 2, DIRECTOR'S CUT, LEVEL 3 and 4 2.6, 100K and G 2.7, LEVEL 2 and 250K 2.8, 1M, EXTRA BALL, GAR-GOILS, HAND 2.9, 500K just under 3.0.
+4X, PHASE and LEVEL lie where the general lighting is strongest, so they are bright when unlit. More strength lifts them only slowly (4X at 6.0: 2.3) and costs letters.
 
-**What still fails on r206m72, in Gary's view,** weakest first. The last column is how many times today's strength each needs for 3.0, worked out from the three strengths above. * = beyond 4 times, a guess.
-
-| Inserts | Lamps | Lit against unlit | Strength needed, times today's |
-|:--|:--|:--|:--|
-| 4X, 2X | L30, L29 | 1.6, 2.5 | 23*, 2.1 |
-| FATE, HAND, OF | L57, L59, L58 | 1.8, 2.0, 2.0 | 30* or more, 13*, 7* |
-| LEVEL 4, 3, 2, 1 | L23, L22, L21, L20 | 1.8, 1.8, 1.9, 2.0 | 8*, 8*, 7*, 4* |
-| PHASE 3, 2, 1 | L27, L26, L25 | 1.9, 2.2, 2.4 | 17*, 7*, 3.2 |
-| SHOOT AGAIN | L18 | 1.9 | 30* or more |
-| blue, red, yellow, green, red jewel | L37, L36, L38, L39, L40 | 1.9, 2.2, 2.6, 2.9, 2.6 | 30* or more, 4*, 1.8, 1.1, 1.5 |
-| DIRECTOR'S CUT | L17 | 2.0 | 6* |
-| 100K, 250K, 1M, 500K | L52, L53, L55, L54 | 2.0, 2.0, 2.1, 2.1 | 6*, 5*, 3.9, 3.8 |
-| EXTRA BALL, HOUSE PARTY, TRAILER TRASH | L94, L95, L96 | 2.1, 2.1, 2.2 | 7*, 6*, 3.2 |
-| five skulls | L49, L48, L47, L46, L45 | 2.1, 2.1, 2.2, 2.3, 2.6 | 3.4, 3.5, 3.1, 2.5, 1.8 |
-| five JACKPOTs | L93, L114, L65, L73, L124 | 2.1, 2.2, 2.3, 2.3, 2.4 | 6*, 4*, 3.3, 3.2, 2.5 |
-| DOUBLE TROUBLE, left | L12 | 2.2 | 30* or more |
-| ATTIC ATTACK, ADD-A-ZOMBIE, WILD WOMEN | L82, L83, L84 | 2.2, 2.2, 2.3 | 2.7, 2.4, 2.3 |
-| DRIVE ME CRAZY, right and left | L133, L66 | 2.2, 2.6 | 2.6, 1.6 |
-| G, O, L, I | L88, L89, L120, L119 | 2.3, 2.5, 2.8, 2.9 | 5*, 2.1, 1.3, 1.1 |
-| SUPER HEAD SHOT | L125 | 2.3 | 5* |
-| UNHAPPY HOUR | L115, L75 | 2.3, 2.5 | 4*, 2.8 |
-| DEEP, END | L104, L105 | 2.4, 2.7 | 2.1, 1.6 |
-| JUMPIN' TIME | L134, L67 | 2.5, 2.8 | 1.8, 1.3 |
-| TRAILER BITS | L116, L76 | 2.5, 2.6 | 2.0, 1.5 |
-| arrows | L70, L90, L111, L79, L129, L62, L121 | 2.7, 2.8, 2.8, 2.8, 2.9, 3.0, 3.1 | 1.5, 1.3, 1.3, 1.8, 1.2, -, - |
-| JUNK IN THE TRUNK, GAR-GOILS | L74, L190 | 2.7, 2.9 | 2.0, 1.4 |
-| trunk dial | L32, L34, L33 | 3.0, 3.1, 3.3 | -, -, - |
-| GAPPA ANGRY | L189 | 3.4 | - |
-
-19 need up to twice today's strength, 19 two to four times, 24 more than that. Changing the lamps is left to the builder (Claude M7.3).
-The check itself changed with this: it now takes the mean over the whole face, as shown on the screen. The old spot of 7 x 7 pixels in the middle could sit on a letter.
+**Covered in the player's view, so not counted** (`test.hidden_inserts`): L11, L14, L99, L99_1, L132, L13 (clear end of the right ramp) and new L12 (DOUBLE TROUBLE, left: `LookRampLeftEndLight`, the clear end of the left ramp, lies over 57 %
+of it). L129 and L105 are free there. Only the play test's cabinet camera has them behind parts. **So judge inserts on stills from the player's view:** a plan for `Measure-Speed.ps1` with four runs, `"still": true`, lamps `0-0`, `171-174`,
+`1-137`, `1-999`; copy each `still.png` to `lamps_<range>.png` in one folder. For twins, one lit and one not: `33-174` (24 and 36 lit, the dial's 36 not) and `59-174` (HAND lit, OF and FATE not).
+The check measures the mean over the whole face, as shown on the screen. The old spot of 7 x 7 pixels in the middle could sit on a letter.

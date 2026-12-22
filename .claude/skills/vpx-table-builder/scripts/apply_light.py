@@ -6,13 +6,14 @@ names it ("light"). As a program: into a copy of a built pack, to try other valu
 
 Applies 'table', 'probe', 'materials' (named ones) and 'lights' by kind (gi, gi_fill, insert, flash_insert, flash_dome,
 dome_on_toy = a flasher that a looks step hung on its toy, flood, pop).
+"lamp_white" moves a kind's own lamp colours that far to "white_is"; an RGB lamp ('62-64') keeps its colours, the ROM mixes them.
 Not applied: 'parts' and '_art_parts' (looks_build.py), lights.window (the looks file hides these lights, their faces glow instead)
 and lights.insert.art_dim_linear (it is in the playfield image: playfield.inserts.dim). 'ini' goes beside the table (Build-Table.ps1).
 Prints every value it changed, and stops when a key of the plan is not in the pack.
 """
 import argparse, copy, glob, json, math, os, re, shutil, sys
 
-FIELDS = {'falloff': 'radius', 'falloff_factor': None, 'art_dim_linear': None, 'light_radius': None, 'drawn': None, 'radius': None}   # plan name -> key in the pack (None: not a plain key)
+FIELDS = {'falloff': 'radius', 'falloff_factor': None, 'art_dim_linear': None, 'light_radius': None, 'drawn': None, 'radius': None, 'lamp_white': None, 'white_is': None}   # plan name -> key in the pack (None: not a plain key)
 RAISED = 100   # a flasher glow hanging higher than this was put on a toy by a looks step: it stays there and follows 'dome_on_toy'
 
 
@@ -24,6 +25,12 @@ def main():
     log, n = apply(a.out, a.looks, a.lights, a.skip)
     for x in log: print(x)
     print('lights changed:', n)
+
+
+def whiter(c, share, white):
+    """c (0x00BBGGRR, as in the pack) moved this share of the way to white ('#rrggbb')"""
+    w = [int(white[i:i + 2], 16) for i in (1, 3, 5)]
+    return sum(round((c >> 8 * i & 255) * (1 - share) + w[i] * share) << 8 * i for i in range(3))
 
 
 def apply(pack, looks, lights, skip=()):
@@ -60,6 +67,9 @@ def apply(pack, looks, lights, skip=()):
             d['dragpoints'] = [dict(d['dragpoints'][0], center=dict(x=z['x'] + r * math.cos(math.pi * q / 8), y=z['y'] - r * math.sin(math.pi * q / 8)), smooth=True) for q in range(16)]
         for key, v in k['lights'][kind].items():
             if isinstance(v, dict) and FIELDS.get(key, key): put(d, FIELDS.get(key, key), v['value'], kind)
+        if 'lamp_white' in k['lights'][kind] and '-' not in e[0]:
+            w, z = k['lights'][kind]['lamp_white']['value'], k['lights'][kind]['white_is']['value']
+            for key in ('color', 'color2'): put(d, key, whiter(d[key], w, z), kind)
         if d != before: write(f, d); n[kind] = n.get(kind, 0) + 1
 
     if 'lights.gi_fill' not in a.skip:

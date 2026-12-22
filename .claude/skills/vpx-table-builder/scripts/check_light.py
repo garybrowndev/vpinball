@@ -9,6 +9,7 @@ exactly. Then it compares the stills at every open point of the playfield (a 25-
 the dark still must agree with light_model.py there). Prints each number with its limit and writes light-check.txt beside the stills.
 Inserts: the mean brightness on the screen over the whole face, lit against unlit, as measured on pictures of real machines (looks-light.md,
 section 9). Until 2026-12-22 it was a spot of 7 x 7 pixels in the middle, which can sit on a letter. What a part covers depends on the camera:
+test.limits: insert_lit_to_gi is for the middle of all inserts, insert_lit_to_gi_each for every single one but weak_inserts of them.
 test.hidden_inserts is for the player's own view, so judge the inserts on stills from there (Measure-Speed.ps1 -Plan, "still": true).
 Exit 1 when a number is outside its limit.
 """
@@ -148,8 +149,9 @@ def main():
             if p['name'] in hid: continue
             lit, unlit = face(pic[n], p), face(pic[base], p)
             if lit is not None: r.append((lit / max(unlit, .002), p['name']))
-        r.sort(); weak = [f'{b} {v:.1f}' for v, b in r if v < lim[k]]
-        say(f'inserts lit ({n} against {base}, middle {np.median([v for v, _ in r]):.1f} times): weaker than {lim[k]} times', len(weak), None, lim['weak_inserts'], f' of {len(r)}' + (f' ({len(hid)} hidden ones left out)' if hid else '') + (': ' + ', '.join(weak[:12]) if weak else ''))
+        r.sort(); floor = lim.get(k + '_each', lim[k]); weak = [f'{b} {v:.1f}' for v, b in r if v < floor]; middle = float(np.median([v for v, _ in r]))
+        if k + '_each' in lim: say(f'inserts lit ({n} against {base}): middle of {len(r)}, times as bright', middle, lim[k])
+        say(f'inserts lit ({n} against {base}, middle {middle:.1f} times): weaker than {floor} times', len(weak), None, lim['weak_inserts'], f' of {len(r)}' + (f' ({len(hid)} hidden ones left out)' if hid else '') + (': ' + ', '.join(weak[:12]) if weak else ''))
     txt = '\n'.join(out) + f"\n{'FAIL' if bad else 'PASS'}: {bad} of {len(out)} outside their limit"
     print(txt); open(os.path.join(a.pics, 'light-check.txt'), 'w', encoding='utf-8').write(txt + '\n')
     return int(bad > 0)

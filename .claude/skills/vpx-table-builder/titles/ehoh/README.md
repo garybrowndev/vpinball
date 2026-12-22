@@ -825,7 +825,7 @@ New flippers, closed outlanes, and the first version whose suite passes complete
   shared notes folder); the fix for the next version is in work on `claude/elvira-launch-7aa195`.
 - **Lit inserts stand out too little.** With the general lighting on, a lit insert is 2.3 times as bright as an unlit one in Gary's view (middle of 68). On frames of real machines it is at least 3.6 times, and r187m71 had 4.7.
   The limit is 3.0 now, and 62 of 68 miss it. Cause: since this version the insert is drawn after the general lighting, which keeps its letters black but no longer brightens it. `looks-light.md`, section 9, has the reason
-  for the limit and each insert.
+  for the limit. **Changed for the next version** (stronger, whiter insert lamps, more ink in the letters): the test build ins1 has 3.5 times on the cabinet, with letters as clear as in the LE photo.
 - Garage target: a narrow spot. 5 of 10 at 61 %, 5 of 5 at 60.5 and at 62.5 %.
 - Right ramp backhand: 6 of 10 at the right spot. Gary says about 1 in 10 on the real machine; if he finds it too easy, start there.
 - Ramp balls reach the inlanes a little sooner than on the real machine (above).
