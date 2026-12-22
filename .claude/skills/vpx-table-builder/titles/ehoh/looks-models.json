@@ -3,9 +3,9 @@
  "_how": "measured = cameras of six pictures worked out together (Stern's cf9b4a57, 0109e8ae, cfec19ed, 8188e163, fececb95 and one straight front view of the real machine), from inserts whose place p17 draws, with one gargoyle shape shared by all four figures. Overall misfit 1.13 (1 = as far off as the reading error alone explains). The errors given are the solve's own, one sigma; the target faces drawn on p17 came out within 4 units as an independent check. See references/toys-3d.md.",
  "models": {
   "gargoyle": {
-   "mesh": "models/gargoyle.glb",
-   "image": "models/gargoyle_dark.png",
-   "other_image": "models/gargoyle.png",
+   "mesh": "models/gargoyle-1c4f66a30282.glb",
+   "image": "models/gargoyle_dark-726294e203f2.png",
+   "other_image": "models/gargoyle-d79f5341488f.png",
    "other_image_is": "same layout, the lilac grey of Stern's own photos and film (184,180,213 in the light, 55,55,68 in the folds)",
    "triangles": 4500,
    "size": [54.8, 64.0, 64.0],
@@ -20,8 +20,8 @@
    "material": {"roughness": 0.45, "glossy_color": 3158064}
   },
   "skull": {
-   "mesh": "models/skull.glb",
-   "image": "models/skull.png",
+   "mesh": "models/skull-1b043c4df6c5.glb",
+   "image": "models/skull-28bd903991e8.png",
    "triangles": 3600,
    "size": [39.6, 60.7, 56.9],
    "size_src": "measured: eyes, nose, teeth, chin, temples from three of Stern's photos (+- 1.5 to 2.5); cranium, back and jaw line from the manual's drawing 5.35 on p56, a true projection that agrees with the photos within 3 units",

@@ -14,6 +14,7 @@ The rules and limits are check_floor.py's, which looks at a finished spec the sa
 """
 import heapq
 import math
+import re
 
 import numpy as np
 from PIL import Image, ImageDraw
@@ -154,10 +155,26 @@ class Floor:
                     p, wall = got
                     x, y = p[len(p) // 2]
                     e = [FS.distance(~m, int(TOUCH + FITS) + 2) - FITS for m in (main, other)]
-                    self.carve(p, 'a line closed the floor at %d, %d: opened' % (x, y), (e[0] > 0) & (e[1] > 0) & (e[0] + e[1] <= TOUCH + 3))
+                    # the line across the way, but not round the corner: a lane guide that starts there is as thin
+                    dx, dy = np.subtract(p[-1], p[0]) / max(1.0, math.hypot(*np.subtract(p[-1], p[0])))
+                    yy, xx = np.ogrid[:self.H, :self.W]
+                    across = np.abs((xx - x) * dx + (yy - y) * dy) <= 14
+                    self.carve(p, 'a line closed the floor at %d, %d: opened' % (x, y), across & (e[0] > 0) & (e[1] > 0) & (e[0] + e[1] <= TOUCH + 3))
                     self.note('joined', x, y, 'way to %s, closed by %.0f units of wall' % (', '.join(names) or 'a floor', max(wall, 0)))
                     again = True
                     break
+
+    def alone(self):
+        """A pop or a rollover with no floor of its own that a ball stops just short of: a splinter of a line lies before it."""
+        yy, xx = np.ogrid[:self.H, :self.W]
+        for x, y, r, name in self.marks:
+            main = self.lab == self.main
+            if any(abs(x - f[0]) + abs(y - f[1]) < 1 for f in self.faces) or self.near(main, x, y, r):
+                continue
+            got = self.way(main, (xx - x) ** 2 + (yy - y) ** 2 <= r * r, TOUCH)
+            if got and got[1] <= TOUCH:
+                self.carve(got[0], 'a line closed the way to %s: opened' % name)
+                self.note('joined', *got[0][len(got[0]) // 2], 'way to %s, closed by %.0f units of wall' % (name, max(got[1], 0)))
 
     def ends(self):
         """Parts of the main floor a ball gets to only over rollovers, and those rollovers. One with a way out of its own (a drain, a hole) doesn't count."""
@@ -182,6 +199,8 @@ class Floor:
             for room, lanes in self.ends():
                 rest = self.fits & ~room
                 yy, xx = np.ogrid[:self.H, :self.W]
+                if any(re.search(r'outlane|inlane|\breturn\b', q[2], re.I) for q in lanes):
+                    continue                            # the lanes by the flippers are open above: the thinnest wall there is their own guide
                 for x, y, _ in lanes:                   # not back through the lane itself or beside it
                     rest &= (xx - x) ** 2 + (yy - y) ** 2 > 110 ** 2
                 got = self.way(room, rest, PLATE) if lanes and rest.any() else None
@@ -271,6 +290,7 @@ class Floor:
     def mend(self):
         if self.main:
             self.join()
+            self.alone()
             self.plates()
             self.slope()
             self.pockets()

@@ -757,9 +757,89 @@ Tested on its own before that:
   ball got in. The fix opens it to 80.9 units, with target 38 further in. On r125m69: target 8 of 10, lock 7 of 10.
   Pictures: `build\r111\colliders\garage` and `build\r112gr\colliders\garage`.
 
+## M7.2 results: installed as #54 (2026-12-22, 8:44 AM)
+
+New flippers, closed outlanes, and the first version whose suite passes completely.
+
+- **Installed:** r207m72, commit `5d74c2f14`, sha256 `0C3D7164...F8F8`; all four files on the cabinet have the build's hashes. Load check: no script errors, NVRAM restored.
+- **Three screens** (the installed table with the real game, 8:46 to 8:52 AM, sound and DOF off): backglass, LCD and playfield each on top at 240 of 240 points. The light strips beside the backglass move in attract
+  mode and in play, and stay dark while the ball waits in the shooter lane, as in the ROM's own recording. VPX and B2S are gone 1 s after closing. Pictures: `review\m72-screens` and `m72-screens-play`.
+- **Tested:** r206m72, the same table with the test harness (spec, generator, looks and backglass hashes equal), with real randomness. VPW physics on, no script errors, game speed 1.00.
+- **Suite** (`build\r206m72\suite1\suite\report.md`, 7:52 to 8:12 AM): **all 19 shots pass**, the 16 required ones and the three that are not (For Sale, both ramp backhands). All 24 plunges
+  ended where they should, and all 161 dropped balls found a way out. The later runs are on the same build. Every question in its "Ready for Gary" table says yes.
+
+**What is new against #53**
+
+| Part | What | Measured so far |
+|:--|:--|:--|
+| Flippers | Bounce while the bat swings 0.6 (0.88), raised angle 73 (72), length 116.5 (118). Held, trapped and catching bats keep VPW's 0.88 | Five equal shots leave 0.3 degrees apart (1.5). The left ramp backhand made 32 of 49 at 5 to 11 % (28 of 49). All aims are new, see below |
+| Waiting ball and plunger | The ball waits at y 1895 (2015), in front of the plunger's cover as in the photos; plunger strength 174 (180) | The four pulls end where they did: 6 of 6 each. Skill shot: 9 of 9 back at a flipper |
+| Outlanes | Dividers up to the inlane posts: the 64 wide gap beside each is closed. Posts, outer walls and four lane switches at their measured places | Section below. 391 real balls replayed: 54 into an outlane, 77 before. In this build's runs: see "Outlanes" under the shot table |
+| Rings at both ramps' ends | At their drawn places, the end pieces straight into them | Section below. Right ring: 0 of 57 replayed backhands came back out (23 of 57). In the suite 51 balls in the rings, none hung, none missed the switch |
+| Trunk | Back guide as measured in four photos; the mouth takes a ball that is nearly at rest (`catch_speed` 1.5) | 8 of 8 slow balls lock (`locks2`); three balls crossed the mouth at speed 12 to 22 in the suite, none was caught |
+| Moving parts | Turret shows the picture the game means and spins in Attic Attack; the lifted stairs stand at 75 and 82 (55 and 83); a skull in the stairs lights up with the CELLAR FLASH; the shooter flap gives way to the ball | Turret in a real Attic Attack (hw9): two spins, and the right picture where the motor stopped. Stairs: 8 of 8 balls under them into the cellar |
+| Sounds | Crypt door, stairs, house diverter and turret hum as long as they move; the trunk lid clunks. Calculated sounds, no recordings (10 new files, the other 51 unchanged) | `replay_sounds.py --check` on this build: all cases pass. On the cabinet's level meter (motsnd1q, the same files): motors 23 dB and more under a flipper, the lid 10 and 17 |
+| Look | Lit inserts keep their letters; the playfield's real print from every photo; ramp steel with the photo's light and rivets; chrome screws; lit domes with a star; no beige strip at the right bank. 520 parts (442 in #53), 84 of them 3D meshes; the file is 32 MB (29) | Third review (`looks-review.md`, build ip5): side by side the two pictures read as the same table. Letters 21 to 1 against their plate (8; the photo 36), stills at 3840 x 2160 |
+| Light | Insert lights are drawn after the general lighting; the rest as in #53 | `check_light.py` on this build, on the cabinet (`light1`): 18 of 19 inside their limits. The art has 0.95 of its own colour. **Outside: lit inserts, see below** |
+| Backglass | The 12 speaker lights move | 0.035 ms more at the 99 % mark, measured in turns with the still picture on the cabinet (limit 0.1) |
+| Speed at 4K on the cabinet | - | r206m72: 99 % of the frames within **4.10 ms** in a game (12,392 frames, highest 5.34) and 4.97 in the lamp show while booting; limit 6.1, none late. Between the two one frame of 830 was late (7.63). #53: 3.98 and 4.91 |
+| Lamps | 164 light parts on 123 lamps, as in #53 | 164 of 164 lit, none out of place (`suite1\lamps.txt`) |
+
+| Shot (real strokes) | Aim, down the bat | Suite | Later runs | #53 |
+|:--|:--|:--|:--|:--|
+| Left orbit: 32, top lane, pops, back at a flipper | Right, 78.5 % (76.5 to 80.5) | 5 of 5 | 12 of 12 (`aims1`); together **17 of 17** | 16 of 17 |
+| Right orbit, gate open: 81, 83, 32 | Left, 84 % | 5 of 5 | | 9 of 10 |
+| Right orbit, gate left to the game | Left, 84 % (83 to 85) | 5 of 5 | Gate shut, into the top lanes: 8 of 8 (83.9 %, suite and `aims1`) | 9 of 10; shut 5 of 6 |
+| Left ramp | Right, 69 % (66.5 to 71) | 5 of 5 | | 5 of 5 |
+| Right ramp | Left, 65 % (64.5 to 66) | 5 of 5 | | 5 of 5 |
+| House, not lit: down the left orbit | Right, 49 to 50 % | 16 of 16 | | 19 of 28 |
+| House, lit: held, then 63 and the pops | Right, 49.5 % | 4 of 4 | 3 of 4 (`house1`); together 7 of 8 | 4 of 7 |
+| House, the suite's own search | Right, 49.5 % (48 to 51) | 5 of 5 | | 5 of 10 |
+| Garage target 38 | Right, 61, then 60.5 % | 5 of 10, then 5 of 5 | 62.5 %: 5 of 5 (r198fp) | 9 of 10 |
+| Garage lock, target down | Right, 62.5 % | 5 of 5 | | 9 of 10 |
+| Crypt | Left, 75.5 % (75 to 76) | 5 of 5 | | 6 of 10 |
+| Crypt backhand | Right, 1 % (0 to 2.5) | 5 of 5 | | 7 of 10 |
+| Trunk targets 25, 27 | Right, 87, 83 % | 8 of 10, 7 of 10 | | 5 of 5, 9 of 10 |
+| Trunk target 26, the middle one | Right, 85.5 % | 5 of 5 | 8 of 10 at 86 % (`aims1`) | 5 of 10 |
+| Right bank, target 90 | Left, 90 % | 5 of 10; hit first 6 of 10 | | 7 of 10 |
+| Trunk lock, lid open | Right, 70 % | 5 of 5 | 12 of 12, each in a game of its own (`trunk1`, `trunk2`, `trunk2c`) | 13 of 13 |
+| Plunges: soft, top lanes, back door, full | Pull to 47, 51, 54, 62 | 6 of 6 each | | 6 of 6 each |
+| For Sale target 68 (not required) | Left, 57.5 % (57 to 58) | **9 of 10** | 10 of 10 at 57.5 and 58 % (r198fp) | 2 of 10 |
+| Left ramp backhand (not required) | Left, 9 % | 5 of 5 | 8 of 10 (`aims1`) | 1 of 10 at 4 %, 8 of 12 at 9 % |
+| Right ramp backhand (not required) | Right, 22 % | 6 of 10 | | 5 of 10 at 22.5 % |
+
+- **For Sale became a real shot, though nothing near it moved.** The gap is still as small as the manual draws it; the ball now goes where it is aimed (lesson 115).
+- **Outlanes:** of the balls in play that came back down, 5 of 437 went into an outlane first (1.1 %); with M7.1 it was 20 of 556 (3.6 %). These are test shots with few misses, not games.
+- **Out of the pops down the right lane:** 46 of 46 to the right flipper, over all runs (#53: 44 of 44).
+- **Locks with a second ball in play:** crypt 8 in and 8 out, trunk 8 in and 8 out, back door 5 in and 5 out (`locks2`). Over all runs the crypt took 16 balls and let 16 out; no ball got stuck.
+- **Feel items** (`pfon1`, `pfoff1`), the first ones at 73 degrees with the softer swing: tap pass 10 of 10; live catch 10 of 10 with VPW on; with it off no catch, as it should be, 10 of 10; inlane ball over a
+  held bat 10 of 10; trapped ball at rest 12 of 12.
+- **Cups, to the inlane switch:** left 0.30 to 0.60 s (32 balls, middle 0.36; real 0.44 to 0.75), right 0.30 to 0.48 s (19 balls, middle 0.37; real 0.37 to 0.65). In #53 the middles were 0.43 and 0.46. The
+  switches also moved 13 up the lane, so part of it is a shorter way; how much was not measured.
+- **Flashes:** skill shot (183) 9 of 9, trunk lid (187) 8 of 8 on the cabinet. SERVER with a full processor showed the lid's flash 1 of 4 times (`trunk2`); the report counts the cabinet only (lesson 116).
+- **One odd ball:** in `house1` the lit house let a ball go after 0.7 s, not 13 to 25, while the diverter turned. It rolled left into the back door. The game had fired every coil at once, as in a ball search. 21 of 21
+  normal releases went to the pops.
+
+**Known bad or open in #54**
+- **Both slingshots are too thin, by a third of an inch**, since M1: the ball sinks 14 to 20 into the drawn rubber, and the lanes beside them are 12 to 17 too wide. A measured shape is ready (`openings-check.md`,
+  shared notes folder); the fix for the next version is in work on `claude/elvira-launch-7aa195`.
+- **Lit inserts stand out less than they did in the last build that passed the light test.** With the general lighting on, a lit insert is 2.0 times as bright as an unlit one (middle of 69, whole face); 3.7 times
+  on r187m71, where the inserts had twice today's strength (0.5 now). `check_light.py` counts 8 inserts under 1.6 times, its limit is 3. It reads only a small spot in each middle: L129 and L105 are covered by other
+  parts there, L13 partly. #53 has the same 0.5 and was not measured.
+- Garage target: a narrow spot. 5 of 10 at 61 %, 5 of 5 at 60.5 and at 62.5 %.
+- Right ramp backhand: 6 of 10 at the right spot. Gary says about 1 in 10 on the real machine; if he finds it too easy, start there.
+- Ramp balls reach the inlanes a little sooner than on the real machine (above).
+- The motors' sounds are calculated, and nobody has listened to them yet. Three sound files are still too quiet: flipper down, plunger pull, rolling.
+- The top of the house is cut off in Gary's view, as in #53: his choice (`looks-review.md`, "Gary's choice").
+- Left from the third look review, worst first: the gargoyles' brackets are flat grey, the outer arcs wide grey bands, cream cones under the pop caps, the stairs too dark (0.54 of the photo). More real print
+  came after this build (`d83362336`, 86 to 92 % of the visible playfield).
+- Not looked at again: when the general lighting goes off, the playfield gets much darker and the toys don't (#53, calculated).
+- Guessed, because no source shows it: print on the trunk's player end and inside, back of the BEAST BOOSTER plate.
+- No play by Gary was on record here when this was written.
+
 ## M7.1 results: installed as #53 (2026-12-22, 5:55 AM)
 
-The first build with artwork. **`[__]`** = the backglass on the cabinet's own screen, still being checked.
+The first build with artwork.
 
 - **Installed:** r195m71, commit `9da585b45`, sha256 `6DE634D4...2EBE`; all four files on the cabinet have the build's hashes. Load check: no script errors, NVRAM restored.
 - **Tested:** r194m71, the same table with the test harness (spec, generator, looks and backglass hashes equal), with real randomness. VPW physics on, no script errors.
@@ -775,7 +855,7 @@ The first build with artwork. **`[__]`** = the backglass on the cabinet's own sc
 | Light | One plan for the whole table (`looks-light.md`): five large fills, weaker reflection and bloom, no colour table. Inserts at 0.5 | `check_light.py`: 19 of 19 inside their limits, on SERVER and on the cabinet (r187m71, inserts still at 1.0). Not run again on this build |
 | Speed at 4K on the cabinet | Screen-space reflections off, ambient occlusion for still parts only | r194m71: 99 % of the frames within **3.98 ms** in a game (12,283 frames, highest 5.06) and 4.91 in the lamp show while booting; limit 6.1, none late. Between the two, with the lamps off and no game yet, one frame of 830 was late (7.89). #51 without art 4.85 |
 | Lamps | 164 light parts on 123 lamps (156 on 120): back panel 175, 193, 194 are new | 164 of 164 lit (`suite1`), none out of place against this build's own `lights-p22.json`. `suite1\lamps.txt` says 5 are: the test ran with an older lights file, from before `0da9ba1ec` moved 144 to 148 |
-| Backglass | The LE's translite, a still picture, `<table>.directb2s`. The 12 speaker lights are off: they cost 0.26 ms a frame, the limit was 0.1 (`backglass.json`) | Shown in a copy of the cabinet's own B2S program on SERVER (`b2s_check.py`). On the cabinet's third screen with this table: [__] |
+| Backglass | The LE's translite, a still picture, `<table>.directb2s`. The 12 speaker lights are off: they cost 0.26 ms a frame, the limit was 0.1 (`backglass.json`) | Shown in a copy of the cabinet's own B2S program on SERVER (`b2s_check.py`). On the cabinet with this table: all three screens seen (2026-12-22) |
 | Right ramp's return | Rises from 96 to 105.5 (fell from 91 to 82) | Section below: the timings match the real ones, at most 0.01 s outside |
 | Left ramp's return | 120 to 124, then 104 at the cup (118 to 102) | Section below |
 | Left ramp's chute | As p17 draws its walls: 126 wide at the flap, 86 at y 402, 64 at y 283 (was 110 to 79) | Section below: 65 of 65 rolling balls clean |
@@ -1297,7 +1377,7 @@ shared notes folder). Both ramp ends stay where p17 draws them.
 | Ramp ball onto the held left bat | 10 of 10 cross to the right bat (all 46 placed balls do) |
 | Cup to switch 2, ramp shots (real 0.44 to 0.75 s, middle about 0.5) | 0.43 to 0.49 s: at the quick end |
 
-## After M7.1: the moving parts can be heard (2026-12-22, for the next version; test builds motsnd1, motsnd1q)
+## M7.2: the moving parts can be heard (2026-12-22, in #54; test builds motsnd1, motsnd1q)
 
 The motors and the trunk lid had no sound of their own. No free recording of a gear motor on its own was found (`references/sound-sources.md`), so `make_motor_sounds.py` calculates them:
 a 24 V gear motor, a 5 V mini gear motor (each: start, run, stop) and a lid's clunk. **Nobody has listened yet.** The numbers in that script are estimates of typical small motors.
@@ -1329,7 +1409,47 @@ a 24 V gear motor, a 5 V mini gear motor (each: start, run, stop) and a lid's cl
 - Not measured: the frame time with them. In cscript a tick of 10 ms costs about 0.08 ms with one ball and all motors turning, 0.056 before.
 - Evidence: `build\motsnd1q\mech1\run0\at.log` (`SNDT` lines), `build\motsnd1q\proof`. To listen without the table: `build\motsnd1\motors-demo.wav`, the motors 20 dB louder than on the table, the lid 10. Never install motsnd1q.
 
-## After M7.1: the outlanes as measured (2026-12-22, test builds r195a, g, t, m, b and r196ol)
+## M7.2: softer flippers at 73, a shorter bat, the waiting ball in its place (2026-12-22, in #54; test builds r175se88, r175se6, r190fp, r198fp)
+
+| | M7.1 | Now | Why |
+|:--|:--|:--|:--|
+| Bounce while the bat swings (`table.stroke_elasticity`) | 0.88 | 0.6 | Five equal shots leave 0.3 degrees apart instead of 1.5 (middle of 19 aims) |
+| Raised angle | 72 | 73 | Nearer to the video (72.8 to 75.8, error about 2); possible only with the softer swing |
+| Bat length | 118 | 116.5 | Three real bats end 127.3, 127.6 and 128.8 from the pivot; ours 128.3, the manual's drawing 129.6 |
+| Waiting ball, y | 2015 | 1895 (+-5) | The plunger's tip ends at y 1920 (photos and manual p43); the ball had been waiting under the cover |
+| Plunger `speed_fire` | 180 | 174 | 120 units less way up; at 180 the top-lane pull went to the back door |
+
+**The angle.** Left ramp backhand, left flipper at 5 to 11 % of the bat, over the top, real randomness, on the cabinet:
+
+| Raised angle | 0.88 | 0.6 | 0.6, by aim: 5, 6, 7, 8, 9, 10, 11 % (of 7) |
+|--:|--:|--:|:--|
+| 72 | 28 of 49 | 39 of 49 | 7 7 7 7 7 0 4 |
+| **73** | 17 of 47 | **32 of 49** | 6 7 6 7 5 1 0 |
+| 74 | 16 of 49 | 27 of 49 | 2 7 6 7 5 0 0 |
+
+- By the old rule (nearest to the video with the backhand at about half) 74 would just pass. The video can't tell 73 from 74, so 73 was taken (agreed with the coordinator).
+- 5 % is an edge: on the combined table (r198fp, 73) it made 0 of 5, 5.5 to 7 % 17 of 19, 9 and 10 % 16 of 17. So "73 keeps the 5 % aim" did not hold there.
+- At all three angles a ramp ball crosses the held bat (10 of 10) and the tap passes work (72: 9 of 9, 73 and 74: 6 of 6). Live catch and cradle with 0.6 were tested at 72 only; the proof run `pfon1` does them at 73.
+
+**The aims** are in `aims-next.json`, each with the stretch that works and its counts. Every aim was measured again on r198fp:
+what 118 / 116.5 predicted was up to 2.5 % off, because the angle moved them too (house 49.5, not 52). For Sale now has a good aim: 10 of 10 at 57.5 and 58 % (M7.1's suite: 2 of 10).
+Narrow ones: garage 62.5 % (5 of 5; 62 and 63 5 of 8), target 27 at 83 %.
+
+**Right ramp backhand: 22.5 %** (22 to 23 % made 8 of 10 in r206m72's suite with real randomness; 21.5 and 23.5 none). The spec's start of 5 % was wrong for every build since M6.9.
+- **It hangs on the direction alone.** The ball goes up when it leaves the right bat between about 2.6 and 3.6 degrees to the right: 21 of 29 tries there, 0 of 72 outside (M6.11, M7.1, M7.2, aims
+  of 10 to 40 %, speed 44 and more). To the left of that it passes the ramp, to the right it hits target 74.
+- The window is about 8 ms long, as long as the right loop's and the normal right ramp's (8 and 7). So by timing it is no harder than those. Gary says about 1 in 10 on the real one, and on video
+  9 of 9 made right ramps came from the left bat (rules.md V12). It stays "not required"; if he makes it too often, that is the thing to look at.
+
+**Plunges** (r198fp, 4 each): 47 back through the spinner, 49 and 50 the same, 51 and 52 top lanes, 54 and 56 back door, 62 all the way round. Speeds at y 900: 12.9, 15.9, 17.7 and
+22.4 for 47, 51, 54 and 62 (M7.1: 12.8, 15.9, 18.0, 23.0). Skill shot: 4 of 4 first balls into a top lane, lamp 183 each time.
+
+**The gap between the bats** grows from 91.2 to 93.8 (1.4 mm). One degree of rest angle moves it by 2.2, and the two bats of one real machine differ by 1 degree.
+
+The drawn bats (`looks-hardware.json`, kit `bat`) must have the length of the solid ones; the generator stops if not. Their meshes are in `models/hardware1b-bat1165`.
+Evidence: `F:\Spike2\builder\elvira\build\` r175se88 and r175se6 (`cmain`, `ctrunk`), r161se6rr\cfeel, r162se6e73\cbk, r162se6e74\cbk74, r190fp\plunge, r198fp (all tags); every run at game speed 1.00, no script errors.
+
+## M7.2: the outlanes as measured (2026-12-22, in #54; test builds r195a, g, t, m, b and r196ol)
 
 **The fault:** the dividers between inlane and outlane started at y 1485, 64 below the inlane posts. A ball is 50 wide. In 535 test logs 231 different balls went down an outlane, and
 86 of them (37 %) had slipped through that gap. The rubber figure (p38) draws the dividers up to the posts, y 1430.
@@ -1357,7 +1477,7 @@ a 24 V gear motor, a 5 V mini gear motor (each: start, run, stop) and a lid's cl
 - All four moved switches close: 24 of 24 balls, six per lane. How it was measured: `outlane-check.md` in the shared notes folder.
 - **It also cures the lost ball of r194m71:** a ball that rolled off sideways under the right ring went through this gap into the outlane. Replayed with the divider closed, 5 of 5 reach switch 5.
 
-## After M7.1: the trunk's back guide and the lifted stairs (2026-12-22)
+## M7.2: the trunk's back guide and the lifted stairs (2026-12-22, in #54)
 
 - **`TrunkBackGuide`** stood 5 to 9 too far right between y 942 and 978. It now follows the plate as measured in four photos: 101, 924.5 to 78.6, 951 to 62, 974. Below that the trunk hides it, so
   the end point 54, 1012 stays. A ball in the trunk's mouth now rests at 85, 987 (was 96, 985), so `TrunkMouth` moved to 85, 986. The drawn slot's middle is 84.5, 982.5.
@@ -1367,7 +1487,7 @@ a 24 V gear motor, a 5 V mini gear motor (each: start, run, stop) and a lid's cl
 - **`HouseRampStairsUp`**: 75 at the foot and 82 at the top (was 55 and 83, an estimate). Measured in Stern's film: `stairs-up-height.md`, notes folder of server-vpxbh-main. Balls under the lifted stairs into the cellar: 8 of 8, four at
   flipper speed and four slow (r202).
 
-## After M7.1: the rings at both ramps' ends at their drawn places (2026-12-22, test builds r200a and r200c, r201a and r201c)
+## M7.2: the rings at both ramps' ends at their drawn places (2026-12-22, in #54; test builds r200a and r200c, r201a and r201c)
 
 On r194m71 a soft right ramp backhand came back out of the ring in 3 of 24 tries, up to 80 units up the ramp, and dropped about a second later. The height was right (the rim stands 30 above the
 floor, as measured) and so was the bounce. The **place** was wrong: our end piece bent by 3 degrees just before the ring, and the ring stood 4 further down the channel than drawn. A fast ball met the

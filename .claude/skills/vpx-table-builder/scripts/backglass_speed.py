@@ -110,8 +110,7 @@ End Sub''' % dict(rate=rate, n=len(rows), last=len(rows[0]) // 2 - 1, leds=len(g
     shutil.copytree(pack, os.path.join(a.new, 'pack'))
     with open(os.path.join(a.new, 'pack', 'script.vbs'), 'w', encoding='utf-8', newline='\r\n') as o:
         o.write(src.rstrip() + '\n' + '\n'.join(text) + '\n')
-    g.root = os.path.abspath(a.new)
-    g.d['translite'] = {**g.d['translite'], 'file': os.path.join(h.root, g.d['translite']['file'])}
+    g.at = os.path.abspath(a.new)
     B.build(g, [h])
     print('%d blocks of %.1f s: %s\nplan: "seconds": %d' % (len(order), a.block / 1000, ' '.join(order), (a.boot + 3000 + 1500 + len(order) * a.block) / 1000 + 14))
 

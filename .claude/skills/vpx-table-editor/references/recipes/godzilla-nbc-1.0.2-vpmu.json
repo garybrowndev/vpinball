@@ -2,6 +2,7 @@
   "table": "Godzilla Pro (Stern 2021) Nightmare Before Christmas 1.0.2 VPMU",
   "game": "godzilla_117 (Stern Godzilla Pro, real code through VPMU)",
   "date": "2026-12-20",
+  "status": "KNOWN BUG (2026-12-22): PadInsertMaterials (the last script entry) reads .ColorFull, which VBScript cannot hold: a script error on every 13 ms tick, and the rest of GameTimer_Timer never runs. Repair it before using this recipe again: ../godzilla.md, Known bug.",
   "base": "the cabinet's live sidecar .vbs (already has the 2026-12-20 action-button fix, backup .vbs.pre-actionbtn); script-only, the EDIT .vpx is a byte copy of the original",
   "parts": [],
   "script": [

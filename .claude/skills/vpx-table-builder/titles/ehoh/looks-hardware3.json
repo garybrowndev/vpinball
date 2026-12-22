@@ -2,7 +2,7 @@
  "_about": "Elvira's small hardware, third part (looks-review.md points 10 to 12): the ribbed guides between the top lanes, the printed cover and board of the left ramp's light barrier, the control gate's plate. Numbers only: photos and results stay under 'root', never in git. Two tools read this file: hardware_look.py ('cells' to 'parts') and plates.py ('photos', 'toys'). VPX units (47.06 = 1 inch), h = height above the playfield.",
  "_gen_table": [
   "looks-ehoh.json, 'add': {\"file\": \"looks-hardware3.json\", \"by\": \"hardware\"} and {\"file\": \"looks-hardware3.json\", \"by\": \"plates\", \"take\": true, \"toys\": [\"ramp34\"]}; and 'skip' LaneHood1, LaneHood2, LaneHood3 at looks-plastics.json: these guides take their place.",
-  "After a change here: hardware_look.py build <this file> and plates.py build <this file> ramp34."
+  "After a change here a build makes the files anew by itself."
  ],
  "_corrections": {
   "poster with four figures": "there is none. The women are printed on the playfield (web-ref/house/place-without-house_whole_281s.jpg): it belongs to the playfield's art, about x 226 to 311, y 249 to 311 there (height 0 in cf9b4a57, +-3)",
@@ -10,7 +10,7 @@
   "top right gate's bracket": "in looks-hardware2.json already"
  },
  "root": "F:/Spike2/builder/elvira",
- "out": "models/hardware3b",
+ "out": "models/hardware3",
  "blender": "F:/Spike2/builder/tools/blender-5.3.1/Blender Foundation/Blender 5.3/blender.exe",
  "image": "Hw3Atlas",
  "cells": {
@@ -76,7 +76,7 @@
  },
  "toys": {
   "ramp34": {
-   "out": "models/hardware3/ramp34",
+   "out": "models/hardware3",
    "frame": {"at": [248.7, 446.5, 0], "turn": 29.7},
    "atlas": 420,
    "ppu": 4,

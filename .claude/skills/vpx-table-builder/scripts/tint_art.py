@@ -1,9 +1,10 @@
 """One flat piece of artwork out of two photos: a sharp one in the wrong colours (another edition of the machine) and a small or
 soft one in the right colours. Takes the fine lines from the first and the colours from the second.
 
-    python -X utf8 tint_art.py <job.json>
+    python -X utf8 tint_art.py <looks.json> [name]        one or all entries of "tinted", into <root>/<out>/<name>-<hash> (ready.py)
 
-job: {"out": "<png, outside the repo>", "size": [w, h],
+  "tinted": {"<name>": {job}}, and in "photos" its "file": "made:<name>": a build draws it by itself. File names are below <root>.
+job: {"out": "models/signs", "size": [w, h],
       "sharp":  {"file": "<photo>", "corners": [[u, v] x4]},       top left, top right, bottom right, bottom left of the print
       "colour": {"file": "<photo>", "corners": [[u, v] x4]},
       "hold": 1.0,                                                 how much of the sharp photo's detail to use (0 = colour photo only)
@@ -16,10 +17,14 @@ It only works when both editions are the same drawing with the same light and da
 import glob
 import json
 import math
+import os
 import sys
 
 import numpy as np
 from PIL import Image
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import ready   # noqa: E402
 
 
 def homography(src, dst):
@@ -77,11 +82,13 @@ def match(a, b):
     return float((a * b).sum() / np.sqrt((a * a).sum() * (b * b).sum() + 1e-9))
 
 
-def main():
-    with open(sys.argv[1], encoding='utf-8-sig') as f:
-        job = json.load(f)
+def photo(root, name):
+    return sorted(glob.glob(os.path.join(root, name)))[0]
+
+
+def make(job, root):
     w, h = job['size']
-    load = lambda p: np.asarray(Image.open(sorted(glob.glob(p))[0]).convert('RGB'), float)
+    load = lambda p: np.asarray(Image.open(photo(root, p)).convert('RGB'), float)
     S, C = load(job['sharp']['file']), load(job['colour']['file'])
     grey = lambda a: a @ [.3, .59, .11]
     cs, cc = np.array(job['sharp']['corners'], float), np.array(job['colour']['corners'], float)
@@ -118,9 +125,18 @@ def main():
         k = blur(k, job['agree'] / 4)
         ratio = 1 + (ratio - 1) * k
         print('the two look alike on %.0f %% of the picture; the rest keeps the colour photo as it is' % (100 * k.mean()))
-    Image.fromarray(np.clip(c * ratio[..., None], 0, 255).astype(np.uint8)).save(job['out'])
-    print('wrote', job['out'])
+    return Image.fromarray(np.clip(c * ratio[..., None], 0, 255).astype(np.uint8))
+
+
+def ready_file(J, n):
+    """the picture n of "tinted", made now if these numbers have none yet"""
+    d, r = J['tinted'][n], J['root']
+    k = ready.key({a: v for a, v in d.items() if a != 'out'}, [photo(r, d[a]['file']) for a in ('sharp', 'colour')], ('tint_art.py',))
+    return os.path.join(ready.get(ready.folder(r, d['out'], n, k), lambda new: make(d, r).save(os.path.join(new, n + '.png'))), n + '.png')
 
 
 if __name__ == '__main__':
-    main()
+    J = json.load(open(sys.argv[1], encoding='utf-8-sig'))
+    for n in J['tinted']:
+        if len(sys.argv) < 3 or n == sys.argv[2]:
+            print(n, ready_file(J, n))

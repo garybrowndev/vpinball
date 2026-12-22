@@ -8,6 +8,7 @@ VPX does: a hole in the picture is a face that points the wrong way. Blender cou
 picture is flipped here. Keeps to 3 threads."""
 import json
 import math
+import os
 import sys
 
 import bpy
@@ -16,6 +17,7 @@ from mathutils import Euler, Matrix, Vector
 U = .0254 * 1.0625 / 50
 arg = sys.argv[sys.argv.index('--') + 1:]
 P = json.load(open(arg[0], encoding='utf-8'))
+beside = lambda f: os.path.join(os.path.dirname(os.path.abspath(arg[0])), f)      # the list names its files as they lie beside it
 eye = [float(v) for v in arg[2].split(',')] if len(arg) > 2 else [476, 2500, 1500]
 at = [float(v) for v in arg[3].split(',')] if len(arg) > 3 else [410, 260, 160]
 lens = float(arg[4]) if len(arg) > 4 else 85
@@ -28,7 +30,7 @@ B = lambda x, y, h: Vector((x * U, -y * U, h * U))
 bpy.ops.wm.read_factory_settings(use_empty=True)
 sc = bpy.context.scene
 for n, d in P.items():
-    bpy.ops.import_scene.gltf(filepath=d['mesh'])
+    bpy.ops.import_scene.gltf(filepath=beside(d['mesh']))
     o = bpy.context.selected_objects[0]
     for uv in o.data.uv_layers[0].data:
         uv.uv[1] = 1 - uv.uv[1]
@@ -37,7 +39,7 @@ for n, d in P.items():
     m.use_backface_culling = True
     N = m.node_tree.nodes
     tex = N.new('ShaderNodeTexImage')
-    tex.image = bpy.data.images.load(d['image'], check_existing=True)
+    tex.image = bpy.data.images.load(beside(d['image']), check_existing=True)
     bs = next(k for k in N if k.type == 'BSDF_PRINCIPLED')
     bs.inputs['Roughness'].default_value = .6
     L = m.node_tree.links

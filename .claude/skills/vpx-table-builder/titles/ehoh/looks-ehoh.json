@@ -62,6 +62,7 @@
   },
   "playfield": {
     "views": "looks-views.json",
+    "narrow": 8,
     "photo": "le",
     "px_per_unit": 2,
     "inserts": {"dim": 0.62, "dim_why": "an unlit insert is dark on the machine: 0.35 of the light (looks-light.json, art_dim_linear) is 0.62 of the picture's values"},
@@ -105,7 +106,7 @@
       {"name": "THE CELLAR", "put": "#a39a8c", "line": 3, "circle": [420.5, 374, 35], "text": {"lines": ["THE", "CELLAR"], "at": [420, 371.5], "height": 12.4, "lead": 1.5, "turn": 6, "font": "impact.ttf", "wide": 1.5},
        "why": "set by us in a like letter; size, place, turn and the drips read off the bare playfield, which is not in the picture"},
       {"name": "pool, ring of tiles", "put": "#86c4cc", "line": 2, "tiles": [706, 344, 46], "smooth": 2, "outline": [[628, 197], [680, 184], [720, 181], [765, 184], [810, 198], [850, 225], [872, 255], [881, 290], [880, 320], [868, 360], [850, 400], [825, 440], [790, 475], [755, 500], [715, 507], [685, 492], [664, 468], [658, 440], [655, 405], [645, 380], [625, 358], [590, 345], [562, 332], [548, 312], [545, 285], [553, 260], [573, 235], [600, 212]], "why": "the ring's way, the hole's place and the strokes' run read off the bare playfield, which is not in the picture; the colours from the real part beside it"},
-      {"name": "pool, water", "put": {"whirl": ["#0b2226", "#3f8f8f", "#cfe9e6"], "circle": [702, 342, 150], "hole": 0.27}, "line": 2, "smooth": 2, "outline": [[632, 212], [682, 200], [720, 197], [762, 200], [803, 213], [838, 238], [857, 264], [865, 292], [864, 318], [852, 355], [835, 392], [812, 428], [778, 462], [748, 485], [718, 491], [694, 478], [679, 459], [674, 438], [670, 400], [658, 371], [634, 344], [597, 330], [572, 319], [562, 303], [561, 288], [568, 268], [585, 247], [610, 225]]},
+      {"name": "pool, water", "put": {"whirl": ["#16302f", "#459393", "#93a6a4"], "circle": [702, 342, 150], "hole": 0.27}, "line": 2, "smooth": 2, "outline": [[632, 212], [682, 200], [720, 197], [762, 200], [803, 213], [838, 238], [857, 264], [865, 292], [864, 318], [852, 355], [835, 392], [812, 428], [778, 462], [748, 485], [718, 491], [694, 478], [679, 459], [674, 438], [670, 400], [658, 371], [634, 344], [597, 330], [572, 319], [562, 303], [561, 288], [568, 268], [585, 247], [610, 225]]},
       {"name": "sky above the trunk", "put": "#2a72c4", "soft": 1, "outline": [[40, 902], [108, 902], [114, 950], [96, 968], [40, 972]]},
       {"name": "blue lane beside the trunk", "put": "#2433a0", "line": 2.5, "outline": [[30, 1083], [30, 1010], [95, 952], [108, 966], [65, 1022], [65, 1083]]}
     ],
@@ -264,7 +265,12 @@
         "name": "apron",
         "put": "#33363b",
         "outline": [[0, 1684], [290, 1890], [302, 1904], [385, 1938], [480, 1938], [566, 1898], [580, 1884], [850, 1682], [886, 1680], [888, 2107], [0, 2107]]
-      }
+      },
+      {"name": "slots the gargoyle brackets stand in", "put": "#1b1820", "outline": [[341, 424], [380, 424], [380, 455], [374, 462], [350, 462], [343, 453]]},
+      {"name": "the same, right of the stairs", "put": "#1b1820", "outline": [[476, 415], [516, 415], [519, 436], [511, 446], [484, 446], [477, 438]]},
+      {"name": "the same, left of the crypt", "put": "#1b1820", "outline": [[610, 792], [656, 795], [652, 815], [645, 828], [618, 824], [608, 813]]},
+      {"name": "the same, right of the crypt", "put": "#1b1820", "outline": [[732, 828], [768, 832], [766, 852], [760, 870], [737, 864], [728, 850]]},
+      {"name": "thin line of the clear ramp's lip over the right lane (the Premium's photo has it elsewhere)", "put": "near", "outline": [[868.8, 545], [873, 545], [873, 800], [868.8, 800]]}
     ],
     "copies": [
       {"insert": "hands of fate, up to the right bank's slot", "why": "the photo shows the print right up to the slot; the filled-in art had a second face there and a strip of bare wood", "from": [776.5, 1162.0], "to": [776.5, 1162.0], "r": 103, "all": true, "outline": [[748, 1062], [793, 1062], [790, 1080], [787, 1090], [794, 1150], [800, 1200], [805, 1240], [803, 1262], [748, 1262]]},
@@ -315,7 +321,12 @@
         "to": [797.9, 897.5],
         "r": 38,
         "turn": 3.2
-      }
+      },
+      {"insert": "right pot: brew and demon", "why": "the two pots are mirror images (skull and demon laid on each other: 872 - x, same y); the photos see the left one better", "ours": true, "mirror": true, "from": [115.0, 1357.5], "to": [757.0, 1357.5], "r": 27, "all": true, "outline": [[752, 1341], [759, 1341], [766, 1343], [781, 1346], [780, 1353], [774, 1362], [771, 1374], [735, 1374], [733, 1362]]},
+      {"insert": "right pot: the purple beside it", "why": "under the ramp's edge, where every photo has a reflection", "put": "#5a2399", "to": [769.0, 1324.5], "r": 24, "all": true, "outline": [[767, 1321], [778, 1303], [783, 1306], [780, 1330], [777, 1346], [766, 1343], [755, 1341]]},
+      {"insert": "right pot: its side", "put": "#19151d", "to": [719.0, 1392.0], "r": 19, "all": true, "outline": [[714, 1384], [724, 1376], [722, 1388], [720, 1398], [722, 1408], [716, 1403]]},
+      {"insert": "right pot: ring, upper half", "why": "its own lower half, turned", "ours": true, "turn": 180, "from": [745, 1397.5], "to": [745, 1397.5], "r": 26, "all": true, "outline": [[721.5, 1397.5], [722.3, 1391.4], [724.6, 1385.8], [728.4, 1380.9], [733.2, 1377.1], [738.9, 1374.8], [745.0, 1374.0], [751.1, 1374.8], [756.8, 1377.1], [761.6, 1380.9], [765.4, 1385.8], [767.7, 1391.4], [768.5, 1397.5], [760.0, 1397.5], [759.1, 1392.4], [756.5, 1387.9], [752.5, 1384.5], [747.6, 1382.7], [742.4, 1382.7], [737.5, 1384.5], [733.5, 1387.9], [730.9, 1392.4], [730.0, 1397.5]]},
+      {"insert": "right pot: DOUBLE TROUBLE", "why": "from the left pot", "ours": true, "from": [127, 1397.5], "to": [745, 1397.5], "r": 18, "all": true, "outline": [[760.5, 1397.5], [759.6, 1402.8], [756.9, 1407.5], [752.8, 1410.9], [747.7, 1412.8], [742.3, 1412.8], [737.2, 1410.9], [733.1, 1407.5], [730.4, 1402.8], [729.5, 1397.5], [730.4, 1392.2], [733.1, 1387.5], [737.2, 1384.1], [742.3, 1382.2], [747.7, 1382.2], [752.8, 1384.1], [756.9, 1387.5], [759.6, 1392.2]]}
     ],
     "other": "premium",
     "reach": 80,
@@ -347,22 +358,22 @@
   "add": [{"file": "looks-plastics.json", "by": "plastics_image",
            "skip": ["LeftWing34", "LeftWing35", "RightWing36", "RightWing37", "LeftUCover11", "RightUCover19", "RightSplat59", "LaneHood1", "LaneHood2", "LaneHood3"], "skip_why": "looks-ramps.json draws them with their domes and prints; LaneHood1 to 3: looks-hardware3.json"},
           {"file": "looks-ramps.json", "by": "ramp_look", "skip": ["LookRampDomes"], "skip_why": "looks-hardware.json draws the red domes, lit and unlit"},
-          {"file": "looks-plates.json", "by": "plates", "take": true, "toys": ["house"],
+          {"file": "looks-plates.json", "by": "plates", "toys": ["house"],
            "follow": {
              "HouseTurret": {"mech": 3, "axis": "RotZ", "stops": [[0, 0], [90, 270], [180, 180], [270, 90]], "speed": 140, "why": "which picture is in front at which opto is the game's own numbering (ehoh_113h, file game): its turret awards are number 0 EYEBALL, 1 SPIDER, 2 BATS, 3 ELVIRA (0x47194, 0x47810, 0x46bf4, 0x46ec4), and the same number picks the opto the motor runs to, 0 to 3 = TURRET OPTO 1 to 4 (Attic Attack 0x4281c with 0x3c924, House Party 0xd80e4 with 0xd5e90); opto 4, Elvira, is home. RotZ 0 Elvira, 90 eye, 180 spider, 270 bats in front. The machine passes 1, 2, 3, 4; VPMU's library has them the other way round (60 at 0, 59 at 90, 58 at 180, 57 at 270). If a later VPMU puts them right (60, 57, 58, 59), the positions here become [0, 0], [90, 90], [180, 180], [270, 270]. In both multiballs the game lets it spin: one opto after another without a stop; for an award it stands 0.8 s at that opto, then goes home. Direction and speed: Stern's film (youtube WdzHFTi47kg, 144 to 146 s), clockwise from above, the next picture every 0.65 s"},
              "HouseWin148": [{"lamp": 148}, {"mech": 3, "axis": "RotZ", "stops": [[0, 0], [90, 270], [180, 180], [270, 90]], "speed": 140, "why": "the lamp in the turret: its lit pictures turn with it"}],
              "HouseWin192": [{"lamp": 192}, {"mech": 2, "axis": "RotX", "at": [[0, 0], [45, 2], [90, 7], [135, 12], [180, 14], [225, 12], [270, 7], [315, 2], [360, 0]], "why": "the lit skull lies in the stairs and lifts with them"}],
              "HouseStairs": {"mech": 2, "axis": "RotX", "at": [[0, 0], [45, 2], [90, 7], [135, 12], [180, 14], [225, 12], [270, 7], [315, 2], [360, 0]], "why": "a cam: down at 0, up at 180. The ROM rests it at 340 to 360 and at 150 to 180 (logs of r170m611). 14 degrees: measured in Stern's film (youtube WdzHFTi47kg, 133.0 s), its camera solved from both hoods and the G, O and jackpot inserts: 13.8 to 14.2 whatever the focal length, flap's front edge 78 high; the curve between is estimated"}}},
-          {"file": "looks-crypt.json", "by": "plates", "take": true, "toys": ["crypt", "trunk", "forsale", "beastbooster", "kickerhood"],
+          {"file": "looks-crypt.json", "by": "plates", "toys": ["crypt", "trunk", "forsale", "beastbooster", "kickerhood"],
            "follow": {
              "CryptScoop": {"mech": 0, "axis": "RotX", "at": [[45, 22.4], [455, 0], [545, 0], [955, -12.3]]},
              "TrunkLid": {"coil": 10, "axis": "RotX", "off": 0, "on": -21.2, "ms": 100},
              "BeastBoosterPlate": {"spinner": "sw81", "axis": "RotX", "times": -1}}},
-          {"file": "looks-backpanel.json", "by": "plates", "take": true, "toys": ["backpanel", "sides", "backpanel_lit"]},
+          {"file": "looks-backpanel.json", "by": "plates", "toys": ["backpanel", "sides", "backpanel_lit"]},
           {"file": "looks-models.json", "by": "models"},
           {"file": "looks-hardware.json", "by": "hardware"},
           {"file": "looks-hardware2.json", "by": "hardware"},
-          {"file": "looks-hardware3.json", "by": "plates", "take": true, "toys": ["ramp34"]},
+          {"file": "looks-hardware3.json", "by": "plates", "toys": ["ramp34"]},
           {"file": "looks-hardware3.json", "by": "hardware"},
           {"file": "looks-hardware4.json", "by": "hardware"}],
   "insert_print": {},

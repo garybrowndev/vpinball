@@ -1,6 +1,6 @@
 """How the small hardware looks: flippers, bumpers, slingshots, targets, posts, rubbers, screws, domes, plunger. Data in, pack parts out.
 
-    python -I -X utf8 hardware_look.py build <looks-hardware.json> [mesh name ...]      images and .glb files into <root>/<out>
+    python -I -X utf8 hardware_look.py build <looks-hardware.json>                      images and .glb files into <root>/<out>/<image>-<hash>
     python -I -X utf8 hardware_look.py put   <looks-hardware.json> <pack folder>        everything into a finished pack (a test copy)
     python -I -X utf8 hardware_look.py compare <looks-hardware.json> <pack folder> [view ...]   the pack beside both photos ("views")
     from hardware_look import make; r = make(spec_path, work_dir, out_dir, group)       what gen_table.py calls at the end
@@ -9,7 +9,9 @@ First VPX's own shapes: "parts" gives an existing part another material, image o
 that looks wrong a mesh stands in for it ("meshes": shapes in numbers, made by hardware_mesh.py in Blender). Everything here is a toy.
 
 The JSON (titles/<title>/looks-hardware.json):
-  root, out, blender     work folder, where the results go below it, blender.exe. Results stay there: some images come from photos
+  root, out, blender     work folder, where the results go below it, blender.exe. Results stay there: some images come from photos. Each set of numbers
+                         (the spec's posts and walls that a mesh is cut from count too) has a folder of its own (ready.py); a build makes the one it
+                         needs by itself (Blender, seconds)
   image, cells           one shared picture for all meshes; a cell is a colour or a small drawing of our own in it
   kit, meshes            see hardware_mesh.py. In "at": [x, y, h, turn]; h may be "plate:<name>+dz" (top of a plate in looks-plastics.json);
                          "posts:<name,name*>" takes the places of spec parts, "targets:<names>" and "flippers:<names>" places and turns; "band": "band:<rubber>" and
@@ -32,6 +34,7 @@ The JSON (titles/<title>/looks-hardware.json):
   glow                   the lit faces: a mesh a hair larger, drawn added on top while its lamp is lit ("lamp": number)
   moves                  what the script moves (bumper rings, sling rubbers, bats): script() writes it into the table script; looks_build.py calls it
 gen_table.py: see "_gen_table" in the JSON."""
+import copy
 import fnmatch
 import glob
 import json
@@ -48,6 +51,7 @@ from PIL import Image, ImageFilter
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import pack_view as pv   # noqa: E402
+import ready   # noqa: E402
 
 SIZE = 512
 
@@ -364,19 +368,27 @@ def jobs(J, folder, cells):
     return {'cells': cells, 'kit': J['kit'], 'meshes': out}
 
 
-def build(path, only=()):
-    J, folder = load(path), os.path.dirname(os.path.abspath(path))
-    out = os.path.join(J['root'], J['out'])
-    os.makedirs(os.path.join(out, 'work'), exist_ok=True)
+def ready_folder(J, folder):
+    """the folder with this JSON's pictures and meshes, made now if these numbers have none yet"""
+    use = {k: J[k] for k in ('image', 'cells', 'kit', 'meshes', 'mirror', 'targets') if k in J}
+    pics = [glob.glob(os.path.join(J['root'], {**J['targets'].get('_all', {}), **t}['photo']))[0] for n, t in sorted(J['targets'].items()) if not n.startswith('_')]
+    if 'mirror' in J:
+        ph = load(os.path.join(folder, 'looks-plastics.json'))['photos'][J['mirror']['photo']]
+        use['through'] = ph['P']
+        pics.append(os.path.join(J['root'], ph['file']))
+    k = ready.key([use, J['targets'].get('_all'), jobs(J, folder, {})], pics, ('hardware_look.py', 'hardware_mesh.py'))
+    return ready.get(ready.folder(J['root'], J['out'], J['image'], k), lambda new: build(copy.deepcopy(J), folder, new))
+
+
+def build(J, folder, out):
+    """every picture and mesh into the folder out"""
     if 'mirror' in J:
         mirrors(J, folder)
     job = jobs(J, folder, atlas(J, out))
-    if only:
-        job['meshes'] = [m for m in job['meshes'] if m['name'] in only]
     for n, t in J['targets'].items():
         if not n.startswith('_'):
             target_image({**J['targets']['_all'], **t}, J['root']).save(os.path.join(out, n + '.png'))
-    f = os.path.join(out, 'work', 'job.json')
+    f = os.path.join(out, 'job.json')
     save(f, job)
     b = os.path.join(J['root'], J['blender']) if not os.path.isabs(J['blender']) else J['blender']
     r = subprocess.run([b, '--background', '--factory-startup', '--threads', '4', '--python-exit-code', '1', '--python', os.path.join(HERE, 'hardware_mesh.py'), '--', f, out],
@@ -411,21 +423,14 @@ def lamp_part(parts, n):
 
 def put(J, folder, pack, group):
     """writes images, materials, meshes and parts into the pack; returns the new part names and what it changed"""
-    src, P = os.path.join(J['root'], J['out']), Places(J, folder)
+    P = Places(J, folder)
     files = {os.path.splitext(os.path.basename(f))[0]: f for f in glob.glob(os.path.join(pack, 'parts', '*.json'))}
     done = {'parts': [], 'images': [], 'changed': {}, 'missing': []}
-    f = os.path.join(src, 'work', 'job.json')                  # the meshes are made from the spec's walls, posts and rubbers: still the same ones?
-    if J['meshes'] and os.path.exists(f):
-        was = load(f)
-        old = {m['name']: m for m in was['meshes']}
-        try:
-            now = {m['name']: m for m in json.loads(json.dumps(jobs(J, folder, was['cells'])['meshes']))}
-        except LookupError as e:
-            done['missing'].append(str(e))
-            now = {}
-        for n in now:
-            if n in old and now[n] != old[n]:
-                done['missing'].append('%s.glb is older than the spec, looks-plastics.json or this JSON: run hardware_look.py build' % n)
+    try:
+        src = ready_folder(J, folder)
+    except LookupError as e:                               # the spec lost a wall or a post that a mesh is cut from
+        done['missing'].append(str(e))
+        return done
 
     def image(n):
         if n not in done['images']:
@@ -569,6 +574,7 @@ def compare(J, folder, pack, only):
         for ph in v.get('photos', ['le', 'premium']):
             a, b = pv.view(P, photos[ph], v['box'], items, work, v.get('scale', 1.5), v.get('height', 60))
             g = os.path.join(J['root'], J['out'], 'compare-%s-%s.png' % (n, ph))
+            os.makedirs(os.path.dirname(g), exist_ok=True)
             Image.fromarray((np.clip(np.hstack([a, np.ones((len(a), 6, 3)), b]), 0, 1) * 255).astype(np.uint8)).save(g)
             print(g)
 
@@ -577,7 +583,7 @@ def main(a):
     if a[0] == 'compare':
         compare(load(a[1]), os.path.dirname(os.path.abspath(a[1])), a[2], a[3:])
     elif a[0] == 'build':
-        build(a[1], a[2:])
+        print(ready_folder(load(a[1]), os.path.dirname(os.path.abspath(a[1]))))
     elif a[0] == 'put':
         J, folder = load(a[1]), os.path.dirname(os.path.abspath(a[1]))
         r = put(J, folder, a[2], 'Layout')

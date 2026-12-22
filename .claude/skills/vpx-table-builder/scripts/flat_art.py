@@ -3,7 +3,7 @@
   python -I -X utf8 flat_art.py <looks.json> [--face <name>] [--sheet]
 
 looks.json (titles/<set>/looks-*.json), VPX units, h up from the playfield. The same file feeds plates.py, which makes the .glb.
-  "root", "out": the work folder with the photos, and where the pictures go below it (both outside the repo)
+  "root", "out": the work folder with the photos, and where the pictures go below it, each in a folder <name>-<hash> (ready.py; outside the repo)
   "photos": {"<name>": {"file": "source/x*.webp", "cam": [f, turn x3, shift x3, optical centre x2]}}     as photo_cam.py gives it
   "faces":  [{"name": "...", "at": [x, y, h],            its top left corner, as seen from the front
               "right": [1, 0, 0], "down": [0, 0, -1],    unit steps along the face
@@ -32,7 +32,7 @@ An "art" entry:
   "gain":   {"like": "<photo>", "in": [outlines]}       same exposure as that photo there
   "feather": 3                     soft edge, in units
 A picture made here goes into plates.py as a photo of its own, with "cam" = a camera straight in front of the face ("facing" prints
-it): "photos": {"<face name>": {"file": "<out>/<face name>.png", "cam": [...]}}.
+it): "photos": {"<face name>": {"file": "made:<face name>", "cam": [...]}}. A build draws it by itself when its numbers have changed.
 Prints how far each "onto" match is off afterwards. --sheet saves every photo laid flat, with a ruler: read "take" outlines there.
 """
 import glob
@@ -43,6 +43,9 @@ import sys
 
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import ready   # noqa: E402
 
 
 def rot(r):
@@ -295,7 +298,8 @@ def ruler(a, k, path):
     im.save(path)
 
 
-def build(f, photos, work, out, sheet=False):
+def build(f, photos, work, out, sheet=''):
+    """the picture into the folder out; sheet: a folder for every photo laid flat, with a ruler"""
     print('%s:' % f['name'])
     face = Face(f, photos, work)
     fill = f.get('fill', '#101010')
@@ -313,7 +317,7 @@ def build(f, photos, work, out, sheet=False):
         face.Hs[n] = H
         flat[n] = face.flat(n, H)
         if sheet:
-            ruler(flat[n][0], face.k, os.path.join(out, 'work', '%s_%s.png' % (f['name'], n)))
+            ruler(flat[n][0], face.k, os.path.join(sheet, '%s_%s.png' % (f['name'], n)))
     for a in f['art']:
         A, has = flat[a['photo']]
         A = A.copy()
@@ -383,12 +387,12 @@ def build(f, photos, work, out, sheet=False):
     return rgba, known
 
 
-def glow(f, by_name, out):
+def glow(f, by_name, out, other):
     """another face's finished picture, lit by lamps"""
     g = f['glow']
     o = by_name[g['of']]
     face, k = Face(f, {}, ''), float(o.get('px_per_unit', 2))
-    im = np.asarray(Image.open(os.path.join(out, o['name'] + '.png')).convert('RGBA'), float)
+    im = np.asarray(Image.open(other).convert('RGBA'), float)
     d = np.array(f['at'], float) - np.array(o['at'], float)            # this face's corner on the other one
     u0, v0 = d @ np.array(o['right'], float), d @ np.array(o['down'], float)
     v, u = np.mgrid[:face.H, :face.W] / face.k
@@ -399,6 +403,21 @@ def glow(f, by_name, out):
     path = os.path.join(out, f['name'] + '.png')
     Image.fromarray(np.clip(a, 0, 255).round().astype(np.uint8)).save(path)
     print('%s: %s lit by %d spots, %d x %d px\n  wrote %s\n  facing %s' % (f['name'], g['of'], len(g['spots']), face.W, face.H, path, face.facing()))
+
+
+def ready_file(J, name):
+    """the picture of a face, made now if these numbers have none yet"""
+    f = next(g for g in J['faces'] if g['name'] == name)
+    n = {a: v for a, v in f.items() if a != 'name'}
+    ph = {k: J['photos'][k] for k in sorted(ready.words(n.get('art', [])) & set(J['photos']))}
+    files = [glob.glob(os.path.join(J['root'], p['file']))[0] for p in ph.values()]
+    other = ready_file(J, f['glow']['of']) if f.get('glow') else ''
+    k = ready.key([n, {a: p.get('cam') for a, p in ph.items()}], files + ([other] if other else []), ('flat_art.py',))
+    if other:                                              # where the other face lies counts too
+        o = next(g for g in J['faces'] if g['name'] == f['glow']['of'])
+        k = ready.key([k, o['at'], o['right'], o['down'], o.get('px_per_unit', 2)])
+    make = (lambda new: glow(f, {g['name']: g for g in J['faces']}, new, other)) if other else (lambda new: build(f, J['photos'], J['root'], new))
+    return os.path.join(ready.get(ready.folder(J['root'], J['out'], name, k), make), name + '.png')
 
 
 def easy():
@@ -415,14 +434,13 @@ def main():
     with open(sys.argv[1], encoding='utf-8-sig') as f:
         o = json.load(f)
     only = sys.argv[sys.argv.index('--face') + 1] if '--face' in sys.argv else None
-    out = os.path.join(o['root'], o['out'])
-    os.makedirs(os.path.join(out, 'work'), exist_ok=True)
+    work = os.path.join(o['root'], o['out'], 'work')
     for f in o['faces']:
-        if f.get('art') and only in (None, f['name']):
-            build(f, o['photos'], o['root'], out, '--sheet' in sys.argv)
-            print('  facing', Face(f, o['photos'], o['root']).facing())
-        elif f.get('glow') and only in (None, f['name']):
-            glow(f, {g['name']: g for g in o['faces']}, out)
+        if only in (None, f['name']) and (f.get('art') or f.get('glow')):
+            if f.get('art') and '--sheet' in sys.argv:
+                os.makedirs(work, exist_ok=True)
+                build(f, o['photos'], o['root'], work, work)
+            print('%s\n  facing %s' % (ready_file(o, f['name']), Face(f, o['photos'], o['root']).facing()))
 
 
 if __name__ == '__main__':

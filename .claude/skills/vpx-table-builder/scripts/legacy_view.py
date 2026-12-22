@@ -322,14 +322,14 @@ class Picture:
 
     def parts(self, path):
         from PIL import Image
-        with open(path, encoding='utf-8') as f:
-            for d in json.load(f).values():
-                if d.get('add_blend'):          # a lit copy of a face: only there while its lamp is on
-                    continue
-                V, uv, T = read_glb(d['mesh'])
-                a = math.radians(d.get('prim_rot2_z', 0))
-                V = V @ np.array([[math.cos(a), math.sin(a), 0], [-math.sin(a), math.cos(a), 0], [0, 0, 1]]) + d['position']
-                self.draw(V, T, self.textured(np.asarray(Image.open(d['image']).convert('RGB'), np.float32), uv, T))
+        import ready
+        for d in ready.parts(path).values():
+            if d.get('add_blend'):              # a lit copy of a face: only there while its lamp is on
+                continue
+            V, uv, T = read_glb(d['mesh'])
+            a = math.radians(d.get('prim_rot2_z', 0))
+            V = V @ np.array([[math.cos(a), math.sin(a), 0], [-math.sin(a), math.cos(a), 0], [0, 0, 1]]) + d['position']
+            self.draw(V, T, self.textured(np.asarray(Image.open(d['image']).convert('RGB'), np.float32), uv, T))
 
     def save(self, path):
         from PIL import Image

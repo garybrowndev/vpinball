@@ -40,8 +40,9 @@ he confirms a key design point are fine; questions a file, a figure or a test ru
 
 **Where it stands:** the milestone table at the end of this file, and `titles/ehoh/README.md`, whose newest "results"
 section is the build on the cabinet. As of 2026-12-22, **Elvira's House of Horrors** (`ehoh_113h`, no table existed anywhere) plays whole games with
-three ramps, VPW physics, and the crypt, house, trunk and garage driven by the ROM. "Claude M7.1" is on the cabinet
-(TEST-GUIDE #53), the first with artwork, toys and a backglass; its known faults are in the README's "M7.1 results".
+three ramps, VPW physics, and the crypt, house, trunk and garage driven by the ROM. "Claude M7.2" is on the cabinet
+(TEST-GUIDE #54), the first whose suite passes completely; artwork, toys and a backglass came with M7.1. Its known faults are
+in the README's "M7.2 results".
 
 ## Honest verdict (updated 2026-12-21 with what builds M1 to M6.8 proved)
 
@@ -54,6 +55,11 @@ three ramps, VPW physics, and the crypt, house, trunk and garage driven by the R
 
 ## Workflow
 
+**A new title: one command first.** With the manual's PDF and the ROM set there, `scripts/Start-Title.ps1 -Set <set> -Manual <pdf>
+-WorkFolder <work_folder> -Name "<Game> (Stern <year>)"` runs the device list, the ROM folder, the reading of the figures, the draft, the check of
+the floor, a build and its first play on SERVER (`run_in_background`), and writes a report. `references/new-title-runbook.md` has what it needs,
+what each step checks, its limits, and what to do after it. The steps below are the same things one by one, and everything that comes later.
+
 1. **Gather** - follow `references/assets.md` (what, where from, where it goes, the one batched question).
    - The ROM set: `spike-tables` card pipeline (`scripts/spike2-pipeline.ps1`), Gary ticks Stern's EULA per card.
    - Which game: `references/next-titles.md` has the candidates and how to read each fact again.
@@ -63,21 +69,24 @@ three ramps, VPW physics, and the crypt, house, trunk and garage driven by the R
      not the manual).
    - The manual: `scripts/manual_index.py <pdf> <work_folder>\manual --devices <set>.csv` finds the switch, light, driver, rubber and
      assembly figures with their pages and the switch figure's frame, lists the parts pages, and checks every number in the
-     reference tables against the game. **Page numbers differ per manual** (switch figure: Elvira p17, Munsters Pro p16): where
+     reference tables against the game. Without a ROM set, `--write-devices` makes the device list from those tables. **Page numbers differ per manual** (switch figure: Elvira p17, Munsters Pro p16): where
      this file says p17, p22 or p38 it means Elvira's switch, light and rubber figure.
    - Geometry: `scripts/render_figure.py` renders the switch figure at **1 px = 1 VPX unit** (`manual\pf_switches.png`; the frame goes in
      the spec); `scripts/register_figure.py` lines the rubber figure up with it (`manual\pf_rubbers.png`; drawn without ramps, so
-     walls come from this one: lesson 68).
+     walls come from this one: lesson 68). `read_figures.py` writes the same file by itself.
    - Places: `scripts/read_figures.py` reads switches, inserts, posts, flippers and walls from those figures by itself, each with a
      confidence, and `scripts/draft_spec.py` makes the first draft of the spec and `look.html`, a small picture of everything that still
      needs a look. Only those are read off zoomed, gridded crops. What it finds and what not: `references/figures.md`.
+   - The floor: `scripts/check_floor.py` rolls a ball over the spec, without a build: which parts it can't get to, where it would rest. For a
+     draft `--mend` opens what only a line of the drawing closes.
    - The test ROM folder with Guided Setup done: `scripts/New-TestRom.ps1 -Set <set> -WorkFolder <work_folder>`; look at its picture.
-   **Rules first, before modelling** (Gary, 2026-12-21): write `titles/<set>/rules.md` like `titles/ehoh/rules.md`: every shot
+   **Rules first, before modelling** (Gary, 2026-12-21; the draft of `Start-Title.ps1` comes before it, it only has to serve, flip and drain): write `titles/<set>/rules.md` like `titles/ehoh/rules.md`: every shot
    with its flipper, its switches in order, what must be hit first and where the ball returns; the same for each plunge
    strength; what qualifies each device; every gate, post and small rail on the manual's figures. Start with Stern's own
    readme inside the ROM zip (`data/*README*`), then a rulesheet and two videos. How: `references/how-pinball-plays.md`
    section 9. The spec, the shot `expect` lists and the suite's `made`/`end` come from this file, never from memory.
-2. **Spec** - `titles/<set>/spec.json`: parts in VPX units, `src` for where each value came from, `approx` for
+2. **Spec** - `titles/<set>/spec.json` (a draft: `<work_folder>\title\spec.json`, outside git; Build-Table, Play-Test and Suite-Test take that
+   folder's full path as `-Title`. It moves to `titles/<set>/` when it is worth keeping): parts in VPX units, `src` for where each value came from, `approx` for
    hand-read ones. `scripts/draft_spec.py` writes it: every number from the device list (`new_title.py`), every place it could read
    from the figures; each device without a position stays under `unplaced`, with a guessed part type and milestone;
    `new_title.py left <spec>` shows what is left. What each part needs, and
@@ -212,7 +221,7 @@ the test you do before install." While working, use `Play-Test.ps1 -Scenario` in
 ```powershell
 pwsh -File scripts/Build-Table.ps1 -Title ehoh -Rev r77 -AutoTest    # the AUTOTEST build of the spec to install
 pwsh -File scripts/Suite-Test.ps1 -Title ehoh -Rev r77                # run_in_background: Gary's budget is 30 min
-pwsh -File scripts/Proof-Test.ps1 -Title ehoh -Rev r77 -SuiteTag <tag>   # then the proofs a suite can't give (titles/<id>/proofs.json), about 9 min
+pwsh -File scripts/Proof-Test.ps1 -Title ehoh -Rev r77 -SuiteTag <tag>   # then the proofs a suite can't give (titles/<id>/proofs.json), about 12 min
 ```
 
 - **The shot map** is spec `suite.shots`, one per shot: `flipper` (L/R), `made` (the switches that prove it, in order;
@@ -232,7 +241,7 @@ pwsh -File scripts/Proof-Test.ps1 -Title ehoh -Rev r77 -SuiteTag <tag>   # then 
   each with its proof: a `shot` (and which `way`), a `play` (a plunge), an `event` (a coil the game fires once the balls in `after`
   are locked), `phys` (physics items: tap pass, live catch, inlane, cradle), `lamps` (a lamp the ROM lights for what the ball did,
   from runs with the scenario item `lamps 183 187`: `{"lamp": 183, "start": "skill:d51", "after": [63, 64], "within": 2}`, or
-  `"start": "first 25,26,27", "after": ["coil 10"]`; every lamp must light every time, `tries` times), or `missing` = no test yet. The report ends with that table. It counts real flipper strokes and plunges on this build
+  `"start": "first 25,26,27", "after": ["coil 10"]`; every lamp must light every time, `tries` times, on the cabinet: a busy SERVER misses short flashes, so its tries are named but not counted), or `missing` = no test yet. The report ends with that table. It counts real flipper strokes and plunges on this build
   folder with VPW physics on, also from other runs there (`Play-Test.ps1 -Scenario 'flip:R:48 x5'` within 1 % of the suite's own
   aim), and never a placed ball. A scenario's path stops at y 1450; the report carries it on to the bats (right in 855 of 868 balls,
   r125m69 and r155m610), so a ball that rolls between them doesn't count as back at the flippers. Too few tries, under `min_rate`, or not run = no. **Ask him only what says yes.**
@@ -337,9 +346,11 @@ pwsh -File scripts/Proof-Test.ps1 -Title ehoh -Rev r77 -SuiteTag <tag>   # then 
   the copy with the least work so far, by measured seconds (searched shot 250, fixed 95, plunge depth 80, drop 1.4): with 4 copies the longest
   then needs about 22 min; round robin took 26 (r170m611).
   `-Cabinet 3 -Server 1` instead of `-Copies` sets exactly how many run where; copy 0 is then always one of the cabinet's.
-- **After a change of the flippers** every aim moves (up to 2.5 % in the flipper test of 2026-12-22), and a shot with a fixed `at` has no search to find it again. So two suites:
-  1. `suite_aims.py titles/<id>/spec.json --start titles/<id>/aims-next.json --write` in the commit with the new flippers, build, suite.
-  2. `suite_aims.py titles/<id>/spec.json <that build's folder> --write`, build again, suite and proofs: these are the ones for the install.
+- **After a change of the flippers** every aim moves (up to 2.5 % on 2026-12-22), and a shot with a fixed `at` has no search to find it again. **Measure the aims before the suite, then one suite
+  is enough** (`references/flippers.md`, "aims first"):
+  1. `aim_scan.py <spec> --plan`, two rounds of short runs with a cabinet slot per flipper (11 to 17 min a round), `aim_scan.py <spec> <build>\<tag> ... --json titles/<id>/aims-next.json`.
+  2. `suite_aims.py <spec> --start titles/<id>/aims-next.json --write` in the same commit, build, suite and proofs.
+  3. Only if the suite then finds clearly better aims: `suite_aims.py <spec> <that build's folder> --write`. The spec's hash changes, so that needs a new build and suite.
   Trials: `suite.only` and a lower `repeat`, a few minutes on 2-3 copies.
 - **Start spots**: for every failed shot, kicker that kept a ball and trap, the report gives the ball's place and speed just
   before it went wrong as `x,y vx,vy`, with the last switches, so the next fix is tested on exactly that scenario (Gary,
@@ -585,10 +596,12 @@ copies per play test. Re-measure after a VPX, VPMU or table change that adds loa
 |:--|:--|
 | `scripts/stern_sources.py` | A title's manuals, code cards and game-page photos at Stern, with bytes and pixel sizes; downloads nothing |
 | `scripts/Get-DeviceList.ps1` | VPMU's device list of a set (every switch, coil, motor, lamp) and its cabinet numbers, offline |
+| `scripts/Start-Title.ps1` | From a manual and a ROM set to a first build that has been played on SERVER, every step timed, with a report (`references/new-title-runbook.md`) |
 | `scripts/manual_index.py` | A manual's figures by name with page and frame, its parts pages, and all its numbers checked against the device list; exit 1 on a difference. `--write-devices`: a device list out of the manual's own tables, when there is no ROM set |
 | `scripts/new_title.py` | `new`: a spec skeleton with every number from the device list; `left`: the devices without a place, per milestone |
 | `scripts/read_figures.py` | Part places from the manual's figures, drawings and pictures alike: switches, inserts, posts, bands, flippers, slings, walls, drains, each with a confidence and how it was found (`references/figures.md`). Uses `figure_lines.py` (the drawing's lines as shapes), `figure_trace.py` (the same out of a picture), `figure_labels.py` (the numbers), `figure_align.py` (pages lined up), `figure_parts.py` (what a shape can be), `figure_solid.py` (walls: where a ball can't go), `figure_floor.py` (what of them is only a drawn line). Also writes `pf_rubbers.png`, `pf_lights.png` and `pf_drivers.png`, lined up at 1 px per unit, beside the index |
 | `scripts/draft_spec.py` | The first draft of a spec from those places, its lights file, and `look.html` with a picture of everything to look at |
+| `scripts/check_floor.py` | Where a ball can go on a spec, without a build: parts it never gets to or can't touch, outlanes and return lanes closed from above, lanes with one end, places where it rests; exit 1 when a milestone 1 part is cut off or a ball rests. `--mend`: opens a draft's read walls |
 | `scripts/check_figures.py` | How well the reading did against a finished spec: hit rate and distance per kind, walls by what a ball touches |
 | `scripts/New-TestRom.ps1` | A title's own ROM folder for tests, with Stern's Guided Setup done, and a picture to check that |
 | `scripts/Build-Table.ps1` | The whole offline build for one revision, with receipts |
@@ -602,12 +615,13 @@ copies per play test. Re-measure after a VPX, VPMU or table change that adds loa
 | `scripts/overlay_spec.py` | Draw the spec over the playfield figure (review gate) |
 | `scripts/Collider-Picture.ps1` (+ `collider_picture.py`) | The collision picture of a build: every collider VPX has, in red, over the manual's drawing, whole table or close-ups (step 4) |
 | `scripts/looks_build.py` | **The way into the build for everything that is only looks.** The title's looks file (`table.looks_file`, e.g. `looks-ehoh.json`) lists what to add (plates, ramps, toys, figures, hardware), what a motor, coil, spinner or lamp moves or lights, which old blocks are hidden, raised or drawn as thin steel. None of it can touch a ball, and none is in the geometry checks |
-| `scripts/check_play_same.py` | After every looks step: makes the table again without its looks and compares part by part, the script and the player's view. Exit 1 when play or the view would change. Offline, 20 s |
+| `scripts/check_play_same.py` | After every looks step: makes the table again without its looks and compares part by part, the script and the player's view. The backbox speaker lights in the script are set aside only when they are word for word what `backglass.py` writes. Exit 1 when play or the view would change. Offline, 20 s |
 | `scripts/Looks-Step.ps1` | **One looks step in one command**: build, the three offline checks (play the same, inserts, known faults), a still with all lamps in the player's view, and how much it changed against an earlier step; one line per check. `references/looks-runbook.md` says when |
 | `scripts/looks_lint.py` | The looks faults we have had, found in a build without VPX: blank prints, missing files, zero normals, wires for light beams, steel over prints, clear parts that hide lamps (exit 1), and things to look at (mirror metal, template white, parts drawn again every frame) |
 | `scripts/player_picture.py` | A build as the player sees it, drawn offline with its pictures. `--box` one spot, `--lit` the lamp faces, `--turn` moving parts |
 | `scripts/looks_camera.py` | One photo's camera from the inserts, whose places the manual draws: turn, distance and lens, with the error per insert. `--write` puts it into the looks file |
 | `scripts/playfield_image.py` (+ `continue_art.py`) | The playfield image from a photo laid flat: raised parts cut out by part, filled from a second photo, from the art beside them, or from "ground", the print's real layout drawn by outline and colour. Kept in the work folder until something it is made of changes |
+| `scripts/ready.py` | **Ready-made files never change under a build.** Every set of files our scripts make (toys, hardware, pictures, photo views, backglass) lies in a folder named by a hash of its inputs; a build finds the folder of its own numbers or makes it. `keep`: a file made by hand gets its content into its name. `list`: the sets on disk and the builds that used them. Rule 4 in `references/looks-runbook.md` |
 | `scripts/floor_views.py` | **The real print under and behind the parts, from all photos.** Draws a finished build's own parts from each photo's camera: free, behind clear plastic, hidden. `--register` lays a photo on the first one (0.1 to 0.5 units off); playfield_image.py ("views") takes the print from there, with the plastic's tint measured and taken out. `--share`: how much of the playfield the player sees is real photo |
 | `scripts/check_looks.py` | The built playfield image against the drawing: every insert's place, the known points, every insert light's image. Exit 1 above the limit |
 | `scripts/photo_cam.py` | Where the camera stood: several photos solved together with the points they share (plan from the manual's figure, heights free). Gives heights too. Data: the title's `looks-*.json` |
@@ -632,7 +646,8 @@ copies per play test. Re-measure after a VPX, VPMU or table change that adds loa
 | `scripts/light_model.py` | What VPX's light makes of the playfield art, calculated from its shaders without a run: lamps off, GI on, lit inserts, evenness, covered area; for a pack as it is and with `titles/<set>/looks-light.json` |
 | `scripts/check_light.py` | The light test: reads `Play-Test -LampShow` stills (dark, GI, inserts, all), finds the playfield in them by itself and checks brightness, evenness, colours and inserts against `looks-light.json`; exit 1 on a miss |
 | `scripts/Suite-Test.ps1` | **The pre-install suite** (before every install): shot-map window search + repeats, drop sweep, over every free slot (`Play-Test.ps1 -Copies N -Machine auto -Suite`); writes `build\<Rev>\<Tag>\suite\report.md`; exit 1 on any failure |
-| `scripts/Proof-Test.ps1` | **The runs after the suite**, side by side on the same build (`titles/<id>/proofs.json`): skill shots and flashes, locks with a second ball, tap pass and catch, VPW off; then writes the suite's report again, so its "Ready for" table counts them. About 9 min with 4 free slots, by the times of r194m71 |
+| `scripts/Proof-Test.ps1` | **The runs after the suite**, side by side on the same build (`titles/<id>/proofs.json`): skill shots and flashes, locks with a second ball, tap pass and catch, VPW off; then writes the suite's report again, so its "Ready for" table counts them. 12 min on r206m72 (3 cabinet slots, 2 on a busy SERVER) |
+| `scripts/aim_scan.py` | **Every shot's aim before the suite**: `--plan` prints the flipper items to run, then it reads those runs and gives the stretch of % that works for each shot, its middle, and what lies just outside; `--json` writes `aims-next.json` |
 | `scripts/suite_aims.py` | **New aims after a flipper change**: from a suite's own tries it finds the % down the bat that makes each shot best and writes it into `suite.shots` (`--write`); `--start <json>` sets where the search begins. A fixed shot with `at_like` follows the shot it names. Changes the spec's hash: never between the tested build and its install |
 | `scripts/Test-SuiteGate.ps1` | The install's suite check alone: the newest suite report with the build's spec and generator hashes, PASS or its known-bad list (`Install-Cabinet.ps1` runs it first; stops with no report, and for a table without a shot list also when its basic check failed) |
 | `scripts/Test-SamePlay.ps1` (+ `check_play_same.py`, `same_play.py`) | **The short proof for a build that should only look different**: same colliders and script as the tested build (offline), then the same placed balls on both, side by side |
@@ -659,7 +674,7 @@ copies per play test. Re-measure after a VPX, VPMU or table change that adds loa
 | `scripts/trace_outline.py` | A plate's exact outline from a manual figure: rough waypoints in, the drawn vector lines between them out, in VPX units |
 | `scripts/plastics_image.py` | The plastics and the apron as table-wide images: `titles/<id>/looks-plastics.json` (outlines, heights, photo cameras) + the photos -> one sheet per level with each plate's print corrected for its height, and `plates.json` with the walls. `--check` = plates against the photos, lamps under plates, walls that stick through; `--compare` = pictures beside the photos (they show the photos: never in git) |
 | `scripts/pack_view.py` | Any pack drawn from a photo's camera, beside the photo, without running VPX: the shapes VPX itself makes for every part plus the pack's .glb files. `--count` = draw calls and triangles, once or every frame |
-| `scripts/hardware_look.py` (+ `hardware_mesh.py`, which Blender runs) | The small hardware (flippers, bumpers, slings, targets, posts, rubbers, steel guides, screws, domes): `titles/<id>/looks-hardware*.json` -> materials and images for VPX's own parts first, a small mesh only where they look wrong; sizes come from the spec, so guides and posts stand exactly where the ball hits (run `build` again after the spec changed: it warns); `build`, `put` (into a test copy of a pack), `compare`; `script()` lets bumper rings and sling rubbers follow play |
+| `scripts/hardware_look.py` (+ `hardware_mesh.py`, which Blender runs) | The small hardware (flippers, bumpers, slings, targets, posts, rubbers, steel guides, screws, domes): `titles/<id>/looks-hardware*.json` -> materials and images for VPX's own parts first, a small mesh only where they look wrong; sizes come from the spec, so guides and posts stand exactly where the ball hits (a build makes them anew by itself when the spec changed); `build`, `put` (into a test copy of a pack), `compare`; `script()` lets bumper rings and sling rubbers follow play |
 | `scripts/Show-TestCaption.ps1` | The caption window Play-Test puts under each running copy: the current test item as a plain sentence (from `test-items.json`, which the build writes beside the pack), item number, time run and left, and any TRAPPED / NOT BACK / STALL as it happens |
 | `scripts/Install-Cabinet.ps1` | Install a tested build on the cabinet in one go: waits for the cabinet lock (DCOM VPX check, `-WaitMinutes`), copy without overwriting + SHA-256, launcher, TEST-GUIDE row, load check with NVRAM backup and restore, setup-log entry. Every check fails loudly (lesson 40); `-SkipLoadCheck` while Gary is at the cabinet |
 | `scripts/parts_coverage.py` | Every ROM switch, coil and motor (device CSV) and every manual assembly (`titles/<id>/assemblies.json`) against the spec parts: covered, missing, unsure; writes `titles/<id>/parts-coverage.md` |
@@ -686,10 +701,12 @@ copies per play test. Re-measure after a VPX, VPMU or table change that adds loa
 | File | Read when |
 |:--|:--|
 | `references/next-titles.md` | Choosing a title: the candidates with code, manual, tables on the cabinet and how hard each playfield is |
+| `references/new-title-runbook.md` | **Starting a title**: from its manual to a first milestone that plays, in one command; the checks, their limits, and what to do by hand after it |
 | `references/assets.md` | Starting a title: every asset, its source, how to get it, where it goes, the one question |
 | `references/looks-runbook.md` | **Starting the looks of a title (M7)**: what must be there, what to measure first, the steps with script, result and check, what runs at the same time, the traps, how long each step took |
 | `references/toys-3d.md` | Making a 3D figure: what VPX takes, the way that worked, traps, which pictures show Elvira's gargoyles and skull, their measured sizes |
 | `references/spec-format.md` | Writing a spec: what each part needs, the smallest table that plays, a third flipper, a magnet, what the tests work out from the spec |
+| `references/flippers.md` | **Before a new title's flippers and plunger, and before any change to them**: which values are the same on every Stern, what to measure, with which short runs, and how to find the aims again |
 | `references/how-pinball-plays.md` | **A ball does something wrong** (symptom table at the top), or before building or testing an element: what a real orbit, ramp, gate, pop, scoop does, real speeds and sizes in VPX units, a test per element, how to find the cause |
 | `references/sources.md` | The numbered sources behind `how-pinball-plays.md`, and what each one gave |
 | `references/sound-sources.md` | Before taking any sound file: where sounds come from, what each licence allows, and which set comes next |
@@ -714,9 +731,9 @@ copies per play test. Re-measure after a VPX, VPMU or table change that adds loa
 | M3.2 | Everything else at playfield level: every post and rubber (manual's rubber-location page), top-lane guides and lane dividers, wire rails and ball guides (top/bottom assembly pages), checked on the rectified photo (Gary 2026-12-20) | Elvira: done (r33), shipped inside M4.1 |
 | M4 | Ramps, one at a time: **left ramp** (with its plastic return to the left inlane), **right ramp**, **house ramp**; placed-ball and flipper-shot tests before Gary | Elvira: done (r44 79/81; left, right, house ramps; cabinet #42); house lift, lock and diverter are M5 |
 | M5 | Mechs: every coil- or motor-driven toy (crypt door, scoop and VUK; house diverter, house ramp lift, turret; trunk lock; garage up-down post; drop target; VUKs) | Elvira: M5.2 (garage lock, drop target, gargoyle targets, crypt opto; r51 86/90; cabinet #43), then the rest as the "M6" build (r59 46/49; cabinet #44): crypt door, crypt/trunk/house/cellar locks, stairs lift, manual plunger, every one driven by the ROM. Generator: `droptarget` parts; spec `mechs` (coil posts, drop resets), `locks`, `motors` (Controller.GetMech), held coils (`SolOnAboveZero`), `plunger` parts and `plunge_tests`. Control gate (coil 19) and back door (47) came in M6.1. Open: see `titles/ehoh/README.md` |
-| M6 | Physics: VPW standards (nFozzy flippers, rubber dampening, materials; craft.md), real bat size; Gary's feel verdicts | Elvira: started with build M6.8 (VPW walls and flippers, F12 switch to compare). **Build names run ahead of milestones here:** builds "Claude M6" to "M6.7" were the rest of M5 (mechs) plus geometry fixes; from M6.8 the build and milestone numbers agree again. M6.8: cabinet #49. M6.9: both orbits, garage and plunges (r125m69, 15 of 19 suite shots; #50). M6.10: raised flippers at the real angle (72), ramps and house stairs at measured heights (r155m610, 14 of 17 required shots; #51, 2026-12-22). M6.11: balls out of the pops reach the right flipper, locks count a resting ball once (r170m611, 15 of 17 required shots; #52, 2026-12-22). M7.1: both ramp returns and the left chute as measured. Open: For Sale is as narrow as drawn, and Gary's verdict. Results per shot: `titles/ehoh/README.md` |
-| M7 | **Looks (required: Gary wants it as real and exact as possible)**: real playfield art, plastics, decals, toys (house, skull, For Sale sign), lighting, mechanical sounds | Elvira: lamps placed and coloured since M6.9 (#50); sounds from M6.11 on; **M7.1 (r194m71, 16 of 17 required shots; #53, 2026-12-22) has the art, plastics, ramps, house, crypt, trunk, signs, back panel, toys, small hardware and a backglass.** Plan: `titles/ehoh/m7-looks-plan.md`. Open: Gary's verdict, his choice of view, better sounds |
-| M8 | Generalise: a second title reaches M1 from a new spec | Prepared 2026-12-22: The Munsters Pro (`titles/munsters/README.md`), waiting for its manual. No part placed yet. The generator, the tests and the install gate no longer assume Elvira (one run with Munsters' real ROM on borrowed geometry: basic check 10 of 10) |
+| M6 | Physics: VPW standards (nFozzy flippers, rubber dampening, materials; craft.md), real bat size; Gary's feel verdicts | Elvira: started with build M6.8 (VPW walls and flippers, F12 switch to compare). **Build names run ahead of milestones here:** builds "Claude M6" to "M6.7" were the rest of M5 (mechs) plus geometry fixes; from M6.8 the build and milestone numbers agree again. M6.8: cabinet #49. M6.9: both orbits, garage and plunges (r125m69, 15 of 19 suite shots; #50). M6.10: raised flippers at the real angle (72), ramps and house stairs at measured heights (r155m610, 14 of 17 required shots; #51, 2026-12-22). M6.11: balls out of the pops reach the right flipper, locks count a resting ball once (r170m611, 15 of 17 required shots; #52, 2026-12-22). M7.1: both ramp returns and the left chute as measured. **M7.2: softer flippers at 73, closed outlanes, both end rings as drawn (r206m72, 16 of 16 required shots, all 19 pass; #54, 2026-12-22).** Open: both slingshots are too thin, and Gary's verdict. Results per shot: `titles/ehoh/README.md` |
+| M7 | **Looks (required: Gary wants it as real and exact as possible)**: real playfield art, plastics, decals, toys (house, skull, For Sale sign), lighting, mechanical sounds | Elvira: lamps placed and coloured since M6.9 (#50); sounds from M6.11 on; **M7.1 (r194m71, 16 of 17 required shots; #53, 2026-12-22) has the art, plastics, ramps, house, crypt, trunk, signs, back panel, toys, small hardware and a backglass.** M7.2 (r206m72; #54, 2026-12-22): inserts keep their letters, real print and ramp steel from the photos, motor sounds, moving backglass lights. Plan: `titles/ehoh/m7-looks-plan.md`. Open: Gary's verdict, his choice of view, better sounds |
+| M8 | Generalise: a second title reaches M1 from a new spec | Prepared 2026-12-22: The Munsters Pro (`titles/munsters/README.md`), waiting for its manual. No part placed yet. **The way there was tried on Elvira as if she were new (2026-12-22): one command, no hand fix, a played build of M2's size without holes and spinner in 22 min (`references/new-title-runbook.md`).** The generator, the tests and the install gate no longer assume Elvira (one run with Munsters' real ROM on borrowed geometry: basic check 10 of 10) |
 
 **Coverage rule:** before a title starts, map every page of the manual's parts section (every location drawing and every
 playfield assembly; `manual_index.py` lists them) to a milestone, in ``titles/<set>/README.md``. Nothing on the real machine may be left without one

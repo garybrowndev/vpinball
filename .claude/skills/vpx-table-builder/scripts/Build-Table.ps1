@@ -8,7 +8,7 @@
 #   8. -AutoTest: load check, a short run (Play-Test -Tag loadcheck); a script Runtime error in its log fails the build
 #   Step 2 also fails on a script-level name that hides a VBScript built-in (atN = Atn: names ignore case)
 param(
-   [Parameter(Mandatory)][string]$Title,            # folder under titles/, e.g. ehoh
+   [Parameter(Mandatory)][string]$Title,            # folder under titles/, e.g. ehoh; or the full path of a title folder anywhere (a draft outside git)
    [Parameter(Mandatory)][string]$Rev,              # r1, r2 ... never reused
    [switch]$AutoTest,                               # test build: the AUTOTEST harness, " AUTOTEST" in the file name
    [switch]$Physics,                                # with -AutoTest: only the physics test items (spec test.physics) + flipper shots
@@ -17,16 +17,17 @@ param(
    [string]$SpecOf = '',                            # an earlier build's revision: build ITS spec with today's generator and test script (the reference of Test-SamePlay.ps1)
    [int]$LoadSeconds = 45,                          # step 8's run: load errors show in the first seconds
    [string]$Work = 'F:\Spike2\builder',             # SERVER work root, outside the repo (manual art, builds)
-   [string]$Template = (Join-Path (git rev-parse --show-toplevel) 'src\assets\exampleTable.vpz')
+   [string]$Template = (Join-Path (git -C $PSScriptRoot rev-parse --show-toplevel) 'src\assets\exampleTable.vpz')
 )
 $ErrorActionPreference = 'Stop'
 $skill = Split-Path $PSScriptRoot
-$spec = Join-Path $skill "titles\$Title\spec.json"
+$titleDir = if ([IO.Path]::IsPathRooted($Title)) { $Title } else { Join-Path $skill "titles\$Title" }
+$spec = Join-Path $titleDir 'spec.json'
 $s = Get-Content $spec -Raw | ConvertFrom-Json
 if ($SpecOf) {   # in a copy of the title's folder: the generator reads the files beside the spec (lights, sounds, looks)
    $old = Join-Path $Work "$($s.table.work_folder)\build\$SpecOf\spec.json"; if (-not (Test-Path -LiteralPath $old)) { throw "no spec.json in build $SpecOf" }
-   $tmpTitle = Join-Path ([IO.Path]::GetTempPath()) "spec-of-$Rev-$PID\$Title"; New-Item -ItemType Directory -Force (Split-Path $tmpTitle) | Out-Null
-   Copy-Item -LiteralPath (Join-Path $skill "titles\$Title") -Destination $tmpTitle -Recurse; Copy-Item -LiteralPath $old -Destination (Join-Path $tmpTitle 'spec.json') -Force
+   $tmpTitle = Join-Path ([IO.Path]::GetTempPath()) "spec-of-$Rev-$PID\$(Split-Path $titleDir -Leaf)"; New-Item -ItemType Directory -Force (Split-Path $tmpTitle) | Out-Null
+   Copy-Item -LiteralPath $titleDir -Destination $tmpTitle -Recurse; Copy-Item -LiteralPath $old -Destination (Join-Path $tmpTitle 'spec.json') -Force
    $spec = Join-Path $tmpTitle 'spec.json'; $s = Get-Content $spec -Raw | ConvertFrom-Json; "spec of $SpecOf"
 }
 $workTitle = Join-Path $Work $s.table.work_folder
@@ -96,9 +97,8 @@ $dw, $dh = $s.table.display ?? (1360, 768)   # the game's own display in pixels:
 $bgHash = ''
 $bg = Join-Path (Split-Path $spec) 'backglass.json'
 if ($s.table.looks_file -and (Test-Path -LiteralPath $bg)) {   # B2S Server shows <stem>.directb2s on the backglass screen (backglass.py). The test tools copy only .ini and .nix: no backglass in tests
-   $b = Get-Content -LiteralPath $bg -Raw | ConvertFrom-Json
-   $bf = Join-Path $b.root "$($b.out).directb2s"
-   if (-not (Test-Path -LiteralPath $bf)) { throw "backglass.json: $bf is not there. Make it: python -X utf8 scripts/backglass.py build $bg" }
+   $bf = python -I -X utf8 (Join-Path $PSScriptRoot 'backglass.py') build $bg | Select-Object -Last 1
+   if ($LASTEXITCODE -or -not (Test-Path -LiteralPath "$bf")) { throw 'backglass.py failed' }
    Copy-Item -LiteralPath $bf -Destination (Join-Path $out "$stem.directb2s")
    $bgHash = (Get-FileHash -LiteralPath $bf).Hash
    "backglass: $bf"
@@ -115,7 +115,7 @@ if ($s.table.sounds) {   # the sounds are part of the build too: their script, t
 }
 if ($s.table.looks_file) {   # and the looks: every script that draws, the title's looks file and the files it adds
    $lj = Join-Path (Split-Path $spec) $s.table.looks_file
-   $genFiles += @('looks_build.py', 'playfield_image.py', 'floor_views.py', 'continue_art.py', 'looks_camera.py', 'plastics_image.py', 'plates.py', 'ramp_look.py', 'wire_look.py', 'place_models.py', 'toy_mesh.py', 'toy_cam.py', 'hardware_look.py', 'pack_view.py', 'hardware_mesh.py', 'apply_light.py' | ForEach-Object { Get-Item (Join-Path $PSScriptRoot $_) }) + @(Get-Item $lj)
+   $genFiles += @('looks_build.py', 'ready.py', 'playfield_image.py', 'floor_views.py', 'continue_art.py', 'looks_camera.py', 'plastics_image.py', 'plates.py', 'photo_cam.py', 'flat_art.py', 'paint_wall.py', 'tint_art.py', 'ramp_look.py', 'wire_look.py', 'place_models.py', 'toy_mesh.py', 'toy_cam.py', 'hardware_look.py', 'pack_view.py', 'hardware_mesh.py', 'apply_light.py' | ForEach-Object { Get-Item (Join-Path $PSScriptRoot $_) }) + @(Get-Item $lj)
    $lk = Get-Content $lj -Raw | ConvertFrom-Json
    $genFiles += @(@($lk.add.file) + $lk.light + $lk.playfield.views | Where-Object { $_ } | Sort-Object -Unique | ForEach-Object { Get-Item (Join-Path (Split-Path $spec) $_) })
 }
@@ -145,3 +145,4 @@ if ($AutoTest -and -not $SkipLoadCheck) {
    "load check: no script errors in $lg"
 }
 "built: $vpx"
+exit 0   # else the last git call decides: 128 when the skill is a copy outside the repo

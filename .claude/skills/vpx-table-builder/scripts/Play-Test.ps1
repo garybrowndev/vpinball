@@ -26,7 +26,7 @@
 #   alone; the newgame item gives each further one its game. Read the FLASH lines. 'skill x3' without a depth puts the ball at the lane)
 # -Tag puts this play test's runs in build\<Rev>\<Tag>\ (a new folder), so repeated tests of one build never mix logs.
 param(
-   [Parameter(Mandatory)][string]$Title,
+   [Parameter(Mandatory)][string]$Title,   # folder under titles/, or the full path of a title folder anywhere
    [Parameter(Mandatory)][string]$Rev,
    [int]$Runs = 1,
    [int]$Seconds = 360,
@@ -49,7 +49,7 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 $skill = Split-Path $PSScriptRoot -Parent
-$spec = Join-Path $skill "titles\$Title\spec.json"
+$spec = Join-Path $([IO.Path]::IsPathRooted($Title) ? $Title : (Join-Path $skill "titles\$Title")) 'spec.json'
 $s = Get-Content $spec -Raw | ConvertFrom-Json
 $out = Join-Path $Work "$($s.table.work_folder)\build\$Rev"
 $vpx = Get-ChildItem $out -Filter '*AUTOTEST.vpx' | Select-Object -First 1
@@ -469,7 +469,8 @@ if ($Scenario -match '^\s*phys:') {   # physics items named by the scenario: n o
 $lampArgs = @(($logs -join ';'), $spec, '--out', (Join-Path $out 'lamps.txt'))
 $rt = Join-Path (Split-Path $vpx.FullName) 'roundtrip'   # the built .vpx converted back (Build-Table step 5): its light colours
 if (Test-Path $rt) { $lampArgs += @('--pack', $rt) }
-if ($Scenario -or ((Test-Path $items) -and (Get-Content $items -Raw | ConvertFrom-Json).physics)) { $lampArgs += @('--need', "$needLamps") }   # a scenario lights only what its shots light: only the lamps it names must be lit
+$ti = if (Test-Path $items) { Get-Content $items -Raw | ConvertFrom-Json }
+if ($Scenario -or $ti.physics -or ($Suite -and @($ti.items.PSObject.Properties.Name) -like 'basic:*')) { $lampArgs += @('--need', "$needLamps") }   # a scenario lights only what its shots light, a basic check and drops hardly play at all: only the lamps it names must be lit
 python -X utf8 (Join-Path $PSScriptRoot 'check_lamps.py') @lampArgs
 $lampCode = $LASTEXITCODE
 if ($lampCode -eq 2) { $lampCode = 0 }   # a build from before the lamp watch: nothing to check

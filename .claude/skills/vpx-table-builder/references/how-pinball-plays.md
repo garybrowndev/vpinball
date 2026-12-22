@@ -65,8 +65,8 @@ and script recipes are in `../../vpx-table-author/shared/references/craft.md` an
 | Pops | 8 hits back and forth in under half a second | - | [148] M |
 | Ball search | after about 15 s without a switch; not while the ball is in the shooter lane or held on a bat | - | [106] E |
 
-Elvira's bats are 20.6 + 118 + 11.8 = 150 units and its pivots 316 apart, so both are right within 2 % (O). When someone says
-"118 against 147", they are comparing the length setting with the total.
+Elvira's bats are 20.6 + 116.5 + 11.8 = 149 units (118 in the middle until M7.1) and its pivots 316 apart, so both are right within 2 % (O). When someone says
+"118 against 147", they are comparing the length setting with the total. What a new title starts from, and how it was measured: `flippers.md`.
 
 ### 2.2 How fast a ball is on its way up (use this to place test balls)
 
