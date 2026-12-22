@@ -214,6 +214,8 @@ copies per play test. Re-measure after a VPX, VPMU or table change that adds loa
 | `scripts/Get-GameSpeed.ps1` | Game speed of one copy from its log: `AT` game seconds per wall-clock second, per minute |
 | `scripts/Cabinet-PlayTest.ps1` | Cabinet copies for Play-Test (dot-sourced): lock, new test folder, NVRAM backup and hash check, `/it` launch with a self-closing launcher, stop at once if Gary starts a table, PresentMon frame rate, junction cleanup |
 | `scripts/plot_tracks.py` | Draw an AUTOTEST run's ball paths (shots, flipper shots) over the playfield photo and list each path's switches |
+| `scripts/check_lamps.py` | Lamp check (Play-Test runs it): every light part lit by the ROM at least once (the harness's lamp watch logs each), at its lights-file place, with its colours (from the round-trip pack). Writes `build\<Rev>\<Tag>\lamps.txt` |
+| `scripts/lamp_colors.py` | Close-up sheets of every lamp on the rectified photo, to read insert colours by eye (`color` = ring, `color2` = centre: one lamp can show two colours), and a swatch to review what the lights file holds |
 | `scripts/find_circles.py` | Find circles (posts, rings, inserts) in a vector playfield figure page; writes a JSON list |
 | `scripts/register_figure.py` | Align a raster manual figure (e.g. the rubber-location page) onto the reference figure: scale and offset from edge cross-correlation |
 | `references/story-deck.md` | **When Gary asks for the slides / presentation / "what have you done"**: a picture-led deck of the work so far, with how each thing was worked out, republished to the same artifact |

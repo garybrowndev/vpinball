@@ -408,9 +408,11 @@ def make_part(tpl_dir, p):
         part['dragpoints'] = dragpoints(part['dragpoints'][0], circle)
         part['radius'] = float(p.get('falloff', r * 2))
         part['color'] = int(p.get('color', 4243711))
-        part['color2'] = int(p.get('color', 4243711))
+        part['color2'] = int(p.get('color2', p.get('color', 4243711)))   # color: outer (falloff); color2: centre
         part['intensity'] = float(p.get('intensity', 10))
-        part['bulb_light'] = False
+        part['bulb_light'] = bool(p.get('bulb', False))
+        if part['bulb_light']:   # a raised light (a house window): glows at its height, not on the playfield
+            part['height'] = part['bulb_halo_height'] = float(p.get('height', 100))
         part['show_bulb_mesh'] = False
         part['state'] = 0.0
         part['fade_speed_up'] = 0.2
@@ -424,13 +426,22 @@ GI_COLOR = 255 + 220 * 256 + 180 * 65536           # warm white
 CHANNEL_COLOR = {'R': 255, 'G': 255 * 256, 'B': 255 * 65536}
 
 
+def vpx_color(h):
+    """'#rrggbb' -> VPX's 0x00BBGGRR int."""
+    r, g, b = (int(h[i:i + 2], 16) for i in (1, 3, 5))
+    return r + g * 256 + b * 65536
+
+
 def lights_from_figure(path):
     """Light parts from a lights file (titles/<set>/lights-*.json): figure readings plus the map to VPX units.
-    An 'a-b' range is one RGB LED: three overlapping lights in pure R, G, B (VPX adds them)."""
+    An 'a-b' range is one RGB LED: three overlapping lights in pure R, G, B (VPX adds them).
+    An entry's optional 5th element: "color"/"color2" ('#rrggbb', outer and centre: scripts/lamp_colors.py), "src"."""
     f = load(path)
     m = f['map']
     out, seen = [], {}
-    for num, x22, y22, kind in f['lamps']:
+    for entry in f['lamps']:
+        num, x22, y22, kind = entry[:4]
+        extra = entry[4] if len(entry) > 4 else {}
         x = round(m['cx'] + (x22 - m['cx_fig']) * m['scale'])
         y = round(m['cy'] + (y22 - m['cy_fig']) * m['scale'])
         if '-' in num:
@@ -442,8 +453,10 @@ def lights_from_figure(path):
             k = seen.get(lamp, 0)
             seen[lamp] = k + 1
             p = {'type': 'light', 'name': 'L%d' % lamp + ('_%d' % k if k else ''), 'lamp': lamp, 'x': x, 'y': y,
-                 'src': 'fig p22 label (%s,%s)' % (x22, y22)}
-            if kind == 'gi':
+                 'src': extra.get('src', 'fig p22 label (%s,%s)' % (x22, y22))}
+            if kind == 'window':   # a house window: a bulb at window height (it is on the toy, not in the playfield)
+                p.update(radius=14, falloff=60, intensity=10, bulb=True, height=extra.get('height', 100), color=INSERT_COLOR)
+            elif kind == 'gi':
                 p.update(radius=30, falloff=140, intensity=4, color=GI_COLOR)
             elif kind == 'flash':
                 p.update(radius=30, falloff=120, intensity=25, color=16777215)
@@ -455,6 +468,9 @@ def lights_from_figure(path):
                 p.update(radius=18, intensity=12, color=INSERT_COLOR)
             if ch:
                 p['color'] = CHANNEL_COLOR[ch]
+            elif 'color' in extra:
+                p['color'] = vpx_color(extra['color'])
+                p['color2'] = vpx_color(extra.get('color2', extra['color']))
             out.append(p)
     return out
 
@@ -1000,6 +1016,9 @@ def build_script(spec, autotest=False):
         say('End Function')
         say('Function BldRestSpots')
         say('\tBldRestSpots = Array(%s)' % ', '.join('Array(%d, %d)' % r for r in rest))
+        say('End Function')
+        say('Function BldLampNums   \' the lamps with light parts: the lamp watch (autotest.vbs ATLampWatch) logs each part as it lights')
+        say('\tBldLampNums = Array(%s)' % ', '.join(str(n) for n in sorted(lamps)))
         say('End Function')
         with open(os.path.join(SKILL, 'templates', 'autotest.vbs'), encoding='utf-8') as f:
             at = f.read()

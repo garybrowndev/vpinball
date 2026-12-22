@@ -291,8 +291,31 @@ Function IIf(cond, a, b)
 	If cond Then IIf = a Else IIf = b
 End Function
 
+' Lamp watch (scripts/check_lamps.py reads it): the first time the ROM lights each light part (core.vbs sets the parts in
+' Lights(n) to lamp n's level), log the part as the table has it: "LAMP <n> <name> <x>,<y> s=<level>". Not its colours:
+' Color / ColorFull are OLE_COLOR (unsigned), which VBScript cannot hold ("Variable uses an Automation type not supported",
+' r83lp1); check_lamps.py reads them from the built .vpx's round-trip pack.
+' The check compares that with the lights file: every playfield lamp must light, at its drawn place, in its colours.
+Dim atLampSeen : Set atLampSeen = CreateObject("Scripting.Dictionary")
+Sub ATLampWatch
+	Dim n, o
+	For Each n In BldLampNums
+		If IsArray(Lights(n)) Then
+			For Each o In Lights(n)
+				If Not atLampSeen.Exists(o.Name) Then
+					If o.State > 0 Then
+						atLampSeen.Add o.Name, True
+						ATLog "LAMP " & n & " " & o.Name & " " & Round(o.X, 1) & "," & Round(o.Y, 1) & " s=" & Round(o.State, 3)
+					End If
+				End If
+			Next
+		End If
+	Next
+End Sub
+
 Sub AutoTestTimer_Timer
 	Dim s : s = (GameTime - atT0) / 1000
+	ATLampWatch
 	Select Case atStep
 		Case 0
 			If s > 12 Then

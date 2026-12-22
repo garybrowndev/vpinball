@@ -260,4 +260,12 @@ foreach ($k in ($logSrc.Keys | Sort-Object)) {
 $bg = Join-Path $Work "$($s.table.work_folder)\review\photo\le.png"
 if (-not (Test-Path $bg)) { $bg = Join-Path $Work "$($s.table.work_folder)\$($s.table.playfield_image)" }
 python -X utf8 (Join-Path $PSScriptRoot 'plot_tracks.py') ($logs -join ';') $bg (Join-Path $out 'tracks') $spec
-exit $LASTEXITCODE
+$shotsRc = $LASTEXITCODE
+# lamps: every playfield lamp lit by the ROM, at its drawn place, in its colours (check_lamps.py; the harness's lamp watch)
+$lampArgs = @(($logs -join ';'), $spec, '--out', (Join-Path $out 'lamps.txt'))
+$rt = Join-Path (Split-Path $vpx.FullName) 'roundtrip'   # the built .vpx converted back (Build-Table step 5): its light colours
+if (Test-Path $rt) { $lampArgs += @('--pack', $rt) }
+python -X utf8 (Join-Path $PSScriptRoot 'check_lamps.py') @lampArgs
+$lampRc = $LASTEXITCODE
+if ($lampRc -eq 2) { $lampRc = 0 }   # a build from before the lamp watch: nothing to check
+exit ([Math]::Max($shotsRc, $lampRc))
