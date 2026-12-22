@@ -1,7 +1,7 @@
 # A new title: from its manual to a first milestone that plays
 
 One command, on SERVER, nothing on the cabinet and nothing in git. It was tried by pretending Elvira was new (2026-12-22): only her manual and
-her ROM set, no number from `titles/ehoh/`. The two runs are at the end. **It is one manual, and the tools were made on it.** Expect more to do on
+her ROM set, no number from `titles/ehoh/`. What came out is at the end. **It is one manual, and the tools were made on it.** Expect more to do on
 the next one.
 
 ## What must be there
@@ -106,4 +106,39 @@ The draft puts in what a flat table can have. All other devices are in `unplaced
 
 ## How it went on Elvira
 
-@@RESULTS@@
+Before = the documented steps at commit 508e45a8b, typed one by one. After = `Start-Title.ps1`, from an empty folder. Both on SERVER, 2026-12-22,
+with other sessions' tests running beside them; no number from `titles/ehoh/` went in, no hand touched the spec.
+
+| | Before | After |
+|:--|:--|:--|
+| Commands, and values typed from one step into the next | 11, 6 values | 1, 0 values |
+| Hand fixes before a ball could be played | 0 | 0 |
+| From the start to a build that can be played (with its ROM folder) | 9 min | 9 min |
+| All tests done as well | 24 min, two copies at once | 22 min, one copy |
+| Basic check | 10 of 10 | 10 of 10 |
+| A ball let go everywhere | 121 of 122 came back | 133 of 133 |
+| Switches walled off, or behind a wall's edge (of 25) | 15 | 0 |
+| Plain play test | 10 faults, 4 lamps dark | none, all 112 lamps lit |
+| Switches real flipper shots closed, every 10 % of the bats, three each (without slings and lanes) | 25, 26, 27, 74, 91 | 25, 27, 45, 46, 65, 66, 67, 74, 75, 89, 90, 91 |
+
+| Seconds per step (after) | |
+|:--|:--|
+| devices 75, manual 7, figure 1, **read 333**, draft 12, mend 78, overlay 1, build 15 | one after the other |
+| **rom 455** | beside them: with it the build is ready to be played after 9 min |
+| basic check and drops 249, play test 523 | one copy each, no waiting for a slot |
+
+**Next to Elvira's own first two milestones,** which were made by hand from the same manual on 2026-12-20:
+
+| | M1 (r7) | M2 (r10) | The draft |
+|:--|:--|:--|:--|
+| Switches with a place | 10 | 26 | 23: M2's without the cellar VUK 48, the spinner 81 and the crypt hole 86 |
+| How far these are from today's places, median (today's partly come from the same drawing) | 7 units (M1's 10) | 14 (the 23 both have) | 3 and 2 |
+| Pieces of wall, posts, bands | 12, 0, 0 | 12, 0, 0 | 17, 20, 4 |
+| Lamps | none | 156 light parts | 151 light parts, 112 lamps |
+| Holes that kick the ball out | none | 2 | none |
+
+The gain is not time (the first run had its slow step in the background too) but what comes out: every switch reached, nothing done by hand.
+
+The draft is M2 without holes and spinner, on walls that were first drawn in M3. What it can't do: the left loop 32 is a dead end at the house, and the right
+loop 83 leads into the top lanes both ways, where a gate was drawn; no flipper shot of the test found either. No ramps, locks, drop target, motors; ground under a
+ramp or a big plastic counts as wall, so the way out of the pops is narrower than on the real table.

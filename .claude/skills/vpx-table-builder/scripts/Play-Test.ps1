@@ -469,7 +469,8 @@ if ($Scenario -match '^\s*phys:') {   # physics items named by the scenario: n o
 $lampArgs = @(($logs -join ';'), $spec, '--out', (Join-Path $out 'lamps.txt'))
 $rt = Join-Path (Split-Path $vpx.FullName) 'roundtrip'   # the built .vpx converted back (Build-Table step 5): its light colours
 if (Test-Path $rt) { $lampArgs += @('--pack', $rt) }
-if ($Scenario -or ((Test-Path $items) -and (Get-Content $items -Raw | ConvertFrom-Json).physics)) { $lampArgs += @('--need', "$needLamps") }   # a scenario lights only what its shots light: only the lamps it names must be lit
+$ti = if (Test-Path $items) { Get-Content $items -Raw | ConvertFrom-Json }
+if ($Scenario -or $ti.physics -or ($Suite -and @($ti.items.PSObject.Properties.Name) -like 'basic:*')) { $lampArgs += @('--need', "$needLamps") }   # a scenario lights only what its shots light, a basic check and drops hardly play at all: only the lamps it names must be lit
 python -X utf8 (Join-Path $PSScriptRoot 'check_lamps.py') @lampArgs
 $lampCode = $LASTEXITCODE
 if ($lampCode -eq 2) { $lampCode = 0 }   # a build from before the lamp watch: nothing to check
