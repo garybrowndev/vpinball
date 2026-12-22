@@ -26,6 +26,7 @@ COLORS = [(230, 25, 75), (60, 180, 75), (0, 130, 200), (245, 130, 48), (145, 30,
 
 
 TRAPPED = []   # 'TRAPPED x,y for n s' lines from every log
+SCRIPT_ERRORS = {}   # 'Runtime error ...' text -> count, every log
 SMOOTH = {}    # shot -> y above which its path must be free of hard bounces (shots with smooth: true)
 ANY = {}       # shot -> switches of which at least one must close (expect_any)
 
@@ -36,8 +37,8 @@ def parse(log):
     hops = []
     rescues = []
     for l in lines[start:]:
-        if 'Runtime error' in l or 'Compile error' in l:   # a broken table script stops the harness: every item would just be NOT RUN (r81)
-            TRAPPED.append('SCRIPT ERROR ' + l.split('] ', 2)[-1].strip())
+        if 'Runtime error' in l or 'Compile error' in l:   # a script error (r81: a Compile error at load left every item NOT RUN) during the run fails it (lesson 54: BldExitCheck errored on every call, unseen)
+            SCRIPT_ERRORS[l.split(' error', 1)[1].strip()] = SCRIPT_ERRORS.get(l.split(' error', 1)[1].strip(), 0) + 1
         m = AT.search(l)
         if not m:
             continue
@@ -202,6 +203,9 @@ def main(log, bg, stem, spec=None):
     for msg in TRAPPED:   # any ball stuck bouncing in one place is a failure, whichever item it came from
         print('FAIL ' + msg)
     fails += len(TRAPPED)
+    for msg, n in sorted(SCRIPT_ERRORS.items()):
+        print('FAIL script error x%d: Runtime error %s' % (n, msg))
+    fails += len(SCRIPT_ERRORS)
     print('%d balls caught before a drain (RESCUE)' % len(rescues))
     print('%d paths' % len(tracks))
     return 1 if fails else 0
