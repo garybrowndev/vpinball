@@ -61,6 +61,13 @@ function Stop-CabPresentMon([string]$Session, [string]$Exe = 'C:\Tools\PresentMo
    # by its trace session: a killed PresentMon would leave the session recording until the next reboot
    $null = Invoke-CabCmd "$Exe --session_name `"$Session`" --terminate_existing_session"
 }
+function Clear-CabPresentMon {
+   # A PresentMon killed by a script from before the named sessions leaves its default session ("PresentMon") recording with
+   # nobody reading it, and every other session then loses its events and writes no file (2026-12-21: cs5, cs6). Stop it,
+   # unless a PresentMon is really using it
+   $p = @(Get-CimInstance -CimSession (Connect-Cab) Win32_Process -Filter "Name = 'PresentMon.exe'" -ErrorAction Stop | Where-Object { $_.CommandLine -notmatch '--session_name' })
+   if (-not $p.Count) { Stop-CabPresentMon 'PresentMon'; Start-Sleep 1 }
+}
 
 # Self-healing (2026-12-21: a Play-Test stopped mid-run left 3 cabinet copies running and the lock held). Every run writes
 # owner.json (SERVER name, Play-Test PID + start time) into its folder. A test process on the cabinet (VPX, launcher,
@@ -235,7 +242,7 @@ function Start-CabRuns {
          Cabinet = $Cabinet; Id = $script:CabId
          Dir = (Join-Path ($Root -replace '^C:', 'Z:') $script:CabId); CabDir = "$Root\$($script:CabId)"
          LiveNv = "\\$Cabinet\" + ($CabTables -replace '^([A-Za-z]):', '$1$') + "\pinmame\nvram\$Rom.nv"
-         Runs = @(); Seconds = $Seconds; PresentMon = $PresentMon; NvSaid = $false
+         Runs = @(); Seconds = $Seconds; PresentMon = $PresentMon; PmReady = $false; NvSaid = $false
          Ready = $false; Aborted = $null; Report = [Collections.Generic.List[string]]::new()
       }
    }
@@ -379,6 +386,7 @@ function Watch-CabRuns {
       # PresentMon: after the copy has loaded (VPMU boots in ~30 s), for the rest of its time
       elseif (-not $r.PmStart -and ($now - $r.Start).TotalSeconds -ge 40) {
          $r.PmStart = $now; $sec = [int]($c.Seconds - 55)
+         if ($sec -ge 20 -and -not $c.PmReady) { $c.PmReady = $true; Clear-CabPresentMon }
          if ($sec -ge 20) { $r.PmPid = Invoke-CabCmd "$($c.PresentMon) --session_name `"$($r.PmName)`" --process_id $($r.Pid) --timed $sec --terminate_after_timed --no_console_stats --output_file `"$($r.CabDir)\presentmon.csv`"" }
       }
    }
