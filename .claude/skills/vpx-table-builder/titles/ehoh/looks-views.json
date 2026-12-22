@@ -1,6 +1,6 @@
 {
   "_about": "Photos of Elvira that show the playfield past or through her parts, for scripts/floor_views.py and playfield_image.py. Numbers only: the photos and all that is made from them stay in the work folder.",
-  "out": "models/playfield-views",
+  "out": "models/playfield-print",
   "first": {
     "side": "above",
     "free": [
