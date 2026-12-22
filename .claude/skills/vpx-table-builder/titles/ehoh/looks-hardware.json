@@ -35,7 +35,7 @@
   "bat": {"size": [16, 16], "color": "#efc80a"},
   "batEdge": {"size": [16, 16], "color": "#f6da4a"},
   "batLow": {"size": [16, 16], "color": "#b8860a"},
-  "batRubber": {"size": [64, 32], "draw": "speckle", "color": "#3c3e3f", "spread": 5}
+  "batRubber": {"size": [16, 16], "color": "#3c3e3f"}
  },
  "kit": {
   "_dome_src": "p17 draws every dome as a circle of r 23.5 to 24.7 (measured); the outline in both overhead photos fits r 23 to 25. Height 21: from the close-up 39774039, +-2 (estimated). Ribs inside: seen in 39774039 and da023d5c, about 40 (counted roughly)",
@@ -132,16 +132,16 @@
   },
   {
    "name": "HwSlingL", "material": "HwRubber", "static_rendering": false, "smooth": 60, "pivot": [205, 1545, 0],
-   "_what": "rubber round the three posts of p17/p38 (outer line 13.4 from their middles, measured), 5.9 thick (measured in the close-ups: 11.7 across), and the arm behind it. The arm is on no photo: the printed plates hide it, so its place behind the hole in the playfield is estimated",
+   "_what": "rubber round the three posts of p17/p38, 5.9 thick (measured in the close-ups: 11.7 across). Outer line 14.7 from the posts' middles: p17 and the close-ups say 13.4 on the lower side, the LE photo shows it 2 to 3.5 further out on the kicking side, and the arm behind it. The arm is on no photo: the printed plates hide it, so its place behind the hole in the playfield is estimated",
    "items": [
-    {"shape": {"band": [[175, 1432.6], [242.4, 1624], [171.5, 1583]], "R": 7.5, "tube": 5.9, "h": 25.5, "cell": "rubber"}},
+    {"shape": {"band": [[175, 1432.6], [242.4, 1624], [171.5, 1583]], "R": 8.8, "tube": 5.9, "h": 25.5, "cell": "rubber"}},
     {"shape": {"slab": [[-7, -4.5], [1, -4.5], [1, 4.5], [-7, 4.5]], "h": [2, 34], "bevel": 1, "cell": "steel"}, "at": [[211.8, 1537, 0, -19.4]]}
    ]
   },
   {
    "name": "HwSlingR", "material": "HwRubber", "static_rendering": false, "smooth": 60, "pivot": [664.5, 1545, 0],
    "items": [
-    {"shape": {"band": [[694.6, 1432.7], [627.1, 1624], [698, 1583]], "R": 7.5, "tube": 5.9, "h": 25.5, "cell": "rubber"}},
+    {"shape": {"band": [[694.6, 1432.7], [627.1, 1624], [698, 1583]], "R": 8.8, "tube": 5.9, "h": 25.5, "cell": "rubber"}},
     {"shape": {"slab": [[-7, -4.5], [1, -4.5], [1, 4.5], [-7, 4.5]], "h": [2, 34], "bevel": 1, "cell": "steel"}, "at": [[657.8, 1537, 0, 199.4]]}
    ]
   },
@@ -149,14 +149,14 @@
    "name": "HwSlingHitL", "material": "HwRubber", "static_rendering": false, "visible": false, "smooth": 60, "pivot": [205, 1545, 0],
    "_what": "the same rubber pushed out 14 by the arm (estimated: the hole in the playfield reaches about 23 past the rubber)",
    "items": [
-    {"shape": {"band": [[175, 1432.6], [242.4, 1624], [171.5, 1583], [225, 1532.4]], "R": 7.5, "tube": 5.9, "h": 25.5, "cell": "rubber"}},
+    {"shape": {"band": [[175, 1432.6], [242.4, 1624], [171.5, 1583], [225, 1532.4]], "R": 8.8, "tube": 5.9, "h": 25.5, "cell": "rubber"}},
     {"shape": {"slab": [[-7, -4.5], [1, -4.5], [1, 4.5], [-7, 4.5]], "h": [2, 34], "bevel": 1, "cell": "steel"}, "at": [[225, 1532.4, 0, -19.4]]}
    ]
   },
   {
    "name": "HwSlingHitR", "material": "HwRubber", "static_rendering": false, "visible": false, "smooth": 60, "pivot": [664.5, 1545, 0],
    "items": [
-    {"shape": {"band": [[694.6, 1432.7], [627.1, 1624], [698, 1583], [644.6, 1532.4]], "R": 7.5, "tube": 5.9, "h": 25.5, "cell": "rubber"}},
+    {"shape": {"band": [[694.6, 1432.7], [627.1, 1624], [698, 1583], [644.6, 1532.4]], "R": 8.8, "tube": 5.9, "h": 25.5, "cell": "rubber"}},
     {"shape": {"slab": [[-7, -4.5], [1, -4.5], [1, 4.5], [-7, 4.5]], "h": [2, 34], "bevel": 1, "cell": "steel"}, "at": [[644.6, 1532.4, 0, 199.4]]}
    ]
   }
@@ -167,8 +167,8 @@
   {"bumper": "BottomPop", "ring": "HwPopRing3", "times": 0.36},
   {"flipper": "LeftFlipper", "bat": "HwBat1"},
   {"flipper": "RightFlipper", "bat": "HwBat2"},
-  {"sling": "LeftSlingShot", "rest": "HwSlingL", "hit": "HwSlingHitL", "ms": 70},
-  {"sling": "RightSlingShot", "rest": "HwSlingR", "hit": "HwSlingHitR", "ms": 70}
+  {"sling": "LeftSlingShot", "rest": "HwSlingL", "hit": "HwSlingHitL", "ms": 90},
+  {"sling": "RightSlingShot", "rest": "HwSlingR", "hit": "HwSlingHitR", "ms": 90}
  ],
  "_check": "off the photos, in units on the part's own height: sling screws lower right 1.2 (LE) 1.0 (Premium) 0.9 (close-up), lower left 3.1, 2.7, 1.0, upper right 2.9, 3.1; the caps: looks-plastics.json. Shooter lane, five points: 1.7 to 5.0 (LE), 1.0 to 5.7 (Premium), 6.8 to 10.0 (close-up: there the 10.2 of _high count most)",
  "_moves_src": "VPX's own ring goes down ring_drop_offset + half of height_scale (bumper.cpp UpdateAnimation): 97 on the two upper pops, 90 on the lower one. Times 0.36 that is about 34: from under the cap to just over the skirt. The hidden ring keeps moving, only its drawing is off",

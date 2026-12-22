@@ -7,7 +7,7 @@
      collider in play, light.cpp PhysicSetup);
    - a part only the looks build has must be a wall or mesh without collision and hit event, a light, or the looks timer;
    - the scripts must be the same but for the looks block at the end, and that block may only move or light looks parts. One call more
-     is allowed: "Sub X_Slingshot : HwSling_X True :", which shows sling X's own rubber kicked (hardware_look.py script()). New lights may
+     is allowed: "Sub X_Slingshot : HwSling_X :", which shows sling X's own rubber kicked (hardware_look.py script()). New lights may
      stand in the Lights(n) lists (the light plan's fills);
    So VPX gets the same colliders. Collider-Picture.ps1 shows it, this proves it.
 2. The player's view: the Legacy camera fits the tallest wall (legacy_view.py). The table's corners may move --px pixels at 4K.
@@ -147,7 +147,7 @@ def main():
         s1, s2 = (open(p, encoding='utf-8').read().rstrip() for p in (os.path.join(tmp, 'pack', 'script.vbs'), os.path.join(build, 'pack', 'script.vbs')))
         lamps = {f[:-5] for f in new - old if gt.load(os.path.join(B, f))['$type'] == 'light'}
         s2 = re.sub(r'(?m)^(\s*Set |\s*)?(Lights\(\d+\) = Array\()([^)]*)\)', lambda m: '%s%s%s)' % (m[1] or '', m[2], ', '.join(n for n in re.split(r',\s*', m[3]) if n not in lamps)), s2)
-        s2 = re.sub(r'(?m)^(Sub (\w+)_Slingshot : )HwSling_\2 True : ', r'\1', s2)      # hardware_look.py script(): a sling's own rubber shows the kick
+        s2 = re.sub(r'(?m)^(Sub (\w+)_Slingshot : )HwSling_\2 : ', r'\1', s2)      # hardware_look.py script(): a sling's own rubber shows the kick
         shown = re.compile(r' : (\w+)\.Visible = [^:\n]*?(?= :|\n)')     # hidden parts: looks_build.py takes their Visible lines out
         gone = {m[1] for m in shown.finditer(s1)} - {m[1] for m in shown.finditer(s2)}
         s1 = shown.sub(lambda m: '' if m[1] in gone else m[0], s1)

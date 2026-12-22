@@ -15,7 +15,7 @@ Items of a mesh: {"kit": name | "shape": {...}, "at": [[x, y, h, turn], ...]}. A
   {"print": [[x, y], ...], "h": h, "size": [w, h]}            a flat face that takes a table-wide picture by its place on the table
   {"bat": [r0, r1, length], "rings": [[inset, h, cell?], ...]}  a flipper bat round its pivot, tip away from the player (angle 0): the outline of
                                                               two circles, `inset` smaller at each height; the last ring is closed by a flat top
-A cell is a part of the shared image: {"cell": [u0, v0, u1, v1]}, 0..1 from its top left. "map": "top" lays it flat from above instead
+A cell is a part of the shared image: {"cell": [u0, v0, u1, v1]}, 0..1 from its top left; "flat": one colour all over. "map": "top" lays it flat from above instead
 of round the part."""
 import json
 import math
@@ -44,6 +44,8 @@ class Build:
     def uv(self, cell, a, b):
         c = self.cells[cell]
         q = c['cell']
+        if c.get('flat'):                       # one colour: a single point of the picture. A narrow face over a whole cell would make VPX take a small
+            a = b = .5                          # copy of it, where the neighbours run in: black dots along an edge (first seen on the bats)
         i = .5 / 512
         return (q[0] + i + a * (q[2] - q[0] - 2 * i), q[1] + i + b * (q[3] - q[1] - 2 * i))
 

@@ -129,7 +129,7 @@ def atlas(J, out):
             x, y, row = 2, y + row + 4, 0
         a = c['picture'] if 'picture' in c else cell(c, rnd)
         im[y - 2:y + h + 2, x - 2:x + w + 2] = np.pad(a, ((2, 2), (2, 2), (0, 0)), 'edge')
-        cells[n] = {'cell': [x / SIZE, y / SIZE, (x + w) / SIZE, (y + h) / SIZE], **({'map': 'top'} if c.get('map') else {})}
+        cells[n] = {'cell': [x / SIZE, y / SIZE, (x + w) / SIZE, (y + h) / SIZE], **({'map': 'top'} if c.get('map') else {}), **({'flat': True} if c.get('draw', 'flat') == 'flat' else {})}
         x, row = x + w + 4, max(row, h)
     if y + row > SIZE:
         raise SystemExit('the cells do not fit into %d x %d' % (SIZE, SIZE))
@@ -468,7 +468,8 @@ def put(J, folder, pack, group):
 def script(path, text):
     """the table script with the moving hardware in it ("moves"). It only follows what play does: no part of play reads it.
       {"bumper": name, "ring": mesh, "times": f}          the ring goes down with the bumper's own (hidden) ring
-      {"sling": wall, "rest": mesh, "hit": mesh, "ms": n}  the stretched rubber with the arm shows for n ms after a kick
+      {"sling": wall, "rest": mesh, "hit": mesh, "ms": n}  the stretched rubber with the arm shows for n ms after a kick. It uses the mesh's
+                                                           own timer: core.vbs's queue (50 places, steps of 40 ms) belongs to play
       {"flipper": name, "bat": mesh}                       the bat stands as the (hidden) flipper does, in the same frame
     check_play_same.py knows these lines: change both together"""
     out = []
@@ -485,11 +486,12 @@ def script(path, text):
             out.append('Sub %s_Animate : %s.RotZ = %s.CurrentAngle : End Sub' % (n, m['bat'], n))
         elif 'sling' in m:
             n = m['sling']
-            text, k = re.subn(r'(?im)^(\s*Sub\s+%s_Slingshot\s*(?:\(\s*\))?)[ \t]*:?[ \t]*' % n, lambda q: '%s : HwSling_%s True : ' % (q[1].rstrip(), n), text, count=1)
+            text, k = re.subn(r'(?im)^(\s*Sub\s+%s_Slingshot\s*(?:\(\s*\))?)[ \t]*:?[ \t]*' % n, lambda q: '%s : HwSling_%s : ' % (q[1].rstrip(), n), text, count=1)
             if not k:
                 raise SystemExit('the script has no %s_Slingshot' % n)
-            out += ['Sub HwSling_%s(k)' % n, '\t%s.Visible = Not k : %s.Visible = k' % (m['rest'], m['hit']),
-                    '\tIf k Then vpmTimer.AddTimer %d, "HwSling_%s False \'"' % (m['ms'], n), 'End Sub']
+            a, b = m['rest'], m['hit']
+            out += ['Sub HwSling_%s : %s.Visible = False : %s.Visible = True : %s.TimerInterval = %d : %s.TimerEnabled = True : End Sub' % (n, a, b, b, m['ms'], b),
+                    'Sub %s_Timer : %s.TimerEnabled = False : %s.Visible = False : %s.Visible = True : End Sub' % (b, b, b, a)]
         else:
             raise SystemExit('moves: what is %s' % m)
     return text.rstrip('\n') + '\n\n' + "' looks: small hardware that moves with play. Follows it, changes nothing in it\n" + '\n'.join(out) + '\n' if out else text
