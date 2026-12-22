@@ -129,6 +129,18 @@ awards at the ramp opto (43) instead [R2 v0.88]. That fits what the video shows;
 (Corrected the same evening: a first version said 18 of 18 on five machines. It had counted a right-ramp and a left-ramp shot of R17 as
 house balls.)
 
+**Flippers and inlanes, on R18 and R19** (about 18.5 minutes of play scanned, 2026-12-21). Rest angle in the manual's drawing: 31.5 degrees below
+the line through both pivots.
+
+| # | What | Result | Where |
+|:--|:--|:--|:--|
+| V9 | Bat held up, degrees above the pivot line | **15 to 16.5**, about +-2. R19: left 14.2 to 15.2, right 16.2. R18: left 15.0 to 16.2, right 16.6 to 17.2. The same bats at rest read 31.7 to 34.9 below, so 0 to 3 more than the drawing | R19: 112.0, 112.2; rest 108. R18: 514.4, 522.4; rest 542.4 |
+| V10 | Ball reaches a bat that is already held up | **From the inlane side 6 of 6 over the tip, and all 6 reached the other flipper** (none drained): 3 ramp returns, 2 slow balls that landed at the inlane's lower end, 1 fast ball through the inlane. A seventh crawled to 19 units short of the tip, then the player shot. **4 stayed**, all dropped onto the bat from the playfield. A slow ball that comes over the inlane's top without a ramp: not found | Over: R19 200.0, 516.8; R18 602.9, 1155.9, 1186.5, 532.7. Seventh: R18 679.3. Stayed: R19 118.5, 157.75, 805.5; R18 1243 |
+| V11 | Ramp return, inlane switch to bat | The wire drops the ball at y 1420 to 1460, where it nearly stops for 0.3 to 0.5 s. Then **0.38 to 0.47 s** (middle 0.42, +-0.05) from the switch (y 1545) until its middle is level with the pivot, at 0.25 to 0.34 m/s. Along a held bat to the tip: 0.27 to 0.36 s | At the switch: R19 200.74, 517.45; R18 536.98, 603.57, 689.81, 1028.30, 1147.36 |
+
+So a ball that rolls over a held bat is right, but it should reach the other flipper, not the drain. Our raised bat
+was 20 degrees, with no source, when this was measured: about 4 too steep.
+
 ### The haunts, as shot sequences
 
 Only what a test needs: which shots, in which order. "House" ends almost every one. [R1; B], checked against [R2; A] where it names stages.
