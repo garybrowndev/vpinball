@@ -10,8 +10,8 @@ Reads the AUTOTEST logs of a suite run (templates/autotest.vbs, AT_SUITE=1):
   track on aim:<shot>:<try>:<pct>:<phase> ... TR x,y,z ... sw N ... track off       (the path and switches of each try)
   DROP OK <x,y> -> <where> ... / DROP FAIL <x,y> last <x,y> after <s> s
   suite done (<n> items)
-A shot passes when its window was found and every repeat at the window's centre closed the shot's `made` switches in
-that order and ended where `end` says. The drop sweep passes when every planned point reported DROP OK.
+A shot passes when its window was found and enough repeats round the window's centre (suite.min_rate, default half) closed the
+shot's `made` switches in that order and ended where `end` says: the same aim scatters, so one miss is not a broken shot. The drop sweep passes when every planned point reported DROP OK.
 Writes <out>/report.md (shot | window | n/N made | ends where expected | fails, then the drop failures), report.json
 (pass, the build's spec and generator hashes from build-info.json: Install-Cabinet.ps1 checks them), aim_<shot>.png
 (every try's path: green hit, blue early, red late; the aim point as a cross), drops.png. Exit 1 on any failure.
@@ -262,6 +262,7 @@ def main(logs, bg, out, spec_path, build):
     planned_drops = [tuple(int(v) for v in k[5:].split(',')) for k in items if k.startswith('drop:')]
     shots = {s['name']: s for s in su.get('shots', [])}
     fails, rows, shot_res, starts = [], [], [], []
+    min_rate = float(su.get('min_rate', 0.5))
     blen = {p['name']: float(p['length']) for p in spec['parts'] if p['type'] == 'flipper'}
     for name in planned_aims:
         s = shots[name]
@@ -310,7 +311,9 @@ def main(logs, bg, out, spec_path, build):
             why.insert(0, 'search did not finish (%d tries logged)' % len(tries))
         elif n < need:
             why.insert(0, 'only %d of %d repeats ran' % (n, need))
-        ok = bool(w) and n >= need and made_ok == n and end_ok_n == n and name not in R['bad']
+        rate = end_ok_n / n if n else 0.0   # made AND ended right
+        ok = bool(w) and n >= need and rate >= min_rate and name not in R['bad']
+        word = 'PASS' if ok and rate == 1 else 'PASS, scatters' if ok else 'FAIL' if s.get('required', True) else 'not made (not required)'
         start = None
         need_it = s.get('required', True)   # a shot players can make but nobody has to (a backhand): shown, never a failure
         if not ok and need_it:
@@ -340,8 +343,8 @@ def main(logs, bg, out, spec_path, build):
         if w and w['odd']:
             why.append('%d tries off the early/late pattern' % w['odd'])
         rows.append('| %s | %s | %s | %s | %d/%d | %d/%d | %s | %s |' % (
-            name, 'left' if side == 'L' else 'right', win, width, made_ok, n, end_ok_n, n, 'PASS' if ok else 'FAIL' if need_it else 'not made (not required)', '; '.join(why) or '-'))
-        shot_res.append({'name': name, 'flipper': side, 'pass': ok, 'required': need_it, 'window': w, 'made': made_ok, 'ended': end_ok_n, 'repeats': n,
+            name, 'left' if side == 'L' else 'right', win, width, made_ok, n, end_ok_n, n, word, '; '.join(why) or '-'))
+        shot_res.append({'name': name, 'flipper': side, 'pass': ok, 'required': need_it, 'window': w, 'made': made_ok, 'ended': end_ok_n, 'repeats': n, 'rate': round(rate, 2),
                          'tries': len(tries), 'why': why, 'start': start})
         draw_aim(bg, os.path.join(out, 'aim_%s.png' % re.sub(r'\W+', '_', name)), s, tries, R['tracks'], name)
     # drops
@@ -381,7 +384,7 @@ def main(logs, bg, out, spec_path, build):
         md += ['**RUN BROKEN: %d script errors** (listed at the end). The shot and drop results do not mean what they say.' % sum(R['errors'].values()), '']
     md += [
           '**%s**%s' % ('PASS' if not fails else 'FAIL', (': ' + ', '.join(fails)) if fails else ''), '',
-          '## Shots (window = %% down the bat, pivot 0 %%, and ms after the bat dropped; then %d shots at its centre)' % int(su.get('repeat', 5)), '',
+          '## Shots (window = %% down the bat, pivot 0 %%, and ms after the bat dropped; then %d shots at its centre and 0.5 %% either side, twice as many if one misses; PASS = at least %g %% of them made and ended right)' % (int(su.get('repeat', 5)), 100 * min_rate), '',
           '| Shot | Flipper | Window | Width | Made | Ends where expected | Result | Fails |', '|:--|:--|:--|:--|:--|:--|:--|:--|'] + rows
     if starts:
         md += ['', '## Start spots: replay just the part that went wrong', '',

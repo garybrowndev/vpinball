@@ -259,8 +259,13 @@ Function AimNext(am, r)
 				atAimPhase = 4
 				ATLog "AIM " & nm & " window " & atAimHitMin & "-" & atAimHitMax & " % (" & atAimMsLo & "-" & atAimMsHi & " ms after the bat dropped), width " & (atAimHitMax - atAimHitMin + 0.5) & " %, centre " & atAimCentre & " %, holes" & IIf(holes = "", " none", holes) & ", " & atAimOdd & " tries off the pattern" & IIf(atAimMissLo < am(5), ", low edge at the range limit", "") & IIf(atAimMissHi > am(6), ", high edge at the range limit", "")
 			Case 4
-				If atAimRep >= am(7) Then ATLog "AIM " & nm & " repeats " & atAimRepHits & "/" & atAimRep & " at " & atAimCentre & " %" : Exit Function
-				AimNext = atAimCentre : Exit Function
+				' the same % scatters (builder, 2026-12-21: a hit rate over more repeats, not one exact aim point): the centre and 0.5 %
+				' either side in turn, about 1.6 ms (a real Fish Tales' button to coil took 0.8-4.2 ms, tiltforums 3212 #52). All hit: enough; else twice as many
+				If atAimRep >= am(7) And (atAimRepHits = atAimRep Or atAimRep >= 2 * am(7)) Then ATLog "AIM " & nm & " repeats " & atAimRepHits & "/" & atAimRep & " at " & atAimCentre & " %" : Exit Function
+				AimNext = atAimCentre + Array(0, 0.5, -0.5)(atAimRep Mod 3)
+				If AimNext < am(5) Then AimNext = am(5)
+				If AimNext > am(6) Then AimNext = am(6)
+				Exit Function
 			Case 5   ' near: early and late met without a hit. The same % does not land in the same place each time (rs8-trial: 47
 				' units apart at y 900), so one try at each % can step over the shot: try the points round the meeting place
 				If atAimHitMin > -999 Then

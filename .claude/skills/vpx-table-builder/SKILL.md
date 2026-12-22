@@ -140,7 +140,8 @@ pwsh -File scripts/Suite-Test.ps1 -Title ehoh -Rev r77                # run_in_b
 - **The shot map** is spec `suite.shots`, one per shot: `flipper` (L/R), `made` (the switches that prove it, in order;
   the first is what a try must close first), `end` (switch numbers, or `"flippers"` = back down where a flipper can
   reach it: not between the bats, not an outlane, not the shooter lane), `aim` (the shot's entrance: misses are judged against it), `guess` (first try, % down
-  the bat, from `flip_contact.py`), optional `range` (default 5-95). `repeat` (default 5) shots at the window's centre.
+  the bat, from `flip_contact.py`), optional `range` (default 5-95; below 0 = a backhand). `repeat` (default 5)
+  shots round the window's centre, twice as many if one misses. `min_rate` (default 0.5) of them must be made.
 - **The search** (`templates/autotest.vbs`, `aim:` items): the ball is cradled on the flipper, the bat drops and fires
   when the ball has rolled p % down it. A try is a HIT if the first switch it closes is `made[0]`. A miss is EARLY or
   LATE from its path: which side of `aim` the ball passes, on its real path (sampled every 1 ms) where it reaches the
@@ -148,7 +149,9 @@ pwsh -File scripts/Suite-Test.ps1 -Title ehoh -Rev r77                # run_in_b
   further across (left flipper: further right; measured r73/r74). A straight line from the start of the flight was
   wrong: gravity curves long shots (r76-suite-b). It halves the range until a hit, bisects to each edge of the window
   (0.5 % apart: whole % missed narrow windows), tries the untried points inside it (the house hit at 19-20 and 25-26 %
-  but not 23: holes are reported), then repeats the middle of the longest run of hits. Window in % and in ms after the
+  but not 23: holes are reported), then repeats round the middle of the longest run of hits: the centre and 0.5 % either
+  side in turn. If early and late meet without a hit it tries up to 9 more round that point ("near"): the same % does
+  not land in the same place each time, so one try at each % can step over a shot. Window in % and in ms after the
   bat dropped. A try is judged once its ball has been back for 1.5 s (a ramp ball on its return rail is not back until
   its inlane switch). Tries off the early/late pattern are counted: many mean the aim point is wrong.
 - **The drop sweep** (`drop:` items): a grid (`suite.drop`: `box`, `step` 70, `limit_s` 20) over every point a ball can
@@ -157,8 +160,8 @@ pwsh -File scripts/Suite-Test.ps1 -Title ehoh -Rev r77                # run_in_b
   (y > 1450, and 40 below where it started) within `limit_s`; otherwise DROP FAIL with where it was last.
 - **The report**: `build\<Rev>\suite\report.md` (shot | flipper | window | width | n/N made | ends where expected |
   result | fails, then every drop that failed), `report.json`, `aim_<shot>.png` (every try's path: green hit, blue early,
-  red late; thick = the repeats), `drops.png`. Exit 1 on any failure. A shot passes only if every repeat closed `made` in
-  order and ended where `end` says.
+  red late; thick = the repeats), `drops.png`. Exit 1 on any failure. A repeat counts if it closed `made` in order and
+  ended where `end` says. All of them: PASS. At least `min_rate`: "PASS, scatters", with the rate. Fewer: FAIL.
 - **The install** (Gary, 2026-12-21: failures do not block an install; the install names the report it went out with):
   `Build-Table.ps1` writes `build-info.json` (spec and generator hashes; the harness file is left out).
   `Install-Cabinet.ps1` (through `scripts/Test-SuiteGate.ps1`) finds the newest suite report with the same two hashes, puts it
