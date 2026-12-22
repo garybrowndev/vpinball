@@ -6,7 +6,8 @@
 # Writes into build\<Rev>\: run<k>\ (pref folder with vpinball.log, pinmame folder, ini), shots\, load.csv, tracks_*.png.
 # Real-time check: each run's VPMU log says "N frames run (X s), ... Y s of wall-clock time"; the report prints the
 # emulated/wall ratio per run (1.0 = keeping up). Physics is 1000 Hz whatever the frame rate (src/physics/physconst.h).
-# Exit 1 if a shot FAILs. SERVER cap: at most -MaxServerCopies (3) VPX at once across all sessions; a copy waits for a slot.
+# Exit 1 if a shot FAILs, else 3 if the log review (Review-RunLogs.ps1, printed last) finds script errors or a modal
+# dialog (dialogs.log, from the window watch). SERVER cap: at most -MaxServerCopies (3) VPX at once across all sessions; a copy waits for a slot.
 # Cabinet copies (Gary's OK 2026-12-21: the cabinet is a test machine whenever he isn't playing): -CabinetRuns N runs N more
 # copies on the VPM cabinet (Cabinet-PlayTest.ps1: lock, DCOM checks, NVRAM backup + hash check, stop at once if Gary starts
 # a table). They are numbered after the SERVER runs and share the sweep (AT_SHARDS = Runs + CabinetRuns); their logs land in
@@ -124,9 +125,58 @@ function Save-NewLog {
 }
 $jobs = @{}; $capJobs = @(); $slotOf = @{}; $myPids = @()
 $cap = Join-Path $PSScriptRoot 'Show-TestCaption.ps1'
+# Modal boxes (Gary, 2026-12-21: pop-ups during play tests went unseen). A script MsgBox (core.vbs, controller.vbs, the
+# VPMU system scripts, the table) is a native box that vpinball.log never mentions, and it stops VPX until it is closed.
+# Every 2 s, each SERVER copy's visible dialog-class (#32770) windows are read (title, text, buttons), written once into
+# run<k>\dialogs.log in vpinball.log's line format (Review-RunLogs.ps1 reads it), printed, and saved as a screenshot.
+# Nothing is clicked: the box stays up, so the run ends at its timeout and the review fails it. Cabinet copies: not watched.
+if (-not ('PtDlg' -as [type])) {
+   Add-Type -TypeDefinition @'
+using System; using System.Text; using System.Collections.Generic; using System.Runtime.InteropServices;
+public static class PtDlg {
+  delegate bool EnumProc(IntPtr h, IntPtr l);
+  [DllImport("user32.dll")] static extern bool EnumWindows(EnumProc f, IntPtr l);
+  [DllImport("user32.dll")] static extern bool EnumChildWindows(IntPtr p, EnumProc f, IntPtr l);
+  [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
+  [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern int GetWindowText(IntPtr h, StringBuilder s, int n);
+  [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern int GetClassName(IntPtr h, StringBuilder s, int n);
+  [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
+  static string T(IntPtr h){ var s=new StringBuilder(4096); GetWindowText(h,s,4096); return s.ToString(); }
+  static string C(IntPtr h){ var s=new StringBuilder(256); GetClassName(h,s,256); return s.ToString(); }
+  // one string per visible dialog of the process: handle, title, static texts, button texts (tab separated)
+  public static List<string> Of(uint pid){
+    var r=new List<string>();
+    EnumWindows((h,l)=>{ uint p; GetWindowThreadProcessId(h,out p);
+      if(p!=pid || !IsWindowVisible(h) || C(h)!="#32770") return true;
+      var txt=new List<string>(); var btn=new List<string>();
+      EnumChildWindows(h,(c,l2)=>{ var t=T(c); if(t.Length==0) return true; var k=C(c);
+        if(k=="Button") btn.Add(t.Replace("&","")); else if(k=="Static"||k=="Edit"||k=="DirectUIHWND") txt.Add(t); return true; }, IntPtr.Zero);
+      r.Add(h.ToInt64()+"\t"+T(h)+"\t"+string.Join(" / ",txt)+"\t"+string.Join(",",btn)); return true; }, IntPtr.Zero);
+    return r; }
+}
+'@
+}
+$pidRun = @{}; $seenDlg = @{}; $nextDlg = 0
+function Watch-Dialogs {
+   foreach ($id in @($script:pidRun.Keys)) {
+      if (-not (Get-Process -Id $id -ErrorAction SilentlyContinue)) { continue }
+      foreach ($d in [PtDlg]::Of([uint32]$id)) {
+         $f = $d -split "`t"
+         if ($script:seenDlg.ContainsKey("$id/$($f[0])")) { continue }
+         $script:seenDlg["$id/$($f[0])"] = 1
+         $k = $script:pidRun[$id]
+         $txt = ($f[2] -replace '\s+', ' ').Trim()
+         $line = "{0} DIALOG [watch] [Play-Test@{1}] '{2}': {3} [{4}]" -f (Get-Date).ToString('yyyy-MM-dd HH:mm:ss.fff'), $id, $f[1], $txt, $f[3]
+         Add-Content -LiteralPath (Join-Path $out "run$k\dialogs.log") -Value $line -Encoding utf8
+         "!!! DIALOG in run${k} (pid $id): '$($f[1])': $txt [$($f[3])] - VPX is stopped until it closes"
+         try { & $saver -ProcessId $id -OutPrefix (Join-Path $shots ('dialog_t{0:D3}_run{1}' -f [int]((Get-Date) - $t0).TotalSeconds, $k)) | Out-Null } catch { }
+      }
+   }
+}
 # one pass of the watch: logs, cabinet checks, load, screenshots, and slots of finished SERVER copies freed
 function Step-Watch {
    Save-NewLog
+   if (((Get-Date) - $t0).TotalSeconds -ge $script:nextDlg) { $script:nextDlg = ((Get-Date) - $t0).TotalSeconds + 2; Watch-Dialogs }
    foreach ($k in @($slotOf.Keys)) { if ($jobs[$k].State -ne 'Running') { Remove-Slot $slotOf[$k]; $slotOf.Remove($k) } }
    if ($script:cabLive -and ((Get-Date) - $t0).TotalSeconds -ge $script:nextCab) {
       $script:nextCab = ((Get-Date) - $t0).TotalSeconds + 2
@@ -221,7 +271,9 @@ for ($k = 0; $k -lt $Runs; $k++) {
    } -ArgumentList $cap, $logSrc[$k], $items, $k, $total, $Seconds, $x
    "run${k}: SERVER slot $slot (x $x) at $((Get-Date).ToString('HH:mm:ss'))"
    for ($i = 0; $i -lt 5; $i++) { Start-Sleep -Seconds 1; Step-Watch }   # stagger, and let this copy show up before the next count
-   $script:myPids += @(Get-Process VPinballX* -ErrorAction SilentlyContinue | Where-Object { $_.Id -notin $before } | ForEach-Object Id)
+   $new = @(Get-Process VPinballX* -ErrorAction SilentlyContinue | Where-Object { $_.Id -notin $before } | ForEach-Object Id)
+   $script:myPids += $new
+   foreach ($id in $new) { $pidRun[$id] = $k }
 }
 while (@($jobs.Values | Where-Object State -eq 'Running').Count -or $cabLive) {
    Start-Sleep -Seconds 1
@@ -231,7 +283,8 @@ while (@($jobs.Values | Where-Object State -eq 'Running').Count -or $cabLive) {
    if ($cabOn) { Stop-CabRuns }
    foreach ($i in @($slotOf.Values)) { Remove-Slot $i }
 }
-Save-NewLog   # the last lines$jobs.Values | ForEach-Object { Receive-Job $_ | Select-Object -Last 2 }
+Save-NewLog   # the last lines
+$jobs.Values | ForEach-Object { Receive-Job $_ | Select-Object -Last 2 }
 $jobs.Values | Remove-Job
 $capJobs | Stop-Job -PassThru | Remove-Job   # close the caption windows with the runs
 Get-CimInstance Win32_Process -Filter "Name = 'pwsh.exe'" | Where-Object { $_.CommandLine -match 'Show-TestCaption' -and $_.CommandLine -match [regex]::Escape($out) } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }
@@ -260,12 +313,22 @@ foreach ($k in ($logSrc.Keys | Sort-Object)) {
 $bg = Join-Path $Work "$($s.table.work_folder)\review\photo\le.png"
 if (-not (Test-Path $bg)) { $bg = Join-Path $Work "$($s.table.work_folder)\$($s.table.playfield_image)" }
 python -X utf8 (Join-Path $PSScriptRoot 'plot_tracks.py') ($logs -join ';') $bg (Join-Path $out 'tracks') $spec
-$shotsRc = $LASTEXITCODE
+$plotCode = $LASTEXITCODE
 # lamps: every playfield lamp lit by the ROM, at its drawn place, in its colours (check_lamps.py; the harness's lamp watch)
 $lampArgs = @(($logs -join ';'), $spec, '--out', (Join-Path $out 'lamps.txt'))
 $rt = Join-Path (Split-Path $vpx.FullName) 'roundtrip'   # the built .vpx converted back (Build-Table step 5): its light colours
 if (Test-Path $rt) { $lampArgs += @('--pack', $rt) }
 python -X utf8 (Join-Path $PSScriptRoot 'check_lamps.py') @lampArgs
-$lampRc = $LASTEXITCODE
-if ($lampRc -eq 2) { $lampRc = 0 }   # a build from before the lamp watch: nothing to check
-exit ([Math]::Max($shotsRc, $lampRc))
+$lampCode = $LASTEXITCODE
+if ($lampCode -eq 2) { $lampCode = 0 }   # a build from before the lamp watch: nothing to check
+# every run's log, reviewed: script errors, dialogs, missing files and sounds, plugin errors (Gary, 2026-12-21: "you
+# should be looking at the logs after you run a test"). Only this test's runs, not older tags beside them
+''
+$runDirs = @($logSrc.Keys | Sort-Object | ForEach-Object { Join-Path $out "run$_" } | Where-Object { Test-Path $_ })
+$reviewCode = 0
+if ($runDirs) { & (Join-Path $PSScriptRoot 'Review-RunLogs.ps1') -RunDir $runDirs; $reviewCode = $LASTEXITCODE }
+if ($reviewCode) { 'LOG REVIEW FAILED: script errors or dialogs in this test (table above); the shot results may not mean what they say' }
+# exit: 1 = a shot (plot_tracks) or a lamp (check_lamps) FAILed, else 3 = the log review found script errors or a dialog, else 0
+if ($plotCode) { exit $plotCode }
+if ($lampCode) { exit $lampCode }
+exit $(if ($reviewCode) { 3 } else { 0 })

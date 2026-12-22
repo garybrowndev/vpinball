@@ -777,7 +777,7 @@ def build_script(spec, autotest=False):
             say('\tIf e Then Debug.Print "BLD coil %d %s kick, balls " & %s.Balls' % (lk['coil'], lk['name'], bs))
         say('\t%s.SolOut e' % bs)
         if autotest:   # 3 s after a kick, no ball may still sit at the exit (#47: the crypt ball never left a too-narrow hood)
-            say('\tIf e And %s.Balls >= 0 Then vpmTimer.AddTimer 3000, "BldExitCheck%s \'"' % (bs, lk['name']))
+            say('\tIf e And %s.Balls >= 0 Then vpmTimer.AddTimer 3000, "BldExitCheck%s"' % (bs, lk['name']))   # core.vbs runs it as Execute cb & " " & arg: a trailing ' commented the argument out (every exit check errored since r73)
         say('End Sub')
         if autotest:
             ex = {p['name']: p for p in spec['parts']}[lk['exit']]
