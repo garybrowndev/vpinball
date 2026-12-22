@@ -36,7 +36,8 @@ param(
    [int]$MaxServerCopies = 3,   # Gary, 2026-12-21: at most 3 VPX on SERVER at once, all sessions counted (4 froze his RDP)
    [string]$Work = 'F:\Spike2\builder',
    [string]$Ini = 'F:\Spike2\builder\test\server-test.ini',
-   [string]$PinMameBase = 'F:\Spike2\builder\pinmame-test'   # roms junction + nvram the runs copy
+   [string]$PinMameBase = 'F:\Spike2\builder\pinmame-test',   # roms junction + nvram the runs copy
+   [switch]$Suite   # the pre-install suite (Suite-Test.ps1): AT_SUITE=1 on every copy, then suite_report.py instead of plot_tracks
 )
 $ErrorActionPreference = 'Stop'
 $skill = Split-Path $PSScriptRoot -Parent
@@ -101,6 +102,7 @@ if (-not ($PSBoundParameters.ContainsKey('Runs') -or $PSBoundParameters.Contains
 $total = $Runs + $CabinetRuns
 if ($total -lt 1) { throw 'nothing to run' }
 $items = Join-Path $out 'test-items.json'
+$buildDir = $out   # build-info.json, test-items.json, spec.json
 $env:AT_SCENARIO = ''
 $cases = [ordered]@{}
 if ($Scenario) {
@@ -289,18 +291,18 @@ for ($k = 0; $k -lt $Runs; $k++) {
    Set-Content -Path $runIni -Value $txt -Encoding utf8
    $before = @(Get-Process VPinballX* -ErrorAction SilentlyContinue | ForEach-Object Id)
    $jobs[$k] = Start-Job -ScriptBlock {
-      param($i, $v, $n, $p, $sec, $shard, $shards)
-      $env:AT_SHARD = $shard; $env:AT_SHARDS = $shards
+      param($i, $v, $n, $p, $sec, $shard, $shards, $suite)
+      $env:AT_SHARD = $shard; $env:AT_SHARDS = $shards; $env:AT_SUITE = $(if ($suite) { '1' } else { '' })
       & pwsh -NoProfile -File $i -Command Play -Source $v -Ini $n -PrefPath $p -TimeoutSec $sec 2>&1
-   } -ArgumentList $invoke, $runVpx, $runIni, (Join-Path $rd 'pref'), $Seconds, $k, $total
+   } -ArgumentList $invoke, $runVpx, $runIni, (Join-Path $rd 'pref'), $Seconds, $k, $total, [bool]$Suite
    $slotOf[$k] = $slot
    $logSrc[$k] = Join-Path $rd 'pref\vpinball.log'
    # a caption window under the copy: which test item is running, in a plain sentence, and the time left (Gary,
    # 2026-12-21). A job, so it stays tracked and is stopped below
    $capJobs += Start-Job -ScriptBlock {
-      param($c, $lg, $it, $k, $n, $sec, $x)
-      & pwsh -NoProfile -STA -File $c -Log $lg -Items $it -Run $k -Runs $n -Seconds $sec -X $x -Y 900 -Width 360 2>&1
-   } -ArgumentList $cap, $logSrc[$k], $items, $k, $total, $Seconds, $x
+      param($c, $lg, $it, $k, $n, $sec, $x, $su)
+      & pwsh -NoProfile -STA -File $c -Log $lg -Items $it -Run $k -Runs $n -Seconds $sec -X $x -Y 900 -Width 360 -Suite:$su 2>&1
+   } -ArgumentList $cap, $logSrc[$k], $items, $k, $total, $Seconds, $x, [bool]$Suite
    "run${k}: SERVER slot $slot (x $x) at $((Get-Date).ToString('HH:mm:ss'))"
    for ($i = 0; $i -lt 5; $i++) { Start-Sleep -Seconds 1; Step-Watch }   # stagger, and let this copy show up before the next count
    $new = @(Get-Process VPinballX* -ErrorAction SilentlyContinue | Where-Object { $_.Id -notin $before } | ForEach-Object Id)
@@ -344,7 +346,12 @@ foreach ($k in ($logSrc.Keys | Sort-Object)) {
 }
 $bg = Join-Path $Work "$($s.table.work_folder)\review\photo\le.png"
 if (-not (Test-Path $bg)) { $bg = Join-Path $Work "$($s.table.work_folder)\$($s.table.playfield_image)" }
-python -X utf8 (Join-Path $PSScriptRoot 'plot_tracks.py') ($logs -join ';') $bg (Join-Path $out 'tracks') $checks
+if ($Suite) {   # the pre-install suite's own report (shot windows, n/N made, ends, drops; script errors fail it loudly)
+   $bspec = Join-Path $buildDir 'spec.json'; if (-not (Test-Path $bspec)) { $bspec = $spec }
+   python -X utf8 (Join-Path $PSScriptRoot 'suite_report.py') ($logs -join ';') $bg (Join-Path $out 'suite') $bspec $buildDir
+} else {
+   python -X utf8 (Join-Path $PSScriptRoot 'plot_tracks.py') ($logs -join ';') $bg (Join-Path $out 'tracks') $checks
+}
 $plotCode = $LASTEXITCODE
 # every run's log, reviewed: script errors, dialogs, missing files and sounds, plugin errors (Gary, 2026-12-21: "you
 # should be looking at the logs after you run a test"). Only this test's runs, not older tags beside them

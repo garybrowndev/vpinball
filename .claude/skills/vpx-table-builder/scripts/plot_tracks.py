@@ -37,9 +37,10 @@ def parse(log):
     hops = []
     rescues = []
     for l in lines[start:]:
-        if 'Runtime error' in l or 'Compile error' in l:   # a script error during the run fails it (lesson 54: BldExitCheck errored on every call, unseen)
-            k = l.split(' error', 1)[1].strip()
-            SCRIPT_ERRORS[k] = SCRIPT_ERRORS.get(k, 0) + 1
+        for kind in ('Runtime error', 'Compile error'):   # a script error fails the run (lesson 54: BldExitCheck errored on every call, unseen; r81: a broken script stops the harness)
+            if kind in l:
+                e = kind + l.split(kind, 1)[1]
+                SCRIPT_ERRORS[e.strip()] = SCRIPT_ERRORS.get(e.strip(), 0) + 1
         m = AT.search(l)
         if not m:
             continue
@@ -227,7 +228,7 @@ def main(log, bg, stem, spec=None):
         print('FAIL ' + msg)
     fails += len(TRAPPED)
     for msg, n in sorted(SCRIPT_ERRORS.items()):
-        print('FAIL script error x%d: Runtime error %s' % (n, msg))
+        print('FAIL script error x%d: %s' % (n, msg))
     fails += len(SCRIPT_ERRORS)
     print('%d balls caught before a drain (RESCUE)' % len(rescues))
     print('%d paths' % len(tracks))
