@@ -1,7 +1,9 @@
 {
  "_about": "Elvira's metal guides, gargoyle brackets, posts, rubbers and screws (m7-looks-plan.md, L10, second half). Numbers only: photos and results stay under 'root', never in git. Read by scripts/hardware_look.py, like looks-hardware.json. VPX units (47.06 = 1 inch), h = height above the playfield.",
  "_gen_table": [
-  "Nothing to add: hardware_look.make() reads every looks-hardware*.json of the title. Build-Table.ps1: this file belongs into the generator hash.",
+  "looks_build.py: one more kind in looks-ehoh.json's 'add' list, by hardware_look: r = hardware_look.make(spec_path, work_dir, out_dir, GROUP) after the pack's parts are written; names += r['parts']; stop when r['missing'] is not empty. One call does every looks-hardware*.json of the title.",
+  "Before it, when the spec, looks-plastics.json or this file changed: hardware_look.py build <this file> (Blender, about 5 seconds). make() says so in r['missing'] if it was forgotten: rails and posts are cut from the spec.",
+  "Build-Table.ps1: hardware_look.py, hardware_mesh.py, pack_view.py and the looks-hardware*.json files belong into the generator hash.",
   "'parts' only changes what is drawn. Every wall, post and rubber keeps its collision; no name, place or physics value is touched."
  ],
  "_rule": "What is seen stands where the ball hits: a rail's face is the wall's own outline, a post has the spec's radius, a rubber's outside is the spec's radius + thickness, a bracket's front is the front of VPX's target. Where the real part differs it is said below.",
@@ -84,11 +86,11 @@
    "smooth": 40,
    "items": [
     {
-     "shape": {"rail": "wall:TopLeftArc", "from": 3, "to": 25, "thick": 3, "h": [0, 52], "cell": "brushed", "top": "edge"},
+     "shape": {"rail": "wall:TopLeftArc", "from": [430, 0], "to": [101, 914], "thick": 3, "h": [0, 52], "cell": "brushed", "top": "edge"},
      "_h": "estimated: the same strip as TopRightArc; in both overhead photos the strongest edge on two of its four stretches is at 50 to 54"
     },
     {
-     "shape": {"rail": "wall:TopRightArc", "from": 2, "to": 23, "thick": 3, "h": [0, 53.5], "cell": "brushed", "top": "edge"},
+     "shape": {"rail": "wall:TopRightArc", "from": [925.7, 592], "to": [680, 0], "thick": 3, "h": [0, 53.5], "cell": "brushed", "top": "edge"},
      "_h": "measured: its bright upper edge at seven places in both overhead photos, 51.5 to 56.5"
     },
     {"shape": {"rail": "wall:LeftOrbitDivider", "thick": 3, "h": [0, 45.5], "cell": "brushed", "top": "edge"}, "_h": "estimated: just under the plate that stands over it (InnerOrbit 50)"},
@@ -103,15 +105,18 @@
     {"shape": {"rail": "wall:TopLaneGuideL", "thick": 3, "h": [0, 46], "cell": "brushed", "top": "edge"}, "_h": "estimated: under the hood"},
     {"shape": {"rail": "wall:TopLaneGuideR", "thick": 3, "h": [0, 50], "cell": "brushed", "top": "edge"}, "_h": "spec"},
     {
-     "shape": {"rail": "wall:TrunkBackGuide", "from": 1, "to": 4, "thick": 3, "h": [0, 46.5], "cell": "brushed", "top": "edge"},
-     "_h": "estimated: just under the plate that stands over it (LeftPlanks 51)"
+     "shape": {"rail": "wall:TrunkBackGuide", "from": [84, 838], "to": [99, 922], "thick": 3, "h": [0, 46.5], "cell": "brushed", "top": "edge"},
+     "_h": "estimated: just under the plate that stands over it (LeftStrip99 51)"
     },
     {"shape": {"rail": "wall:CryptRightWall", "thick": 3, "h": [0, 28], "cell": "brushed", "top": "edge"}, "_h": "measured: its upper edge in both overhead photos (22 to 30 and 26 to 34)"},
     {
-     "shape": {"rail": "wall:RightBankBlockTop", "from": 2, "to": 6, "thick": 3, "h": [0, 50], "cell": "brushed", "top": "edge"},
+     "shape": {"rail": "wall:RightBankBlockTop", "from": [784, 1049], "to": [866, 880], "thick": 3, "h": [0, 50], "cell": "brushed", "top": "edge"},
      "_h": "measured: beside the sleeve in 39774039; both overhead photos 46 to 54"
     },
-    {"shape": {"rail": "wall:GargoyleBracketL", "from": 0, "to": 4, "thick": 3, "h": [0, 45], "cell": "brushed", "top": "edge"}, "_h": "spec; its left face is LookRampMetalParts' guide"},
+    {
+     "shape": {"rail": "wall:GargoyleBracketL", "from": [664, 663], "to": [645, 813], "thick": 3, "h": [0, 45], "cell": "brushed", "top": "edge"},
+     "_h": "spec; its left face is LookRampMetalParts' guide"
+    },
     {"shape": {"rail": "wall:GargoyleBracketR", "thick": 3, "h": [0, 45], "cell": "brushed", "top": "edge"}, "_h": "spec"},
     {"kit": "cap", "at": "targets:sw45,sw46"},
     {"kit": "capShort", "at": "targets:sw74,sw75"},
@@ -128,10 +133,10 @@
       [813.8, 1291, "plate:RightTargets23"],
       [799.1, 187.6, "plate:LaneRight26"],
       [567.3, 345.8, "plate:SaleSign32"],
-      [31.1, 744.3, "plate:LeftStripFaces"],
-      [25.8, 828.5, "plate:LeftStripFaces"],
-      [30.1, 917.3, "plate:LeftStripFaces"],
-      [91.5, 911.3, "plate:LeftStripFaces"],
+      [31.1, 744.3, "plate:LeftStrip99"],
+      [25.8, 828.5, "plate:LeftStrip99"],
+      [30.1, 917.3, "plate:LeftStrip99"],
+      [91.5, 911.3, "plate:LeftStrip99"],
       [708.9, 127.9, "plate:LaneHood2"],
       [708.9, 184.3, "plate:LaneHood2"],
       [617.6, 127.5, "plate:LaneHood1"],

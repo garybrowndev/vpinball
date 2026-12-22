@@ -18,8 +18,9 @@ The JSON (titles/<title>/looks-hardware.json):
                          shapes may be "r+4", "t", "h-5": r = the part's radius (post_r), t = its rubber's thickness, h = its height.
                          {"ring": {"out": "r+t", "tube": 5, "h": 28}} a rubber ring whose outside is where the ball meets it ("high": half its height,
                          where that differs);
-                         {"rail": "wall:<name>", "from": 3, "to": 25, "thick": 3, "h": [0, 47]} sheet steel whose face is that stretch of
-                         the wall's outline (no from/to: all round), lying inside the wall: what is seen is exactly what the ball hits
+                         {"rail": "wall:<name>", "from": [x, y], "to": [x, y], "thick": 3, "h": [0, 47]} sheet steel whose face is the wall's
+                         outline from corner to corner in the spec's order (without: all round), lying inside the wall: what is seen
+                         is exactly what the ball hits
   targets                pictures for VPX's own target meshes: the face cut out of a photo by its four corners (top left, top right, bottom
                          right, bottom left as seen from the front), the rest of the mesh in plain colours
   materials, parts       as in the pack files; names may end in *. "image": "@name" = made here
@@ -180,6 +181,8 @@ class Places:
         if isinstance(v, (int, float)):
             return float(v)
         m = re.match(r'plate:(\w+)([+-][\d.]+)?$', v)
+        if m[1] not in self.plates:
+            raise LookupError('looks-plastics.json has no plate %s any more' % m[1])
         return self.plates[m[1]]['height'] + float(m[2] or 0)
 
     def at(self, a):
@@ -216,6 +219,11 @@ class Places:
         q, n = np.array(q, float), len(q)
         side = 1 if sum(q[i - 1][0] * q[i][1] - q[i][0] * q[i - 1][1] for i in range(n)) > 0 else -1
         a, b = s.get('from', 0), s.get('to', n)
+        if isinstance(a, list):                                # places, not point numbers: they outlive a wall that gets more points
+            for v in (a, b):
+                if np.hypot(*(q - v).T).min() > 8:
+                    raise LookupError('%s has no corner near %s any more: give the rail new ends' % (p['name'], v))
+            a, b = (int(np.hypot(*(q - v).T).argmin()) for v in (a, b))
         w = q[[i % n for i in range(a, b + 1)]] if b > a else q[[i % n for i in range(a, b + n + 1)]]
         d = np.diff(w, axis=0)
         d /= np.linalg.norm(d, axis=1)[:, None]
@@ -320,8 +328,12 @@ def put(J, folder, pack, group):
     f = os.path.join(src, 'work', 'job.json')                  # the meshes are made from the spec's walls, posts and rubbers: still the same ones?
     if J['meshes'] and os.path.exists(f):
         was = load(f)
-        now = {m['name']: m for m in json.loads(json.dumps(jobs(J, folder, was['cells'])['meshes']))}
         old = {m['name']: m for m in was['meshes']}
+        try:
+            now = {m['name']: m for m in json.loads(json.dumps(jobs(J, folder, was['cells'])['meshes']))}
+        except LookupError as e:
+            done['missing'].append(str(e))
+            now = {}
         for n in now:
             if n in old and now[n] != old[n]:
                 done['missing'].append('%s.glb is older than the spec, looks-plastics.json or this JSON: run hardware_look.py build' % n)
