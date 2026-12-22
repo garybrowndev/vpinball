@@ -18,9 +18,9 @@ Playfield, house, crypt, trunk, signs, apron, slings and film strips stand where
 | 2 | **White hit targets** in front of the gargoyles, 5 to 10 times too bright | sw45 (362,459), sw46 (495,446), sw74 (627,822), sw75 (745,864) | L10 (target faces: house worker) | Faces as for the other eight. In the photo a shiny steel hood hangs over each and a green face shows below it |
 | 3 | **White flippers with red rubber** | (276,1776), (592,1776) | claude/elvira-plastics (L10) | Yellow bat, dark grey rubber: photo 223,196,31 |
 | 4 | **All ramp steel is 3 times too dark**, the U-turn's bowl 5 times. In VPX (l6a.jpg) flaps and brackets are black | LookRampLeftSteel, LookRampMetalParts, the bowl at x 45 to 165, y 20 to 130 (bright brushed steel, in the player's top left corner) | claude/elvira-ramps-look-96873f | Material RampSteel is a mirror (type 1) and has only a dark sky to reflect. Try type 0 with the brushed picture brightened to the photo's 98,98,100, or some `disable_lighting_top` |
-| 5 | **Grey veil over the upper half**, all prints lose contrast there | VPX still, under the clear covers and the house | light session | It is on this already (veil builds). Judge it with the corrected camera |
+| 5 | **Grey veil over the upper half**, all prints lose contrast there | VPX still, under the clear covers and the house | light session | It is on this already (veil builds). Part of it is there with the lamps off: the crypt's upright front is grey with vertical streaks, the roof above it clean. Screen-space reflection 1.0 smears upright prints (looks-light.md), so 0.5 or off should show there first (not tested) |
 | 6 | **Halos of the red domes** are as wide as the plastics, they redden the cabinet side | L184, L186, L188, L191, L195 (intensity 5, radius 140) | light session | Smaller and weaker; in the photo only the dome glows, with a yellow spot |
-| 7 | **Black speckles** beside the FOR SALE sign, in every still from l2a on | about (480,345), left edge of the sign and the floor below it: 39 pixels in l2a, 927 since the sign came in (l5a, l6a) | light session with claude/elvira-looks | Cause unknown. Pitch black single pixels look like a bad number in a screen effect (estimated): switch AO, then SSR off to find it. Pl_SaleSign52 and GI bulb L174_10 (489,379) are there |
+| 7 | **Black speckles** at the FOR SALE sign, only while lamps are lit | about (480,345), left edge of the sign and the floor below it: 39 pixels in l2a, 927 since the sign came in (l5a, l6a), none with the lamps off | light session | A lit lamp makes them: find it by lighting half the range at a time. Nearest known: GI bulb L174_10 (489,379) |
 | 8 | **13 light beams drawn as wires**, some stand on the film strips and in front of the skull | sw34, sw35, sw39, sw40, sw41, sw43, sw71, sw76, CryptEnter, TrunkEnter, TrunkMouth, HouseTop, Backdoor | claude/elvira-looks | **Tried, works:** `visible` false. The spec's own sources call them optos. The real rollovers (sw1, 2, 5, 6, 32, 63, 64, 83, 22) stay |
 | 9 | **White posts and white rubbers** everywhere; the machine has black rubber on dark or steel posts | 18 posts, 17 rubbers; most seen: Post_TopLane* (629 to 811, 121 to 212), LOutlaneAdj (43,1325), ROutlaneAdj (834,1325), TrunkPlateBand (67,1302), RightBankTop (801,1056) | claude/elvira-plastics (L10) | Material only: dark post, black rubber |
 | 10 | **Top lanes:** flat teal slabs on white posts | LaneHood1 to 3, x 600 to 811, y 120 to 215 | claude/elvira-plastics (L10) | Ribbed see-through teal guides with a screw at each end |
@@ -58,7 +58,8 @@ windows now. Twelve GI bulbs stand inside solid walls: L173, L173_1 to _4, L172_
 
 Gary sees the Legacy view of the cabinet's ini on a 3840 x 2160 screen, turned 270. Checked against the cabinet's own still of this table: 71 inserts,
 0.1 px rms. A portrait still shows the same picture only with **ViewCabRotation 0, ViewCabFOV 50.942, ViewCabScaleX 1.2, ViewCabScaleY 1.05** (the lens
-counts along the picture's height, and the scales along the screen). `server-cabview.ini` had only the rotation changed: up to 307 px off.
+counts along the picture's height, and the scales along the screen). `server-cabview.ini` had only the rotation changed: up to 307 px off. The corrected values are proven in VPX: `l6a-gary-view-lamps-off.jpg`, 69 inserts,
+no shift measurable.
 With rotation 270, PlayerX moves the picture up and down, PlayerY sideways.
 
 M7.1 keeps today's view. After he has seen it, Gary may choose (pictures: `view-*.png`, all three in `views.png`):
@@ -67,7 +68,7 @@ M7.1 keeps today's view. After he has seen it, Gary may choose (pictures: `view-
 |:--|:--|:--|:--|:--|
 | today | as in his ini | 85 %, turret 75 %; the top 247 px are cut | as now | last 96 px cut |
 | whole-house-5 | ViewCabScaleX 1.00, ViewCabPlayerX 83 | all | 5 % shorter, same width | last 144 px cut |
-| whole-house-10 | ViewCabScaleX 0.95, ViewCabPlayerX 24 | all | 9.5 % shorter, same width | all of it shows |
+| whole-house-10 | ViewCabScaleX 0.95, ViewCabPlayerX 24 | all | 9.5 % shorter, same width | all of it shows, with a strip of 56 px of backdrop below it |
 
 Shifting alone (PlayerX 142) shows the whole house too, but pushes the apron off the screen.
 
