@@ -40,6 +40,7 @@ comparison pictures and the finished models stay on SERVER in the title's work f
 | Blender stopped at 24,000 triangles instead of 3,000 | A vertex weight of 0 means "never touch" | Weights never reach 0 (`reduced`) |
 | Smart UV Project cut a small rough figure into hundreds of pieces | Its angle limit breaks at every fold | `toy_mesh.atlas`: patches grow while they stay nearly flat; what would lie over itself becomes a patch of its own |
 | A jagged line along the arms | The shadow estimate looked farther (8 units) than `within` reaches | Set `toy_mesh.WIDE` before colouring |
+| Dark specks on a light arm | A hair-thin fold painted over its big neighbour | `bake` paints the large triangles first and never overpaints a covered place |
 | Texture places that are not numbers | One triangle without area | It takes its neighbours' direction; `write_glb` refuses such numbers |
 | Python took minutes for one mesh | Every point tested every part | `within` skips parts that are far away; `field` works only near the surface |
 | Blender at low priority never finished | Game tests fill all cores | Normal priority, 3 threads. The helper uses the graphics card only while no VPinballX runs |

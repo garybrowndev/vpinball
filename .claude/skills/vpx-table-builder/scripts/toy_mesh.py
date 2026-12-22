@@ -480,9 +480,11 @@ def atlas(V, T, size, pad=3, cone=.45):
 def bake(V, T, UV, size, colour, margin=6, over=2):
     """fill the texture: every texel's place on the model goes to colour(p, n) -> rgb 0..1"""
     n = size * over
-    pos, nrm, hit = np.zeros((n, n, 3)), np.zeros((n, n, 3)), np.zeros((n, n), bool)
+    pos, nrm, hit = np.zeros((n, n, 3)), np.zeros((n, n, 3)), np.zeros((n, n), np.int8)         # hit: 1 = by a triangle's margin, 2 = inside one
     N = normals(V, T)
-    for t in T:
+    e = UV[T]
+    big = np.abs((e[:, 1, 0] - e[:, 0, 0]) * (e[:, 2, 1] - e[:, 0, 1]) - (e[:, 2, 0] - e[:, 0, 0]) * (e[:, 1, 1] - e[:, 0, 1]))
+    for t in T[np.argsort(-big, kind='stable')]:                             # the large ones first: a hair-thin fold must not paint over its neighbour
         a = UV[t] * n - .5
         x0, y0 = np.maximum(np.floor(a.min(0)).astype(int) - 1, 0)
         x1, y1 = np.minimum(np.ceil(a.max(0)).astype(int) + 2, n)
@@ -492,10 +494,11 @@ def bake(V, T, UV, size, colour, margin=6, over=2):
             continue
         w1 = ((X - a[0, 0]) * (a[2, 1] - a[0, 1]) - (a[2, 0] - a[0, 0]) * (Y - a[0, 1])) / d
         w2 = ((a[1, 0] - a[0, 0]) * (Y - a[0, 1]) - (X - a[0, 0]) * (a[1, 1] - a[0, 1])) / d
-        ok = (w1 >= -.02) & (w2 >= -.02) & (w1 + w2 <= 1.02)
+        rank = np.where((w1 >= 0) & (w2 >= 0) & (w1 + w2 <= 1), 2, np.where((w1 >= -.02) & (w2 >= -.02) & (w1 + w2 <= 1.02), 1, 0))
+        ok = rank > hit[y0:y1, x0:x1]
         w = np.stack([1 - w1[ok] - w2[ok], w1[ok], w2[ok]], 1)
-        pos[Y[ok], X[ok]], nrm[Y[ok], X[ok]], hit[Y[ok], X[ok]] = w @ V[t], w @ N[t], True
-    img = np.zeros((n, n, 3))
+        pos[Y[ok], X[ok]], nrm[Y[ok], X[ok]], hit[Y[ok], X[ok]] = w @ V[t], w @ N[t], rank[ok]
+    img, hit = np.zeros((n, n, 3)), hit > 0
     P, M = pos[hit], nrm[hit]
     M /= np.maximum(np.linalg.norm(M, axis=1), 1e-9)[:, None]
     img[hit] = np.concatenate([colour(P[i:i + 200000], M[i:i + 200000]) for i in range(0, len(P), 200000)])
