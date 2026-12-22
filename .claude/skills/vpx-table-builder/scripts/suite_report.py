@@ -275,6 +275,7 @@ FLIP = {}   # flipper geometry for end_where(): set by main() from the spec
 def set_flippers(spec):
     """Where a ball passes between the bats without either one able to touch it: tip to tip less a ball radius (25) on each
     side, at the raised tips' height and just above the resting tips (the harness catches the ball right below them)."""
+    FLIP['lane_x'] = next((p['x'] - 47 for p in spec['parts'] if p.get('role') == 'impulse_plunger'), 850)   # the shooter lane's left wall, from the plunger in it (Elvira: 897 - 47)
     FLIP['lane'] = spec.get('suite', {}).get('lane_switch')   # the shooter lane's switch: a served ball, not the shot
     f = {p['name']: p for p in spec['parts'] if p['type'] == 'flipper'}
     l, r = f['LeftFlipper'], f['RightFlipper']
@@ -328,7 +329,7 @@ def end_where(track):
     if not track['pts']:
         return 'no path'
     x, y = track['pts'][-1]
-    if x >= 850 and y > 1450:
+    if x >= FLIP.get('lane_x', 850) and y > 1450:
         return 'shooter lane'
     first = first_arrival(track['pts'])
     if first:
