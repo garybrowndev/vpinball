@@ -19,7 +19,8 @@
   "teal": {"size": [32, 32], "color": "#0c4a55"},
   "boss": {"size": [64, 64], "draw": "round", "color": "#0f5661", "color2": "#2f9aa2", "n": 2},
   "bossTop": {"size": [32, 32], "color": "#17707a", "map": "top"},
-  "dark": {"size": [64, 48], "draw": "brushed", "color": "#55565c", "spread": 5},
+  "brushed": {"size": [128, 96], "draw": "brushed", "color": "#747276", "spread": 6},
+  "steelTop": {"size": [32, 32], "draw": "brushed", "color": "#9e9ca6", "spread": 5},
   "chrome": {"size": [32, 32], "color": "#a9afb6"},
   "steel": {"size": [32, 32], "draw": "brushed", "color": "#7f8286", "spread": 5},
   "cross": {"size": [64, 64], "draw": "cross", "map": "top", "color": "#aeb5bc", "color2": "#46545e"}
@@ -51,7 +52,7 @@
    "smooth": 40,
    "items": [
     {
-     "shape": {"slab": [[479.6, 61], [523.3, 77.8], [517.3, 95.2], [469.1, 84.7], [470.9, 72.2]], "h": [48, 50], "cell": "dark"},
+     "shape": {"slab": [[479.6, 61], [523.3, 77.8], [517.3, 95.2], [469.1, 84.7], [470.9, 72.2]], "h": [48, 50], "cell": "brushed", "top": "steelTop"},
      "at": [[0, 0, 0]],
      "_what": "the control gate's plate",
      "_src": "web-ref/house/place-without-house_whole_281s.jpg, its camera from 10 known places (2 to 6 px off, one 11): corners at height 50 (estimated: the level of the plates round it; 10 higher moves it 8 toward the player). p17 draws the bracket at 458 to 562, 50 to 128"
@@ -64,7 +65,7 @@
  "targets": {},
  "materials": {
   "Hw3Plastic": {"_why": "hard clear plastic, drawn solid", "roughness": 0.85, "glossy_color": 8421504, "clearcoat_color": 4210752},
-  "Hw3Steel": {"_why": "as Hw2Steel", "type": 1, "roughness": 0.45, "glossy_image_lerp": 1.0}
+  "Hw3Steel": {"_why": "the values of Hw2Steel (looks-hardware2.json): not a VPX metal, that comes out black", "base_color": 11842740, "roughness": 0.55, "glossy_color": 5263440, "glossy_image_lerp": 1.0, "clearcoat_color": 2105376, "edge": 0.6}
  },
  "parts": {},
  "photos": {
