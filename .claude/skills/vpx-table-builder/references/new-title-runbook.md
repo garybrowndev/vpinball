@@ -148,7 +148,9 @@ lanes are still walled in (33, 40, 50, 52). So expect some work by hand where th
 **Since the afternoon of the same day spinners, holes, drop targets, gates and up-posts come in too** (`figures.md` has the count for all three manuals). For Elvira that is the
 spinner, the crypt hole and the top right gate, again from the manual alone. Played on SERVER (`F:\Spike2\builder\draft-devices\ehoh\build\d1`): basic check 10 of 10, 126 of 126
 drops came back, log clean. A ball rolled into the hole three times: the game saw 86, fired coil 17 about 1.5 s later, and the ball crossed to the left bank each time. The spinner
-closed 81 three of three. The gate let three balls through to the top lanes and stopped three from behind. No flipper shot at them has been tested.
+closed 81 three of three. The gate let three balls through to the top lanes and stopped three from behind.
+The longer play test (`build\d2`): all 27 switches in the draft closed, no ball trapped, only the skill shot's lamp 183 never lit. Of its flipper shots, every 10 % of the bats three times, one reached
+the spinner and none the hole. The other two drafts build, but can't be played here: their ROM sets aren't on SERVER.
 
 The table above is the draft before that: M2 without holes and spinner, on walls that were first drawn in M3. What it can't do: the left loop 32 is a dead end at the house, and the right
 loop 83 leads into the top lanes both ways, where a gate was drawn (one-way since then). No ramps, locks, drop target, motors; ground under a

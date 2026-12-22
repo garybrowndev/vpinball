@@ -616,9 +616,10 @@ def pop_start(spec, p):
 
 def lane_start(spec, p):
     """Where the switch sweep lets a ball at a rollover go, and how fast: 45 above it, nearer when a wall is there, else from the first side that has floor,
-    toward the switch. A ball that starts in a wall is pushed through it (left loop of the draft, 2026-12-22). A ramp's switch and a hole's are left as they were."""
+    toward the switch. A ball that starts in a wall is pushed through it (left loop of the draft, 2026-12-22), or lies in it for ever (the draft's hole under a hood,
+    the same day). A ramp's switch is left as it was."""
     x, y = p['x'], p['y']
-    if p['type'] == 'trigger' and not p.get('surface') and inside_any_wall(spec, x, y - 45, 20):
+    if (p['type'] == 'trigger' or p.get('role') == 'vuk') and not p.get('surface') and inside_any_wall(spec, x, y - 45, 20):
         for d in (35, 28):
             if not inside_any_wall(spec, x, y - d, 20):
                 return x, y - d, 0, 3
