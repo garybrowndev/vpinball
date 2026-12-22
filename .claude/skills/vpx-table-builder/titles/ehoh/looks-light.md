@@ -129,7 +129,7 @@ must expect them. Everything else is a changed value.
    ```
    Look at each still too, and at `138-148` (windows) and `180-195` (flashers). The stills show Stern's photo: they stay on F:.
 2. **Numbers that must pass** (`test.limits`): brightness of the art under GI 0.9 to 1.6 (1 = its own colour) · darkest 5 % at least 0.6 of the median, brightest at most
-   1.8 · under 2 % of the points without light · colour error at most 4 · under 1 % clipped · at most 3 inserts weaker than 2.0 times dark or 1.6 times GI.
+   1.8 · under 2 % of the points without light · colour error at most 4 · under 1 % clipped · at most 3 inserts weaker than 2.0 times dark or 3.0 times GI (section 9).
 3. **Speed** (cabinet, about 6 min):
    ```powershell
    pwsh -File scripts/Measure-Speed.ps1 -Title ehoh -Rev <rN> -PlayRev <rNtest> -Tag light1
@@ -151,7 +151,7 @@ passes 17 of 17. Without the fills, with the old colour table, and with undimmed
 | Colours moved | at most 2 | 0.63 / 0.46 | 0.78 / 0.76 |
 | Colour strength | 0.9 to 1.1 | 0.97 / 0.97 | 0.99 / 0.99 |
 | Points without light, % | at most 2 | 0.00 / 0.16 | 0.49 / 0.49 |
-| Weak inserts, against dark / against GI | at most 3 | 0 / 0 | 2 / 1 |
+| Weak inserts, against dark / against GI (by the old spot in the middle, limits 2.0 and 1.6) | at most 3 | 0 / 0 | 2 / 1 |
 
 On SERVER it was 17 of 19 at first: 5 and 4 weak inserts. All of them (L11, L14, L99, L99_1, L132) lie under parts that cover them on the real machine too, so `test.hidden_inserts` takes them out of the
 count. The two weak ones on the cabinet are L133 (1.3) and L37 (1.9).
@@ -252,3 +252,70 @@ Pictures (SERVER only, they show Stern's photo): `review\looks\veil-*.jpg`. Copi
   To get the cabinet's number of pixels: landscape, 1920 x 1080, rotation 270, `AAFactor = 2.0` (drawn at 3840 x 2160, then halved).
 - In those upright stills the same lines are rows of black dots. They may be the "black speckles" of looks-review.md; not proven, those sat higher up at the sign.
 - Seen in passing: a tiny black spot low on the ball on the open playfield, in some stills of every setting. Cause not looked for.
+
+## 9. How much brighter a lit insert must be (2026-12-22, for question 37)
+
+**The limit is 3.0 times** (`insert_lit_to_gi`; at most 3 inserts may be weaker). It was 1.6, a number without a source. r187m71 passes it: none of 68 weaker, middle 4.7. **r206m72 (M7.2) fails it: 62 of 68,
+middle 2.3.** A lower limit has no reason on its side.
+
+**Real machines.** Stern's own photos don't help: every insert is lit in them. Four frames of owners' videos show twins side by side, one lit and one not, with the general lighting on
+(`source\web-ref`, SERVER only). Brightness on the screen, lit against unlit:
+
+| Frame | Pair | Bright part of the face | Whole face |
+|:--|:--|--:|--:|
+| `sides\left-side_le_basement...384s` | White: 24 and 36 against the dial's 36 | 5.5, 5.5 | 7.3, 7.2 |
+| `trunk\trunk_open_le_385s` | The same | 3.6, 3.6 | 5.1, 5.0 |
+| `gargoyle\house-pair_from-high...39s` | Green: G against O | 3.7 | 4.7 |
+| `signs\beast-booster_from-above...436s` | Red: HAND against OF | 25 | 20 |
+
+- **The pairs are fair:** at 390 s the three white ones are all unlit, and within 3 % of each other.
+- **They are lower bounds:** 40 to 70 % of each lit face is clipped in at least one colour. The other way round, a phone's contrast curve can add a little; with an assumed exponent of 1.2, 3.6 would be 2.9. So 3.0 is the safe floor.
+- **Second reason, from our own stills:** unlit twins differ among themselves, because the general lighting isn't even: 1.2 times in the middle of 16 groups, 2.1 at the 90 % mark, 2.6 at most (the arrows). A lit insert that is
+  less than that above its own unlit self can't be told from a twin without comparing.
+
+**Why M7.2 lost it.** Until M7.1 the general lighting was drawn over the lit insert and multiplied it by about 3. That greyed the letters, so since M7.2 the insert is drawn last (`insert_print.py`), without that gain.
+
+**More strength helps only in part, and costs the letters little** (test copies is2 and is4, SERVER stills; never install them):
+
+| Strength | Middle of 68 | Weaker than 3.0 | Ground against letters, lit |
+|:--|--:|--:|--:|
+| Today (0.5) | 2.3 | 62 | 10.6 |
+| 2 times | 2.7 | 45 | 10.1 |
+| 4 times | 3.3 | 27 | 9.1 |
+
+What the lamp adds grows only with about the 0.4th power of its strength. So strength alone doesn't bring every insert to 3.0. (The letters' numbers are for stills of 1080 x 1920; at 4K they are higher.)
+
+**Covered in the player's view, so not counted** (`test.hidden_inserts`): L11, L14, L99, L99_1, L132, and new L13 (clear end of the right ramp). L129 and L105 are free there. Only the play test's cabinet camera has them behind
+parts. **So judge inserts on stills from the player's view:** a plan for `Measure-Speed.ps1` with four runs, `"still": true`, lamps `0-0`, `171-174`, `1-137`, `1-999`; copy each `still.png` to `lamps_<range>.png` in one folder.
+
+**What still fails on r206m72, in Gary's view,** weakest first. The last column is how many times today's strength each needs for 3.0, worked out from the three strengths above. * = beyond 4 times, a guess.
+
+| Inserts | Lamps | Lit against unlit | Strength needed, times today's |
+|:--|:--|:--|:--|
+| 4X, 2X | L30, L29 | 1.6, 2.5 | 23*, 2.1 |
+| FATE, HAND, OF | L57, L59, L58 | 1.8, 2.0, 2.0 | 30* or more, 13*, 7* |
+| LEVEL 4, 3, 2, 1 | L23, L22, L21, L20 | 1.8, 1.8, 1.9, 2.0 | 8*, 8*, 7*, 4* |
+| PHASE 3, 2, 1 | L27, L26, L25 | 1.9, 2.2, 2.4 | 17*, 7*, 3.2 |
+| SHOOT AGAIN | L18 | 1.9 | 30* or more |
+| blue, red, yellow, green, red jewel | L37, L36, L38, L39, L40 | 1.9, 2.2, 2.6, 2.9, 2.6 | 30* or more, 4*, 1.8, 1.1, 1.5 |
+| DIRECTOR'S CUT | L17 | 2.0 | 6* |
+| 100K, 250K, 1M, 500K | L52, L53, L55, L54 | 2.0, 2.0, 2.1, 2.1 | 6*, 5*, 3.9, 3.8 |
+| EXTRA BALL, HOUSE PARTY, TRAILER TRASH | L94, L95, L96 | 2.1, 2.1, 2.2 | 7*, 6*, 3.2 |
+| five skulls | L49, L48, L47, L46, L45 | 2.1, 2.1, 2.2, 2.3, 2.6 | 3.4, 3.5, 3.1, 2.5, 1.8 |
+| five JACKPOTs | L93, L114, L65, L73, L124 | 2.1, 2.2, 2.3, 2.3, 2.4 | 6*, 4*, 3.3, 3.2, 2.5 |
+| DOUBLE TROUBLE, left | L12 | 2.2 | 30* or more |
+| ATTIC ATTACK, ADD-A-ZOMBIE, WILD WOMEN | L82, L83, L84 | 2.2, 2.2, 2.3 | 2.7, 2.4, 2.3 |
+| DRIVE ME CRAZY, right and left | L133, L66 | 2.2, 2.6 | 2.6, 1.6 |
+| G, O, L, I | L88, L89, L120, L119 | 2.3, 2.5, 2.8, 2.9 | 5*, 2.1, 1.3, 1.1 |
+| SUPER HEAD SHOT | L125 | 2.3 | 5* |
+| UNHAPPY HOUR | L115, L75 | 2.3, 2.5 | 4*, 2.8 |
+| DEEP, END | L104, L105 | 2.4, 2.7 | 2.1, 1.6 |
+| JUMPIN' TIME | L134, L67 | 2.5, 2.8 | 1.8, 1.3 |
+| TRAILER BITS | L116, L76 | 2.5, 2.6 | 2.0, 1.5 |
+| arrows | L70, L90, L111, L79, L129, L62, L121 | 2.7, 2.8, 2.8, 2.8, 2.9, 3.0, 3.1 | 1.5, 1.3, 1.3, 1.8, 1.2, -, - |
+| JUNK IN THE TRUNK, GAR-GOILS | L74, L190 | 2.7, 2.9 | 2.0, 1.4 |
+| trunk dial | L32, L34, L33 | 3.0, 3.1, 3.3 | -, -, - |
+| GAPPA ANGRY | L189 | 3.4 | - |
+
+19 need up to twice today's strength, 19 two to four times, 24 more than that. Changing the lamps is left to the builder (Claude M7.3).
+The check itself changed with this: it now takes the mean over the whole face, as shown on the screen. The old spot of 7 x 7 pixels in the middle could sit on a letter.

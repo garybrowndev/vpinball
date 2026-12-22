@@ -272,6 +272,7 @@
    }
   ],
   "_limits": "art_shift_ab and art_strength (how far the art's colours move to red/green and yellow/blue, and how strong they stay) replace the mean colour error of 4: that one is mostly fine print and tiny misalignment. A still with all lamps off, where no light can tint anything, scores 9.8 and the same table with GI on 8.8. The old light (0.79) and the first plan (0.85, shift -2.0) fail the new limits, veil-lp and veil-end pass.",
+  "_insert_lit_to_gi": "3.0 (1.6 until 2026-12-22, without a source). Four frames of real LEs with the general lighting on show lit and unlit twins side by side; brightness on the screen, bright part of the face (whole face): white 5.5 and 3.6 (7.2 and 5.0; 24 and 36 against the dial's 36, 384 and 385 s; at 390 s all three are unlit and within 3 %), green 3.7 (4.7; G against O), red 25 (20; HAND against OF). The lit side is clipped in all of them, so the real ones are higher. A phone's contrast curve can add a little (3.6 would be 2.9 with an assumed exponent of 1.2), so 3.0 is the safe floor. r187m71 passes it, 0 of 68 weaker. Second reason: unlit twins differ by up to 2.6 times on our own table (Gary's view, r206m72), so less than that can't be told apart without comparing. Section 9 of looks-light.md.",
   "limits": {
    "gi_level": [0.9, 1.6],
    "level_5pct_to_median": 0.6,
@@ -281,18 +282,19 @@
    "art_strength": [0.9, 1.1],
    "clipped_pct": 1,
    "insert_lit_to_dark": 2.0,
-   "insert_lit_to_gi": 1.6,
+   "insert_lit_to_gi": 3.0,
    "weak_inserts": 3,
    "gpu_p99_ms": 6.1,
    "late_frames": 0
   },
   "hidden_inserts": {
-   "_about": "Parts cover the middle of these, on the real machine too: the LE photo has them as hidden (looks-ehoh.json, photos.le.hidden). check_light.py leaves them out of the count of weak inserts. Seen in the stills of r187m71.",
+   "_about": "Parts cover the middle of these, on the real machine too: the LE photo has them as hidden (looks-ehoh.json, photos.le.hidden). check_light.py leaves them out of the count of weak inserts. Seen in the stills of r187m71, and again in Gary's own view (r206m72, light-gary). It holds for his view only: the play test's cabinet camera also has L129 and L105 behind parts, his view has both free.",
    "L11": "left outlane plastic and its red dome",
    "L14": "right outlane plastic and its red dome",
    "L99": "FOR SALE sign and the right gargoyle of the house",
    "L99_1": "right ramp: a plate over the right half, the left half lights",
-   "L132": "BEAST BOOSTER sign and a dome plastic, the ring around lights"
+   "L132": "BEAST BOOSTER sign and a dome plastic, the ring around lights",
+   "L13": "clear end of the right ramp with its post and rail: it is seen through them, lit 1.5 times"
   },
   "dark_level": 0.45,
   "view": {
