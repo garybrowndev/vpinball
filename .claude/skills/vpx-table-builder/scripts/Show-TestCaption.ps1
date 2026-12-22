@@ -61,6 +61,6 @@ function Update-Caption {
    if ($el.TotalSeconds -gt $Seconds + 60) { $f.Close() }
 }
 $timer = New-Object Windows.Forms.Timer
-$timer.Interval = 500; $timer.Add_Tick({ Update-Caption }); $timer.Start()
+$timer.Interval = 1000; $timer.Add_Tick({ Update-Caption }); $timer.Start()
 Update-Caption
 [Windows.Forms.Application]::Run($f)
