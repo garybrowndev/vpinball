@@ -283,6 +283,7 @@ def make_part(tpl_dir, p):
         part['force'] = float(p.get('force', 13))
         part['threshold'] = float(p.get('threshold', 1.8))
         part['scatter'] = float(p.get('scatter', 2))
+        part['height_scale'] = float(p.get('height_scale', part['height_scale']))   # a pop under a ramp must stay below its floor (Elvira's lower pop)
     elif t == 'trigger':
         r = float(p.get('radius', 25))
         part['radius'] = r
