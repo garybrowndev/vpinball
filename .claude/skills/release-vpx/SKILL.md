@@ -74,7 +74,9 @@ if ($LASTEXITCODE -ne 0) { throw "REFUSING: no src/core/ballhistory.cpp at $SHA 
 
 **Guard B — a green `vpinball.yml` run exists for this exact commit.** Without one the workflow's
 `RUN_ID` comes back empty and the download step fails obscurely half-way through, after the tag
-already exists.
+already exists. A commit that changed only `.claude/**` or `CLAUDE.md` has no run by design
+(`paths-ignore` in `vpinball.yml`). To release a branch tip like that, start one with
+`gh workflow run vpinball.yml --repo $REPO --ref <branch>` and wait for it to go green.
 
 ```powershell
 $run = gh run list --repo $REPO --workflow vpinball.yml --commit $SHA --status success --limit 1 `
