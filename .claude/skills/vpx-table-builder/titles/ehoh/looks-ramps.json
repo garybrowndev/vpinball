@@ -24,16 +24,16 @@
     }
   },
   "chains": {
-    "left": ["LeftRampChute", "LeftRampChuteBend", "LeftRampChuteTop"],
+    "left": ["LeftRampChute", "LeftRampChuteMid", "LeftRampChuteUp", "LeftRampChuteBend", "LeftRampChuteTop"],
     "leftU": ["LeftRampUTurn"],
     "leftReturn": ["LeftRampReturn", "LeftRampReturnTrunk"],
     "leftEnd": ["LeftRampReturnEnd"],
     "right": ["RightRampChute", "RightRampChuteTop", "RightRampUTurnUp", "RightRampUTurnOver", "RightRampReturn", "RightRampReturnLow", "RightRampReturnEnd"]
   },
   "lines": {
-    "_leftWall": "p17 paths 6312, 6311: the steel wall left of the strip. The spec's edge lies 2 to 8 further right, so a ball never reaches the drawn wall",
+    "_leftWall": "p17 paths 6312, 6311: the steel wall left of the strip. Since M7.1 the spec's edge is this wall, within 2",
     "leftWall": [[126.3, 581.6], [124.8, 567.1], [121.9, 540], [120.5, 517.7], [119.7, 496], [120.5, 400], [121.2, 326.8], [121.2, 268.7], [119.8, 180], [119.6, 112]],
-    "_leftWallR": "the spec's edge, NOT p17: the drawn wall stands 6 (y 540) to 29 (y 350) further left, and a ball along the spec's edge would run through it",
+    "_leftWallR": "the spec's edge: since M7.1 the wall p17 draws (path 6316), within 2",
     "leftWallR": {"chain": "left", "edge": 1},
     "_leftStrip": "read in the LE photo and put on the spec's floor; p17 (paths 6153, 6155) has the same edges within 6",
     "leftStripL": {
@@ -932,6 +932,8 @@
   "hide": [
     "LeftRampFlap",
     "LeftRampChute",
+    "LeftRampChuteMid",
+    "LeftRampChuteUp",
     "LeftRampChuteBend",
     "LeftRampChuteTop",
     "LeftRampUTurn",
