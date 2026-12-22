@@ -1,0 +1,7 @@
+[
+  {"tag": "proofA", "seconds": 1500, "why": "skill shots and their flash (lamp 183), the unlit house, the whole left orbit, target 26, the right orbit with the gate shut", "scenario": ["skill d51 x10", "flip:L:50 x9 newgame", "flip:R:76.5 x12 expect 32", "flip:R:83.5 x10 expect 26", "flip:L:81.9 x6 expect 81 83", "lamps 183"]},
+  {"tag": "proofB", "seconds": 700, "why": "trunk lock, a new game for each ball, and the lid's flash (lamp 187)", "scenario": ["flip:R:68 x8 newgame after 25 26 27 wait 1 expect 34 35 28", "lamps 183 187"]},
+  {"tag": "locks2", "seconds": 500, "why": "crypt, trunk and back door lock and let go while a second ball is in play", "scenario": ["lucky a: 190,960 -8,1 roll 1 x2", "crypt in: 742,712 0,0 x5 expect 86", "lucky b: 190,940 -7,1.5 roll 1 x6", "back door in: 311,139 0,0 x5 expect 47 48", "crypt again: 742,712 0,0 x3 expect 86"]},
+  {"tag": "pfon1", "seconds": 600, "vpw": "on", "why": "tap pass, live catch, inlane ball onto a held bat, cradle", "scenario": ["phys:tap:L:90 x5", "phys:tap:R:90 x5", "phys:catch:L:6 x5", "phys:catch:R:6 x5", "phys:inlane:L:ramp x5", "phys:inlane:R:ramp x5", "phys:cradle:L:2 x3", "phys:cradle:L:8 x3", "phys:cradle:R:2 x3", "phys:cradle:R:8 x3"]},
+  {"tag": "pfoff1", "seconds": 300, "vpw": "off", "why": "without VPW physics no live catch: the switch in F12 works", "scenario": ["phys:catch:L:6 x5", "phys:catch:R:6 x5"]}
+]
