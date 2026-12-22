@@ -11,12 +11,15 @@ hexagon grille, in the colours the ROM gives them. The game's LCD is not on it: 
 backglass.json (titles/<set>/): "root" (outside the repo), "out", "name", "screen" [w, h],
   "translite": {"file": picture, "box": [x, y, w, h]}                          where the picture lies on the screen
   "strips": [{"box": [x, y, w, h], "lamps": [first channel of each RGB LED, top to bottom]}, ...]
-  "first_id": 101 (B2S data ids), "every_ms": 100, "lights": true (gen_table.py puts the script in; false: the picture alone)
+  "look": {"hues": 12, "starts": [.15, .55], "shown": [.37, .94], "white": .35}   the colours a spot can have: so many hues, and white (less
+      saturated than "white"); a brightness step starts at "starts" (0..1) and is drawn as bright as "shown". One picture each
+  "every_ms": 200, "groups": 2    each LED is looked at every 200 ms, half of them (neighbours: one strip) every 100
+  "first_id": 101 (B2S data ids), "lights": true (gen_table.py puts the script in; false: the picture alone)
 
 How the lights work. core.vbs stores each lamp's level (0..1) in Lights(n).State, and Lights() ends at 260: a small object per channel takes
 it, so nothing is polled. core.vbs calls LampCallback after every batch of lamp changes; there each LED becomes one number (hue and
-brightness), at most every "every_ms", and only a changed number goes to B2S Server: B2SSetData id, number. The LEDs take turns in PASSES
-groups of neighbours: no single frame pays for all of them, and B2S Server repaints one small rectangle (it repaints the rectangle round
+brightness), at most every "every_ms", and only a changed number goes to B2S Server: B2SSetData id, number. The LEDs take turns in
+"groups" of neighbours: no single frame pays for all of them, and B2S Server repaints one small rectangle (it repaints the rectangle round
 everything that changed; a spot on each side would mean nearly the whole glass). The .directb2s holds one small picture
 per number (B2SValue). Lamps above 260 only come as on/off in this way of reading, so use LEDs below that.
 B2S Server starts by itself: VPMU's own start script calls controller.vbs' LoadController "VPMALT". Without a .directb2s it shows nothing."""
@@ -33,29 +36,7 @@ import xml.etree.ElementTree as E
 import numpy as np
 from PIL import Image, ImageFilter
 
-HUES, LEVELS = 12, (.10, .38, .72)                       # a level starts at .10, .38, .72 of full brightness
-SHOWN = (.30, .62, 1.)                                   # and is drawn this bright
-PASSES = 4
-WHITE = .35                                              # less saturated than this: white
-
-
-def number(r, g, b):
-    """an LED's level per channel (0..1) -> 0 (off) or 1 .. (HUES + 1) * 3"""
-    v = max(r, g, b)
-    if v < LEVELS[0]:
-        return 0
-    step = 2 if v >= LEVELS[2] else 1 if v >= LEVELS[1] else 0
-    d = v - min(r, g, b)
-    if d < WHITE * v:
-        return HUES * 3 + 1 + step
-    h = (g - b) / d if v == r else 2 + (b - r) / d if v == g else 4 + (r - g) / d
-    return int(math.floor(h * HUES / 6 + .5)) % HUES * 3 + 1 + step
-
-
-def colour(n):
-    k, step = divmod(n - 1, 3)
-    c = np.array((1., .96, .9) if k == HUES else colorsys.hsv_to_rgb(k / HUES, 1, 1))
-    return c, SHOWN[step]
+LOOK = {'hues': 12, 'starts': [.15, .55], 'shown': [.37, .94], 'white': .35}      # see "look" above
 
 
 def grille(w, h, seed=1):
@@ -85,12 +66,11 @@ def grille(w, h, seed=1):
     return steel, down(hole)
 
 
-def lit(steel, hole, n):
-    """one LED behind the grille; n = 0: off"""
+def lit(steel, hole, c=None, v=0):
+    """one LED behind the grille: its colour and brightness; none: off"""
     h, w = hole.shape
-    if not n:
+    if c is None:
         return steel * (1 - hole[..., None]) + np.array([5., 5, 7]) * hole[..., None]
-    c, v = colour(n)
     Y, X = np.mgrid[0:h, 0:w]
     r = np.hypot((X - w / 2 + .5) / (w * .62), (Y - h / 2 + .5) / (h / 2))
     f = np.clip(1 - r * r, 0, 1) ** 1.4
@@ -100,10 +80,16 @@ def lit(steel, hole, n):
 
 
 class Glass:
-    def __init__(self, path):
+    def __init__(self, path, **other):
+        """other: values that count in place of the file's (backglass_speed.py)"""
         with open(path, encoding='utf-8-sig') as f:
-            self.d = d = json.load(f)
+            self.d = d = {**json.load(f), **other}
         self.root = d['root']
+        k = {**LOOK, **d.get('look', {})}
+        self.hues, self.starts, self.shown, self.white, self.groups = k['hues'], k['starts'], k['shown'], k['white'], d.get('groups', 2)
+        self.values = (self.hues + 1) * len(self.starts)
+        if self.values > 127:
+            raise SystemExit('"look": %d values, B2S Server takes one character each: 127 at most' % self.values)
         self.w, self.h = d['screen']
         self.zones, self.steel = [], {}
         for s in d['strips']:
@@ -115,11 +101,34 @@ class Glass:
                 if lamp + 2 > 260:
                     raise SystemExit('lamp %d: core.vbs keeps levels up to 260 only' % lamp)
 
+    def number(self, r, g, b):
+        """an LED's level per channel (0..1) -> 0 (off) or 1 .. values"""
+        v, k = max(r, g, b), len(self.starts)
+        if v < self.starts[0]:
+            return 0
+        step = sum(v >= s for s in self.starts) - 1
+        d = v - min(r, g, b)
+        if d < self.white * v:
+            return self.hues * k + 1 + step
+        h = (g - b) / d if v == r else 2 + (b - r) / d if v == g else 4 + (r - g) / d
+        return int(math.floor(h * self.hues / 6 + .5)) % self.hues * k + 1 + step
+
+    def colour(self, n):
+        """the colour and brightness a number is drawn with; 0: none"""
+        if not n:
+            return ()
+        k, step = divmod(n - 1, len(self.starts))
+        return np.array((1., .96, .9) if k == self.hues else colorsys.hsv_to_rgb(k / self.hues, 1, 1)), self.shown[step]
+
+    def group(self, turn):
+        n = len(self.zones)
+        return range(turn * n // self.groups, (turn + 1) * n // self.groups)
+
     def tile(self, z, n):
         if z['strip'] not in self.steel:
             self.steel[z['strip']] = grille(*z['strip'])
         steel, hole = self.steel[z['strip']]
-        return Image.fromarray(np.clip(lit(steel[z['part']], hole[z['part']], n), 0, 255).astype(np.uint8))
+        return Image.fromarray(np.clip(lit(steel[z['part']], hole[z['part']], *self.colour(n)), 0, 255).astype(np.uint8))
 
     def base(self):
         """everything dark, the translite in its place"""
@@ -148,10 +157,10 @@ def b64(im, **kw):
     return base64.b64encode(f.getvalue()).decode('ascii')
 
 
-def build(g):
+def build(g, more=()):
+    """more: other sets of spots for the same glass (backglass_speed.py)"""
     base = g.base()
     os.makedirs(os.path.dirname(g.file('')), exist_ok=True)
-    base.save(g.file('-off.png'))
     r = E.Element('DirectB2SData', Version='1.26')
     val = lambda tag, v: E.SubElement(r, tag, Value=str(v))
     guid = lambda i: '%08X-0000-4000-8000-%012X' % (sum(map(ord, g.d['name'])) * 7919 + i, i)
@@ -166,11 +175,11 @@ def build(g):
     E.SubElement(r, 'Scores', ReelCountOfIntermediates='0', ReelRollingDirection='Up', ReelRollingInterval='0')
     ill = E.SubElement(r, 'Illumination')
     k = 0
-    for z in g.zones:
+    for s, z in [(s, z) for s in (g, *more) for z in s.zones]:
         x, y, w, h = z['box']
-        for n in range(1, (HUES + 1) * 3 + 1):
+        for n in range(1, s.values + 1):
             k += 1
-            im = g.tile(z, n).quantize(128, Image.Quantize.MEDIANCUT, dither=Image.Dither.NONE)
+            im = s.tile(z, n).quantize(128, Image.Quantize.MEDIANCUT, dither=Image.Dither.NONE)
             E.SubElement(ill, 'Bulb', Parent='Backglass', ID=str(k), Name='led%d_%d' % (z['lamp'], n), B2SID=str(z['id']), B2SIDType='0', B2SValue=str(n), InitialState='0',
                          DualMode='0', Intensity='1', LightColor='255.255.255', DodgeColor='0.0.0', IlluMode='0', Visible='1', LocX=str(x), LocY=str(y), Width=str(w), Height=str(h),
                          IsImageSnippit='1', Image=b64(im, format='PNG', optimize=True), Text='', TextAlignment='0', FontName='', FontSize='1000', FontStyle='0')
@@ -179,17 +188,20 @@ def build(g):
     t.thumbnail((32, 32))
     E.SubElement(im, 'BackglassImage', Value=b64(base, format='JPEG', quality=96, subsampling=0), FileName=os.path.basename(g.d['out']) + '.jpg')
     E.SubElement(im, 'ThumbnailImage', Value=b64(t, format='PNG'))
-    E.ElementTree(r).write(g.file('.directb2s'), encoding='utf-8', xml_declaration=True)
+    for end, save in (('-off.png', lambda f: base.save(f, format='PNG')), ('.directb2s', lambda f: E.ElementTree(r).write(f, encoding='utf-8', xml_declaration=True))):
+        save(g.file(end) + '.new')                       # a build may be copying the old one: put the finished file in its place in one step
+        os.replace(g.file(end) + '.new', g.file(end))
     print('%s  %.1f MB, %d spots, %d lamp pictures' % (g.file('.directb2s'), os.path.getsize(g.file('.directb2s')) / 1e6, len(g.zones), k))
 
 
-def script(g):
-    n = len(g.zones)
-    if n % PASSES:
-        raise SystemExit('%d LEDs do not make %d equal groups' % (n, PASSES))
+def script(g, name='BldBgl'):
+    n, k = len(g.zones), len(g.starts)
+    if n % g.groups:
+        raise SystemExit('%d LEDs do not make %d equal groups' % (n, g.groups))
+    steps = '\n'.join('\t\t\t%s v >= %g Then\n\t\t\t\tn = n + %d' % ('If' if s == k - 1 else 'ElseIf', g.starts[s], s) for s in range(k - 1, 0, -1)) + ('\n\t\t\tEnd If' if k > 1 else '')
     lo = min(z['lamp'] for z in g.zones)
     hi = max(z['lamp'] for z in g.zones) + 2
-    return '''
+    return ('''
 ' ---- backglass: the backbox speaker lights (backglass.py; titles' backglass.json). Reads lamps, changes nothing in play
 Class BldBglLamp   ' takes a lamp's level from core.vbs, as a light would
 	Public State
@@ -237,19 +249,15 @@ Sub BldBglShow   ' core.vbs calls it after each batch of lamp changes
 				Else
 					h = 4 + (r - g) / d
 				End If
-				n = ((Int(h * %(per)g + 0.5) + %(hues)d) Mod %(hues)d) * 3 + 1
+				n = ((Int(h * %(hues)d / 6 + 0.5) + %(hues)d) Mod %(hues)d) * %(k)d + 1
 			End If
-			If v >= %(l2)g Then
-				n = n + 2
-			ElseIf v >= %(l1)g Then
-				n = n + 1
-			End If
+%(steps)s
 		End If
 		If n <> BldBglWas(i) Then BldBglWas(i) = n : B2SController.B2SSetData %(id)d + i, n
 	Next
 End Sub
-''' % dict(span=hi - lo, last=n - 1, first=', '.join(str(z['lamp']) for z in g.zones), lo=lo, every=g.d.get('every_ms', 100) // PASSES, passes=PASSES, per_pass=n // PASSES, l0=LEVELS[0], l1=LEVELS[1], l2=LEVELS[2],
-           white=WHITE, wn=HUES * 3 + 1, per=HUES / 6, hues=HUES, id=g.zones[0]['id'])
+''' % dict(span=hi - lo, last=n - 1, first=', '.join(str(z['lamp']) for z in g.zones), lo=lo, every=g.d.get('every_ms', 200) // g.groups, passes=g.groups, per_pass=n // g.groups, l0=g.starts[0],
+           white=g.white, wn=g.hues * k + 1, hues=g.hues, k=k, steps=steps, id=g.zones[0]['id'])).replace('BldBgl', name)
 
 
 def wire(path, text):
@@ -257,6 +265,12 @@ def wire(path, text):
     g = Glass(path)
     if not g.d.get('lights', True) or not g.zones:
         return text
+    f = g.file('.directb2s')
+    if not os.path.exists(f):
+        raise SystemExit('backglass: %s is not there: backglass.py build' % f)
+    has = sorted({(q.attrib['B2SID'], q.attrib['B2SValue']) for _, q in E.iterparse(f) if q.tag == 'Bulb'})
+    if has != sorted((str(z['id']), str(n)) for z in g.zones for n in range(1, g.values + 1)):
+        raise SystemExit('backglass: %s was made with other values than %s has now (its spots would show wrong colours): backglass.py build' % (f, path))
     if 'LampCallback' in text:
         raise SystemExit('backglass: the script uses LampCallback already, and there is only one')
     m = re.search(r'(?ms)^Sub BuilderInit\n.*?(?=^End Sub\n)', text)
@@ -267,10 +281,6 @@ def wire(path, text):
     return text[:m.end()] + '\tBldBglInit\nEnd Sub\n' + script(g).rstrip('\n') + '\n' + text[end:]
 
 
-def group(turn, n):
-    return range(turn * n // PASSES, (turn + 1) * n // PASSES)
-
-
 def recording(path):
     """lamps.npz: trace = rows of seconds, level 0..255 per lamp; lamps = their numbers"""
     d = np.load(path)
@@ -278,7 +288,7 @@ def recording(path):
 
 
 def numbers(g, V, at, i):
-    return [number(*V[i, [at[z['lamp']], at[z['lamp'] + 1], at[z['lamp'] + 2]]]) for z in g.zones]
+    return [g.number(*V[i, [at[z['lamp']], at[z['lamp'] + 1], at[z['lamp'] + 2]]]) for z in g.zones]
 
 
 def preview(g, path, times):
@@ -299,17 +309,17 @@ def calls(g, path, every):
     t, V, at = recording(path)
     was, out, s, turn = [0] * len(g.zones), [], t[0], 0
     while s < t[-1]:
-        now, turn = numbers(g, V, at, int(np.searchsorted(t, s))), (turn + 1) % PASSES
-        for i in group(turn, len(was)):
+        now, turn = numbers(g, V, at, int(np.searchsorted(t, s))), (turn + 1) % g.groups
+        for i in g.group(turn):
             if was[i] != now[i]:
                 out.append((float(s), g.zones[i]['id'], now[i]))
                 was[i] = now[i]
-        s += every / 1000. / PASSES
+        s += every / 1000. / g.groups
     return out, t[-1] - t[0]
 
 
 def rate(g, path):
-    for every in (50, 100, 200):
+    for every in sorted({100, 200, 400, g.d.get('every_ms', 200)}):
         c, sec = calls(g, path, every)
         n = {}
         for s, _, _ in c:
@@ -338,7 +348,7 @@ def check(g):
         seen[a['B2SID'], a['B2SValue']] = 1
         size += w * h * 4
     ids = {k[0] for k in seen}
-    assert len(ids) == len(g.zones) and len(seen) == len(g.zones) * (HUES + 1) * 3
+    assert len(ids) == len(g.zones) and len(seen) == len(g.zones) * g.values
     print('good: glass %dx%d, %d spots with %d pictures each, %.0f MB in memory' % (*b.size, len(ids), len(seen) // len(ids), (size + b.width * b.height * 4) / 1e6))
 
 

@@ -1723,9 +1723,9 @@ def build_script(spec, autotest=False, real_random=False):
         say('Function BldRestSpots')
         say('\tBldRestSpots = Array(%s)' % ', '.join('Array(%d, %d)' % r for r in rest))
         say('End Function')
-        lw = test.get('lock_watch')   # a lock behind a post: its box and the box its balls leave through (ATLockWatch)
+        lw = test.get('lock_watch')   # a lock behind a post: its box, the box its balls leave through, and how high a ball in it can be (ATLockWatch)
         say('Function BldLockWatch')
-        say('\tBldLockWatch = Array(%s)' % (', '.join(['"%s"' % lw['name']] + ['%g' % x for x in lw['in'] + lw['out'] + [lw['balls'], lw['coil']]]) if lw else ''))
+        say('\tBldLockWatch = Array(%s)' % (', '.join(['"%s"' % lw['name']] + ['%g' % x for x in lw['in'] + lw['out'] + [lw['balls'], lw['coil'], lw.get('max_height', 30)]]) if lw else ''))
         say('End Function')
         cups = test.get('ramp_cups', [])   # the cup at a ramp's end: how long each ball stays there (ATCupWatch)
         for c in cups:
@@ -2193,7 +2193,7 @@ def main(spec_path, tpl_dir, out_dir, work_dir, *flags):
     spec['_tpl_dir'] = tpl_dir
     script = build_script(spec, autotest, real_random)
     if snd:
-        script = gen_sounds.script(spec, snd, script)
+        script = gen_sounds.script(spec, snd, script, out_dir)
     script = lx.script(script)
     bgl = os.path.join(os.path.dirname(os.path.abspath(spec_path)), 'backglass.json')
     if looks and os.path.exists(bgl):   # the backbox speaker lights on the backglass screen ("lights": false in that file leaves them out)

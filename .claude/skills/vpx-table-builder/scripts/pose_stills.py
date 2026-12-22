@@ -8,6 +8,9 @@ How a part is driven: as the ROM does it, one step earlier than the parts. The c
 Controller.GetMech(n), and a coil goes through the table's own SolCallback handler; everything behind that (the walls, the looks block) is the
 table's own code, untouched. The build itself is not changed, and the copy is for looking only: never play or install it.
 
+A real game instead of a pose, with the way of a part written down: set AT_POSE to "trace=HouseTurret,HouseStairs" and run Play-Test.ps1 on
+<rev>-pose. The ROM drives; at.log gets a TRACE line with the parts' angles and the motors' places every 0.1 s while something moves.
+
 Poses: titles/<title>/poses.json
   "poses": {name: {"mech": {"0": 500}, "coil": {"10": 1}, "down": ["sw38"], "open": ["TopRightGate"], "ball": [x, y, h, vx, vy],
                    "at": 1.5, "lamps": "0-0", "view": "crypt"}}
@@ -32,6 +35,7 @@ INVOKE = os.path.join(HERE, '..', '..', 'vpx-table-author', 'shared', 'scripts',
 POSE = r'''
 ' ---- POSE (pose_stills.py: a copy for pictures only, never the table that is played) ----
 Dim atPose : Set atPose = CreateObject("Scripting.Dictionary")
+Dim atPoseNext, atPoseLast : atPoseNext = 0
 Dim atPoseRead, atPoseAct, atPoseSaid : atPoseRead = False : atPoseAct = False : atPoseSaid = False
 Sub ATPoseGet
 	Dim w, i, p : atPoseRead = True
@@ -44,6 +48,7 @@ Function ATPoseMech(n)
 	If Not atPoseRead Then ATPoseGet
 	If Not atPoseAct And GameTime > 1000 * CDbl("0" & atPose("at")) Then atPoseAct = True : ATPoseDo
 	If Not atPoseSaid And GameTime > 5000 Then atPoseSaid = True : ATPoseSay
+	If atPose.Exists("trace") And GameTime >= atPoseNext Then atPoseNext = GameTime + 100 : ATPoseTrace
 	If atPose.Exists("mech" & n) Then ATPoseMech = CDbl(atPose("mech" & n)) Else ATPoseMech = Controller.GetMech(n)
 End Function
 Sub ATPoseDo
@@ -59,6 +64,12 @@ Sub ATPoseDo
 			b.X = CDbl(v(0)) : b.Y = CDbl(v(1)) : b.Z = CDbl(v(2)) : b.VelX = CDbl(v(3)) : b.VelY = CDbl(v(4)) : b.VelZ = 0
 		End If
 	Next
+End Sub
+Sub ATPoseTrace   ' where these parts and the motors stand, every 0.1 s while something moves
+	Dim p, s, i : s = ""
+	For Each p In Split(atPose("trace"), ",") : s = s & " " & p & " RotX=" & Round(Eval(p & ".RotX"), 1) & " RotZ=" & Round(Eval(p & ".RotZ"), 1) : Next
+	For i = 0 To UBound(BldMechPos) : s = s & " mech" & i & "=" & BldMechPos(i) : Next
+	If s <> atPoseLast Then atPoseLast = s : ATLog "TRACE" & s
 End Sub
 Sub ATPoseSay
 	On Error Resume Next

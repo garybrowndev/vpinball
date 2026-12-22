@@ -7,6 +7,7 @@
 '   a coil           BldSndCoil n, e        one call in the coil's SolCallback sub     (trough, kicks, post, gate, lid, target reset)
 '   a flipper        BldSndFlip side, f, e  one call in its coil sub
 '   an event         BldSndC_<kind>_Hit     a collection per kind of sound: VPX fires it beside the part's own Hit sub, so nothing is hooked twice
+'   a moving part    BldSndMoves, 20 ms    where the part is now, against where it was: a motor hums while its part moves, a coil's lid knocks when it gets there
 '   everything else  BldSndTimer, 10 ms     the ball's own movement: it turned sharply = it hit a wall, it stopped falling = it landed,
 '                                           it rolls, or it is gone = it fell into a hole. The map below says what is at that place.
 ' Walls have no hit event on purpose. VPX drops a second hit event within half a unit of the last one (collide.cpp FireHitEvent,
@@ -30,6 +31,10 @@ Dim BldSndLoop(3)                  ' the rolling sounds: 1 playfield, 2 plastic 
 ' per ball (a slot each): its ID (-1: free), place and velocity at the last tick, the last knock, until when a knock is already played
 Dim BldSndId(%SND_BALLS%), BldSndSeen(%SND_BALLS%), BldSndX(%SND_BALLS%), BldSndY(%SND_BALLS%), BldSndVX(%SND_BALLS%), BldSndVY(%SND_BALLS%), BldSndVZ(%SND_BALLS%)
 Dim BldSndLastT(%SND_BALLS%), BldSndLastS(%SND_BALLS%), BldSndHeld(%SND_BALLS%), BldSndOn(%SND_BALLS%), BldSndLeft(%SND_BALLS%)
+' per moving part: its three sounds (motor: running, starting, stopping; lid: there, back), place, the last place seen and when; since when it runs (0: it rests),
+' whether its loop plays, how far the fading out is, how long it may stand before it counts as stopped (ticks), and its own small difference in pitch (Hz)
+Dim BldSndMvN, BldSndMvA(%SND_MOVES%), BldSndMvB(%SND_MOVES%), BldSndMvC(%SND_MOVES%), BldSndMvX(%SND_MOVES%), BldSndMvY(%SND_MOVES%), BldSndMvP(%SND_MOVES%), BldSndMvT(%SND_MOVES%)
+Dim BldSndMvOn(%SND_MOVES%), BldSndMvLoop(%SND_MOVES%), BldSndMvFade(%SND_MOVES%), BldSndMvHold(%SND_MOVES%), BldSndMvTune(%SND_MOVES%), BldSndMvLid(%SND_MOVES%), BldSndMvTo(%SND_MOVES%), BldSndMvBack(%SND_MOVES%)
 Dim BldSndCoilOn(68), BldSndCoilOff(68), BldSndCoilX(68), BldSndCoilY(68), BldSndCoilIs(68), BldSndFlipIs(1), BldSndPullT
 %SND_DIMS%
 
@@ -94,9 +99,8 @@ Sub BldSndPlunger(down)   ' the plunger key (a real plunger on the cabinet makes
 	If Err.Number <> 0 Then BldSndFail "plunger"
 End Sub
 Sub BldSndQuiet   ' Table1_Paused: VPX pauses the music, not a loop (player.cpp)
-	Dim i
 	If BldSndOff Then Exit Sub
-	For i = 0 To BldSndBalls - 1 : BldSndRollStop i : Next
+	BldSndLoopsStop
 End Sub
 Sub BldSndTimer_Timer
 	If BldSndOff Then Exit Sub
@@ -111,6 +115,15 @@ Sub BldSndFail(where)   ' one line in vpinball.log (the log review looks for "Ru
 	BldSndOff = True
 	Err.Clear
 	BldSndTimer.Enabled = False
+	On Error Resume Next
+	BldSndLoopsStop   ' or a loop would go on for ever
+End Sub
+Sub BldSndLoopsStop
+	Dim i
+	For i = 0 To BldSndBalls - 1 : BldSndRollStop i : Next
+	For i = 0 To BldSndMvN - 1
+		If Not BldSndMvLid(i) Then BldSndHumStop i : BldSndMvOn(i) = 0
+	Next
 End Sub
 Sub BldSndStart
 	Dim i
@@ -118,11 +131,12 @@ Sub BldSndStart
 		BldSndLow(i) = String(BldSndCols, ".") : BldSndHigh(i) = BldSndLow(i) : BldSndRamp(i) = BldSndLow(i)
 	Next
 	For i = 0 To BldSndBalls - 1 : BldSndId(i) = -1 : BldSndOn(i) = 0 : Next
-	BldSndPullT = -1000
+	BldSndPullT = -1000 : BldSndMvN = 0
 	BldSndData
 	' a coil the cabinet has for real (DOF): the player's setting says whether its sound plays too (1: the coil only)
 	BldSndDof "DOFFlippers", Array(BldSnd_flipper_up, BldSnd_flipper_down)
-	BldSndDof "DOFContactors", Array(BldSnd_bumper, BldSnd_slingshot_left, BldSnd_slingshot_right, BldSnd_trough, BldSnd_autoplunger, BldSnd_kick, BldSnd_coil_on, BldSnd_coil_off)
+	BldSndDof "DOFContactors", Array(BldSnd_bumper, BldSnd_slingshot_left, BldSnd_slingshot_right, BldSnd_trough, BldSnd_autoplunger, BldSnd_kick, BldSnd_coil_on, BldSnd_coil_off, BldSnd_clunk_on, BldSnd_clunk_off)
+	BldSndDof "DOFGear", Array(BldSnd_motor_run, BldSnd_motor_start, BldSnd_motor_stop, BldSnd_motor_small_run, BldSnd_motor_small_start, BldSnd_motor_small_stop)
 	BldSndDof "DOFDropTargets", Array(BldSnd_drop_target_down, BldSnd_drop_target_up)
 	BldSndOff = False
 	BldSndTimer.Interval = 10
@@ -141,6 +155,19 @@ End Sub
 Sub BldSndAt(n, x, y, kOn, kOff)   ' BldSndData: a coil's sounds and place
 	Set BldSndCoilOn(n) = kOn : Set BldSndCoilOff(n) = kOff
 	BldSndCoilX(n) = x : BldSndCoilY(n) = y : BldSndCoilIs(n) = False
+End Sub
+
+Sub BldSndMotorAt(i, kRun, kStart, kStop, x, y, hold, tune)   ' BldSndData: a part a motor moves
+	Set BldSndMvA(i) = kRun : Set BldSndMvB(i) = kStart : Set BldSndMvC(i) = kStop
+	BldSndMvX(i) = x : BldSndMvY(i) = y : BldSndMvHold(i) = hold : BldSndMvTune(i) = tune
+	BldSndMvP(i) = Empty : BldSndMvOn(i) = 0 : BldSndMvLoop(i) = False : BldSndMvFade(i) = 0 : BldSndMvLid(i) = False
+	If BldSndMvN <= i Then BldSndMvN = i + 1
+End Sub
+Sub BldSndLidAt(i, kOn, kOff, x, y, there, back)   ' BldSndData: a part a coil moves, and its two ends
+	Set BldSndMvA(i) = kOn : Set BldSndMvB(i) = kOff
+	BldSndMvX(i) = x : BldSndMvY(i) = y : BldSndMvTo(i) = there : BldSndMvBack(i) = back
+	BldSndMvP(i) = Empty : BldSndMvLid(i) = True
+	If BldSndMvN <= i Then BldSndMvN = i + 1
 End Sub
 
 Sub BldSndPlay(k, part, x, y, v)   ' one sound at a place; v: 0 to 1, how much of the kind's volume
@@ -266,6 +293,60 @@ Sub BldSndStep   ' every 10 ms: each ball against what it did 10 ms ago
 			BldSndId(i) = -1
 		End If
 	Next
+	If BldSndTick And 1 Then BldSndMoves
+End Sub
+Sub BldSndMoves   ' every 20 ms: each moving part against where it was
+	Dim i, p
+	For i = 0 To BldSndMvN - 1
+		p = BldSndMoveAt(i)
+		If Not IsEmpty(p) Then
+			If IsEmpty(BldSndMvP(i)) Then BldSndMvP(i) = p   ' the first look
+			If BldSndMvLid(i) Then
+				If p <> BldSndMvP(i) Then
+					BldSndMvP(i) = p
+					If Abs(p - BldSndMvTo(i)) < 0.01 Then BldSndPlay BldSndMvA(i), 0, BldSndMvX(i), BldSndMvY(i), 1
+					If Abs(p - BldSndMvBack(i)) < 0.01 Then BldSndPlay BldSndMvB(i), 0, BldSndMvX(i), BldSndMvY(i), 1
+				End If
+			Else
+				BldSndMotor i, p
+			End If
+		End If
+	Next
+End Sub
+Sub BldSndMotor(i, p)
+	Dim n
+	If p <> BldSndMvP(i) Then
+		BldSndMvP(i) = p : BldSndMvT(i) = BldSndTick
+		If BldSndMvOn(i) = 0 Then   ' it starts. The file has the first 0.2 s, the loop comes in under it from 60 to 160 ms
+			BldSndHumStop i
+			BldSndMvOn(i) = BldSndTick
+			BldSndPlay BldSndMvB(i), i, BldSndMvX(i), BldSndMvY(i), 1
+		End If
+	End If
+	If BldSndMvOn(i) > 0 Then
+		If BldSndTick - BldSndMvT(i) < BldSndMvHold(i) Then
+			n = BldSndTick - BldSndMvOn(i)
+			If n > 6 And (n <= 16 Or n Mod 20 = 0) Then BldSndHum i, (n - 6) / 10   ' at full strength only every 0.2 s: the F12 slider may have moved
+		Else   ' it stands: the file has the running down, and the loop goes out under it
+			BldSndPlay BldSndMvC(i), i, BldSndMvX(i), BldSndMvY(i), 1
+			BldSndMvOn(i) = 0
+			If BldSndMvLoop(i) Then BldSndMvFade(i) = 3
+		End If
+	ElseIf BldSndMvFade(i) > 0 Then
+		BldSndMvFade(i) = BldSndMvFade(i) - 1
+		If BldSndMvFade(i) = 0 Then BldSndHumStop i Else BldSndHum i, BldSndMvFade(i) / 3
+	End If
+End Sub
+Sub BldSndHum(i, part)   ' the loop of motor i, at a part of its strength (squared: VPX plays the root)
+	Dim k, v : Set k = BldSndMvA(i)
+	If k.N = 0 Then Exit Sub
+	If part > 1 Then v = 1 Else v = part * part
+	PlaySoundAt k.Names(0) & i, BldSndMvX(i), BldSndMvY(i), 0, -1, k.Volume * v * BldSndVol, 0, CLng(k.Hz(0) + BldSndMvTune(i)), True, False
+	BldSndMvLoop(i) = True
+End Sub
+Sub BldSndHumStop(i)
+	If BldSndMvLoop(i) Then StopSound BldSndMvA(i).Names(0) & i
+	BldSndMvLoop(i) = False : BldSndMvFade(i) = 0
 End Sub
 Function BldSndCellAt(map, x, y)
 	Dim r, c

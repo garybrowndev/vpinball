@@ -45,6 +45,9 @@ class Block:
             elif q := re.match(r'(\w+)\.(\w+) = BldLooksPos\(\d+\)$', line):
                 cur['part'] = (q[1], AXIS[q[2].lower()])
                 self.names.add(q[1])
+            elif q := re.match(r'(\w+)\.(\w+) = BldTurnA(\d+)$', line):     # a motor that only turns one way: any angle
+                self.runs.append({'by': 'turn %s' % q[3], 'part': (q[1], AXIS[q[2].lower()]), 'times': 1.})
+                self.names.add(q[1])
             elif q := re.match(r'(\w+)\.(\w+) = (\w+)\.CurrentAngle \* (\S+)', line):
                 self.runs.append({'by': 'spinner ' + q[3], 'part': (q[1], AXIS[q[2].lower()]), 'times': float(q[4])})
                 self.names.add(q[1])
@@ -60,7 +63,7 @@ class Block:
         k = [r for r in self.runs if r['by'] == by]
         if by.startswith('coil'):
             return [0., 1.]
-        if by.startswith('spinner'):
+        if by.startswith(('spinner', 'turn')):
             return [0., 360.]
         lim = sorted({x for r in k for x, _, _ in r['rows'] if x < math.inf})
         return [lim[0], lim[-1]]
