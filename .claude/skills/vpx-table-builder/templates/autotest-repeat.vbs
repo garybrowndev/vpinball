@@ -181,10 +181,10 @@ Sub ATPhysRepeat(bl, t)   ' every ms (FlipTimer), before the engine's own step
 		Case 5   ' the flight: every ms, where it crosses the lines y 1400 and y 1050
 			atRpK = atRpK + 1
 			If atRpK <= 45 Then atRpTr = atRpTr & " " & Round(bl.X, 4) & "," & Round(bl.Y, 4) & "," & Round(bl.Z, 4) & "," & Round(bl.VelX, 4) & "," & Round(bl.VelY, 4) & "," & Round(ATFlObj(atPhysSide).CurrentAngle, 3)
-			If atRpPY > 1400 And bl.Y <= 1400 Then atRpX1 = ATRpCross(bl, 1400)
-			If (atRpPY > 1050 And bl.Y <= 1050) Or t > 600 Then
+			If atRpPY > %LINE1_Y% And bl.Y <= %LINE1_Y% Then atRpX1 = ATRpCross(bl, %LINE1_Y%)
+			If (atRpPY > %LINE2_Y% And bl.Y <= %LINE2_Y%) Or t > 600 Then
 				v = "none"
-				If atRpPY > 1050 And bl.Y <= 1050 Then v = ATRpCross(bl, 1050)
+				If atRpPY > %LINE2_Y% And bl.Y <= %LINE2_Y% Then v = ATRpCross(bl, %LINE2_Y%)
 				ATLog "REP shot " & atRpI & " " & atRpStart & " " & atRpSet & " x1400=" & atRpX1 & " x1050=" & v & " ms=" & t & " v=" & Round(bl.VelX, 4) & "," & Round(bl.VelY, 4) & " z=" & Round(bl.Z, 2)
 				ATLog "REP path " & atRpI & atRpTr
 				ATBat atPhysSide, False : ATPlace bl, pk(0), pk(1), 0, 0

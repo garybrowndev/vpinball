@@ -977,7 +977,7 @@ right ramp's mouth (`RightRampPad`). "Room" is how far its centre may be off, me
 - **Most hits on 68 are not aimed.** In the r155m610 runs it closed 48 times, 39 of them right after a pop bumper: balls on their way out of the pops.
 - **Not measured:** the foam. Real foam gives a little, ours doesn't, and each unit it gives adds one unit of room.
 
-## M6.11: the lane under the spinner (2026-12-22, in test, build r157ln)
+## M6.11: the lane under the spinner (2026-12-22; builds r157ln, then r162pl with the plate's edge exactly from p17)
 
 A ball that left the pops on the right, past switch 81, ran between the bats every time: 16 of 16 on M6.9 and M6.10. A step in our own wall did that.
 
@@ -985,7 +985,8 @@ A ball that left the pops on the right, past switch 81, ran between the bats eve
   middle was 25.0 from that corner, its path jumped from 14 to 45 degrees left.
 - **Drawn:** one smooth line from the flap into the plate and on down to the sleeve post (p38; p17 16836: 803.8,1007.1 -> 785.6,1045.6; the LE photo
   shows the same slant). Ours also ended 20 short, at 797,1027.
-- **Now:** corner flush with the flap (864.6,877.6), edge to 783,1049, within about 1 of p17.
+- **Now:** corner flush with the flap (864.6,877.6). r157ln had one straight edge to 783,1049; r162pl takes p17's points (831.5,951.2 / 803.8,1007.1 / 785.6,1045.6), so the
+  last piece, where the ball leaves, leans 0.473 instead of 0.495.
 
 | Ball down the lane at its real speed (9 per 10 ms at y 800) | x at y 1400 | x at y 1700 | x at y 1750 |
 |:--|:--|:--|:--|
@@ -999,9 +1000,20 @@ All on the cabinet at full game speed (`ln157c`, `ln152c`), no script errors. Ri
   1 of 38 on r155m610. On video 9 of 9 (R18, `launch-and-right-orbit.md` in the shared notes folder). If nobody flips, ours rolls off the bat's tip and drains.
 - **How many balls come this way:** 36 of 104 on r125m69 and 41 of 95 on r155m610 (35 and 43 %), the others right of the house. On video 6 of the 11 followed
   house balls went down the right side (rules.md V5). So the pops are not the problem.
-- **Against the real ball** (R18, 5 balls, the ball's outline on single frames; ours: r157ln, 24 balls): x at y 1000 is 779, ours 780. Downward speed from y 1000 to 1200
-  is 1,150 units per s, ours 1,117; from 1200 to 1550 it is 1,450, ours 1,429. Sideways it is 490, ours 516 to 520. So at y 1600 ours is 22 further left (543 against 565). Nothing
-  was changed for that: it is one machine, and the records session is checking a second one (R17). An earlier reading (762 at y 1000, 17 % slower) was wrong and is withdrawn.
+- **Against the real ball** (outline on single frames, two machines, `launch-and-right-orbit.md`; speeds in units per s):
+
+| | R18 (5 balls) | R17 (5; 4 at y 1600) | r157ln (24) | r162pl (16) |
+|:--|:--|:--|:--|:--|
+| x at y 1000 | 778 to 782 | 781 to 786 | 780 | 779 |
+| x at y 1200 | 694 to 698 | 696 to 704 | 687 | 692 |
+| x at y 1400 | 624 to 626 | 631 to 646 | 611 | 619 |
+| x at y 1600 | 562 to 564 | 578 to 596 | 543 | 554 |
+| Sideways, y 1000 to 1200 | 446 to 513, both machines | | 516 | 499 |
+| Down, y 1000 to 1200 | 1,050 to 1,195, both machines | | 1,117 | 1,142 |
+
+- **r162pl** (SERVER, `pl162a`, no script errors): 8 of 10 real left orbits took this lane, all on the new line; right orbits 5 of 5. Neither machine leans. An earlier reading (762 at
+  y 1000, 17 % slower) was wrong and is withdrawn.
+- **The left lane stays as it is:** real balls leave it at 0.32 (R18) and 0.27 (R17, one ball) sideways per unit down, ours at 0.24.
 - **Higher up** the real ball comes off the start of `ShooterFlap` (near y 650) and runs about 20 left of ours at y 700 to 800, then level by y 950. Ours lies against the flap. An
   edge of 1.4, 2.1 or 3.2 units at the flap's hinge (y 675, where p38 draws a crosspiece; r161f2, r161f3, r161f45) was tried and dropped: it turned only the balls that
   rolled right against the wall, and with 1.4 and 2.1 some no longer reached the right bat.
