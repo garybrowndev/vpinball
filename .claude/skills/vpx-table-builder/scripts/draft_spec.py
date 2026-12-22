@@ -61,6 +61,13 @@ def fill(spec, pl):
         names.setdefault(id(f), n)
         put(f, {'type': 'flipper', 'name': n, 'x': f['x'], 'y': f['y'], 'length': f['length'], 'start': f['angle'], 'end': 72 if f['angle'] > 0 else -72})
         parts[-1]['src'] += '; raised angle 72 as on Elvira, not read'
+    extra = [f for f in parts if f['type'] == 'flipper' and f['name'].startswith('Upper')]
+    for key, word in (('coil', r'\bflip(per)?\b'), ('switch', r'\bflip(per)? eos')):       # one bat more and one coil more belong together
+        e = [e for e in spec['unplaced'] if key in e and re.search(word, e['label'], re.I)]
+        if len(extra) == 1 and len(e) == 1:
+            extra[0]['coil' if key == 'coil' else 'eos'] = e[0][key]
+            extra[0]['src'] += '; %s %d %s' % (key, e[0][key], e[0]['label'])
+            spec['unplaced'].remove(e[0])
     mid = (low[0]['x'] + low[-1]['x']) / 2 if len(low) >= 2 else W / 2
     placed, lane_x = set(), None
     if pl['lane']:
@@ -173,6 +180,8 @@ def looks(man, pl, folder):
         for p in pl[kind]:
             if p['conf'] >= RF.LOOK or kind == 'coils' and p['how'] != 'label' or p.get('part') == 'gi':
                 continue                      # a bulb under a plastic: its number stands about where it is, and nothing plays against it
+            if kind == 'switches' and (p['part'] in ('flipper', 'wall') or re.match('trough', p['name'], re.I)):
+                continue                      # no place of its own: the flipper, the sling and the trough have it
             if 'shared' in p['how']:          # one box, one picture
                 b = tuple(p['label'])
                 if b in boxes:

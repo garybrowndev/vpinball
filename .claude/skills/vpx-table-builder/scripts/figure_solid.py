@@ -345,7 +345,7 @@ def walls(solid, inner, gray, off, seeds, lanes=()):
 
 class Lines:
     """The switch figure's lines as a fine picture (3 px per unit), to move the read outlines onto them."""
-    def __init__(self, shapes, width, height, skip=()):
+    def __init__(self, shapes, width, height, skip=(), picture=None):
         self.k, self.off = 3, -10
         im = Image.new('L', ((width + 20) * self.k, (height + 20) * self.k), 0)
         d = ImageDraw.Draw(im)
@@ -353,6 +353,11 @@ class Lines:
             if s.kind != 'arc' and id(s) not in skip and s.length > 25:
                 d.line([((x - self.off) * self.k, (y - self.off) * self.k) for x, y in s.pts], fill=255)
         self.a = np.asarray(im) > 0
+        if picture:                      # the figure is one itself: (ink, offset)
+            ink, off = picture
+            v = Image.fromarray((np.clip(ink, 0, 1) * 255).astype(np.uint8))
+            x = (self.off - off, self.off - off)
+            self.a = np.asarray(v.transform(im.size, Image.AFFINE, (1 / self.k, 0, x[0], 0, 1 / self.k, x[1]), Image.BICUBIC)) > 64
 
     def at(self, p):
         q = np.rint((p - self.off) * self.k).astype(int)
