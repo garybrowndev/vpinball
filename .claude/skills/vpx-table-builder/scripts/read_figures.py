@@ -3,9 +3,11 @@
     python -I -X utf8 read_figures.py --pdf <manual.pdf> --index <work>\\manual\\index.json --devices <set>.csv --out <work>\\manual-read
 
 What it uses (manual_index.py finds the pages; no page number and no title is known here):
-  switches  a drawing: every line of it. Its outlines are the slots, target faces, inserts, pop caps and flippers
+  switches  its outlines are the slots, target faces, inserts, pop caps and flippers. In most manuals it is a picture: then the switch, light
+            and driver figures are laid over each other without their number boxes and the areas between the lines are followed
   lights, drivers  the numbers on them, lined up with the switch figure even when they are pictures
-  rubbers   drawn without ramps and plastics: the posts at the ends of its leader lines, the walls, and what the switch figure hides
+  rubbers   drawn without ramps and plastics (not in every manual): the posts at the ends of its leader lines, the walls, and what the
+            switch figure hides
 The numbers on the labels are checked against the device list; the device's name says what kind of part it is, the kind says what
 outline to look for near the label. Every place has a confidence from 0 to 1 and says how it was found ("how").
 Below 0.75 it needs a look. "label" = only where the number stands: the part is within about 2 inches of it.
@@ -675,7 +677,7 @@ def lamps(man, rows, labels, inserts, sw):
     return out, [r for r in rows if r['number'] not in seen]
 
 
-# ---- coils ----
+# ---- left and right ----
 
 def mirrored(man, places, mid, choices):
     """The lowest part of a playfield is its own mirror image: outlanes, return lanes and what lies in them. Where a LEFT and a RIGHT one
@@ -713,6 +715,8 @@ def mirrored(man, places, mid, choices):
                 p['how'] += '; not the mirror image of the other side'
 
 
+# ---- coils ----
+
 def coils(rows, labels, sw):
     names = {r['number']: r['name'] for r in rows}
     flat = lambda t: re.sub(r'[^a-z]', '', t.lower())
@@ -741,6 +745,7 @@ def rubbers(man, rub, shapes):
     top = np.max([maps[r] for r in maps], 0)
     big = np.argmax([maps[r] for r in maps], 0) + 5
     disc = np.array([[k * math.cos(t), k * math.sin(t)] for k in (6, 9, 12) for t in np.arange(0, 6.2, 0.4)])
+    dark = rub.strong if rub.style == 'lines' else rub.bare < 135       # the band's own edge: thin and pale on a line drawing
     black = lambda x, y: 0.5 * float((rub.at(rub.bare, disc + [x, y]) < 125).mean())      # rubber is drawn black
     cand = []
     for q in FP.posts(shapes):          # the drawing's circles, exact, where the picture has something dark and round
@@ -788,7 +793,7 @@ def rubbers(man, rub, shapes):
                     continue
                 # the band itself: a black line along one side at least (the other may lie under a plate)
                 n, t = np.array([-w[1], w[0]]), np.linspace(0.15, 0.85, 15)[:, None] * D * w + [a['x'], a['y']]
-                line = sorted(float((np.min([rub.at(rub.bare, t + s * o * n) for o in range(8, 16)], 0) < 135).mean()) for s in (1, -1))
+                line = sorted(float(np.max([rub.at(dark, t + s * o * n) for o in range(8, 16)], 0).mean()) for s in (1, -1))
                 best.append((min(1, a['score']) + min(1, b['score']) - 1.2 * abs(D - want) / want - 0.02 * abs(side - 10) + 1.2 * line[1] + 0.6 * line[0] + sum(0.4 if q['exact'] else -0.3 if q['r'] < 8 else 0 for q in (a, b)), a, b))
         if not best:
             lost.append(l)
@@ -840,6 +845,39 @@ def base_solid(man, rub, sheet=Sheet()):
     return s, inner, grey
 
 
+def apron(rub, sheet, flips, ln):
+    """A line drawing of the bare playfield has no apron: its upper edge from the switch figure, and everything below it solid. The edge is
+    its own mirror image, so what a number box hides on one side is taken from the other."""
+    m = sheet.ink > 0.2
+    thick = Image.fromarray((sheet.ink > 0.25).astype(np.uint8) * 255).filter(FS.ImageFilter.MinFilter(5)).filter(FS.ImageFilter.MaxFilter(13))
+    m &= ~(np.asarray(thick) > 0)              # the heavy frame round the trough's numbers
+    if ln:                                     # the plunger's groove is no edge
+        m[:, int(ln[0] - 3 - sheet.off):] = False
+    piv = max(f['y'] for f in flips)
+    lab, ps = FS.pieces(m, 40)
+    wide = {n for n, a, b, c, d, _ in ps if c - a > 250}
+    mid = lab[int(piv + 60 - sheet.off):, int((flips[0]['x'] + flips[-1]['x']) / 2 - sheet.off)]
+    first = next((n for n in mid if n in wide), None)       # the first long line below the drain: the lowest stretch of the edge, and what hangs on it
+    if first is None:
+        return np.zeros(rub.gray.shape, bool)
+    m = lab == first
+    x = np.arange(m.shape[1]) + sheet.off
+    from_ = np.where((x > flips[0]['x'] - 50) & (x < flips[-1]['x'] + 50), piv + 15, piv - 70)      # the guides end at the pivots
+    m &= np.arange(m.shape[0])[:, None] + sheet.off >= from_[None]
+    top = np.where(m.any(0), m.argmax(0) + sheet.off, 9e9)
+    mirror = np.rint(flips[0]['x'] + flips[-1]['x'] - x - sheet.off).astype(int)
+    ok = (mirror >= 0) & (mirror < len(top))
+    top = np.minimum(top, np.where(ok, top[np.clip(mirror, 0, len(top) - 1)], 9e9))
+    inside = (x >= 2) & (x <= (ln[0] if ln else 2 * flips[-1]['x']))
+    known = inside & (top < 9e9)
+    if known.sum() < 200:
+        return np.zeros(rub.gray.shape, bool)
+    top = np.interp(x, x[known], top[known])
+    top = np.median([np.roll(top, k) for k in range(-9, 10)], 0)
+    y, u = np.arange(rub.gray.shape[0])[:, None] + rub.off, np.arange(rub.gray.shape[1]) + rub.off
+    return (y >= np.interp(u, x, top)[None]) & (u >= 0) & (u <= x[inside][-1])
+
+
 def lane(man, shapes, sheet, x, y):
     """The shooter lane: the nearest long upright line on each side of the place where the ball rests: (left, right, how far up)."""
     if sheet.ok:
@@ -847,7 +885,7 @@ def lane(man, shapes, sheet, x, y):
         c = (np.asarray(Image.fromarray((sheet.ink > 0.18).astype(np.uint8) * 255).filter(FS.ImageFilter.MaxFilter(3))) > 0)[a:b].mean(0)
         out = []
         for sign in (-1, 1):
-            k = [int(round(x + sign * d - sheet.off)) for d in range(4, 60)]
+            k = [int(x - sheet.off) + sign * d for d in range(4, 60)]
             out.append([i + 0.5 * sign + sheet.off for i in k if 1 <= i < len(c) - 1 and c[i] > 0.62 and c[i] >= c[i - 1:i + 2].max()])
         wide = [(abs(r - l - 55), l, r) for l in out[0] for r in out[1] if 50 <= r - l <= 66]       # a ball is 50 across
         return (float(min(wide)[1]), float(min(wide)[2]), float(max(0, y - 600))) if wide else None
@@ -987,6 +1025,11 @@ def slings(man, outlines, sw, flips, screws, sheet):
         t.sort(key=lambda q: q[1])                          # the top corner first
         rest = sorted(t[1:], key=lambda q: -q[0] if left else q[0])   # then the one toward the middle: these two carry the rubber face
         out.append({'switch': s['switch'], 'side': 'left' if left else 'right', 'points': [[round(float(v), 1) for v in q] for q in (t[0], rest[0], rest[1])], 'conf': round(0.55 + 0.05 * n, 2), 'how': 'the %s by the number, reduced to three corners, %d of them at a screw' % ('plate' if plate else 'solid', n)})
+    both = {('left' if s['label'][0] < mid else 'right'): s for s in sw if re.match(r'(LEFT|RIGHT) SLING', s['name'], re.I)}
+    if len(out) == 1 and len(both) == 2 and len(flips) >= 2:       # only one of the two could be read
+        o, side = out[0], 'left' if out[0]['side'] == 'right' else 'right'
+        m = (flips[0]['x'] + flips[-1]['x']) / 2
+        out.append({'switch': both[side]['switch'], 'side': side, 'points': [[round(2 * m - x, 1), y] for x, y in o['points']], 'conf': round(o['conf'] - 0.05, 2), 'how': 'the mirror image of the other one, reduced to three corners'})
     return out
 
 
@@ -1050,6 +1093,8 @@ def read(a):
     co, lost_co = coils(of('coil'), lab['drivers'], sw)
     posts, bands, lost_po, outl, sl, cut, drains, opened, gates = [], [], [], [], [], [], {}, [], []
     if rub.ok:
+        if rub.style == 'lines' and sheet.ok and len(low) >= 2:
+            solid |= apron(rub, sheet, low, ln) & inner
         posts, bands, lost_po = rubbers(man, rub, shapes)
         sure_ = [p for p in la if p['part'] == 'insert' and p['conf'] >= 0.7] + [p for p in sw if p['part'] == 'trigger' and p['conf'] >= 0.75]
         seeds = [(p['x'], p['y']) for p in sure_] + [(p['x'] + (p['radius'] + 27) * math.cos(t), p['y'] + (p['radius'] + 27) * math.sin(t)) for p in sw if p['part'] == 'bumper' and 'radius' in p for t in np.arange(0, 6.2, 0.4)]
