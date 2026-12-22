@@ -276,7 +276,7 @@ Sub ATPhysInlane(bl, t)
 		Exit Sub
 	End If
 	If atPhysD("v") < 0 And bl.Y > fl(3) - 60 Then atPhysD("v") = ATSpeed(bl)   ' its speed as it reaches the bat
-	If ATSpeed(bl) < 0.05 And ATDist(bl, fl(2), fl(3)) < fl(4) Then
+	If ATSpeed(bl) < 0.2 And ATDist(bl, fl(2), fl(3)) < fl(4) Then
 		If atPhysD("still") < 0 Then atPhysD("still") = t
 		If t - atPhysD("still") >= 300 Then r = "kept"
 	Else
@@ -387,7 +387,7 @@ Sub ATPhysTap(bl, t)
 		Case 0
 			If t >= 300 Then ATPlace bl, atPhysX, atPhysY, atPhysVX, atPhysVY : atPhysT0 = GameTime : atPhysStage = 1 : atPhysD("still") = -1
 		Case 1
-			If ATSpeed(bl) < 0.05 And ATDist(bl, fl(2), fl(3)) < fl(4) Then
+			If ATSpeed(bl) < 0.2 And ATDist(bl, fl(2), fl(3)) < fl(4) Then
 				If atPhysD("still") < 0 Then atPhysD("still") = t
 				If t - atPhysD("still") >= 300 Then ATBat atPhysSide, False : atPhysT0 = GameTime : atPhysStage = 2 : atPhysD("cx") = bl.X : atPhysD("cy") = bl.Y
 			Else
