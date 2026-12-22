@@ -110,7 +110,7 @@ function Update-SlotTicket([long]$Number) { $p = Get-SlotTicketPath $Number; if 
 function Get-SlotTickets([string]$On = '') {
    # live tickets, oldest first ($On: only those that accept that machine). A ticket whose process is gone is deleted; one
    # whose owner hasn't looked for 3 min (hung) keeps its number but doesn't hold the others up
-   foreach ($f in @(Get-ChildItem -LiteralPath (Join-Path $script:SlotCfg.Dir 'queue') -Filter '*.json' -File -ErrorAction SilentlyContinue | Sort-Object Name)) {
+   foreach ($f in @(Get-ChildItem -LiteralPath (Join-Path $script:SlotCfg.Dir 'queue') -Filter '*.json' -File -ErrorAction SilentlyContinue | Where-Object Name -match '^\d+\.json$' | Sort-Object Name)) {
       $t = Read-SlotJson $f.FullName
       if (-not $t) { continue }
       if (-not (Test-SlotProcess $t)) { Remove-Item -LiteralPath $f.FullName -ErrorAction SilentlyContinue; continue }

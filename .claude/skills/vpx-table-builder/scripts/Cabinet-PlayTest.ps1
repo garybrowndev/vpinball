@@ -205,6 +205,7 @@ function Test-CabNvram {
 
 # Gary started a table? Then every copy of this run goes at once. $true = he did
 function Stop-CabForGary($Procs) {
+   $Procs = @($Procs | Where-Object { $_ })   # no VPX at all arrives as $null, and a piped $null counts as one process (live test 2026-12-21: read as Gary)
    $f = @($Procs | Where-Object { -not (Test-CabTest $_) })
    if (-not $f.Count) { return $false }
    $Procs | Where-Object { Test-CabMine $_ } | ForEach-Object { Close-CabProcess $_ }   # first of all
