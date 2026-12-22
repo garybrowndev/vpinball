@@ -3,10 +3,12 @@
  "root": "F:/Spike2/builder/elvira",
  "out": "models/backpanel",
  "measured": {
-  "edition": "The LE has printed inner sides, the same art as the Signature Edition; the Premium has plain black ones (89847500, 0109e8ae, d0617d71, a9de7fc9); Blood Red Kiss has the same drawing in black, grey and red. Seen on Stern's LE cabinets (candy red) and on three owners' LEs (nos. 238 and 358, and one with LIMITED EDITION on its apron: web-ref/SOURCES.md)",
+  "moon": "pale grey with the power off: 128 117 114 beside lamp heads of 233 236 240 (web-ref whole-width_house-removed_309s.jpg); golden in Stern's photos, where lamp 193 shines through it",
+  "edition": "The back panel's print is the same on Premium and LE (web-ref). The LE has printed inner sides, the same art as the Signature Edition; the Premium has plain black ones (89847500, 0109e8ae, d0617d71, a9de7fc9); Blood Red Kiss has the same drawing in black, grey and red. Seen on Stern's LE cabinets (candy red) and on three owners' LEs (nos. 238 and 358, and one with LIMITED EDITION on its apron: web-ref/SOURCES.md)",
   "scale_5.36": "isometric CAD view, scale from the #10 washer 242-5003-00 (0.500 in = 3.606 points); its inner hole reads 0.218 in and the 3/8 in spacer 0.376 in",
   "wood": {"size": [867.5, 385.3], "thick": 23.9, "x": [43.1, 910.6], "y": [0, 23.3], "h": [0, 385.3], "src": "5.36; plan from p17 lines y 0 and 23.3, x 43.1"},
-  "plastic": {"size": [858.2, 317.5], "x": [47.7, 905.9], "y": 38.5, "h": [63.6, 381.1], "src": "5.36; plan from p17 line y 38.5"},
+  "plastic": {"size": [858.2, 317.5], "x": [47.7, 905.9], "y": 38.5, "h": [63.6, 381.1], "src": "5.36; plan from p17 line y 38.5",
+   "check": "the plastic flat on its own (web-ref PLASTICS-SET_back-panel_flat.jpg): its 12 holes fit with 0.81 units rms, worst 1.5; outline edges 1.1 off in the middle, worst 4.1 (lower edge of the left foot). Lamp holes 0.43 to 0.47 in, the one for 194 0.88 in as the photo shows them; no hole behind the moon: 193 shines through the print"},
   "height": "legs on the playfield puts the lamp row at 352.9. Four points in the overhead photo fit best there (4.4 px rms; 346: 9.2, 349: 6.3, 356: 5.8). First solve from three photos: 347 +- 4",
   "sides": {
    "left_x": [-0.3, 0.9],
@@ -23,7 +25,7 @@
   "back_panel": "h 64 to 145 of 64 to 381: the lowest quarter, 137 px high. Free of the house it is 590 px wide (x 617 to 906): the lower half of the camper, the grill, the flamingos",
   "sides": "about 110 px wide each, over the whole length; up to h 294 at y 200, 250 at y 1000, 213 at y 1700",
   "lamps": "175, 193, 194 and the BACK DOOR sign and moon are above the picture (h 220 to 353). What reaches the screen is 175's light on the lower strip",
-  "hides": "The panel covers what lies under the first 141 px: only the upper edge of a ball right at the back wall, as on the machine. The sides stand outside the playfield and cover nothing of it"
+  "hides": "No lamp of lights-p22.json. Of a ball rolling along the back wall under the panel at most 19 % of its disc (x 650, y 25; 14 % at x 700, 5 % at x 500, nothing from x 800 on), 10 units off the wall at most 3 %: balls projected through legacy_view.py against the arcs in spec.json. The real plastic hangs at the same place. The sides stand outside the playfield and cover nothing of it"
  },
  "lamps_about": "Entries in the lights_file format: add them to its \"lamps\". The two numbers after the name are the label on p22's inset. Kind \"window\": a bulb at its own height on a toy, no glow on the playfield (kind \"gi\" would put one there). LEDs white (Light Reference p21: 112-5034-08F, 520-7000-00); the print gives the colour.",
  "lamps": [
@@ -44,12 +46,13 @@
  ],
  "vpx": {
   "_about": "What gen_table.py writes for each mesh in <toy>-parts.json: a primitive with that mesh, image and position. Never a wall: in Legacy view the camera backs off until the tallest wall fits, so a 381 high wall would shrink the whole table (legacy_view.py).",
-  "all": {"collidable": false, "is_toy": true, "hitEvent": false},
+  "all": {"collidable": false, "toy": true, "hitEvent": false, "use_mesh": true},
   "BackPanel, SideLeft, SideRight": {"static_rendering": true, "disable_lighting_top": 0.25, "reflection_enabled": true, "material": "the one of the printed plates (looks-light.json)"},
   "BackPanelLit175, MoonLit193, SignLit194": {"static_rendering": false, "add_blend": true, "disable_lighting_top": 1, "reflection_enabled": false, "lightmap": {"BackPanelLit175": "L175", "MoonLit193": "L193", "SignLit194": "L194"}},
+  "needs": "the pictures in root/out must exist (flat_art.py, once); then looks_build.py takes backpanel and sides as they are: {\"file\": \"looks-backpanel.json\", \"by\": \"plates\", \"toys\": [\"backpanel\", \"sides\"]}. backpanel_lit needs add_blend and lightmap from the block above, which looks_build.py does not write yet",
   "walls": "ShooterLaneRight (grey, 60 high) shows through nothing any more: SideRight has a black rail 0.6 over it"
  },
- "estimated": "how strong and how far the lit copies shine (glow spots); the art behind the house, which no photo shows (soft colours from around it); the sides below h 85 at y 50 to 1000, hidden by ramps in every photo; the BACK DOOR sign printed flat on the panel (it stands 18 in front of it); the rails' plain black",
+ "estimated": "how strong and how far the lit copies shine (glow spots); the tree, fence, figures, lower pylons and one UFO behind the house and the sign, and the two boards left of the grill (x 617 to 640, on the player's screen): own plain drawing after the flat photo, no Stern photo shows them; how bright the print is (tone.scale 0.7); the sides below h 85 at y 50 to 1000, hidden by ramps in every photo; the BACK DOOR sign printed flat on the panel (it stands 18 in front of it); the rails' plain black",
  "corners_src": {
   "panel": "x and height from drawing 5.36 (p57), plan from p17. The overhead photo's camera knows nothing of the panel, so its row is an independent check",
   "sides": "printed points solved from the overhead photo and one cabinet photo each: this row shows how well the two agree, not an independent check"
@@ -217,7 +220,100 @@
     [5.9, 182.3],
     [0.0, 176.4]
    ],
-   "fill": "spread",
+   "fill": "tone",
+   "tone": {
+     "src": "large areas read off Stern's plastic 830-5066-17 lying flat (web-ref PLASTICS-SET_back-panel_flat.jpg, set 803-5000-J1): averages over 25 units, holes left out. Colours only; the drawing is Stern's photos","scale_src": "0.7 of a flat shop photo: as bright as the panel is in Stern's b81c37e7. A choice",
+     "u": [0.0, 61.3, 122.6, 183.9, 245.2, 306.5, 367.8, 429.1, 490.4, 551.7, 613.0, 674.3, 735.6, 796.9, 858.2],
+     "v": [0.0, 45.4, 90.7, 136.1, 181.4, 226.8, 272.1, 317.5],
+     "scale": 0.7, "soft": 25,
+     "keep": [[[93, 84], [104, 66], [130, 62], [152, 63], [178, 76], [198, 98], [208, 124], [206, 150], [192, 168], [172, 178], [146, 180], [120, 166], [102, 142], [94, 116]]],
+     "colors": [
+      "#0b0b11 #0b0a12 #0d0b13 #120e18 #120e1e #221834 #34204d #372251 #2d1d4f #2b2542 #312b47 #352f48 #3c364c #3b3745 #353240",
+      "#0d0912 #100a14 #150d1a #231125 #1a0f2a #3b2152 #764c88 #733f8d #44266b #4b356e #49376f #48386a #5c4f5f #5a4d62 #3d3254",
+      "#18071a #1d091c #230e23 #341431 #2b1438 #65347d #9b62ad #7d409c #6f3d95 #75479c #6e4a97 #583f7b #655168 #645070 #41325b",
+      "#220721 #260a25 #301230 #40183f #3a1946 #6e358f #744097 #5e2f89 #6c3e96 #683c92 #775299 #604282 #503b64 #4b3666 #472d70",
+      "#250826 #280b28 #341639 #3f1d49 #3e1b51 #3e1b51 #583084 #432175 #4d277f #4f2c7a #62437d #6c4c7d #5e405a #523767 #4b2b77",
+      "#381c46 #381c46 #381c46 #432752 #3d234c #3d234c #442471 #3c1c6a #462179 #5c3484 #855f8e #845970 #8a5b60 #7d5877 #5c3979",
+      "#45255b #45255b #45255b #512f67 #4e315f #4e315f #371a62 #381b62 #4f257f #7c4e95 #a37d96 #8e7274 #966564 #9e798b #79527e",
+      "#532d71 #532d71 #532d71 #5c337a #5c3674 #5c3674 #5c3674 #5c3674 #5c3674 #734775 #896474 #8e7678 #8a5c5b #8e6d7d #835982"
+     ]
+   },
+   "draw_src": "own drawing in plain shapes where no Stern photo looks: tree, fence and figures on the left foot, the lower halves of two pylons, a UFO; places from the flat photo",
+   "draw": [
+     [[[158.0, 214.0], [157.6, 216.2], [156.5, 217.9], [154.9, 218.9], [153.1, 218.9], [151.5, 217.9], [150.4, 216.2], [150.0, 214.0], [150.4, 211.8], [151.5, 210.1], [153.1, 209.1], [154.9, 209.1], [156.5, 210.1], [157.6, 211.8]], 0, "#0c0716"],
+     [[[146.5, 225.0], [150.5, 218.5], [157.5, 218.5], [161.5, 225.0], [160.5, 260.0], [147.5, 260.0]], 0, "#0c0716"],
+     [[[211.0, 212.5], [210.6, 214.7], [209.5, 216.4], [207.9, 217.4], [206.1, 217.4], [204.5, 216.4], [203.4, 214.7], [203.0, 212.5], [203.4, 210.3], [204.5, 208.6], [206.1, 207.6], [207.9, 207.6], [209.5, 208.6], [210.6, 210.3]], 0, "#0c0716"],
+     [[[199.5, 223.5], [203.5, 217.0], [210.5, 217.0], [214.5, 223.5], [213.5, 258.5], [200.5, 258.5]], 0, "#0c0716"],
+     [[[244.4, 220.0], [243.9, 222.9], [242.4, 225.3], [240.2, 226.6], [237.8, 226.6], [235.6, 225.3], [234.1, 222.9], [233.6, 220.0], [234.1, 217.1], [235.6, 214.7], [237.8, 213.4], [240.2, 213.4], [242.4, 214.7], [243.9, 217.1]], 0, "#0c0716"],
+     [[[228.9, 231.0], [234.3, 224.5], [243.7, 224.5], [249.1, 231.0], [247.8, 261.0], [230.2, 261.0]], 0, "#0c0716"],
+     [[[175.0, 185.0], [171.0, 220.0], [169.0, 250.0], [159.0, 278.0], [208.0, 278.0], [201.0, 250.0], [197.0, 220.0], [201.0, 187.5]], 0, "#4a3a66"],
+     [[[186.0, 196.0], [170.0, 165.0], [150.0, 141.0], [117.5, 133.0], [70.0, 131.0]], 7, "#4a3a66"],
+     [[[192.0, 196.0], [210.0, 166.0], [235.0, 147.0], [256.0, 145.0]], 7, "#4a3a66"],
+     [[[183.0, 195.0], [175.0, 150.0], [165.0, 131.0]], 6, "#4a3a66"],
+     [[[172.5, 186.0], [125.0, 165.0], [90.0, 171.0], [60.0, 156.0]], 5, "#4a3a66"],
+     [[[202.5, 170.0], [220.0, 125.0], [217.5, 90.0], [205.0, 46.0]], 4, "#4a3a66"],
+     [[[215.0, 163.0], [240.0, 125.0], [256.0, 119.0]], 3, "#4a3a66"],
+     [[[198.0, 187.0], [218.0, 189.0], [226.0, 212.5], [223.0, 231.0]], 4, "#4a3a66"],
+     [[[178.0, 195.0], [176.0, 235.0], [172.0, 275.0]], 1.2, "#1a0e28"],
+     [[[188.0, 200.0], [192.0, 235.0], [198.0, 275.0]], 1.2, "#1a0e28"],
+     [[[192.0, 236.0], [191.2, 241.6], [189.0, 246.2], [185.8, 248.7], [182.2, 248.7], [179.0, 246.2], [176.8, 241.6], [176.0, 236.0], [176.8, 230.3], [179.0, 225.8], [182.2, 223.3], [185.8, 223.3], [189.0, 225.9], [191.2, 230.4]], 0, "#1a0e28"],
+     [[[394.5, 116.0], [393.7, 127.9], [392.8, 139.8], [392.0, 151.7], [391.2, 163.6], [390.3, 175.4], [389.5, 187.3], [388.7, 199.2], [387.8, 211.1], [387.0, 223.0]], 1.1, "#170d2b"],
+     [[[402.5, 116.0], [403.3, 127.9], [404.2, 139.8], [405.0, 151.7], [405.8, 163.6], [406.7, 175.4], [407.5, 187.3], [408.3, 199.2], [409.2, 211.1], [410.0, 223.0]], 1.1, "#170d2b"],
+     [[[402.5, 116.0], [393.7, 127.9], [404.2, 139.8], [392.0, 151.7], [405.8, 163.6], [390.3, 175.4], [407.5, 187.3], [388.7, 199.2], [409.2, 211.1], [387.0, 223.0]], 0.7, "#170d2b"],
+     [[[394.5, 116.0], [403.3, 127.9], [392.8, 139.8], [405.0, 151.7], [391.2, 163.6], [406.7, 175.4], [389.5, 187.3], [408.3, 199.2], [387.8, 211.1], [410.0, 223.0]], 0.7, "#170d2b"],
+     [[[381.0, 126.0], [381.0, 120.0], [398.5, 115.0], [416.0, 120.0], [416.0, 126.0]], 1.1, "#170d2b"],
+     [[[381.0, 120.0], [416.0, 120.0]], 0.8, "#170d2b"],
+     [[[378.0, 153.0], [378.0, 147.0], [398.5, 142.0], [419.0, 147.0], [419.0, 153.0]], 1.1, "#170d2b"],
+     [[[378.0, 147.0], [419.0, 147.0]], 0.8, "#170d2b"],
+     [[[378.0, 180.5], [378.0, 174.5], [398.5, 169.5], [419.0, 174.5], [419.0, 180.5]], 1.1, "#170d2b"],
+     [[[378.0, 174.5], [419.0, 174.5]], 0.8, "#170d2b"],
+     [[[511.0, 75.0], [510.1, 91.4], [509.2, 107.9], [508.3, 124.3], [507.4, 140.8], [506.6, 157.2], [505.7, 173.7], [504.8, 190.1], [503.9, 206.6], [503.0, 223.0]], 1.1, "#170d2b"],
+     [[[519.0, 75.0], [519.9, 91.4], [520.8, 107.9], [521.7, 124.3], [522.6, 140.8], [523.4, 157.2], [524.3, 173.7], [525.2, 190.1], [526.1, 206.6], [527.0, 223.0]], 1.1, "#170d2b"],
+     [[[519.0, 75.0], [510.1, 91.4], [520.8, 107.9], [508.3, 124.3], [522.6, 140.8], [506.6, 157.2], [524.3, 173.7], [504.8, 190.1], [526.1, 206.6], [503.0, 223.0]], 0.7, "#170d2b"],
+     [[[511.0, 75.0], [519.9, 91.4], [509.2, 107.9], [521.7, 124.3], [507.4, 140.8], [523.4, 157.2], [505.7, 173.7], [525.2, 190.1], [503.9, 206.6], [527.0, 223.0]], 0.7, "#170d2b"],
+     [[[491.0, 88.0], [491.0, 82.0], [515.0, 77.0], [539.0, 82.0], [539.0, 88.0]], 1.1, "#170d2b"],
+     [[[491.0, 82.0], [539.0, 82.0]], 0.8, "#170d2b"],
+     [[[489.0, 116.0], [489.0, 110.0], [515.0, 105.0], [541.0, 110.0], [541.0, 116.0]], 1.1, "#170d2b"],
+     [[[489.0, 110.0], [541.0, 110.0]], 0.8, "#170d2b"],
+     [[[489.0, 153.0], [489.0, 147.0], [515.0, 142.0], [541.0, 147.0], [541.0, 153.0]], 1.1, "#170d2b"],
+     [[[489.0, 147.0], [541.0, 147.0]], 0.8, "#170d2b"],
+     [[[537.0, 72.0], [548.0, 63.0], [589.0, 53.5], [593.0, 57.0], [576.0, 67.0], [551.0, 74.0]], 0, "#4a5878"],
+     [[[552.0, 60.0], [556.0, 51.0], [567.0, 48.5], [573.0, 55.5]], 0, "#5d6c8c"],
+     [[[135.8, 270.0], [257.5, 270.0], [257.5, 311.7], [135.8, 311.7]], 0, "#2a1548"],
+     [[[139.2, 273.7], [244.2, 273.7], [244.2, 279.2], [139.2, 279.2]], 0, "#4b3069"],
+     [[[139.2, 279.2], [244.2, 279.2]], 0.7, "#170c24"],
+     [[[139.2, 286.7], [244.2, 286.7], [244.2, 293.0], [139.2, 293.0]], 0, "#4b3069"],
+     [[[139.2, 293.0], [244.2, 293.0]], 0.7, "#170c24"],
+     [[[140.2, 305.8], [137.5, 263.3], [140.5, 255.8], [144.2, 263.3], [147.2, 305.8]], 0, "#5f3f80"],
+     [[[140.2, 305.8], [137.5, 263.3], [140.5, 255.8], [144.2, 263.3], [147.2, 305.8]], 1.0, "#170c24"],
+     [[[139.0, 264.3], [141.7, 303.3]], 0.6, "#8c76ab"],
+     [[[153.0, 305.8], [153.0, 263.3], [155.8, 256.7], [159.8, 263.3], [158.5, 305.8]], 0, "#5f3f80"],
+     [[[153.0, 305.8], [153.0, 263.3], [155.8, 256.7], [159.8, 263.3], [158.5, 305.8]], 1.0, "#170c24"],
+     [[[154.5, 264.3], [154.5, 303.3]], 0.6, "#8c76ab"],
+     [[[169.7, 305.8], [168.2, 268.3], [171.2, 261.7], [175.8, 268.3], [176.3, 305.8]], 0, "#5f3f80"],
+     [[[169.7, 305.8], [168.2, 268.3], [171.2, 261.7], [175.8, 268.3], [176.3, 305.8]], 1.0, "#170c24"],
+     [[[169.7, 269.3], [171.2, 303.3]], 0.6, "#8c76ab"],
+     [[[185.0, 305.8], [180.8, 271.7], [183.8, 265.3], [187.8, 271.7], [191.8, 305.8]], 0, "#5f3f80"],
+     [[[185.0, 305.8], [180.8, 271.7], [183.8, 265.3], [187.8, 271.7], [191.8, 305.8]], 1.0, "#170c24"],
+     [[[182.3, 272.7], [186.5, 303.3]], 0.6, "#8c76ab"],
+     [[[204.5, 305.8], [205.8, 260.8], [209.2, 253.0], [212.5, 260.8], [212.5, 305.8]], 0, "#5f3f80"],
+     [[[204.5, 305.8], [205.8, 260.8], [209.2, 253.0], [212.5, 260.8], [212.5, 305.8]], 1.0, "#170c24"],
+     [[[207.3, 261.8], [206.0, 303.3]], 0.6, "#8c76ab"],
+     [[[224.5, 305.8], [228.8, 263.3], [237.5, 255.8], [236.2, 265.0], [232.8, 305.8]], 0, "#5f3f80"],
+     [[[224.5, 305.8], [228.8, 263.3], [237.5, 255.8], [236.2, 265.0], [232.8, 305.8]], 1.0, "#170c24"],
+     [[[230.3, 264.3], [226.0, 303.3]], 0.6, "#8c76ab"],
+     [[[244.8, 305.8], [246.8, 265.0], [250.5, 259.2], [255.5, 263.3], [256.5, 305.8]], 0, "#5f3f80"],
+     [[[244.8, 305.8], [246.8, 265.0], [250.5, 259.2], [255.5, 263.3], [256.5, 305.8]], 1.0, "#170c24"],
+     [[[248.3, 266.0], [246.3, 303.3]], 0.6, "#8c76ab"],
+     [[[568.1, 255.0], [595.0, 255.0], [595.0, 317.5], [568.1, 317.5]], 0, "#2a1548"],
+     [[[572.8, 315.0], [570.0, 261.2], [567.8, 254.8], [576.2, 260.6], [577.5, 315.0]], 0, "#5f3f80"],
+     [[[572.8, 315.0], [570.0, 261.2], [567.8, 254.8], [576.2, 260.6], [577.5, 315.0]], 1.0, "#170c24"],
+     [[[575.0, 261.9], [576.2, 310.0]], 0.6, "#8c76ab"],
+     [[[581.2, 310.0], [580.6, 261.2], [584.0, 255.0], [590.6, 260.0], [592.5, 310.0]], 0, "#5f3f80"],
+     [[[581.2, 310.0], [580.6, 261.2], [584.0, 255.0], [590.6, 260.0], [592.5, 310.0]], 1.0, "#170c24"],
+     [[[589.8, 261.2], [591.2, 306.2]], 0.6, "#8c76ab"],
+     [[[568.8, 307.5], [581.2, 304.4], [593.8, 307.5], [593.8, 318.1], [568.8, 318.1]], 0, "#160c22"]
+   ],
    "art": [
     {
      "photo": "b81c",
@@ -317,38 +413,7 @@
        [791.9, 63.5]
       ]
      ],
-     "recolor": {
-      "from": "front",
-      "teach": [
-       [
-        [790.0, 71.5],
-        [789.0, 78.7],
-        [786.2, 85.5],
-        [781.8, 91.3],
-        [776.0, 95.7],
-        [769.2, 98.5],
-        [762.0, 99.5],
-        [754.8, 98.5],
-        [748.0, 95.7],
-        [742.2, 91.3],
-        [737.8, 85.5],
-        [735.0, 78.7],
-        [734.0, 71.5],
-        [735.0, 64.3],
-        [737.8, 57.5],
-        [742.2, 51.7],
-        [748.0, 47.3],
-        [754.8, 44.5],
-        [762.0, 43.5],
-        [769.2, 44.5],
-        [776.0, 47.3],
-        [781.8, 51.7],
-        [786.2, 57.5],
-        [789.0, 64.3]
-       ]
-      ],
-      "tint": 8
-     },
+     "recolor": {"color": "#807572"},
      "feather": 1.5
     }
    ],
@@ -363,7 +428,8 @@
     [827.5, 76.4, 6, "#8d9494"],
     [827.5, 217.5, 6, "#8d9494"],
     [186.9, 28.2, 6, "#8d9494"],
-    [627.7, 28.2, 6, "#8d9494"]
+    [627.7, 28.2, 6, "#8d9494"],
+    [219.0, 256.5, 6, "#8d9494"]
    ]
   },
   {
@@ -571,18 +637,18 @@
    "px_per_unit": 1,
    "glow": {
     "of": "BackPanelArt",
-    "spots": [[30.6, 28.2, 300, 0.45], [163.4, 28.2, 300, 0.45], [429.2, 28.2, 300, 0.45], [561.9, 28.2, 300, 0.45], [694.7, 28.2, 300, 0.45], [827.5, 28.2, 300, 0.45]]
+    "spots": [[30.6, 28.2, 300, 0.3], [163.4, 28.2, 300, 0.3], [429.2, 28.2, 300, 0.3], [561.9, 28.2, 300, 0.3], [694.7, 28.2, 300, 0.3], [827.5, 28.2, 300, 0.3]]
    }
   },
   {
    "name": "MoonLit193",
-   "what": "the moon, lit from behind through its hole in the wood",
+   "what": "the moon, lit from behind through its hole in the wood: golden, as in Stern's photos with the lamps on",
    "at": [765, 39.1, 350],
    "right": [1, 0, 0],
    "down": [0, 0, -1],
    "size": [90, 84],
    "px_per_unit": 2,
-   "glow": {"of": "BackPanelArt", "spots": [[44.7, 40.4, 44, 1.6]]}
+   "glow": {"of": "BackPanelArt", "spots": [[44.7, 40.4, 48, 1.1]], "color": "#ffd83c"}
   },
   {
    "name": "SignLit194",
