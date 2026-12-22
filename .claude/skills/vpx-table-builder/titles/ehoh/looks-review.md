@@ -14,7 +14,7 @@ are yellow too, from looks-hardware.json. The table below doesn't name them agai
 
 | # | What | File | To do |
 |:--|:--|:--|:--|
-| 1 | Lit inserts lose their letters under GI | looks-light.json, looks-ehoh.json ("inserts.dim") | Insert intensity 0.5 in place of 1.0 was tried: plate to letters 4.5 to 1 in place of 3.7 to 1, the colours hold, but by eye hardly a difference: not taken. To try next: letters really black in the picture, GI fills that leave the inserts out |
+| 1 | Lit inserts lose their letters under GI | looks-light.json, looks-ehoh.json ("inserts.dim") | M7.1 has insert intensity 0.5 (was 1.0): plate to letters 4.5 to 1 in place of 3.7 to 1, the colours hold, by eye a small gain. To try next: letters really black in the picture, GI fills that leave the inserts out |
 | 4 | The real print under the clear ramps: pool with skull, hooks and white rims, WILD MARKET VALUE, HAND OF FATE ring and pot under the returns | looks-ehoh.json, playfield_image.py | Read it from 0109e8ae and cfec19ed (cameras in looks-crypt.json) and from the overhead photos through the clear plastic |
 | 2 | Purple stones and wood rims round the four gargoyle brackets; a beige strip is left beside the right bank's slot, x 770-790, y 1090-1240 (photo: blue to purple) | looks-ehoh.json, playfield_image.py | The same two photos |
 | 6 | Steel without shine or rivets: both ramp flaps, bowl, gate plate | looks-ramps.json (ramp_look.py), looks-hardware3.json | Paint the photo's light-to-dark run into the steel pictures; rivets at (161,595), (245,576), (586,596), (651,613), +-5 |
