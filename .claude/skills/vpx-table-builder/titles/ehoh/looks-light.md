@@ -17,18 +17,18 @@ Written 2026-12-22. **Nothing here is built.** The values are in `looks-light.js
 
 ## 2. What VPX offers without engine changes, and its cost
 
-Measured costs are from `looks-speed.md` (this table, 4K, RTX 3080) and the settings audit (other tables). **No other effect here has a measured cost.**
+Measured costs are from `looks-speed.md` (this table, 4K, RTX 3080, mean per frame) and the settings audit (other tables).
 
 | Effect | How it works (source) | For Elvira | Cost per frame |
 |:--|:--|:--|:--|
 | Environment image | Light on every part, from all sides; `env_emission_scale` x `global_emission_scale` | The base level, dimmer than now | None of its own: part of every pixel |
-| Lamps | Inserts show the playfield image, unlit ones are skipped (`light.cpp:605`). GI and flashers multiply what is under them | 5 fill lights added | **Measured:** all 138 lights +0.1 ms median, +0.3 ms at 99 %. Fills: +0.2 to 0.4 ms (estimated from area, 1.2 to 2.9 playfields) |
-| Light from below | Lit bulbs go into a small picture (a quarter of the size), blurred, added to clear parts (`RenderView.cpp:1174`, `fs_basic.sc:240`) | Clear plastics glow | In the lamps' cost already. The clear parts themselves cost: they are drawn every frame |
-| Playfield reflections | The table drawn again, mirrored. Solid still parts once and kept, moving and clear parts every frame (`RenderProbe.cpp:349`) | On, weaker (0.15) | Not measured. Grows with moving and clear parts |
-| Screen-space reflections | Full 4K pass, 12 texture reads a pixel, 44 where it reflects | On, at VPX's default | Not measured |
-| Ambient occlusion | Full 4K pass, 32 texture reads a pixel. `DynamicAO` 0 = kept in the still picture, free | On; the first to be cut back | Not measured |
-| Bloom | Bright parts at a quarter of the size, two blurs | On, weaker (1.0) | Not measured. The strength is free, only 0 saves it |
-| Shadows | Only balls cast them, per light, worked out per pixel (`ball_shadows.sh`) | On for the 38 GI bulbs | Not measured: one step per ball for each pixel these lights cover |
+| Lamps | Inserts show the playfield image, unlit ones are skipped (`light.cpp:605`). GI and flashers multiply what is under them | 5 fill lights added | **Measured:** all 138 lights 0.20 ms (64 bulbs 0.17, 74 inserts 0.05). Fills: about 0.2 ms more (estimated: 1.7 playfields at the bulbs' cost per area) |
+| Light from below | Lit bulbs go into a small picture (a quarter of the size), blurred, added to clear parts (`RenderView.cpp:1174`, `fs_basic.sc:240`) | Clear plastics glow | **Measured:** 0.04 ms, in the lamps' cost already. The 15 clear parts themselves: 0.11 ms, they are drawn every frame |
+| Playfield reflections | The table drawn again, mirrored. Solid still parts once and kept, moving and clear parts every frame (`RenderProbe.cpp:349`) | On, weaker (0.15) | **Measured:** 0.33 ms. 0.08 of it for moving and clear parts, and that part grows with them |
+| Screen-space reflections | Full 4K pass, 12 texture reads a pixel, 44 where it reflects | On, at VPX's default | **Measured:** 0.34 ms |
+| Ambient occlusion | Full 4K pass, 32 texture reads a pixel. `DynamicAO` 0 = kept in the still picture, free | On; for still parts only if the stills allow it | **Measured:** 0.76 ms |
+| Bloom | Bright parts at a quarter of the size, two blurs | On, weaker (1.0) | **Measured:** 0.10 ms. The strength is free, only 0 saves it |
+| Shadows | Only balls cast them, per light, worked out per pixel (`ball_shadows.sh`) | On for the 38 GI bulbs | **Measured:** 0.01 ms with one ball and all 64 bulbs |
 | Falloff | `(1 - distance / falloff) ^ power` | Per kind, in the JSON | The covered area counts, not the curve |
 | Tone mapper, colour table | One step at the end | Neutral, no table | The same for each mapper |
 | Baked light (vpx_lightmapper) | Rendered in Blender | Not possible: no Blender here | - |
@@ -59,22 +59,41 @@ What the art becomes (model, GI on, middle of the playfield):
 
 **The weak spot:** when GI goes off, the playfield falls to 0.45 and the toys stay at 0.95. `disable_lighting_top` is the first value to judge by eye.
 
-## 4. What to give up, in this order
+## 4. How it stays under 6.1 ms
 
-Room today: 1.2 ms in play, about 0.9 with every lamp lit (estimated). The fills take 0.2 to 0.4 of it (estimated), so all the art has to fit in about 0.5 to 0.7 ms.
-If the worst scene goes over 6.1 ms: one step, measure, stop when it passes. Details and reasons: `give_up_order` in the JSON.
+**The sum** (99 % of the frames, ms):
 
-1. Ambient occlusion for still parts only
-2. Screen-space reflections
-3. Moving and clear parts in the playfield's reflection
-4. Second layers of clear plastic
-5. Clear plastics that hide no lamp: solid
-6. Ball shadows from GI
-7. Five fills down to three
-8. Bloom
+| | 99 % | From |
+|:--|--:|:--|
+| Today in play | 4.85 | measured, 88 s |
+| Today, all lamps lit, one ball rolling | 4.81 | measured, 3646 frames |
+| The light plan: five fills, ball shadows | +0.2 | estimated from the measured cost per area |
+| Clear plastics (L2, L3), about 20 more | +0.15 | estimated: 0.007 each |
+| Lamp faces, more moving parts (L4, L5) | +0.1 | estimated |
+| The bigger playfield picture (L1) | ? | next batch |
+| Five more balls in multiball | +0.25 | estimated: 0.05 each |
+| **With everything, nothing given up** | **about 5.6** | 0.5 left |
+| **With steps 1 and 2 below** | **about 4.5 to 4.8** | 1.3 to 1.6 left. The two were measured together with bloom off: 0.82; added up they would be 1.10 |
 
-Gary's own settings are not on the list. **The LCD is the biggest single item:** +1.3 ms on 42 % of the frames. It comes from new pictures on it, not from
-drawing it, and sits in the engine (looks-speed.md).
+So the art fits as it is, with little to spare. Proposal: **take steps 1 and 2 right away, if stills with and without show no loss worth keeping** (rule in the JSON,
+`take_now`). They cost the least looks and bring the most time. The rest is a reserve, one step at a time:
+
+| Step | Given up | Saves, ms |
+|:--|:--|--:|
+| 1 | Screen-space reflections | 0.34 |
+| 2 | Ambient occlusion on moving and clear parts (still parts keep it) | 0.76 |
+| 3 | Moving and clear parts in the playfield's reflection | 0.08 |
+| 4 | The reflection shows still parts and balls only | next batch |
+| 5 | The playfield's reflection altogether | 0.33 |
+| 6 | Clear plastics that hide no lamp: solid | 0.007 a part |
+| 7 | Five fills down to three | about 0.1 (estimated) |
+| 8 | Bloom | 0.10 |
+
+**Not worth touching:** ball shadows (0.01), the light from below (0.04), the inserts (0.05). **What costs and what doesn't for L2 to L7:** solid parts that stand still are free,
+however detailed. A clear part costs 0.007, a full-screen effect 0.1 to 0.8.
+
+If the art leaves more than 1.1 ms over after steps 1 and 2, MSAA 4x would fit (+1.1 on Black Pyramid, measured): smoother edges on ramps and toys. It can go into the
+table's own ini. That is a question for Gary, not part of this plan.
 
 ## 5. The test, for the day the art is in
 
@@ -89,16 +108,12 @@ must expect them. Everything else is a changed value.
    Look at each still too, and at `138-148` (windows) and `180-195` (flashers). The stills show Stern's photo: they stay on F:.
 2. **Numbers that must pass** (`test.limits`): brightness of the art under GI 0.9 to 1.6 (1 = its own colour) · darkest 5 % at least 0.6 of the median, brightest at most
    1.8 · under 2 % of the points without light · colour error at most 4 · under 1 % clipped · at most 3 inserts weaker than 2.0 times dark or 1.6 times GI.
-3. **Speed** (cabinet, about 6 min, then 2.5 min for each setting):
+3. **Speed** (cabinet, about 6 min):
    ```powershell
    pwsh -File scripts/Measure-Speed.ps1 -Title ehoh -Rev <rN> -PlayRev <rNtest> -Tag light1
-   pwsh -File scripts/Measure-Speed.ps1 -Title ehoh -Rev <rN> -PlayRev <rNtest> -Tag ao0    -Only play -Set 'Player|DynamicAO = 0'
-   pwsh -File scripts/Measure-Speed.ps1 -Title ehoh -Rev <rN> -PlayRev <rNtest> -Tag ssr0   -Only play -Set 'Player|SSRefl = 0'
-   pwsh -File scripts/Measure-Speed.ps1 -Title ehoh -Rev <rN> -PlayRev <rNtest> -Tag refl3  -Only play -Set 'Player|PFReflection = 3'
-   pwsh -File scripts/Measure-Speed.ps1 -Title ehoh -Rev <rN> -PlayRev <rNtest> -Tag bloom0 -Only play -Set 'Player|ForceBloomOff = 1'
    ```
-   Pass: 99 % at most 6.1 ms in every scene, no late frame. The four extra runs give steps 1, 2, 3 and 8 their saving, also when the first run passes. Add the
-   row to `looks-speed.md`.
+   Pass: 99 % at most 6.1 ms in every scene, no late frame. Add the row to `looks-speed.md`. Single effects are quicker with a switching copy
+   (`speed_pack.py`, `Measure-Speed.ps1 -Plan`), and `still_diff.py` says what each one does to the picture.
 4. **Gary's eye,** only after 1 to 3 pass: toys against the playfield with GI on and off; is it too dark with the lamps off; do lit inserts stand out.
 
 **The check was tried on known cases:** today's real renders fail (brightness 0.48, 41 % of the points without light). Made-up stills with invented coloured art: the proposal
@@ -106,7 +121,7 @@ passes 17 of 17. Without the fills, with the old colour table, and with undimmed
 
 ## 6. Not known
 
-- The cost of every effect marked "not measured". The cause of the LCD's cost is read from the source, not proven.
+- What the fills, the bigger playfield picture and reflection mode 3 cost, and what steps 1 and 2 do to the picture. The next batch measures all of it (`looks-speed.md`).
 - Whether the photo's own shadows plus ambient occlusion are too much. The model leaves out ambient occlusion, reflections and everything standing on the playfield.
 - The insert colours in the model are examples, not read from the photo.
 - The colour limit (4) comes from invented art. If the real art misses it narrowly, look at the picture before changing a value.
