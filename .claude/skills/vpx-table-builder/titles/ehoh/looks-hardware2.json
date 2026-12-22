@@ -11,6 +11,13 @@
  "out": "models/hardware2",
  "blender": "F:/Spike2/builder/tools/blender-5.3.1/Blender Foundation/Blender 5.3/blender.exe",
  "image": "Hw2Atlas",
+ "mirror": {
+  "_src": "measured on both orbit strips in the LE and the premium photo: the steel is a dark grey (47 to 74) plus 0.29 to 0.82 of what the playfield before it shows, correlation up to 0.95; the eye is Gary's camera (legacy_view.py)",
+  "photo": "le",
+  "eye": [476, 2232, 2373],
+  "strength": 0.6,
+  "base": "#383638"
+ },
  "cells": {
   "_src": "own drawings; colours: the ramps' steel (102,99,100 on average) for what touches it, the rest read off 89847500 and 39774039 (purple post 25,2,77 to 64,34,121; rubber 30,31,40)",
   "brushed": {"size": [128, 96], "draw": "brushed", "color": "#747276", "spread": 6},

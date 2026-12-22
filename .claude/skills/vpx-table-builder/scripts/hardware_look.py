@@ -21,6 +21,8 @@ The JSON (titles/<title>/looks-hardware.json):
                          {"rail": "wall:<name>", "from": [x, y], "to": [x, y], "thick": 3, "h": [0, 47]} sheet steel whose face is the wall's
                          outline from corner to corner in the spec's order (without: all round), lying inside the wall: what is seen
                          is exactly what the ball hits
+  mirror                 a rail's face shows the playfield before it, as polished steel does: "photo" (a camera in looks-plastics.json), "eye" [x, y, h]
+                         of the player, "strength" and "base" (the steel's own colour), both measured; without it a tall rail is a flat grey band
   targets                pictures for VPX's own target meshes: the face cut out of a photo by its four corners (top left, top right, bottom
                          right, bottom left as seen from the front), the rest of the mesh in plain colours
   materials, parts       as in the pack files; names may end in *. "image": "@name" = made here
@@ -37,7 +39,7 @@ import subprocess
 import sys
 
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageFilter
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -107,7 +109,7 @@ def atlas(J, out):
         w, h = c['size']
         if x + w + 2 > SIZE:
             x, y, row = 2, y + row + 4, 0
-        a = cell(c, rnd)
+        a = c['picture'] if 'picture' in c else cell(c, rnd)
         im[y - 2:y + h + 2, x - 2:x + w + 2] = np.pad(a, ((2, 2), (2, 2), (0, 0)), 'edge')
         cells[n] = {'cell': [x / SIZE, y / SIZE, (x + w) / SIZE, (y + h) / SIZE], **({'map': 'top'} if c.get('map') else {})}
         x, row = x + w + 4, max(row, h)
@@ -255,6 +257,39 @@ class Places:
         return s
 
 
+def mirrors(J, folder):
+    """a picture for every rail: what the player sees mirrored in its face. In the JSON's cells, and named in the rail's shape"""
+    g, P = J['mirror'], Places(J, folder)
+    ph = load(os.path.join(folder, 'looks-plastics.json'))['photos'][g['photo']]
+    M, eye = np.array(ph['P'], float), np.array(g['eye'], float)
+    im = Image.open(os.path.join(J['root'], ph['file'])).convert('RGB').filter(ImageFilter.GaussianBlur(g.get('blur', 5)))
+    im = (np.asarray(im, float) / 255) ** 2.2
+    base, plain, rnd = (rgb(g['base']) / 255) ** 2.2, (rgb(J['cells']['brushed']['color']) / 255) ** 2.2, np.random.default_rng(11)
+    for s in [i['shape'] for m in J['meshes'] for i in m['items'] if 'rail' in i.get('shape', {})]:
+        q = np.array(P.rail(s))
+        if sum(q[i - 1][0] * q[i][1] - q[i][0] * q[i - 1][1] for i in range(len(q))) < 0:
+            q = q[::-1]                                        # as hardware_mesh.py's slab runs round it
+        d = np.roll(q, -1, 0) - q
+        L = np.r_[0, np.cumsum(np.linalg.norm(d, axis=1))]
+        w, h = int(np.clip(L[-1] / 7, 24, 250)), 16
+        u = (np.arange(w) + .5) / w * L[-1]
+        k = np.clip(np.searchsorted(L, u, 'right') - 1, 0, len(q) - 1)
+        d = d / np.maximum(np.linalg.norm(d, axis=1), 1e-9)[:, None]
+        z0, z1 = (P.h(v) for v in s['h'])
+        z = z1 - (np.arange(h) + .5) / h * (z1 - z0)
+        X = np.concatenate([np.tile(q[k] + d[k] * (u - L[k])[:, None], (h, 1, 1)), np.tile(z[:, None, None], (1, w, 1))], -1)
+        n = np.c_[d[k][:, 1], -d[k][:, 0], np.zeros(w)]
+        v = X - eye
+        f = (v * n).sum(-1)[..., None]
+        r = v - 2 * f * n
+        F = X + r * (X[..., 2:] / np.maximum(-r[..., 2:], 1e-6))
+        c = np.stack([F[..., 0], F[..., 1], np.ones((h, w))], -1) @ M[:, :3].T
+        i = np.clip((c[..., :2] / c[..., 2:]).round().astype(int), 0, [im.shape[1] - 1, im.shape[0] - 1])
+        a = np.where(f < 0, base + g['strength'] * im[i[..., 1], i[..., 0]], plain) ** (1 / 2.2) * 255
+        s['cell'] = 'mirror:' + s['rail'].partition(':')[2]
+        J['cells'][s['cell']] = {'size': [w, h], 'picture': np.clip(a + rnd.normal(0, 3, (h, 1, 1)), 0, 255)}
+
+
 def jobs(J, folder, cells):
     P, out = Places(J, folder), []
     for m in J['meshes']:
@@ -281,6 +316,8 @@ def build(path, only=()):
     J, folder = load(path), os.path.dirname(os.path.abspath(path))
     out = os.path.join(J['root'], J['out'])
     os.makedirs(os.path.join(out, 'work'), exist_ok=True)
+    if 'mirror' in J:
+        mirrors(J, folder)
     job = jobs(J, folder, atlas(J, out))
     if only:
         job['meshes'] = [m for m in job['meshes'] if m['name'] in only]
