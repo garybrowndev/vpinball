@@ -8,7 +8,7 @@ This reads those lines from every run's at.log and checks them against the spec'
 - the part was lit under the lamp number the lights file gives it;
 - the part sits where the lights file puts it (within --tol VPX units);
 - with --pack (the build's round-trip pack: the .vpx converted back), the built part has the lights file's colours
-  (color, color2). The log can't carry them: VBScript cannot hold an OLE_COLOR.
+  (color, color2; the light plan's for a dome on a toy). The log can't carry them: VBScript cannot hold an OLE_COLOR.
 
     python scripts/check_lamps.py <at.log>[;<at.log>...] titles/<set>/spec.json [--pack build/<rev>/roundtrip] [--tol 1] [--need 183,187] [--out report.txt]
 
@@ -23,7 +23,8 @@ import sys
 
 sys.path.insert(0, os.path.dirname(__file__))
 from gen_table import lamp_channels, lights_from_figure   # noqa: E402
-from looks_build import move_lamps   # noqa: E402
+from looks_build import load, move_lamps, moves   # noqa: E402
+from apply_light import RAISED   # noqa: E402
 
 LINE = re.compile(r'AT ([\d.]+)s LAMP (\d+) (\S+) (-?[\d.]+),(-?[\d.]+) s=([\d.]+)')
 
@@ -45,6 +46,13 @@ def main():
         return 0
     # one entry per lamp number a part answers to (an RGB LED: three channels, one part)
     want = {name: dict(p, lamp=n, part=p['name']) for p in move_lamps(lights_from_figure(os.path.join(os.path.dirname(a.spec), lf)), a.spec) for n, name in lamp_channels(p)}
+    here, looks = os.path.dirname(os.path.abspath(a.spec)), load(a.spec)['table'].get('looks_file')
+    plan = load(os.path.join(here, looks)).get('light') if looks else None
+    dome = load(os.path.join(here, plan))['lights'].get('dome_on_toy', {}) if plan else {}      # the light plan gives a flasher on a toy its own colours
+    up = {n for n, (_, _, h) in moves(a.spec).items() if h > RAISED}
+    for p in want.values():
+        if p['lamp'] in up:
+            p.update({k: dome[k]['value'] for k in ('color', 'color2') if k in dome})
     seen = {}
     for lg in a.logs.split(';'):
         if not lg or not os.path.exists(lg):
