@@ -1,12 +1,40 @@
 ---
 name: vpx-table-builder
-description: Build a new Visual Pinball X table from scratch for one of Gary's modern Stern SPIKE 2 games, running the machine's real code through VPMU - from the factory manual, its playfield drawings and the game's own device list, written as a spec, generated as a VPZ folder pack, packed with VPX's -Convert, and tested on SERVER with an automatic game before it goes near the cabinet. Use it when Gary asks Claude to "build a table", "make a VPX table for <game>", "author a table", "be a table author", "next milestone" of a Claude-built table (switches, ramps, mechs, physics, looks), or to change, rebuild or test the Elvira's House of Horrors build, or asks which game to build next, or when Gary asks for the slides / presentation / story of the build so far (references/story-deck.md). Not for fixing or editing an existing community table (that is the vpx-table-editor work), not for adding a downloaded table to the cabinet (spike-tables), not for building VPX itself (sync-vpx / deploy-vpx).
+description: Build a new Visual Pinball X table from scratch for one of Gary's modern Stern SPIKE 2 games, running the machine's real code through VPMU - from the factory manual, its playfield drawings and the game's own device list, written as a spec, generated as a VPZ folder pack, packed with VPX's -Convert, and tested on SERVER with an automatic game before it goes near the cabinet. Use it when Gary asks Claude to "build a table", "make a VPX table for <game>", "author a table", "be a table author", "next milestone" of a Claude-built table (switches, ramps, mechs, physics, looks), or to change, rebuild or test the Elvira's House of Horrors build, or asks which game to build next, or asks for the slides / story or the fly-through of a build. Started alone, it shows a menu. Not for fixing or editing an existing community table (that is the vpx-table-editor work), not for adding a downloaded table to the cabinet (spike-tables), not for building VPX itself (sync-vpx / deploy-vpx).
 ---
 
 # vpx-table-builder: Claude as a table author
 
 Builds a table from a spec, one milestone at a time, against the real game code (VPMU) so the rules, scoring and
 display are Stern's own. Claude writes the geometry and the script; Gary judges feel and looks.
+
+## Start here: the menu when no task is named
+
+Gary, 2026-12-22: "i want to be able to run the skill and it gives me options and one is to generate or regenerate the flythrough or generate the story
+presentation or anything else like build, edit, etc". So: started without a task (`/vpx-table-builder` alone), show the menu with the question tool. Started
+with a task, skip it and do the task.
+
+1. **Read first, a few seconds:** the titles in `titles/` (each README's newest "results" section), their newest build in
+   `F:\Spike2\builder\<work_folder>\build`, what is on the cabinet (last row per game in `Z:\Visual Pinball\Spike2\TEST-GUIDE.md`), whether a
+   fly-through or a presentation exists for it and is older than that build.
+2. **Question 1, "What do you want to do?"** (the tool takes four choices, "Other" comes by itself). Under each, one line with what is true now, for example "Elvira's
+   fly-through is older than the installed version".
+3. **Question 2** offers what belongs to the choice; with more than one title, ask which one in the same call. Then do it, without further questions the files can answer.
+
+| Question 1 | Question 2 | What to do |
+|:--|:--|:--|
+| **Build a table** | A new game | He picks it from the list (`references/next-titles.md`), then `references/new-title-runbook.md` |
+| | The next version of a started one | Its README's open points and his newest answers, then the workflow below from the step it stands at |
+| **Change a table** | The feel of a table we built (flippers, outlanes, slings, sounds, brightness) | Hand over to the skill `vpx-table-editor`: `../vpx-table-editor/references/tune-builder-table.md` |
+| | Parts or script of any other table | Hand over to `vpx-table-editor`; updates and code cards of SPIKE tables go to `spike-tables` |
+| **Show a table** | Fly-through: make it, or make it again | `references/fly-through.md`. If that file isn't there, the feature isn't finished: say so |
+| | Story presentation: make it, or bring it up to date | `references/story-deck.md` |
+| **Test or install** | Full test, or one shot | "Pre-install suite: before every install" and "Repeatable flipper shots" below |
+| | Install on the cabinet, or where things stand | "Pre-install suite: before every install" below; for the status: milestones, open points, what waits for him |
+
+A new job of the skill gets its row here in the same change that adds it.
+
+## The goal and who does what
 
 **The goal (Gary, 2026-12-20):** a skill that builds a whole table from scratch, as close to one shot as possible.
 Elvira is the first dry run. One shot is the ideal, not the expectation (Gary, 2026-12-20): planned checkpoints where
@@ -40,9 +68,8 @@ he confirms a key design point are fine; questions a file, a figure or a test ru
 
 **Where it stands:** the milestone table at the end of this file, and `titles/ehoh/README.md`, whose newest "results"
 section is the build on the cabinet. As of 2026-12-22, **Elvira's House of Horrors** (`ehoh_113h`, no table existed anywhere) plays whole games with
-three ramps, VPW physics, and the crypt, house, trunk and garage driven by the ROM. "Claude M7.2" is on the cabinet
-(TEST-GUIDE #54), the first whose suite passes completely; artwork, toys and a backglass came with M7.1. Its known faults are
-in the README's "M7.2 results".
+three ramps, VPW physics, and the crypt, house, trunk and garage driven by the ROM, with artwork, toys and a backglass.
+Which version is on the cabinet: its last row in `TEST-GUIDE.md`. Its known faults are in the README's newest "results" section.
 
 ## Honest verdict (updated 2026-12-21 with what builds M1 to M6.8 proved)
 
