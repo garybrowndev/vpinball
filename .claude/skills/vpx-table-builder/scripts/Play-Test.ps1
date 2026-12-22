@@ -44,7 +44,7 @@ param(
    [int]$MaxServerCopies = 3,   # Gary, 2026-12-21 5:50 PM: 3, all sessions counted (4 froze his RDP; 2 for a while that day, before the restart and the below-normal priority)
    [string]$Work = 'F:\Spike2\builder',
    [string]$Ini = 'F:\Spike2\builder\test\server-test.ini',
-   [string]$PinMameBase = 'F:\Spike2\builder\pinmame-test',   # roms junction + nvram the runs copy
+   [string]$PinMameBase = '',   # roms junction + nvram the runs copy; default: <work_folder>\pinmame-test (New-TestRom.ps1), else the shared F:\Spike2\builder\pinmame-test (Elvira's)
    [switch]$Suite   # the pre-install suite (Suite-Test.ps1): AT_SUITE=1 on every copy, then suite_report.py instead of plot_tracks
 )
 $ErrorActionPreference = 'Stop'
@@ -82,6 +82,9 @@ if (-not ($PSBoundParameters.ContainsKey('Runs') -or $PSBoundParameters.Contains
 }
 $total = $Runs + $CabinetRuns + $auto
 if ($total -lt 1) { throw 'nothing to run' }
+# the sets lie in several folders on SERVER, so each title links its own: with another title's folder the game would not start
+if (-not $PinMameBase) { $PinMameBase = @((Join-Path $Work "$($s.table.work_folder)\pinmame-test"), (Join-Path $Work 'pinmame-test')) | Where-Object { Test-Path $_ } | Select-Object -First 1 }
+if (($Runs -or $auto) -and -not (Test-Path -LiteralPath (Join-Path $PinMameBase "roms\$($s.table.rom).zip"))) { throw "no $($s.table.rom).zip in $PinMameBase\roms: run New-TestRom.ps1 -Set $($s.table.rom) -WorkFolder $($s.table.work_folder)" }
 "hosts: $(@($(if ($Runs) { "$Runs copy(ies) on SERVER" }), $(if ($CabinetRuns) { "$CabinetRuns on the cabinet" }), $(if ($auto) { "$auto copy(ies), each on the first free slot of either machine" })) -ne $null -join ', ')"
 $items = Join-Path $out 'test-items.json'
 $buildDir = $out   # build-info.json, test-items.json, spec.json
@@ -421,7 +424,8 @@ foreach ($k in ($logSrc.Keys | Sort-Object)) {
    $gs = & (Join-Path $PSScriptRoot 'Get-GameSpeed.ps1') -Log $lg
    'run{0}: game speed {1} (per minute: {2}; game seconds per wall-clock second, from the AT lines)' -f $k, $gs.Overall, ($gs.Minutes -join ' ')
 }
-$bg = Join-Path $Work "$($s.table.work_folder)\review\photo\le.png"
+$bg = Join-Path $Work "$($s.table.work_folder)\review\photo\playfield.png"   # the rectified overhead photo
+if (-not (Test-Path $bg)) { $bg = Join-Path $Work "$($s.table.work_folder)\review\photo\le.png" }   # Elvira's name for it
 if (-not (Test-Path $bg)) { $bg = Join-Path $Work "$($s.table.work_folder)\$($s.table.playfield_image)" }
 if ($Suite) {   # the pre-install suite's own report (shot windows, n/N made, ends, drops; script errors fail it loudly)
    $bspec = Join-Path $buildDir 'spec.json'; if (-not (Test-Path $bspec)) { $bspec = $spec }
