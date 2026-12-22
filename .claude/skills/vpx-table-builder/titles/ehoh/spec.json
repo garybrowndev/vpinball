@@ -143,6 +143,7 @@
     {"type": "kicker", "name": "CellarExit", "x": 418, "y": 380, "radius": 22, "enabled": false, "kick_angle": 180, "milestone": "M6", "approx": true, "src": "M6: the cellar VUK (coil 18) puts the ball back out under the lifted stairs: the ROM lifts the stairs when a ball is on 48 and kicks 2.5 s later (m6-rom-probe.md); Gary: it comes out the middle"},
     {"type": "ramp", "name": "HouseRampEndStop", "points": [[408, 52], [407, 40]], "height_bottom": 76, "height_top": 200, "width_bottom": 62, "width_top": 62, "ramp_type": 0, "wall": 60, "wall_visible": 0, "visible": false, "material": "Metal", "milestone": "M4", "approx": true, "src": "VPX stand-in for the back panel at the top of the house stairs: a steep invisible rise so a ball at the top rolls back down the stairs (the house diverter and lock are M5). High enough (76+) that the top-arc path passes under it"},
     {"type": "gate", "name": "ControlGate", "bracket": false, "bracket_src": "its bracket colliders stood in the ball path (build audit; r80le: ControlGate bracket at 549,17 turned full plunges behind the house); VPX keeps them on when the gate is not collidable", "x": 581.5, "y": 54.0, "rotation": 49.3, "length": 142.5, "two_way": false, "milestone": "M6b", "approx": true, "src": "M6b: control gate (coil 19). Its 4-screw bracket is on p17 at 458-562 x 50-128, just right of the stairs top (m6-mechs-notes.md, high confidence); the flap spans the top channel there (wall y 0 to the house base, y ~135). One-way: a ball going left to right passes (Gary: a gate for left-to-right travel); right to left it is stopped and drops toward the top lanes unless the ROM holds coil 19, which it does for 3.1 s after every manual plunge (m6-rom-probe.md): so a plunge can go on behind the house or round to the left orbit. Flap angle not in any source (vertical here). r62: angled down to the right, like the flap line on p17 ((522,77)-(600,100), m6-mechs.json), from the top wall to the top of the guide left of lane 63: vertical at x 560 it left a pocket against the house base where a stopped ball stuck (r61 STALL 585,107)"},
+    {"type": "gate", "name": "TopRightGate", "bracket": false, "bracket_src": "lesson 57: bracket colliders would stand in the right orbit", "x": 827.5, "y": 89.5, "rotation": 308.0, "length": 92.6, "two_way": false, "milestone": "M6.9", "approx": true, "src": "p38 rubber figure and p17 (rod 800,125 -> 867,55): a passive one-way gate across the top of the right orbit, from the post at the top of the right lane guide to the top right arc, flap on its upper-left side; visible in the LE photo. Right orbits, plunges and launches (moving left) push through; a ball coming from the left orbit is stopped and drops into the top lanes 63/64 and the pops, as on the video in rules.md D1. A closed VPX gate with rotation r lets a ball through in direction (sin r, -cos r)"},
     {"type": "wall", "name": "HouseBaseLeft", "points": [[292, 167], [370, 157], [377, 240], [302, 250]], "height": 150, "src": "left part of the tilted box on p17 under the house (paths 10398/19300/18479: corners 292,167 / 596,131 / 604,216 / 302,250), cut at the stair channel. Read as the house's base at playfield level; the photos show the house body over it. Height is a collision height only, not the house's real height", "approx": true, "visible": true, "material": "Plastic White", "milestone": "M4"},
     {"type": "wall", "name": "HouseBaseRight", "points": [[455, 148], [592, 131], [597, 216], [462, 232]], "height": 150, "src": "right part of the same p17 box, from the stair channel to its right edge 596,131 -> 604,216 (14302/18479). Conflicts with the top-lane guides that start at x 598 (see notes). Right edge moved ~6 left (x 592-597) to clear TopLaneGuideL (starts x 598)", "approx": true, "visible": true, "material": "Plastic White", "milestone": "M4"},
     {"type": "trigger", "name": "sw43", "x": 414, "y": 150, "switch": 43, "label": "House Ramp Opto", "surface": "HouseRampStairs", "radius": 34, "milestone": "M4", "src": "5.30 item 14 (IR emitter 520-8115-00P0 = sw43's tx part number, p15 switch table) on the side bracket near the top of the stairs; p17 label 43 at 410,135. Placed at the top of the slope. Radius = half the ramp width there: an opto beam spans the ramp (r43: a left ramp ball rode the chute edge past a 20-radius 34, 6/6 at R 65%)", "approx": true},
@@ -196,7 +197,7 @@
     "right": 12
   },
   "shots": [
-    {"name": "left orbit", "x": 100, "y": 850, "vx": -2, "vy": -35, "expect": [32, 83, 81], "src": "up the left orbit lane (M4: x 18-130, under the ramp return) past 32 and over the top arc", "reach_y": 60, "smooth": true},
+    {"name": "left orbit", "x": 100, "y": 850, "vx": -2, "vy": -35, "expect": [32], "expect_any": [63, 64], "src": "up the left orbit lane past 32 and over the top; the one-way gate at the top right turns it into the top lanes (rules.md D1). Not \"smooth\": the gate stops the ball on purpose; hits in the lane are checked on real shots (flipper_shots.checks)", "reach_y": 60},
     {"name": "right loop", "x": 440, "y": 1680, "vx": 17.4, "vy": -38.2, "roll": 0, "aim": "M6.9: starts on a left-flipper line 0.02 s after the bat (VPW flipper shots leave at 42-46 at 22-26 degrees for a ball 80-85 % down the bat, r84ph), so it slides, rolls and enters the lane as a real shot does. The old start (820,950, straight up, no spin) began inside the lane and never met its mouth", "expect": [81, 83], "src": "switch 81 (spinner) and switch 83 (right loop rollover, 888,346), then over the top arc (path reaches y < 60). Coming down the left orbit past 32 is measured, not required (r29: 4 of 6): open question to Gary whether a good right loop always completes", "reach_y": 60},
     {"name": "left ramp", "x": 225, "y": 860, "vx": -1, "vy": -38, "expect": [34, 35, 2], "src": "up the flap and chute, round the U-turn, down the clear return and into the left inlane (Gary: the left ramp returns to the left inlane)"},
     {"name": "house", "x": 424, "y": 800, "vx": 0, "vy": -42, "expect": [43], "src": "up the house stairs between the gargoyles past opto 43; with no diverter yet (M5) it rolls back down. r38: at vy -30 the ball reached only 42 up the 15 deg stairs (y 267) and came back without 43"},
@@ -373,8 +374,8 @@
     "checks": [
       {"name": "right orbit round", "side": "L", "at_pct": [80, 82, 84], "enters": [81, 83], "expect": [32],
        "max_step_loss": {"pct": 25, "y": [60, 880]}, "gate_open": 19, "src": "Gary: on the real machine a right orbit goes round and comes out of the left orbit lane above the left flipper. Real flipper shots with VPW physics; the ROM opens the control gate itself 0.03-0.07 s after switch 83 on some of them (14 of 39 in the r82-r90 logs) and lets the rest drop into the top lanes, so the test opens the gate for all of them"},
-      {"name": "left orbit", "side": "R", "at_pct": [72, 74, 75, 76, 78], "enters": [32], "expect_any": [83, 81], "max_step_loss": {"pct": 25, "y": [300, 880]},
-       "src": "a right-flipper left orbit goes round the top and down the right side (83, then the spinner 81). r88 full1: 2 of 3 clipped the divider corner and dropped into the top lanes"}
+      {"name": "left orbit", "side": "R", "at_pct": [72, 74, 75, 76, 78], "enters": [32], "expect_any": [63, 64], "max_step_loss": {"pct": 25, "y": [300, 880]},
+       "src": "a right-flipper left orbit goes over the top, meets the one-way gate and drops into a top lane (63 or 64), then the pops (rules.md D1, video V1). r88 full1: 2 of 3 clipped the divider corner and dropped into the top lanes"}
     ]
   },
   "flaps": [
@@ -583,9 +584,7 @@
         "name": "left orbit",
         "flipper": "R",
         "made": [
-          32,
-          83,
-          81
+          32
         ],
         "end": [
           "flippers"
@@ -595,7 +594,7 @@
           850
         ],
         "guess": 75,
-        "_end": "Gary 2026-12-21: a left orbit that goes round comes out down the right loop, through spinner 81, out toward the left flipper"
+        "_end": "over the top to the one-way gate, then a top lane (63 or 64), the pops and down (rules.md D1); the suite cannot say 63-or-64, the flipper check does"
       },
       {
         "name": "left ramp",
