@@ -458,7 +458,7 @@ passes, no script errors in any run.
     bats**, 3 of 3. "Into the drain, 12 of 12" (r97pp) was the test stopping 35 units below the pivots; it didn't see where the ball went.
   - **The raised bat is too steep.** Ours is 20 degrees above the pivot line (end angle 70). The video gives 14.2-17.2, and a stroke of
     48-51 degrees, error about 2. An end angle of 73 fits both. At 71, 72, 73, 74 and 76 the left-ramp ball crosses every time (11 of 11).
-    Not changed yet: it moves every flipper shot.
+    Decided for M7, not M6.9: it moves every flipper shot. The step is below.
   - A ball stays on the held bat only if it arrives at 3.3 or less (8 of 8); at 3.7 or more it goes over (6 of 6). A slow ball from the
     top of the inlane arrives at 6.3, off a ramp 5.4 (left) and 7.0-7.5 (right). Less bat bounce (down to 0.10) doesn't hold it.
   - The 10.8 physics profile does the same, and so does 10.9 with frictionless lane guides (slow ball, VPW on):
@@ -476,6 +476,42 @@ passes, no script errors in any run.
 - **The same shot scatters more with VPW's flipper values** (measured by the builder-tests session, rs9v-mix2, 50 crypt shots at 73 %
   of the left bat, spread where they cross y 1050): 0.8 with the old values, 7.5 with coil ramp-up 2.5 alone, 11.4 with strength 3250
   and torque damping 0.375 alone, 3.4 with all of them and VPW's script. That equals 1-3 ms of timing. VPW's values stay.
+- **Known in M6.9:** a left-ramp ball onto a held left flipper falls between the flippers.
 - **Open:** 6 of the 8 dampened post rings sit where no ball can touch them (lesson 76).
 - **Not done from m7-physics-plan.md:** ramp elasticity (zCol_Ramp), sling material, SlingshotCorrection. Inlane speed limits: tried, see above.
+
+### M7, first physics step: lower the raised flippers to the real angle
+
+**Change:** `end` of `LeftFlipper` 70 -> 74 and of `RightFlipper` -70 -> -74 in `spec.json`. Nothing else in the same build.
+
+**Why 74:** the video puts the raised bat 14.2-17.2 degrees above the pivot line, which is an end angle of 72.8-75.8 (error about 2). Our
+stroke becomes 47.5 degrees; the video's is 48-51. If the swing or the shots come out wrong at 74, try 73: 17 degrees up, stroke 48.5,
+inside both ranges.
+
+**What it should fix** (r120in, bat angle changed for the test item only, other bat down; `other_pct` = where the ball lands on the other
+bat, 100 = its tip):
+
+| End angle | Left ramp | Right ramp | Slow ball, left / right |
+|:--|:--|:--|:--|
+| 70 (now) | between the bats, 3 of 3 | crosses 3 of 3, at 91-93 % | cross 3 of 3 / 3 of 3, at 69-70 % |
+| 71 | crosses 2 of 2, at 95 % | - | - |
+| 72 | 2 of 2, 88 % | 2 of 2, 80-81 % | 2 of 2, 61 % / - |
+| 73 | 2 of 2, 80-81 % | - | - |
+| 74 | 3 of 3, 74 % | 3 of 3, 69-73 % | 3 of 3 / 3 of 3, 55 % |
+| 76 | 2 of 2, 64 % | 2 of 2, 62-66 % | 2 of 2, 50-51 % / - |
+
+The best-tracked real ball (ramp return, right bat held) lands on the left bat at 365,1771. Ours touches it at about 368,1786 with 74 and
+388,1799 with 70.
+
+**Prove, in this order:**
+1. `phys:inlane:L:ramp`, `R:ramp`, `L:slow`, `R:slow`, x5 each: all cross to the other bat.
+2. `phys:swing`, `phys:cradle`, then live catch (`phys:catch:L:6`, `R:6`) and tap pass (`phys:tap:L:70`, `R:70`). The tap length that works
+   may move: run 40-120 ms again if 70 fails. With `-Vpw off`, live catch again.
+3. Every flipper shot's exit angle against `physics-report.md`, then the shot map: every aim found again (`Suite-Test.ps1`). The fixed
+   ones are in `suite.shots` (`at`) and `flipper_shots` (`at_pct`) in `spec.json`.
+4. Gary plays it: the raised flippers will look a little flatter.
+
+The generator follows the end angle by itself for the VPW flipper triggers and the test's bat positions. Not checked: both bats held up.
+Ours
+then drains 12 of 12, with this side's bat at 70 or at 74 (the other stayed at 70); the video wasn't read for that case.
 
