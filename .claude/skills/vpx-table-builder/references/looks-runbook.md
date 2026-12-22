@@ -63,6 +63,7 @@ One person, before anybody draws. The first title skipped most of this, and poin
 | 1 | Playfield image | 2.1, 2.2, 2.9 | `playfield_image.py`: one flat image, raised parts cut out and filled | `check_looks.py`: every insert within 6 units. `playfield-sources.png` looked at: large plain areas are drawn, not smeared | whether a filled place looks right |
 | 2 | Printed plates, apron | 2.2, 2.3 | outlines by `trace_outline.py` or `unfold_part.py`; `plastics_image.py --check --compare`: sheets and walls | corners within 8 units; no lamp hidden that the photo shows | glare in the photo |
 | 3 | Ramps | 2.2, 2.3 | `ramp_look.py`: clear walls, strips, flaps, domes, screws. `ramp_view.py`: picture beside the photo | `ramp_look.py --check`: 8 units, exit 1 above it; a ball on the ramp stays visible | how milky the clear parts are in VPX |
+| 3b | Wire ramps | 2.3, the spec's `ramp_type` | `wire_look.py`: rails, cross wires, uprights, end ring, all wire ramps in one still mesh. `--side <png>`: picture from the side and from above, with balls | `--check`: a ball at most 2 units deep in a wire, every upright on something solid | the machine's own wire: distances, side rail height and steel start as general values. Measure them in the photo, read the feet off the top view |
 | 4 | Toys with flat printed faces: buildings, boxes, signs | 2.2, 2.5 | `plates.py build`, then `render`, `corners`, `clear`; missing prints by `flat_art.py`, `tint_art.py`, `paint_wall.py` | corners within 8 units; `clear` names no face in a ball's way | a blank face: `looks_lint.py` |
 | 5 | Back panel, cabinet sides | 2.2, 2.4, 2.5 | `flat_art.py`, then `plates.py` | its lamps sit in their holes; `check_play_same.py`: view within 5 px | colours where no photo looks |
 | 6 | Figures | 2.2 | `toy_cam.py`, `toy_mesh.py`, `toy_render.py`, `place_models.py` (`toys-3d.md`) | outline within 2 units in two photos, one of them from above | the face: look at it close up, also from the player's height |
@@ -126,6 +127,7 @@ looks part seen moving; `Measure-Speed.ps1` in play and with all lamps; `Test-Sa
 | A toy stands or leans wrong | Its height came from two photos with nearly the same direction | A third photo from another side, or the manual's scale drawing |
 | A hidden part comes back in play | The table script sets its `.Visible` | `looks_build.py` takes those lines out and stops when one is left |
 | Wires standing on prints | Triggers for light beams are drawn as rollover wires | Section 2, point 7; `looks_lint.py`: beam as a wire |
+| A ball runs through a rail of a wire ramp | The ramp is wider than a ball needs; VPX sets a wire ramp's width by itself | 52 to 56 wide; `spec-format.md`, "A wire ramp" |
 | "Lamps are missing" | A play run lights only what the ROM needed in it | Compare the packs, not two runs |
 | Colours differ between two groups | Each took its colour from another photo in other light | One photo is the reference; the others get a "gain" measured on a print both show |
 
@@ -162,7 +164,7 @@ About 8 sessions at the same time, 3 h 46 min from the first branch to the first
 | 5 | Brightness of each material, by trying | compare a VPX still with the photo, part by part, and propose the factor | open; `table_view.py` does it without VPX's light |
 | 6 | The layout under the parts ("ground"), traced from the bare playfield | trace areas of one colour | open |
 | 7 | Which part follows which motor, and its curve ("follow") | read the motor's range from a test log | open |
-| 8 | Wire ramps: no script gives them a look | VPX has its own wire ramps (`ramp_type` 1 to 5 in the spec), with a steel material | open; not tried |
+| 8 | Wire ramps: VPX draws bare pipes, half black | draw them from the spec | **Built:** `wire_look.py`. Tried on made-up ramps of every kind, with real balls; not yet held against a photo of a real one (there is none on disk) |
 
 ## 8. Is a title ready? The check for the next one
 

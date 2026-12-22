@@ -3,6 +3,7 @@
 The title's looks file (spec table.looks_file) names them:
   "add": [{"file": "looks-plastics.json", "by": "plastics_image", "skip": ["LeftWing34"]},    walls with a top image; skip: plates another file draws
           {"file": "looks-ramps.json", "by": "ramp_look"},                                    clear ramps, strips, domes, screws (ramp_look.make)
+          {"by": "wire_look"}, or with "file": "looks-wires.json"                             wire ramps: rails, cross wires, uprights, end ring (wire_look.make)
           {"file": "looks-plates.json", "by": "plates", "toys": ["house"],                    .glb meshes with an atlas (plates.py build)
            "material": "PlasticPrint", "follow": {"HouseTurret": {"mech": 3, "axis": "RotZ", "at": [[0, 0], [360, 360]]}}}]
           {"file": "looks-models.json", "by": "models"},                                      3D figures, on a hinge or standing (place_models.py)
@@ -14,6 +15,10 @@ The title's looks file (spec table.looks_file) names them:
   "material": {"Apron": "ApronSide"}   another material for a part of the spec (looks only: its physics stay)
 "follow": what moves or lights a part. Axis: a primitive's script property (RotX, RotZ, TransZ ...).
   {"mech": 3, "axis": "RotZ", "at": [[position, value], ...]}     a motor of the game, straight lines between the points
+  {"mech": 3, "axis": "RotZ", "stops": [[position, value], ...], "speed": 140}     a motor that only turns one way and stops at switches, where the
+      library passes them in another order than the machine does (its places are a guess): the value in degrees belongs to the stop, not to the
+      way there. The part turns upward at "speed" degrees a second: to the next value as soon as the motor runs, and on from there if the
+      game stops it at another one. Several parts with the same "stops" turn as one
   {"coil": 10, "axis": "RotX", "off": 0, "on": -21.2, "ms": 100}  a coil the game holds, "ms" for the way
   {"spinner": "sw81", "axis": "RotX", "times": -1}                the angle of a spinner
   {"lamp": 138}                                                   a face that glows with a lamp: add_blend + lightmap on its light part, so VPX
@@ -65,8 +70,8 @@ class Looks:
         self.walls, self.meshes, self.images, self.materials, self.late, self.more, self.last, self.group = [], [], {}, {}, [], [], [], 'Layout'
         self.spec_path, self.work, self.sums = spec_path, work, {}
         for a in self.doc.get('add', []):
-            path = os.path.join(here, a['file'])
-            {'plastics_image': self.plastics, 'plates': self.plates, 'ramp_look': self.ramps, 'models': self.at_end, 'hardware': self.at_end}[a['by']](a, path, work, out)
+            path = os.path.join(here, a['file']) if a['by'] != 'wire_look' or 'file' in a else None
+            {'plastics_image': self.plastics, 'plates': self.plates, 'ramp_look': self.ramps, 'wire_look': self.wires, 'models': self.at_end, 'hardware': self.at_end}[a['by']](a, path, work, out)
         if name:
             spec = load(spec_path)
             for n, h in self.doc.get('raise', {}).items():
@@ -104,6 +109,10 @@ class Looks:
     def ramps(self, a, path, work, out):
         """ramp_look.py writes into the finished pack itself"""
         self.late.append((os.path.basename(path), a.get('skip', [])))
+
+    def wires(self, a, path, work, out):
+        """wire_look.py writes into the finished pack itself, like ramp_look.py"""
+        self.late.append((path, None))
 
     def at_end(self, a, path, work, out):
         """place_models.py and hardware_look.py want the finished table.json"""
@@ -200,7 +209,7 @@ class Looks:
             for w1 in p['follow'] if isinstance(p.get('follow'), list) else [p['follow']] if p.get('follow') else []:   # as the script will find it: at its first position
                 key = {'Rot': 'prim_rot1_', 'Tra': 'prim_trans_'}.get(w1.get('axis', '')[:3])
                 if key and 'mech' in w1:
-                    w[key + w1['axis'][-1].lower()] = float(sorted(w1['at'])[0][1])
+                    w[key + w1['axis'][-1].lower()] = float(sorted(w1.get('at') or w1['stops'])[0][1])
             lamp = next((w1['lamp'] for w1 in (p['follow'] if isinstance(p.get('follow'), list) else [p.get('follow') or {}]) if 'lamp' in w1), None)
             if lamp is not None:                           # VPX scales it with the lamp's brightness (primitive.cpp, lightmap); it needs no script
                 light = 'L%d' % lamp
@@ -221,8 +230,11 @@ class Looks:
         self.group = group
         for f, skip in self.late:
             spec = load(self.spec_path)
-            spec['table']['ramps_file'] = f
-            r = importlib.import_module('ramp_look').make(self.spec_path, self.work, out, group, spec)
+            if skip is None:                               # wire ramps
+                r, skip = importlib.import_module('wire_look').make(spec, load(f) if f else None, out, group), []
+            else:
+                spec['table']['ramps_file'] = f
+                r = importlib.import_module('ramp_look').make(self.spec_path, self.work, out, group, spec)
             clash = set(r['parts']) & set(self.names())
             if clash:
                 raise SystemExit('looks: two parts with one name: %s' % sorted(clash))
@@ -271,6 +283,32 @@ class Looks:
         """the timer part for gen_table's make_part, if something follows a motor"""
         return [{'type': 'timer', 'name': TIMER, 'interval': EVERY, 'enabled': True}] if self.followers() or self.figures() or any(by == 'hardware' and importlib.import_module('hardware_look').ticks(p) for by, p in self.last) else []
 
+    @staticmethod
+    def one_way(i, w):
+        """a motor that only turns one way ("stops"): the Sub that keeps the angle of its parts in BldTurnA<i>"""
+        q = sorted(w['stops'])
+        up = sorted({float(b) % 360 for _, b in q})
+        step, still = w['speed'] * EVERY / 1000., 200 // EVERY           # gen_table reads the motors every 50 ms
+
+        def pick(var, rows, last, tab):
+            out = ['%s%s v < %g Then %s = %g' % (tab, 'If' if j == 0 else 'ElseIf', a, var, b) for j, (a, b) in enumerate(rows)]
+            return [x.replace(' Then ', ' Then\n%s\t' % tab) for x in out] + ['%sElse' % tab, '%s\t%s = %g' % (tab, var, last), '%sEnd If' % tab]
+        near = [((a + c) / 2., b) for (a, b), (c, _) in zip(q, q[1:] + [[q[0][0] + 360, 0]])]
+        nxt = [(b + .5, up[(j + 1) % len(up)]) for j, b in enumerate(up)]
+        say = ['Dim BldTurnA%d, BldTurnG%d, BldTurnP%d, BldTurnN%d   \' its angle, the angle it turns to, where the motor was, for how many ticks' % (i, i, i, i),
+               'BldTurnA%d = %g : BldTurnG%d = %g : BldTurnP%d = %g : BldTurnN%d = %d' % (i, q[0][1], i, q[0][1], i, q[0][0], i, still),
+               'Sub BldTurn%d' % i, '\tDim v', '\tv = BldMechPos(%d)' % w['mech'], '\tIf IsEmpty(v) Then v = %g' % q[0][0],
+               '\tIf v = BldTurnP%d Then' % i, '\t\tIf BldTurnN%d < %d Then' % (i, still), '\t\t\tBldTurnN%d = BldTurnN%d + 1' % (i, i),
+               "\t\t\tIf BldTurnN%d = %d Then   ' it stands: which stop is this?" % (i, still)]
+        say += pick('BldTurnG%d' % i, near, q[0][1], '\t\t\t\t')
+        say += ['\t\t\tEnd If', '\t\tEnd If', '\tElse', "\t\tIf BldTurnN%d = %d Then   ' it starts: on to the next one" % (i, still), '\t\t\tv = BldTurnG%d' % i]
+        say += pick('BldTurnG%d' % i, nxt[:-1], up[0], '\t\t\t')
+        say += ['\t\t\tv = BldMechPos(%d)' % w['mech'], '\t\tEnd If', '\t\tBldTurnP%d = v : BldTurnN%d = 0' % (i, i), '\tEnd If',
+                '\tv = BldTurnG%d - BldTurnA%d' % (i, i), '\tIf v < 0 Then v = v + 360',
+                '\tIf v <= %g Then BldTurnA%d = BldTurnG%d Else BldTurnA%d = BldTurnA%d + %g' % (step, i, i, i, i, step),
+                '\tIf BldTurnA%d >= 360 Then BldTurnA%d = BldTurnA%d - 360' % (i, i, i), 'End Sub']
+        return '\n'.join(say).split('\n')
+
     def script(self, text):
         for n in self.doc.get('hide', []):                 # a part that comes and goes with a motor: still solid or not as before, never drawn
             text = re.sub(r' : %s\.Visible = [^:\n]*?(?= :|\n)' % re.escape(n), '', text)
@@ -287,10 +325,18 @@ class Looks:
         coils = [m for m in f if 'coil' in m['follow']]
         if coils:
             say.append('Dim BldLooksPos(%d)' % (len(coils) - 1))
-        say += ['Sub %s_Timer' % TIMER, '\tDim v']
+        turns = []
+        for w in (m['follow'] for m in f if 'stops' in m['follow']):
+            k = (w['mech'], json.dumps(sorted(w['stops'])), w['speed'])
+            if k not in turns:
+                turns.append(k)
+                say += self.one_way(len(turns) - 1, w)
+        say += ['Sub %s_Timer' % TIMER, '\tDim v'] + ['\tBldTurn%d' % i for i in range(len(turns))]
         for m in f:
             w, n = m['follow'], m['name']
-            if 'mech' in w:
+            if 'stops' in w:
+                say.append('\t%s.%s = BldTurnA%d' % (n, w['axis'], turns.index((w['mech'], json.dumps(sorted(w['stops'])), w['speed']))))
+            elif 'mech' in w:
                 q = sorted(w['at'])
                 say.append('\tv = BldMechPos(%d) : If IsEmpty(v) Then v = %g' % (w['mech'], w.get('rest', q[0][0])))
                 say.append('\tIf v <= %g Then' % q[0][0])
@@ -394,7 +440,7 @@ def moves(spec_path):
     name = load(spec_path)['table'].get('looks_file')
     out = {}
     for a in (load(os.path.join(here, name)).get('add', []) if name else []):
-        v = load(os.path.join(here, a['file'])).get('lamps', [])
+        v = load(os.path.join(here, a['file'])).get('lamps', []) if 'file' in a else []
         if isinstance(v, dict):                            # ramp_look.py: {"191": [x, y, height]}
             out.update({int(n): tuple(float(q) for q in p) for n, p in v.items() if n.isdigit()})
         else:                                              # plastics_image.py: [{"lamp", "at", "height"}]

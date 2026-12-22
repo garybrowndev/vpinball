@@ -11,6 +11,9 @@ group per step and back, with the base again after every second step (so a drift
 Only what a script can switch while the table runs is here (vpinball.idl). Not switchable, so measured by the .ini (-Plan):
 the LCD window, motion blur, anti-aliasing and sharpening, the reflection mode. Static parts (solid walls, ramps, rubbers) are
 drawn once and cost nothing per frame, so they are left out.
+
+--balls "x,y x,y": no steps at all. The copy keeps its autotest (AUTOTEST pack), and balls lie still at these spots from 1.5 s on. For
+lamp-show stills ("still" in a plan, Play-Test -LampShow) of what a setting does to the ball: shadow, reflection, edges.
 """
 import argparse, json, os, re, shutil, sys
 
@@ -168,6 +171,27 @@ End Sub''')
     return '\n'.join(s).replace('\r', '')
 
 
+def still_balls(at):
+    """balls that lie still: each one put back on its spot every frame"""
+    n = len(at); put = '\n'.join(f'\tstBall({i}).X = {x} : stBall({i}).Y = {y} : stBall({i}).Z = 25 : stBall({i}).VelX = 0 : stBall({i}).VelY = 0 : stBall({i}).VelZ = 0' for i, (x, y) in enumerate(at))
+    return f"""' --- still test copy (speed_pack.py --balls): balls that lie still. Never in a real build
+Dim stBall({n - 1}), stNum : stNum = 0
+Sub StillBall   ' one after the other, so that none is born inside another
+	Set stBall(stNum) = BallRelease.CreateBall
+	BallRelease.Kick 180, 1
+	stBall(stNum).X = 476 : stBall(stNum).Y = 1000 + 60 * stNum : stBall(stNum).Z = 25
+	stNum = stNum + 1
+	If stNum < {n} Then
+		vpmTimer.AddTimer 50, "StillBall '"
+	Else
+		L11.TimerInterval = -1 : L11.TimerEnabled = True : Debug.Print "STILL {n} balls placed"
+	End If
+End Sub
+Sub L11_Timer
+{put}
+End Sub"""
+
+
 def main():
     p = argparse.ArgumentParser(); p.add_argument('--pack', required=True); p.add_argument('--out', required=True)
     p.add_argument('--step', type=int, default=2500); p.add_argument('--boot', type=int, default=14000, help='from 12 s on the game is up and its LCD runs at 60 pictures a second')
@@ -175,6 +199,7 @@ def main():
     p.add_argument('--hold', type=int, default=0, help='no steps: only the base, this many ms')
     p.add_argument('--x', type=float, default=476); p.add_argument('--y', type=float, default=1480); p.add_argument('--radius', type=float, default=100)
     p.add_argument('--speed', type=float, default=1852, help='VPX units per second (1852 = 1 m/s)')
+    p.add_argument('--balls', help='no steps, the autotest stays: balls lie still at "x,y x,y ..."')
     a = p.parse_args()
     if os.path.exists(a.out): sys.exit(f'exists (new folders only): {a.out}')
     g = read(a.pack); t = json.load(open(os.path.join(a.pack, 'table.json'), encoding='utf-8'))
@@ -194,6 +219,11 @@ def main():
     own = [x for x in ('AutoTestTimer', 'TrackTimer', 'FlipTimer') if os.path.exists(os.path.join(a.pack, 'parts', x + '.json'))]
     quiet = ''.join(f'{x}.Enabled = False : ' for x in own)   # an AUTOTEST build: its test must not start a game
     if quiet: quiet = nl + f"\tvpmTimer.AddTimer 500, \"{quiet}Debug.Print \"\"SPD autotest off\"\" '\""
+    if a.balls:
+        at = [tuple(float(v) for v in q.split(',')) for q in a.balls.split()]
+        src = src[:hook.end()].rstrip('\r') + nl + "\tvpmTimer.AddTimer 1500, \"StillBall '\"" + src[hook.end():].rstrip() + nl + still_balls(at).replace('\n', nl) + nl
+        shutil.copytree(a.pack, a.out); open(os.path.join(a.out, 'script.vbs'), 'w', encoding='utf-8', newline='').write(src)
+        return print(f'{len(at)} balls that lie still')
     src = src[:hook.end()].rstrip('\r') + nl + f"\tvpmTimer.AddTimer {a.boot}, \"SpdStart '\"" + quiet + src[hook.end():].replace('\r\n', '\n').replace('\n', nl)
     src = src.rstrip() + nl + script(g, a).replace('\n', nl) + nl
     shutil.copytree(a.pack, a.out)

@@ -105,6 +105,7 @@ Each was found by a failing run, not by reading. The fix is in the generator or 
 | 99 | Stills of four steps showed half the house; Gary sees 85 % of it | VPX's lens angle spans the screen's height. His cabinet turns a landscape picture by 270; the still was portrait with the same 30 degrees, so they spanned the table's length | `server-cabview2.ini`: lens 50.942 and the X and Y scales swapped. Check a new view ini against `legacy_view.py` before using its pictures |
 | 100 | "Two lamps are gone": 118 numbers in the log, 120 before | The log lists the lamps the ROM lit in that run. 183 and 187 need a skill shot and an open trunk | Compare the packs, not two runs |
 | 101 | A build came out with two blank signs and no error | It copied ready-made toys ("take") while their worker was building them again | Look at what a build took: the log prints a hash per toy. Build again after the worker says it is done |
+| 102 | Elvira's turret showed the eye where the game means the bats | The part copied the angle that VPMU's library reports. The library's places are a guess: right about which switch closes, not about the order the machine passes them | Tie a picture to its switch, not to an angle (`"stops"` in `looks_build.py`). What a stop shows is in the game's program: its awards carry names and numbers, and the number picks the switch |
 
 ## Facts established (were UNVERIFIED in the plans)
 

@@ -384,6 +384,10 @@ def make_part(tpl_dir, p):
         part['width_bottom'] = float(p.get('width_bottom', 80))
         part['width_top'] = float(p.get('width_top', p.get('width_bottom', 80)))
         part['type'] = int(p.get('ramp_type', 0))          # 0 flat (plastic), 1 4-wire, 2 2-wire, 3/4 3-wire, 5 1-wire
+        if part['type']:                                   # a wire ramp's own width is not read: VPX collides it as wide as its wires are apart + 20, a
+            if p.get('width_top', part['width_bottom']) != part['width_bottom']:                                    # single wire as wide as it is thick ("radius" in the file)
+                raise SystemExit('ramp %s: VPX gives a wire ramp one width from end to end' % p['name'])            # (ramp.cpp GetRampVertex)
+            part['radius' if part['type'] == 5 else 'wire_distance_x'] = part['width_bottom'] - (0 if part['type'] == 5 else 20)
         part['left_wall_height'] = float(p.get('wall', 62))
         part['right_wall_height'] = float(p.get('wall', 62))
         part['left_wall_height_visible'] = float(p.get('wall_visible', 40))
@@ -2060,11 +2064,13 @@ def main(spec_path, tpl_dir, out_dir, work_dir, *flags):
     if spec['table'].get('lights_file'):   # inserts, GI and flashers from a figure (titles/<set>/lights-*.json)
         spec['parts'] += lights_from_figure(os.path.join(os.path.dirname(spec_path), spec['table']['lights_file']))
     looks = load(os.path.join(os.path.dirname(spec_path), spec['table']['looks_file'])) if spec['table'].get('looks_file') else None
-    if looks:   # an insert shows the playfield's own image: unlit VPX leaves it to the playfield, lit it brightens the art and
+    art = looks and looks.get('playfield')   # a looks file without it: the drawn figure stays the playfield, so ramps or toys can be tried before the photo is there
+    if art:   # an insert shows the playfield's own image: unlit VPX leaves it to the playfield, lit it brightens the art and
         # leaves dark lettering dark (light.cpp Render, fs_classic_light). It must be the same image as the table's
         for p in spec['parts']:
             if p['type'] == 'light' and not p.get('bulb'):
-                p.update(looks['playfield'].get('inserts', {}).get('light', {}), image='Playfield')
+                p.update(art.get('inserts', {}).get('light', {}), image='Playfield')
+    if looks:
         looks_build.move_lamps(spec['parts'], spec_path)   # lamps under a plate go where it lets them show
     lx = looks_build.Looks(spec_path, work_dir, os.path.dirname(os.path.abspath(out_dir)))   # plates and toys: kept apart from spec['parts'], so no check, no test and no shot sees them
     spec['parts'] += lx.timers()
@@ -2132,7 +2138,7 @@ def main(spec_path, tpl_dir, out_dir, work_dir, *flags):
     for f in os.listdir(os.path.join(tpl_dir, 'images')):
         if os.path.splitext(f)[0] in KEEP_IMAGES:
             shutil.copy2(os.path.join(tpl_dir, 'images', f), os.path.join(out_dir, 'images', f))
-    if looks:   # the playfield's art, made here from the photo the looks file names (scripts/playfield_image.py)
+    if art:   # the playfield's art, made here from the photo the looks file names (scripts/playfield_image.py)
         import playfield_image
         pf_src = 'Playfield.webp'
         img, info = playfield_image.make(spec_path, work_dir, os.path.join(os.path.dirname(os.path.abspath(out_dir)), 'playfield-sources.png'))
