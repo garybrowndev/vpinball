@@ -46,9 +46,9 @@ detail. So the toys and plates must be `static_rendering`, and clear plastic is 
 | Tone mapper, colour table | Reinhard, contrast table | Neutral, none | Colour error 1.2 against 4.2 (model, 300 colours) |
 | Playfield material | grey 180, sheen 150 | white, sheen 48 | The photo brings its own |
 | Insert areas in the playfield image | as in the photo | 0.62 of the sRGB value | A white insert under GI: unlit 129, lit 251. Without: 212 and 253 |
-| Inserts | strength 2.5 | 1.6 | GI brightens them again |
+| Inserts | strength 2.5 | 1.0 | GI brightens them again, and at 1.0 the letters stay readable |
 | The five red domes | glow 140 wide, strength 5 | 30 wide, strength 3, yellow in the middle | On the LE photo only the dome glows (looks-review.md). A guess until a still shows it |
-| Reflection, bloom, screen-space reflection | 0.29, 1.8, 1.0 | 0.15, 1.0, 0.5 | They lay grey over the art |
+| Reflection, bloom, screen-space reflection | 0.29, 1.8, 1.0 | 0.08, 1.0, off | They lay grey over the art |
 | Printed plates, plastics, toys | - | `disable_lighting_top` 0.25 | Stands in for the GI they can't get |
 
 What the art becomes (model, GI on, middle of the playfield):
@@ -60,19 +60,22 @@ What the art becomes (model, GI on, middle of the playfield):
 
 **The weak spot:** when GI goes off, the playfield falls to 0.45 and the toys stay at 0.95. `disable_lighting_top` is the first value to judge by eye.
 
-**On the real art** (stills from the cabinet, 2026-12-22, `check_light.py`):
+**On the real art** (M7.1 stills of the ramps session, SERVER, `check_light.py`; section 7 says what each build is):
 
-| | Limit | M7.1 as it was (veil-base) | l1b with the light plan |
-|:--|:--|--:|--:|
-| Brightness of the art, 1 = its own colour | 0.9 to 1.6 | **0.47** (all lamps) | 0.95 (GI) |
-| Darkest 5 % against the median | 0.6 | 0.89 | 0.73 |
-| Playfield that gets no light | 2 % | **51 %** | 0.15 % |
-| Inserts too weak: lit against dark, lit against GI | 3 | - | 1, 2 |
-| Colour error (Lab) | 4 | **12.6** | **7.2** |
+| GI on | Limit | Old light (veil-base) | First plan (veil-plan2) | Plan with white fills (veil-lp) | Section 7's values (veil-end) | The same, fills +15 % (veil-e_fill) |
+|:--|:--|--:|--:|--:|--:|--:|
+| Brightness of the art, 1 = its own colour | 0.9 to 1.6 | **0.46** | 0.97 | 0.91 | **0.87** | 0.94 |
+| Darkest 5 % against the median | 0.6 | 0.91 | 0.72 | 0.73 | 0.75 | 0.73 |
+| Brightest 5 % against the median | 1.8 | **2.19** | 1.60 | 1.55 | 1.50 | 1.52 |
+| Colours moved (Lab a or b) | 2 | **3.5** | **3.0** | 1.1 | 0.5 | 0.7 |
+| Colour strength | 0.9 to 1.1 | **0.80** | **0.85** | 0.95 | 0.98 | 0.97 |
+| Checks failed, of 18 | 0 | 10 | 4 | 0 | 2 | **0** |
 
-15 of 17 checks pass. The colour error had two causes in the plan itself: the fills were a warm white (yellow by 3.7), and 2 % of the lamps' light lay on the art as grey (colour strength 0.88 instead
-of 1). Both are corrected: fills white, `modulate_vs_add` 0.995. The model puts the error at 2.8 with them, before at 4.3; the next stills will show the real value. Reflection, bloom, screen-space
-reflections and ambient occlusion change the colours by 0.5 at most (stills with each one off).
+**So: section 7's values, and the fills 25 % stronger with the single bulbs at 0.6** (0.8 before, so that their spots get no hotter). 15 % more fill gave 0.07 more brightness, so 25 % should end near 0.98. Not
+seen yet.
+
+**The colour check is a new one.** The old one, a mean colour error of at most 4, never passed and could not: with all lamps off, where no light can tint anything, the art scores 9.8, and with GI on 8.8. It
+measured fine print and half a pixel of misalignment. Now it looks at what a light does: how far the colours move and how strong they stay, over 9 x 9 units.
 
 ## 4. How it stays under 6.1 ms
 
@@ -147,3 +150,64 @@ passes 17 of 17. Without the fills, with the old colour table, and with undimmed
 - The insert colours in the model are examples, not read from the photo.
 - The colour limit (4) comes from invented art. If the real art misses it narrowly, look at the picture before changing a value.
 - The lamp show runs only while the game boots, and booting alone costs 0.5 ms at 99 %. A show later in the game would give a cleaner worst case; that needs a change in `templates/autotest.vbs`.
+
+## 7. The grey veil: what makes it, one change at a time (2026-12-22)
+
+Build r181m71 (M7.1, light as before the plan). One value changed per copy, one still each on SERVER with all lamps lit, front view. 20 fixed open places of the art, 12 of them in the lower half, each the
+same in the playfield image and in the LE photo (colour error 1.4). **Veil** = white that lies over the art, in % of full white (linear light; a line fitted through the 20 places x 3 colours).
+**Art** = how much of the image's own brightness arrives. All measured.
+
+| Copy | Veil, % | Art | Colour error (Lab) | Colour strength |
+|:--|--:|--:|--:|--:|
+| LE photo | 0.2 | 0.99 | 1.4 | 1.00 |
+| **M7.1 as it was** | **4.28** | **0.30** | **10.3** | **0.65** |
+| Neutral tone mapper instead of Reinhard | 2.17 | 0.34 | 8.4 | 0.77 |
+| All bulb lamps away (GI, domes, floods) | 2.42 | 0.33 | 10.5 | 0.65 |
+| Playfield material without sheen | 2.95 | 0.30 | 7.7 | 0.70 |
+| No playfield reflection | 3.42 | 0.30 | 9.3 | 0.64 |
+| No bloom | 3.61 | 0.30 | 9.2 | 0.67 |
+| Playfield material white instead of grey 180 | 4.85 | 0.42 | 9.1 | 0.75 |
+| Exposure 1.5 | 6.74 | 0.43 | 10.6 | 0.74 |
+| No colour table | 5.44 | 0.29 | 14.1 | 0.60 |
+| No ambient occlusion | 4.60 | 0.30 | 10.2 | 0.65 |
+| No screen-space reflections | 4.29 | 0.29 | 10.4 | 0.65 |
+| Clear parts not drawn | 4.31 | 0.30 | 10.4 | 0.65 |
+| Clear parts without clearcoat | 4.32 | 0.31 | 10.4 | 0.65 |
+
+**The cause is not one thing.** Five layers of grey (tone mapper, lamps that add instead of brighten, sheen, reflection, bloom) lie on art that arrives at 0.3 of its brightness, so the veil is an eighth of what one
+sees. **Not the cause:** the clear plastics, screen-space reflections, ambient occlusion. No part with `Opacity80` is drawn any more. The milky look of the clear parts was mostly the white discs of the GI
+bulbs, which hung 30 above the playfield, in front of them: in the still without clear parts the haze is still there.
+
+With the plan GI is not equally strong everywhere, and that disturbs the fitted line. So here the veil is read directly: the light in the colour of which the image has none (less than 2 %), again in % of white.
+
+| All lamps lit | Veil, % | Art | Veil against art | Colour error | Letters on lit inserts (0 = black, 1 = gone) |
+|:--|--:|--:|--:|--:|--:|
+| LE photo | 1.2 | 0.99 | 1.2 % | 1.4 | - |
+| M7.1 as it was | 3.77 | 0.30 | 12.6 % | 10.3 | 0.55 |
+| The light plan as merged (54c3e7052) | 2.49 | 0.81 | 3.1 % | 5.5 | 0.49 |
+| **With the values below** | **1.99** | **0.81** | **2.5 %** | **5.2** | **0.41** |
+
+GI alone, in the same order: 3.75, 2.43, 1.97.
+
+**Set because of this:**
+
+- `modulate_vs_add` of the GI lamps 1.0 (was 0.995) and `playfield_reflection_strength` 20 (was 38). Together, with the clear parts below, they take the veil from 2.49 to 1.96.
+- Insert `intensity` 1.0 (was 1.6): the letters stay readable. 0.6 gives 0.33, 0.3 gives 0.31, but the colour gets weaker (64 and 57 against 72).
+- Clear plastic: `clearcoat_color` grey 96 and `edge` 0.4 (`RampClear` in looks-ramps.json, `PlasticClear`, `PlasticClearEdge`, `PlasticTeal` here). White added over what is behind, light plan on, at six places
+  (LE photo: 0.1 to 0.8 %):
+
+  | | Left loop | Left cover | Right return | Left return | Right loop | U-turn |
+  |:--|--:|--:|--:|--:|--:|--:|
+  | before, % | 1.00 | 0.05 | 1.24 | 0.16 | 2.41 | 1.76 |
+  | now, % | 0.35 | 0.01 | 1.18 | 0.00 | 1.53 | 1.16 |
+
+- Ramp steel (looks-ramps.json): no longer a VPX metal, which only mirrored the dark sky. Left ramp's bowl under GI: 49 47 50 before, 84 89 92 now, photo 93 100 101. Film strips, prints, foam and steel of the
+  ramps got `disable_lighting_top` 0.25 like the other plates.
+
+**Steps 1 and 2 together** (screen-space reflections off, ambient occlusion for still parts only) change 39 % of the front view by more than Delta E 2.3, but only 1.2 % by more than 10; the mean is 2.3. The veil does
+not change (3.58 both times). In the still they are hard to find side by side, so they stay taken.
+
+**`check_light.py` on the result** (with the old colour check, see section 3)**:** 12 of 16 pass. Two things miss their limit, each with GI and with all lamps: brightness of the art 0.84 and 0.85 (limit 0.9), colour error 6.3 (limit 4). The plan as merged misses
+the same two (0.88 and 7.2). Fills 15 % stronger bring 0.89 and a colour error of 7.3 there, so more lamp light is not the answer. No sheen, no bloom or a lower `edge` on the playfield changes the colour error by 0.1 at most.
+
+Pictures (SERVER only, they show Stern's photo): `review\looks\veil-*.jpg`. Copies and stills: `build\veil-*`, each with `changes.txt`.
