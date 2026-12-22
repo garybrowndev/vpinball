@@ -14,7 +14,7 @@ are yellow too, from looks-hardware.json. The table below doesn't name them agai
 
 | # | What | File | To do |
 |:--|:--|:--|:--|
-| 1 | Lit inserts lose their letters under GI | looks-light.json, looks-ehoh.json ("inserts.dim") | M7.1 has insert intensity 0.5 (was 1.0): plate to letters 4.5 to 1 in place of 3.7 to 1, the colours hold, by eye a small gain. To try next: letters really black in the picture, GI fills that leave the inserts out |
+| 1 | Lit inserts lose their letters under GI | looks-ehoh.json ("insert_print") | **Done for the version after M7.1** (builds ip2 and ip3, `review\looks\round2\insert-print-beside-photo.png`). Measured on stills at the cabinet's 3840 x 2160, medians of 62 inserts with print: letters 21 times darker than their plate with all lamps lit (before 8, the photo 36). Under GI alone 31 (before 22), lamps off 46 (before 32). The plates' colours are nearer the photo: Delta E 5 (before 11). No draw call more. How: insert_print.py. Weakest: L99 and L88 (8), L190 and L73 (11). The numbers of the second round below are from stills at 1350 x 2400, where every letter has fewer pixels |
 | 4 | The real print under the clear ramps: pool with skull, hooks and white rims, WILD MARKET VALUE, HAND OF FATE ring and pot under the returns | looks-ehoh.json, playfield_image.py | Read it from 0109e8ae and cfec19ed (cameras in looks-crypt.json) and from the overhead photos through the clear plastic |
 | 2 | Purple stones and wood rims round the four gargoyle brackets; a beige strip is left beside the right bank's slot, x 770-790, y 1090-1240 (photo: blue to purple) | looks-ehoh.json, playfield_image.py | The same two photos |
 | 6 | Steel without shine or rivets: both ramp flaps, bowl, gate plate | looks-ramps.json (ramp_look.py) | **Done for the version after M7.1** (branch claude/elvira-models, build st5). Each steel part shows what Stern's camera saw there ("seen"); light against the photo: flaps, bowl and gate strap 0.4 to 0.9 before, brackets and guide 0.7 to 2.0, all of them 0.93 to 1.07 now. Also: the left ramp's floor and sides, its brackets, the right ramp's guide and brackets. The rivets were there, in the flap's own grey; their places at the flap's height: (145.5,579.5), (236.2,558.5), (583.6,613.5), (655,632.9) |
@@ -59,8 +59,9 @@ logs) and the green door shows; at 955 the skull looks out as in Stern's photo (
 sides were too bright: corrected in looks-backpanel.json ("tint") and built into models/backpanel. In a VPX still the panel went from 1.59 to 1.02, the left side from 1.23 to 0.98,
 the right one from 1.61 to 1.28.
 
-**How to take such stills.** VPX draws a still at the size of its window, and the window is never larger than the screen: 675 x 1200 on SERVER, then enlarged. `AAFactor = 2.0` in the ini
-doubles that; with `FXAA = 7`, `Sharpen = 2`, `SSRefl = 1` it has the cabinet's picture settings. Lamps: `AT_LAMPSHOW` 0-0 (off), 171-174 (GI), 1-999 (all).
+**How to take such stills.** VPX draws a still at the size of its window, and the window is never larger than the screen: upright 675 x 1200 on SERVER, then enlarged. `AAFactor = 2.0` in the ini
+doubles that. **The cabinet's real 3840 x 2160**: the window lying down, `PlayfieldWidth = 1920`, `PlayfieldHeight = 1080`, `AAFactor = 2.0`, Gary's own view values (rotation 270, FOV 30, scales 1.05 and 1.2), width 3840 and
+height 2160 in the capture file; the table's top is then on the left (`review\looks\round2\view-4k.ini`). With `FXAA = 7`, `Sharpen = 2`, `SSRefl = 1` it has the cabinet's picture settings. Lamps: `AT_LAMPSHOW` 0-0 (off), 171-174 (GI), 1-999 (all).
 
     python -X utf8 scripts/table_view.py titles/ehoh/looks-review.json --only pictures --pack <build>/pack
     python -X utf8 scripts/table_view.py titles/ehoh/looks-review.json --still <still>        every part's brightness and colour, worst first

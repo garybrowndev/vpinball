@@ -421,7 +421,7 @@ def ball(T, s):
             i += m
         # lamps
         print('\nLamps and inserts that solid parts hide from the player (their middle, the player\'s own height):', file=f)
-        L = {k: p for k, p in T.P['parts'].items() if p['$type'] == 'light'}
+        L = {k: p for k, p in T.P['parts'].items() if p['$type'] == 'light' and (p['intensity'] or not p['bulb_light'])}   # without insert_print.py's stand-ins
         X = np.array([[p['center']['x'], p['center']['y'], p.get('height', 0) + 1.] for p in L.values()])
         dd = np.linalg.norm(X - E, axis=1)
         r = T.blender(sets=[(E, (X - E) / dd[:, None])])[0]

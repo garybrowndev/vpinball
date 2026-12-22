@@ -355,6 +355,7 @@
           {"file": "looks-hardware2.json", "by": "hardware"},
           {"file": "looks-hardware3.json", "by": "plates", "take": true, "toys": ["ramp34"]},
           {"file": "looks-hardware3.json", "by": "hardware"}],
+  "insert_print": {},
   "no_top": ["ShooterLaneWall"],
   "hide": ["sw34", "sw35", "sw39", "sw40", "sw41", "sw43", "sw71", "sw76", "CryptEnter", "TrunkEnter", "TrunkMouth", "HouseTop", "Backdoor", "LeftSlingShot", "RightSlingShot", "CryptKickerHoodN", "RightBankBlock", "Post_HouseRight_L", "Post_HouseRight_R", "Post_RightLoopBand_Top", "Post_RightLoopBand_Bot",
            "HouseBaseLeft", "HouseBaseRight", "HouseRampStairs", "HouseRampStairsUp", "HouseRampLip", "HouseRampTop", "HouseRampFlat", "L138", "L139", "L140", "L141", "L142", "L143", "L144", "L145", "L146", "L147", "L148",
