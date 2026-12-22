@@ -201,10 +201,11 @@ class Looks:
                 key = {'Rot': 'prim_rot1_', 'Tra': 'prim_trans_'}.get(w1.get('axis', '')[:3])
                 if key and 'mech' in w1:
                     w[key + w1['axis'][-1].lower()] = float(sorted(w1['at'])[0][1])
-            if 'lamp' in (p.get('follow') or {}):          # VPX scales it with the lamp's brightness (primitive.cpp, lightmap); it needs no script
-                light = 'L%d' % p['follow']['lamp']
+            lamp = next((w1['lamp'] for w1 in (p['follow'] if isinstance(p.get('follow'), list) else [p.get('follow') or {}]) if 'lamp' in w1), None)
+            if lamp is not None:                           # VPX scales it with the lamp's brightness (primitive.cpp, lightmap); it needs no script
+                light = 'L%d' % lamp
                 if not os.path.exists(os.path.join(out, 'parts', light + '.json')):
-                    raise SystemExit('looks: %s glows with lamp %d, but there is no light %s' % (p['name'], p['follow']['lamp'], light))
+                    raise SystemExit('looks: %s glows with lamp %d, but there is no light %s' % (p['name'], lamp, light))
                 w.update(add_blend=True, lightmap=light, use_depth_mask=False, reflection_enabled=False, disable_lighting_top=1.0)
             save(os.path.join(out, 'parts', p['name'] + '.json'), w)
             os.makedirs(os.path.join(out, 'meshes'), exist_ok=True)
