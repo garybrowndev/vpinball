@@ -8,7 +8,7 @@
   ],
   "_sources": {
     "plan": "measured: vector paths of manual p17, 952 units wide (outlines of covers, wings, flaps, cups, screws, strip)",
-    "heights": "measured: spec.json floors (left-ramp-height.md); covers 177 and 160, wing screws 154, flap rivets 10 to 17: the two photos solved together; flanges 146.5 (5.19), 112 and 116.6 (5.17), sheet thickness 5.9 = 1/8 inch (5.21): scale drawings p48/p49",
+    "heights": "measured: spec.json floors (left-ramp-height.md); covers 177 and 160, wing screws 154, flap rivets 10 to 17: the two photos solved together; flanges of both returns: 30 above the measured floors (right-return-height.md, left-return-height.md), 51 deep at the left cup; the drawings 5.17 and 5.19 had them 9 to 23 too low; sheet thickness 5.9 = 1/8 inch (5.21): scale drawings p48/p49",
     "section": "measured on p17: right return floor lines 31.4 apart, walls 56, rims 73, flange edges 88; left return 38.7, 62.7, 82, 93. So the bend at the floor has a radius of 12 and the rim 9",
     "estimated": "dome height (0.8 of its radius), steel wall height at the entry (50; 53 at the U is measured), screw head shape, brushing of the steel, cable ties, foam pad on the left (48)"
   },
@@ -307,7 +307,7 @@
         {
           "kind": "plate",
           "what": "closes the seam between the chute and the U (their edges meet at an angle)",
-          "outline": [[118.5, 96], [190, 96], [190, 124], [118.5, 124]],
+          "outline": [[118.5, 96], [188, 96], [188, 124], [118.5, 124]],
           "h": 123.2,
           "tile": 60
         },
@@ -544,9 +544,10 @@
             [[690.5, 419], 34, 46, 54, 62, 62, 12, 7],
             [[758.5, 391.1], 24, 36, 43, 62, 52, 12, 7],
             [[830.8, 405.1], 19, 32, 39, 62, 48, 12, 7],
-            [[893, 506.6], 16, 28.2, 35, 62, 44, 12, 7],
-            [[893, 575], 15.7, 28, 28, 62, 44, 12, 9],
+            [[893, 506.6], 16, 28.2, 35, 61.5, 44, 12, 7],
+            [[893, 575], 15.7, 28, 28, 60, 44, 12, 9],
             [[893, 690], 15.7, 28, 28, 30, 44, 12, 9],
+            [[893, 1209], 15.7, 28, 28, 30, 44, 12, 9],
             [1, 15.7, 28, 28.5, 30, 41.3, 12, 9]
           ]
         },
@@ -567,9 +568,10 @@
             [[690.5, 419], 34, 46, 54, 62, 62, 12, 7],
             [[758.5, 391.1], 24, 36, 43, 62, 52, 12, 7],
             [[830.8, 405.1], 19, 32, 39, 62, 48, 12, 7],
-            [[893, 506.6], 16, 28.2, 35, 62, 44, 12, 7],
-            [[893, 575], 15.7, 28, 28, 62, 44, 12, 9],
+            [[893, 506.6], 16, 28.2, 35, 61.5, 44, 12, 7],
+            [[893, 575], 15.7, 28, 28, 60, 44, 12, 9],
             [[893, 690], 15.7, 28, 28, 30, 44, 12, 9],
+            [[893, 1209], 15.7, 28, 28, 30, 44, 12, 9],
             [1, 15.7, 28, 28.5, 30, 41.3, 12, 9]
           ]
         },
@@ -617,7 +619,7 @@
           "kind": "plate",
           "what": "tab with the post, y 1252",
           "outline": [[838, 1277], [815, 1294], [806.5, 1302], [801, 1296], [804, 1251], [810, 1242], [826, 1240], [849, 1240]],
-          "h": 115,
+          "h": 134,
           "thick": 5.9
         }
       ]
@@ -855,7 +857,8 @@
         {"kind": "screw", "what": "cover -11", "at": [[64.5, 37], [144.9, 37]], "h": 178.5, "washer": 8.9},
         {"kind": "screw", "what": "U plate and opto bracket", "at": [[43.8, 136.5], [69.7, 136.9], [46, 179], [71.9, 179]], "h": 120.4, "r": 4.4, "tall": 2},
         {"kind": "screw", "what": "wing -34", "at": [[125.2, 435.3], [104.4, 502.5]], "h": 154.6, "washer": 8.9},
-        {"kind": "screw", "what": "left tabs", "at": [[118.3, 1220.6], [174.9, 1432.6]], "h": 155, "washer": 8.9},
+        {"kind": "screw", "what": "left tab by the trunk", "at": [[118.3, 1220.6]], "h": 154, "washer": 8.9},
+        {"kind": "screw", "what": "left tab at the cup", "at": [[174.9, 1432.6]], "h": 155, "washer": 8.9},
         {"kind": "screw", "what": "cover -19", "at": [[654.1, 360.5], [793.9, 331.5], [844.7, 346.4], [915.1, 372.9], [835.2, 468.7]], "h": 160, "washer": 8.9},
         {"kind": "screw", "what": "return bracket", "at": [[880.4, 568.2], [906.4, 568.2]], "h": {"chain": "right", "plus": 0}, "r": 4.6, "tall": 2},
         {
@@ -937,12 +940,12 @@
       "name": "LookRampTies",
       "material": "RampBlack",
       "items": [
-        {"kind": "box", "what": "cable ties 040-5001-00B on the rims, p17", "outline": [[96, 368], [111, 368], [111, 374], [96, 374]], "h0": 142, "h1": 150},
-        {"kind": "box", "outline": [[8, 1282], [21, 1283], [21, 1288], [8, 1287]], "h0": 140, "h1": 148.5},
-        {"kind": "box", "outline": [[37, 1408], [50, 1400], [53, 1403], [40, 1411]], "h0": 140, "h1": 148.5},
-        {"kind": "box", "outline": [[844, 919], [858, 919], [858, 925], [844, 925]], "h0": 111, "h1": 119},
-        {"kind": "box", "outline": [[815, 1289], [826, 1295], [824, 1299], [813, 1293]], "h0": 108, "h1": 117},
-        {"kind": "box", "outline": [[710, 1411], [719, 1418], [716, 1422], [707, 1415]], "h0": 107, "h1": 114.5}
+        {"kind": "box", "what": "cable ties 040-5001-00B on the rims, p17", "outline": [[96, 368], [111, 368], [111, 374], [96, 374]], "h0": 145.5, "h1": 153.5},
+        {"kind": "box", "outline": [[8, 1282], [21, 1283], [21, 1288], [8, 1287]], "h0": 149, "h1": 157.5},
+        {"kind": "box", "outline": [[37, 1408], [50, 1400], [53, 1403], [40, 1411]], "h0": 149, "h1": 157.5},
+        {"kind": "box", "outline": [[844, 919], [858, 919], [858, 925], [844, 925]], "h0": 124.5, "h1": 132.5},
+        {"kind": "box", "outline": [[815, 1289], [826, 1295], [824, 1299], [813, 1293]], "h0": 128, "h1": 137},
+        {"kind": "box", "outline": [[710, 1411], [719, 1418], [716, 1422], [707, 1415]], "h0": 130.5, "h1": 138}
       ]
     }
   ],
@@ -1075,7 +1078,7 @@
     {
       "what": "wing -34, outline",
       "photo": "le",
-      "h": 150,
+      "h": 154,
       "on": [
         [99.3, 377.6],
         [101.5, 376.9],
