@@ -384,10 +384,59 @@ small ball model) and the manual's drawings (`m6-mechs-notes.md`), not from gues
   - Drop target 38 moved to its slot in the LE photo (279,336), at the back of the mouth. The mouth's right side (`HouseLeftWing`) and the lane's right side follow p38's straight lines. The old corner at 270,389 was the edge of a clear plastic, and it threw real shots back out.
   - Lock floor, post and optos 39-41 moved so that each resting ball closes its own opto.
   - The game drops the post once per ball. It raises the post 10-70 ms after the topmost closed opto opens, so each drop lets one ball out. The first drop comes about 8 s after the third lock, the next ones 2.6 s apart.
-  - Proof, real right-flipper shots at 61 % down the bat: target down, three locked, three out by the left lane within 5.8-6.1 s, in each of three games (r112gv, r113gy, r114gz). At 61.5 % none of 14 shots locked, so the window is narrow.
+  - Proof, real right-flipper shots at 61 % down the bat: target down, three locked, three out by the left lane within 5.8-6.1 s, in each of three games (r112gv, r113gy, r114gz). The best aim is 60.5-61 %; the sweep is under "Garage mouth as drawn".
 - **Top lanes:** the five lane rubbers have their drawn size, and the dividers stop at them, so a ball meets rubber there.
 - **Plunges:** plunger `speed_fire` 180 (was 240). By how far the ball goes back with the plunger (full is about 67): up to 50 it falls back through the spinner, 50.5-52 a top lane, 53-55 the back door, 57 and more round to the left orbit (r90te on the cabinet). At 240 no pull reached the top lanes. The setting also scales the cabinet's real plunger, whose feel only Gary can judge.
 - **Test harness:** real flipper shots are checked for getting in, going round and hits on the way (`flipper_shots.checks`); placed balls carry spin; plunges pull to a depth (lessons 69, 70).
+
+### Garage mouth as drawn (measured 2026-12-21, not in M6.9: for the next build)
+
+The left side of our garage mouth is not what the manual draws. The drawn version was built and measured (r122gm). It locks less often than the shipped mouth (r114gz), so M6.9 keeps the shipped one.
+
+**What differs from the machine:**
+
+- The left ramp's entry flap has an invisible 30-high wall on its right side, corner at 262,652. The machine has a bare plate there (5.18 on p48, LE photo). The wall is from M4 (r42: a ball climbed the bare edge and jumped 36).
+- The steel guide right of the left ramp and the blue foam pad on its end are missing.
+
+**Clean opening for a right-flipper shot** (computed on straight paths; the gap is measured across the path, the ball is 50 wide; x is where the path crosses y 800):
+
+| Version | Gap | Aim | x at y 800 |
+|:--|:--|:--|:--|
+| Shipped, target 45 at 43 wide | 105 | 2.7 degrees | 314-356 |
+| Shipped, target 45 at its drawn width | 111 | 2.9 degrees | 314-360 |
+| As drawn, with target 45 at its drawn width | 96 | 1.9 degrees | 330-360 |
+
+**Real right-flipper shots, target 45 still 43 wide in both builds.** Counted: shots that reached the mouth with the drop target down. Left out: the shot that dropped the target, and shots knocked off line in mid-table.
+
+| Down the bat | Shipped (r114gz) | As drawn (r122gm) |
+|:--|:--|:--|
+| 59 % | 2 of 4 | 1 of 4 |
+| 59.5 % | 2 of 4 | 3 of 4 |
+| 60 % | 4 of 9 | 5 of 8 |
+| 60.5 % | 8 of 10 | 2 of 8 |
+| 61 % | 7 of 9 | 2 of 4 |
+| 55-58 % | 0 of 19 | 0 of 15 |
+
+- On r122gm, six of the eight shots at 60.5 % and two of the four at 61 % crossed at x 316-325 and hit the pad's corner. The shipped mouth lets those in.
+- The left ramp works without the flap's wall: 4 of 4 real shots at 69 % closed 34 and 35 and came back down the left inlane.
+- No ball stuck at the guide or the pad: 0 of 19 balls aimed at the edge and the pad, and none in the three sweeps. The highest hop at the bare edge was 21 (M4 measured 36).
+- The three-ball release passes on r122gm too (two releases, three out in 5.0 and 5.6 s).
+
+**How sure the new part (`LeftRampGuide`) is:**
+
+| Value | Used | Source |
+|:--|:--|:--|
+| Pad position | 252.7,561.3 / 264.3,559.1 / 269.5,594.0 / 257.8,596.2 | p17 vector lines; p38 and the photo show the same block. Good to about 2 units |
+| Guide, right edge | 249,425 to 266,550, straight | p38 raster, good to about 2 units |
+| Height | 60 | Estimate, no source |
+| Bounce | 0.42, the standard plastic value | Not measured. Foam is probably softer |
+
+**Next build, in this order:**
+
+1. Bring it back with `git cherry-pick 2a8907ccb`. Merging `claude/elvira-mouth-drawn` would skip it, because this branch holds the commit and its revert.
+2. Sweep it again with target 45 at its drawn width: on r122gm the 60 % shots that missed on the right crossed at x 365-366, just past the edge.
+3. Do that after the bat's scatter and flipper angle work (M7). A drawn mouth that is harder than ours may mean that our bat scatters more than a real one (about 3 degrees at the right ramp).
+4. Then try a softer pad. It changes where a missed ball goes, not the width of the opening.
 
 ### House and trunk (M6.9, from rules.md D2, D3, D7, D10, D11)
 
