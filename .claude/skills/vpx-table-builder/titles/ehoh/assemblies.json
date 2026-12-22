@@ -44,7 +44,7 @@
     {"id": "5.3-8", "section": "5.3 Playfield assemblies, top", "page": 39, "item": "8", "part_number": "511-2936-00", "description": "Gargoyle leaper target", "qty": 4, "kind": "target",
      "switches": [45, 46, 74, 75], "spec_part": ["sw45", "sw46", "sw74", "sw75"], "status": "built", "note": "figure 5.3.1 has two item-8 leaders at the house front and two at the gargoyle brackets; the switch table (p15) gives part 515-9785-00-00 to exactly these four switches."},
     {"id": "5.3-9", "section": "5.3 Playfield assemblies, top", "page": 39, "item": "9", "part_number": "535-1429-38", "description": "Ball guide", "qty": 1, "kind": "guide",
-     "spec_part": null, "candidates": ["GaragePassageRight", "LeftOrbitRampWall"], "status": "unsure", "note": "figure 5.3.1's label 9 sits on the left side between the left ramp and the garage passage, with no leader line, so the exact guide it names cannot be read off the page."},
+     "spec_part": null, "candidates": ["GaragePassageRight", "LeftOrbitLowerGuide"], "status": "unsure", "note": "figure 5.3.1's label 9 sits on the left side between the left ramp and the garage passage, with no leader line, so the exact guide it names cannot be read off the page."},
     {"id": "5.3-10", "section": "5.3 Playfield assemblies, top", "page": 39, "item": "10", "part_number": "550-7401-05", "description": "Top lane plastic hood, blue", "qty": 3, "kind": "guide",
      "spec_part": ["TopLaneGuideL", "TopLaneDivider", "TopLaneGuideR"], "status": "built", "note": "figure 5.3.1's three leaders point at the three top-lane guides; the spec models the guides under the hoods as walls (no hood model)."},
 
