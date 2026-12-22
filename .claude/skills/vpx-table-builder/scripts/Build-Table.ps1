@@ -83,7 +83,7 @@ Copy-Item $spec (Join-Path $out 'spec.json')
 $genFiles = @(Get-Item (Join-Path $PSScriptRoot 'gen_table.py')) + @(Get-ChildItem (Join-Path $skill 'templates') -File | Where-Object Name -notlike 'autotest*.vbs' | Sort-Object Name)
 $genHash = (Get-FileHash -InputStream ([IO.MemoryStream]::new([Text.Encoding]::UTF8.GetBytes((($genFiles | ForEach-Object { "$($_.Name) $((Get-FileHash $_.FullName).Hash)" }) -join "`n"))))).Hash
 [ordered]@{ rev = $Rev; autotest = [bool]$AutoTest; real_random = [bool]$RealRandom; spec_sha256 = (Get-FileHash $spec).Hash; generator_sha256 = $genHash
-   generator_files = @($genFiles.Name); git_head = (git rev-parse HEAD); git_dirty = [bool](git status --porcelain -- $skill); built = (Get-Date -Format s) } |
+   generator_files = @($genFiles.Name); looks_sha256 = $(if ($s.table.looks_file) { (Get-FileHash (Join-Path (Split-Path $spec) $s.table.looks_file)).Hash } else { '' }); git_head = (git rev-parse HEAD); git_dirty = [bool](git status --porcelain -- $skill); built = (Get-Date -Format s) } |
    ConvertTo-Json | Set-Content (Join-Path $out 'build-info.json') -Encoding utf8
 "spec sha256 $((Get-FileHash $spec).Hash)  generator sha256 $genHash"
 Get-ChildItem $out -File | Select-Object Name, Length | Format-Table -AutoSize | Out-String

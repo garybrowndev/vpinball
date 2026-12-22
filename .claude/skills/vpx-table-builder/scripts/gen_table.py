@@ -448,6 +448,7 @@ def make_part(tpl_dir, p):
         if part['bulb_light']:   # a raised light (a house window): glows at its height, not on the playfield
             part['height'] = part['bulb_halo_height'] = float(p.get('height', 100))
         part['show_bulb_mesh'] = False
+        part['image'] = p.get('image', '')   # an insert in a playfield with art: the playfield's own image, lit through the lamp's outline
         part['state'] = 0.0
         part['fade_speed_up'] = 0.2
         part['fade_speed_down'] = 0.2
@@ -1829,6 +1830,12 @@ def main(spec_path, tpl_dir, out_dir, work_dir, *flags):
         spec['_physics'] = True
     if spec['table'].get('lights_file'):   # inserts, GI and flashers from a figure (titles/<set>/lights-*.json)
         spec['parts'] += lights_from_figure(os.path.join(os.path.dirname(spec_path), spec['table']['lights_file']))
+    looks = load(os.path.join(os.path.dirname(spec_path), spec['table']['looks_file'])) if spec['table'].get('looks_file') else None
+    if looks:   # an insert shows the playfield's own image: unlit VPX leaves it to the playfield, lit it brightens the art and
+        # leaves dark lettering dark (light.cpp Render, fs_classic_light). It must be the same image as the table's
+        for p in spec['parts']:
+            if p['type'] == 'light' and not p.get('bulb'):
+                p.update(looks['playfield'].get('inserts', {}).get('light', {}), image='Playfield')
     if autotest:   # test builds only: a timer that drives a game, see templates/autotest.vbs
         spec['parts'].append({'type': 'timer', 'name': 'AutoTestTimer', 'interval': 100, 'enabled': False})
         spec['parts'].append({'type': 'timer', 'name': 'TrackTimer', 'interval': 20, 'enabled': False})   # ball path + flipper shots
@@ -1885,11 +1892,19 @@ def main(spec_path, tpl_dir, out_dir, work_dir, *flags):
     for f in os.listdir(os.path.join(tpl_dir, 'images')):
         if os.path.splitext(f)[0] in KEEP_IMAGES:
             shutil.copy2(os.path.join(tpl_dir, 'images', f), os.path.join(out_dir, 'images', f))
-    pf_src = os.path.join(work_dir, tb['playfield_image'])
-    from PIL import Image
-    img = Image.open(pf_src)
-    w, h = img.size[0] // 4 * 4, img.size[1] // 4 * 4   # GPU texture compression wants multiples of 4 (audit warning)
-    img.crop((0, 0, w, h)).save(os.path.join(out_dir, 'images', 'Playfield.png'))
+    if looks:   # the playfield's art, made here from the photo the looks file names (scripts/playfield_image.py)
+        import playfield_image
+        pf_src = 'Playfield.webp'
+        img, info = playfield_image.make(spec_path, work_dir, os.path.join(os.path.dirname(os.path.abspath(out_dir)), 'playfield-sources.png'))
+        w, h = img.size
+        img.save(os.path.join(out_dir, 'images', pf_src), quality=95, method=4)
+        print('playfield image:', json.dumps(info))
+    else:
+        pf_src = os.path.join(work_dir, tb['playfield_image'])
+        from PIL import Image
+        img = Image.open(pf_src)
+        w, h = img.size[0] // 4 * 4, img.size[1] // 4 * 4   # GPU texture compression wants multiples of 4 (audit warning)
+        img.crop((0, 0, w, h)).save(os.path.join(out_dir, 'images', 'Playfield.png'))
     save(os.path.join(out_dir, 'images', 'Playfield.json'),
          {'$type': 'image', 'import_path': os.path.basename(pf_src), 'width': w, 'height': h, 'alpha_test': -1.0, 'opaque': True})
 

@@ -12,6 +12,7 @@
     "height": 2107,
     "playfield_image": "manual/pf_switches.png",
     "lights_file": "lights-p22.json",
+    "looks_file": "looks-ehoh.json",
     "figure": {
       "pdf_page": 17,
       "frame_pt": [

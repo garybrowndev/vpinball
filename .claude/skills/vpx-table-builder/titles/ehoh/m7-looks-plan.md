@@ -3,8 +3,8 @@
 Written 2026-12-21. Paper only: nothing here is built. Today a player sees a grey line drawing with coloured dots for lights, white
 blocks for toys, and house windows that float.
 
-**Everything in colour depends on one open point:** our only colour source is Stern's website photos, and those are not Gary's own files
-(question 1). The shapes come from the manual and don't depend on it.
+**The colour comes from Stern's website photos.** Gary allowed them on 2026-12-22, for his own cabinet only (section 3). The shapes come
+from the manual.
 
 ## 1. What is missing, most important first
 
@@ -40,9 +40,10 @@ of the name), pages are the manual's.
 ## 3. What we may use
 
 - **Fine:** the manual, our own drawings and models, photos Gary takes, the example table that ships with VPX.
-- **Unclear, so not decided here:**
-  - Stern's website photos as images on the table. So far we used them to measure and to read colours. The skill's rule is: on SERVER and
-    Gary's cabinet only, never in the repo.
+- **Decided (Gary, 2026-12-22: "yes, only on my cabinet"):** Stern's website photos may be the table's art, on his own cabinet only.
+  The photos and every image made from them (skins, crops, test pictures that show them) stay on `F:\Spike2\builder` and in the build on
+  the cabinet. None of them goes into git, a PR or anything shared.
+- **Unclear, so not used:**
   - Pictures and videos inside the game's own code card. It is Gary's copy, but under Stern's licence. This plan doesn't need them.
   - Frames from players' videos, and product photos from parts shops (`assets.md` lists shops as a source). This plan uses neither.
 - **Never:** parts, images or models from other people's tables.
@@ -65,14 +66,15 @@ lasts 6.9 ms; Black Pyramid was fine at 6.1 and "at the edge" at 6.7 (settings a
 | L6 | Back panel, cabinet sides | Lamps 175, 193, 194 lit by the ROM and in place |
 | L7 | Gargoyles, skull | Outline against two photos; Gary's eye |
 | L8 | Light: brightness, shadows, reflections | Speed still passes; Gary's eye |
+| L9 | Mechanical sounds: flippers, pops, slings, ball rolling, ramps, drop target, kickers, each positioned at the part that makes it. The table has none yet. **Source open:** `craft.md` 1.10 points to Fleep's sound set; read its licence before using any of it | Every part in the list is heard, from its own place on the table; no missing-sound line in the log review; Gary's ear |
 
 L1 alone changes the most. L4 needs the camera from L0. If a step fails on speed, it goes back before the next one starts.
 The limits are my proposal: 6 units is how well the photo itself fits (5.8 at worst), raised parts get 8.
 
 ## 5. Questions for Gary
 
-1. **Stern's website photos:** may they be the art on your own cabinet, never shared? If not, only your own photos or art we draw ourselves
-   can give colour, and L1 has to wait for that.
+1. **Stern's website photos:** may they be the art on your own cabinet, never shared? **Answered 2026-12-22: "yes, only on my cabinet"**
+   (section 3).
 2. **A real Elvira LE:** can you get to one with your phone for about 40 photos? Most wanted: the inner sides, the back panel, the house from
    both sides, one gargoyle all around.
 3. **Gargoyles and the skull:** simple models of our own for now, or leave them out until they look right?

@@ -1,0 +1,128 @@
+{
+  "_about": "How Elvira's table looks (m7-looks-plan.md). Numbers only: the photos it names, and every image made from them, stay in the work folder on SERVER and on Gary's cabinet, never in the repo (his decision, 2026-12-22). 'photos': each photo with the points that give its camera (scripts/looks_camera.py --write fills in 'camera' and 'fit'). 'playfield': the playfield image (scripts/playfield_image.py, run by gen_table.py at build time). Outlines of covers are in VPX units as the photo laid flat shows them.",
+  "photos": {
+    "le": {
+      "file": "source/stern-site/cf9b4a57fcc2327a16b2537a64f5c036.webp",
+      "points": "photo-le-points.json",
+      "hidden": {
+        "11": "left ramp's end over it",
+        "12": "left ramp's end over it",
+        "13": "right ramp's end over it",
+        "14": "right ramp's end over it",
+        "99": "right ramp over half of it",
+        "132": "BEAST BOOSTER sign and a dome plastic over it"
+      },
+      "levels": {"left flap rivets": [12, 4], "left ramp plate": [113, 2, "left flap rivets"], "right flap rivets": [12, 4], "right ramp flange": [145.6, 2.4, "right flap rivets"]},
+      "levels_src": "Heights over the rivets: measured on the manual's scale drawings 5.17 and 5.18 (p48), no photo in it. The rivets themselves: estimated from the flap's thickness, plus or minus 4. x, y from p17. Photo pixels read on 7x zooms.",
+      "raised": [
+        ["left flap rivet, left", [767.3, 1228.3], [144.6, 580.5], "left flap rivets"],
+        ["left flap rivet, right", [904.7, 1200.1], [235.1, 561.3], "left flap rivets"],
+        ["left plate screw 1", [622.3, 563.6], [43.8, 136.5], "left ramp plate"],
+        ["left plate screw 2", [660.3, 562.6], [69.7, 136.9], "left ramp plate"],
+        ["left plate screw 3", [620.6, 613.3], [46.0, 179.0], "left ramp plate"],
+        ["left plate screw 4", [658.6, 612.4], [71.9, 179.0], "left ramp plate"],
+        ["right flap rivet, left", [1427.3, 1272.1], [584.0, 619.0], "right flap rivets"],
+        ["right flap rivet, right", [1535.9, 1297.3], [655.2, 638.6], "right flap rivets"],
+        ["right plastic screw, left", [1539.9, 796.9], [654.1, 360.5], "right ramp flange"],
+        ["right plastic screw, middle", [1754.4, 757.9], [793.9, 331.5], "right ramp flange"],
+        ["right wing screw, left", [1832.1, 776.6], [844.7, 346.4], "right ramp flange"],
+        ["right wing screw, right", [1950.7, 811.9], [915.1, 372.9], "right ramp flange"]
+      ],
+      "check": [
+        ["top-lane divider, upper screw", [1603.3, 623.3], [709, 123]],
+        ["top-lane divider, lower screw", [1603.3, 695.0], [709, 175]],
+        ["post right of lane 64, top", [1733.3, 618.3], [800, 127]],
+        ["post right of lane 64, bottom", [1740.0, 720.0], [800, 213]]
+      ],
+      "camera": [3551.779977, -0.3275715137, -0.0002783548397, -0.003091854419, -529.2057948, -1140.887586, 2550.171819, 1343.719777, 2128.48291],
+      "fit": {
+        "inserts": 65,
+        "inserts_off_mean": 0.39,
+        "inserts_off_worst": ["17", 1.25],
+        "eye": [523.8, 1902.3, 2047.4],
+        "focal_err": 70.1,
+        "levels": {"left flap rivets": [13.8, 1.2], "left ramp plate": [126.5, 1.7], "right flap rivets": [18.5, 1.2], "right ramp flange": [164.9, 1.9]},
+        "check": [
+          ["top-lane divider, upper screw", 52.0, 0.3, 53.4],
+          ["top-lane divider, lower screw", 41.5, 1.3, 42.0],
+          ["post right of lane 64, top", 60.5, 3.1, 62.8],
+          ["post right of lane 64, bottom", 61.0, 1.4, 61.7]
+        ]
+      }
+    }
+  },
+  "playfield": {
+    "photo": "le",
+    "px_per_unit": 2,
+    "one_photo": "The Premium's photo (d0617d71) was taken from the same spot: lined up with this one it fits within 0.43 units over 64 inserts. Nothing is taken from it: its arrow inserts are lit red and it has more glare, while this photo has no glare on the open playfield, only small highlights in the arrow inserts. The third (ff1cb4de) is this same picture with another cabinet trim.",
+    "inserts": {"dim": 1},
+    "patch": 32,
+    "textures": {"teal": [262, 360, 316, 410], "grass": [644, 14, 740, 46], "sky": [496, 622, 534, 690], "stones": [648, 872, 694, 916], "violet": [590, 1296, 640, 1328], "drops": [230, 1432, 276, 1474], "red": [584, 1702, 620, 1744], "wood": [892, 1350, 914, 1600]},
+    "covers": [
+      {"name": "left orbit lane, upper: rail, side art, clear plastic, dome", "put": "teal", "outline": [[0, 0], [92, 0], [94, 200], [106, 400], [106, 545], [0, 545]]},
+      {"name": "left orbit lane, lower: rail and side art", "put": "sky", "soft": 3, "outline": [[0, 536], [68, 540], [70, 690], [72, 880], [106, 872], [106, 920], [66, 966], [0, 966]]},
+      {"name": "house and stairs", "put": "teal", "outline": [[160, 0], [645, 0], [638, 60], [635, 176], [604, 180], [600, 240], [562, 250], [474, 252], [476, 400], [482, 456], [380, 462], [370, 400], [354, 250], [200, 262], [204, 340], [190, 340], [166, 200]]},
+      {"name": "garage: targets, signs, clear plastic", "put": "teal", "outline": [[196, 245], [336, 245], [336, 300], [320, 354], [252, 358], [262, 402], [260, 440], [213, 412], [200, 330]]},
+      {"name": "gargoyle and target, left of the stairs", "put": "teal", "outline": [[304, 272], [374, 250], [378, 400], [390, 450], [384, 466], [336, 468], [330, 402], [308, 320]]},
+      {"name": "gargoyle and target, right of the stairs", "put": "teal", "outline": [[462, 240], [518, 268], [522, 330], [518, 402], [524, 446], [510, 456], [472, 456], [468, 330]]},
+      {"name": "FOR SALE sign", "put": "teal", "outline": [[472, 240], [562, 206], [566, 300], [540, 308], [472, 308]]},
+      {"name": "bottom-left pop bumper cap", "put": "teal", "outline": [[600, 176], [642, 168], [668, 190], [668, 240], [640, 262], [604, 326], [562, 306], [560, 240]]},
+      {"name": "left ramp, upper part", "put": "teal", "outline": [[82, 0], [170, 0], [174, 200], [200, 330], [234, 410], [258, 520], [104, 520], [102, 400], [90, 200]]},
+      {"name": "left ramp, entry", "put": "sky", "soft": 5, "outline": [[100, 500], [252, 500], [256, 512], [270, 520], [278, 646], [262, 662], [160, 686], [134, 672], [132, 650], [120, 642], [104, 560]]},
+      {"name": "trunk and its targets", "put": "violet", "outline": [[0, 960], [64, 960], [86, 982], [124, 1008], [134, 1060], [132, 1196], [116, 1202], [84, 1148], [0, 1148]]},
+      {"name": "right orbit, top: metal guide and side art", "put": "grass", "outline": [[862, 0], [952, 0], [952, 168], [896, 168], [922, 120], [904, 60]]},
+      {"name": "right ramp and crypt", "put": "teal", "outline": [[552, 440], [575, 395], [600, 320], [640, 240], [700, 200], [790, 185], [860, 163], [936, 163], [952, 160], [952, 640], [884, 640], [866, 600], [846, 620], [832, 660], [812, 662], [812, 702], [780, 702], [706, 676], [694, 706], [650, 690], [654, 640], [552, 640], [546, 622], [548, 556], [560, 530]]},
+      {"name": "right ramp, entry", "put": "sky", "soft": 4, "outline": [[552, 606], [664, 606], [660, 640], [646, 704], [546, 690], [546, 640]]},
+      {"name": "gargoyle and target, left of the crypt", "put": "stones", "outline": [[620, 672], [640, 660], [688, 688], [682, 728], [662, 780], [654, 838], [602, 820], [610, 780], [624, 720]]},
+      {"name": "gargoyle and target, right of the crypt", "put": "stones", "outline": [[746, 716], [806, 724], [808, 750], [796, 792], [784, 816], [774, 868], [726, 848], [734, 792], [752, 760]]},
+      {"name": "BEAST BOOSTER sign", "put": "stones", "outline": [[760, 822], [784, 808], [856, 846], [842, 900], [816, 908], [768, 888], [776, 850]]},
+      {"name": "red dome plastic, right middle", "put": "stones", "outline": [[874, 806], [882, 986], [862, 970], [814, 926], [806, 902], [818, 872]]},
+      {"name": "shooter lane wall and rails", "put": "wood", "outline": [[882, 636], [952, 636], [952, 1240], [926, 1240], [904, 1168], [894, 1176], [890, 1260], [882, 1200]]},
+      {"name": "left sling", "put": "drops", "outline": [[146, 1420], [176, 1404], [212, 1440], [232, 1500], [262, 1614], [246, 1638], [216, 1628], [152, 1562], [144, 1500]]},
+      {"name": "right sling", "put": "drops", "outline": [[722, 1420], [692, 1404], [650, 1440], [634, 1500], [606, 1614], [622, 1638], [654, 1628], [716, 1562], [724, 1500]]},
+      {"name": "left flipper", "put": "red", "outline": [[246, 1756], [262, 1744], [302, 1760], [390, 1822], [390, 1840], [374, 1846], [300, 1812], [250, 1782]]},
+      {"name": "right flipper", "put": "red", "outline": [[482, 1840], [482, 1822], [560, 1766], [602, 1744], [622, 1754], [620, 1780], [572, 1808], [498, 1846]]},
+      {"name": "apron", "put": "#33363b", "outline": [[0, 1684], [290, 1890], [302, 1904], [385, 1938], [480, 1938], [566, 1898], [580, 1884], [850, 1682], [886, 1680], [888, 2107], [0, 2107]]},
+      {"name": "crypt kicker and right targets", "put": "photo", "until": "L2", "outline": [[812, 960], [874, 986], [874, 1240], [820, 1240], [792, 1044]]},
+      {"name": "red dome plastic, lower left", "put": "photo", "until": "L2", "outline": [[0, 1290], [12, 1290], [84, 1440], [84, 1449], [0, 1449]]},
+      {"name": "red dome plastic, lower right", "put": "photo", "until": "L2", "outline": [[890, 1300], [890, 1460], [780, 1452], [830, 1380]]},
+      {"name": "lane guide plastic, left", "put": "photo", "until": "L2", "outline": [[78, 1600], [96, 1604], [262, 1740], [250, 1764], [232, 1768], [92, 1680], [76, 1650]]},
+      {"name": "lane guide plastic, right", "put": "photo", "until": "L2", "outline": [[790, 1600], [772, 1604], [606, 1740], [618, 1764], [636, 1768], [776, 1680], [792, 1650]]}
+    ],
+    "copies": [
+      {
+        "insert": "129-131",
+        "why": "sign and dome plastic over its lower half; same part as 62-64 on the other side",
+        "from": [110.0, 765.8],
+        "to": [831.3, 824.3],
+        "r": 70,
+        "turn": 4.3,
+        "mirror": true,
+        "outline": [
+          [868, 786],
+          [868, 779],
+          [861, 769],
+          [850, 764.5],
+          [838, 768],
+          [832, 774],
+          [787, 838],
+          [784.5, 848],
+          [788, 858],
+          [796, 866],
+          [824, 878],
+          [834, 879.5],
+          [845, 874],
+          [851, 864]
+        ]
+      },
+      {
+        "insert": "132",
+        "why": "sign and dome plastic over most of it; the other JACKPOT inserts are the same print, its turn is estimated",
+        "from": [541.8, 839.6],
+        "to": [797.9, 897.5],
+        "r": 38,
+        "turn": 3.2
+      }
+    ]
+  }
+}
