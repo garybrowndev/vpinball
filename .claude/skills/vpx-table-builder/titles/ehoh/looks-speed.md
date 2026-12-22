@@ -29,7 +29,6 @@ load agrees with the recording: a mean of 3.42 ms in 6.94 ms is 49 %.
 
 One run of a switching copy (`speed_pack.py`): all 138 lights lit, one ball rolling at 1 m/s, the game in attract mode. Every 2.5 s one thing goes off and
 comes back. **The base came back 11 times at 3.46 to 3.48 ms**, so a change of 0.03 is real. Means over all frames.
-The 99 % value of a 2.5 s step rests on 2 or 3 frames, so it is not in the table; runs of 8 s give it (rounds 2 and 3, to come).
 
 | Taken away | Saves, ms per frame | Whose |
 |:--|--:|:--|
@@ -45,9 +44,16 @@ The 99 % value of a 2.5 s step rests on 2 or 3 frames, so it is not in the table
 | The ball, with its motion blur | 0.05 | - |
 | Ball shadows from all 64 bulbs, switched **on** | costs 0.01 | table |
 | Ambient occlusion and playfield reflection together | 1.06 | |
+| Ambient occlusion, screen-space reflections and bloom together | 0.82, not the 1.20 of the single values | |
 | Everything above together | 1.62 | |
 | The LCD window (a run with `ScoreViewOutput = 0`) | 0.18 | the LCD itself |
 | **Left with everything off:** VPMU's LCD drawing, the LCD window, the finished static picture, tone mapping, Gary's FXAA and sharpening | 1.85 | not ours |
+
+**Savings do not simply add.** Everything together saves 1.62, the single values add up to 1.96. So a combination has to be measured as one.
+
+**At 99 % a saving counts about the same:** ambient occlusion off took 0.87, 0.67 and 0.84 off the 99 % value in the three runs, 0.74 to 0.76 off the mean. But the 99 % value of a short
+stretch is worth little: the base's own went from 4.35 to 5.14 over 2.5 s steps, because the 60 LCD pictures a second drift slowly against the 144 frames. All base steps
+together (3646 frames): **99 % at 4.81, highest 5.28.** So means for differences, and a run of a minute or more for the verdict.
 
 **The 60 slow frames.** 60 frames a second cost 0.8 to 1.3 ms more than the other 84, with the LCD window off just the same (60.0 and 59.6 a second). It is
 **VPMU drawing the machine's LCD picture on the graphics card**, inside the VPX process: its log says "ANGLE EGL 1.5 - the LCD is drawn by the host" and counts 1681 LCD
@@ -102,6 +108,15 @@ pwsh -File scripts/Measure-Speed.ps1 -Title ehoh -Rev <copy> -Tag <name> -Plan <
 
 Raw data of 1:28 AM: `F:\Spike2\builder\elvira\build\sp2\speed-go1\` (plans beside it in `sp2\plans\`). His ini and the live NVRAM have the same hash before and
 after. The installed table files were left out of that check by mistake; compared by hand afterwards, all three equal their build (r156m610).
+
+**The next batch** (ready, two rounds of 5 minutes; plans in `F:\Spike2\builder\elvira\build\sp4li\plans\`):
+
+| Round | Runs | Answers |
+|:--|:--|:--|
+| go3 | the art build l1b as a game with its lamp show; then 8 s each of l1b, the base M6.11, l1b with the light plan, the same with steps 1 and 2 | what the art costs, what the light costs, what steps 1 and 2 save together |
+| go4 | l1b with the light plan, one part off at a time, pairs and triples too; the same with steps 1 to 3; ten stills | what the combinations save, what they do to the picture, `check_light.py` on the first real art |
+
+`l1b with the light plan` = `apply_light.py` on the pack of l1b, build folder `li1`. Then `still_diff.py` compares the stills.
 
 ## Later steps (add one row per measured step)
 

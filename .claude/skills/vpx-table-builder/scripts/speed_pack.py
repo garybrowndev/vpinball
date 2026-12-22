@@ -1,6 +1,6 @@
 """A test copy of a built table that takes its own picture apart: one thing off (or on) at a time, for Measure-Speed.ps1 -Plan.
 
-    python -X utf8 speed_pack.py --pack <build>/<rev>/pack --out <build>/<new rev>/pack [--step 2500] [--boot 21000]
+    python -X utf8 speed_pack.py --pack <build>/<rev>/pack --out <build>/<new rev>/pack [--step 2500] [--boot 14000] [--hold 30000]
 
 Copies the pack (new folder only) and adds a script block to the copy, nothing else. An AUTOTEST pack is fine too: its test is
 switched off. After --boot ms it takes the lamps away
@@ -17,9 +17,13 @@ import argparse, json, os, re, shutil, sys
 GROUPS = {   # name -> what it switches; the steps below use them
     'inserts': 'lamps under the playfield (classic lights)', 'bulbs': 'bulbs with halos', 'clear': 'clear ramps, clear walls, pop bumpers',
     'small': 'targets, triggers, flippers, gates, spinner, plunger, walls that drop'}
-STEPS = ['base', 'ao off', 'ssr off', 'base', 'bloom off', 'reflection off', 'base', 'inserts off', 'bulbs off', 'base', 'all lights off', 'lamps dark',
-         'base', 'transmission off', 'clear parts off', 'base', 'small parts off', 'small parts not reflected', 'base', 'ball off', 'ball shadows on',
-         'base', 'ao+reflection off', 'ao+ssr+bloom off', 'base', 'everything off', 'base']
+STEPS = ['base', 'ao off', 'ssr off', 'base', 'bloom off', 'reflection off', 'base', 'inserts off', 'bulbs off', 'base', 'fill lights off', 'transmission off', 'base',
+         'clear parts off', 'small parts off', 'base', 'small parts not reflected', 'ball shadows on', 'ball shadows off', 'base', 'ao+ssr off', 'ao+reflection off', 'base',
+         'ssr+reflection off', 'ao+ssr+reflection off', 'base', 'ball off', 'everything off', 'base']
+# steps that would change nothing in this pack are left out (no fill lights, shadows on nowhere, or already on everywhere)
+
+
+FILL = re.compile(r'F\d')   # the light plan's fill lights (apply_light.py)
 
 
 def read(pack):
@@ -70,7 +74,7 @@ def script(g, a):
     for k, l in g.items():
         s += names('spd_' + k, l)
     s += ['Dim spdSteps : spdSteps = ""']
-    for x in STEPS: s.append(f'spdSteps = spdSteps & "{x}|"')
+    for x in a.steps: s.append(f'spdSteps = spdSteps & "{x}|"')
     s.append(f'''
 Sub SpdProp(l, p, v)   ' property p of every part named in l
 	Dim n
@@ -93,7 +97,7 @@ Sub SpdStart   ' the ROM keeps running (its LCD too), but no longer reaches the 
 	L11.TimerInterval = -1 : L11.TimerEnabled = True
 	Debug.Print "SPD start, " & UBound(Split(spdSteps, "|")) & " steps"
 	Debug.Print "SPD phase first base"
-	vpmTimer.AddTimer 8000, "SpdNext '"
+	vpmTimer.AddTimer {a.hold or 8000}, "SpdNext '"
 End Sub
 Sub L11_Timer   ' every frame: the ball on its circle, at 1 m/s
 	Dim w : w = (GameTime - spdT0) / 1000 * {a.speed} / {a.radius}
@@ -109,8 +113,7 @@ Sub SpdOff(s, off)   ' off = True: take it away; False: put it back
 		Case "reflection off" : If off Then Table1.PlayfieldReflectionStrength = 0 Else Table1.PlayfieldReflectionStrength = {a.refl}
 		Case "inserts off" : SpdProp spd_inserts, "Visible", v
 		Case "bulbs off" : SpdProp spd_bulbs, "Visible", v
-		Case "all lights off" : SpdOff "inserts off", off : SpdOff "bulbs off", off
-		Case "lamps dark" : SpdLamps Abs(Not off)
+		Case "fill lights off" : SpdProp "{' '.join(n for n in g['bulbs'] if FILL.match(n))}", "Visible", v
 		Case "transmission off"
 			If off Then
 				SpdProp spd_bulbs, "TransmissionScale", 0
@@ -133,16 +136,18 @@ Sub SpdOff(s, off)   ' off = True: take it away; False: put it back
 {back(a, small + clear, 'reflection_enabled', 'ReflectionEnabled')}
 			End If
 		Case "ball off" : spdBall.Visible = Not off
-		Case "ball shadows on"
+		Case "ball shadows on", "ball shadows off"
 			If off Then
-				SpdProp spd_bulbs, "Shadows", 1
+				SpdProp spd_bulbs, "Shadows", Abs(s = "ball shadows on")
 			Else
 {back(a, g['bulbs'], 'shadows', 'Shadows')}
 			End If
 		Case "ao+reflection off" : SpdOff "ao off", off : SpdOff "reflection off", off
-		Case "ao+ssr+bloom off" : SpdOff "ao off", off : SpdOff "ssr off", off : SpdOff "bloom off", off
+		Case "ao+ssr off" : SpdOff "ao off", off : SpdOff "ssr off", off
+		Case "ssr+reflection off" : SpdOff "ssr off", off : SpdOff "reflection off", off
+		Case "ao+ssr+reflection off" : SpdOff "ao+ssr off", off : SpdOff "reflection off", off
 		Case "everything off"
-			SpdOff "ao+ssr+bloom off", off : SpdOff "reflection off", off : SpdOff "all lights off", off
+			SpdOff "ao+ssr+reflection off", off : SpdOff "bloom off", off : SpdOff "inserts off", off : SpdOff "bulbs off", off
 			SpdOff "clear parts off", off : SpdOff "small parts off", off : SpdOff "ball off", off
 	End Select
 End Sub
@@ -162,13 +167,17 @@ End Sub''')
 
 def main():
     p = argparse.ArgumentParser(); p.add_argument('--pack', required=True); p.add_argument('--out', required=True)
-    p.add_argument('--step', type=int, default=2500); p.add_argument('--boot', type=int, default=21000)
+    p.add_argument('--step', type=int, default=2500); p.add_argument('--boot', type=int, default=14000, help='from 12 s on the game is up and its LCD runs at 60 pictures a second')
+    p.add_argument('--hold', type=int, default=0, help='no steps: only the base, this many ms')
     p.add_argument('--x', type=float, default=476); p.add_argument('--y', type=float, default=1480); p.add_argument('--radius', type=float, default=100)
     p.add_argument('--speed', type=float, default=1852, help='VPX units per second (1852 = 1 m/s)')
     a = p.parse_args()
     if os.path.exists(a.out): sys.exit(f'exists (new folders only): {a.out}')
     g = read(a.pack); t = json.load(open(os.path.join(a.pack, 'table.json'), encoding='utf-8'))
     a.bloom, a.refl = round(t['bloom_strength'], 4), int(t['playfield_reflection_strength'])
+    sh = {json.load(open(os.path.join(a.pack, 'parts', n + '.json'), encoding='utf-8'))['shadows'] for n in g['bulbs']}
+    a.steps = [x for x in STEPS if not (x == 'fill lights off' and not any(FILL.match(n) for n in g['bulbs']) or x == 'ball shadows on' and sh == {1} or x == 'ball shadows off' and sh <= {0})]
+    if a.hold: a.steps = []
     src = open(os.path.join(a.pack, 'script.vbs'), encoding='utf-8', newline='').read()
     for need in ('BallRelease', 'L11'):
         if not os.path.exists(os.path.join(a.pack, 'parts', need + '.json')): sys.exit(f'the table has no part {need}')
@@ -183,7 +192,7 @@ def main():
     shutil.copytree(a.pack, a.out)
     open(os.path.join(a.out, 'script.vbs'), 'w', encoding='utf-8', newline='').write(src)
     print({k: len(v) for k, v in g.items()}, 'bloom', a.bloom, 'reflection', a.refl)
-    print(f'{len(STEPS)} steps of {a.step} ms; needs {(a.boot + 8000 + len(STEPS) * a.step) / 1000 + 4:.0f} s of run time after the table has started')
+    print(f'{len(a.steps)} steps; -Plan needs "seconds": {(a.boot + (a.hold or 8000) + len(a.steps) * a.step) / 1000 + 9:.0f}')
 
 
 if __name__ == '__main__':

@@ -5,10 +5,12 @@
     python -X utf8 speed_report.py <folder> --phases               runs of Measure-Speed.ps1 -Plan: what each part of the picture costs
 
 --phases: every "SPD phase" of a speed_pack.py copy against the base phases before and after it (drawn as a line between them,
-so a drift is taken out). Frames without the LCD and frames with it apart: their medians hold still to about 0.02 ms.
+so a drift is taken out). Go by the mean: it holds to 0.02 ms over 2 s. The 99 % value needs 30 s or more: on a Spike 2 table VPMU
+draws the LCD picture 60 times a second in the same process, and how that falls onto the 144 frames shifts slowly, so 2 to 8 s give
+anything within 0.4 ms. A saving in the mean shows at 99 % as about the same number (measured with ambient occlusion off, 3 runs).
 
 GPU ms per frame = PresentMon's MsGPUBusy of the playfield's present PLUS that of the LCD window's present in the same frame.
-On a frame where the LCD is drawn too (60 of 144), Windows books the whole frame's GPU work under the LCD's present and
+On a frame where the LCD window is presented too (60 of 144), Windows books the whole frame's GPU work under the LCD's present and
 leaves about 0.06 ms for the playfield, so the playfield rows alone (pm-audit.ps1) leave out four frames in ten.
 Scenes are cut out by the clock of vpinball.log: "lamp show" lines, the first ball of the game, attract = the last part.
 Writes report.md and report.json beside the data. Exit 1 when a V-Sync scene has 99 % of frames above --limit.
@@ -121,14 +123,14 @@ def gpu_clock(path, t0, t1):
 
 
 def split(f):
-    """medians of the frames without and with the LCD, and the 99 % of all"""
-    a = [x['gpu'] for x in f if x['lcd'] <= 0.5]; b = [x['gpu'] for x in f if x['lcd'] > 0.5]
-    return dict(n=len(f), n_lcd=len(b), mean=sum(x['gpu'] for x in f) / len(f), alone=pct(a, .5) if len(a) > 30 else None, lcd=pct(b, .5) if len(b) > 30 else None, p99=pct([x['gpu'] for x in f], .99))
+    """mean, the plain frame (25 %: a frame without the LCD picture's work), 99 %"""
+    g = [x['gpu'] for x in f]
+    return dict(n=len(g), mean=sum(g) / len(g), plain=pct(g, .25), p99=pct(g, .99), top=max(g), over=sum(v > 6.1 for v in g), late=sum((x['disp'] or 0) > 10.4 for x in f))
 
 
 def phases(root, settle=0.6):
-    """one table per run with phases, and one that compares the runs over their first base"""
-    first, out, js = [], [], {}
+    """one table per run with phases, and one over the scenes of all runs"""
+    scenes, out, js = [], [], {}
     for run in sorted(os.listdir(root), key=lambda d: os.path.getmtime(os.path.join(root, d))):
         d = os.path.join(root, run); p = os.path.join(d, 'presentmon.csv')
         if not os.path.exists(p): continue
@@ -143,35 +145,33 @@ def phases(root, settle=0.6):
                 if len(q) > 1: ph.append((q[1].strip(' \'"'), t))
                 elif 'SPD error' in line: err.append(g.group(8).strip())
         ph.append(('', f[-1]['t'] - 0.2))
-        if len(ph) < 2 and 'game' in m:
-            ph = [('all lamps lit', m.get('lamps_on', 0)), ('boot', m.get('lamps_off', 0)), ('game', m['game']), ('', f[-1]['t'])]
+        if len(ph) < 2 and 'game' in m:   # an AUTOTEST build with its lamp show
+            ph = [('all lamps lit, still booting', m.get('lamps_on', 0)), ('lamps off, before the game', m.get('lamps_off', 0)), ('game', m['game']), ('', f[-1]['t'])]
         seg = []
         for (a, t0), (_, t1) in zip(ph, ph[1:]):
             w = [x for x in f if t0 + settle <= x['t'] <= t1 - 0.05]
             if a and a != 'end' and len(w) > 60: seg.append((a, (t0 + t1) / 2, split(w), w))
-        js[run] = dict(errors=err, windows=n, gpu=gpu_clock(os.path.join(d, 'gpu.csv'), ph[0][1], ph[-1][1]), late=sum((x['disp'] or 0) > 10.4 for s in seg for x in s[3]), phases=[(a, z) for a, _, z, _ in seg])
+        js[run] = dict(errors=err, windows=n, gpu=gpu_clock(os.path.join(d, 'gpu.csv'), ph[0][1], ph[-1][1]), phases=[(a, z) for a, _, z, _ in seg])
         if err: out.append(f'**{run}: {len(err)} script errors**, first: {err[0]}')
         if m.get('script_error'): out.append(f'**{run}: {m["script_error"]}**')
-        if seg: first.append((run, seg[0][0], seg[0][2]))
         base = [s for s in seg if s[0].endswith('base')]
-        if len(base) < 2: continue
+        scenes += [(run, a, z) for a, _, z, _ in seg if not a.endswith('base')] if not base else [(run, f'base, {len(base)} times', split([x for s in base for x in s[3]]))]
+        if len(base) < 3: continue
+        js[run]['base'] = scenes[-1][2]
         def line_at(t, k):
             lo = [b for b in base if b[1] <= t]; hi = [b for b in base if b[1] > t]
-            if not lo or not hi: return (lo or hi)[-1 if lo else 0][2][k]
+            if not lo or not hi: return (lo[-1] if lo else hi[0])[2][k]
             (ta, va), (tb, vb) = (lo[-1][1], lo[-1][2][k]), (hi[0][1], hi[0][2][k])
-            return None if va is None or vb is None else va + (vb - va) * (t - ta) / (tb - ta)
-        out += [f'\n**{run}** ({js[run]["gpu"] and js[run]["gpu"]["clock_mhz"]} MHz, {js[run]["late"]} late frames)', '',
-                '| Step | Median, frames without the LCD | Change | Median, frames with it | Change | Mean of all | Change | 99 % | Frames |', '|:--|--:|--:|--:|--:|--:|--:|--:|--:|']
-        s2 = lambda v, sign=False: '-' if v is None else f'{v:+.2f}' if sign else f'{v:.2f}'
+            return va + (vb - va) * (t - ta) / (tb - ta)
+        mean = [b[2]['mean'] for b in base]
+        out += [f'\n**{run}** ({js[run]["gpu"] and js[run]["gpu"]["clock_mhz"]} MHz; the base came back {len(base)} times with a mean of {min(mean):.2f} to {max(mean):.2f})', '',
+                '| Step | Mean | Change | Plain frame | Change | 99 % | Frames |', '|:--|--:|--:|--:|--:|--:|--:|']
         for a, t, z, _ in seg:
-            c = [None if a.endswith('base') or z[k] is None or line_at(t, k) is None else z[k] - line_at(t, k) for k in ('alone', 'lcd', 'mean')]
-            out.append(f'| {a} | {s2(z["alone"])} | {s2(c[0], True)} | {s2(z["lcd"])} | {s2(c[1], True)} | {s2(z["mean"])} | {s2(c[2], True)} | {s2(z["p99"])} | {z["n"]} |')
-        for k in ('alone', 'lcd'):
-            v = [b[2][k] for b in base if b[2][k] is not None]
-            if v: out.append(f'\nbase, {"without" if k == "alone" else "with"} the LCD: {min(v):.2f} to {max(v):.2f} over {len(v)} base phases')
-    out += ['\n**First scene of every run**', '', '| Run | Scene | Median without the LCD | Median with it | Mean | 99 % | Frames | with LCD |', '|:--|:--|--:|--:|--:|--:|--:|--:|']
-    for run, a, z in first:
-        out.append('| ' + ' | '.join([run, a] + ['-' if z[k] is None else f'{z[k]:.2f}' for k in ('alone', 'lcd', 'mean', 'p99')] + [str(z['n']), str(z['n_lcd'])]) + ' |')
+            c = ['-' if a.endswith('base') else f'{z[k] - line_at(t, k):+.2f}' for k in ('mean', 'plain')]
+            out.append(f'| {a} | {z["mean"]:.2f} | {c[0]} | {z["plain"]:.2f} | {c[1]} | {z["p99"]:.2f} | {z["n"]} |')
+    out += ['\n**All runs**', '', '| Run | Scene | Mean | Plain frame | 99 % | Highest | Over 6.1 | Late frames | Frames |', '|:--|:--|--:|--:|--:|--:|--:|--:|--:|']
+    for run, a, z in scenes:
+        out.append(f'| {run} | {a} | {z["mean"]:.2f} | {z["plain"]:.2f} | {z["p99"]:.2f} | {z["top"]:.2f} | {z["over"]} | {z["late"]} | {z["n"]} |')
     txt = '\n'.join(out); print(txt)
     open(os.path.join(root, 'phases.md'), 'w', encoding='utf-8').write(txt + '\n')
     json.dump(js, open(os.path.join(root, 'phases.json'), 'w', encoding='utf-8'), indent=1)
