@@ -95,7 +95,12 @@
       "glossy_color": 1052704,
       "clearcoat_color": 6316128
     },
-    "RampFoam": {"_why": "blue foam pad: median colour in the two photos, #0276be and #028fda", "base_color": 12746752, "roughness": 0.05, "edge": 0.0},
+    "RampFoam": {
+      "_why": "blue foam pad: median colour in the two photos #0276be and #028fda, times the playfield's base grey (180) in linear light, as the photo art has it",
+      "base_color": 8869888,
+      "roughness": 0.05,
+      "edge": 0.0
+    },
     "RampBlack": {"base_color": 1315346, "roughness": 0.4, "edge": 0.3}
   },
   "images": {
@@ -301,6 +306,7 @@
           "h": 123.2,
           "tile": 60
         },
+        {"kind": "plate", "what": "the U's exit lip", "outline": [[29.5, 97], [94.5, 97], [94.5, 118], [29.5, 118]], "h": 122.8, "thick": 2.4, "tile": 60},
         {"kind": "plate", "what": "opto bracket under the return", "outline": [[30, 167], [88, 167], [88, 191], [30, 191]], "h": 118.3, "thick": 2.4, "tile": 60}
       ]
     },
