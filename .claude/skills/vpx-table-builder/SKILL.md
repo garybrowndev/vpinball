@@ -517,6 +517,9 @@ copies per play test. Re-measure after a VPX, VPMU or table change that adds loa
 | `scripts/parts_coverage.py` | Every ROM switch, coil and motor (device CSV) and every manual assembly (`titles/<id>/assemblies.json`) against the spec parts: covered, missing, unsure; writes `titles/<id>/parts-coverage.md` |
 | `scripts/spec_fmt.py` | Write a spec in its house format (one part or shot per line), so a scripted edit is a small diff; use `dump_spec()` from edit scripts |
 | `scripts/Save-ProcessWindows.ps1` | PNG of each window of a process, by handle (SERVER tests) |
+| `scripts/legacy_view.py` | What the player sees in VPX's Legacy view, without starting VPX: where a point lands on the screen, or a picture with the spec's blocks and the `.glb` parts. Before drawing detail: which part of a panel or toy is on the screen at all |
+| `scripts/iso_face.py` | True outline, holes and lines of a flat part out of an isometric drawing in the manual, with a known part (a washer) as the scale |
+| `scripts/flat_art.py` | The print of a flat face (back panel, cabinet side) put together from several photos: slides them onto each other, matches colours to a coarse colour chart, plain drawing where no photo looks, lit copies for lamps behind it. Its pictures feed `plates.py` |
 
 | Template | Is |
 |:--|:--|
