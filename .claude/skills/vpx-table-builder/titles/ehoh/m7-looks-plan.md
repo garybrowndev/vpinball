@@ -55,6 +55,9 @@ of the name), pages are the manual's.
 are apart. *Speed:* `pm-audit.ps1` on the cabinet at 4K. Pass = 99% of frames need the graphics card for 6.1 ms or less. A 144 Hz frame
 lasts 6.9 ms; Black Pyramid was fine at 6.1 and "at the edge" at 6.7 (settings audit, 2026-12-19).
 
+**Status 2026-12-22:** L1 to L7 are in test builds (l1b, l2b, l3b, l4a, l5a, l6a, l7a; pictures in `F:\Spike2\builder\elvira\review\looks`), each with play
+proved the same by `check_play_same.py`. Pictures are compared in the player's own view, not the photo's. The light (L8) follows as l8a.
+
 | Step | Adds | Passes when |
 |:--|:--|:--|
 | L0 | Nothing. Measure #50's speed (I found no 4K figure for Elvira). Try the photo's camera in VPX's editor, as `Collider-Picture.ps1` does from above | The speed is written down; the 24 known points are within 6 units |

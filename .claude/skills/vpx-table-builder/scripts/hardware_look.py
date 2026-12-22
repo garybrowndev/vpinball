@@ -14,6 +14,13 @@ The JSON (titles/<title>/looks-hardware.json):
   kit, meshes            see hardware_mesh.py. In "at": [x, y, h, turn]; h may be "plate:<name>+dz" (top of a plate in looks-plastics.json);
                          "posts:<name,name*>" takes the places of spec parts, "targets:<names>" places and turns; "band": "band:<rubber>" and
                          "wall:<name>" take a spec part's posts or outline. A mesh with "for" is made once and stands at every place in it
+                         Sizes straight from the spec: an item with "fit": "Post_A,Post_B*" is made for each of those parts, and numbers in its
+                         shapes may be "r+4", "t", "h-5": r = the part's radius (post_r), t = its rubber's thickness, h = its height.
+                         {"ring": {"out": "r+t", "tube": 5, "h": 28}} a rubber ring whose outside is where the ball meets it ("high": half its height,
+                         where that differs);
+                         {"rail": "wall:<name>", "from": [x, y], "to": [x, y], "thick": 3, "h": [0, 47]} sheet steel whose face is the wall's
+                         outline from corner to corner in the spec's order (without: all round), lying inside the wall: what is seen
+                         is exactly what the ball hits
   targets                pictures for VPX's own target meshes: the face cut out of a photo by its four corners (top left, top right, bottom
                          right, bottom left as seen from the front), the rest of the mesh in plain colours
   materials, parts       as in the pack files; names may end in *, a colour may be #rrggbb. "image": "@name" = made here
@@ -182,6 +189,8 @@ class Places:
         if isinstance(v, (int, float)):
             return float(v)
         m = re.match(r'plate:(\w+)([+-][\d.]+)?$', v)
+        if m[1] not in self.plates:
+            raise LookupError('looks-plastics.json has no plate %s any more' % m[1])
         return self.plates[m[1]]['height'] + float(m[2] or 0)
 
     def at(self, a):
@@ -196,8 +205,54 @@ class Places:
                 out.append([q[0], q[1], self.h(q[2]) if len(q) > 2 else 0., q[3] if len(q) > 3 else 0.])
         return out
 
+    def num(self, v, p):
+        """a number, or "r+4": r radius, t rubber's thickness, h height of spec part p"""
+        m = re.match(r'([rth])((?:[+-](?:[\d.]+|[rth]))*)$', v) if isinstance(v, str) else None
+        if not m:
+            return v
+        k = {'r': p.get('radius', p.get('post_r', 0)), 't': p.get('ring', p.get('thickness', 0)), 'h': p.get('height', 50)}
+        return round(k[m[1]] + sum((-1 if a == '-' else 1) * (k[b] if b in k else float(b)) for a, b in re.findall(r'([+-])([\d.]+|[rth])', m[2])), 3)
+
+    def fit(self, o, p):
+        return {k: self.fit(v, p) for k, v in o.items()} if isinstance(o, dict) else [self.fit(v, p) for v in o] if isinstance(o, list) else self.num(o, p)
+
+    def rail(self, s):
+        """the outline of a thin sheet along a wall's edge, on the wall's own side of it"""
+        p = self.spec[s['rail'].partition(':')[2]]
+        if 'guide' in p:
+            from gen_table import guide_outline
+            q = guide_outline(p['guide'], float(p.get('thick', 8)))
+        else:
+            q = p['points']
+        q, n = np.array(q, float), len(q)
+        side = 1 if sum(q[i - 1][0] * q[i][1] - q[i][0] * q[i - 1][1] for i in range(n)) > 0 else -1
+        a, b = s.get('from', 0), s.get('to', n)
+        if isinstance(a, list):                                # places, not point numbers: they outlive a wall that gets more points
+            for v in (a, b):
+                if np.hypot(*(q - v).T).min() > 8:
+                    raise LookupError('%s has no corner near %s any more: give the rail new ends' % (p['name'], v))
+            a, b = (int(np.hypot(*(q - v).T).argmin()) for v in (a, b))
+        w = q[[i % n for i in range(a, b + 1)]] if b > a else q[[i % n for i in range(a, b + n + 1)]]
+        d = np.diff(w, axis=0)
+        d /= np.linalg.norm(d, axis=1)[:, None]
+        m = np.c_[-d[:, 1], d[:, 0]] * side                    # into the wall
+        ring = a == 0 and b == n
+        first, last = (m[-1], m[0]) if ring else (m[0], m[-1])
+        A, B = np.vstack([first, m]), np.vstack([m, last])
+        k = A + B
+        k = k / np.maximum((k * B).sum(1), .5)[:, None]
+        return [[round(float(x), 2) for x in v] for v in np.vstack([w, (w + k * s.get('thick', 3))[::-1]])]
+
     def shape(self, s):
         s = dict(s)
+        if 'rail' in s:
+            s['slab'] = self.rail(s)
+            for k in ('rail', 'from', 'to', 'thick'):
+                s.pop(k, None)
+        if 'ring' in s:
+            g = s.pop('ring')
+            c = g['out'] - g['tube']
+            s.update(lathe=[[round(c + g['tube'] * math.cos(math.radians(a)), 2), round(g['h'] + g.get('high', g['tube']) * math.sin(math.radians(a)), 2)] for a in range(-125, 126, 25)], cell=g.get('cell', 'rubber'), seg=g.get('seg', 24))
         if isinstance(s.get('band'), str):
             k, _, n = s['band'].partition(':')
             s['band'] = [list(q) for q in (self.spec[n]['posts'] if k == 'band' else self.spec[n]['points'])]
@@ -217,6 +272,13 @@ def jobs(J, folder, cells):
         items = []
         for it in m['items']:
             it = {k: v for k, v in it.items() if not k.startswith('_')}
+            if 'fit' in it:
+                for n in P.names(it['fit']):
+                    p = P.spec[n]
+                    for sh in (J['kit'][it['kit']] if 'kit' in it else [it['shape']]):
+                        sh = {k: v.replace('@', n) if isinstance(v, str) else v for k, v in sh.items()}         # "band:@": the part's own posts
+                        items.append({'shape': P.shape(P.fit(sh, p)), 'at': [[p['x'], p['y'], 0]] if 'x' in p else [[0, 0, 0]]})
+                continue
             if 'at' in it:
                 it['at'] = P.at(it['at'])
             if 'shape' in it:
@@ -274,6 +336,18 @@ def put(J, folder, pack, group):
     src, P = os.path.join(J['root'], J['out']), Places(J, folder)
     files = {os.path.splitext(os.path.basename(f))[0]: f for f in glob.glob(os.path.join(pack, 'parts', '*.json'))}
     done = {'parts': [], 'images': [], 'changed': {}, 'missing': []}
+    f = os.path.join(src, 'work', 'job.json')                  # the meshes are made from the spec's walls, posts and rubbers: still the same ones?
+    if J['meshes'] and os.path.exists(f):
+        was = load(f)
+        old = {m['name']: m for m in was['meshes']}
+        try:
+            now = {m['name']: m for m in json.loads(json.dumps(jobs(J, folder, was['cells'])['meshes']))}
+        except LookupError as e:
+            done['missing'].append(str(e))
+            now = {}
+        for n in now:
+            if n in old and now[n] != old[n]:
+                done['missing'].append('%s.glb is older than the spec, looks-plastics.json or this JSON: run hardware_look.py build' % n)
 
     def image(n):
         if n not in done['images']:
@@ -351,8 +425,12 @@ def script(path, text):
 
 
 def make(spec_path, work_dir, out_dir, group):
-    folder = os.path.dirname(os.path.abspath(spec_path))
-    return put(load(os.path.join(folder, 'looks-hardware.json')), folder, out_dir, group)
+    """all of the title's looks-hardware*.json files"""
+    folder, r = os.path.dirname(os.path.abspath(spec_path)), {'parts': [], 'images': [], 'changed': {}, 'missing': []}
+    for f in sorted(glob.glob(os.path.join(folder, 'looks-hardware*.json'))):
+        for k, v in put(load(f), folder, out_dir, group).items():
+            r[k] = {**r[k], **v} if isinstance(v, dict) else r[k] + v
+    return r
 
 
 def compare(J, folder, pack, only):

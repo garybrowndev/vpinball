@@ -1,6 +1,6 @@
 """Do the looks leave play alone? Offline, no VPX: a build with looks against the same table generated without them.
 
-    python -X utf8 check_play_same.py <spec.json> <work folder> <build folder> [--px 5]
+    python -X utf8 check_play_same.py <spec.json> <work folder> <build folder> [--px 5] [--against <tested build folder>]
 
 1. The table is generated once more from the build's own spec without "looks_file" (into a temporary folder), then compared part by part:
    - a part both have may differ only in how it looks (visible, materials, image; a light also in place, size and colour: lights have no
@@ -10,8 +10,12 @@
    So VPX gets the same colliders. Collider-Picture.ps1 shows it, this proves it.
 2. The player's view: the Legacy camera fits the tallest wall (legacy_view.py). The table's corners may move --px pixels at 4K.
 3. Plates in a ball's way: a plate whose underside is lower than a ball's top (50), over a spot a ball can roll to.
+4. --against: the same part by part comparison with the build that passed the full suite, so that nothing else changed since then either
+   (1 compares with the spec of today). A test build with fixed randomness differs from a -RealRandom one in the parts' scatter, the table's difficulty
+   and the lines about chance; those are listed, not failed. The test script itself (AUTOTEST ... REPEATABILITY) is left out: it isn't in the real table.
 Exit 1 when one of them fails.
 """
+import difflib
 import json
 import os
 import re
@@ -30,6 +34,57 @@ LIGHT = LOOK | {'center', 'dragpoints', 'radius', 'color', 'color2', 'height', '
                 'show_reflection_on_ball', 'bulb_light'}
 TABLE = {'parts', 'materials', 'global_emission_scale', 'env_emission_scale', 'tonemapper', 'image_color_grade', 'exposure', 'bloom_strength', 'enable_SSR', 'enable_AO', 'AO_scale',
          'SSR_scale', 'playfield_reflection_strength'}
+
+
+CHANCE = {'scatter', 'elasticity_scatter', 'overwrite_global_difficulty', 'global_difficulty', 'default_scatter', 'difficulty'}
+TEST_LINE = re.compile(r'^\s*If n = "(?:aim|plunge|drop|flip|shot|phys):')   # the suite's aims and items: test data that sits outside the harness block
+CHANCE_LINE = re.compile(r'Randomize|\bRnd\b|\.Random\b|BldRealRandom|[Ss]catter')
+
+
+def play_script(path):
+    """The table's own script lines: without the test harness, the looks block, comments and blank lines."""
+    keep, off = [], None
+    for l in open(path, encoding='utf-8').read().splitlines():
+        m = re.match(r"' ---- (end )?(AUTOTEST|PHYSICS TESTS|REPEATABILITY|LOOKS)\b", l)
+        if m:
+            off = None if m.group(1) else m.group(2)
+            continue
+        l = re.sub(r"(^|\s)'.*$", '', l).rstrip()
+        if off is None and l.strip() and not TEST_LINE.match(l):
+            keep.append(l)
+    return keep
+
+
+def against(build, tested, bad, say):
+    A, B = os.path.join(tested, 'pack'), os.path.join(build, 'pack')
+    old, new = (set(os.listdir(os.path.join(p, 'parts'))) for p in (A, B))
+    name = os.path.basename(tested.rstrip('\\/'))
+    for f in sorted(old - new):
+        bad.append('%s is in %s and missing here' % (f[:-5], name))
+    for f in sorted(new - old):
+        p = gt.load(os.path.join(B, 'parts', f))
+        if not (f[:-5] == looks_build.TIMER or (p['$type'] in ('surface', 'primitive') and not p.get('collidable') and not p.get('hitEvent'))):
+            bad.append('%s (%s) is not in %s and can touch a ball' % (f[:-5], p['$type'], name))
+    chance = set()
+    for f in sorted(old & new):
+        x, y = gt.load(os.path.join(A, 'parts', f)), gt.load(os.path.join(B, 'parts', f))
+        d = {k for k in set(x) | set(y) if x.get(k) != y.get(k)} - (LIGHT if x['$type'] == 'light' else LOOK)
+        chance |= {f[:-5] for k in d & CHANCE}
+        if d - CHANCE:
+            bad.append('%s (%s) differs from %s in %s' % (f[:-5], x['$type'], name, ', '.join('%s (%s, now %s)' % (k, str(x.get(k))[:60], str(y.get(k))[:60]) for k in sorted(d - CHANCE))))
+    x, y = (gt.load(os.path.join(p, 'table.json')) for p in (A, B))
+    d = {k for k in set(x) | set(y) if x.get(k) != y.get(k)} - TABLE - {'name', 'table_name', 'version', 'table_version', 'release_date', 'description', 'info', 'custom_info'}
+    if d - CHANCE:
+        bad.append('table.json differs from %s in %s' % (name, ', '.join('%s (%s, now %s)' % (k, str(x.get(k))[:60], str(y.get(k))[:60]) for k in sorted(d - CHANCE))))
+    s1, s2 = (play_script(os.path.join(p, 'script.vbs')) for p in (A, B))
+    diff = [l for l in difflib.unified_diff(s1, s2, lineterm='', n=0) if l[:1] in '+-' and l[:3] not in ('+++', '---')]
+    luck = [l for l in diff if CHANCE_LINE.search(l)]
+    rest = [l for l in diff if not CHANCE_LINE.search(l)]
+    for l in rest[:12]:
+        bad.append('the script differs from %s: %s' % (name, l[:170]))
+    if len(rest) > 12:
+        bad.append('... and %d more script lines' % (len(rest) - 12))
+    say.append('against %s: %d parts, %d script lines compared; %s' % (name, len(old & new), len(s2), 'only the build\'s randomness differs (%d parts, %d script lines)' % (len(chance), len(luck)) if chance or luck else 'no difference in randomness'))
 
 
 def main():
@@ -77,6 +132,9 @@ def main():
         if d:
             bad.append('table.json differs in %s' % ', '.join(sorted(d)))
         s1, s2 = (open(p, encoding='utf-8').read().rstrip() for p in (os.path.join(tmp, 'pack', 'script.vbs'), os.path.join(build, 'pack', 'script.vbs')))
+        shown = re.compile(r' : (\w+)\.Visible = [^:\n]*?(?= :|\n)')     # hidden parts: looks_build.py takes their Visible lines out
+        gone = {m[1] for m in shown.finditer(s1)} - {m[1] for m in shown.finditer(s2)}
+        s1 = shown.sub(lambda m: '' if m[1] in gone else m[0], s1)
         extra = s2[len(s1):].strip() if s2.startswith(s1) else None
         if extra is None:
             bad.append('the script differs before the looks block')
@@ -85,10 +143,15 @@ def main():
             for n in re.findall(r'(?m)^\s*(?:If .*? Then )?(\w+)\.\w+ = ', extra):
                 if n not in mine:
                     bad.append('the looks block sets a property of %s' % n)
+        if gone:
+            say.append('no longer drawn, solid as before: %s' % ', '.join(sorted(gone)))
         say.append('against the table without looks: %d parts the same but for their looks (%d hidden or repainted: %s); %s more, none can touch a ball; script %s' % (
             len(old & new), len(dressed), ', '.join(dressed) or '-', ', '.join('%d %s' % (n, k) for k, n in sorted(kinds.items())) or 'no part', 'the same' if not extra else 'the same + %d lines that move looks parts' % len(extra.splitlines())))
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
+
+    if '--against' in sys.argv:
+        against(build, sys.argv[sys.argv.index('--against') + 1], bad, say)
 
     import legacy_view as lv
     import numpy as np
