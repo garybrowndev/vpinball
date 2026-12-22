@@ -69,7 +69,7 @@ what each step checks, its limits, and what to do after it. The steps below are 
      not the manual).
    - The manual: `scripts/manual_index.py <pdf> <work_folder>\manual --devices <set>.csv` finds the switch, light, driver, rubber and
      assembly figures with their pages and the switch figure's frame, lists the parts pages, and checks every number in the
-     reference tables against the game. **Page numbers differ per manual** (switch figure: Elvira p17, Munsters Pro p16): where
+     reference tables against the game. Without a ROM set, `--write-devices` makes the device list from those tables. **Page numbers differ per manual** (switch figure: Elvira p17, Munsters Pro p16): where
      this file says p17, p22 or p38 it means Elvira's switch, light and rubber figure.
    - Geometry: `scripts/render_figure.py` renders the switch figure at **1 px = 1 VPX unit** (`manual\pf_switches.png`; the frame goes in
      the spec); `scripts/register_figure.py` lines the rubber figure up with it (`manual\pf_rubbers.png`; drawn without ramps, so
