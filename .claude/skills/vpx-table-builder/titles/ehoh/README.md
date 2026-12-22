@@ -399,6 +399,7 @@ small ball model) and the manual's drawings (`m6-mechs-notes.md`), not from gues
 - **Proof with the video-matched kicks:**
   - Lit house by real flipper shots (R 50 % down the bat, one game each): 43, 54, held, coil 15, 63, pops: 5 of 5 (r111hs lit2).
   - Trunk, two balls a game, placed at the mouth with the lid shut: 28, 29, then coil 11 twice, 1.15 s apart. All 6 balls in three games went up and right: 1 into the pops, 1 left along the house front, 4 back off the post at 577,515 (r111hs tk3).
+  - Trunk by real flipper shots (targets 25-27 closed first, then the left ramp at 69 and 69.5 % down the right bat): two balls locked and both kicked out in 4 of 4 games (r112hs tkf1). One of the 8 lock shots was too weak; the spare shot locked that ball. The lid stays open about 8-9 s after the targets.
   - Left orbit by real flipper shots with the trunk guide in: 75 % 3 of 3 and 76 % 3 of 3 go 32, 64 (r110hs fl1).
 - **Proof of the walls (r108hs, three separate games):**
   - Lit house: 43, 54, coil 15, then 63 and the pops: 3 of 3.
