@@ -290,7 +290,8 @@ cabinet. A copy takes one slot, not the machine:
   Play-Test process (PID and start time), so a claim whose process is gone is free again (a cabinet one after the repair below).
 - The slot places the playfield, LCD and caption at x = 20 + 380 x slot, so copies of different sessions tile side by side
   (Gary, 2026-12-21: three sessions' copy 0 stacked on one spot).
-- No slot free: the copy takes a numbered ticket (`slots\queue\`) and looks again every 5 s. First come, first served, on both
+- No slot free: the copy takes a numbered ticket (`slots\queue\`). Only the first in line for a machine looks at it,
+  every 5 s; the others read the ticket files, every 10 s, and start no process and no WMI query. First come, first served, on both
   machines. A run holds one ticket at a time, so a 6-copy run holds a one-copy check up for one turn at most.
 - `Show-Slots.ps1` shows every slot with its run, who waits in line, and who has asked for the cabinet alone.
 
@@ -327,7 +328,7 @@ none of it optional:
 - Shows a caption window under each cabinet copy, as on SERVER: copy number, item n of N, time run and left, the
   item's sentence, TRAPPED / NOT BACK / STALL notes. It runs in Gary's session from the same launcher, reads that copy's
   log on the cabinet, and is closed with its copy.
-- Heals a run that was killed mid-way (`Repair-CabOrphans`, by every run that wants a cabinet slot, at least once a minute). Each
+- Heals a run that was killed mid-way (`Repair-CabOrphans`, by the run that is first in line for the cabinet: when a dead run's claim is there, and every 3 min). Each
   run writes `owner.json` (SERVER PID and start time). Test processes whose run's Play-Test is gone are closed, their
   junctions removed and its slots freed; the shared lock goes only when no live run holds a slot. Tested 2026-12-21: a run killed with 2 copies up left 9
   processes and its lock; the next run cleared them all, then ran. `Repair-CabOrphans -DryRun` only reports.
@@ -341,8 +342,11 @@ none of it optional:
   lines per wall-clock second, per minute (VPX's clock); and VPMU's emulated/wall ratio (the Stern CPU). A copy needs
   both at about 1.00.
 
-SERVER cap (Gary, 2026-12-21): at most 3 VPX on SERVER at once, counted across all sessions (4 froze his RDP). The copies run at
-below-normal priority, so his own windows come first; if he says SERVER is hard to use, go to 2.
+SERVER cap (Gary, 2026-12-21): at most 3 VPX on SERVER at once, counted across all sessions (4 froze his RDP). The tables run at
+normal priority, Play-Test and its helpers below normal. Below normal the tables starve whenever SERVER is full, and other
+sessions' tool calls alone take about a third of it (each starts a `pwsh`, about 1 s of CPU). Measured 2026-12-21 with 3 copies at 100% CPU: Stern CPU 0.44-0.60
+of real time below normal, 0.86-0.92 at normal. So 3 SERVER copies still don't hold real time while sessions work: run what
+depends on shot timing on the cabinet. If Gary says SERVER is hard to use, go to 2.
 `-MaxServerCopies` (default 3): a SERVER copy waits for a free slot, it never fails for it. It counts every VPX process on SERVER as well as the slot files, so copies started outside Play-Test count too.
 Every kill in these scripts is by PID or by the run's own command line, never by process name.
 
