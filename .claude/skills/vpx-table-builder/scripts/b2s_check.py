@@ -171,7 +171,7 @@ def main(conf, STEM, T, recordings):
         time.sleep(4)
         w, hh = h[3][2:]
         worst = []
-        for n in range(B.HUES * 3 + 4):
+        for n in range(glass.values + 1):
             for i in ids:
                 S.s[i] = chr(n)
             S.write()
@@ -183,7 +183,7 @@ def main(conf, STEM, T, recordings):
             worst.append((d.mean(), int(np.percentile(d, 99.9)), (d > 40).sum(), n))
         print('all 12 spots on each of %d values, B2S\'s picture against the file: mean difference at most %.2f, 99.9 %% within %d, pixels off by more than 40: at most %d' % (
             len(worst), max(q[0] for q in worst), max(q[1] for q in worst), max(q[2] for q in worst)), flush=True)
-        mix = {i: (j * 7) % 39 + 1 if j % 5 else 0 for j, i in enumerate(ids)}
+        mix = {i: (j * 7) % glass.values + 1 if j % 5 else 0 for j, i in enumerate(ids)}
         for i, n in mix.items():
             S.set(i, n)
         time.sleep(.5)
@@ -204,7 +204,7 @@ def main(conf, STEM, T, recordings):
         print('dark and still: %.1f %% of one core' % (100 * (cpu(p._handle) - c) / (time.time() - t)), flush=True)
         for f in recordings:
             name = os.path.basename(f)
-            calls = B.calls(glass, f, glass.d.get('every_ms', 100))[0]
+            calls = B.calls(glass, f, glass.d.get('every_ms', 200))[0]
             calls = [q for q in calls if q[0] - calls[0][0] < 45]
             c, t, late = cpu(p._handle), time.time(), 0
             for s, i, v in calls:
