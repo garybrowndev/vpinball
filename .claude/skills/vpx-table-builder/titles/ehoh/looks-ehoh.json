@@ -318,6 +318,7 @@
       {"what": "rollover slots, right", "outline": [[796, 1440], [830, 1440], [830, 1560], [796, 1560]]}
     ]
   },
+  "light": "looks-light.json",
   "add": [{"file": "looks-plastics.json", "by": "plastics_image",
            "skip": ["LeftWing34", "LeftWing35", "RightWing36", "RightWing37", "LeftUCover11", "RightUCover19", "RightSplat59"], "skip_why": "looks-ramps.json draws them with their domes and prints"},
           {"file": "looks-ramps.json", "by": "ramp_look"},
