@@ -5,8 +5,9 @@
 1. The table is generated once more from the build's own spec without "looks_file" (into a temporary folder), then compared part by part:
    - a part both have may differ only in how it looks (visible, materials, image; a light also in place, size and colour: lights have no
      collider in play, light.cpp PhysicSetup);
-   - a part only the looks build has must be a wall or mesh without collision and hit event, or the looks timer;
-   - the scripts must be the same but for the looks block at the end, and that block may only move or light looks parts.
+   - a part only the looks build has must be a wall or mesh without collision and hit event, a light, or the looks timer;
+   - the scripts must be the same but for the looks block at the end, and that block may only move or light looks parts. New lights may
+     stand in the Lights(n) lists (the light plan's fills);
    So VPX gets the same colliders. Collider-Picture.ps1 shows it, this proves it.
 2. The player's view: the Legacy camera fits the tallest wall (legacy_view.py). The table's corners may move --px pixels at 4K.
 3. Plates in a ball's way: a plate whose underside is lower than a ball's top (50), over a spot a ball can roll to.
@@ -31,9 +32,9 @@ import looks_build   # noqa: E402
 
 LOOK = {'visible', 'side_visible', 'top_material', 'side_material', 'material', 'image', 'show_bracket'}
 LIGHT = LOOK | {'center', 'dragpoints', 'radius', 'color', 'color2', 'height', 'bulb_halo_height', 'intensity', 'falloff_power', 'modulate_vs_add', 'transmission_scale', 'shadows',
-                'show_reflection_on_ball', 'bulb_light'}
+                'show_reflection_on_ball', 'bulb_light', 'fader', 'light_radius'}
 TABLE = {'parts', 'materials', 'global_emission_scale', 'env_emission_scale', 'tonemapper', 'image_color_grade', 'exposure', 'bloom_strength', 'enable_SSR', 'enable_AO', 'AO_scale',
-         'SSR_scale', 'playfield_reflection_strength'}
+         'SSR_scale', 'playfield_reflection_strength', 'ball_playfield_reflection_strength', 'env_image'}
 
 
 CHANCE = {'scatter', 'elasticity_scatter', 'overwrite_global_difficulty', 'global_difficulty', 'default_scatter', 'difficulty'}
@@ -124,7 +125,7 @@ def main():
         for f in sorted(new - old):
             p = gt.load(os.path.join(B, f))
             kinds[p['$type']] = kinds.get(p['$type'], 0) + 1
-            if f[:-5] == looks_build.TIMER or (p['$type'] in ('surface', 'primitive') and not p.get('collidable') and not p.get('hitEvent')):
+            if f[:-5] == looks_build.TIMER or p['$type'] == 'light' or (p['$type'] in ('surface', 'primitive') and not p.get('collidable') and not p.get('hitEvent')):
                 continue
             bad.append('%s (%s) is new and can touch a ball' % (f[:-5], p['$type']))
         for f in sorted(old & new):
@@ -139,6 +140,8 @@ def main():
         if d:
             bad.append('table.json differs in %s' % ', '.join(sorted(d)))
         s1, s2 = (open(p, encoding='utf-8').read().rstrip() for p in (os.path.join(tmp, 'pack', 'script.vbs'), os.path.join(build, 'pack', 'script.vbs')))
+        lamps = {f[:-5] for f in new - old if gt.load(os.path.join(B, f))['$type'] == 'light'}
+        s2 = re.sub(r'(?m)^(\s*Set |\s*)?(Lights\(\d+\) = Array\()([^)]*)\)', lambda m: '%s%s%s)' % (m[1] or '', m[2], ', '.join(n for n in re.split(r',\s*', m[3]) if n not in lamps)), s2)
         shown = re.compile(r' : (\w+)\.Visible = [^:\n]*?(?= :|\n)')     # hidden parts: looks_build.py takes their Visible lines out
         gone = {m[1] for m in shown.finditer(s1)} - {m[1] for m in shown.finditer(s2)}
         s1 = shown.sub(lambda m: '' if m[1] in gone else m[0], s1)

@@ -163,7 +163,7 @@ class Looks:
 
     def followers(self):
         """the parts the script moves"""
-        return [m for m in self.meshes if m.get('follow') and 'lamp' not in m['follow']]
+        return [dict(m, follow=w) for m in self.meshes for w in (m['follow'] if isinstance(m.get('follow'), list) else [m.get('follow')]) if w and 'lamp' not in w]
 
     def write(self, tpl, group, dragpoints, save, out):
         """parts, images, meshes and materials into the pack folder `out`"""
@@ -183,6 +183,10 @@ class Looks:
             w.update(part_group=group, named_layer=group, ui_locked=False, collidable=False, toy=True, hitEvent=False, image=p['image'], material=p['material'],
                      mesh='meshes/%s.glb' % p['name'], static_rendering=not p.get('follow'), prim_rot2_z=float(p['turn']), disable_lighting_top=float(p.get('lit', LIT)),
                      disable_lighting_below=1.0, position={'x': float(x), 'y': float(y), 'z': float(z), 'w': 0.0})
+            for w1 in p['follow'] if isinstance(p.get('follow'), list) else [p['follow']] if p.get('follow') else []:   # as the script will find it: at its first position
+                key = {'Rot': 'prim_rot1_', 'Tra': 'prim_trans_'}.get(w1.get('axis', '')[:3])
+                if key and 'mech' in w1:
+                    w[key + w1['axis'][-1].lower()] = float(sorted(w1['at'])[0][1])
             if 'lamp' in (p.get('follow') or {}):          # VPX scales it with the lamp's brightness (primitive.cpp, lightmap); it needs no script
                 light = 'L%d' % p['follow']['lamp']
                 if not os.path.exists(os.path.join(out, 'parts', light + '.json')):
