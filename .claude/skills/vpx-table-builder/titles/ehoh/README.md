@@ -619,7 +619,7 @@ flippers together, the right one mirrored.
   the strokes at 74 go more than 4 degrees astray, 2 % at 70. Strokes in one run repeat too closely, so compare several runs.
 - **Backhands are weaker** (35-40 instead of 41-48). The left ramp backhand goes up and rolls back, 0 of 8 made (at 70 the suite made 6 of 10).
 - **Proposed start aims at 74** (tried on r132e74, without the new left ramp entrance and garage mouth): right ramp L 63 (5 of 6), crypt L 73
-  (9 of 11 into 76 first), right orbit L 82, right loop L 84, right 3-bank L 88.5, For Sale L 57 (1 of 18 at 57-60: still very hard), left ramp
+  (9 of 11 into 76 first), right orbit L 82, right loop L 84, right 3-bank L 88.5, For Sale L 57 (1 of 23 at 57-60: still very hard), left ramp
   R 67 (5 of 6), trunk lock R 68 (not tried), garage R 60.5 (4 of 6 into 41), house R 42 (13 of 19 into 43 at 40-44; at 50 only 1 of 5),
   left orbit R 76.5 (6 of 6 into 32), trunk targets 25 / 26 / 27 R 85.5 / 82.5 / 81, crypt backhand R -2 (5 of 5 into 76).
 
