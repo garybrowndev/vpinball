@@ -12,7 +12,7 @@
   "AO_scale": {"value": 1.75, "why": "Unchanged for the first version (also VPX's default). Look at it once the art is in: the photo has its own shadows, so there may be too much.", "was": 1.75},
   "enable_SSR": {"value": 0, "why": "Off: step 1 of the savings, taken right away (0.34 ms). It left the flat playfield alone anyway (fs_pp_ssr.sc normal_fade_factor) and only gave walls and toys some shine.", "was": 1},
   "SSR_scale": {"value": 0.5, "why": "VPX's default (pintable.cpp:3803). 1.0 smears printed upright faces.", "was": 1.0},
-  "playfield_reflection_strength": {"value": 38, "why": "38 of 255 = 0.15. The reflection is added on top of the art, so it washes it out: white plastics at 0.29 add 0.26. A clear coat really reflects 5 to 9 % at 45 to 60 degrees (Fresnel, index 1.5); VPX's default is 0.2.", "was": 75},
+  "playfield_reflection_strength": {"value": 20, "why": "20 of 255 = 0.08, what a clear coat really does. Measured at 20 places of the art, all lamps on: the reflection lays 0.86 % of white over it at 75, 0.43 % at 38 (looks-light.md 7). The reflection is added on top of the art, so it washes it out: white plastics at 0.29 add 0.26. A clear coat really reflects 5 to 9 % at 45 to 60 degrees (Fresnel, index 1.5); VPX's default is 0.2.", "was": 75},
   "ball_playfield_reflection_strength": {"value": 1.0, "why": "Unchanged: the ball mirrors the art. No cost beyond the ball.", "was": 1.0}
  },
  "probe": {
@@ -23,6 +23,19 @@
   "Playfield": {
    "base_color": {"value": 16777215, "why": "White, so that the art's colours come through as they are. The old grey (180) takes 29 % off.", "was": 11842740},
    "glossy_color": {"value": 3158064, "why": "Less sheen: the photo has its own, and GI multiplies ours with the art. Colour error 3.0 with the old value, 1.2 with this one (model).", "was": 9868950}
+  },
+  "PlasticClear": {
+   "_why": "As RampClear in looks-ramps.json: the white clearcoat laid grey over what is behind clear plastic.",
+   "clearcoat_color": {"value": 6316128, "why": "grey 96", "was": 16777215},
+   "edge": {"value": 0.4, "why": "less shine at a flat angle", "was": 1.0}
+  },
+  "PlasticClearEdge": {
+   "clearcoat_color": {"value": 6316128, "why": "As PlasticClear.", "was": 16777215},
+   "edge": {"value": 0.4, "why": "As PlasticClear.", "was": 1.0}
+  },
+  "PlasticTeal": {
+   "clearcoat_color": {"value": 6316128, "why": "As PlasticClear.", "was": 16777215},
+   "edge": {"value": 0.4, "why": "As PlasticClear.", "was": 1.0}
   },
   "_art_parts": {
    "glossy_color": {"value": 8421504, "why": "For the materials of printed plates, plastics and toys. They get no GI, so they need a little sheen for Neutral to take away, or their dark tones go black (model)."}
@@ -41,7 +54,7 @@
    "intensity": {"value": 0.8, "why": "Lower than today: the fill lights carry the level, this is only the bright spot at the bulb.", "was": 1.2},
    "height": {"value": 30, "why": "Where the light sits: shadows and falloff start here.", "was": 30},
    "bulb_halo_height": {"value": 0, "why": "The glow lies on the playfield. Today it hangs 30 above it, so it is shifted on the screen and covers low parts.", "was": 30},
-   "modulate_vs_add": {"value": 0.995, "why": "The lamp brightens the art (99.5 %) and hardly lays grey over it. 0.98 was tried on the real art (l1b): under GI the art lost 12 % of its colour strength (measured), near-black 12 becomes 26 (model); with 0.995 it is 14 and the colour strength 1.04 (model). VPX itself stops at 0.9999 (light.cpp:723).", "was": 0.9},
+   "modulate_vs_add": {"value": 1.0, "why": "The lamp only brightens the art and lays no grey over it (VPX stops at 0.9999). Stills at 20 places: 0.98 lays 1.5 % more white over the art than 1.0 (looks-light.md 7). 0.98 was tried on the real art (l1b): under GI the art lost 12 % of its colour strength (measured), near-black 12 becomes 26 (model); with 0.995 it is 14 and the colour strength 1.04 (model). VPX itself stops at 0.9999 (light.cpp:723).", "was": 0.9},
    "transmission_scale": {"value": 0.25, "why": "Unchanged: clear plastics glow from below. The whole pass costs 0.04 ms (measured).", "was": 0.25},
    "shadows": {"value": 1, "why": "The ball gets real shadows from the bulbs near it (raytraced ball shadows). Cost with one ball: 0.01 ms for all 64 bulbs (measured).", "was": 0},
    "light_radius": {"value": 9, "why": "Softness of that shadow, VPX's default for a bulb (0.45 x mesh radius 20).", "was": 9},
@@ -54,7 +67,7 @@
    "falloff_power": {"value": 1.0, "why": "A straight ramp: overlaps add up evenly."},
    "height": {"value": 200, "why": "High above the table: no bright centre."},
    "bulb_halo_height": {"value": 0, "why": "Lies on the playfield; ramps, plastics and toys hide it."},
-   "modulate_vs_add": {"value": 0.995, "why": "As for gi."},
+   "modulate_vs_add": {"value": 1.0, "why": "As for gi."},
    "color": {"value": 16777215, "why": "White. The art has the colour of its light in it already, and it is mostly blue and purple: a warm white (255, 246, 232) was tried on the real art and turned it yellow by 3.7 (Lab b, measured). Model with white: 0.0."},
    "transmission_scale": {"value": 0.0, "why": "0: the bulbs light the plastics, not a lamp that isn't there."},
    "shadows": {"value": 0, "why": "No bulb, no shadow."},
@@ -100,7 +113,7 @@
   },
   "insert": {
    "_about": "Inserts, RGB arrows too. They show the playfield's own image (L1), so an unlit insert is not drawn at all (light.cpp:605-612).",
-   "intensity": {"value": 1.6, "why": "Lower than today: GI is drawn after the inserts and brightens them again. The strength matters less than it looks: VPX shows art + lamp, so any level above 0 already gives the full art (fs_classic_light.sc OverlayHDR, ScreenHDR); a dim lamp level cannot look dim.", "was": 2.5},
+   "intensity": {"value": 1.0, "why": "Lower than today: GI is drawn after the inserts and brightens them again. At 1.6 the letters on a lit insert are 0.48 as bright as its face, at 1.0 0.40, and the colour is a little stronger (71.9 against 69.6; 74 inserts in the stills, looks-light.md 7). The strength matters less than it looks: VPX shows art + lamp, so any level above 0 already gives the full art (fs_classic_light.sc OverlayHDR, ScreenHDR); a dim lamp level cannot look dim.", "was": 2.5},
    "art_dim_linear": {"value": 0.35, "why": "How bright the insert's own area is in the playfield image, in linear light. An unlit insert is dark on the machine. With 1.0 a white insert reads 212 unlit and 253 lit under GI: hardly a difference. With 0.35: 129 and 251 (model). In looks-ehoh.json this is playfield.inserts.dim = 0.62: that one multiplies the sRGB values."},
    "falloff_factor": {"value": 1.3, "why": "Unchanged: falloff = 1.3 x the insert's radius (outline inserts: 1.1 x the farthest corner).", "was": 1.3},
    "falloff_power": {"value": 0.5, "why": "Unchanged: bright to the rim.", "was": 0.5},
