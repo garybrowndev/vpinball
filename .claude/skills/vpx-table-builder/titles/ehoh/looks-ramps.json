@@ -174,7 +174,7 @@
       }
     },
     "RampSteelLight": {"_src": "LE photo, brackets and hooks: 176 182 183", "brushed": {"size": 256, "grey": [178, 183, 184], "spread": 6, "seed": 5}},
-    "RampScrew": {"screw": {"washer": [214, 226, 228]}},
+    "RampScrew": {"screw": {"washer": [120, 136, 146], "head": [104, 134, 146], "dark": [24, 42, 50]}},
     "RampStripLeft": {
       "strip": {
         "left": "leftStripL",

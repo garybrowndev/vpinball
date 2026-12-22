@@ -122,7 +122,7 @@ def cell(c, rnd):
         a = a + (rgb(c['color3']) - a) * np.clip(g * 2 - 1, 0, 1)[..., None]
     elif k == 'screw':                                   # a chromed screw or nut with or without its washer: ramp_look.py draws them all
         from ramp_look import screw_top
-        a = screw_top(w, c.get('washer', 0.), c.get('recess', .36))
+        a = screw_top(w, c.get('washer', 0.), c.get('recess', .36), c.get('colours'))
     elif k == 'dimples':                                 # the pyramid pattern on a lane guide's top
         n, m = c.get('n', [9, 14])
         p = np.maximum(abs((u * n) % 1 - .5), abs((v * m) % 1 - .5)) * 2

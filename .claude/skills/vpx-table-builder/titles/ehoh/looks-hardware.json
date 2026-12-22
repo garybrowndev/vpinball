@@ -17,11 +17,13 @@
   "_domeLit_src": "both overhead photos, the five lit domes: deep red 150 to 180,5 to 15,5 to 15 between dark ribs, in the middle a yellow star 245 to 255,200 to 225,0 to 40 with orange ends (color3 is greener than that: it is added to the dome's own red, #ffd400 came out orange, 235,143,25 in the still pl1); it reaches 0.55 to 0.6 of the radius toward the player and to the sides, and has a gap at the back",
   "domeLit": {"size": [128, 128], "draw": "star", "map": "top", "color": "#a00606", "color2": "#4a0000", "color3": "#e8ec00", "color4": "#ee5400", "spot": 0.72, "low": 0.24, "n": 40},
   "white": {"size": [16, 16], "color": "#e4e4de"},
+  "_popWhite_src": "white parts (manual p46), but they stand in the pool's light, and VPX has no light that bounces, so the colour is painted. Measured: 127,204,195 on the left skirt in both of Stern's side photos (0109e8ae, cfec19ed); in his overhead photo, the player's side, only 67,97,92 on the left body, 99,102,96 on the right one, 99,100,94 to 116,117,115 on the lower one. A player sees it from above, so nearer to that: about 95,120,113 in our still (#e4e4de gave 184,185,181, #a4f4ec 137,197,190)",
+  "popWhite": {"size": [16, 16], "color": "#83a49d"},
   "whiteLit": {"size": [16, 16], "color": "#fff2c8"},
   "clearRim": {"size": [32, 16], "draw": "round", "color": "#a48d68", "color2": "#dccfb4", "n": 4},
   "steel": {"size": [64, 16], "draw": "brushed", "color": "#848f97"},
   "chrome": {"size": [64, 16], "draw": "round", "color": "#7d8790", "color2": "#f4f7f8", "n": 4},
-  "screw": {"size": [64, 64], "draw": "screw", "map": "top", "washer": 0.24},
+  "screw": {"size": [64, 64], "draw": "screw", "map": "top", "washer": 0.16, "colours": {"washer": [170, 186, 192], "head": [112, 140, 150], "dark": [24, 42, 50]}, "_why": "the slings' screws stand in full light: lighter than the others, in the photo too"},
   "rubber": {"size": [16, 16], "color": "#2e3032"},
   "purple": {"size": [64, 16], "draw": "round", "color": "#280a45", "color2": "#8a48c8", "n": 3},
   "railTop": {"size": [64, 64], "draw": "speckle", "color": "#383f45", "spread": 4},
@@ -44,7 +46,7 @@
   "domeLit": [{"seg": 32, "lathe": [[24.1, 2.2, "domeLit"], [23.5, 5.7], [21.95, 10.2], [19.1, 14.45], [15, 18], [10.1, 20.25], [5.1, 21.25], [0, 21.55]]}],
   "_pop_src": "manual p46 (5.14): white body, white skirt, steel ring with its wide side up, rods. Radii from the drawing's widths against the cap's 57 on p17: ring 45, skirt 43, body 27.5 (estimated, +-3). The clear cap stands round its printed disc (r 54, p17 r 57 to 58) as a rim about 15 high, wood-coloured in the light: seen in web-ref house/house_right-edge_pops_pinballnews.jpg. Heights estimated under the disc at 73",
   "popBody": [
-    {"seg": 28, "lathe": [[43, 4, "white"], [43, 5.5], [40, 8.5], [30, 10], [27.5, 11.5], [27.5, 58]]},
+    {"seg": 28, "lathe": [[43, 4, "popWhite"], [43, 5.5], [40, 8.5], [30, 10], [27.5, 11.5], [27.5, 58]]},
     {"seg": 36, "lathe": [[31, 57.5, "white"], [55, 57.5, "clearRim"], [57.4, 59.5], [58, 66], [56.9, 70.8], [54, 72.6]]}
   ],
   "popRing": [{"seg": 28, "lathe": [[32, 46, "steel"], [34, 46.2], [45, 54.6], [45.6, 55.4], [44.6, 55.6], [32, 47.4]]}],
