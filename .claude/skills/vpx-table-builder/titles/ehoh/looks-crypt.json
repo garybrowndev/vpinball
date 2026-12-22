@@ -157,6 +157,75 @@
    ],
    "pose": {"CryptScoop": {"lift": -12.34}},
    "why": "the same camera 50 lower: gives the hidden feet of the front wall the stone from 50 higher up"
+  },
+  "89847500": {
+   "file": "source/stern-site/89847500*",
+   "cam": [3478.6784225, -0.8163218, 0.4835327, 1.1164768, 1085.0246103, -252.4618397, 1224.979062, 1251.0056149, 895.0297444],
+   "see": {
+    "trunkTopBack": [1294.2, 483.3],
+    "trunkLipNear": [1431.7, 717.1],
+    "trunkLipFar": [2111.9, 580.6],
+    "trunkScrew1": [1475.6, 447.5],
+    "trunkScrew2": [1865.6, 381.2],
+    "trunkScrew3": [1556.2, 539.4],
+    "trunkScrew4": [1958.1, 468.8],
+    "trunkBoxNear": [1377.9, 894.2],
+    "trunkBoxFar": [2048.8, 756.9]
+   },
+   "hide": [
+    [[1260.0, 537.9], [1393.3, 525.4], [1408.3, 549.2], [1385.0, 581.7], [1383.3, 644.2], [1349.6, 670.0], [1339.2, 940.0], [1260.0, 940.0]],
+    [[1960.6, 340.0], [2160.0, 340.0], [2160.0, 496.2], [2091.9, 493.1], [2066.9, 458.8], [1988.8, 410.0]]
+   ]
+  },
+  "da023d5c": {
+   "file": "source/stern-site/da023d5c*",
+   "cam": [4254.2708669, -0.6669748, 0.4883811, 1.3640366, 1166.2942483, -121.8238092, 1275.880291, 1188.7875087, 959.1820948],
+   "see": {
+    "trunkTopBack": [1206.2, 560.0],
+    "trunkLipNear": [1270.0, 814.2],
+    "trunkLipFar": [1963.8, 581.2],
+    "trunkScrew1": [1360.0, 511.2],
+    "trunkScrew2": [1765.6, 373.1],
+    "trunkScrew3": [1392.5, 620.0],
+    "trunkScrew4": [1809.4, 483.1],
+    "trunkBoxNear": [1241.9, 939.2],
+    "trunkBoxFar": [1917.5, 887.5],
+    "trunkBoxTopFar": [1960.0, 700.6]
+   },
+   "hide": [],
+   "pose": {"TrunkLid": {"lift": -21.2}}
+  },
+  "89847500/lid": {
+   "file": "source/stern-site/89847500*",
+   "cam": [3478.6784224775224, -0.8163217532792563, 0.48353271722835667, 1.1164768433999077, 1085.36011, -257.52542, 1220.91734, 1251.0056148692606, 895.0297444471662],
+   "hide": [
+    [[1260.0, 537.9], [1393.3, 525.4], [1408.3, 549.2], [1385.0, 581.7], [1383.3, 644.2], [1349.6, 670.0], [1339.2, 940.0], [1260.0, 940.0]],
+    [[1960.6, 340.0], [2160.0, 340.0], [2160.0, 496.2], [2091.9, 493.1], [2066.9, 458.8], [1988.8, 410.0]],
+    [[1272.0, 487.3], [1299.9, 524.1], [1988.8, 398.1], [1953.6, 365.6]],
+    [[1321.9, 553.0], [1377.6, 626.4], [2086.5, 488.2], [2016.5, 423.7]]
+   ],
+   "why": "the lid is drawn 6.5 lower than it stood in the photo"
+  },
+  "cf9b4a57/lid": {
+   "file": "source/stern-site/cf9b4a57*",
+   "cam": [3436.0168273, -0.3147523, -0.0030705, -0.0030685, -532.43489, -1183.41785, 2458.70259, 1348.3905488, 2178.3246863],
+   "hide": [],
+   "why": "looks straight down through the clear rails. Shifted with the lid, and by 5.5 along the table: on this machine the lid lay that much further back than in the two angled photos (its four screws)"
+  },
+  "89847500/rail": {
+   "file": "source/stern-site/89847500*",
+   "cam": [3478.6784224775224, -0.8163217532792563, 0.48353271722835667, 1.1164768433999077, 1085.36011, -257.52542, 1220.91734, 1251.0056148692606, 895.0297444471662],
+   "hide": [
+    [[1260.0, 537.9], [1393.3, 525.4], [1408.3, 549.2], [1385.0, 581.7], [1383.3, 644.2], [1349.6, 670.0], [1339.2, 940.0], [1260.0, 940.0]],
+    [[1960.6, 340.0], [2160.0, 340.0], [2160.0, 496.2], [2091.9, 493.1], [2066.9, 458.8], [1988.8, 410.0]]
+   ],
+   "why": "as /lid, for the sides of the clear rails"
+  },
+  "89847500/end": {
+   "file": "source/stern-site/89847500*",
+   "cam": [1000.0, -1.570796, 0.0, 0.0, -67.0, 85.0, 4000.0, -90000.0, 0.0],
+   "hide": [],
+   "why": "flat artwork, placed by its corners only (no real camera)"
   }
  },
  "toys": {
@@ -689,6 +758,221 @@
        "tex": "#4a4b50",
        "ppu": 0.5,
        "src": "crypt horn 515-2078: runs through the side plates two rear slots (p56) and ends in the lip under them; the curve between is estimated. Only seen with the door open"
+      }
+     ]
+    }
+   }
+  },
+  "trunk": {
+   "out": "models/trunk",
+   "frame": {"at": [0, 0, 0], "turn": 0},
+   "frame_src": "the table's own axes: s = x, t = y",
+   "atlas": 1200,
+   "ppu": 3,
+   "margin": 7,
+   "corners": {
+    "trunkTopBack": [33.0, 1180.8, 114.3, "TrunkLid"],
+    "trunkLipNear": [105.2, 1180.8, 102.8, "TrunkLid"],
+    "trunkLipFar": [105.2, 1023.8, 102.8, "TrunkLid"],
+    "trunkBoxNear": [101.5, 1191.8, 61.8],
+    "trunkBoxFar": [101.5, 1028.6, 61.8],
+    "trunkBoxTopFar": [101.5, 1028.6, 112.0],
+    "trunkScrew1": [39.5, 1147.6, 120.6, "TrunkLid"],
+    "trunkScrew2": [39.5, 1053.5, 120.6, "TrunkLid"],
+    "trunkScrew3": [77.7, 1147.6, 120.6, "TrunkLid"],
+    "trunkScrew4": [77.7, 1053.3, 120.6, "TrunkLid"]
+   },
+   "paths": {
+    "left ramp return over the lid": {"pts": [[59, 1000, 140], [59, 1140, 139.5], [59, 1280, 139]]},
+    "ball lying in the trunk mouth": {"pts": [[166, 960, 25], [96, 985, 25]]},
+    "trunk eject": {"pts": [[97, 984, 25], [170, 906, 25]]},
+    "left orbit": {"pts": [[62, 700, 25], [62, 860, 25], [130, 935, 25], [200, 1010, 25]]}
+   },
+   "replaces": {
+    "LeftRampReturnTrunk": "hide, keep its collision: on the machine the lid is the floor here",
+    "LeftRampReturn, LeftRampReturnEnd": "keep: the clear channel ends about y 1020 and goes on from about y 1190"
+   },
+   "states": {
+    "TrunkLid": {
+     "follows": "coil 10",
+     "RotX": {"off (shut)": 0, "on (open)": -21.2},
+     "time": "about 0.1 s each way, estimated",
+     "src": "both trunk photos solved together: hinge at the player's end, 21.2 +-0.4 deg"
+    }
+   },
+   "meshes": {
+    "TrunkBox": {
+     "pivot": [67.5, 1110, 61.8],
+     "follows": "",
+     "shapes": [
+      {
+       "name": "front",
+       "poly": [[101.5, 1186.8, 61.8], [101.5, 1028.6, 61.8], [101.5, 1028.6, 112.0], [101.5, 1186.8, 112.0]],
+       "out": [1, 0, 0],
+       "both": true,
+       "back": "#26231f",
+       "tex": {"photos": ["89847500"], "fill": "#3a2a1e"},
+       "src": "x: p17 (102, under the lid's lip); y 1029 to 1192 and foot 61.8 high: both photos, +-1.5; upper rim hidden by the lid, estimated"
+      },
+      {
+       "name": "end",
+       "poly": [[96.5, 1191.8, 108.0], [33.0, 1191.8, 108.0], [33.0, 1191.8, 61.8], [96.5, 1191.8, 61.8]],
+       "out": [0, 1, 0],
+       "both": true,
+       "back": "#26231f",
+       "tex": {"photos": ["89847500/end"], "fill": "#3a2a1e", "corners": {"89847500/end": [[2075.6, 568.5], [1806.8, 623.2], [1771.6, 815.4], [2030.5, 757.4]]}},
+       "src": "the ramp's post hides most of this face in both photos. What shows is the same print (PROPERTY OF, ELVIRA), so it carries the front's right half"
+      },
+      {
+       "name": "corner0",
+       "poly": [[96.5, 1191.8, 61.8], [99.0, 1191.1, 61.8], [99.0, 1191.1, 110.0], [96.5, 1191.8, 110.0]],
+       "out": [1, 1, 0],
+       "both": true,
+       "back": "#26231f",
+       "tex": {"photos": ["89847500"], "fill": "#3a2a1e"}
+      },
+      {
+       "name": "corner1",
+       "poly": [[99.0, 1191.1, 61.8], [100.8, 1189.3, 61.8], [100.8, 1189.3, 110.0], [99.0, 1191.1, 110.0]],
+       "out": [1, 1, 0],
+       "both": true,
+       "back": "#26231f",
+       "tex": {"photos": ["89847500"], "fill": "#3a2a1e"}
+      },
+      {
+       "name": "corner2",
+       "poly": [[100.8, 1189.3, 61.8], [101.5, 1186.8, 61.8], [101.5, 1186.8, 110.0], [100.8, 1189.3, 110.0]],
+       "out": [1, 1, 0],
+       "both": true,
+       "back": "#26231f",
+       "tex": {"photos": ["89847500"], "fill": "#3a2a1e"}
+      },
+      {
+       "name": "wallside",
+       "poly": [[33.0, 1191.8, 61.8], [33.0, 1028.6, 61.8], [33.0, 1028.6, 106.0], [33.0, 1191.8, 106.0]],
+       "out": [-1, 0, 0],
+       "both": true,
+       "back": "#26231f",
+       "tex": "#8b877f",
+       "src": "steel channel behind the box (p17); height estimated"
+      },
+      {
+       "name": "floor",
+       "poly": [[33.0, 1191.8, 62.3], [101.5, 1191.8, 62.3], [101.5, 1028.6, 62.3], [33.0, 1028.6, 62.3]],
+       "out": [0, 0, 1],
+       "tex": "#1b1917",
+       "src": "only seen with the lid open; how deep the box really is no source shows"
+      }
+     ]
+    },
+    "TrunkLid": {
+     "pivot": [67.5, 1174.8, 99.9],
+     "follows": "coil 10 (trunk lid)",
+     "shapes": [
+      {
+       "name": "top",
+       "poly": [[33.0, 1180.8, 114.3], [99.2, 1180.8, 114.3], [99.2, 1023.8, 114.3], [64, 1023.8, 114.3], [58.5, 1036.5, 114.3], [53, 1023.8, 114.3], [33.0, 1023.8, 114.3]],
+       "out": [0, 0, 1],
+       "thick": 2.0,
+       "edge": "#b4afa6",
+       "back": "#8b877f",
+       "tex": {"photos": ["89847500/lid", "cf9b4a57/lid"], "fill": "#5b3a22"},
+       "src": "x, the notch and the length: p17 (33.5 to 105.5, 156 long); place and height: both trunk photos solved with 10 floor lamps, +-1.5. Measured top 120.8, drawn 6.5 lower: the ball rolls at 115 in our table (LeftRampReturnTrunk)"
+      },
+      {
+       "name": "bend0",
+       "poly": [[99.2, 1180.8, 114.3], [99.2, 1023.8, 114.3], [102.2, 1023.8, 113.5], [102.2, 1180.8, 113.5]],
+       "out": [1, 0, 1],
+       "both": true,
+       "back": "#8b877f",
+       "tex": {"photos": ["89847500/lid", "cf9b4a57/lid"], "fill": "#5b3a22"}
+      },
+      {
+       "name": "bend1",
+       "poly": [[102.2, 1180.8, 113.5], [102.2, 1023.8, 113.5], [104.4, 1023.8, 111.3], [104.4, 1180.8, 111.3]],
+       "out": [1, 0, 1],
+       "both": true,
+       "back": "#8b877f",
+       "tex": {"photos": ["89847500/lid", "cf9b4a57/lid"], "fill": "#5b3a22"}
+      },
+      {
+       "name": "bend2",
+       "poly": [[104.4, 1180.8, 111.3], [104.4, 1023.8, 111.3], [105.2, 1023.8, 108.3], [105.2, 1180.8, 108.3]],
+       "out": [1, 0, 1],
+       "both": true,
+       "back": "#8b877f",
+       "tex": {"photos": ["89847500/lid", "cf9b4a57/lid"], "fill": "#5b3a22"}
+      },
+      {
+       "name": "flange",
+       "poly": [[105.2, 1180.8, 108.3], [105.2, 1023.8, 108.3], [105.2, 1023.8, 102.8], [105.2, 1180.8, 102.8]],
+       "out": [1, 0, 0],
+       "thick": 1.6,
+       "edge": "#b4afa6",
+       "back": "#8b877f",
+       "tex": {"photos": ["89847500/lid", "cf9b4a57/lid"], "fill": "#5b3a22"},
+       "src": "lip 109.3 high in the photos (+-1), drawn 6.5 lower with the lid"
+      },
+      {
+       "name": "backlip",
+       "poly": [[33.0, 1180.8, 114.3], [33.0, 1023.8, 114.3], [33.0, 1023.8, 106.3], [33.0, 1180.8, 106.3]],
+       "out": [-1, 0, 0],
+       "both": true,
+       "back": "#8b877f",
+       "tex": "#b4afa6",
+       "src": "estimated: no photo shows the wall side"
+      },
+      {
+       "name": "railB",
+       "loft": [[33.5, 45.5, 1025.3, 1176.8, 114.3], [33.5, 45.5, 1025.3, 1176.8, 117.9]],
+       "tex": {"top": {"photos": ["cf9b4a57/lid"], "fill": "#5b3a22"}, "r": {"photos": ["89847500/rail"], "fill": "#5d4231"}, "*": "#5d4231"},
+       "src": "p17 (x) and photos; clear plastic on the machine, here with the print you see through it. 6 high there, 3.6 here"
+      },
+      {
+       "name": "railF",
+       "loft": [[72, 84, 1025.3, 1176.8, 114.3], [72, 84, 1025.3, 1176.8, 117.9]],
+       "tex": {"top": {"photos": ["cf9b4a57/lid"], "fill": "#5b3a22"}, "r": {"photos": ["89847500/rail"], "fill": "#5d4231"}, "*": "#5d4231"},
+       "src": "p17 (x) and photos; clear plastic on the machine, here with the print you see through it. 6 high there, 3.6 here"
+      },
+      {
+       "name": "s1",
+       "tube": [[44.1, 1147.6], [43.2, 1150.3], [40.9, 1152.0], [38.1, 1152.0], [35.8, 1150.3], [34.9, 1147.6], [35.8, 1144.9], [38.1, 1143.3], [40.9, 1143.3], [43.2, 1144.9]],
+       "axis": "h",
+       "from": 117.9,
+       "to": 118.7,
+       "smooth": true,
+       "ends": "to",
+       "tex": {"to": {"photos": ["cf9b4a57/lid"], "fill": "#b0aca4"}, "*": "#8f8b84"}
+      },
+      {
+       "name": "s2",
+       "tube": [[44.1, 1053.5], [43.2, 1056.2], [40.9, 1057.9], [38.1, 1057.9], [35.8, 1056.2], [34.9, 1053.5], [35.8, 1050.8], [38.1, 1049.2], [40.9, 1049.2], [43.2, 1050.8]],
+       "axis": "h",
+       "from": 117.9,
+       "to": 118.7,
+       "smooth": true,
+       "ends": "to",
+       "tex": {"to": {"photos": ["cf9b4a57/lid"], "fill": "#b0aca4"}, "*": "#8f8b84"}
+      },
+      {
+       "name": "s3",
+       "tube": [[82.3, 1147.6], [81.4, 1150.3], [79.1, 1152.0], [76.3, 1152.0], [74.0, 1150.3], [73.1, 1147.6], [74.0, 1144.9], [76.3, 1143.3], [79.1, 1143.3], [81.4, 1144.9]],
+       "axis": "h",
+       "from": 117.9,
+       "to": 118.7,
+       "smooth": true,
+       "ends": "to",
+       "tex": {"to": {"photos": ["cf9b4a57/lid"], "fill": "#b0aca4"}, "*": "#8f8b84"}
+      },
+      {
+       "name": "s4",
+       "tube": [[82.3, 1053.3], [81.4, 1056.0], [79.1, 1057.7], [76.3, 1057.7], [74.0, 1056.0], [73.1, 1053.3], [74.0, 1050.6], [76.3, 1049.0], [79.1, 1049.0], [81.4, 1050.6]],
+       "axis": "h",
+       "from": 117.9,
+       "to": 118.7,
+       "smooth": true,
+       "ends": "to",
+       "tex": {"to": {"photos": ["cf9b4a57/lid"], "fill": "#b0aca4"}, "*": "#8f8b84"}
       }
      ]
     }
