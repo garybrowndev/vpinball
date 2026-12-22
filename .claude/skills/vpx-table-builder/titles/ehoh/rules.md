@@ -25,15 +25,15 @@ Switches are in the order the ball should close them. `→` is "then". Return = 
 
 | Shot (spec name) | From flipper | Switches, in order | First | Return | Trust, source |
 |:--|:--|:--|:--|:--|:--|
-| Left orbit, normal speed (`left orbit`) | Right | 32 → 63 or 64 → pops 65-67 | - | Out of the pops, right of the house | B [R5]. **Conflict: see D1** |
+| Left orbit, normal speed (`left orbit`) | Right | 32 → 63 or 64 → pops 65-67 | - | Out of the pops, right of the house, rolling down and left | B [R5], and **seen on video (V1)** |
 | Left orbit, "just the right" speed | Right | 32 → 47 → 48, coil 18 | - | Out under the raised stairs, down the middle | B [R1, R5, R6], A [R2 v0.99] |
-| Left orbit, all the way round | Right | 32 → 83 → 81 | - | Down the right loop toward the left flipper | Gary. **See D1** |
+| Left orbit, all the way round | Right | 32 → 83 → 81 | - | Down the right loop toward the left flipper | Gary, for a left orbit "that goes round". Not seen in any source. **See D1** |
 | Right orbit (`right loop`), gate opened by the ROM | Left | 81 (many) → 83 → coil 19 → 32 | ROM opens the gate | Out of the left orbit lane, above the left flipper | B [R5], A (logs), Gary |
 | Right orbit, gate shut | Left | 81 → 83 → 63 or 64 → pops | - | Out of the pops | I, from the gate's position; see D6 |
 | Right orbit, too weak | Left | 81 → 81 (falls back) | - | Back down the right loop. The spinner still scores | B [R1] |
 | Left ramp (`left ramp`) | Right; the left flipper can backhand it | 34 → 35 → 2 | Trunk not lit | Left inlane, left flipper | B [R5, R6], Gary |
 | Left ramp into the trunk (`trunk ramp`) | same | 34 → 35 → 28 (second ball: 29) | 25, 26, 27, which hold coil 10 (lid) | Ball stays; a new ball is served | A [R2, R3], ROM probe |
-| House, lit (`house`) | Right ~20% down the bat (ours); both can reach it | 43 → 54 (diverter UP, 52) → coil 15 | House lit. It is lit at game start [R7; R2 v0.89] | Released to the pops on the right [R5, R11] or the left orbit (Gary). **See D2** | A for 43 → 54 |
+| House, lit (`house`) | Right ~20% down the bat (ours); both can reach it | 43 → 54 (diverter UP, 52) → coil 15 | House lit. It is lit at game start [R7; R2 v0.89] | Released to the **right**, into the pops, then out right of the house. Gary remembers the left orbit: **see D2** | A for 43 → 54; exit B [R5, R11], and **seen on video (V2, V3)** |
 | House, not lit, or during a haunt | same | 43 → (32) | Diverter DOWN (53) | Off the top to the **left**, down the left orbit to the left flipper | A [R4], B [R5, R8, R11]. **See D3** |
 | House, too weak | same | 43, no 54 | - | Rolls back down the stairs | A [R2 v0.87, v0.89], B [R14] |
 | Cellar | same line as the house | 44 → 48 → coil 18 | Stairs UP (49), only when the mode lights the cellar | Out under the raised stairs, down the middle | A [R2 v0.90, v1.00], ROM probe |
@@ -60,7 +60,7 @@ same order.
 |:--|:--|:--|:--|
 | Soft | 83 → 81 | Back down through the spinner to the flippers (the "short plunge" players choose on purpose) | Gary; B [R13, R14] |
 | Careful | 83 → 63 or 64 → pops | Out of the pops. This is the top-lane skill shot | A [R1, R4] |
-| A little harder | 83 → 47 → 48, coil 18 | Out under the raised stairs. This is the back-door skill shot | A [R1, R2, R4] |
+| A little harder | 83 → 47 → 48, coil 18 | Out under the raised stairs (the stairs are seen up on video, V4). This is the back-door skill shot | A [R1, R2, R4] |
 | Full | 83 → 32 | Down the left orbit onto the playfield, may cross to the right bank 89-91 (C [R4, 91:12]) | A [R4], Gary |
 
 **The gate and an auto launch.** In the ROM probe a relaunch by coil 2 did not open the gate; a player's plunge did. In our
@@ -90,6 +90,17 @@ play-test logs a game launch does get it, about 0.14 s after coil 2. So judge a 
 | Freak Fryer / Gappa Angry | Switch hits: 150, then 25 more per level, five levels | Next house shot starts Gappa Angry | B [R1], A for the step of 25 [R2 v0.90] |
 | Trailer Trash | Finish a haunt | Yellow house shot; each ramp raises it | A [R2] |
 | Ball save after the crypt kick | - | 2 s by default, because the kick can go straight down the middle | A [R2 v0.90], C [R15] |
+
+### What we saw on video (R5, frame by frame, 2026-12-21)
+
+One player's machine, a few shots. It shows what does happen, not how often.
+
+| # | Time | What happens |
+|:--|:--|:--|
+| V1 | 37:34 | A left orbit. The ball runs up past the trunk at 2254.4 s; the loop award comes; at 2256.05 s the display plays the "top lanes completed" award (the alligator) with 3X bonus, so the ball went through a top lane about 1.6 s after the shot. At 2256.9 s it rolls out of the pops right of the house, then down to the middle |
+| V2 | 12:23 | A haunt starts from the house shot. When the intro ends (747.5 s) the pop area flashes within about 1 s, and the ball comes out right of the house at 750.1 s |
+| V3 | 22:22 | A second haunt start. Intro ends 1345.4 s, pop area flashes from 1347.4 s, the ball comes out at the same spot at 1350.2 s |
+| V4 | 37:48 | The back-door case the player describes: the stairs stand up from 2268.5 s and the ball is back in play below by 2275 s |
 
 ### The haunts, as shot sequences
 
@@ -138,8 +149,8 @@ Compared with `spec.json` on `claude/builder-m69` at `4678f51db` and the `suite`
 
 | # | Ours | The sources | What would settle it |
 |:--|:--|:--|:--|
-| **D1** | `left orbit` must do 32, 83, 81: all the way round and down past the spinner. The suite notes Gary: a left orbit that goes round comes out there | [R5] says twice it "normally" ends in the pops, or in the back door at the right speed. [R1] and [R6] confirm the back door. **p17 draws a passive gate across the top of the right orbit** (rod 800,125 to 867,55, pivot 867,55; `m6-mechs-notes.md`, position high confidence). `spec.json` has no part there. A gate that lets a ball through right to left and stops it left to right would drop left-orbit balls into the top lanes, exactly as [R5] shows | Ask Gary: "does a normal left orbit end in the pops, or come round through the spinner?" Then model the gate |
-| **D2** | A released house ball (54, coil 15) appears at 55,200 in the left orbit | [R5] and [R11] say a ball the house keeps goes out to the **right**, into the pops. The lock's label is at x 545-600 and coil 15's at x 540-650, right of the stairs. Gary says left orbit | Same question to Gary, or the video at [R5] 4:30 |
+| **D1** | `left orbit` must do 32, 83, 81: all the way round and down past the spinner. The suite notes Gary: a left orbit that goes round comes out there | **A normal left orbit ends in the pops: 32, 63 or 64, 65-67** (video V1; [R5] says "normally" twice). At the right speed it drops in the back door. [R1] and [R6] confirm the back door. **p17 draws a passive gate across the top of the right orbit** (rod 800,125 to 867,55, pivot 867,55; `m6-mechs-notes.md`, position high confidence). `spec.json` has no part there. A gate that lets a ball through right to left and stops it left to right would drop left-orbit balls into the top lanes, exactly as the video shows | Model the gate and expect 63 or 64 first. Tell Gary; his "that goes round" may be the rare case |
+| **D2** | A released house ball (54, coil 15) appears at 55,200 in the left orbit | [R5] and [R11] say a ball the house keeps goes out to the **right**, into the pops. The lock's label is at x 545-600 and coil 15's at x 540-650, right of the stairs. Video V2 and V3 both show it. Gary says left orbit | Release it toward the top lanes and pops. Tell Gary, with the two video times |
 | **D3** | Diverter DOWN = "rolls back down the stairs"; the shot stops at an invisible wall | [R4], [R5], [R8]: an unlit house ball is sent **left**, down the left orbit to the left flipper. Only a weak shot rolls back. Gary mentions both | Build the left exit from the stairs' top; expect 43 → 32 |
 | **D4** | No plunge test reaches the top lanes with the gate open. 350 ms falls back through the spinner, 375 ms goes in the back door | The top lanes are a skill shot and must have their own pull, between those two | Sweep 350-375 ms; expect 63 or 64 |
 | **D5** | `launch_expect` is always 32 | True only when the ROM opened the gate. An unopened relaunch should end in the top lanes and pops | Make it depend on coil 19 |
