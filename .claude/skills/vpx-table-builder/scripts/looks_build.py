@@ -24,6 +24,7 @@ Looks never touch play, by construction:
 - the script part only reads what the game did (BldMechPos, BldCoil<n>, a spinner's angle), on a timer of its own, and only if something moves.
 """
 import copy
+import hashlib
 import importlib
 import json
 import os
@@ -102,9 +103,10 @@ class Looks:
                 r = subprocess.run([sys.executable, '-X', 'utf8', os.path.join(HERE, 'plates.py'), 'build', path, toy], capture_output=True, text=True, encoding='utf-8')
                 if r.returncode:
                     raise SystemExit('plates.py build %s failed:\n%s' % (toy, (r.stdout + r.stderr)[-1500:]))
-            image = 'Toy_' + toy
+            image, made = 'Toy_' + toy, hashlib.sha256()
             for name, p in load(os.path.join(d['root'], d['toys'][toy]['out'], toy + '-parts.json')).items():
                 self.images[image] = (p['image'], True)
+                made.update(open(p['mesh'], 'rb').read())
                 f = a.get('follow', {}).get(name)
                 lamp = re.match(r'(?:lamp |light part L)(\d+)\b', p.get('follows') or '')
                 if lamp and not f:
@@ -112,6 +114,8 @@ class Looks:
                 if p.get('follows') and not f:
                     raise SystemExit('looks: %s follows "%s", but %s gives it no "follow"' % (name, p['follows'], self.doc and 'the looks file'))
                 self.meshes.append(dict(name=name, mesh=p['mesh'], image=image, position=p['position'], turn=p['prim_rot2_z'], material=a.get('material', 'PlasticPrint'), follow=f))
+            made.update(open(self.images[image][0], 'rb').read())
+            print('looks: %s %s: %s' % (toy, 'taken ready-made' if a.get('take') else 'drawn', made.hexdigest()[:16]))
         unknown = set(a.get('follow', {})) - {m['name'] for m in self.meshes}
         if unknown:
             raise SystemExit('looks: "follow" names no mesh of %s: %s' % (', '.join(a['toys']), sorted(unknown)))
@@ -123,6 +127,8 @@ class Looks:
             part['visible'] = False
             if 'side_visible' in part:
                 part['side_visible'] = False
+            if 'show_bracket' in part:                     # a spinner's wire
+                part['show_bracket'] = False
         m = self.doc.get('material', {}).get(name)
         if m:
             for k in ('top_material', 'side_material', 'material'):
@@ -157,7 +163,7 @@ class Looks:
             x, y, z = p['position']
             w.update(part_group=group, named_layer=group, ui_locked=False, collidable=False, toy=True, hitEvent=False, image=p['image'], material=p['material'],
                      mesh='meshes/%s.glb' % p['name'], static_rendering=not p.get('follow'), prim_rot2_z=float(p['turn']), disable_lighting_top=float(p.get('lit', LIT)),
-                     position={'x': float(x), 'y': float(y), 'z': float(z), 'w': 0.0})
+                     disable_lighting_below=1.0, position={'x': float(x), 'y': float(y), 'z': float(z), 'w': 0.0})
             if 'lamp' in (p.get('follow') or {}):          # VPX scales it with the lamp's brightness (primitive.cpp, lightmap); it needs no script
                 light = 'L%d' % p['follow']['lamp']
                 if not os.path.exists(os.path.join(out, 'parts', light + '.json')):
@@ -188,6 +194,10 @@ class Looks:
         return [{'type': 'timer', 'name': TIMER, 'interval': EVERY, 'enabled': True}] if self.followers() else []
 
     def script(self, text):
+        for n in self.doc.get('hide', []):                 # a part that comes and goes with a motor: still solid or not as before, never drawn
+            text = re.sub(r' : %s\.Visible = [^:\n]*?(?= :|\n)' % re.escape(n), '', text)
+            if re.search(r'\b%s\.Visible\s*=' % re.escape(n), text):
+                raise SystemExit('looks: the script shows %s, which is hidden' % n)
         f = self.followers()
         if not f:
             return text
