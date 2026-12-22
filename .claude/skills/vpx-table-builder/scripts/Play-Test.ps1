@@ -91,7 +91,7 @@ if ($Scenario) {
       if ($c -match "^\s*([^:;|]+):\s*($n),($n)\s+($n),($n)") {
          $m = $Matches; $name = $m[1].Trim(); $roll = if ($c -match "\sroll\s+($n)") { $Matches[1] } else { '0' }
          $cases["shot:$name"] = $exp; "$name;$($m[2]);$($m[3]);$($m[4]);$($m[5]);$roll;$rep;$gate;$first;$wait"
-      } elseif ($c -match '^\s*((?:flip|shot|plunge|dwell|phys):.+?)(?=\s+(?:x\d+|gate|expect|after|wait|roll)\b|\s*$)') {
+      } elseif ($c -match '^\s*((?:flip|shot|plunge|dwell|phys):.+?)(?=\s+(?:x\d+|gate|expect|after|wait|roll\s+[\d.]+)\b|\s*$)') {
          $name = $Matches[1]; if ($name -notlike 'phys:*') { $cases[$name] = $exp }   # physics items: physics_report.py judges them
          "$name;;;;;;$rep;$gate;$first;$wait"
       } elseif ($c -match '^\s*skill\b') {   # the skill shot: each served ball is plunged and dropped through the spec's top lane first (N times)
