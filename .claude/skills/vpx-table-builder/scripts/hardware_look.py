@@ -29,7 +29,7 @@ The JSON (titles/<title>/looks-hardware.json):
   materials, parts       as in the pack files; names may end in *, a colour may be #rrggbb. "image": "@name" = made here
   photos, views          for compare: more cameras than looks-plastics.json has; the table regions to compare
   glow                   the lit faces: a mesh a hair larger, drawn added on top while its lamp is lit ("lamp": number)
-  moves                  what the script moves (bumper rings, sling rubbers, bats): script(path, text) writes it into the table script; looks_build.py calls it
+  moves                  what the script moves (bumper rings, sling rubbers, bats): script() writes it into the table script; looks_build.py calls it
 gen_table.py: see "_gen_table" in the JSON."""
 import fnmatch
 import glob
@@ -465,11 +465,17 @@ def put(J, folder, pack, group):
     return done
 
 
-def script(path, text):
+def ticks(path):
+    """does this file need the looks timer?"""
+    return any('sling' in m for m in load(path).get('moves', []))
+
+
+def script(path, text, tick):
     """the table script with the moving hardware in it ("moves"). It only follows what play does: no part of play reads it.
       {"bumper": name, "ring": mesh, "times": f}          the ring goes down with the bumper's own (hidden) ring
-      {"sling": wall, "rest": mesh, "hit": mesh, "ms": n}  the stretched rubber with the arm shows for n ms after a kick. It uses the mesh's
-                                                           own timer: core.vbs's queue (50 places, steps of 40 ms) belongs to play
+      {"sling": wall, "rest": mesh, "hit": mesh, "ms": n}  the stretched rubber with the arm shows for n ms after a kick. `tick` gets the line that
+                                                           ends it, for the looks timer: a mesh has no timer of its own, and core.vbs's
+                                                           queue (50 places, steps of 40 ms) belongs to play
       {"flipper": name, "bat": mesh}                       the bat stands as the (hidden) flipper does, in the same frame
     check_play_same.py knows these lines: change both together"""
     out = []
@@ -490,8 +496,8 @@ def script(path, text):
             if not k:
                 raise SystemExit('the script has no %s_Slingshot' % n)
             a, b = m['rest'], m['hit']
-            out += ['Sub HwSling_%s : %s.Visible = False : %s.Visible = True : %s.TimerInterval = %d : %s.TimerEnabled = True : End Sub' % (n, a, b, b, m['ms'], b),
-                    'Sub %s_Timer : %s.TimerEnabled = False : %s.Visible = False : %s.Visible = True : End Sub' % (b, b, b, a)]
+            out += ['Dim HwBack_%s : HwBack_%s = 0' % (n, n), 'Sub HwSling_%s : %s.Visible = False : %s.Visible = True : HwBack_%s = GameTime + %d : End Sub' % (n, a, b, n, m['ms'])]
+            tick.append('If HwBack_%s > 0 Then If GameTime >= HwBack_%s Then HwBack_%s = 0 : %s.Visible = False : %s.Visible = True' % (n, n, n, b, a))
         else:
             raise SystemExit('moves: what is %s' % m)
     return text.rstrip('\n') + '\n\n' + "' looks: small hardware that moves with play. Follows it, changes nothing in it\n" + '\n'.join(out) + '\n' if out else text
