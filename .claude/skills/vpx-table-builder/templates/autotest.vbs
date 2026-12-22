@@ -437,7 +437,11 @@ Function ATHeldWait(bl, s)
 	ATHeldWait = False
 	If (Sqr(bl.VelX ^ 2 + bl.VelY ^ 2) < 0.3 And ATRestSpot(bl) And bl.Y < 1650) Or ATInLock(bl) Then   ' kickers only: not a ball cradled on a flipper or on the plunger (r49)
 		If atHeldSince = 0 Then atHeldSince = s : ATLog "waiting for a held ball at " & CInt(bl.X) & "," & CInt(bl.Y)
-		If s - atHeldSince < 10 Then ATHeldWait = True : Exit Function
+		Dim lim : lim = 10
+		If ATInLock(bl) And Not atSuite Then   ' the lock is full: the game lets the balls go one by one, 8 to 15 s later (r112gs). Nested: VBScript's And looks at both sides, and a table without a lock has no entry 9
+			If atLocked.Count >= BldLockWatch()(9) Then lim = 40
+		End If
+		If s - atHeldSince < lim Then ATHeldWait = True : Exit Function
 		If atSuite Then ATFreeBall bl   ' the game never let it go: report it, free it, carry on (rs4-trial: one stuck crypt ball stopped the whole run)
 	End If
 	atHeldSince = 0

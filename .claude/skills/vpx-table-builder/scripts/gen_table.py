@@ -1079,7 +1079,8 @@ def build_script(spec, autotest=False):
         n = p['name']
         if p['type'] == 'trigger' and 'switch' in p:
             say('Sub %s_Hit   : Controller.Switch(%d) = True%s : End Sub  \' %s' % (n, p['switch'], L('sw %d on (%s)' % (p['switch'], n)), p.get('label', '')))
-            say('Sub %s_UnHit : Controller.Switch(%d) = False : End Sub' % (n, p['switch']))
+            say('Sub %s_UnHit : Controller.Switch(%d) = False%s : End Sub' % (n, p['switch'],
+                    L('sw %d off (%s)' % (p['switch'], n)) if p['switch'] in (spec.get('test', {}).get('lock_watch') or {}).get('optos', []) else ''))   # a lock's optos: also when they open (r112gr: the game ends the post's pulse on one)
         elif p['type'] == 'wall' and 'switch' in p:
             say('Sub %s_Slingshot : vpmTimer.PulseSw %d%s : End Sub' % (n, p['switch'], L('sw %d pulse (%s)' % (p['switch'], n))))
         elif p['type'] == 'bumper':
@@ -1557,7 +1558,7 @@ def build_script(spec, autotest=False):
         say('End Function')
         lw = test.get('lock_watch')   # a lock behind a post: its box and the box its balls leave through (ATLockWatch)
         say('Function BldLockWatch')
-        say('\tBldLockWatch = Array(%s)' % (', '.join(['"%s"' % lw['name']] + ['%g' % x for x in lw['in'] + lw['out']]) if lw else ''))
+        say('\tBldLockWatch = Array(%s)' % (', '.join(['"%s"' % lw['name']] + ['%g' % x for x in lw['in'] + lw['out'] + [lw['balls']]]) if lw else ''))
         say('End Function')
         say('Function BldLampNums   \' the lamps with light parts: the lamp watch (autotest.vbs ATLampWatch) logs each part as it lights')
         say('\tBldLampNums = Array(%s)' % ', '.join(str(n) for n in sorted(lamps)))
