@@ -32,7 +32,7 @@ parts of known height, from the manual's scale drawing (format: head of `looks_c
             "levels": {"left flap": [12, 4], "left plate": [113, 2, "left flap"]},
             "raised": [["flap rivet, left", [767.3, 1228.3], [144.6, 580.5], "left flap"], ...]}},
  "playfield": {"photo": "top", "px_per_unit": 2, "masks": {"parts": true}, "covers": []},
- "add": [], "hide": [], "no_top": []}
+ "insert_print": {}, "add": [], "hide": [], "no_top": []}
 ```
 
 Tried on the first title's data, 2026-12-22: this file alone gives the camera (within 1 % of the final one, 40 s) and a playfield image (10 minutes on a full SERVER). The open
@@ -118,6 +118,8 @@ looks part seen moving; `Measure-Speed.ps1` in play and with all lamps; `Test-Sa
 | The still shows another part of the table than the player sees | VPX's lens angle spans the screen's height: a still taken upright needs another angle and swapped scales | `legacy_view.py --still-ini` |
 | Black dots in lamp light | Normals of length 0 in a mesh | `looks_build.py` mends them; `looks_lint.py` finds them |
 | Lamps under a clear part don't glow | The clear mesh writes depth, so what lies under it is not drawn | `use_depth_mask` off for every clear part |
+| Letters on a lit insert are grey | VPX draws insert lights before GI, and GI makes the lit ground about 3 times brighter: far above white it wins over the black in every pixel that has a bit of both | `"insert_print": {}` in the looks file (`insert_print.py`: the lights come after GI, the print gets more ink). Check: `insert_print.py ... --still`, ground against print beside the photo. Weaker lamps only cost colour |
+| An insert light on a wall ("surface"), and VPX's Cupped Inserts miss it | They look only at lights that stand on no wall | A stand-in of the same outline that never shines (`insert_print.py` makes it, `check_play_same.py` asks for it) |
 | A grey veil over all art | Tone mapper, lamps that add light, the playfield's sheen, reflection, bloom: each a little (measured one by one) | The light plan: neutral tone mapper, `modulate_vs_add` 1, little sheen, reflection and bloom |
 | Milky ramps | Clear plastic adds white only to what lies under it; the white discs of the bulbs in front of it add more | Grey `clearcoat_color`, `edge` 0.4, bulbs under the plate |
 | Blank signs, no error | "take" copied a toy while its worker was building it | Wait for his "done"; the log prints a hash per toy; `looks_lint.py`: blank print |
