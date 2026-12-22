@@ -147,6 +147,8 @@
   "HwPrint": {"_why": "a printed face behind clear film", "roughness": 0.7, "glossy_color": 8421504},
   "HwPart": {"_why": "white and purple plastic, chromed posts: the colours are in the picture", "roughness": 0.6, "glossy_color": "#606060", "clearcoat_color": "#303030"},
   "HwSteel": {"_why": "bare steel", "type": 1, "wrap_lighting": 0.3, "roughness": 0.75, "glossy_color": "#000000", "clearcoat_color": "#808080"},
+  "HwBat": {"_why": "yellow plastic, as in cf9b4a57, 69aa712f and 6210d175 (median #f0d000 to #f5d801)", "base_color": "#f0cf02", "wrap_lighting": 0.2, "roughness": 0.8, "glossy_color": "#404040"},
+  "HwBatRubber": {"_why": "black rubber, #38393a to #4a4b4a in the same photos", "base_color": "#343536", "roughness": 0.3, "glossy_color": "#2a2a2a"},
   "HwRubber": {"_why": "black rubber: dull", "roughness": 0.3, "glossy_color": "#2a2a2a"},
   "HwDome": {"_why": "hard shiny plastic; the red is in the picture", "roughness": 0.85, "glossy_color": 9474192, "clearcoat_color": 4210752, "edge": 1.0}
  },
@@ -160,6 +162,10 @@
   "sw68": {"image": "@HwTarget68", "material": "HwPrint"},
   "sw38": {"image": "@HwTarget38", "material": "HwPrint"},
   "LeftPop,RightPop,BottomPop": {"_why": "VPX's body and skirt are too thin or blue, its ring sticks up through the caps: HwStill and HwPopRing stand in", "base_visible": false, "skirt_visible": false, "ring_visible": false, "cap_visible": false},
+  "LeftFlipper,RightFlipper": {
+   "_why": "VPX draws the bat with exactly the physics outline, so only colours and the rubber's height change. That outline against the yellow top in four photos: 0 to 2 units at the pivot end, 1 to 2.5 across, but the real bats end 3 to 7 units sooner at the tip. Plain yellow, no logo, in every Stern photo. Rubber from 20.5 to 43 high: measured in both close-ups (+-2). The three rubber values are only read where the bat is drawn (flipper.cpp), not in src/physics",
+   "material": "HwBat", "rubber_material": "HwBatRubber", "rubber_height": 20.5, "rubber_height_legacy": 20, "rubber_width": 22.5, "rubber_width_legacy": 22
+  },
   "LeftSlingShot,RightSlingShot": {"_why": "the plain white walls: HwSlingL and HwSlingR stand in", "visible": false, "side_visible": false}
  },
  "photos": {
@@ -176,6 +182,7 @@
   "sling-left": {"box": [130, 1400, 290, 1670], "scale": 2},
   "sling-right": {"box": [580, 1400, 740, 1670], "scale": 2},
   "corner-left": {"box": [190, 1590, 420, 1860], "scale": 0.8, "photos": ["angled-left"]},
-  "corner-right": {"box": [450, 1590, 680, 1860], "scale": 0.8, "photos": ["angled-right"]}
+  "corner-right": {"box": [450, 1590, 680, 1860], "scale": 0.8, "photos": ["angled-right"]},
+  "bats": {"box": [240, 1740, 630, 1870], "scale": 1.5}
  }
 }
