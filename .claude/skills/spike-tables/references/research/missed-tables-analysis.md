@@ -16,8 +16,11 @@ vpforums is verified here.** Nothing was downloaded, installed or changed.
    VPMU 1.2.16 and vpmu-patcher 0.2.12 are the newest releases.
 4. **New since your PinMAME install: Stern SPIKE 1** (Ghostbusters, KISS, Game of Thrones, Spider-Man and others).
    It is in PinMAME prerelease 3.7.0-1262; the cabinet runs 3.6.0-1227, which doesn't have it.
-5. **Nothing anywhere runs SPIKE 3** (2025 onward), Jersey Jack, newer Spooky, American Pinball, Barrels of Fun,
-   Pinball Brothers or Dutch Pinball code on a PC. Zen's and FarSight's products have no modern Stern tables.
+5. **No PC route found** for Jersey Jack, newer Spooky, American Pinball, Barrels of Fun, Pinball Brothers or Dutch
+   Pinball code. Zen's and FarSight's products have no modern Stern tables.
+   **SPIKE 3** (2025 onward) stood in this line too, as "nothing anywhere runs it". Corrected 2026-12-22: that was wrong
+   already then. One program, PAD, had run it since 2026-11-11, only with the key of a machine the user owns. VPMU, UnSpike
+   and PinMAME don't. Stern's licence and VPUniverse's rules stand against it, so we don't build on it (`../platforms.md`).
 
 ## 1. Rush (Stern 2022) and TMNT (Stern 2020)
 
@@ -99,8 +102,9 @@ What each route plays that **VPX + VPMU** can't, and the reverse.
 - **SPIKE 2** (Batman 66, 2016, through King Kong, 2025): VPMU's list has 27 SPIKE 2 titles. Pinwiki lists three it
   doesn't: Star Wars Pin (2019), Jurassic Park Pin (2021), Heavy Metal (2020).
 - **SPIKE 3** (2025 onward: Star Wars Fall of the Empire, Walking Dead Remastered, Pokémon, Transformers 2025,
-  Fallout, AC/DC Remastered, ...): **no route runs these.** UnSpike's README says the cards are encrypted with a key
-  kept inside the machine.
+  Fallout, AC/DC Remastered, ...): **no route for us.** UnSpike's README says the cards are encrypted with a key
+  kept inside the machine. (Corrected 2026-12-22, was "no route runs these": PAD does, with the user's own machine's key;
+  see point 5 above.)
 - **SAM** (2006–2014): PinMAME's `sam.c` has 407 game and clone definitions (AC/DC, Metallica, Star Trek, Mustang,
   Walking Dead, ...). Not compared against a full SAM title list.
 

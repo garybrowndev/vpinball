@@ -188,7 +188,8 @@ Details and links are in `_research/missed-tables-analysis.md` §1–2.
 - **spike2-vpx** (github `ajbergh/spike2-vpx`, 0.8.5 stable / 0.9.0-beta2 prerelease 2026-12-17):
   - It uses UnSpike's engine since 0.8.0 and bundles vpmu-patcher plus PAD's TMNT maps.
   - **[unknown]**: whether it can turn `turtles_pro.vpxmap.json` into a VPMU table.
-- **SPIKE 3 runs nowhere** (UnSpike's README says the cards are encrypted).
+- **SPIKE 3: not for us** (UnSpike's README says the cards are encrypted). Corrected 2026-12-22, was "runs nowhere": one program, PAD,
+  has run it since 2026-11-11, only with the key of a machine the user owns. VPMU, UnSpike and PinMAME don't. Why we don't build on it: `../platforms.md`.
 
 ## 7. B2S entries I added (`Tables\B2STableSettings.xml`)
 

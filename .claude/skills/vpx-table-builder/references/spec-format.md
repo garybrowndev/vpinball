@@ -1,6 +1,6 @@
 # The spec: what gen_table.py needs, and the smallest one that plays
 
-Until 2026-12-22 the only description was Elvira's own spec. This one was written for the second title, from `scripts/gen_table.py` and
+Until 2026-12-22 the only description was Elvira's own spec. This one was written for whichever title comes next, from `scripts/gen_table.py` and
 test specs with other games' numbers (last section).
 
 Start with `scripts/draft_spec.py` (`figures.md`): it writes the numbers and the places it can read. Without a manual, `scripts/new_title.py new`

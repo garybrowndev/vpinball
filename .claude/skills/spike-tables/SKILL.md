@@ -120,7 +120,7 @@ at `Z:\Visual Pinball\VPMU\rom-builder`), `Build-Spike1RomSet.ps1` (vpinball/pin
 | `references/verification.md` | Load checks, flip latency, PresentMon, the cabinet test checklist |
 | `references/cabinet.md` | Reaching the cabinet from SERVER; launching on Gary's screen; cabinet rules |
 | `references/check-updates.md` | The update check: where each version lives, which checks need the browser |
-| `references/platforms.md` | A game VPMU can't run: SPIKE 1 (done), UnSpike / spike2-vpx (TMNT), what runs nowhere |
+| `references/platforms.md` | A game VPMU can't run: SPIKE 1 (done), UnSpike / spike2-vpx (TMNT), SPIKE 3 (why we don't build on it), what has no PC route |
 | `references/inventory.md` | What's on the cabinet, how each was made, what's tested, what's waiting |
 
 Background research (copied from the git-ignored `_research/` on 2026-12-20, so it lives in the repo):

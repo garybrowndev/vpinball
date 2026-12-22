@@ -24,7 +24,7 @@ Ask (AskUserQuestion) only what the files can't tell you. Decision rules used so
 - **Map type:** only `.shadow.json` maps go through `--map`. A game whose only maps are `.vpxmap.json` (TMNT) can't be
   converted this way: see `references/platforms.md` (UnSpike / spike2-vpx).
 - **Platform:** VPMU must list the game and code version (its `src/spike2/README.md` supported-sets list). SPIKE 1 goes through
-  PinMAME, not VPMU. SPIKE 3 (2025 on) runs nowhere.
+  PinMAME, not VPMU. SPIKE 3 (2025 on): don't add one, see `references/platforms.md`.
 - **Anything needing Gary** (a site login, a EULA tick, the VPU DIF patcher, a desktop click): put it on the "Waiting on you"
   list in TEST-GUIDE and carry on with the rest. Don't guess around it.
 - **Same-size file already on the cabinet:** compare SHA-256 before calling it a duplicate.

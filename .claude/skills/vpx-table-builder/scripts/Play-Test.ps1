@@ -46,6 +46,7 @@ param(
    [string]$Work = 'F:\Spike2\builder',
    [string]$Ini = 'F:\Spike2\builder\test\server-test.ini',
    [string]$PinMameBase = '',   # roms junction + nvram the runs copy; default: <work_folder>\pinmame-test (New-TestRom.ps1), else the shared F:\Spike2\builder\pinmame-test (Elvira's)
+   [switch]$Real,   # a load check of the table itself, the one without the test harness (a finished or an edited build): it sits in attract mode; script errors, dialogs and a machine that doesn't start fail it
    [switch]$Suite   # the pre-install suite (Suite-Test.ps1): AT_SUITE=1 on every copy, then suite_report.py instead of plot_tracks
 )
 $ErrorActionPreference = 'Stop'
@@ -53,8 +54,10 @@ $skill = Split-Path $PSScriptRoot -Parent
 $spec = Join-Path $([IO.Path]::IsPathRooted($Title) ? $Title : (Join-Path $skill "titles\$Title")) 'spec.json'
 $s = Get-Content $spec -Raw | ConvertFrom-Json
 $out = Join-Path $Work "$($s.table.work_folder)\build\$Rev"
-$vpx = Get-ChildItem $out -Filter '*AUTOTEST.vpx' | Select-Object -First 1
-if (-not $vpx) { throw "no AUTOTEST .vpx in $out (build with -AutoTest)" }
+$vpx = Get-ChildItem $out -Filter ($Real ? '*.vpx' : '*AUTOTEST.vpx') | Select-Object -First 1
+if (-not $vpx) { throw "no $($Real ? '' : 'AUTOTEST ').vpx in $out (build with -AutoTest, or -Real for a load check of the table itself)" }
+if ($Real -and ($Suite -or $Scenario -or $LampShow)) { throw '-Real only loads the table: no -Suite, -Scenario or -LampShow' }
+if ($Real -and -not $Tag) { $Tag = 'load' }
 # Gary works on SERVER, and every waiting or watching run costs CPU there: this process and its helpers (captions, job hosts)
 # run at below-normal priority; only the test tables themselves run at normal (below)
 $me = Get-Process -Id $PID; try { $me.PriorityClass = 'BelowNormal' } catch { }
@@ -458,6 +461,15 @@ foreach ($k in ($logSrc.Keys | Sort-Object)) {
    $gs = & (Join-Path $PSScriptRoot 'Get-GameSpeed.ps1') -Log $lg
    'run{0}: game speed {1} (per minute: {2}; game seconds per wall-clock second, from the AT lines)' -f $k, $gs.Overall, ($gs.Minutes -join ' ')
 }
+$plotCode = 0; $lampCode = 0
+if ($Real) {   # no harness, so nothing to plot: did the script and the machine start
+   foreach ($lg in $logs) {
+      $ran = [bool](Select-String -LiteralPath $lg -Pattern 'Starting script' -Quiet); $rom = [bool](Select-String -LiteralPath $lg -Pattern 'frames run \(\d+ s\)' -Quiet)
+      "load check of $($vpx.Name): script started: $ran, machine running: $rom"
+      if (-not ($ran -and $rom)) { $plotCode = 1 }
+   }
+   if (-not $logs) { $plotCode = 1 }
+} else {
 $bg = Join-Path $Work "$($s.table.work_folder)\review\photo\playfield.png"   # the rectified overhead photo
 if (-not (Test-Path $bg)) { $bg = Join-Path $Work "$($s.table.work_folder)\review\photo\le.png" }   # Elvira's name for it
 if (-not (Test-Path $bg)) { $bg = Join-Path $Work "$($s.table.work_folder)\$($s.table.playfield_image)" }
@@ -482,6 +494,7 @@ if ($Scenario -or $ti.physics -or ($Suite -and @($ti.items.PSObject.Properties.N
 python -X utf8 (Join-Path $PSScriptRoot 'check_lamps.py') @lampArgs
 $lampCode = $LASTEXITCODE
 if ($lampCode -eq 2) { $lampCode = 0 }   # a build from before the lamp watch: nothing to check
+}
 # every run's log, reviewed: script errors, dialogs, missing files and sounds, plugin errors (Gary, 2026-12-21: "you
 # should be looking at the logs after you run a test"). Only this test's runs, not older tags beside them
 ''

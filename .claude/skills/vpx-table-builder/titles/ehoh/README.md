@@ -835,7 +835,22 @@ New flippers, closed outlanes, and the first version whose suite passes complete
   came after this build (`d83362336`, 86 to 92 % of the visible playfield).
 - Not looked at again: when the general lighting goes off, the playfield gets much darker and the toys don't (#53, calculated).
 - Guessed, because no source shows it: print on the trunk's player end and inside, back of the BEAST BOOSTER plate.
-- No play by Gary was on record here when this was written.
+
+**Gary played it (2026-12-22, 10:00 to 10:22 AM).** His words. The numbers are those of `m72-questions.md` in the shared notes folder.
+
+| Question | He said | What follows |
+|:--|:--|:--|
+| 39 Flippers | "Flippers feel good, but I should be able to tweak with editor skill" | The bounce stays at 0.6. The editor skill has a page for it now: `../../../vpx-table-editor/references/tune-builder-table.md` |
+| 25 Aiming: do shots go where you aim them? | "Yes" | - |
+| 40 Outlanes | "Outlanes feel fine" | From M7.3 on the post stands in its bottom hole: with the true slingshots that keeps the outlanes as they were on M7.2 (62 of 391 balls against 57) |
+| 41 Right ramp backhand | "I didn't try it" | Ask again |
+| 28 Loudness | "About right" | Volumes stay |
+| 29 Rolling ball | "I didn't notice, askl me next time to test that" | Ask first next time, with what to listen for |
+| 42 Motors | "I didn't notice, ask me next time" | The same |
+| 30 Wrong or missing sounds | "I didn't notice anything else, i was just playing around mostly" | Nothing stood out |
+| 31 First look | "I didnt look closely" | Ask again |
+
+Then he stopped the questions for now. Not answered: 32 to 38 and the shots (1, 43, 21, 11, 20). He has notes of his own, still to come. The next list is `m73-questions.md`.
 
 ## M7.1 results: installed as #53 (2026-12-22, 5:55 AM)
 

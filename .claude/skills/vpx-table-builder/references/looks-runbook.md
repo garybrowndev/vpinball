@@ -215,4 +215,4 @@ About 8 sessions at the same time, 3 h 46 min from the first branch to the first
 
 ## 8. Is a title ready? The check for the next one
 
-Go through section 1 and mark what is missing in the title's README, under "Looks: what is missing". Done for the second title: `titles/munsters/README.md`.
+Go through section 1 and mark what is missing in the title's README, under "Looks: what is missing". An example, for a title that was prepared and not chosen: `titles/munsters/README.md`.
