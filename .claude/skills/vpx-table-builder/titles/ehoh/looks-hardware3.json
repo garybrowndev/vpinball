@@ -5,7 +5,7 @@
   "After a change here: hardware_look.py build <this file> and plates.py build <this file> ramp34."
  ],
  "_corrections": {
-  "poster with four figures": "there is none. The women are printed on the playfield (web-ref/house/place-without-house_whole_281s.jpg): it belongs to the playfield's art, about x 238 to 300, y 262 to 330 there",
+  "poster with four figures": "there is none. The women are printed on the playfield (web-ref/house/place-without-house_whole_281s.jpg): it belongs to the playfield's art, about x 226 to 311, y 249 to 311 there (height 0 in cf9b4a57, +-3)",
   "blue GARAGE tile": "no garage part: Stern's plastic 830-5066-28, the cover of the receiver of switch 34 (5.18 item 3; p17 draws its bracket at x 233 to 270, y 400 to 470). It stands 56 to 138 high, so it is 45 units nearer the player than it looks at height 50",
   "top right gate's bracket": "in looks-hardware2.json already"
  },
