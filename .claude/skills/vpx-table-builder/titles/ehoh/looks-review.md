@@ -8,15 +8,19 @@ middle of the playfield as 1.
 
 The real work from the second round below (its numbers), worst first. "File" = where it is done.
 
+**In M7.1** (build v3num, `review\looks\round2\r189-beside-v3num.png`): 3; 4 and 2 as plain colours; 5 with the skull; 10; and toward the photo's brightness (1 = the photo) in 9 and 12:
+garage cover 2.1 to 1.1, plate at the FOR SALE sign 3.5 to 2.0, sign 1.8 to 1.3, BEAST BOOSTER 2.1 to 1.5, kicker hood 2.0 to 1.5, right lane guide 3.2 to 2.7, posts 2.0 to 1.8. The flippers (7)
+are yellow too, from looks-hardware.json. The table below doesn't name them again.
+
 | # | What | File | To do |
 |:--|:--|:--|:--|
-| 1 | Lit inserts lose their letters under GI | looks-light.json, looks-ehoh.json ("inserts.dim") | @@ONE@@ |
+| 1 | Lit inserts lose their letters under GI | looks-light.json, looks-ehoh.json ("inserts.dim") | Insert intensity 0.5 in place of 1.0 was tried: plate to letters 4.5 to 1 in place of 3.7 to 1, the colours hold, but by eye hardly a difference: not taken. To try next: letters really black in the picture, GI fills that leave the inserts out |
 | 4 | The real print under the clear ramps: pool with skull, hooks and white rims, WILD MARKET VALUE, HAND OF FATE ring and pot under the returns | looks-ehoh.json, playfield_image.py | Read it from 0109e8ae and cfec19ed (cameras in looks-crypt.json) and from the overhead photos through the clear plastic |
-| 2 | Purple stones and wood rims round the four gargoyle brackets | looks-ehoh.json, playfield_image.py | The same two photos |
+| 2 | Purple stones and wood rims round the four gargoyle brackets; a beige strip is left beside the right bank's slot, x 770-790, y 1090-1240 (photo: blue to purple) | looks-ehoh.json, playfield_image.py | The same two photos |
 | 6 | Steel without shine or rivets: both ramp flaps, bowl, gate plate | looks-ramps.json (ramp_look.py), looks-hardware3.json | Paint the photo's light-to-dark run into the steel pictures; rivets at (161,595), (245,576), (586,596), (651,613), +-5 |
-| 7 | Flippers olive, half as bright as the photo | looks-hardware.json, looks_build.py | A thin bat face without collision, light 0.25 or more, that follows the flipper; "follow" needs to learn a flipper's angle |
 | 8 | Black hole above the trunk, x 20-70, y 920-985 | looks-ramps.json | Brushed plate with two screws at the end of the left clear ramp |
 | 11 | Dark blue rims over the pops | looks-ramps.json (ramp_look.py) | Curved rims light (214,212,232), only the straight lips blue |
+| 12 | Right lane guide 2.7, clear plate at the FOR SALE sign 2.0, posts 1.8 times too bright | looks-hardware2.json, looks-plastics.json | Darker still |
 | 9 | The green tombstone in the garage grey behind its cover | looks-hardware3.json, looks-plastics.json | The target's picture as bright as the prints |
 | 13 | Many screws are grey buttons | looks-hardware2.json | RampScrew.png's look |
 | 14 | Lit domes flat orange | looks-hardware.json, looks-light.json | Deep red with a yellow star in the lit picture |
@@ -45,7 +49,7 @@ readable letters, bare wood where the machine has art or steel, a pale pool and 
 | 13 | **Many screws are grey buttons**, the photo has bright chrome | e.g. (105,1240), (785,1050), trunk, right bank | claude/elvira-house3d | Take RampScrew.png, which looks right | Next version |
 | 14 | **Lit domes are one flat orange-red**; the real ones are deep red with a yellow star in the middle | the five red domes | claude/elvira-plastics (HwDomes), light | A yellow middle in the lit picture | Next version |
 
-"Number" = a value in a looks file: nothing in play changes, so it can still go into M7.1. None of these values has been tried in a still yet.
+"Number" = a value in a looks file: nothing in play changes. What came of them: "After M7.1" above.
 
 **The five things the coordinator saw:** ramp flaps: right (6). Garage: it is the pale cover, not a flap (9). Beige strips at both sides: right, there is no wood there (2). Bare shooter lane:
 built since, only the dark plate is missing (3). Dark lines over the pops: right, wrong colour (11). Olive flippers: right (7).
