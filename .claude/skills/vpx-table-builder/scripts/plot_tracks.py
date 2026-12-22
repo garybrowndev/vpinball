@@ -143,6 +143,9 @@ def main(log, bg, stem, spec=None):
         # plunges with required switches (a full plunge must reach the left orbit: #47)
         pexp = json.load(open(spec, encoding='utf-8')).get('plunge_tests', {}).get('expect', {})
         expect.update({'plunge:' + ms: [str(x) for x in sw] for ms, sw in pexp.items()})
+        sks = json.load(open(spec, encoding='utf-8')).get('test', {}).get('skill_switch')
+        if sks:   # the skill shot: the plunged ball's first switch is that top lane
+            expect['skill:%d' % sks] = [str(sks)]
         le = json.load(open(spec, encoding='utf-8')).get('test', {}).get('launch_expect')
         launch = json.load(open(spec, encoding='utf-8')).get('test', {}).get('launch_ways')   # what is right depends on whether the game opened the gate (rules.md D5)
         if launch:

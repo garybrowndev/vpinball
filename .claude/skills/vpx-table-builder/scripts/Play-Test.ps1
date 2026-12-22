@@ -33,6 +33,7 @@ param(
    [Alias('Machine')][ValidateSet('auto', 'server', 'cabinet')][string]$On = 'auto',   # -Machine works too ($Host is reserved)
    [int]$CabinetMax = 3,         # measured 2026-12-21 (SKILL.md "Cabinet test runs"): 3 copies hold real time, 4 don't
    [string]$SlotDir = 'F:\Spike2\builder\slots',
+   [string]$LampShow = '',      # not a play test: pictures of the lamps in place. One SERVER run per range of lamp numbers, e.g. '1-999,138-148': the script lights the range while the ROM boots (autotest.vbs ATLampShowStep) and VPX saves one off-screen still (-CaptureAttract: works with the RDP session disconnected), run<k>\lamps_<range>.webp and .png
    [int]$MaxServerCopies = 3,   # Gary, 2026-12-21 5:50 PM: 3, all sessions counted (4 froze his RDP; 2 for a while that day, before the restart and the below-normal priority)
    [string]$Work = 'F:\Spike2\builder',
    [string]$Ini = 'F:\Spike2\builder\test\server-test.ini',
@@ -78,6 +79,8 @@ function Remove-Slot([int]$i) {
    try { if ((Get-Content $p -Raw | ConvertFrom-Json).pid -eq $PID) { Remove-Item $p } } catch { }
 }
 
+$ranges = @($LampShow -split ',' | ForEach-Object Trim | Where-Object { $_ })
+if ($ranges) { $Runs = $ranges.Count; $CabinetRuns = 0; $PSBoundParameters['Runs'] = $Runs; if (-not $Tag) { $Tag = 'lampshow' } }
 # --- which host runs each copy. -Runs / -CabinetRuns given: as given. Otherwise -Copies N (default 1) and -On:
 # server | cabinet | auto (default): free SERVER slots first, then the cabinet if it is free (no VPX there, no lock) up
 # to -CabinetMax (measured 3), and any rest waits for a SERVER slot. The cabinet is checked once, at the start.
@@ -104,7 +107,7 @@ if ($total -lt 1) { throw 'nothing to run' }
 $items = Join-Path $out 'test-items.json'
 $buildDir = $out   # build-info.json, test-items.json, spec.json
 $env:AT_SCENARIO = ''
-$cases = [ordered]@{}
+$cases = [ordered]@{}; $needLamps = ''
 if ($Scenario) {
    $n = '-?\d+(?:\.\d+)?'
    $rows = foreach ($c in $Scenario) {
@@ -118,6 +121,11 @@ if ($Scenario) {
          $cases["shot:$name"] = $exp; "$name;$($m[2]);$($m[3]);$($m[4]);$($m[5]);$roll;$rep;$gate;$first;$wait"
       } elseif ($c -match '^\s*((?:flip|shot|plunge|dwell):.+?)(?=\s+(?:x\d+|gate|expect|after|wait|roll)\b|\s*$)') {
          $name = $Matches[1]; $cases[$name] = $exp; "$name;;;;;;$rep;$gate;$first;$wait"
+      } elseif ($c -match '^\s*skill\b') {   # the skill shot: each served ball is plunged and dropped through the spec's top lane first (N times)
+         if (-not $s.test.skill_switch) { throw 'the spec has no test.skill_switch' }
+         $cases["skill:$($s.test.skill_switch)"] = @("$($s.test.skill_switch)"); "skill;;;;;;$rep;0;;0"
+      } elseif ($c -match '^\s*lamps\s+([\d ,]+)$') {   # these lamps must light; every flash of them is logged (FLASH)
+         $needLamps = @($Matches[1] -split '[ ,]+' | Where-Object { $_ }) -join ','; "lamps;;;;;;0;0;$needLamps;0"
       } else { throw "cannot read the scenario '$c' (name: x,y vx,vy [roll 0..1] [xN] [gate] [expect 32 83])" }
    }
    $env:AT_SCENARIO = $rows -join '|'
@@ -290,6 +298,20 @@ for ($k = 0; $k -lt $Runs; $k++) {
    $runIni = Join-Path $rd 'test.ini'
    Set-Content -Path $runIni -Value $txt -Encoding utf8
    $before = @(Get-Process VPinballX* -ErrorAction SilentlyContinue | ForEach-Object Id)
+   if ($ranges) {   # a still of the playfield 6 s in: the script lights the lamps from 3 s to 12 s
+      $capSpec = Join-Path $rd 'capture.json'
+      [ordered]@{ version = 1; table = $runVpx; mode = 'still'; hide = $true; startupWaitSeconds = 5
+         displays = @(@{ id = 'playfield'; width = 1080; height = 1920; file = (Join-Path $rd "lamps_$($ranges[$k]).webp") }) } | ConvertTo-Json -Depth 4 | Set-Content $capSpec -Encoding utf8
+      $jobs[$k] = Start-Job -ScriptBlock {
+         param($i, $spec, $n, $p, $show)
+         $env:AT_LAMPSHOW = $show
+         & pwsh -NoProfile -File $i -Command CaptureAttract -Source $spec -Ini $n -PrefPath $p -TimeoutSec 180 2>&1
+      } -ArgumentList $invoke, $capSpec, $runIni, (Join-Path $rd 'pref'), $ranges[$k]
+      $slotOf[$k] = $slot
+      "run${k}: lamps $($ranges[$k]), SERVER slot $slot"
+      for ($i = 0; $i -lt 5; $i++) { Start-Sleep -Seconds 1; Step-Watch }
+      continue
+   }
    $jobs[$k] = Start-Job -ScriptBlock {
       param($i, $v, $n, $p, $sec, $shard, $shards, $suite)
       $env:AT_SHARD = $shard; $env:AT_SHARDS = $shards; $env:AT_SUITE = $(if ($suite) { '1' } else { '' })
@@ -320,6 +342,12 @@ while (@($jobs.Values | Where-Object State -eq 'Running').Count -or $cabLive) {
 Save-NewLog   # the last lines
 $jobs.Values | ForEach-Object { Receive-Job $_ | Select-Object -Last 2 }
 $jobs.Values | Remove-Job
+if ($ranges) {
+   $webp = @(Get-ChildItem $out -Recurse -Filter 'lamps_*.webp')
+   foreach ($w in $webp) { python -I -c "import sys; from PIL import Image; Image.open(sys.argv[1]).convert('RGB').save(sys.argv[2])" $w.FullName ([IO.Path]::ChangeExtension($w.FullName, '.png')); "picture: $([IO.Path]::ChangeExtension($w.FullName, '.png'))" }
+   if ($webp.Count -ne $ranges.Count) { "FAIL: $($webp.Count) of $($ranges.Count) pictures (see run<k>\pref\vpinball.log)"; exit 1 }
+   exit 0
+}
 $capJobs | Stop-Job -PassThru | Remove-Job   # close the caption windows with the runs
 Get-CimInstance Win32_Process -Filter "Name = 'pwsh.exe'" | Where-Object { $_.CommandLine -match 'Show-TestCaption' -and $_.CommandLine -match [regex]::Escape($out) } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }
 $pngs = @(Get-ChildItem $shots -Filter *.png); $blank = @($pngs | Where-Object Length -lt 5000).Count
@@ -353,6 +381,14 @@ if ($Suite) {   # the pre-install suite's own report (shot windows, n/N made, en
    python -X utf8 (Join-Path $PSScriptRoot 'plot_tracks.py') ($logs -join ';') $bg (Join-Path $out 'tracks') $checks
 }
 $plotCode = $LASTEXITCODE
+# lamps: every playfield lamp lit by the ROM, at its drawn place, in its colours (check_lamps.py; the harness's lamp watch)
+$lampArgs = @(($logs -join ';'), $spec, '--out', (Join-Path $out 'lamps.txt'))
+$rt = Join-Path (Split-Path $vpx.FullName) 'roundtrip'   # the built .vpx converted back (Build-Table step 5): its light colours
+if (Test-Path $rt) { $lampArgs += @('--pack', $rt) }
+if ($Scenario) { $lampArgs += @('--need', "$needLamps") }   # a scenario lights only what its shots light: only the lamps it names must be lit
+python -X utf8 (Join-Path $PSScriptRoot 'check_lamps.py') @lampArgs
+$lampCode = $LASTEXITCODE
+if ($lampCode -eq 2) { $lampCode = 0 }   # a build from before the lamp watch: nothing to check
 # every run's log, reviewed: script errors, dialogs, missing files and sounds, plugin errors (Gary, 2026-12-21: "you
 # should be looking at the logs after you run a test"). Only this test's runs, not older tags beside them
 ''
@@ -360,6 +396,7 @@ $runDirs = @($logSrc.Keys | Sort-Object | ForEach-Object { Join-Path $out "run$_
 $reviewCode = 0
 if ($runDirs) { & (Join-Path $PSScriptRoot 'Review-RunLogs.ps1') -RunDir $runDirs; $reviewCode = $LASTEXITCODE }
 if ($reviewCode) { 'LOG REVIEW FAILED: script errors or dialogs in this test (table above); the shot results may not mean what they say' }
-# exit: 1 = a shot FAILed (plot_tracks), else 3 = the log review found script errors or a dialog, else 0
+# exit: 1 = a shot (plot_tracks) or a lamp (check_lamps) FAILed, else 3 = the log review found script errors or a dialog, else 0
 if ($plotCode) { exit $plotCode }
+if ($lampCode) { exit $lampCode }
 exit $(if ($reviewCode) { 3 } else { 0 })

@@ -211,14 +211,16 @@
     {"name": "right inlane roll", "x": 743, "y": 1500, "vx": 0, "vy": 2, "expect": [5], "src": "mirror"},
     {"name": "left fast inlane", "x": 125, "y": 1480, "vx": 0, "vy": 14, "expect": [2], "src": "a fast ball down the left inlane onto the resting flipper (Gary: hop at the rail-to-flipper transfer); slow rolls showed none"},
     {"name": "right fast inlane", "x": 743, "y": 1480, "vx": 0, "vy": 14, "expect": [5], "src": "mirror"},
-    {"name": "trunk t25", "x": 230, "y": 1170, "vx": -12, "vy": -1.5, "expect": [25], "note": "M6: the left 3-bank, bottom to top, then the left ramp: lights and opens the trunk (r54: coil 10 pulsed when 25-27 were complete)"},
-    {"name": "trunk t26", "x": 230, "y": 1115, "vx": -12, "vy": -1.5, "expect": [26]},
-    {"name": "trunk t27", "x": 230, "y": 1065, "vx": -12, "vy": -1.5, "expect": [27]},
-    {"name": "trunk ramp", "x": 225, "y": 860, "vx": -1, "vy": -38, "expect": [34], "src": "up the flap and chute, round the U-turn, down the clear return and into the left inlane (Gary: the left ramp returns to the left inlane)", "note": "M6: left ramp after the 3-bank; measured, not checked: does it drop into the trunk (28)?"},
+    {"name": "trunk t25", "group": "trunk", "x": 230, "y": 1170, "vx": -12, "vy": -1.5, "expect": [25], "note": "M6: the left 3-bank, bottom to top, then the left ramp: lights and opens the trunk (r54: coil 10 pulsed when 25-27 were complete)"},
+    {"name": "trunk t26", "group": "trunk", "x": 230, "y": 1115, "vx": -12, "vy": -1.5, "expect": [26]},
+    {"name": "trunk t27", "group": "trunk", "x": 230, "y": 1065, "vx": -12, "vy": -1.5, "expect": [27]},
+    {"name": "trunk ramp", "group": "trunk", "x": 225, "y": 860, "vx": -1, "vy": -38, "expect": [34], "src": "up the flap and chute, round the U-turn, down the clear return and into the left inlane (Gary: the left ramp returns to the left inlane)", "note": "M6: left ramp after the 3-bank; measured, not checked: does it drop into the trunk (28)?"},
     {"name": "backdoor", "x": 430, "y": 85, "vx": -4, "vy": 0, "expect": [48], "note": "M6b: a slow ball rolling left behind the house drops through the back door into the cellar (48; the lock pulses 47 itself). r62: from y 45 it rolled above the hole into the left orbit"},
     {"name": "right orbit round", "x": 820, "y": 950, "vx": 0, "vy": -38, "expect": [81, 83, 32], "gate_open": 19, "smooth": true, "src": "M6.8: a right orbit with the control gate open (the ROM opens it 0.06 s after switch 83: r74 327.71 -> 327.77 s) goes round and down the left orbit"}
   ],
   "test": {
+    "skill_switch": 63,
+    "_skill_note": "The first ball served on the last copy is plunged and dropped through top lane 63 first: the ROM strobes lamp 183 (pop bumper flash) on a skill shot, a top lane as the first lane after a plunge (m6-rom-probe lp1/lp2), not on pop hits.",
     "repeat": 3,
     "rescue": [
       434,
