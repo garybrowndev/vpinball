@@ -70,6 +70,7 @@ proved the same by `check_play_same.py`. Pictures are compared in the player's o
 | L7 | Gargoyles, skull | Outline against two photos; Gary's eye |
 | L8 | Light: brightness, shadows, reflections | Speed still passes; Gary's eye |
 | L9 | Mechanical sounds: flippers, pops, slings, ball rolling, ramps, drop target, kickers, each positioned at the part that makes it. A first set is in the build since 2026-12-22 (`sounds.json`, made from the example table's own files). **Better source open:** `craft.md` 1.10 points to Fleep's sound set; read its licence before using any of it (`references/sound-sources.md`) | Every part in the list is heard, from its own place on the table; no missing-sound line in the log review; Gary's ear |
+| L11 | Backglass: the LE's translite on the cabinet's backglass screen, which gets nothing from this table so far (seen in the logs of M1 to M6.11, 2026-12-22), with the backbox speaker lights (lamps 220 to 255) in a strip on each side. The LCD keeps its own screen. `backglass.json`, `scripts/backglass.py` | The artwork is upright and undistorted; the lights follow the ROM; frame time with it stays within 0.2 ms of the time without it (`Measure-Speed.ps1`, both ways); Gary's eye |
 
 L1 alone changes the most. L4 needs the camera from L0. If a step fails on speed, it goes back before the next one starts.
 The limits are my proposal: 6 units is how well the photo itself fits (5.8 at worst), raised parts get 8.
