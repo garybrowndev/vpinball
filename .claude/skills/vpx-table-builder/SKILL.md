@@ -94,6 +94,10 @@ cabinet load check (#39); Gary's play pending. Details and receipts: `titles/eho
    `run<k>\dialogs.log` and `shots\dialog_*.png` (cabinet copies are not watched). Report every row to Gary, or fix it.
    Run it by hand on any folder: `pwsh -File scripts/Review-RunLogs.ps1 -RunDir <build\rN[\tag]>`. A new harmless line
    goes in its allowlist only with the reason.
+   **Pictures of the lamps in place:** `Play-Test.ps1 -Title <set> -Rev rN -LampShow '1-999,138-148'` lights each range of
+   lamp numbers from the script while the ROM boots and saves one 1080x1920 still per range (`lamps_<range>.png`). VPX
+   renders it off-screen, so it works while the RDP session is disconnected (window screenshots are blank then).
+   Shots that only work in a row on one copy take the same `"group"` in the spec (lesson 61).
 6. **Cabinet** (Gary's OK first, every time) - see "Cabinet rules". Copy set: `<stem>.vpx`, `.ini`, `.nix`
    (no `.vbs`: the pack's script is the only script source), launcher `Play <stem>.bat`, TEST-GUIDE row,
    setup-log entry, spike-tables inventory row. First boot of a set with no NVRAM opens Stern's Guided Setup: copy

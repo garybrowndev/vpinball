@@ -22,7 +22,7 @@ import re
 import sys
 
 sys.path.insert(0, os.path.dirname(__file__))
-from gen_table import lights_from_figure   # noqa: E402
+from gen_table import lamp_channels, lights_from_figure   # noqa: E402
 
 LINE = re.compile(r'AT ([\d.]+)s LAMP (\d+) (\S+) (-?[\d.]+),(-?[\d.]+) s=([\d.]+)')
 
@@ -41,7 +41,8 @@ def main():
     if not lf:
         print('lamps: the spec has no lights_file, nothing to check')
         return 0
-    want = {p['name']: p for p in lights_from_figure(os.path.join(os.path.dirname(a.spec), lf))}
+    # one entry per lamp number a part answers to (an RGB LED: three channels, one part)
+    want = {name: dict(p, lamp=n, part=p['name']) for p in lights_from_figure(os.path.join(os.path.dirname(a.spec), lf)) for n, name in lamp_channels(p)}
     seen = {}
     for lg in a.logs.split(';'):
         if not lg or not os.path.exists(lg):
@@ -72,7 +73,7 @@ def main():
             if d > a.tol:
                 why.append('at %.1f,%.1f, drawn at %d,%d (%.1f off)' % (g['x'], g['y'], p['x'], p['y'], d))
         if a.pack:
-            with open(os.path.join(a.pack, 'parts', name + '.json'), encoding='utf-8') as f:
+            with open(os.path.join(a.pack, 'parts', p['part'] + '.json'), encoding='utf-8') as f:
                 built = json.load(f)
             if (built['color'], built['color2']) != (c, c2):
                 why.append('built colours %06x/%06x, lights file %06x/%06x (BGR)' % (built['color'], built['color2'], c, c2))

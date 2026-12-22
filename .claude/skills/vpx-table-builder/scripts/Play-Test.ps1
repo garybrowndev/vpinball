@@ -27,8 +27,7 @@ param(
    [Alias('Machine')][ValidateSet('auto', 'server', 'cabinet')][string]$On = 'auto',   # -Machine works too ($Host is reserved)
    [int]$CabinetMax = 3,         # measured 2026-12-21 (SKILL.md "Cabinet test runs"): 3 copies hold real time, 4 don't
    [string]$SlotDir = 'F:\Spike2\builder\slots',
-   [int]$WndHeight = 640,       # SERVER copies: playfield window height (width = 9/16 of it); larger for pictures to look at
-   [string]$LampShow = '',      # SERVER copies: ranges of lamp numbers lit by the script in turn while the ROM boots, e.g. '1-999,138-148' (autotest.vbs ATLampShowStep); with -ShotEvery 1 this photographs the lamps in place. No lamp check in that run
+   [string]$LampShow = '',      # not a play test: pictures of the lamps in place. One SERVER run per range of lamp numbers, e.g. '1-999,138-148': the script lights the range while the ROM boots (autotest.vbs ATLampShowStep) and VPX saves one off-screen still (-CaptureAttract: works with the RDP session disconnected), run<k>\lamps_<range>.webp and .png
    [int]$MaxServerCopies = 3,   # Gary, 2026-12-21: at most 3 VPX on SERVER at once, all sessions counted (4 froze his RDP)
    [string]$Work = 'F:\Spike2\builder',
    [string]$Ini = 'F:\Spike2\builder\test\server-test.ini',
@@ -73,6 +72,8 @@ function Remove-Slot([int]$i) {
    try { if ((Get-Content $p -Raw | ConvertFrom-Json).pid -eq $PID) { Remove-Item $p } } catch { }
 }
 
+$ranges = @($LampShow -split ',' | ForEach-Object Trim | Where-Object { $_ })
+if ($ranges) { $Runs = $ranges.Count; $CabinetRuns = 0; $PSBoundParameters['Runs'] = $Runs; if (-not $Tag) { $Tag = 'lampshow' } }
 # --- which host runs each copy. -Runs / -CabinetRuns given: as given. Otherwise -Copies N (default 1) and -On:
 # server | cabinet | auto (default): free SERVER slots first, then the cabinet if it is free (no VPX there, no lock) up
 # to -CabinetMax (measured 3), and any rest waits for a SERVER slot. The cabinet is checked once, at the start.
@@ -249,8 +250,8 @@ for ($k = 0; $k -lt $Runs; $k++) {
                    -replace '(?m)^MaxFramerate = .*$', "MaxFramerate = $Fps" `
                    -replace '(?m)^PlayfieldWndX = .*$', "PlayfieldWndX = $x" `
                    -replace '(?m)^PlayfieldWndY = .*$', 'PlayfieldWndY = 40' `
-                   -replace '(?m)^PlayfieldWidth = .*$', "PlayfieldWidth = $([int]($WndHeight * 9 / 16))" `
-                   -replace '(?m)^PlayfieldHeight = .*$', "PlayfieldHeight = $WndHeight" `
+                   -replace '(?m)^PlayfieldWidth = .*$', 'PlayfieldWidth = 360' `
+                   -replace '(?m)^PlayfieldHeight = .*$', 'PlayfieldHeight = 640' `
                    -replace '(?m)^ScoreViewWndX = .*$', "ScoreViewWndX = $x" `
                    -replace '(?m)^ScoreViewWndY = .*$', 'ScoreViewWndY = 700' `
                    -replace '(?m)^ScoreViewWidth = .*$', 'ScoreViewWidth = 340' `
@@ -258,11 +259,25 @@ for ($k = 0; $k -lt $Runs; $k++) {
    $runIni = Join-Path $rd 'test.ini'
    Set-Content -Path $runIni -Value $txt -Encoding utf8
    $before = @(Get-Process VPinballX* -ErrorAction SilentlyContinue | ForEach-Object Id)
+   if ($ranges) {   # a still of the playfield 6 s in: the script lights the lamps from 3 s to 12 s
+      $capSpec = Join-Path $rd 'capture.json'
+      [ordered]@{ version = 1; table = $runVpx; mode = 'still'; hide = $true; startupWaitSeconds = 5
+         displays = @(@{ id = 'playfield'; width = 1080; height = 1920; file = (Join-Path $rd "lamps_$($ranges[$k]).webp") }) } | ConvertTo-Json -Depth 4 | Set-Content $capSpec -Encoding utf8
+      $jobs[$k] = Start-Job -ScriptBlock {
+         param($i, $spec, $n, $p, $show)
+         $env:AT_LAMPSHOW = $show
+         & pwsh -NoProfile -File $i -Command CaptureAttract -Source $spec -Ini $n -PrefPath $p -TimeoutSec 180 2>&1
+      } -ArgumentList $invoke, $capSpec, $runIni, (Join-Path $rd 'pref'), $ranges[$k]
+      $slotOf[$k] = $slot
+      "run${k}: lamps $($ranges[$k]), SERVER slot $slot"
+      for ($i = 0; $i -lt 5; $i++) { Start-Sleep -Seconds 1; Step-Watch }
+      continue
+   }
    $jobs[$k] = Start-Job -ScriptBlock {
-      param($i, $v, $n, $p, $sec, $shard, $shards, $show)
-      $env:AT_SHARD = $shard; $env:AT_SHARDS = $shards; $env:AT_LAMPSHOW = $show
+      param($i, $v, $n, $p, $sec, $shard, $shards)
+      $env:AT_SHARD = $shard; $env:AT_SHARDS = $shards
       & pwsh -NoProfile -File $i -Command Play -Source $v -Ini $n -PrefPath $p -TimeoutSec $sec 2>&1
-   } -ArgumentList $invoke, $runVpx, $runIni, (Join-Path $rd 'pref'), $Seconds, $k, $total, $LampShow
+   } -ArgumentList $invoke, $runVpx, $runIni, (Join-Path $rd 'pref'), $Seconds, $k, $total
    $slotOf[$k] = $slot
    $logSrc[$k] = Join-Path $rd 'pref\vpinball.log'
    # a caption window under the copy: which test item is running, in a plain sentence, and the time left (Gary,
@@ -288,6 +303,12 @@ while (@($jobs.Values | Where-Object State -eq 'Running').Count -or $cabLive) {
 Save-NewLog   # the last lines
 $jobs.Values | ForEach-Object { Receive-Job $_ | Select-Object -Last 2 }
 $jobs.Values | Remove-Job
+if ($ranges) {
+   $webp = @(Get-ChildItem $out -Recurse -Filter 'lamps_*.webp')
+   foreach ($w in $webp) { python -I -c "import sys; from PIL import Image; Image.open(sys.argv[1]).convert('RGB').save(sys.argv[2])" $w.FullName ([IO.Path]::ChangeExtension($w.FullName, '.png')); "picture: $([IO.Path]::ChangeExtension($w.FullName, '.png'))" }
+   if ($webp.Count -ne $ranges.Count) { "FAIL: $($webp.Count) of $($ranges.Count) pictures (see run<k>\pref\vpinball.log)"; exit 1 }
+   exit 0
+}
 $capJobs | Stop-Job -PassThru | Remove-Job   # close the caption windows with the runs
 Get-CimInstance Win32_Process -Filter "Name = 'pwsh.exe'" | Where-Object { $_.CommandLine -match 'Show-TestCaption' -and $_.CommandLine -match [regex]::Escape($out) } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }
 $pngs = @(Get-ChildItem $shots -Filter *.png); $blank = @($pngs | Where-Object Length -lt 5000).Count

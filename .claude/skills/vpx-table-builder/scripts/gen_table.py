@@ -410,8 +410,9 @@ def make_part(tpl_dir, p):
         # (the template's outline is elsewhere on its table, as with triggers).
         r = float(p.get('radius', 22))
         circle = [[p['x'] + r * math.cos(a * math.pi / 8), p['y'] + r * math.sin(a * math.pi / 8)] for a in range(16)]
-        part['dragpoints'] = dragpoints(part['dragpoints'][0], circle)
+        part['dragpoints'] = dragpoints(part['dragpoints'][0], p.get('outline', circle))   # outline: a shaped insert (an arrow)
         part['radius'] = float(p.get('falloff', r * 2))
+        part['falloff_power'] = float(p.get('falloff_power', 2.0))
         part['color'] = int(p.get('color', 4243711))
         part['color2'] = int(p.get('color2', p.get('color', 4243711)))   # color: outer (falloff); color2: centre
         part['intensity'] = float(p.get('intensity', 10))
@@ -428,19 +429,64 @@ def make_part(tpl_dir, p):
 # Colours are VPX's 0x00BBGGRR ints
 INSERT_COLOR = 255 + 192 * 256 + 64 * 65536        # warm yellow
 GI_COLOR = 255 + 220 * 256 + 180 * 65536           # warm white
-CHANNEL_COLOR = {'R': 255, 'G': 255 * 256, 'B': 255 * 65536}
+RGB_OFF_COLOR = 200 + 190 * 256 + 170 * 65536      # an unlit RGB insert: its clear plastic (BldRgbLed sets the colour once a channel lights)
 
 
 def vpx_color(h):
-    """'#rrggbb' -> VPX's 0x00BBGGRR int."""
-    r, g, b = (int(h[i:i + 2], 16) for i in (1, 3, 5))
+    """'#rrggbb' (a colour as seen on screen or in a photo) -> VPX's 0x00BBGGRR int for a light. VPX uses a light's colour
+    as linear light (src/utils/color.h convertColor: no gamma), so a screen colour is made linear first: given as is,
+    orange #ff7810 came out salmon and warm windows yellow (r88lp picture)."""
+    r, g, b = (round(255 * (int(h[i:i + 2], 16) / 255) ** 2.2) for i in (1, 3, 5))
     return r + g * 256 + b * 65536
+
+
+# One light per RGB LED. core.vbs sets State (0..1, the channel's brightness) on whatever sits in Lights(n): for a channel
+# that is a small object, which hands the level to its LED. VPX light colours are linear, so the levels go in as they are:
+# the colour is the mix scaled to full, the light's State its brightness.
+RGB_LED_VBS = """
+' an RGB LED: one light, its colour mixed from three lamp numbers (red, green, blue)
+Class BldRgbLed
+	Public Part
+	Private mR, mG, mB
+	Public Sub Channel(i, v)
+		Dim m, c
+		If i = 0 Then mR = v
+		If i = 1 Then mG = v
+		If i = 2 Then mB = v
+		m = mR
+		If mG > m Then m = mG
+		If mB > m Then m = mB
+		If m > 0 Then c = RGB(CInt(255 * mR / m), CInt(255 * mG / m), CInt(255 * mB / m)) Else c = %d
+		Part.Color = c : Part.ColorFull = c
+		Part.State = m
+	End Sub
+End Class
+Class BldRgbChannel
+	Public Led, Index, Name
+	Private mV
+	Public Property Let State(v) : mV = v : Led.Channel Index, v : End Property
+	Public Property Get State : State = mV : End Property
+	Public Property Get X : X = Led.Part.X : End Property
+	Public Property Get Y : Y = Led.Part.Y : End Property
+End Class
+Function BldRgbCh(led, i, n)
+	Dim o : Set o = New BldRgbChannel
+	Set o.Led = led : o.Index = i : o.Name = n
+	Set BldRgbCh = o
+End Function
+""" % RGB_OFF_COLOR
 
 
 def lights_from_figure(path):
     """Light parts from a lights file (titles/<set>/lights-*.json): figure readings plus the map to VPX units.
-    An 'a-b' range is one RGB LED: three overlapping lights in pure R, G, B (VPX adds them).
-    An entry's optional 5th element: "color"/"color2" ('#rrggbb', outer and centre: scripts/lamp_colors.py), "src"."""
+    An 'a-b' range is one RGB LED: one light part ('rgb': its three lamp numbers) whose colour the script mixes from the
+    three channels (BldRgbLed). Three overlapping lights do not add up: an insert light is opaque, the top one hides the
+    others, so every mixed colour showed as plain red or blue (r88lp picture).
+    Inserts are classic lights (an opaque plastic, its colour visible unlit). GI, flashers, floods and pop lamps have no
+    insert: bulb lights, a soft additive glow that fades to nothing at its edge.
+    An entry's optional 5th element: "color"/"color2" ('#rrggbb', outer and centre: scripts/lamp_colors.py), "src";
+    "at" [x, y] (VPX units: the drawn insert instead of the p22 label), "r" (its radius), "outline" (its corners),
+    "height" (a glow's height: above the toy that would hide it)."""
     f = load(path)
     m = f['map']
     out, seen = [], {}
@@ -454,30 +500,41 @@ def lights_from_figure(path):
             chans = list(zip(range(a, b + 1), 'RGB'))
         else:
             chans = [(int(num), None)]
-        for lamp, ch in chans:
+        if 'at' in extra:
+            x, y = extra['at']
+        for lamp, ch in chans[:1]:
             k = seen.get(lamp, 0)
             seen[lamp] = k + 1
             p = {'type': 'light', 'name': 'L%d' % lamp + ('_%d' % k if k else ''), 'lamp': lamp, 'x': x, 'y': y,
                  'src': extra.get('src', 'fig p22 label (%s,%s)' % (x22, y22))}
             if kind == 'window':   # a house window: a bulb at window height (it is on the toy, not in the playfield)
-                p.update(radius=14, falloff=60, intensity=10, bulb=True, height=extra.get('height', 100), color=INSERT_COLOR)
+                p.update(radius=14, falloff=30, intensity=8, bulb=True, height=extra.get('height', 100), color=INSERT_COLOR)
             elif kind == 'gi':
-                p.update(radius=30, falloff=140, intensity=4, color=GI_COLOR)
+                p.update(radius=110, falloff=110, intensity=6, bulb=True, height=extra.get('height', 30), color=GI_COLOR)
             elif kind == 'flash':
-                p.update(radius=30, falloff=120, intensity=25, color=16777215)
+                p.update(radius=140, falloff=140, intensity=25, bulb=True, height=extra.get('height', 40), color=16777215)
             elif kind == 'flood':
-                p.update(radius=30, falloff=160, intensity=15)
+                p.update(radius=180, falloff=180, intensity=10, bulb=True, height=extra.get('height', 60))
             elif kind == 'pop':
-                p.update(radius=40, falloff=90, intensity=15, color=16777215)
+                p.update(radius=90, falloff=90, intensity=12, bulb=True, height=extra.get('height', 60), color=16777215)
             else:
-                p.update(radius=18, intensity=12, color=INSERT_COLOR)
+                r = extra.get('r', 18)
+                p.update(radius=r, falloff=round(r * 1.3, 1), falloff_power=0.5, intensity=2.5, color=INSERT_COLOR)
+                if 'outline' in extra:
+                    p.update(outline=extra['outline'], falloff=round(1.1 * max(math.dist((x, y), q) for q in extra['outline']), 1))
             if ch:
-                p['color'] = CHANNEL_COLOR[ch]
+                p['rgb'] = [c for c, _ in chans]
+                p['color'] = p['color2'] = RGB_OFF_COLOR
             elif 'color' in extra:
                 p['color'] = vpx_color(extra['color'])
                 p['color2'] = vpx_color(extra.get('color2', extra['color']))
             out.append(p)
     return out
+
+
+def lamp_channels(p):
+    """The lamp numbers a light part answers to: [(lamp number, name in the lamp log)]. An RGB LED has three."""
+    return [(n, 'L%d' % n) for n in p['rgb']] if p.get('rgb') else [(p['lamp'], p['name'])]
 
 
 TEST_ITEMS = None   # set by build_script in test builds; main writes it beside the pack
@@ -669,13 +726,20 @@ def build_script(spec, autotest=False):
     lamps = {}
     for p in spec['parts']:
         if p['type'] == 'light':
-            lamps.setdefault(p['lamp'], []).append(p['name'])
+            if p.get('rgb'):   # an RGB LED: each channel is an object with a State, which mixes the light's colour
+                say('\tDim rgb%s : Set rgb%s = New BldRgbLed : Set rgb%s.Part = %s' % ((p['name'],) * 4))
+                for i, (n, name) in enumerate(lamp_channels(p)):
+                    lamps.setdefault(n, []).append('BldRgbCh(rgb%s, %d, "%s")' % (p['name'], i, name))
+            else:
+                lamps.setdefault(p['lamp'], []).append(p['name'])
     for n in sorted(lamps):   # core.vbs sets Lights(n).State to lamp n's level (UseLamps = 1)
         say('\tLights(%d) = Array(%s)' % (n, ', '.join(lamps[n])))
     if autotest:
         say('\tAutoTestStart')
     say('End Sub')
     say('')
+    if any(p.get('rgb') for p in spec['parts'] if p['type'] == 'light'):
+        g.extend(RGB_LED_VBS.strip('\n').split('\n') + [''])
     say("' the balls' switches again, once the machine runs (VPMU README: set the trough's switches again)")
     say('Sub BldTroughAgain')
     say('\tDim sw, i, n : sw = Array(%s)' % sws)

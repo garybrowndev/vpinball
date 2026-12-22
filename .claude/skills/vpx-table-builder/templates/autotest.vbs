@@ -333,7 +333,7 @@ Sub ATLampWatch
 	Next
 End Sub
 
-' Lamp show (Play-Test -LampShow "1-999,138-148"; environment AT_LAMPSHOW): pictures of the lamps in place. While the ROM
+' Lamp show (Play-Test -LampShow, one run per range; environment AT_LAMPSHOW): pictures of the lamps in place. While the ROM
 ' still boots (3 s to 12 s, before the coins; it drives no lamp then) each range of lamp numbers is lit by the script in
 ' turn for an equal share of the time, then all go dark. For looking only: that run's lamp watch is off.
 Dim atLampShow, atShowAt : atShowAt = -1
