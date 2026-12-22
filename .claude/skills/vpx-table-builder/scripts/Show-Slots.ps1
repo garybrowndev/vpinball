@@ -1,10 +1,10 @@
-# What every test slot is doing right now: the 3 SERVER slots and the 3 cabinet slots (Gary 2026-12-21: "there needs to
+# What every test slot is doing right now: the 2 SERVER slots and the 3 cabinet slots (Gary 2026-12-21: "there needs to
 # be a way to easily figure out what slots are running"). Read-only.
 #   pwsh -File Show-Slots.ps1            one table
 #   pwsh -File Show-Slots.ps1 -Watch 30  refresh every 30 s
 # Per copy: machine, slot, the run (build\<rev>\<tag>\run<k>), the item list it got (shard k of n, N items), the item it
 # is on (from its log), how long it has run, and an estimate of the time left from the run's item rate.
-param([int]$Watch = 0, [string]$SlotDir = 'F:\Spike2\builder\slots', [int]$ServerCap = 3, [int]$CabinetCap = 3)
+param([int]$Watch = 0, [string]$SlotDir = 'F:\Spike2\builder\slots', [int]$ServerCap = 2, [int]$CabinetCap = 3)
 $ErrorActionPreference = 'Stop'
 
 function Get-RunInfo([string]$log) {
@@ -43,8 +43,10 @@ function Show-Once {
             $folder = [regex]::Match($p.CommandLine, 'builder-tests\\([^\\]+)\\(run\d+)').Groups
             $log = $null
             if ($test) {   # elvira-r83-q1-<stamp>\run2 -> F:\...\build\r83\q1\run2\at.log
-                $parts = $folder[1].Value -split '-'
-                $log = Get-ChildItem 'F:\Spike2\builder' -Recurse -Depth 4 -Filter at.log -ErrorAction SilentlyContinue | Where-Object { $_.FullName -match "\\$($parts[1])\\$($parts[2])\\$($folder[2].Value)\\at\.log$" } | Select-Object -First 1 -ExpandProperty FullName
+                # <work>-<rev>-<tag>-<date>-<time>: the rev or the tag may hold a hyphen, so match the pair against the folders on disk
+                $pair = $folder[1].Value -replace '^[^-]+-', '' -replace '-\d{8}-\d{6}$', ''
+                $log = Get-Item ('F:\Spike2\builder\*\build\*\*\' + $folder[2].Value + '\at.log') -ErrorAction SilentlyContinue |
+                    Where-Object { $tag = $_.Directory.Parent; "$($tag.Parent.Name)-$($tag.Name)" -eq $pair } | Select-Object -First 1 -ExpandProperty FullName
             }
             $rows += [pscustomobject]@{ Machine = 'CABINET'; Slot = $(if ($test) { "$k"; $k++ } else { 'GARY' }); Pid = $p.ProcessId; Start = $p.CreationDate; Run = $(if ($test) { "$($folder[1].Value)\$($folder[2].Value)" } else { 'Gary is playing: no tests' }); Log = $log }
         }

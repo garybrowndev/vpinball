@@ -193,6 +193,7 @@ function Start-CabRuns {
          @(
             "`$env:AT_SHARD = '$k'; `$env:AT_SHARDS = '$Shards'; `$env:AT_VPW = '$Vpw'; `$env:AT_SUITE = '$(if ($Suite) { '1' })'"
             "Set-Location (Split-Path $(& $q $Exe))"
+            "`$env:AT_SCENARIO = $(& $q "$env:AT_SCENARIO")"
             "`$p = Start-Process -FilePath $(& $q $Exe) -ArgumentList $(& $q $vpxArgs) -PassThru"
             "`"started pid `$(`$p.Id) `$(Get-Date -Format s)`" | Set-Content $(& $q "$crd\launcher.log")"
             # the caption window beside this copy (Gary: he couldn't tell what the cabinet copies were doing), same session
