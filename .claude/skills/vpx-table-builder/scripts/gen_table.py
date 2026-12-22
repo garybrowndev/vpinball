@@ -368,7 +368,7 @@ def make_part(tpl_dir, p):
         part['width_top'] = float(p.get('width_top', p.get('width_bottom', 80)))
         part['type'] = int(p.get('ramp_type', 0))          # 0 flat (plastic), 1 4-wire, 2 2-wire, 3/4 3-wire, 5 1-wire
         part['left_wall_height'] = float(p.get('wall', 62))
-        part['right_wall_height'] = float(p.get('wall', 62))
+        part['right_wall_height'] = float(p.get('wall_right', p.get('wall', 62)))   # right = on the right going from the first point to the last
         part['left_wall_height_visible'] = float(p.get('wall_visible', 40))
         part['right_wall_height_visible'] = float(p.get('wall_visible', 40))
         part['visible'] = bool(p.get('visible', True))
