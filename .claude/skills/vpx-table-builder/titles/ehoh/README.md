@@ -16,9 +16,9 @@ Gary's choice for the first Claude-built table (2026-12-20). VPMU's README: "`eh
 | M6 and its shot sheet, Gary's answers | A released house ball (54, coil 15) comes out the left orbit | It goes out to the right, into the pops (seen twice on video). Gary remembered the left orbit; now "go with the video i think", and look for other exits too (2026-12-21) | rules.md D2, V2, V3 |
 | M4, M6 | A house ball that doesn't lock rolls back down the stairs | Only a weak shot does. A house that is not lit sends the ball left, down the left orbit. Gary agrees (2026-12-21) | rules.md D3 |
 | M6 | The control gate stays open 3 s after every manual plunge | It shuts early when 32 closes (within 0.15 s in 105 logged cases), and game launches get it too | rules.md D13 and "The gate and an auto launch" |
-| M5.2, M6 | The right ramp can't be made from the left flipper because target 74 blocks it | 74 and 75 stood in the wrong place. Both moved after M6.8 (see M6.9). The records hold no re-test of that ramp shot yet | `4678f51db`, `7f4f02cf1` |
+| M5.2, M6 | The right ramp can't be made from the left flipper because target 74 blocks it | 74 and 75 stood in the wrong place. Both moved after M6.8 (see M6.9). With them and the ramp's mouth as drawn (lesson 80) it works: left flipper, 65 % down the bat, 8 of 10 (r125m69) | `4678f51db`, `7f4f02cf1` |
 | M6.7 | Crypt: 10 in, 9 kicked out, 0 stuck | The test counted the coil, not the ball. The ball hit target 91 and rolled back into the hole. Fixed in M6.8 | lesson 64 |
-| M6 | Plunger `speed_fire` 150, and what each pull does | 240 since M6.8. The pulls are in the M6.8 section | `542145a95` |
+| M6 | Plunger `speed_fire` 150, and what each pull does | 240 in M6.8, 180 since M6.9. The pulls are in the M6.9 section | `542145a95` |
 | Flipper shots (r20), M3.1, M4.1, M4 | The bats are too short, 118 units against a real 147 | Two different lengths were compared: 118 is the length setting; the whole bat is 20.6 + 118 + 11.8 = 150, and VPW's 147 is that same sum. Shots in builds r8x to r9x ran at a median of 46 units per 10 ms; one real shot on video measured 49 | r89 `LeftFlipper.json`; craft.md (3-inch flipper); rules.md section 2 |
 
 ## Sources (on SERVER, never in the repo)
@@ -434,7 +434,7 @@ Known bad in #49: both orbits, as above. Also open from rules.md section 4: no p
 | Medium plunge | A softer pull | Behind the house into the back door |
 | Feel | F12, VPW physics On, then Off | Less stiff with On |
 
-## M6.9 (2026-12-21): both orbits, the garage lane and the plunges, in test (not installed)
+## M6.9 (2026-12-21): both orbits, the garage lane and the plunges; installed as #50
 
 - **Where the walls come from now:** the manual's rubber figure (p38), which is drawn without the ramps. Many lines of the switch figure (p17) that M6.5 to M6.8 built as walls are ramp flanges or the raised stair landing (lesson 68).
 - **Right orbit:** the lane, spinner 81, the crypt side and the top right arc are redrawn, so a ball goes round without a hit. The shooter lane opens into it through a one-way flap (`flaps` in the spec): a launched ball pushes past, an orbit ball rolls along it.
@@ -478,7 +478,7 @@ Known bad in #49: both orbits, as above. Also open from rules.md section 4: no p
   - Left orbit past the new wall end: 7 of 7 real right-flipper shots (74-78 %) go 32, 64 and into the pops.
   - Stairs lifted by the ROM (48 closed first): 4 of 4 balls roll under them into the cellar hole and come back out on coil 18.
 
-## Lamps and LEDs (2026-12-21), in test (not installed)
+## Lamps and LEDs (2026-12-21), in M6.9 (#50)
 
 Every playfield lamp is placed, coloured and lit by the ROM: 120 lamp numbers. `lights-p22.json` holds the data.
 
@@ -582,27 +582,54 @@ The generator follows the end angle by itself for the VPW flipper triggers and t
 both bats held up, ours drains 12 of 12 with this side's bat at 70 and at 74 (the other at 70). What the real game does then isn't known.
 
 
-## M6.9: results go here (not installed when this was written, 2026-12-21)
+## M6.9 results: installed as #50 (2026-12-21, 8:31 PM)
 
-<!-- Fill in at the install: rev, date, TEST-GUIDE row, suite report path, pass/fail per shot, what changed, known bad. -->
+- **Installed:** r126m69, commit `56e92fba7`, sha256 `9DC08A1A...FD49` (the cabinet's file has the same hash). Load check pass: ROM running,
+  0 script errors.
+- **Tested:** r125m69, the same table with the test harness (spec and generator hashes equal). VPW physics on, no script errors.
+- **Suite** (`build\r125m69\suite1\suite\report.md`): 15 of 19 shots pass, 3 fail, 1 is not required and was not made. All 24 plunges ended
+  where they should, and all 162 dropped balls found a way out. The later runs are on the same build.
 
-| Item | Result |
-|:--|:--|
-| Installed build, test build, row | |
-| Suite report | |
-| Left orbit, right orbit | |
-| House release, top-lane plunge | |
-| Garage lock | |
-| Known bad | |
+| Shot (real strokes) | Aim, down the bat | Suite | Later runs |
+|:--|:--|:--|:--|
+| Left orbit: 32, top lane, pops | Right, 77 % | 4 of 5 | |
+| Right orbit, gate open: 81, 83, 32 | Left, 82 % | 5 of 10 | 8 of 10 (`loop82`), 5 of 5 (`loopshut`) |
+| Right orbit, gate shut: into the top lanes | Left, 81.9 % | **3 of 10** at 83.5 % | 5 of 5 (`loopshut`) |
+| Left ramp | Right, 69 % | 3 of 5 | |
+| Right ramp | Left, 65 % | 8 of 10 | |
+| House, not lit: down the left orbit | Right, 50 % | 35 of 48 | |
+| House, lit: held, then 63 and the pops | Right, 50 % | 10 of 12 | 6 of 6 (`house-final2`, `house-final3`) |
+| Garage target 38 | Right, 61 % | 8 of 10 | 3 of 3 (`garageA`, `B`, `C`) |
+| Garage lock, target down | Right, 61 % | 7 of 10 | Three balls locked and let go in 3 of 3 games (same runs) |
+| Crypt | Left, 73 % | 6 of 10 | |
+| Crypt backhand | Right, at the pivot | 6 of 10 | |
+| Trunk targets 25, 26, 27 | Right, 85.5, 82.5, 81 % | 4 of 5, 5 of 10, 7 of 10 | |
+| Trunk lock, lid open | Right, 69 % | **2 of 10** at 70 % | 10 of 10, both balls out in 5 of 5 games (`trunk-final2`) |
+| Plunges: soft, top lanes, back door, full | Pull to 47, 51, 54, 62 | 6 of 6 each | |
+| For Sale target 68 | Left, 59.5 % | **2 of 10** | |
+| Right ramp backhand (not required) | Right, 12.5 % | 1 of 10 | |
 
-Tested on its own before the final suite:
+- **Feel items:** tap pass 10 of 10 and live catch 10 of 10 with VPW on (`physon`); live catch 0 of 10 with it off (`physoff`).
+- **Lights** (`lamps1`): 156 of 156 parts lit, none out of place. The trunk flash (187) came at both lid openings.
+
+**Known bad or open in #50:**
+- For Sale target and the right ramp backhand: very hard, as above.
+- A left ramp ball onto a held left flipper falls between the flippers (3 of 3 on r120in). M7 lowers the raised bat, see above.
+- A garage shot made while the locked balls come out can roll straight through (`garageB`, `garageC`).
+- The skill shot flash (183) is not proven with a plunger: three real plunges closed lane 64 and it stayed dark (`skillplunge`). It flashed 2 of 2
+  when the test dropped the ball into lane 63.
+- Bank targets 25-27 and 89-91 are 43 wide; the manual draws 47. The fix is `c5f932168`, not in #50 (lesson 85).
+- The plunger is weaker than in M6.8 (`speed_fire` 240 to 180). Whether that feels right is for Gary.
+- The house windows float until the house is built, and there is no art.
+- No play by Gary was on record when this was written (2026-12-21, evening).
+
+Tested on its own before that:
 - Gargoyle targets 74 and 75 at their drawn fronts (p38, LE photo). r95gt: head on 4 of 4, down the crypt alley 7 of 7, real
   left-flipper shots 71-72% down the bat reach the crypt 3 of 3 (`7f4f02cf1`), but 2 of those 3 hit target 74 first.
 - No more "sound was not found" at the first trough kick: core.vbs gives every ball stack placeholder sound names, and the
   generator now clears them (the table has no sounds yet). r98snd `snd1`, 90 s on SERVER: 2 trough kicks, 0 such lines; r95gt
   `g1`: 2 kicks, 1 line.
-- **Garage, before and after,** real right-flipper shots. r111's mouth was 59.8 units wide for a ball of 50, and the right wall covered
+- **Garage, how it was fixed,** real right-flipper shots. r111's mouth was 59.8 units wide for a ball of 50, and the right wall covered
   about half of the floor plate that p38 draws open: 0 of 16 shots at 60.5-63% locked (r112gl `find1`, same mouth), though a placed
-  ball got in. The fix opens it to 80.9 units, with target 38 further in. Merged table, rs23-ready `suite1`: 5 of 10 locked at 61%, and the
-  game let all three balls out. **Dropping the target first made only 3 of 10 (suite: FAIL),** at 61.5%. Pictures:
-  `build\r111\colliders\garage` and `build\r112gr\colliders\garage`.
+  ball got in. The fix opens it to 80.9 units, with target 38 further in. On r125m69: target 8 of 10, lock 7 of 10.
+  Pictures: `build\r111\colliders\garage` and `build\r112gr\colliders\garage`.
