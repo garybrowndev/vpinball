@@ -69,7 +69,7 @@ Dim atAimName, atAimPhase, atAimTry, atAimPct, atAimMissLo, atAimMissHi, atAimHi
 Dim atAimArmed, atAimFired, atAimFirstSw, atAimFire, atAimFireT, atAimP1, atAimP2, atAimMs, atAimFiredPct, atAimMsLo, atAimMsHi
 Dim atFireState : atFireState = ""
 Dim atAimRes, atAimU, atAimLast, atBackSince, atAimBalls, atCrowdSince, atFreed : atBackSince = 0 : atCrowdSince = 0 : atFreed = False
-Dim atAimOdd, atAimSkips, atAimTries, atAimCentre, atTrackRescued, atDropOn, atDropT0, atDropWhere, atDropY0, atDropSkipBack, atSuiteDone
+Dim atAimOdd, atAimSkips, atAimTries, atAimCentre, atTrackRescued, atDropOn, atDropT0, atDropWhere, atDropY0, atDropSkipBack, atSuiteDone, atAimNear, atAimSet, atAimReady : atAimSet = False : atAimReady = False
 atAimName = "" : atAimArmed = False : atAimFired = False : atAimFirstSw = -1 : atTrackRescued = False
 atDropOn = False : atDropSkipBack = False : atSuiteDone = False : atDropWhere = ""
 If atShards > 1 Then ATShardSplit
@@ -141,12 +141,12 @@ Sub ATShardSplit
 	Dim all, k, cnt, grp, g, mine : all = atTargets : cnt = 0 : Set grp = CreateObject("Scripting.Dictionary")
 	For k = 0 To UBound(all)
 		If Not grp.Exists(BldSweepGroup(all(k)(0))) Then grp.Add BldSweepGroup(all(k)(0)), grp.Count Mod atShards
-		If grp(BldSweepGroup(all(k)(0))) = atShard Then cnt = cnt + 1
+		If grp(BldSweepGroup(all(k)(0))) = atShard Or (atSuite And BldEveryCopy(all(k)(0))) Then cnt = cnt + 1   ' every copy: what a game offers once (the lit house)
 	Next
 	If cnt = 0 Then cnt = 1
 	ReDim mine(cnt - 1) : g = 0
 	For k = 0 To UBound(all)
-		If grp(BldSweepGroup(all(k)(0))) = atShard Then mine(g) = all(k) : g = g + 1
+		If grp(BldSweepGroup(all(k)(0))) = atShard Or (atSuite And BldEveryCopy(all(k)(0))) Then mine(g) = all(k) : g = g + 1
 	Next
 	If g = 0 Then mine(0) = all(0)
 	atTargets = mine
@@ -180,15 +180,16 @@ End Sub
 
 ' ---- suite: the shot-window search (see the top of this block) ----
 Sub AimBegin(n, am)
-	atAimName = n : atAimPhase = 0 : atAimTry = 0 : atAimPct = am(4) : atAimTries = 0
-	atAimMissLo = am(5) - 0.5 : atAimMissHi = am(6) + 0.5 : atAimHitMin = -1 : atAimHitMax = -1
+	atAimName = n : atAimPhase = 0 : atAimTry = 0 : atAimPct = am(4) : atAimTries = 0 : atAimNear = 0
+	atAimMissLo = am(5) - 0.5 : atAimMissHi = am(6) + 0.5 : atAimHitMin = -999 : atAimHitMax = -999
 	atAimRep = 0 : atAimRepHits = 0 : atAimFired = False : atAimSkips = 0 : atAimOdd = 0 : atAimMsLo = 0 : atAimMsHi = 0
 	Set atAimRes = CreateObject("Scripting.Dictionary")   ' 2 x pct -> "H" / "M": every judged try, for the window's holes
+	If am(8) <> -999 Then atAimPhase = 4 : atAimCentre = am(8) : ATLog "AIM " & Mid(n, 5) & " fixed at " & am(8) & " %: no search, only repeats"   ' a shot that changes the game (a lock, an open lid): a search would use it up
 	ATLog "AIM " & Mid(n, 5) & " begin: " & am(0) & " flipper, proof switch " & am(1) & ", aim point " & am(2) & "," & am(3) & ", first try " & am(4) & "%, range " & am(5) & "-" & am(6) & "%"
 End Sub
 
 Function AimPhaseName
-	AimPhaseName = Array("find", "low", "high", "fill", "rep")(atAimPhase)
+	AimPhaseName = Array("find", "low", "high", "fill", "rep", "near")(atAimPhase)
 End Function
 
 ' a % between two others on the 0.5 % grid the search uses (1 % of the bat is ~4 ms of roll: whole % missed windows, r76-suite-b)
@@ -221,11 +222,12 @@ Function AimJudge(am)
 	AimJudge = r
 End Function
 
-' record a try's result and pick the next % down the bat; -1 when this shot is finished
+' record a try's result and pick the next % down the bat; -999 when this shot is finished (a backhand's % is below 0:
+' with -1 for finished, no backhand was ever fired, rs9-map)
 Function AimNext(am, r)
 	Dim p, nm, k, best0, best1, run0, i, holes : p = atAimPct : nm = Mid(atAimName, 5)
-	AimNext = -1
-	If r = "SKIP" Or (r = "LOST" And atAimPhase < 4) Then
+	AimNext = -999
+	If r = "SKIP" Or (r = "LOST" And atAimPhase <> 4) Then
 		atAimSkips = atAimSkips + 1
 		If atAimSkips >= 5 Then ATLog "AIM " & nm & " ABORTED: " & atAimSkips & " tries in a row could not be judged" : Exit Function
 		AimNext = p : Exit Function   ' the same try again
@@ -238,8 +240,8 @@ Function AimNext(am, r)
 		Else
 			If r = "HIT" Then atAimRes(CLng(p * 2)) = "H" Else atAimRes(CLng(p * 2)) = "M"
 			If r = "HIT" Then
-				If atAimHitMin < 0 Or p < atAimHitMin Then atAimHitMin = p : atAimMsLo = atAimMs
-				If atAimHitMax < 0 Or p > atAimHitMax Then atAimHitMax = p : atAimMsHi = atAimMs
+				If atAimHitMin = -999 Or p < atAimHitMin Then atAimHitMin = p : atAimMsLo = atAimMs
+				If atAimHitMax = -999 Or p > atAimHitMax Then atAimHitMax = p : atAimMsHi = atAimMs
 			ElseIf atAimPhase = 0 Then
 				If r = "EARLY" And p > atAimMissLo Then atAimMissLo = p
 				If r = "LATE" And p < atAimMissHi Then atAimMissHi = p
@@ -255,13 +257,12 @@ Function AimNext(am, r)
 	Do
 		Select Case atAimPhase
 			Case 0
-				If atAimHitMin >= 0 Then
+				If atAimHitMin > -999 Then
 					atAimPhase = 1
 				ElseIf atAimTry = 0 Then
 					AimNext = am(4) : Exit Function
 				ElseIf atAimMissHi - atAimMissLo <= 0.5 Or atAimTries >= 14 Then
-					ATLog "AIM " & nm & " NO WINDOW: no hit in " & atAimTry & " tries (early up to " & atAimMissLo & "%, late from " & atAimMissHi & "%)"
-					Exit Function
+					atAimPhase = 5
 				Else
 					AimNext = AimMid(atAimMissLo, atAimMissHi) : Exit Function
 				End If
@@ -275,14 +276,14 @@ Function AimNext(am, r)
 					If Not atAimRes.Exists(k) Then AimNext = k / 2 : Exit Function
 				Next
 				' the longest run of hits (untried points between two hits count as hits); its middle is where the repeats go
-				best0 = -1 : best1 = -2 : run0 = -1 : holes = ""
+				best0 = 0 : best1 = -1 : run0 = -999 : holes = ""   ' (below 0 %: a backhand, the ball hit before it is level with the pivot)
 				For k = CLng(atAimHitMin * 2) To CLng(atAimHitMax * 2)
 					If atAimRes.Exists(k) Then
 						If atAimRes(k) = "H" Then
-							If run0 < 0 Then run0 = k
+							If run0 = -999 Then run0 = k
 							If k - run0 > best1 - best0 Then best0 = run0 : best1 = k
 						Else
-							run0 = -1 : holes = holes & " " & (k / 2)
+							run0 = -999 : holes = holes & " " & (k / 2)
 						End If
 					End If
 				Next
@@ -290,8 +291,26 @@ Function AimNext(am, r)
 				atAimPhase = 4
 				ATLog "AIM " & nm & " window " & atAimHitMin & "-" & atAimHitMax & " % (" & atAimMsLo & "-" & atAimMsHi & " ms after the bat dropped), width " & (atAimHitMax - atAimHitMin + 0.5) & " %, centre " & atAimCentre & " %, holes" & IIf(holes = "", " none", holes) & ", " & atAimOdd & " tries off the pattern" & IIf(atAimMissLo < am(5), ", low edge at the range limit", "") & IIf(atAimMissHi > am(6), ", high edge at the range limit", "")
 			Case 4
-				If atAimRep >= am(7) Then ATLog "AIM " & nm & " repeats " & atAimRepHits & "/" & atAimRep & " at " & atAimCentre & " %" : Exit Function
-				AimNext = atAimCentre : Exit Function
+				' the same % scatters (builder, 2026-12-21: a hit rate over more repeats, not one exact aim point): the centre and 0.5 %
+				' either side in turn, about 1.6 ms (a real Fish Tales' button to coil took 0.8-4.2 ms, tiltforums 3212 #52). All hit: enough; else twice as many
+				If atAimRep >= am(7) And (atAimRepHits = atAimRep Or atAimRep >= 2 * am(7)) Then ATLog "AIM " & nm & " repeats " & atAimRepHits & "/" & atAimRep & " at " & atAimCentre & " %" : Exit Function
+				AimNext = atAimCentre + Array(0, 0.5, -0.5)(atAimRep Mod 3)
+				If AimNext < am(5) Then AimNext = am(5)
+				If AimNext > am(6) Then AimNext = am(6)
+				Exit Function
+			Case 5   ' near: early and late met without a hit. The same % does not land in the same place each time (rs8-trial: 47
+				' units apart at y 900), so one try at each % can step over the shot: try the points round the meeting place
+				If atAimHitMin > -999 Then
+					atAimPhase = 1
+				ElseIf atAimNear > 8 Then
+					ATLog "AIM " & nm & " NO WINDOW: no hit in " & atAimTry & " tries (early up to " & atAimMissLo & "%, late from " & atAimMissHi & "%)"
+					Exit Function
+				Else
+					AimNext = Array(0, 0.5, -0.5, 1, 0, 0.5, -1, 1.5, 0)(atAimNear) + atAimMissLo : atAimNear = atAimNear + 1
+					If AimNext < am(5) Then AimNext = am(5)
+					If AimNext > am(6) Then AimNext = am(6)
+					Exit Function
+				End If
 		End Select
 	Loop
 End Function
@@ -501,6 +520,25 @@ End Sub
 Function ATState(bl)
 	ATState = " at " & Round(bl.X, 2) & "," & Round(bl.Y, 2) & " v " & Round(bl.VelX, 3) & "," & Round(bl.VelY, 3) & " spin " & Round(bl.AngMomX, 1) & "," & Round(bl.AngMomY, 1) & "," & Round(bl.AngMomZ, 1)
 End Function
+' a lock behind a post (spec test.lock_watch: a box where a ball rests, and the box it leaves through): which shot locked each
+' ball, and whether every one of them comes out: "LOCK garage in", "LOCK garage out"
+Dim atLocked : Set atLocked = CreateObject("Scripting.Dictionary")
+Sub ATLockWatch(bl, s)
+	Dim w : w = BldLockWatch
+	If UBound(w) < 0 Then Exit Sub
+	If bl.X > w(1) And bl.Y > w(2) And bl.X < w(3) And bl.Y < w(4) Then
+		If Not atLocked.Exists(bl.ID) And Sqr(bl.VelX ^ 2 + bl.VelY ^ 2) < 0.5 Then
+			atLocked(bl.ID) = s
+			ATLog "LOCK " & w(0) & " in: ball " & bl.ID & " at " & CInt(bl.X) & "," & CInt(bl.Y) & " after " & atLastItem & " (" & atLocked.Count & " locked)"
+		End If
+	ElseIf atLocked.Exists(bl.ID) Then
+		If bl.X > w(5) And bl.Y > w(6) And bl.X < w(7) And bl.Y < w(8) Then
+			atLocked.Remove bl.ID : ATLog "LOCK " & w(0) & " out: ball " & bl.ID & " at " & CInt(bl.X) & "," & CInt(bl.Y) & " (" & atLocked.Count & " locked)"
+		ElseIf bl.Y > w(8) Then
+			atLocked.Remove bl.ID : ATLog "LOCK " & w(0) & " left another way: ball " & bl.ID & " at " & CInt(bl.X) & "," & CInt(bl.Y) & " (" & atLocked.Count & " locked)"
+		End If
+	End If
+End Sub
 ' how much a ball rolls along its own path: 0 slides, 1 rolls, below 0 spins backwards (the scenario's "roll", the other way round)
 Function ATRoll(bl)
 	Dim v2 : v2 = bl.VelX ^ 2 + bl.VelY ^ 2 : ATRoll = 0
@@ -533,6 +571,7 @@ Sub TrackTimer_Timer
 		ElseIf atStill.Exists(bl.ID) Then
 			atStill.Remove bl.ID
 		End If
+		ATLockWatch bl, s
 		' TRAPPED: moving, but inside a 120-unit circle for 8 s (a ball bouncing between pops forever, lesson 39); a ball at a
 		' place it rests by design (locks, kickers, the plunger) is not trapped
 		If ATRestSpot(bl) Then
@@ -681,7 +720,12 @@ Sub FlipTimer_Timer
 					atFireState = ""
 					If UBound(b) >= 0 Then atFireState = ATState(b(a))   ' read before the bat moves: what differs between two shots at the same %
 					ATBat atFlipSide, True : atFlipStage = 2 : atFlipT = s : atItemT0 = s : atFlipExit = False : atFlipFrac = frac
-					If BldShotGate("flip:" & atFlipSide & ":" & atFlipDelay) Then atGateHold = 3000 : ATGateOpen
+					If atAimName <> "" Then   ' a suite shot opens the gate only when its spec says so
+						Dim af : af = BldAim(atAimName) : BldShotPrep atAimName
+						If af(11) Then atGateHold = 3000 : ATGateOpen
+					ElseIf BldShotGate("flip:" & atFlipSide & ":" & atFlipDelay) Then
+						atGateHold = 3000 : ATGateOpen
+					End If
 					ATLog "fire " & atFlipSide & " with the ball " & Round(frac * 100) & "% down the bat (wanted " & atFlipDelay & "%)" & atFireState
 				End If
 			Case 2
@@ -858,12 +902,22 @@ Sub AutoTestTimer_Timer
 					End If
 					If Left(tg(0), 4) = "aim:" Then   ' a suite shot: judge the last try (its ball is back), pick the next
 						am = BldAim(tg(0))
-						If atAimName <> tg(0) Then
+						If atAimSet Then   ' the switches that qualify this try are closed: now the ball
+							atAimSet = False : np = atAimPct
+						ElseIf atAimName <> tg(0) Then
 							AimBegin tg(0), am : np = AimNext(am, "")
 						Else
 							np = AimNext(am, AimJudge(am))
 						End If
-						If np < 0 Then   ' this shot is finished: the next item, next time round
+						If np <> -999 And am(9) <> "" And Not atAimReady Then   ' closed again before every try: a ball in the trunk shuts its lid
+							Dim asw, ai : asw = Split(am(9), ",")
+							For ai = 0 To UBound(asw) : vpmTimer.AddTimer 1 + 400 * ai, "vpmTimer.PulseSw " & asw(ai) & "'" : Next
+							ATLog "first: switches " & am(9) & " closed as if hit, then " & am(10) & " s"
+							atAimSet = True : atAimReady = True : atAimPct = np : atBallSince = s - 3 + 0.4 * (UBound(asw) + 1) + am(10)
+							Exit Sub
+						End If
+						atAimReady = False
+						If np = -999 Then   ' this shot is finished: the next item, next time round
 							atAimName = "" : atTarget = atTarget + 1 : atBallSince = s - 3 : tg = Empty
 						Else
 							atAimPct = np : atAimTry = atAimTry + 1 : atAimFired = False : atTrackRescued = False
@@ -879,7 +933,7 @@ Sub AutoTestTimer_Timer
 						If Left(tg(0), 4) = "aim:" Then
 							atFlipSide = am(0) : atFlipDelay = atAimPct
 						Else
-							atFlipSide = Mid(tg(0), 6, 1) : atFlipDelay = CInt(Mid(tg(0), 8))
+							atFlipSide = Mid(tg(0), 6, 1) : atFlipDelay = CDbl(Mid(tg(0), 8))
 						End If
 						atFlipX = tg(1) : atFlipY = tg(2)
 						ATBat atFlipSide, True : atFlip = True : atFlipStage = -1 : atFlipT = s

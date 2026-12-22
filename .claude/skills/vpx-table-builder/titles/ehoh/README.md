@@ -393,7 +393,14 @@ small ball model) and the manual's drawings (`m6-mechs-notes.md`), not from gues
 - **Trunk mouth:** at floor level the trunk's back end is open to the playfield, between the end of the left orbit's wall and the sleeve post by target 27 (p38; Stern photos da023d5c, 89847500, b03fc639). A lucky ball that rolls in and stays locks there with the lid shut.
 - **Trunk eject (coil 11):** out of that mouth, up and right along the drawn slot, toward the pops. The designers say the same on the reveal stream (R4, 22:13).
 - **Estimates:** landing 75 high (5.30 side view), roof 140, eject speed 30. No source gives the last two.
-- **Proof (r105hs, three separate games, placed balls at real flipper speeds 33-48):** lit house 43, 54, coil 15, 63 and the pops 3 of 3. Unlit house 43, 32 in 9 of 9 (3 per game: from the left flipper, the right flipper, and a slower one). A weak shot (18) back down the stairs 3 of 3. Two lucky trunk balls 28 then 29, lid shut, 3 of 3 games; coil 11 then fired once per ball.
+- **Bottom of the left orbit:** the wall now ends on the drawn edge of the guide (p38), and the trunk's sleeve post is a round rubber post. Every ball that comes down the lane reaches the left flipper (x 307-324 at y 1690 in the r108hs games).
+- **Proof (r108hs, three separate games):**
+  - Lit house: 43, 54, coil 15, then 63 and the pops: 3 of 3.
+  - Unlit house: 43, 32: 6 of 6 placed at flipper speed, and 4 of 4 real flipper shots that reached the stairs (50 % down the bat, either flipper). One more left-flipper shot hit gargoyle target 46; one right-flipper try was skipped by the harness.
+  - Weak shot: back down the stairs 3 of 3.
+  - Lucky trunk balls with the lid shut: 28, then 29: 3 of 3. Coil 11 then fired once per ball; the first ball went straight into the pops 3 of 3.
+  - Next to it, on r107hs: left ramp 2 of 2, back door 2 of 2, garage 2 of 2, lit trunk by the left ramp 1 of 1.
+- **Not checked:** the diverter when the ROM lights the house again later in a game, and the stairs with the lip lifted (cellar) on their new line.
 
 ## Lamps and LEDs (2026-12-21), in test (not installed)
 
@@ -445,5 +452,5 @@ passes, no script errors in any run.
 - **The same shot scatters more with VPW's flipper values** (measured by the builder-tests session, rs9v-mix2, 50 crypt shots at 73 %
   of the left bat, spread where they cross y 1050): 0.8 with the old values, 7.5 with coil ramp-up 2.5 alone, 11.4 with strength 3250
   and torque damping 0.375 alone, 3.4 with all of them and VPW's script. That equals 1-3 ms of timing. VPW's values stay.
-- **Open:** 6 of the 8 dampened post rings sit where no ball can touch them (lesson 69).
+- **Open:** 6 of the 8 dampened post rings sit where no ball can touch them (lesson 76).
 - **Not done from m7-physics-plan.md:** ramp elasticity (zCol_Ramp), sling material, SlingshotCorrection. Inlane speed limits: tried, see above.
