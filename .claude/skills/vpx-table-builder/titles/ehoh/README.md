@@ -726,9 +726,13 @@ both bats held up, ours drains 12 of 12 with this side's bat at 70 and at 74 (th
 - **Lights** (`lamps1`): 156 of 156 parts lit, none out of place. The trunk flash (187) came at both lid openings.
 
 **Known bad or open in #50:**
-- For Sale target and the right ramp backhand: very hard, as above.
+- For Sale target: very hard, as above.
 - A left ramp ball onto a held left flipper falls between the flippers (3 of 3 on r120in). M7 lowers the raised bat, see above.
-- A garage shot made while the locked balls come out can roll straight through (`garageB`, `garageC`).
+- **Right as they are, not bugs:**
+  - The right ramp backhand goes in now and then: 1 of 10 here, 3 of 15 on M6.10's ramp. Gary says about 1 in 10 on the real one. Making it easier would be wrong.
+  - A garage shot made while the last locked ball comes out can roll straight through. The game itself holds the post down for about 1.56 s then
+    (coil 13 on 91.60 to 93.16 s in `garageB`, 92.00 to 93.56 s in `garageC`) and the ball crossed 41, 40 and 39 inside that time. A real machine
+    runs the same code on the same post. Before that, each drop lasts about 0.4 s and a ball stays locked.
 - The skill shot flash (183) is not proven with a plunger: three real plunges closed lane 64 and it stayed dark (`skillplunge`). It flashed 2 of 2
   when the test dropped the ball into lane 63.
 - Bank targets 25-27 and 89-91 are 43 wide; the manual draws 47. The fix is `c5f932168`, not in #50 (lesson 85).
