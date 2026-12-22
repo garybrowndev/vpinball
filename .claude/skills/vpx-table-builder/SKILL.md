@@ -195,6 +195,7 @@ pwsh -File scripts/Suite-Test.ps1 -Title ehoh -Rev r77                # run_in_b
 - `suite.only` (prefix list, like `test.only`) trims the suite for a quick check of one shot; never install on that.
 - Copies: `Suite-Test.ps1 -Copies 6` (default) runs `Play-Test.ps1 -Copies N -Machine auto -Suite`: free cabinet slots
   first, then SERVER's (3 each, all sessions counted), with the global slot claims, so windows never stack.
+  Copy 0 only runs on the cabinet and has all the plunges: the plunger's timing needs the game's CPU at full speed.
   Copies split the items by name (a shot and all its tries on one copy) and quit when their list is done ("suite done").
   Trials: `suite.only` and a lower `repeat`, a few minutes on 2-3 copies.
 - **Start spots**: for every failed shot, kicker that kept a ball and trap, the report gives the ball's place and speed just
