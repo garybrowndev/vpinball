@@ -149,6 +149,9 @@ three ramps, VPW physics, and the crypt, house, trunk and garage driven by the R
      `gate_by_rom` leaves the gate to the game and picks the expected path by whether it was open when the ball got there.
    - `test.lock_watch`: a lock behind a post (its coil, optos, ball count, the box it fills and the box its balls leave
      through). The test logs `LOCK <name> in/out`, leaves locked balls alone and reports each release as PASS or FAIL.
+   - `locks` entries: a trigger the ball rolls over. `enable` = only while a coil or motor says so; `max_speed` = a slower ball goes in at once, a faster one
+     passes; `catch_still` = a ball that comes to rest in it goes in 0.1 s later. For a pocket whose walls stop the ball use `max_speed` 1, or balls that are
+     bouncing back out get locked too (Elvira's trunk mouth). Test each lock with a second ball in play (lesson 92).
    - `multi_ball: true` on an opto trigger that a second ball can enter before the first has left: it opens when the last one leaves.
    - `roll` on a shot: 0 slides, 1 rolls. A real flipper ball slides just off the bat, half rolls at mid table and rolls
      fully in the lanes; a placed ball without spin loses about three times as much speed there. Default 0.55 for fast
