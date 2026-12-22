@@ -37,7 +37,7 @@ function Invoke-CabCmd([string]$Line) {
 function Get-CabVpx {
    # throws when the cabinet can't be asked: "no VPX" is only ever an answer, never a failed check (lesson 40)
    for ($try = 1; ; $try++) {
-      try { return @(Get-CimInstance -CimSession (Connect-Cab) Win32_Process -Filter "Name LIKE 'VPinball%'" -ErrorAction Stop) }
+      try { return @(Get-CimInstance -CimSession (Connect-Cab) Win32_Process -Filter "Name LIKE 'VPinball%'" -Property Handle, Name, ProcessId, CommandLine -ErrorAction Stop) }
       catch { if ($try -ge 3) { throw }; $script:CabCim = $null; Start-Sleep 1 }   # a dropped connection: connect again
    }
 }
@@ -133,14 +133,14 @@ function Repair-CabOrphans([string]$Cabinet = 'virtualpin', [string[]]$Roots = $
    }
 }
 
-# One try for a cabinet slot (Play-Test calls it about every 5 s): Slot >= 0, or Why not. Cheapest checks first: lock, request
+# One try for a cabinet slot (Play-Test calls it every 5 s while it is first in line for the cabinet): Slot >= 0, or Why not. Cheapest checks first: lock, request
 # and line from the files, then who runs VPX there, then the claim under the mutex. Never throws; Down = no answer for 5 min.
 function Request-CabSlot([long]$Ticket, [string]$Run, [int]$K, [string]$Label, [int]$Cap, [int]$Seconds) {
    $no = { param($w) [pscustomobject]@{ Slot = -1; Why = "cabinet: $w"; Down = [bool]($script:CabDownSince -and ((Get-Date) - $script:CabDownSince).TotalMinutes -ge 5) } }
    if ((Get-Date) -lt $script:CabNextLook) { return & $no 'can''t be reached' }
    try {
       if ((Get-Date) -ge $script:CabNextHeal -or @(Get-SlotClaims 'cab' | Where-Object { -not $_.Live }).Count) {   # a dead run's copies, slots and lock never clear by waiting
-         $script:CabNextHeal = (Get-Date).AddSeconds(60)
+         $script:CabNextHeal = (Get-Date).AddMinutes(3)
          Repair-CabOrphans | ForEach-Object { Write-Host "cabinet: $_" }
       }
       if (-not $script:CabId) { $script:CabId = ($Label -replace '[^\w.-]+', '-') + '-' + (Get-Date -Format 'yyyyMMdd-HHmmss') }
