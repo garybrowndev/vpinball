@@ -470,6 +470,9 @@ numbers and `Table1.Friction` play no part (lesson 83 has every number and what 
 - **Never ask Gary to test something that hasn't passed** (Gary, 2026-12-21; lesson 82). Everything on his list has passed on the exact
   build he gets, with VPW physics on. A failing item is fixed first, or named as not working and left out of the questions.
 - New file names only. Never overwrite a cabinet table, never edit the live Tables folder in place.
+- **The spec is the only source.** Gary may tune a finished build with the `vpx-table-editor` skill ("flippers softer"; `../vpx-table-editor/references/tune-builder-table.md`).
+  What he likes there also goes into `titles/<set>/spec.json`, with his words and the date in the part's `src` (a table value: a `_..._note` beside it), before the next build, or that
+  build loses it. The page says which key; where it says "no key yet" (flipper strength, slingshot force), give the generator one first.
 - Never point `-Convert`/`-Audit`/`-Play` at the cabinet: `Invoke-Vpx.ps1` refuses `Z:\`, `\\virtualpin\` and the
   OneDrive Tables path.
 - Every VPX command line runs with a timeout and kill (`Invoke-Vpx.ps1`): a failed load or a script `MsgBox` is modal.
@@ -638,7 +641,7 @@ copies per play test. Re-measure after a VPX, VPMU or table change that adds loa
 | `scripts/blender_preview.py` | Lit picture of a finished toy from any side, moving parts turned as asked (Blender, headless): shows what the photo cameras cannot |
 | `scripts/rectify_photo.py` | Map an overhead playfield photo onto VPX units (homography from point pairs) and blend it with the figure |
 | `scripts/render_figure.py` | Render a manual figure at 1 px per VPX unit, plus a gridded copy for reading positions |
-| `scripts/Play-Test.ps1` | The play test: `-Copies N` placed automatically (the first free slot on either machine), or `-Runs` SERVER copies plus `-CabinetRuns N` on the cabinet, screenshots (SERVER), load, frame rate (cabinet), real-time ratio, then `plot_tracks.py`. **`-Scenario '<name>: x,y vx,vy ...'`** runs only the situations you name, with no rebuild, and prints each path (step 5) |
+| `scripts/Play-Test.ps1` | The play test: `-Copies N` placed automatically (the first free slot on either machine), or `-Runs` SERVER copies plus `-CabinetRuns N` on the cabinet, screenshots (SERVER), load, frame rate (cabinet), real-time ratio, then `plot_tracks.py`. **`-Scenario '<name>: x,y vx,vy ...'`** runs only the situations you name, with no rebuild, and prints each path (step 5). `-Real`: a load check of the finished table itself, without the harness |
 | `scripts/Show-Slots.ps1` | What every test slot on both machines is doing now, who waits in line, who has asked for the cabinet alone; read-only, `-Watch 30` refreshes |
 | `scripts/Measure-Speed.ps1` (+ `speed_report.py`) | **Speed of a build on the cabinet at Gary's real settings, 4K** (looks steps, `titles/<set>/looks-speed.md`): graphics ms per frame, frame rate and late frames in attract mode, with all lamps lit and in a game. Copies only, all three cabinet slots held, his files hashed before and after; `-Set 'Player\|DynamicAO = 0'` tries one setting. Use it instead of `pm-audit.ps1`, which edits the live `.ini` and leaves the LCD's share out |
 | `scripts/speed_pack.py` (+ `Measure-Speed.ps1 -Plan`, `speed_report.py --phases`) | **What each part of the picture costs:** a test copy of a build that lights all lamps, rolls one ball and switches one effect or group of parts off at a time. `-Plan` runs any test copies, with settings in the copy's own `.ini`, at most 5 min in one go; `-WaitMinutes` asks for the cabinet as an install does. Means hold to 0.02 ms |

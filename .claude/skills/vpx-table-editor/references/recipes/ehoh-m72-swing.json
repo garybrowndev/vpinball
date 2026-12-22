@@ -1,0 +1,12 @@
+{
+  "_about": "Example for references/tune-builder-table.md: Elvira, Claude M7.2 (build r207m72), the bat's bounce while it swings from 0.6 to 0.75, the middle try between the softer flipper and VPW's own 0.88. Made 2026-12-22 to prove the page; Gary has not asked for this value.",
+  "script": [
+    {"find": "Dim BldStrokeEl : BldStrokeEl = 0.6\r\n", "replace": "Dim BldStrokeEl : BldStrokeEl = 0.75   ' EDIT 2026-12-22 (vpx-table-editor): was 0.6\r\n",
+     "why": "The bat knocks the ball harder on its way up. Every aim moves: measure them again"}
+  ],
+  "test_script": [
+    {"find": "\tIf BldStrokeEl > 0 Then Flipper.Elasticity = BldStrokeEl   ' ADAPTED\r\n",
+     "replace": "\tIf BldStrokeEl > 0 Then Flipper.Elasticity = BldStrokeEl   ' ADAPTED\r\n\tATLog \"TUNE bat as it starts to swing: elasticity \" & Round(Flipper.Elasticity, 3)\r\n",
+     "why": "Test twin only: the value the engine has at that moment, read back from the part"}
+  ]
+}

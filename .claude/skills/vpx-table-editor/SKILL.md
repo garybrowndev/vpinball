@@ -1,6 +1,6 @@
 ---
 name: vpx-table-editor
-description: Change an existing Visual Pinball X table for Gary, as close to one shot as possible - add or move a part (spinner, target, trigger, wall, ramp), rewire a switch to the real game code, fix a toy that never scores, stop leftover script that makes lights flash or costs frames - on an EDIT copy, never the original. Gathers the sources itself (manual, switch lists, a reference table), unpacks the .vpx to JSON with VPX's own -Convert, edits from a recipe, rebuilds, proves offline, then proves each edit with a self-playing test of the real ROM on SERVER, and only then uses the cabinet for one load check and Gary's play. Use when Gary says a table is missing a part, a shot scores the wrong thing, a mode can't progress, inserts flash, a table runs under 144 fps, "add a spinner here", "wire this to switch N", or asks Claude to edit/fix/author an existing .vpx. Not for a table from scratch (vpx-table-builder) or adding downloaded tables to the cabinet (spike-tables).
+description: Change an existing Visual Pinball X table, as close to one shot as possible - add or move a part (spinner, target, trigger, wall, ramp), rewire a switch to the real game code, fix a toy that never scores, stop leftover script that makes lights flash or costs frames - on an EDIT copy, never the original. Gathers the sources itself (manual, switch lists, a reference table), edits the unpacked .vpx from a recipe, rebuilds, proves each edit with a self-playing test of the real ROM on SERVER, and only then uses the cabinet for one load check and Gary's play. Use when Gary says a table is missing a part, a shot scores the wrong thing, a mode can't progress, inserts flash, a table runs under 144 fps, "add a spinner here", "wire this to switch N", or asks Claude to edit/fix/author an existing .vpx. Also tunes the feel of a table Claude built: "flippers softer", "slings weaker", "table faster", "brighter". Not for a table from scratch (vpx-table-builder) or adding downloaded tables to the cabinet (spike-tables).
 ---
 
 # vpx-table-editor
@@ -17,11 +17,17 @@ builder's, `../vpx-table-builder/references/lessons.md`, is longer and mostly ap
 trigger outlines), 7 and 52 (script names that clash), 11 (light outlines), 15 and 32-33 (placing a ball), 36 (held coils),
 40 (safety checks that can't run), 58 (read the logs), 60 (light colours), 65 (test one situation), 69 and 81 (placed ball vs real shot).
 
+**Gary wants a table Claude built to feel, sound or shine differently** ("flippers softer", "pops stronger", "table faster")? Read
+`references/tune-builder-table.md` instead of the workflow below: his words, the value behind them, its range, what else it changes, the proof, and what he
+can do himself in F12. One recipe and `scripts/Tune-Table.ps1` make the copy; no new build. The hard rules below hold there too.
+
 ## Hard rules
 
 - **Never touch the original** until Gary says swap. Work output is `<Table> EDIT.vpx/.vbs/.ini/.nix/.directb2s`.
   Never point VPX at the live Tables folder (`Invoke-Vpx.ps1` refuses cabinet paths; a sidecar beside a converted table
   gets rewritten).
+- **A table our builder made has a source.** A change he likes also goes into `../vpx-table-builder/titles/<set>/spec.json`, or the next build loses it: tell the
+  builder session, with his words. (On other tables the recipe is the source.)
 - **Work on SERVER's disk** (`F:\Spike2\editor\<job>\`), copy to the cabinet once, SHA-256 every copy.
 - **Every VPX command line through `Invoke-Vpx.ps1`** (timeout, prints a stuck modal dialog, kills). Call scripts with
   `&`, never `pwsh -File` with an array (it becomes one string and VPX shows a modal error).
@@ -149,7 +155,9 @@ the repair.
 |:--|:--|
 | `plot_pack.py <pack> <png> [--region x0 y0 x1 y1] [--highlight names] [--labels all]` | Top-down map over the playfield art: walls (dashed = not collidable), rubbers, ramps with direction, triggers, spinners/gates as bars, kickers, targets |
 | `lane_width.py <pack> --y <y...> [--x x0 x1]` | Where collidable walls cross a line, and the gaps: lane widths |
-| `apply_recipe.py <recipe> [--pack <pack>] --vbs-in <sidecar> --vbs-out <EDIT.vbs> [--dry-run]` | Part clone/set/delete + exact script edits; refuses unknown keys and wrong match counts. Without `--pack`: script only. Multi-line finds carry the file's `\r\n` |
+| `Tune-Table.ps1 -Build <folder> -Recipe <recipe> -Suffix <name> -Tag <tag>` | A table our builder made: the edited copy and its test twin from one recipe, read back value by value (`references/tune-builder-table.md`) |
+| `apply_recipe.py <recipe> [--pack <pack>] --vbs-in <sidecar> --vbs-out <EDIT.vbs> [--dry-run]` | Part clone/set/move/delete, table values (`table_set`), pieces of shared meshes (`drawn`) + exact script edits; refuses unknown keys and wrong match counts. Without `--pack`: script only. Multi-line finds carry the file's `\r\n`. `--test` adds the `test_script` lines, for a test copy |
+| `apply_recipe.py <recipe> --pack <edited> --orig <untouched> --back <unpacked from the new .vpx>` | The read-back: each value as it was, as written and as the finished table has it, and that nothing else changed |
 | `make_edit_autotest.py <EDIT.vbs> <tests.json> <AUTOTEST.vbs>` | The self-playing test copy: coin, start, place the ball on each change, trace handlers to a file |
 | `Read-VpmuSwitches.ps1 [-Log <file>] [-Since <text>] -Switches 37,51 -Coils 16` | Sums VPMU's switch closures and coil pulses for one table run, plus script errors |
 
@@ -157,6 +165,7 @@ Shared scripts: `../vpx-table-author/shared/scripts/` (table in the README there
 
 ## References
 
+- `references/tune-builder-table.md`: changing the feel of a table our builder made, one page.
 - `references/godzilla.md`: the first run end to end, with measurements.
 - `references/lessons.md`: every trap this skill hit, with the fix.
 - `references/recipes/*.json` (+ `*.tests.json`): one recipe per edited table; re-run to rebuild an EDIT from a new original.
