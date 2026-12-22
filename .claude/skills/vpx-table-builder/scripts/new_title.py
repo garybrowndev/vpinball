@@ -144,8 +144,9 @@ def new(a):
         raise SystemExit('%s exists: a skeleton never overwrites a spec' % a.out)
     os.makedirs(os.path.dirname(os.path.abspath(a.out)), exist_ok=True)
     dump_spec(spec, a.out)
-    print('skeleton written: %s' % a.out)
-    left(a.out)
+    if not getattr(a, 'quiet', False):       # draft_spec.py goes on filling it in and prints what is left then
+        print('skeleton written: %s' % a.out)
+        left(a.out)
 
 
 def left(path):
