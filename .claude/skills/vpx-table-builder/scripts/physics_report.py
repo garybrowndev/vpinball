@@ -1,6 +1,7 @@
 """Physics test report: VPW physics on against off, from the PHYS lines of a -Physics test build's runs.
 
     python -X utf8 physics_report.py <build folder> <tag on> <tag off> [out.md]
+    python -X utf8 physics_report.py --items <build>/<tag>     (a scenario's items: PASS / FAIL each; Play-Test runs this)
 
 A tag may be several joined with +, later ones winning for the items they ran: "physon1+../r97pp/tapon1" is the full run
 with its tap items taken from a rerun of those items alone (Play-Test -Scenario), which may be another build's.
@@ -118,11 +119,53 @@ def item_name(r):
     arg = {'cor': 'v', 'cradle': 'vy', 'catch': 'off', 'tap': 'ms'}.get(r['kind'])
     if r['kind'] == 'flipexit':
         return 'flip:%s:%s' % (r['who'], r.get('pct'))
+    if r['kind'] == 'inlane':
+        return 'phys:inlane:%s:%s' % (r['who'], r.get('from'))
     val = r.get(arg) or r['bare']   # "PHYS tap R 80 result=noball" names its value without a key
     return 'phys:%s:%s%s' % (r['kind'], r['who'], ':' + val if val else '')
 
 
-def main(build, tag_on, tag_off, out=None):
+# what a physics item must do, for a scenario's own verdict (--items): (kind, the PHYS line is good, what good means).
+# None = the line says nothing about it (a catch that landed outside the window)
+def caught_ok(r):
+    ct = num(r.get('ct')) if r.get('vpw') == 'on' else num(r.get('eos_to_hit_ms'))
+    if 'vout' not in r or ct is None or not 0 <= ct <= 8 or float(r['dist']) <= 30:
+        return None
+    return float(r['vout']) < 0.3 * float(r['vin'])
+
+
+VERDICTS = {'inlane': (lambda r: r.get('result') == 'kept', 'kept on the held bat'),
+            'tap': (lambda r: r.get('result') == 'pass', 'passed to the other bat'),
+            'cradle': (lambda r: num(r.get('still_ms')) is not None, 'came to rest on the held bat'),
+            'catch': (caught_ok, 'stopped, of those that landed 0-8 ms after the bat was up')}
+
+
+def verdicts(run):
+    """One line per physics item of one run folder: PASS when every repeat did what VERDICTS says, FAIL when one did not."""
+    rows, errs = read_one(*os.path.split(os.path.abspath(run)))
+    by, bad = collections.defaultdict(list), len(errs)
+    for r in rows:
+        if r['kind'] != 'flipexit':
+            by[(item_name(r), r.get('vpw'))].append(r)
+    for (name, vpw), rs in by.items():
+        kind = rs[0]['kind']
+        if kind not in VERDICTS:
+            print('DONE %s (VPW %s): %d line(s), see physics_report.py' % (name, vpw, len(rs))); continue
+        got = [x for x in map(VERDICTS[kind][0], rs) if x is not None]
+        ok = bool(got) and all(got)
+        bad += not ok
+        more = '; '.join(' '.join('%s=%s' % (k, r[k]) for k in ('result', 'v_at_bat', 'top', 'at', 'still_ms', 'ct', 'vin', 'vout') if k in r) for r in rs)
+        print('%s %s (VPW %s): %d of %d %s   [%s]' % ('PASS' if ok else 'FAIL', name, vpw, sum(got), len(got), VERDICTS[kind][1], more))
+    if not by:
+        print('FAIL: no physics lines in %s' % run); bad += 1
+    for e in errs:
+        print('FAIL script error: %s' % e)
+    return 1 if bad else 0
+
+
+def main(build, tag_on, tag_off=None, out=None):
+    if build == '--items':
+        return verdicts(tag_on)
     items = json.load(open(os.path.join(build, 'physics-items.json'), encoding='utf-8'))
     listed = list(json.load(open(os.path.join(build, 'test-items.json'), encoding='utf-8'))['items'])   # item name -> its sentence
     curve = items['curve']
@@ -293,18 +336,19 @@ def main(build, tag_on, tag_off, out=None):
     say('')
     say('### A ball down the inlane onto the held bat')
     say('')
-    say('The same speed on both sides: nothing in VPW acts on it.')
+    say('Slow: from the top of the inlane. Ramp: off the ramp return. Kept: it stayed on the bat.')
     say('')
-    say('| Side | VPW | n | Speed at the bat | Kept on the bat | Over it |')
-    say('|:--|:--|--:|--:|--:|--:|')
+    say('| Side | From | VPW | n | Speed at the bat | Kept on the bat | Over it |')
+    say('|:--|:--|:--|--:|--:|--:|--:|')
     kept = {}
     for side in 'LR':
-        for label in SIDES:
-            rs = pick(label, 'inlane', side)
-            k = sum(r.get('result') == 'kept' for r in rs)
-            kept[label] = tuple(map(sum, zip(kept.get(label, (0, 0)), (k, len(rs)))))
-            say('| %s | %s | %d | %s | %d | %d |' % (side, label, len(rs), f2(mean(nums(rs, 'v_at_bat')), 1), k, len(rs) - k))
-    summ.append(('Inlane ball kept by a held bat', *['%d of %d' % kept[lab] for lab in SIDES]))
+        for start in ('slow', 'ramp'):
+            for label in SIDES:
+                rs = [r for r in pick(label, 'inlane', side) if r.get('from') == start]
+                k = sum(r.get('result') == 'kept' for r in rs)
+                kept[(start, label)] = tuple(map(sum, zip(kept.get((start, label), (0, 0)), (k, len(rs)))))
+                say('| %s | %s | %s | %d | %s | %d | %d |' % (side, start, label, len(rs), f2(mean(nums(rs, 'v_at_bat')), 1), k, len(rs) - k))
+    summ.append(('Inlane ball kept by a held bat: slow / off the ramp', *['%d of %d / %d of %d' % (kept[('slow', lab)] + kept[('ramp', lab)]) for lab in SIDES]))
     say('')
 
     # 3.6 live catch

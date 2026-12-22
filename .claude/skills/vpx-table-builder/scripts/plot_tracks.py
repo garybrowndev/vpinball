@@ -197,7 +197,7 @@ def main(log, bg, stem, spec=None):
     listed, up = None, os.path.dirname(os.path.abspath(log.split(';')[0]))   # this build's items (gen_table's test-items.json, above the run folders)
     for _ in range(4):
         if os.path.exists(os.path.join(up, 'test-items.json')):
-            listed = set(json.load(open(os.path.join(up, 'test-items.json'), encoding='utf-8'))['items'])   # item name -> its sentence
+            ti = json.load(open(os.path.join(up, 'test-items.json'), encoding='utf-8')); listed = set(ti['items'])   # item name -> its sentence
             break
         up = os.path.dirname(up)
     # flipper_shots.checks: a flipper shot that gets into a lane must finish it. {"side": "L", "at_pct": [80, 82], "enters":
@@ -237,7 +237,7 @@ def main(log, bg, stem, spec=None):
     for name, want in expect.items():
         runs = [t for t in tracks if t['name'] == name]
         if not runs:
-            physics = listed and any(n.startswith('phys:') for n in listed)   # a -Physics build has no skill shot either
+            physics = listed and ti.get('physics', any(n.startswith('phys:') for n in listed))   # a -Physics build has no skill shot either
             if listed is None or name in listed or not name.startswith(('shot:', 'plunge:') + (('skill:',) if physics else ())):   # a build with only some items (test.only, -Physics)
                 print('NOT RUN %s' % name); fails += 1
             continue
