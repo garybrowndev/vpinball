@@ -164,7 +164,7 @@ three ramps, VPW physics, and the crypt, house, trunk and garage driven by the R
    - `test.lock_watch`: a lock behind a post (its coil, optos, ball count, `max_height`: how high a ball in it can be, default 30, so that a ball stopping on a ramp above it is not "locked"; the box it fills and the box its balls leave
      through). The test logs `LOCK <name> in/out`, leaves locked balls alone and reports each release as PASS or FAIL.
    - `locks` entries: a trigger the ball rolls over. `enable` = only while a coil or motor says so; `max_speed` = a slower ball goes in at once, a faster one
-     passes; `catch_still` = a ball that comes to rest in it goes in 0.1 s later. For a pocket whose walls stop the ball use `max_speed` 1, or balls that are
+     passes; `catch_still` = a ball that comes to rest in it goes in 0.1 s later (`catch_speed`, default 0.5: how slow counts as at rest; higher where a slot in the wood holds the ball). For a pocket whose walls stop the ball use `max_speed` 1, or balls that are
      bouncing back out get locked too (Elvira's trunk mouth). Test each lock with a second ball in play (lesson 93).
    - `multi_ball: true` on an opto trigger that a second ball can enter before the first has left: it opens when the last one leaves.
    - `roll` on a shot: 0 slides, 1 rolls. A real flipper ball slides just off the bat, half rolls at mid table and rolls
@@ -337,9 +337,11 @@ pwsh -File scripts/Proof-Test.ps1 -Title ehoh -Rev r77 -SuiteTag <tag>   # then 
   the copy with the least work so far, by measured seconds (searched shot 250, fixed 95, plunge depth 80, drop 1.4): with 4 copies the longest
   then needs about 22 min; round robin took 26 (r170m611).
   `-Cabinet 3 -Server 1` instead of `-Copies` sets exactly how many run where; copy 0 is then always one of the cabinet's.
-- **After a change of the flippers** every aim moves (up to 2.5 % in the flipper test of 2026-12-22), and a shot with a fixed `at` has no search to find it again. So two suites:
-  1. `suite_aims.py titles/<id>/spec.json --start titles/<id>/aims-next.json --write` in the commit with the new flippers, build, suite.
-  2. `suite_aims.py titles/<id>/spec.json <that build's folder> --write`, build again, suite and proofs: these are the ones for the install.
+- **After a change of the flippers** every aim moves (up to 2.5 % on 2026-12-22), and a shot with a fixed `at` has no search to find it again. **Measure the aims before the suite, then one suite
+  is enough** (`references/flippers.md`, "aims first"):
+  1. `aim_scan.py <spec> --plan`, two rounds of short runs with a cabinet slot per flipper (11 to 17 min a round), `aim_scan.py <spec> <build>\<tag> ... --json titles/<id>/aims-next.json`.
+  2. `suite_aims.py <spec> --start titles/<id>/aims-next.json --write` in the same commit, build, suite and proofs.
+  3. Only if the suite then finds clearly better aims: `suite_aims.py <spec> <that build's folder> --write`. The spec's hash changes, so that needs a new build and suite.
   Trials: `suite.only` and a lower `repeat`, a few minutes on 2-3 copies.
 - **Start spots**: for every failed shot, kicker that kept a ball and trap, the report gives the ball's place and speed just
   before it went wrong as `x,y vx,vy`, with the last switches, so the next fix is tested on exactly that scenario (Gary,
@@ -600,7 +602,7 @@ copies per play test. Re-measure after a VPX, VPMU or table change that adds loa
 | `scripts/overlay_spec.py` | Draw the spec over the playfield figure (review gate) |
 | `scripts/Collider-Picture.ps1` (+ `collider_picture.py`) | The collision picture of a build: every collider VPX has, in red, over the manual's drawing, whole table or close-ups (step 4) |
 | `scripts/looks_build.py` | **The way into the build for everything that is only looks.** The title's looks file (`table.looks_file`, e.g. `looks-ehoh.json`) lists what to add (plates, ramps, toys, figures, hardware), what a motor, coil, spinner or lamp moves or lights, which old blocks are hidden, raised or drawn as thin steel. None of it can touch a ball, and none is in the geometry checks |
-| `scripts/check_play_same.py` | After every looks step: makes the table again without its looks and compares part by part, the script and the player's view. Exit 1 when play or the view would change. Offline, 20 s |
+| `scripts/check_play_same.py` | After every looks step: makes the table again without its looks and compares part by part, the script and the player's view. The backbox speaker lights in the script are set aside only when they are word for word what `backglass.py` writes. Exit 1 when play or the view would change. Offline, 20 s |
 | `scripts/Looks-Step.ps1` | **One looks step in one command**: build, the three offline checks (play the same, inserts, known faults), a still with all lamps in the player's view, and how much it changed against an earlier step; one line per check. `references/looks-runbook.md` says when |
 | `scripts/looks_lint.py` | The looks faults we have had, found in a build without VPX: blank prints, missing files, zero normals, wires for light beams, steel over prints, clear parts that hide lamps (exit 1), and things to look at (mirror metal, template white, parts drawn again every frame) |
 | `scripts/player_picture.py` | A build as the player sees it, drawn offline with its pictures. `--box` one spot, `--lit` the lamp faces, `--turn` moving parts |
@@ -612,6 +614,7 @@ copies per play test. Re-measure after a VPX, VPMU or table change that adds loa
 | `scripts/photo_cam.py` | Where the camera stood: several photos solved together with the points they share (plan from the manual's figure, heights free). Gives heights too. Data: the title's `looks-*.json` |
 | `scripts/wire_look.py` | **Wire ramps** from the spec's own ramps (`ramp_type` 1 to 5): rails where a ball rolls on them, cross wires, uprights on what stands below, end ring; one still mesh for all of them, collision untouched. `--check`, `--side <png>` without VPX. `references/spec-format.md`, "A wire ramp" |
 | `scripts/plates.py` | Toys made of flat printed faces: sizes in `looks-*.json` -> one `.glb` per moving part + a texture atlas cut from the photos; picture beside the photo from the same camera, corner errors, faces too close to a ball path. Results stay outside the repo |
+| `scripts/find_corners.py` | Proposes a toy's corners and edges out of two or more photos with known cameras: numbered points on the photos for a yes or no, each with its error. `near`: a rough place in one photo -> the exact corner in all of them. `take` writes them into the title's `looks-*.json`. How to use it and how good it is: `references/looks-runbook.md`, section 3 |
 | `scripts/toy_cam.py` | Cameras for **figures** (gargoyle, skull; method and traps in `references/toys-3d.md`): as `photo_cam.py`, plus one figure that stands in several copies, solved as one shape, so every photo of every copy counts |
 | `scripts/toy_mesh.py` | A figure's shape from measured numbers: rounded bodies, limbs, cuts, sheets -> closed mesh, fewer triangles, texture layout with computed colours (no photo in it), and the `.glb` VPX reads; `toy_mesh.py <file.glb>` checks one |
 | `scripts/toy_render.py` | The figure from the photo's own camera beside the photo, with both outlines and their distance in VPX units; seconds per picture, no graphics card |
@@ -631,6 +634,7 @@ copies per play test. Re-measure after a VPX, VPMU or table change that adds loa
 | `scripts/check_light.py` | The light test: reads `Play-Test -LampShow` stills (dark, GI, inserts, all), finds the playfield in them by itself and checks brightness, evenness, colours and inserts against `looks-light.json`; exit 1 on a miss |
 | `scripts/Suite-Test.ps1` | **The pre-install suite** (before every install): shot-map window search + repeats, drop sweep, over every free slot (`Play-Test.ps1 -Copies N -Machine auto -Suite`); writes `build\<Rev>\<Tag>\suite\report.md`; exit 1 on any failure |
 | `scripts/Proof-Test.ps1` | **The runs after the suite**, side by side on the same build (`titles/<id>/proofs.json`): skill shots and flashes, locks with a second ball, tap pass and catch, VPW off; then writes the suite's report again, so its "Ready for" table counts them. About 9 min with 4 free slots, by the times of r194m71 |
+| `scripts/aim_scan.py` | **Every shot's aim before the suite**: `--plan` prints the flipper items to run, then it reads those runs and gives the stretch of % that works for each shot, its middle, and what lies just outside; `--json` writes `aims-next.json` |
 | `scripts/suite_aims.py` | **New aims after a flipper change**: from a suite's own tries it finds the % down the bat that makes each shot best and writes it into `suite.shots` (`--write`); `--start <json>` sets where the search begins. A fixed shot with `at_like` follows the shot it names. Changes the spec's hash: never between the tested build and its install |
 | `scripts/Test-SuiteGate.ps1` | The install's suite check alone: the newest suite report with the build's spec and generator hashes, PASS or its known-bad list (`Install-Cabinet.ps1` runs it first; stops with no report, and for a table without a shot list also when its basic check failed) |
 | `scripts/Test-SamePlay.ps1` (+ `check_play_same.py`, `same_play.py`) | **The short proof for a build that should only look different**: same colliders and script as the tested build (offline), then the same placed balls on both, side by side |
@@ -662,6 +666,7 @@ copies per play test. Re-measure after a VPX, VPMU or table change that adds loa
 | `scripts/Install-Cabinet.ps1` | Install a tested build on the cabinet in one go: waits for the cabinet lock (DCOM VPX check, `-WaitMinutes`), copy without overwriting + SHA-256, launcher, TEST-GUIDE row, load check with NVRAM backup and restore, setup-log entry. Every check fails loudly (lesson 40); `-SkipLoadCheck` while Gary is at the cabinet |
 | `scripts/parts_coverage.py` | Every ROM switch, coil and motor (device CSV) and every manual assembly (`titles/<id>/assemblies.json`) against the spec parts: covered, missing, unsure; writes `titles/<id>/parts-coverage.md` |
 | `scripts/check_wall_steps.py` | Corners of one wall that stand slightly past the wall they join, where a ball rolls: each throws the ball off its line (lesson 91). With `at.log` files it counts the real balls turned at each place. Run it after changing walls |
+| `scripts/check_gaps.py` | The openings between the parts, against the same openings on the manual's figures (lesson 107): ways through that the machine doesn't have, openings narrower than drawn, with a picture of each. With `at.log` files it counts the balls that went through. Needs `read_figures.py`'s `places.json`. Run it after placing or moving walls, posts or guides |
 | `scripts/spec_fmt.py` | Write a spec in its house format (one part or shot per line), so a scripted edit is a small diff; use `dump_spec()` from edit scripts |
 | `scripts/Save-ProcessWindows.ps1` | PNG of each window of a process, by handle (SERVER tests) |
 | `scripts/table_view.py` (+ `table_view_blender.py`) | **The whole table as the player will see it**, beside the real machine's photo, before VPX runs: every looks part there is, brightness per part against the photo, what hides the ball on its real ways, hidden lamps, other view values to choose from. `--try` draws a proposal first. Data: `titles/<set>/looks-review.json` |
@@ -687,6 +692,7 @@ copies per play test. Re-measure after a VPX, VPMU or table change that adds loa
 | `references/looks-runbook.md` | **Starting the looks of a title (M7)**: what must be there, what to measure first, the steps with script, result and check, what runs at the same time, the traps, how long each step took |
 | `references/toys-3d.md` | Making a 3D figure: what VPX takes, the way that worked, traps, which pictures show Elvira's gargoyles and skull, their measured sizes |
 | `references/spec-format.md` | Writing a spec: what each part needs, the smallest table that plays, a third flipper, a magnet, what the tests work out from the spec |
+| `references/flippers.md` | **Before a new title's flippers and plunger, and before any change to them**: which values are the same on every Stern, what to measure, with which short runs, and how to find the aims again |
 | `references/how-pinball-plays.md` | **A ball does something wrong** (symptom table at the top), or before building or testing an element: what a real orbit, ramp, gate, pop, scoop does, real speeds and sizes in VPX units, a test per element, how to find the cause |
 | `references/sources.md` | The numbered sources behind `how-pinball-plays.md`, and what each one gave |
 | `references/sound-sources.md` | Before taking any sound file: where sounds come from, what each licence allows, and which set comes next |

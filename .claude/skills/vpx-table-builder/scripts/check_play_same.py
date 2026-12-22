@@ -8,7 +8,8 @@
      playfield, because VPX's Cupped Inserts look for lights there: insert_print.py);
    - a part only the looks build has must be a wall or mesh without collision and hit event, a light, or the looks timer;
    - the scripts must be the same but for the looks block at the end, and that block may only move or light looks parts. Set aside: the lines
-     that play the sound of a moving looks part (MOVE_SOUNDS). One call more
+     that play the sound of a moving looks part (MOVE_SOUNDS), and the backbox speaker lights: BuilderInit's last line BldBglInit and the block
+     behind it, when both are word for word what backglass.py writes for this title now (without_lights). One call more
      is allowed: "Sub X_Slingshot : HwSling_X :", which shows sling X's own rubber kicked (hardware_look.py script()). New lights may
      stand in the Lights(n) lists (the light plan's fills);
    So VPX gets the same colliders. Collider-Picture.ps1 shows it, this proves it.
@@ -19,7 +20,9 @@
    and the lines about chance; those are listed, not failed. The test script itself (AUTOTEST ... REPEATABILITY) is left out: it isn't in the real table.
 Exit 1 when one of them fails.
 """
+import contextlib
 import difflib
+import io
 import json
 import os
 import re
@@ -30,6 +33,7 @@ import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import backglass   # noqa: E402
 import gen_table as gt   # noqa: E402
 import insert_print   # noqa: E402
 import looks_build   # noqa: E402
@@ -73,10 +77,34 @@ runpy.run_path(sys.argv[0], run_name='__main__')
 '''
 
 
-def play_script(path):
-    """The table's own script lines: without the test harness, the looks block, comments and blank lines."""
+def without_lights(text, conf):
+    """The script without the backbox speaker lights, if backglass.py would put exactly these lines back in exactly this place; else unchanged"""
+    if not os.path.exists(conf):
+        return text
+    plain = text.replace('\tBldBglInit\nEnd Sub\n' + backglass.script(backglass.Glass(conf)).rstrip('\n') + '\n', 'End Sub\n', 1)
+    if plain == text:
+        return text
+    try:
+        with contextlib.redirect_stdout(io.StringIO()):
+            return plain if backglass.wire(conf, plain) == text else text
+    except SystemExit as e:                                       # it would not write them: no .directb2s, or another LampCallback
+        print(e)
+        return text
+
+
+def changed_light(text, conf):
+    """the first line of the speaker lights' block that is not as backglass.py writes it, for the message"""
+    want, l = backglass.script(backglass.Glass(conf)).strip('\n').splitlines(), text.splitlines()
+    if want[0] not in l:
+        return 'their block is not there'
+    l = l[l.index(want[0]):] + [''] * len(want)
+    return next(('%r instead of %r' % (q[:150], p[:150]) for p, q in zip(want, l) if p != q), 'the block is right, but not its place or the lines around it (BldBglInit has to be the last line of BuilderInit)')
+
+
+def play_script(path, conf):
+    """The table's own script lines: without the test harness, the looks block, the speaker lights, comments and blank lines."""
     keep, off = [], None
-    for l in open(path, encoding='utf-8').read().splitlines():
+    for l in without_lights(open(path, encoding='utf-8').read(), conf).splitlines():
         m = re.match(r"' ---- (end )?(AUTOTEST|PHYSICS TESTS|REPEATABILITY|LOOKS)\b", l)
         if m:
             off = None if m.group(1) else m.group(2)
@@ -87,7 +115,7 @@ def play_script(path):
     return keep
 
 
-def against(build, tested, bad, say):
+def against(build, tested, conf, bad, say):
     A, B = os.path.join(tested, 'pack'), os.path.join(build, 'pack')
     old, new = (set(os.listdir(os.path.join(p, 'parts'))) for p in (A, B))
     name = os.path.basename(tested.rstrip('\\/'))
@@ -117,7 +145,7 @@ def against(build, tested, bad, say):
     d = {k for k in set(x) | set(y) if x.get(k) != y.get(k)} - TABLE - {'name', 'table_name', 'version', 'table_version', 'release_date', 'description', 'info', 'custom_info'}
     if d - CHANCE:
         bad.append('table.json differs from %s in %s' % (name, ', '.join('%s (%s, now %s)' % (k, str(x.get(k))[:60], str(y.get(k))[:60]) for k in sorted(d - CHANCE))))
-    s1, s2 = (play_script(os.path.join(p, 'script.vbs')) for p in (A, B))
+    s1, s2 = (play_script(os.path.join(p, 'script.vbs'), conf) for p in (A, B))
     diff = [l for l in difflib.unified_diff(s1, s2, lineterm='', n=0) if l[:1] in '+-' and l[:3] not in ('+++', '---')]
     luck = [l for l in diff if CHANCE_LINE.search(l)]
     rest = [l for l in diff if not CHANCE_LINE.search(l)]
@@ -139,6 +167,7 @@ def main():
     limit = float(sys.argv[sys.argv.index('--px') + 1]) if '--px' in sys.argv else 5.
     info = gt.load(os.path.join(build, 'build-info.json'))
     here = os.path.dirname(os.path.abspath(spec_path))
+    conf = os.path.join(here, 'backglass.json')
     bad, say = [], []
     tmp = tempfile.mkdtemp(prefix='play-same-')
     try:
@@ -185,6 +214,8 @@ def main():
         if d:
             bad.append('table.json differs in %s' % ', '.join(sorted(d)))
         s1, s2 = (open(p, encoding='utf-8').read().rstrip() for p in (os.path.join(tmp, 'pack', 'script.vbs'), os.path.join(build, 'pack', 'script.vbs')))
+        plain = without_lights(s2, conf)
+        lit, s2 = plain != s2, plain
         lamps = {f[:-5] for f in new - old if gt.load(os.path.join(B, f))['$type'] == 'light'}
         s2 = re.sub(r'(?m)^(\s*Set |\s*)?(Lights\(\d+\) = Array\()([^)]*)\)', lambda m: '%s%s%s)' % (m[1] or '', m[2], ', '.join(n for n in re.split(r',\s*', m[3]) if n not in lamps)), s2)
         s2 = re.sub(r'(?m)^(Sub (\w+)_Slingshot : )HwSling_\2 : ', r'\1', s2)      # hardware_look.py script(): a sling's own rubber shows the kick
@@ -195,7 +226,10 @@ def main():
         s1 = shown.sub(lambda m: '' if m[1] in gone else m[0], s1)
         extra = s2[len(s1):].strip() if s2.startswith(s1) else None
         if extra is None:
-            bad.append('the script differs before the looks block')
+            n = next((i for i, (p, q) in enumerate(zip(s1.splitlines(), s2.splitlines())) if p != q), min(s1.count('\n'), s2.count('\n')))
+            bad.append('the script differs before the looks block; first: %r, without looks: %r' % tuple((t.splitlines() + [''])[n][:150] for t in (s2, s1)))
+            if 'BldBglInit' in s2:
+                bad.append('the speaker lights are not as backglass.py writes them: ' + changed_light(s2, conf))
         elif extra:
             mine = {f[:-5] for f in new - old}
             for n in re.findall(r'(?m)(?:^\s*|: |\bThen |\bElse )(\w+)\.\w+ = ', extra):
@@ -204,12 +238,12 @@ def main():
         if gone:
             say.append('no longer drawn, solid as before: %s' % ', '.join(sorted(gone)))
         say.append('against the table without looks: %d parts the same but for their looks (%d hidden or repainted: %s); %s more, none can touch a ball; script %s' % (
-            len(old & new), len(dressed), ', '.join(dressed) or '-', ', '.join('%d %s' % (n, k) for k, n in sorted(kinds.items())) or 'no part', 'the same' if not extra else 'the same + %d lines that move looks parts' % len(extra.splitlines())))
+            len(old & new), len(dressed), ', '.join(dressed) or '-', ', '.join('%d %s' % (n, k) for k, n in sorted(kinds.items())) or 'no part', 'differs' if extra is None else 'the same' + (' + the speaker lights as backglass.py writes them' if lit else '') + (' + %d lines that move looks parts' % len(extra.splitlines()) if extra else '')))
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
 
     if '--against' in sys.argv:
-        against(build, sys.argv[sys.argv.index('--against') + 1], bad, say)
+        against(build, sys.argv[sys.argv.index('--against') + 1], conf, bad, say)
 
     import legacy_view as lv
     import numpy as np
