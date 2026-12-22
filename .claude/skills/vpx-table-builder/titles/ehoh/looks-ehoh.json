@@ -75,17 +75,47 @@
       "red": [584, 1702, 620, 1744],
       "wood": [892, 1350, 914, 1600]
     },
+    "_ground": "The layout of the print where Stern's photo shows other parts: outlines and colours read off a photo of the bare playfield (web-ref/signs/BARE-PLAYFIELD_all-models.jpg, laid on our 73 inserts: 0.39 off on average). That photo is somebody else's: nothing of it is in the image. Stones, sky and wood come from Stern's photo, the rest is drawn (playfield_image.py ground)",
+    "ground": [
+      {"name": "bare maple", "put": "#bd946c", "grain": 0.016, "along": 16, "outline": [[0, 0], [952, 0], [952, 2107], [0, 2107]]},
+      {"name": "sky before the garage, the cellar and the crypt", "put": "sky", "line": 2.5, "outline": [[262, 440], [345, 436], [352, 470], [384, 470], [390, 452], [456, 452], [470, 470], [505, 452], [560, 470], [640, 478], [652, 492], [600, 505], [566, 505], [552, 560], [545, 600], [548, 690], [262, 690]]},
+      {"name": "sky before the left ramp", "put": "sky", "soft": 5, "outline": [[118, 676], [262, 646], [290, 640], [290, 700], [118, 700]]},
+      {"name": "sky pocket", "put": "sky", "line": 2.5, "outline": [[585, 520], [600, 505], [648, 490], [655, 528], [680, 535], [668, 600], [650, 612], [580, 590], [590, 560]]},
+      {"name": "sky pocket by the crypt", "put": "sky", "line": 2.5, "outline": [[666, 622], [702, 630], [690, 674], [664, 660]]},
+      {"name": "green stones: orbit and bumpers", "put": "grass", "line": 2.5, "outline": [[30, 455], [30, 270], [33, 230], [45, 190], [62, 155], [85, 130], [110, 110], [130, 98], [400, 10], [755, 10], [800, 25], [840, 55], [875, 95], [897, 140], [912, 190], [920, 250], [920, 560], [862, 560], [865, 515], [848, 490], [815, 478], [778, 455], [765, 482], [735, 500], [700, 503], [640, 478], [590, 478], [520, 445], [553, 385], [540, 350], [547, 345], [547, 93], [475, 52], [365, 88], [345, 100], [290, 112], [290, 163], [233, 150], [195, 150], [140, 165], [110, 200], [90, 240], [90, 455]]},
+      {"name": "left lane, headlights to the cars", "put": "#9fb8c2", "line": 2.5, "grain": 0.02, "outline": [[30, 440], [90, 440], [88, 480], [92, 560], [118, 640], [125, 690], [165, 960], [105, 948], [105, 920], [62, 690], [40, 560], [30, 480]]},
+      {"name": "left lane, sky", "put": "sky", "soft": 6, "outline": [[60, 690], [130, 690], [165, 950], [107, 940], [106, 920]]},
+      {"name": "left lane gets dark", "shade": [[290, "#1c7251", 0], [360, "#2c5468", 0.9], [425, "#254558", 1], [462, "#618b9b", 1], [530, "#9fb8c2", 1]], "outline": [[31, 290], [89, 290], [89, 530], [37, 530], [31, 480]]},
+      {"name": "left lane, beam", "put": "#3c4f5e", "soft": 1.5, "outline": [[59, 455], [66, 455], [76, 565], [62, 565]]},
+      {"name": "right lane, headlights to the cars", "put": "#8fb4c2", "line": 2.5, "grain": 0.02, "outline": [[862, 540], [920, 540], [915, 620], [905, 700], [840, 700], [860, 600]]},
+      {"name": "right lane gets pale", "shade": [[480, "#8fb4c2", 0], [548, "#8fb4c2", 1]], "outline": [[866, 480], [919, 480], [919, 548], [864, 548]]},
+      {"name": "right lane, beam", "put": "#3c4f5e", "soft": 1.5, "outline": [[891, 540], [897, 540], [894, 620], [882, 620]]},
+      {"name": "road round the garage", "put": "#3d5a66", "grain": 0.05, "line": 2.5, "shade": [[150, "#22343a", 1], [215, "#2a3f47", 0.9], [300, "#5c8892", 0.8], [400, "#4a6974", 0.7], [445, "#3a5a68", 0.6]], "outline": [[91, 470], [91, 418], [96, 436], [112, 442], [126, 424], [118, 395], [155, 300], [160, 272], [145, 255], [135, 235], [137, 205], [155, 175], [185, 160], [215, 156], [255, 166], [280, 190], [297, 235], [308, 300], [318, 395], [334, 440], [262, 446], [250, 350], [240, 315], [232, 262], [228, 228], [215, 213], [190, 215], [180, 228], [190, 245], [203, 265], [205, 290], [165, 420], [150, 455]]},
+      {"name": "green light in the garage", "put": "#45c24b", "soft": 7, "outline": [[238, 214], [278, 208], [286, 234], [244, 240]]},
+      {"name": "cellar stairs", "put": "#a01a15", "line": 2.5, "grain": 0.06, "shade": [[190, "#a01a15", 0.4], [310, "#7d2f2a", 0.9]], "outline": [[367, 190], [435, 184], [450, 310], [374, 316]]},
+      {"name": "pebbles before the cellar", "put": "#8e938d", "grain": 0.08, "outline": [[374, 316], [450, 310], [468, 400], [470, 455], [386, 455], [384, 400]]},
+      {"name": "blood round THE CELLAR", "put": "#e0262a", "line": 2, "outline": [[374, 330], [392, 326], [402, 314], [414, 324], [424, 306], [434, 324], [448, 322], [450, 340], [466, 348], [460, 366], [468, 384], [456, 398], [460, 418], [442, 416], [436, 436], [424, 424], [412, 446], [406, 424], [392, 428], [390, 406], [374, 402], [384, 384], [372, 364], [384, 350]]},
+      {"name": "THE CELLAR", "put": "#8c979b", "line": 3, "circle": [420.5, 374, 35]},
+      {"name": "pool, edge stones", "put": "#a9c9c4", "line": 2.5, "circle": [706, 344, 160]},
+      {"name": "pool, water", "put": {"swirl": ["#0d2e33", "#3f8791", "#8fc3cb", "#d5e6e6"]}, "line": 2, "circle": [706, 344, 146]},
+      {"name": "blue lane beside the trunk", "put": "#2433a0", "line": 2.5, "outline": [[30, 1083], [30, 1010], [95, 952], [108, 966], [65, 1022], [65, 1083]]}
+    ],
+    "gaps_from_ground": [
+      [[0, 0], [952, 0], [952, 700], [905, 700], [860, 600], [862, 500], [560, 500], [545, 440], [470, 440], [385, 440], [262, 440], [262, 640], [110, 640], [70, 690], [0, 690]],
+      [[905, 700], [880, 800], [855, 885], [785, 1070], [785, 1240], [864, 1240], [864, 1300], [952, 1300], [952, 640], [912, 640]],
+      [[0, 690], [62, 690], [105, 920], [105, 950], [60, 966], [135, 1010], [135, 1200], [85, 1200], [85, 1235], [20, 1235], [20, 1180], [0, 1180]]
+    ],
     "covers": [
-      {"name": "left orbit lane, upper: rail, side art, clear plastic, dome", "put": "teal", "outline": [[0, 0], [92, 0], [94, 200], [106, 400], [106, 545], [0, 545]]},
+      {"name": "left orbit lane, upper: rail, side art, clear plastic, dome", "put": "ground", "outline": [[0, 0], [92, 0], [94, 200], [106, 400], [106, 545], [0, 545]]},
       {
         "name": "left orbit lane, lower: rail and side art",
-        "put": "sky",
+        "put": "ground",
         "outline": [[0, 536], [68, 540], [70, 690], [72, 880], [106, 872], [106, 920], [66, 966], [0, 966]],
         "soft": 4
       },
       {
         "name": "house and stairs",
-        "put": "teal",
+        "put": "ground",
         "outline": [
           [160, 0],
           [645, 0],
@@ -108,44 +138,44 @@
       },
       {
         "name": "garage: targets, signs, clear plastic",
-        "put": "teal",
+        "put": "ground",
         "outline": [[196, 245], [336, 245], [336, 300], [320, 354], [252, 358], [262, 402], [260, 440], [213, 412], [200, 330]],
         "soft": 4
       },
       {
         "name": "gargoyle and target, left of the stairs",
-        "put": "teal",
+        "put": "ground",
         "outline": [[304, 272], [374, 250], [378, 400], [390, 450], [384, 466], [336, 468], [330, 402], [308, 320]],
         "soft": 4
       },
       {
         "name": "gargoyle and target, right of the stairs",
-        "put": "teal",
+        "put": "ground",
         "outline": [[462, 240], [518, 268], [522, 330], [518, 402], [524, 446], [510, 456], [472, 456], [468, 330]],
         "soft": 4
       },
-      {"name": "FOR SALE sign", "put": "teal", "outline": [[472, 240], [562, 206], [566, 300], [540, 308], [472, 308]], "soft": 4},
+      {"name": "FOR SALE sign", "put": "ground", "outline": [[472, 240], [562, 206], [566, 300], [540, 308], [472, 308]], "soft": 4},
       {
         "name": "bottom-left pop bumper cap",
-        "put": "teal",
+        "put": "ground",
         "outline": [[600, 176], [642, 168], [668, 190], [668, 240], [640, 262], [604, 326], [562, 306], [560, 240]],
         "soft": 4
       },
-      {"name": "left ramp, upper part", "put": "teal", "outline": [[82, 0], [170, 0], [174, 200], [200, 330], [234, 410], [258, 520], [104, 520], [102, 400], [90, 200]]},
+      {"name": "left ramp, upper part", "put": "ground", "outline": [[82, 0], [170, 0], [174, 200], [200, 330], [234, 410], [258, 520], [104, 520], [102, 400], [90, 200]]},
       {
         "name": "left ramp, entry",
-        "put": "near",
+        "put": "ground",
         "outline": [[100, 500], [252, 500], [256, 512], [270, 520], [278, 646], [262, 662], [160, 686], [134, 672], [132, 650], [120, 642], [104, 560]]
       },
       {
         "name": "trunk and its targets",
-        "put": "violet",
+        "put": "ground",
         "outline": [[0, 960], [64, 960], [86, 982], [124, 1008], [134, 1060], [132, 1196], [116, 1202], [84, 1148], [0, 1148]]
       },
-      {"name": "right orbit, top: metal guide and side art", "put": "grass", "outline": [[862, 0], [952, 0], [952, 168], [896, 168], [922, 120], [904, 60]]},
+      {"name": "right orbit, top: metal guide and side art", "put": "ground", "outline": [[862, 0], [952, 0], [952, 168], [896, 168], [922, 120], [904, 60]]},
       {
         "name": "right ramp and crypt",
-        "put": "teal",
+        "put": "ground",
         "outline": [
           [552, 440],
           [575, 395],
@@ -190,13 +220,13 @@
       {"name": "BEAST BOOSTER sign", "put": "near", "outline": [[760, 822], [784, 808], [856, 846], [842, 900], [816, 908], [768, 888], [776, 850]]},
       {
         "name": "shooter lane wall and rails",
-        "put": "wood",
+        "put": "ground",
         "outline": [[882, 636], [952, 636], [952, 1240], [926, 1240], [904, 1168], [894, 1176], [890, 1260], [882, 1200]]
       },
       {"name": "metal bracket, top right", "put": "grass", "outline": [[796, 58], [822, 86], [848, 70], [890, 30], [904, 0], [848, 0]], "soft": 2},
       {"name": "steel guide, trunk side", "put": "near", "outline": [[58, 872], [98, 860], [108, 900], [104, 924], [66, 968], [54, 960]]},
-      {"name": "plate and screw in the shooter lane", "put": "wood", "outline": [[908, 1236], [952, 1236], [952, 1352], [914, 1352]], "soft": 2},
-      {"name": "auto plunger and shooter housing", "put": "wood", "outline": [[928, 1500], [952, 1500], [952, 2107], [884, 2107], [884, 1880], [926, 1880]]},
+      {"name": "plate and screw in the shooter lane", "put": "ground", "outline": [[908, 1236], [952, 1236], [952, 1352], [914, 1352]], "soft": 2},
+      {"name": "auto plunger and shooter housing", "put": "ground", "outline": [[928, 1500], [952, 1500], [952, 2107], [884, 2107], [884, 1880], [926, 1880]]},
       {
         "name": "left flipper",
         "put": "red",

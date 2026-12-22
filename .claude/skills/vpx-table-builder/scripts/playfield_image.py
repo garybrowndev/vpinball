@@ -16,7 +16,12 @@ What comes back, in this order:
 2. the neighbouring art continued into the gap (continue_art.py): the parts, and covers with "put": "near". "not_from": art
    that must not be copied (figures, inserts are left out anyway): twice the same hand looks wrong;
 3. a plain filling for covers that the table's own parts hide from the player: "put": "#rrggbb", or a name from "textures"
-   (patches of open playfield from this photo). "soft": how wide its edge runs in, in units (default 1).
+   (patches of open playfield from this photo). "soft": how wide its edge runs in, in units (default 1). "put": "ground" takes what
+   the list "ground" has there: the layout of the print (roads, lanes, bare wood), painted in the order of the list. An entry has
+   an "outline" or "circle", "put" (as above, or {"swirl": [colours dark to light]} in a circle), "line": a printed border so many
+   units wide, "shade": [[y, "#rrggbb", how much], ...] a colour that comes and goes along the table, "grain": rough asphalt; with "along": 16 it runs along the table, as wood does.
+   Outlines and colours may be read off any photo; the pictures come only from the photos named in the looks file and from here.
+   "gaps_from_ground": outlines in which the small gaps of the first list (posts, guides) take the ground too, not the art beside them.
 "copies" then put an insert back that the photo shows only in part, from its twin or from another photo ("turn", "mirror", "photo").
 "inserts.dim": how bright an unlit insert is against the photo (1 = as the photo has it).
 --map paints what came from where: photo grey, other photo blue, continued yellow, plain red, copied green.
@@ -73,6 +78,53 @@ def quilt(sample, shape, rng, tile, tries=40):
     return out[:shape[0], :shape[1]]
 
 
+def color(v):
+    return np.array([int(v[i:i + 2], 16) for i in (1, 3, 5)], float)
+
+
+def ground(pf, src, size, sx, sy, k, rng):
+    """the layout of the print, drawn from the list "ground" """
+    img = np.zeros((size[1], size[0], 3))
+    for g in pf['ground']:
+        o = circle(*g['circle'], n=90) if 'circle' in g else g['outline']
+        m = polygon(size, sx, sy, o, soft=k * g.get('soft', .5))
+        ys, xs = np.nonzero(m > 0)
+        b = (slice(ys.min(), ys.max() + 1), slice(xs.min(), xs.max() + 1))
+        shape, new, put = (b[0].stop - b[0].start, b[1].stop - b[1].start), img[b].copy(), g.get('put')
+        Y, X = np.mgrid[b[0], b[1]]
+        Y, X = (Y + .5) / sy, (X + .5) / sx
+        if isinstance(put, dict):                          # water going round
+            cx, cy, r = g['circle']
+            d, th = np.hypot(X - cx, Y - cy) / r, np.arctan2(Y - cy, X - cx)
+            turn = np.log(d + .12)
+            v = .5 + .3 * np.sin(5 * th + 7 * turn) + .22 * np.sin(13 * th + 15 * turn + 1.5 * np.sin(3 * th)) + .14 * np.sin(29 * th + 24 * turn)
+            v = np.clip(v * np.clip((d - .1) * 5, 0, 1), 0, 1) * (len(put['swirl']) - 1)
+            cs = np.array([color(c) for c in put['swirl']])
+            i = np.minimum(v.astype(int), len(cs) - 2)
+            new = cs[i] + (cs[i + 1] - cs[i]) * (v - i)[..., None]
+        elif put and put.startswith('#'):
+            new[:] = color(put)
+        elif put:
+            x0, y0, x1, y1 = pf['textures'][put]
+            new = quilt(src[round(y0 * sy):round(y1 * sy), round(x0 * sx):round(x1 * sx)], shape, rng, round(pf.get('patch', 32) * k))
+        if 'shade' in g:
+            s = sorted(g['shade'])
+            q = [np.interp(Y, [v[0] for v in s], c) for c in np.array([[*color(v[1]), v[2]] for v in s]).T]
+            new = new * (1 - q[3][..., None]) + np.stack(q[:3], -1) * q[3][..., None]
+        if g.get('grain'):
+            n = sum(np.asarray(Image.fromarray(rng.normal(0, 1, (shape[0] // (f * g.get('along', 1)) + 2, shape[1] // f + 2)).astype('f4')).resize(shape[::-1], Image.BICUBIC), float)
+                    for f in (2, 5, 14))
+            new = new * (1 + g['grain'] * n)[..., None]
+        img[b] = img[b] * (1 - m[b][..., None]) + new * m[b][..., None]
+        if g.get('line'):
+            l = Image.new('L', size)
+            q = [(x * sx, y * sy) for x, y in o]
+            ImageDraw.Draw(l).line(q + q[:2], fill=255, width=max(1, round(g['line'] * k)), joint='curve')
+            l = np.asarray(l.filter(ImageFilter.GaussianBlur(k * .4)), float)[..., None] / 255
+            img = img * (1 - l) + color(g.get('ink', '#0d1216')) * l
+    return np.clip(img, 0, 255)
+
+
 def capsule(x, y, r0, x1, y1, r1, n=10):
     """outline of a bat: a circle at each end and the straight sides between"""
     a = math.atan2(y1 - y, x1 - x)
@@ -80,8 +132,8 @@ def capsule(x, y, r0, x1, y1, r1, n=10):
     return [[x + r0 * math.cos(a + v), y + r0 * math.sin(a + v)] for v in t] + [[x1 + r1 * math.cos(a + v + math.pi), y1 + r1 * math.sin(a + v + math.pi)] for v in t]
 
 
-def circle(x, y, r):
-    return [[x + r * math.cos(v), y + r * math.sin(v)] for v in np.linspace(0, 2 * math.pi, 24, endpoint=False)]
+def circle(x, y, r, n=24):
+    return [[x + r * math.cos(v), y + r * math.sin(v)] for v in np.linspace(0, 2 * math.pi, n, endpoint=False)]
 
 
 def strip(line, width):
@@ -223,6 +275,8 @@ def make(spec_path, work, map_path=None, fresh=False):
     under = area(plain)
     gap = area([c for c in covers if c['put'] == 'near']) | shade(size, sx, sy, lc.camera_of(ph), shapes + (plates(pdoc, pf['photo']) if pdoc else []), mk.get('grow', 2))
     gap &= ~under
+    small = gap & area([{'outline': o} for o in pf.get('gaps_from_ground', [])])
+    gap &= ~small
     taken = np.zeros_like(gap)
     if pf.get('other'):
         o = looks['photos'][pf['other']]
@@ -234,12 +288,19 @@ def make(spec_path, work, map_path=None, fresh=False):
     ins = ca.grow(area([{'outline': p.tolist()} for _, _, p, _ in lc.inserts(lights)]), 4 * k)
     img = ca.fill(img, gap & ~taken, (under | ins | area(pf.get('not_from', []))) & ~gap, k, reach=pf.get('reach', 110))
     rng = np.random.default_rng(1)
+    if any(c['put'] == 'ground' for c in plain) or small.any():
+        base = ground(pf, src, size, sx, sy, k, np.random.default_rng(2))
+        m = np.asarray(Image.fromarray((small * 255).astype('u1')).filter(ImageFilter.GaussianBlur(k / 2)), float)[..., None] / 255
+        img = img * (1 - m) + base * m
+        under |= small
     for c in plain:
         m = polygon(size, sx, sy, c['outline'], soft=k * c.get('soft', 1))[..., None]
         ys, xs = np.nonzero(m[..., 0] > 0)
         b = (slice(ys.min(), ys.max() + 1), slice(xs.min(), xs.max() + 1))
-        if c['put'].startswith('#'):
-            new = np.array([int(c['put'][i:i + 2], 16) for i in (1, 3, 5)], float)
+        if c['put'] == 'ground':
+            new = base[b]
+        elif c['put'].startswith('#'):
+            new = color(c['put'])
         else:
             x0, y0, x1, y1 = pf['textures'][c['put']]
             t = src[round(y0 * sy):round(y1 * sy), round(x0 * sx):round(x1 * sx)]

@@ -11,7 +11,9 @@ The title's looks file (spec table.looks_file) names them:
   {"mech": 3, "axis": "RotZ", "at": [[position, value], ...]}     a motor of the game, straight lines between the points
   {"coil": 10, "axis": "RotX", "off": 0, "on": -21.2, "ms": 100}  a coil the game holds, "ms" for the way
   {"spinner": "sw81", "axis": "RotX", "times": -1}                the angle of a spinner
-  {"lamp": 138}                                                   a face that glows with a lamp: drawn on top of what is there, as bright as the lamp is
+  {"lamp": 138}                                                   a face that glows with a lamp: add_blend + lightmap on its light part, so VPX
+      draws it on top of what is there, as bright as the lamp is. A part whose own data says "lamp 138" or "light part L138" needs no "follow"
+"take": true (plates): the toy's finished .glb files and picture from the folder its file names, instead of drawing them again.
 
 Looks never touch play, by construction:
 - these parts are not in spec["parts"]: the geometry checks, the drop sweep, the test script and the shots never see them;
@@ -25,6 +27,7 @@ import copy
 import importlib
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -85,16 +88,27 @@ class Looks:
         self.late.append(os.path.basename(path))
 
     def plates(self, a, path, work, out):
-        """toys of flat printed faces. plates.py writes into its own folder in the work folder"""
+        """toys of flat printed faces, drawn into this build's own folder: somebody may be working on the one the file names"""
         d = load(path)
+        if not a.get('take'):
+            for toy in a['toys']:
+                d['toys'][toy]['out'] = os.path.join(out, 'looks', toy)
+            path = os.path.join(out, 'looks', os.path.basename(path))
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            with open(path, 'w', encoding='utf-8') as f:
+                json.dump(d, f)
         for toy in a['toys']:
-            r = subprocess.run([sys.executable, '-X', 'utf8', os.path.join(HERE, 'plates.py'), 'build', path, toy], capture_output=True, text=True, encoding='utf-8')
-            if r.returncode:
-                raise SystemExit('plates.py build %s failed:\n%s' % (toy, (r.stdout + r.stderr)[-1500:]))
+            if not a.get('take'):
+                r = subprocess.run([sys.executable, '-X', 'utf8', os.path.join(HERE, 'plates.py'), 'build', path, toy], capture_output=True, text=True, encoding='utf-8')
+                if r.returncode:
+                    raise SystemExit('plates.py build %s failed:\n%s' % (toy, (r.stdout + r.stderr)[-1500:]))
             image = 'Toy_' + toy
             for name, p in load(os.path.join(d['root'], d['toys'][toy]['out'], toy + '-parts.json')).items():
                 self.images[image] = (p['image'], True)
                 f = a.get('follow', {}).get(name)
+                lamp = re.match(r'(?:lamp |light part L)(\d+)\b', p.get('follows') or '')
+                if lamp and not f:
+                    f = {'lamp': int(lamp[1])}
                 if p.get('follows') and not f:
                     raise SystemExit('looks: %s follows "%s", but %s gives it no "follow"' % (name, p['follows'], self.doc and 'the looks file'))
                 self.meshes.append(dict(name=name, mesh=p['mesh'], image=image, position=p['position'], turn=p['prim_rot2_z'], material=a.get('material', 'PlasticPrint'), follow=f))
@@ -145,7 +159,10 @@ class Looks:
                      mesh='meshes/%s.glb' % p['name'], static_rendering=not p.get('follow'), prim_rot2_z=float(p['turn']), disable_lighting_top=float(p.get('lit', LIT)),
                      position={'x': float(x), 'y': float(y), 'z': float(z), 'w': 0.0})
             if 'lamp' in (p.get('follow') or {}):          # VPX scales it with the lamp's brightness (primitive.cpp, lightmap); it needs no script
-                w.update(add_blend=True, lightmap='L%d' % p['follow']['lamp'], use_depth_mask=False)
+                light = 'L%d' % p['follow']['lamp']
+                if not os.path.exists(os.path.join(out, 'parts', light + '.json')):
+                    raise SystemExit('looks: %s glows with lamp %d, but there is no light %s' % (p['name'], p['follow']['lamp'], light))
+                w.update(add_blend=True, lightmap=light, use_depth_mask=False, reflection_enabled=False, disable_lighting_top=1.0)
             save(os.path.join(out, 'parts', p['name'] + '.json'), w)
             os.makedirs(os.path.join(out, 'meshes'), exist_ok=True)
             shutil.copy2(p['mesh'], os.path.join(out, 'meshes', p['name'] + '.glb'))
