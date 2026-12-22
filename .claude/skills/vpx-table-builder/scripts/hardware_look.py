@@ -144,7 +144,7 @@ def atlas(J, out):
             x, y, row = 2, y + row + 4, 0
         a = c['picture'] if 'picture' in c else cell(c, rnd)
         im[y - 2:y + h + 2, x - 2:x + w + 2] = np.pad(a, ((2, 2), (2, 2), (0, 0)), 'edge')
-        cells[n] = {'cell': [x / SIZE, y / SIZE, (x + w) / SIZE, (y + h) / SIZE], **({'map': 'top'} if c.get('map') else {}), **({'flat': True} if c.get('draw', 'flat') == 'flat' else {})}
+        cells[n] = {'cell': [x / SIZE, y / SIZE, (x + w) / SIZE, (y + h) / SIZE], **({'map': 'top'} if c.get('map') else {}), **({'flat': True} if c.get('draw', 'flat') == 'flat' and 'picture' not in c else {})}
         x, row = x + w + 4, max(row, h)
     if y + row > SIZE:
         raise SystemExit('the cells do not fit into %d x %d' % (SIZE, SIZE))
@@ -487,7 +487,7 @@ def put(J, folder, pack, group):
 
 def ticks(path):
     """does this file need the looks timer?"""
-    return any('sling' in m for m in load(path).get('moves', []))
+    return any('sling' in m or 'flap' in m for m in load(path).get('moves', []))
 
 
 def script(path, text, tick):
@@ -496,6 +496,10 @@ def script(path, text, tick):
       {"sling": wall, "rest": mesh, "hit": mesh, "ms": n}  the stretched rubber with the arm shows for n ms after a kick. `tick` gets the line that
                                                            ends it, for the looks timer: a mesh has no timer of its own, and core.vbs's
                                                            queue (50 places, steps of 40 ms) belongs to play
+      {"flap": wall, "mesh": mesh, "hinge": [x, y], "long": l, "rest": [[distance, degrees], ...], "back": d}  a one-way spring flap, held at its lower
+                                                           end: while the wall lets a ball through (not collidable) the mesh turns to the left,
+                                                           just as far as that ball needs, and springs back d degrees every 20 ms. "rest": where
+                                                           the flap lies at rest, seen from the hinge, in degrees right of straight up the table
       {"flipper": name, "bat": mesh}                       the bat stands as the (hidden) flipper does, in the same frame
     check_play_same.py knows these lines: change both together"""
     out = []
@@ -518,6 +522,28 @@ def script(path, text, tick):
             a, b = m['rest'], m['hit']
             out += ['Dim HwBack_%s : HwBack_%s = 0' % (n, n), 'Sub HwSling_%s : %s.Visible = False : %s.Visible = True : HwBack_%s = GameTime + %d : End Sub' % (n, a, b, n, m['ms'])]
             tick.append('If HwBack_%s > 0 Then If GameTime >= HwBack_%s Then HwBack_%s = 0 : %s.Visible = False : %s.Visible = True' % (n, n, n, b, a))
+        elif 'flap' in m:
+            n, (x, y), rest = m['flap'], m['hinge'], m['rest']
+            if len(rest) != 2:
+                raise SystemExit('moves: %s: "rest" takes two places' % n)
+            (d0, a0), (d1, a1) = rest
+            out += ['Dim HwFlapA_%s : HwFlapA_%s = 0' % (n, n), 'Sub HwFlap_%s' % n, '\tDim b, d, t, a : a = 0',
+                    '\tIf Not %s.Collidable Then' % n, '\t\tFor Each b In GetBalls',
+                    '\t\t\tIf b.Z < 60 And b.Y < %g And b.Y > %g And b.X > %g + (%g - b.Y) * 0.05 Then' % (y - 5, y - m['long'] - 40, x, y),
+                    '\t\t\t\td = Sqr((b.X - %g) ^ 2 + (b.Y - %g) ^ 2)' % (x, y),
+                    '\t\t\t\tt = Atn((b.X - %g) / (%g - b.Y))' % (x, y),
+                    "\t\t\t\tIf d <= b.Radius + 1 Then   ' beside the hinge: not in its way yet", '\t\t\t\t\tt = 9',
+                    '\t\t\t\tElseIf d ^ 2 < %g + b.Radius ^ 2 Then   \' the line from the hinge that touches the ball\'s left side' % m['long'] ** 2,
+                    '\t\t\t\t\td = Sqr(d ^ 2 - b.Radius ^ 2) : t = t - Atn(b.Radius / d)',
+                    "\t\t\t\tElseIf d < %g + b.Radius Then   ' the tip still lies against it" % m['long'],
+                    '\t\t\t\t\td = (d ^ 2 + %g - b.Radius ^ 2) / (2 * d * %g) : t = t - 2 * Atn(Sqr((1 - d) / (1 + d))) : d = %g' % (m['long'] ** 2, m['long'], m['long']),
+                    '\t\t\t\tElse', '\t\t\t\t\tt = 9', '\t\t\t\tEnd If',
+                    '\t\t\t\td = BldFlapRest(d, %g, %g, %g, %g) - t * 57.29578 + 0.4' % (d0, a0, d1, a1),
+                    '\t\t\t\tIf d > a Then a = d', '\t\t\tEnd If', '\t\tNext', '\tEnd If',
+                    '\tIf a > %g Then a = %g' % (m['most'], m['most']), '\tIf a < HwFlapA_%s - %g Then a = HwFlapA_%s - %g' % (n, m['back'], n, m['back']),
+                    '\tHwFlapA_%s = a : %s.RotZ = -a' % (n, m['mesh']), 'End Sub',
+                    'Function BldFlapRest(d, d0, a0, d1, a1)', '\tBldFlapRest = a0', '\tIf d > d0 Then BldFlapRest = a0 + (d - d0) * (a1 - a0) / (d1 - d0)', 'End Function']
+            tick.append('HwFlap_%s' % n)
         else:
             raise SystemExit('moves: what is %s' % m)
     return text.rstrip('\n') + '\n\n' + "' looks: small hardware that moves with play. Follows it, changes nothing in it\n" + '\n'.join(out) + '\n' if out else text

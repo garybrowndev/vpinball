@@ -142,7 +142,7 @@ def inserts(shapes, labels=()):
         if s.kind == 'arc':
             if not (13 <= s.r <= 36 and s.span >= 200):
                 continue
-        elif not s.closed or s.kind in (None, 'slot', 'bat') or not 300 <= s.area <= 9000 or s.h < 17 or s.w > 160 or s.w > 3.2 * s.h:
+        elif not s.closed or s.kind in (None, 'slot') or s.kind == 'bat' and s.w > 90 or not 300 <= s.area <= 9000 or s.h < 17 or s.w > 160 or s.w > 3.2 * s.h:
             continue
         elif s.kind == 'outline' and s.area / (s.w * s.h) < 0.3:
             continue
