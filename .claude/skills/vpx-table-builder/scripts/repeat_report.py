@@ -9,7 +9,8 @@ One row per start and setting:
   range    widest pair at y 1050
   start    spread of the ball's x as the bat fires (0 = every shot started from the same state)
   ends     how many different end points (x at y 1050, to 0.001): 1 = every shot was the same
-  splits   the ms after firing at which the paths of the shots first differ, and how many different paths there are 14 ms in.
+  splits   the ms after firing at which the paths of the shots first differ, and how many different paths there are at the end of the trace
+           (45 ms, the whole stroke; 14 ms in runs from before 2026-12-22).
            With the start at 0, a split means the engine itself did something else
   /ms, rough  only where the start varies: how far 1 ms of flip timing moves the ball at y 1050 (straight-line fit against how far
            along its roll the ball was), and the spread left around that line: what timing alone does not explain smoothly
@@ -77,9 +78,9 @@ def main(paths):
                 continue
             a, b = [s['x1400'] for s in ok], [s['x1050'] for s in ok]
             x0 = [s['state'][0] for s in ok]
-            split = 'none in 14 ms'
             traces = [s['path'] for s in ok if s.get('path')]
             depth = min(len(t) for t in traces)
+            split = 'none in %d ms' % depth
             for k in range(depth):
                 if len({t[k] for t in traces}) > 1:
                     split = 'at %d ms, %d paths at %d ms' % (k + 1, len({t[depth - 1] for t in traces}), depth)

@@ -499,14 +499,21 @@ copies per play test. Re-measure after a VPX, VPMU or table change that adds loa
 |:--|:--|
 | `scripts/Build-Table.ps1` | The whole offline build for one revision, with receipts |
 | `scripts/gen_table.py` | spec.json -> VPZ folder pack (parts cloned from `src/assets/exampleTable.vpz`), script from `templates/` |
+| `scripts/gen_sounds.py` | The mechanical sounds (spec `table.sounds` -> `titles/<id>/sounds.json` -> a set in `sound-sets/`): files, collections, one call per coil and flipper sub. `--coverage <title folder>` lists every part with its sound and what has none; `--patch` puts them into a copy of a built pack |
+| `scripts/replay_sounds.py` | The sound script without VPX (cscript): `--check <pack>` runs fixed cases and times a tick; `--replay` plays a suite log's ball path and writes a WAV to listen to. Run `--check` after any change to `templates/spike2-sounds.vbs` or a set |
 | `../vpx-table-author/shared/scripts/Invoke-Vpx.ps1` | (shared with the editor) One VPX command line (Convert / Audit / ExtractVBS / Play) with timeout, kill, stuck-dialog dump and log scan; `-PrefPath` gives a run its own log |
 | `../vpx-table-author/shared/scripts/Test-VbsSyntax.ps1` | (shared) cscript compile check without running + top-level name clashes with core.vbs / controller.vbs / spike2.vbs + script-level names that hide a VBScript built-in |
 | `scripts/overlay_spec.py` | Draw the spec over the playfield figure (review gate) |
 | `scripts/Collider-Picture.ps1` (+ `collider_picture.py`) | The collision picture of a build: every collider VPX has, in red, over the manual's drawing, whole table or close-ups (step 4) |
+| `scripts/photo_cam.py` | Where the camera stood: several photos solved together with the points they share (plan from the manual's figure, heights free). Gives heights too. Data: the title's `looks-*.json` |
+| `scripts/plates.py` | Toys made of flat printed faces: sizes in `looks-*.json` -> one `.glb` per moving part + a texture atlas cut from the photos; picture beside the photo from the same camera, corner errors, faces too close to a ball path. Results stay outside the repo |
 | `scripts/rectify_photo.py` | Map an overhead playfield photo onto VPX units (homography from point pairs) and blend it with the figure |
 | `scripts/render_figure.py` | Render a manual figure at 1 px per VPX unit, plus a gridded copy for reading positions |
 | `scripts/Play-Test.ps1` | The play test: `-Copies N` placed automatically (the first free slot on either machine), or `-Runs` SERVER copies plus `-CabinetRuns N` on the cabinet, screenshots (SERVER), load, frame rate (cabinet), real-time ratio, then `plot_tracks.py`. **`-Scenario '<name>: x,y vx,vy ...'`** runs only the situations you name, with no rebuild, and prints each path (step 5) |
 | `scripts/Show-Slots.ps1` | What every test slot on both machines is doing now, who waits in line, who has asked for the cabinet alone; read-only, `-Watch 30` refreshes |
+| `scripts/Measure-Speed.ps1` (+ `speed_report.py`) | **Speed of a build on the cabinet at Gary's real settings, 4K** (looks steps, `titles/<set>/looks-speed.md`): graphics ms per frame, frame rate and late frames in attract mode, with all lamps lit and in a game. Copies only, all three cabinet slots held, his files hashed before and after; `-Set 'Player\|DynamicAO = 0'` tries one setting. Use it instead of `pm-audit.ps1`, which edits the live `.ini` and leaves the LCD's share out |
+| `scripts/light_model.py` | What VPX's light makes of the playfield art, calculated from its shaders without a run: lamps off, GI on, lit inserts, evenness, covered area; for a pack as it is and with `titles/<set>/looks-light.json` |
+| `scripts/check_light.py` | The light test: reads `Play-Test -LampShow` stills (dark, GI, inserts, all), finds the playfield in them by itself and checks brightness, evenness, colours and inserts against `looks-light.json`; exit 1 on a miss |
 | `scripts/Suite-Test.ps1` | **The pre-install suite** (before every install): shot-map window search + repeats, drop sweep, over every free slot (`Play-Test.ps1 -Copies N -Machine auto -Suite`); writes `build\<Rev>\<Tag>\suite\report.md`; exit 1 on any failure |
 | `scripts/Test-SuiteGate.ps1` | The install's suite check alone: the newest suite report with the build's spec and generator hashes, PASS or its known-bad list (`Install-Cabinet.ps1` runs it first; stops only with no report) |
 | `scripts/suite_report.py` | The suite's report and images from its logs (shot windows, n/N made, ends, drop failures); `report.json` carries the build's hashes for the install gate |
@@ -526,6 +533,7 @@ copies per play test. Re-measure after a VPX, VPMU or table change that adds loa
 | `scripts/Show-TestCaption.ps1` | The caption window Play-Test puts under each running copy: the current test item as a plain sentence (from `test-items.json`, which the build writes beside the pack), item number, time run and left, and any TRAPPED / NOT BACK / STALL as it happens |
 | `scripts/Install-Cabinet.ps1` | Install a tested build on the cabinet in one go: waits for the cabinet lock (DCOM VPX check, `-WaitMinutes`), copy without overwriting + SHA-256, launcher, TEST-GUIDE row, load check with NVRAM backup and restore, setup-log entry. Every check fails loudly (lesson 40); `-SkipLoadCheck` while Gary is at the cabinet |
 | `scripts/parts_coverage.py` | Every ROM switch, coil and motor (device CSV) and every manual assembly (`titles/<id>/assemblies.json`) against the spec parts: covered, missing, unsure; writes `titles/<id>/parts-coverage.md` |
+| `scripts/check_wall_steps.py` | Corners of one wall that stand slightly past the wall they join, where a ball rolls: each throws the ball off its line (lesson 91). With `at.log` files it counts the real balls turned at each place. Run it after changing walls |
 | `scripts/spec_fmt.py` | Write a spec in its house format (one part or shot per line), so a scripted edit is a small diff; use `dump_spec()` from edit scripts |
 | `scripts/Save-ProcessWindows.ps1` | PNG of each window of a process, by handle (SERVER tests) |
 
@@ -534,6 +542,7 @@ copies per play test. Re-measure after a VPX, VPMU or table change that adds loa
 | `templates/spike2-native.vbs` | Native VPMU start (VPMU README "Making a table"), keys, Table1_Init |
 | `templates/autotest.vbs` | The test harness block (`--autotest` only): coin/START, switch sweep, shots, flipper shots (cradle, drop, refire after 40-420 ms), 20 ms ball paths, STALL, TRAPPED and NOT BACK checks, the suite's window search and drop sweep, `-Scenario` items |
 | `templates/vpw-physics.vbs` | VPW's flipper and dampener code, added when the spec has `"physics": "vpw"` (see "VPW physics") |
+| `templates/spike2-sounds.vbs` | The sound script, added when the spec has `table.sounds`. Reads only; walls have no hit event on purpose (its header says why) |
 | `templates/spike2-table.ini`, `spike2-lcd.nix` | Per-table ini (ScoreView, Nixie, Direct3D 12) and the 1360x768 LCD layout |
 
 ## References
@@ -543,6 +552,7 @@ copies per play test. Re-measure after a VPX, VPMU or table change that adds loa
 | `references/assets.md` | Starting a title: every asset, its source, how to get it, where it goes, the one question |
 | `references/how-pinball-plays.md` | **A ball does something wrong** (symptom table at the top), or before building or testing an element: what a real orbit, ramp, gate, pop, scoop does, real speeds and sizes in VPX units, a test per element, how to find the cause |
 | `references/sources.md` | The numbered sources behind `how-pinball-plays.md`, and what each one gave |
+| `references/sound-sources.md` | Before taking any sound file: where sounds come from, what each licence allows, and which set comes next |
 | `titles/<set>/rules.md` | Before writing or judging any shot test of that title: expected switch order, returns, qualifiers, open disagreements |
 | `references/story-deck.md` | Gary asks for the slides / presentation / "what have you done": a picture-led deck of the work so far, with how each thing was worked out, republished to the same artifact |
 | `references/retro.md` | After each milestone (add a section); before a new title (the open fixes) |
