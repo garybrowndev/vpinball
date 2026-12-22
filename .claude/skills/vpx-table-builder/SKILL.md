@@ -344,6 +344,26 @@ pwsh -File scripts/Suite-Test.ps1 -Title ehoh -Rev r77                # run_in_b
 - A kicker that keeps its ball 10 s (a lock that never lets go) is a trap spot: the harness logs `STUCK <kicker>`, frees the
   ball and goes on, so one broken lock can't stop the suite (rs4-trial: the crypt).
 
+### A build that should only look different: the short proof
+
+Looks must not change play. So a looks build (new pictures, plates, ramps' faces) needs no full suite, but proof that nothing a ball
+can meet has changed since the build that passed it. About 12 minutes: `scripts/Test-SamePlay.ps1`.
+
+1. `Build-Table.ps1 -Rev <ref> -SpecOf <tested> -AutoTest` builds the tested build's own spec with today's test script and fixed
+   randomness; `Build-Table.ps1 -Rev <new> -AutoTest` the new one the same way (both without `-RealRandom`).
+2. `Test-SamePlay.ps1 -Title <set> -Tested <tested> -Ref <ref> -New <new>` (run_in_background):
+   - **Offline** (`check_play_same.py --against <tested>`): every part, the table's own script and its settings are the same but for looks.
+     This is the proof. A difference stops the test: then the full suite is due.
+   - **Live** (`same_play.py`): real shots, plunges and drops of the tested build, each as a ball placed where it had left the bat, run on
+     the reference twice and on the new build once, side by side. The balls the new build leaves first run again, three times in both.
+3. The collision picture of both builds (`Collider-Picture.ps1`), the frame times (`Measure-Speed.ps1`), and the load check of the install.
+
+**Don't compare hit rates for this.** Ten shots a side can't tell 80 % from 60 %, and two runs of one table differ as much as two repeats in
+one run: the flipper picks one of a few end points at random (r132e74: median 14 units apart at y 1050). A placed ball runs the same path
+every time in a build with fixed randomness, 0 to 1 unit apart after half a second.
+**The full suite is due anyway** when the offline half finds a difference, when the generator or a template changed what the real table's
+script does, or when a new part can touch a ball.
+
 ## VPW physics (opt-in)
 
 `"table": {"physics": "vpw"}` in the spec turns on VPW-standard physics; without it the pack is unchanged. Elvira has it
@@ -576,6 +596,7 @@ copies per play test. Re-measure after a VPX, VPMU or table change that adds loa
 | `scripts/check_light.py` | The light test: reads `Play-Test -LampShow` stills (dark, GI, inserts, all), finds the playfield in them by itself and checks brightness, evenness, colours and inserts against `looks-light.json`; exit 1 on a miss |
 | `scripts/Suite-Test.ps1` | **The pre-install suite** (before every install): shot-map window search + repeats, drop sweep, over every free slot (`Play-Test.ps1 -Copies N -Machine auto -Suite`); writes `build\<Rev>\<Tag>\suite\report.md`; exit 1 on any failure |
 | `scripts/Test-SuiteGate.ps1` | The install's suite check alone: the newest suite report with the build's spec and generator hashes, PASS or its known-bad list (`Install-Cabinet.ps1` runs it first; stops with no report, and for a table without a shot list also when its basic check failed) |
+| `scripts/Test-SamePlay.ps1` (+ `check_play_same.py`, `same_play.py`) | **The short proof for a build that should only look different**: same colliders and script as the tested build (offline), then the same placed balls on both, side by side |
 | `scripts/suite_report.py` | The suite's report and images from its logs (shot windows, n/N made, ends, drop failures); `report.json` carries the build's hashes for the install gate |
 | `scripts/Review-RunLogs.ps1` | Every run log of a test (`at.log` / `pref\vpinball.log` + `dialogs.log`), grouped: one row per distinct problem with count, first time, class, runs; exit 1 on script errors or dialogs; small allowlist with reasons. Play-Test and Build-Table's load check call it |
 | `scripts/Get-GameSpeed.ps1` | Game speed of one copy from its log: `AT` game seconds per wall-clock second, per minute |
