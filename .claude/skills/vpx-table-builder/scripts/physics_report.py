@@ -22,6 +22,7 @@ Checks (m7-physics-plan.md section 3):
   3.3 swing   ms to half way and to the end angle, on and off (report). With VPW on the bat then goes 3 degrees further
               (FlipperTricks) before it settles at the end angle.
   3.4 shots   exit angle and speed per contact point (pct along the bat): mean and spread (report; (!) = spread > 2 deg).
+              A shot fired more than 5 % from the wanted point is left out and counted.
   3.5 cradle  a ball dropped onto the held bat must come to rest (speed < 0.2 for 500 ms). Bounces and time: report. VPW on
               bounces a slow ball MORE: FlippersD's curve is 1.1 / 0.99 / 0.99 and Dampenf applies it to a ball leaving the
               bat at under 3.75 (vpw-physics.vbs), so m7-physics-plan.md's "VPW should cut both" was wrong.
@@ -125,7 +126,7 @@ def main(build, tag_on, tag_off, out=None):
     items = json.load(open(os.path.join(build, 'physics-items.json'), encoding='utf-8'))
     listed = list(json.load(open(os.path.join(build, 'test-items.json'), encoding='utf-8'))['items'])   # item name -> its sentence
     curve = items['curve']
-    data, fails, summ, body = {}, [], [], []
+    data, fails, summ, body, mistimed = {}, [], [], [], {}
     say = body.append
 
     def fail(section, text):
@@ -133,15 +134,20 @@ def main(build, tag_on, tag_off, out=None):
 
     for label, tag in zip(SIDES, (tag_on, tag_off)):
         rows, errs = read(build, tag)
+        # a flipper shot fired with the ball more than 5 % from where it was wanted (the machine fell behind: game time ran on
+        # while the ball hardly moved, r93pp fired a 75 % shot at -3 %) says nothing about that contact point
+        off_time = [r for r in rows if r['kind'] == 'flipexit' and abs(float(r['at_pct']) - float(r['pct'])) > 5]
+        rows = [r for r in rows if r not in off_time]
+        mistimed[label] = len(off_time)
         for e in errs:
             fail('script error', e)
         bad = [r for r in rows if r.get('vpw') != label]
         if bad:
             fail('wrong side', '%s: %d PHYS line(s) say vpw=%s, not %s (AT_VPW not applied?)' % (tag, len(bad), bad[0].get('vpw'), label))
         done = {item_name(r) for r in rows}
-        lost = sorted({n for n in listed if n.startswith('phys:')} - done)
+        lost = sorted({n for n in listed if n.startswith(('phys:', 'flip:'))} - done)
         if lost:
-            fail('not run', '%s: %d physics item(s) have no result: %s' % (tag, len(lost), ', '.join(lost[:12]) + (' ...' if len(lost) > 12 else '')))
+            fail('not run', '%s: %d item(s) have no result: %s' % (tag, len(lost), ', '.join(lost[:12]) + (' ...' if len(lost) > 12 else '')))
         for r in rows:
             if r.get('result') in ('miss', 'noball', 'nocradle'):
                 fail(r['kind'], '%s (vpw %s): result=%s at %s (%s)' % (item_name(r), label, r['result'], r.get('at', '?'), r['log']))
@@ -234,7 +240,8 @@ def main(build, tag_on, tag_off, out=None):
     # 3.4 flipper shots
     say('## Flipper shots: exit angle and speed by contact point')
     say('')
-    say('Angle: direction of travel as the ball leaves the bat, degrees, 0 = up the table, clockwise. Spread = standard deviation; (!) over 2 degrees.')
+    say('Angle: direction of travel as the ball leaves the bat, degrees, 0 = up the table, clockwise. Spread = standard deviation; (!) over 2 degrees. '
+        'Left out because the bat fired more than 5 %% from the wanted point: %d with VPW on, %d with it off.' % (mistimed['on'], mistimed['off']))
     say('')
     say('| Side | Pct | VPW on: n | angle | spread | speed | VPW off: n | angle | spread | speed |')
     say('|:--|--:|--:|--:|--:|--:|--:|--:|--:|--:|')
