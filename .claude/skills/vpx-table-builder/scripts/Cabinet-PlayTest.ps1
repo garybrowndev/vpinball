@@ -36,8 +36,20 @@ function Invoke-CabCmd([string]$Line) {
 }
 function Get-CabVpx {
    # throws when the cabinet can't be asked: "no VPX" is only ever an answer, never a failed check (lesson 40)
+   # A VPX that is closing has no command line any more, and "no command line" is not "Gary's": 2026-12-21, three times a test copy
+   # that was just closing was read as Gary's table and another run closed its own copies for it. So: look again for up to
+   # 5 s; one still blank after that is left out, unless Gary's own log was written in the last 2 minutes (then it may be his)
    for ($try = 1; ; $try++) {
-      try { return @(Get-CimInstance -CimSession (Connect-Cab) Win32_Process -Filter "Name LIKE 'VPinball%'" -Property Handle, Name, ProcessId, CommandLine -ErrorAction Stop) }
+      try {
+         for ($look = 1; ; $look++) {
+            $p = @(Get-CimInstance -CimSession (Connect-Cab) Win32_Process -Filter "Name LIKE 'VPinball%'" -Property Handle, Name, ProcessId, CommandLine -ErrorAction Stop)
+            if (-not @($p | Where-Object { -not $_.CommandLine }).Count) { return $p }
+            if ($look -ge 6) { break }
+            Start-Sleep 1
+         }
+         if (([datetime]::UtcNow.Ticks - (Get-CabGaryLog)) -lt 2 * [TimeSpan]::TicksPerMinute) { return $p }
+         return @($p | Where-Object { $_.CommandLine })
+      }
       catch { if ($try -ge 3) { throw }; $script:CabCim = $null; Start-Sleep 1 }   # a dropped connection: connect again
    }
 }

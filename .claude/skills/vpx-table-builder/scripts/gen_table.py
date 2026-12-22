@@ -961,11 +961,15 @@ def suite_items(spec, say, flippers):
         if s.get('at') is not None and not lo <= s['at'] <= hi:
             raise SystemExit('suite shot %s: at %s is outside its range' % (s['name'], s['at']))
         aims.append((s['name'], side, s['made'][0], s['aim'][0], s['aim'][1], s.get('guess', s.get('at', 50)), lo, hi, s))
+    plunges = []
     for p in su.get('plunges', []):   # the real plunger: pulled to a depth and let go, `repeat` times each
         rest = spec.get('plunge_tests', {}).get('rest')
         if not rest or not re.fullmatch(r'plunge:(d[\d.]+|\d+)g?', p['item']):
             raise SystemExit('suite plunge %s: needs plunge_tests.rest and an item like plunge:d51g' % p.get('item'))
-        items += [(p['item'], rest[0], rest[1], 0, 0)] * int(su.get('repeat', 5))
+        plunges += [(p['item'], rest[0], rest[1], 0, 0)] * (int(su.get('repeat', 5)) + 1)   # one spare
+    # first what every copy runs (one lit house per game), then the plunges while no shot has locked a ball yet
+    first = {'aim:' + s['name'] for s in su.get('shots', []) if s.get('every_copy')}
+    items = [i for i in items if i[0] in first] + plunges + [i for i in items if i[0] not in first]
     if not su.get('no_drop'):
         items += [('drop:%d,%d' % (x, y), x, y, 0, 0) for x, y in drop_points(spec)]
     only = su.get('only')
@@ -990,6 +994,8 @@ def suite_items(spec, say, flippers):
     say('Function BldEveryCopy(n)')
     say('\tBldEveryCopy = %s' % (' Or '.join('n = "aim:%s"' % s['name'] for s in su.get('shots', []) if s.get('every_copy')) or 'False'))
     say('End Function')
+    say('Const BldKeepAwake = %d   \' a switch the harness closes when a suite shot has had none for 6 s (spec test.keep_awake; 0 = none)' % int(spec.get('test', {}).get('keep_awake', 0)))
+    say('Const BldLaneSwitch = %d   \' the shooter lane: closed by a served ball, never by a shot (suite.lane_switch)' % int(su.get('lane_switch', 0)))
     say('Function BldDropLimit : BldDropLimit = %d : End Function' % int(su.get('drop', {}).get('limit_s', 20)))
     if TEST_ITEMS is not None:
         for n, x, y, _, _ in items:
@@ -1067,6 +1073,9 @@ def build_script(spec, autotest=False):
         say('\tSet bsLock%s = New cvpmBallStack' % lk['name'])
         say('\tbsLock%s.InitSw 0, %s' % (lk['name'], ', '.join(str(s) for s in sw)))
         say('\tbsLock%s.InitKick %s, %s, %s' % (lk['name'], lk['exit'], lk.get('kick_angle', 180), lk.get('kick_force', 5)))
+        if lk.get('kick_angle_spread') or lk.get('kick_force_spread'):   # no coil throws every ball alike: plus or minus this much
+            say('\tRandomize')
+            say('\tbsLock%s.KickAngleVar = %g : bsLock%s.KickForceVar = %g' % (lk['name'], 2 * lk.get('kick_angle_spread', 0), lk['name'], 2 * lk.get('kick_force_spread', 0)))
         say(quiet_stack('bsLock' + lk['name']))
     lamps = {}
     for p in spec['parts']:
@@ -1092,11 +1101,22 @@ def build_script(spec, autotest=False):
     say('\tFor i = 1 To n : Controller.Switch(sw(i - 1)) = True : Next%s' % L('trough switches set again, balls " & bsTrough.Balls & "'))
     say('End Sub')
     say('')
+    if any(p.get('multi_ball') for p in spec['parts']):
+        say('Function BldBallIn(x, y, r)   \' from an _UnHit: is any other ball in this square zone (the leaving ball sits on its edge)')
+        say('\tDim bl : BldBallIn = False')
+        say('\tFor Each bl In GetBalls')
+        say('\t\tIf bl.ID <> ActiveBall.ID And Abs(bl.X - x) < r And Abs(bl.Y - y) < r Then BldBallIn = True')
+        say('\tNext')
+        say('End Function')
     for p in spec['parts']:
         n = p['name']
         if p['type'] == 'trigger' and 'switch' in p:
             say('Sub %s_Hit   : Controller.Switch(%d) = True%s : End Sub  \' %s' % (n, p['switch'], L('sw %d on (%s)' % (p['switch'], n)), p.get('label', '')))
-            say('Sub %s_UnHit : Controller.Switch(%d) = False : End Sub' % (n, p['switch']))
+            state = 'False'
+            if p.get('multi_ball'):   # two balls can be in it at once: it opens only when the last one has left (r112gt: the garage opto went off with the next ball in it, and the game thought the lock was empty)
+                state = 'BldBallIn(%g, %g, %g)' % (p['x'], p['y'], p.get('radius', 25))
+            say('Sub %s_UnHit : Controller.Switch(%d) = %s%s : End Sub' % (n, p['switch'], state,
+                    L('sw %d off (%s)' % (p['switch'], n)) if p['switch'] in (spec.get('test', {}).get('lock_watch') or {}).get('optos', []) else ''))   # the test logs when a lock's optos open: the game ends the post's pulse on one
         elif p['type'] == 'wall' and 'switch' in p:
             say('Sub %s_Slingshot : vpmTimer.PulseSw %d%s : End Sub' % (n, p['switch'], L('sw %d pulse (%s)' % (p['switch'], n))))
         elif p['type'] == 'bumper':
@@ -1602,7 +1622,18 @@ def build_script(spec, autotest=False):
         say('End Function')
         lw = test.get('lock_watch')   # a lock behind a post: its box and the box its balls leave through (ATLockWatch)
         say('Function BldLockWatch')
-        say('\tBldLockWatch = Array(%s)' % (', '.join(['"%s"' % lw['name']] + ['%g' % x for x in lw['in'] + lw['out']]) if lw else ''))
+        say('\tBldLockWatch = Array(%s)' % (', '.join(['"%s"' % lw['name']] + ['%g' % x for x in lw['in'] + lw['out'] + [lw['balls']]]) if lw else ''))
+        say('End Function')
+        say('Function BldLockExits   \' where each lock lets a ball go: its path is logged (ATFollowOut)')
+        exits = {p['name']: p for p in spec['parts']}
+        say('\tBldLockExits = Array(%s)' % ', '.join('Array("%s", %d, %d)' % (lk['name'], exits[lk['exit']]['x'], exits[lk['exit']]['y'])
+                                                    for lk in locks if lk['exit'] in exits))
+        say('End Function')
+        say('Function BldLockedBalls   \' balls waiting in the locks, off the table')
+        say('\tBldLockedBalls = %s' % (' + '.join('bsLock%s.Balls' % lk['name'] for lk in locks) or '0'))
+        say('End Function')
+        say('Function BldSlamSwitch   \' spec test.slam_switch: ends a game at once, for the scenario option "newgame" (0: none)')
+        say('\tBldSlamSwitch = %d' % test.get('slam_switch', 0))
         say('End Function')
         say('Function BldLampNums   \' the lamps with light parts: the lamp watch (autotest.vbs ATLampWatch) logs each part as it lights')
         say('\tBldLampNums = Array(%s)' % ', '.join(str(n) for n in sorted(lamps)))

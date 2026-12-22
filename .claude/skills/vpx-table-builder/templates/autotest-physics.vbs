@@ -9,7 +9,7 @@
 '   phys:inlane:<L|R>:<slow|ramp|gN>  a ball down the inlane (slow from its top, off the ramp, or let go N units before the bat) onto
 '                              the held bat: kept on it, or over it. Its path near the bat is logged every 5 ms (INPATH)
 ' An item named in a scenario may end in options, for this item only: ":e66" = the raised bat at 66 degrees
-' (end angle), ":b60" = the bat's elasticity 0.60
+' (end angle), ":b60" = the bat's elasticity 0.60, ":f30" = the bat's friction 0.30
 '   phys:cradle:<L|R>:<vy>     a ball dropped onto the held bat, half way along it: bounces off it and ms until it is still
 '   phys:catch:<L|R>:<ms>      a ball sent onto the bat, the bat fired so it is up <ms> before the ball arrives
 '   phys:tap:<L|R>:<ms>        a cradled ball, the bat let down for <ms> and raised again: does it pass to the other bat
@@ -154,17 +154,17 @@ End Sub
 Function ATPhysBase(n)
 	Dim p, k : p = Split(n, ":") : ATPhysBase = p(0)
 	For k = 1 To UBound(p)
-		If k < 3 Or Not ((Left(p(k), 1) = "e" Or Left(p(k), 1) = "b") And IsNumeric(Mid(p(k), 2))) Then ATPhysBase = ATPhysBase & ":" & p(k)
+		If k < 3 Or Not (InStr("ebf", Left(p(k), 1)) > 0 And IsNumeric(Mid(p(k), 2))) Then ATPhysBase = ATPhysBase & ":" & p(k)
 	Next
 End Function
 
 ' the scenario options of an item, on before it and back after it
-Dim atPhysOld : atPhysOld = Array(0, 0)
+Dim atPhysOld : atPhysOld = Array(0, 0, 0)
 Sub ATPhysOpt(n, setIt)
 	Dim p, k, f, fl : p = Split(n, ":")
 	If UBound(p) < 3 Then Exit Sub
 	Set f = ATFlObj(p(2)) : fl = ATFl(p(2))
-	If setIt Then atPhysOld = Array(f.EndAngle, f.Elasticity)
+	If setIt Then atPhysOld = Array(f.EndAngle, f.Elasticity, f.Friction)
 	For k = 3 To UBound(p)
 		If Left(p(k), 1) = "e" And IsNumeric(Mid(p(k), 2)) Then
 			If setIt Then
@@ -179,6 +179,9 @@ Sub ATPhysOpt(n, setIt)
 			Else
 				f.Elasticity = atPhysOld(1) : BldVpwElast -1
 			End If
+		End If
+		If Left(p(k), 1) = "f" And IsNumeric(Mid(p(k), 2)) Then
+			If setIt Then f.Friction = CDbl(Mid(p(k), 2)) / 100 Else f.Friction = atPhysOld(2)
 		End If
 	Next
 End Sub
