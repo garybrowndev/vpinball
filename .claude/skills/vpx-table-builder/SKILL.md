@@ -103,7 +103,8 @@ cabinet load check (#39); Gary's play pending. Details and receipts: `titles/eho
       a time: a timed pull (`plunge:450g`, ms) ends a frame early or late, and near the back-door strength one frame is 3 speed units.
    3. If the game must qualify the shot first, add what qualifies it: `after 25 26 27 wait 4` closes the three trunk
       standups as if hit, waits for the motor, then places the ball. `'skill x3'` plunges each served ball and drops it
-      through the skill-shot lane; `'lamps 183 187'` logs every flash of those lamps and fails if one stays dark.
+      through the skill-shot lane; `newgame` gives every try a game of its own (slam tilt, coins, START; about 25 s
+      more each), for what a game offers once, like the lit house: `'flip:R:50 x5 newgame expect 43 54'`; `'lamps 183 187'` logs every flash of those lamps and fails if one stays dark.
    4. Read the printed path (`x,y:speed`, `!` = it hit something), reason out what it touched, change that part, rebuild, rerun.
    5. When it passes, prove it with real flipper shots. The full suite runs only before an install.
    Each session does this on its own branch and commits every step that passes; the builder session merges the branches in

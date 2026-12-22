@@ -389,10 +389,10 @@ small ball model) and the manual's drawings (`m6-mechs-notes.md`), not from gues
 
 - **Stairs:** their line comes from the drawn rails (p17, p38) and leans left at the top. The old line was the house roof's.
 - **Landing and diverter:** the stairs end on a raised steel landing (p38), 75 high; orbit balls pass under it. Diverter DOWN: a curved blade turns the ball left, it drops off the landing's left edge into the left orbit, over 32, and comes down to the left flipper. Diverter UP: the ball runs on through the back panel into the lock (54).
-- **Released ball (coil 15):** the lock ramp (5.36 item 26) runs right behind the back panel and ends at x ~590. The ball comes out there, rolls off the closed control gate into top lane 63 and the pops. Gary remembered the left orbit; the manual and two video times (rules.md V2, V3) say right.
+- **Released ball (coil 15):** the lock ramp (5.36 item 26) runs right behind the back panel and ends at x ~590. The ball comes out there, rolls off the closed control gate into top lane 63 and the pops. Videos: 16 of 16 held balls on four machines go right, over 63 and into the pops, as a slow roll (about 0.6 s to 63). A ball the house does not hold goes left (3 of 3), which is the diverter DOWN path. Gary said to go with the video. Direction and speed are the lock's `kick_angle` and `kick_force` in the spec.
 - **Trunk mouth:** at floor level the trunk's back end is open to the playfield, between the end of the left orbit's wall and the sleeve post by target 27 (p38; Stern photos da023d5c, 89847500, b03fc639). A lucky ball that rolls in and stays locks there with the lid shut.
-- **Trunk eject (coil 11):** out of that mouth, up and right along the drawn slot, toward the pops. The designers say the same on the reveal stream (R4, 22:13).
-- **Estimates:** landing 75 high (5.30 side view), roof 140, eject speed 30. No source gives the last two.
+- **Trunk eject (coil 11):** out of that mouth, up and right along the drawn slot, toward the pops. The designers say the same on the reveal stream (R4, 22:13), and 5 of 5 balls on video do it: 47-48 degrees right of straight up, 30-40 units per 10 ms. Far end on video: into the pops, off the part right of the stairs' front, or back down the middle.
+- **Estimates:** landing 75 high (5.30 side view), roof 140 (no source).
 - **Bottom of the left orbit:** the wall now ends on the drawn edge of the guide (p38), and the trunk's sleeve post is a round rubber post. Every ball that comes down the lane reaches the left flipper (x 307-324 at y 1690 in the r108hs games).
 - **Proof (r108hs, three separate games):**
   - Lit house: 43, 54, coil 15, then 63 and the pops: 3 of 3.
