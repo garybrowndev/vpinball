@@ -3,7 +3,8 @@
 Until 2026-12-22 the only description was Elvira's own spec. This one was written for the second title, from `scripts/gen_table.py` and
 test specs with other games' numbers (last section).
 
-Start with `scripts/new_title.py new`: it writes the numbers. This page is for the parts it leaves in `unplaced`.
+Start with `scripts/draft_spec.py` (`figures.md`): it writes the numbers and the places it can read. Without a manual, `scripts/new_title.py new`
+writes the numbers alone. This page is for the parts left in `unplaced`, and for checking the others.
 
 ## Coordinates
 

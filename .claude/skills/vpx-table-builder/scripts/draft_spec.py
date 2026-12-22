@@ -156,7 +156,6 @@ def lights(pl):
 WHY = [
     (lambda p: p['how'].startswith('label') and 'shared' in p['how'], 'one number box for several parts: tell them apart'),
     (lambda p: p['how'].startswith('label') and p.get('part') == 'light beam', 'a light beam has no outline: find its two brackets and the lane between them'),
-    (lambda p: p['how'].startswith('label') and p.get('part') == 'gi', 'a bulb under a plastic: the number stands about where it is'),
     (lambda p: p['how'].startswith('label'), 'only the number\'s place is known: which part is it?'),
     (lambda p: 'hidden' in p['how'], 'a slot of which one end is covered'),
     (lambda p: 'reduced to three corners' in p['how'], 'the plastic\'s outline, not the rubber: set the three posts'),
@@ -170,10 +169,22 @@ def looks(man, pl, folder):
     for kind, page, name in (('switches', 'switches', lambda p: 'switch %d %s' % (p['switch'], p['name'])), ('slings', 'rubbers', lambda p: 'switch %d, %s sling' % (p['switch'], p['side'])),
                              ('coils', 'drivers', lambda p: 'coil %d %s' % (p['coil'], p['name'])), ('posts', 'rubbers', lambda p: 'post, ring %s' % p['ring']),
                              ('lamps', 'lights', lambda p: 'lamp %s %s' % ('-'.join(str(v) for v in sorted({p['lamps'][0], p['lamps'][-1]})), p['name']))):
+        boxes = {}
         for p in pl[kind]:
-            if p['conf'] < RF.LOOK and not (kind == 'coils' and p['how'] != 'label'):
-                items.append((kind, page, name(p), p, next(t for f, t in WHY if f(p))))
+            if p['conf'] >= RF.LOOK or kind == 'coils' and p['how'] != 'label' or p.get('part') == 'gi':
+                continue                      # a bulb under a plastic: its number stands about where it is, and nothing plays against it
+            if 'shared' in p['how']:          # one box, one picture
+                b = tuple(p['label'])
+                if b in boxes:
+                    boxes[b].append(name(p))
+                    continue
+                boxes[b] = [name(p)]
+            items.append((kind, page, boxes[tuple(p['label'])] if 'shared' in p['how'] else [name(p)], p, next(t for f, t in WHY if f(p))))
+    items = [(k, g, n[0] if len(n) == 1 else '%s and %d more' % (n[0], len(n) - 1), p, w) for k, g, n, p, w in items]
+    low = (pl.get('drains') or {}).get('drain', [0, pl['size'][1]])[1]
     for x, y, a in pl.get('cut_off', []):
+        if y > low - 60 or any(math.hypot(x - s['x'], y - s['y']) < 60 for s in pl['switches'] if s['part'] == 'bumper'):
+            continue                          # under the apron, or a pop's cap
         items.append(('floor', 'rubbers', 'floor at %.0f, %.0f' % (x, y), {'x': x, 'y': y, 'conf': 0.5, 'how': 'room for a ball that no ball gets to'}, 'a gate, a ramp\'s flap or a toy: is there a way in?'))
     for t, e in pl['not_found']['rubbers']:
         items.append(('posts', 'rubbers', 'rubber %s' % t, {'x': e[0], 'y': e[1], 'conf': 0.0, 'how': 'no round thing at the end of this leader line'}, 'where is its post?'))

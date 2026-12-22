@@ -17,7 +17,7 @@ SLOT_W = (7.8, 9.8)
 class Ink:
     """Every line of the drawing as points, to ask how far the nearest line is."""
     def __init__(self, shapes, step=0.6):
-        p = np.concatenate([resample(s.pts, step) for s in shapes if s.kind != 'arc' and s.length > 0.5])
+        p = np.concatenate([np.zeros((0, 2))] + [resample(s.pts, step) for s in shapes if s.kind != 'arc' and s.length > 0.5])   # a picture has none
         self.cell = {}
         for k, q in zip(map(tuple, np.floor(p / 4).astype(int)), p):
             self.cell.setdefault(k, []).append(q)
@@ -56,7 +56,7 @@ def segments(shapes, least=8.0):
             if math.hypot(*(b - a)) >= least:
                 out.append(([tuple(a), tuple(b)], 0))
             i = j + 1
-    return np.array([[*q[0], *q[1]] for q, _ in once(out)])
+    return np.array([[*q[0], *q[1]] for q, _ in once(out)]).reshape(-1, 4)
 
 
 def pairs(seg, dmin, dmax, lmin, lmax=9e9, flush=None):
