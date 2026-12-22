@@ -439,9 +439,18 @@ passes, no script errors in any run.
 - **Cradle:** VPW on bounces a slow ball more (3.7-4.0 against 1.0-2.0 bounces), because its flipper curve gives slow bounces
   back at 0.99. The plan expected the opposite.
 - **Tap pass** (ball reaches the other bat): 18 of 54 on, 26 of 56 off. On, 70 ms works 6 of 6 and 60 ms never; off, 60 ms works
-  6 of 6. A feel question for Gary; `table.coil_rampup` 1 or 2 is the slower coil to compare (not played yet).
+  6 of 6 (r117in, 5 a side: on 70 ms 10 of 10, off 60 ms 8 of 10). A feel question for Gary; `table.coil_rampup` 1 or 2 is the slower coil to compare (not played yet).
 - **Key to coil through the ROM:** 4 to 7 ms on average, 43 ms at worst.
-- **Open:** a ball rolling down either inlane (6 units per 10 ms at the bat) runs over a held bat into the drain, 12 of 12, on and
-  off. A real inlane feeds a ball that can be trapped (`references/how-pinball-plays.md`).
+- **Inlane ball onto a held bat** (r115in, r116in): it goes over the bat because it is too fast, not because of the guide or the
+  bounce. Speeds are units per 10 ms.
+  - A ball that reaches the bat at 3.3 or less stays (8 of 8); at 3.7 or more it goes over (6 of 6). A slow ball from the top of the
+    inlane arrives at 6.3 and goes over every time; off a ramp it arrives at 4.9 (left) and 7.4 (right) and goes over too.
+  - It still goes over with the bat's bounce cut from 0.88 to 0.10, and with the raised bat at 68, 66, 64, 62 or 60 instead of 70. At
+    56 it stays. The manual draws the bat only at rest, so the raised angle has no source yet.
+  - VPW's inlane speed limit (its table's `leftInlaneSpeedLimit`) didn't help: 0 of 5 a side off the ramp with it and without it, and
+    the right ramp's ball got faster (8.9-9.7). Left out.
+- **The same shot scatters more with VPW's flipper values** (measured by the builder-tests session, rs9v-mix2, 50 crypt shots at 73 %
+  of the left bat, spread where they cross y 1050): 0.8 with the old values, 7.5 with coil ramp-up 2.5 alone, 11.4 with strength 3250
+  and torque damping 0.375 alone, 3.4 with all of them and VPW's script. That equals 1-3 ms of timing. VPW's values stay.
 - **Open:** 6 of the 8 dampened post rings sit where no ball can touch them (lesson 76).
-- **Not done from m7-physics-plan.md:** ramp elasticity (zCol_Ramp), sling material, SlingshotCorrection, inlane speed limits.
+- **Not done from m7-physics-plan.md:** ramp elasticity (zCol_Ramp), sling material, SlingshotCorrection. Inlane speed limits: tried, see above.

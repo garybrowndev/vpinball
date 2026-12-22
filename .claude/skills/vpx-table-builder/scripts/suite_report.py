@@ -29,6 +29,7 @@ import sys
 
 from PIL import Image, ImageDraw
 
+import physics_report
 import shot_ways as W
 
 AT = re.compile(r"AT ([\d,]+\.\d+)s (.*?)'?\s*$")   # 1,033.52 past 999 s (lesson 47)
@@ -369,6 +370,12 @@ def ready_table(su, R, build, used):
                 if x['name'] == it['play'] and x['vpw']:
                     right = W.progress(x['sw'], p['made'])[2] is None and not any(a in x['sw'] for a in p.get('avoid', []))
                     got.append((right, right))
+        elif it.get('phys'):   # physics items (Play-Test -Scenario 'phys:tap:L:70 x5'): physics_report.py says which repeats are good
+            how = 'physics item, VPW %s' % it.get('vpw', 'on')
+            good_n, n_ = physics_report.proof(build, it['phys'], it.get('vpw', 'on'))
+            if it.get('must_fail'):   # with VPW off its live catch must be gone: a repeat that is not stopped is the good one
+                good_n = n_ - good_n
+            got = [(k < good_n, k < good_n) for k in range(n_)]
         elif it.get('event'):   # what the game does by itself once the balls are in: each time it fires that coil
             how = 'after flipper shots'
             for st in streams:

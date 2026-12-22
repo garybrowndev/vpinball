@@ -98,6 +98,11 @@ Sub ATScenarioList(txt)
 					hit = Array(f(0), all(k)(1), all(k)(2), 0, 0)
 				End If
 			Next
+			If IsEmpty(hit) And Left(f(0), 5) = "phys:" Then   ' a physics item: every test build can run one
+				For Each lp In BldPhys
+					If lp(0) = ATPhysBase(f(0)) Then hit = Array(f(0), lp(1), lp(2), lp(3), lp(4))
+				Next
+			End If
 		End If
 		If f(0) = "skill" Or f(0) = "lamps" Then
 			' not a list item
