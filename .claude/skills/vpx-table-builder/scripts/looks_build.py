@@ -9,6 +9,7 @@ The title's looks file (spec table.looks_file) names them:
           {"file": "looks-hardware.json", "by": "hardware"}                                   domes, target faces, other small parts (hardware_look.py)
           "skip" works for ramp_look too: parts another file draws better
   "raise": {"HouseBracketL": 66.7}     a wall of the spec looks this high: a block without collision on top of it. [66.7, [[x, y], ...]]: only there
+  "no_top": ["ShooterLaneWall", ...]   a block whose flat top lies over something better: only its sides are drawn
   "hide": ["RightBankBlock", ...]      parts of the spec that a plate covers: not drawn, still solid
   "material": {"Apron": "ApronSide"}   another material for a part of the spec (looks only: its physics stay)
 "follow": what moves or lights a part. Axis: a primitive's script property (RotX, RotZ, TransZ ...).
@@ -144,6 +145,8 @@ class Looks:
                 part['side_visible'] = False
             if 'show_bracket' in part:                     # a spinner's wire
                 part['show_bracket'] = False
+        if name in self.doc.get('no_top', []):
+            part['visible'] = False                        # a wall's top; side_visible stays
         m = self.doc.get('material', {}).get(name)
         if m:
             for k in ('top_material', 'side_material', 'material'):
@@ -152,7 +155,7 @@ class Looks:
 
     def check(self, names):
         """names that no part of the spec has, and names used twice"""
-        bad = ['looks file: "%s" is no part of the spec' % n for n in list(self.doc.get('hide', [])) + list(self.doc.get('material', {})) if n not in names]
+        bad = ['looks file: "%s" is no part of the spec' % n for n in [*self.doc.get('hide', []), *self.doc.get('no_top', []), *self.doc.get('material', {})] if n not in names]
         return bad + ['looks part %s has the name of a part of the spec' % n for n in self.names() if n in names]
 
     def names(self):
