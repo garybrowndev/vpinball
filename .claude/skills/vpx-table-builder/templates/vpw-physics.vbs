@@ -590,7 +590,8 @@ Dim LFState, RFState
 Dim EOST, EOSA,Frampup, FElasticity,FReturn
 Dim RFEndAngle, LFEndAngle
 
-Const FlipperCoilRampupMode = 0 '0 = fast, 1 = medium, 2 = slow (tap passes should work)
+' ADAPTED (vpx-table-builder): VPW's value is 0; gen_table.py writes the spec's table.coil_rampup (default 0)
+Const FlipperCoilRampupMode = %VPW_RAMPUP% '0 = fast, 1 = medium, 2 = slow (tap passes should work)
 
 LFState = 1
 RFState = 1

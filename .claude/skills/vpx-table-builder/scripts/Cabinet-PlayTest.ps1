@@ -227,7 +227,7 @@ function Stop-CabForGary($Procs) {
 function Start-CabRuns {
    param(
       [int[]]$Indices, [int]$Shards, [string]$RunRoot, [IO.FileInfo]$Vpx, [string]$BaseIni, [int]$Seconds, [int]$Fps,
-      [string]$Rom, [string]$PinMameBase, [string]$Label, [string]$Items,
+      [string]$Rom, [string]$PinMameBase, [string]$Label, [string]$Items, [string]$Vpw = '',
       [string]$Cabinet = 'virtualpin',
       [string]$Exe = 'C:\Visual Pinball\VPinballX_BGFX64_BH.exe',                                        # cabinet-local
       [string]$CabTables = 'D:\OneDrive\machine backups\virtualpin\Emulation\Visual Pinball\Tables',    # cabinet-local
@@ -323,7 +323,7 @@ function Start-CabRuns {
          $vpxArgs = "-PrefPath `"$crd\pref`" -Ini `"$crd\test.ini`" -Play `"$crd\$($Vpx.Name)`""
          $capArgs = "-NoProfile -STA -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$($c.CabDir)\Show-TestCaption.ps1`" -Log `"$crd\pref\vpinball.log`" -Items `"$($c.CabDir)\test-items.json`" -Run $k -Runs $Shards -Seconds $Seconds -X $(20 + 380 * $j) -Y 900 -Width 360"
          @(
-            "`$env:AT_SHARD = '$k'; `$env:AT_SHARDS = '$Shards'; `$env:AT_SUITE = '$(if ($Suite) { '1' })'"
+            "`$env:AT_SHARD = '$k'; `$env:AT_SHARDS = '$Shards'; `$env:AT_VPW = '$Vpw'; `$env:AT_SUITE = '$(if ($Suite) { '1' })'"
             "Set-Location (Split-Path $(& $q $Exe))"
             "`$env:AT_SCENARIO = $(& $q "$env:AT_SCENARIO")"
             "`$p = Start-Process -FilePath $(& $q $Exe) -ArgumentList $(& $q $vpxArgs) -PassThru"

@@ -49,6 +49,8 @@ ZCOL = {
     'zCol_Metal': (0.4, 0, 0.2, 0),
     'zCol_Plastics': (0.42, 0, 0.3, 0),
     'zCol_Wood': (0.4, 0.1, 0.3, 0),
+    'zCol_Targets': (0.625, 0, 0.3, 1),
+    'zCol_DropTarget': (0.625, 0.05, 0.3, 1),
 }
 # Opt-in VPW physics: spec "table": {"physics": "vpw"} (absent: none of this, the pack is what it was without it).
 # m7-physics-plan.md steps 2-3. [VPWS:n] = the VPW ROM Example Table 1.7 script.vbs line n
@@ -165,6 +167,11 @@ def set_physics(part, name):
     part['elasticity'], part['elasticity_falloff'], part['friction'], part['scatter'] = (float(v) for v in ZCOL[name])
     part['physics_material'] = ''
     part['overwrite_physics'] = True
+
+
+def target_physics(p):
+    """The zCol_* physics of a standup or drop target: the spec's "physics", else VPW's for its type."""
+    return p.get('physics') or ('zCol_DropTarget' if p['type'] == 'droptarget' else 'zCol_Targets')
 
 
 def convex_hull(pts):
@@ -330,6 +337,8 @@ def make_part(tpl_dir, p):
             part['hitEvent'] = True
         part['image'] = ''
         part['material'] = 'Plastic White'
+        # VPW target physics (m7-physics-plan.md 1.5). The template's 0.3 with falloff 0.5 returned 0.19 at speed 20
+        set_physics(part, target_physics(p))
     elif t == 'spinner':
         part['rotation'] = float(p.get('rotation', 0))
         part['length'] = float(p.get('length', 70))
@@ -660,6 +669,18 @@ def describe_items(spec, items):
             out[name] = ('Plunger pulled for %s ms, then let go, with the control gate opened as the game does after a real plunge: '
                          'a full plunge must go round to the left orbit.' % ms) if name.endswith('g') else \
                 'Plunger pulled for %s ms, then let go: which skill shot does that strength make?' % ms
+        elif name.startswith('phys:'):
+            k = name.split(':')
+            side = {'L': 'Left', 'R': 'Right'}.get(k[2], k[2])
+            out[name] = {
+                'cor': lambda: 'Bounce test: a ball fired at %s at speed %s, speed in and out measured (VPW rubber curve).' % (k[2], k[3]),
+                'swing': lambda: '%s flipper fired with no ball: how many ms to the top?' % side,
+                'lat': lambda: '%s flipper key pressed 5 times: ms from the key to the coil (through the game ROM).' % side,
+                'inlane': lambda: 'Ball down the %s inlane onto the held flipper: does it stay on the bat or run over it?' % side.lower(),
+                'cradle': lambda: 'Ball dropped onto the held %s flipper: how often does it bounce, when is it still?' % side.lower(),
+                'catch': lambda: 'Live catch on the %s flipper: the bat up %s ms before the ball lands. Does it die on the bat?' % (side.lower(), k[3]),
+                'tap': lambda: 'Tap pass: %s flipper let down for %s ms with the ball cradled. Does it reach the other flipper?' % (side.lower(), k[3]),
+            }[k[1]]()
         elif name.startswith('dwell:'):
             out[name] = 'A ball dropped at "%s" and left alone for 20 s: it must find its way out (fails if TRAPPED or NOT BACK).' % name[6:]
         else:
@@ -669,15 +690,161 @@ def describe_items(spec, items):
     return out
 
 
-def flip_drop_point(p):
-    """Where a flipper shot drops the ball: above the middle of the raised bat (it rolls down to the cradle)."""
-    a = math.radians(float(p['end']))                    # raised angle; VPX: 0 = up, clockwise positive
-    dx, dy = math.sin(a), -math.cos(a)
-    nx, ny = -dy, dx                                     # a normal of the bat; take the one on its upper side (y < 0)
+PHYS_ITEMS = None   # set by build_script in a -Physics test build: what physics_report.py needs to judge the items
+
+
+def physics_class(p):
+    """The part class a bounce (COR) item reports under: post, sleeve, band, pegs (rubbers by their physics, as
+    vpw_hooks dampens them), metal, plastic, wood (walls), target."""
+    if p['type'] == 'rubber':
+        phys = p.get('physics', 'zCol_RubberPosts' if len(p.get('posts', [0])) == 1 else 'zCol_RubberBands')
+        return {'zCol_RubberPosts': 'post', 'zCol_RubberPegs': 'pegs', 'zCol_Sleeves': 'sleeve'}.get(phys, 'band'), phys
+    if p['type'] == 'wall':
+        phys = p.get('physics') or ('zCol_Metal' if 'Metal' in p.get('material', '') else 'zCol_Plastics')
+        return {'zCol_Metal': 'metal', 'zCol_Wood': 'wood'}.get(phys, 'plastic'), phys
+    if p['type'] in ('target', 'droptarget'):
+        return 'target', target_physics(p)
+    raise SystemExit('test.physics.cor: %s is a %s; bounce items take rubbers, walls and targets' % (p['name'], p['type']))
+
+
+def bat_point(f, along, above):
+    """A point over a raised flipper: `along` its length (0 pivot, 1 tip), `above` its centreline on the upper side."""
+    a = math.radians(float(f['end']))        # raised angle; VPX: 0 = up, clockwise positive
+    nx, ny = math.cos(a), math.sin(a)        # a normal of the bat; take the one on its upper side (y < 0)
     if ny > 0:
         nx, ny = -nx, -ny
-    along = float(p['length']) * 0.5
-    return p['x'] + dx * along + nx * 35, p['y'] + dy * along + ny * 35
+    d = float(f['length']) * along
+    return f['x'] + math.sin(a) * d + nx * above, f['y'] - math.cos(a) * d + ny * above
+
+
+def physics_items(spec):
+    """The "phys:" test items of a -Physics test build (m7-physics-plan.md section 3; templates/autotest-physics.vbs runs
+    them). Spec test.physics: cor (part names), speeds, repeat, inlane {L: [x, y], R: [x, y]}, cradle_vy, catch_offsets,
+    catch_speed, tap_ms, lat_items, swing_repeat. Each bounce item starts the ball up to 60 units before its expected
+    contact, along a direction whose path is clear of every other wall, post, rubber, target and bumper (checked here,
+    tried in 15 degree steps). A slow ball starts nearer (3 ticks of travel, enough for the 10 ms CoR tracker): from 60
+    units gravity bent its path past the part (r87ph: a speed 4 ball missed the post by 200 units)."""
+    cfg = spec['test']['physics']
+    parts = {p['name']: p for p in spec['parts']}
+    rep = int(cfg.get('repeat', 2))
+    park = spec['test'].get('rescue', [spec['table']['width'] // 2, spec['table']['height'] // 2])
+    items, meta = [], {}
+    W, H = spec['table']['width'], spec['table']['height']
+
+    def seg_dist(x, y, ax, ay, bx, by):
+        L = (bx - ax) ** 2 + (by - ay) ** 2
+        t = 0 if L == 0 else max(0, min(1, ((x - ax) * (bx - ax) + (y - ay) * (by - ay)) / L))
+        return math.hypot(x - ax - t * (bx - ax), y - ay - t * (by - ay))
+
+    def touches_part(others, x, y, m=2):   # another part a ball at x, y comes within m units of. r87ph's "wall" bounces off
+        # TrunkBlock and RightBankBlock were bounces off the standups in front of them (0.625, a target's); r88ph's off
+        # RightOrbitGuide were off the band on its face, and a ball under a ramp never got to CryptBox
+        for q in others['parts']:
+            if q['type'] in ('target', 'droptarget'):
+                r, w = math.radians(q.get('rot', 0)), float(q.get('size_x', 32)) * 0.8
+                if seg_dist(x, y, q['x'] - math.cos(r) * w, q['y'] - math.sin(r) * w, q['x'] + math.cos(r) * w, q['y'] + math.sin(r) * w) < 34 + m:
+                    return True
+            elif q['type'] == 'rubber':
+                ps = q['posts'] if 'posts' in q else [[q['x'], q['y']]]
+                R = float(q.get('post_r', q.get('radius', 0))) + float(q.get('thickness', 0)) + 25 + m
+                if any(seg_dist(x, y, *ps[i - 1][:2], *ps[i][:2]) < R for i in range(len(ps))):
+                    return True
+            elif q['type'] == 'kicker' and q.get('enabled', True) and math.hypot(x - q['x'], y - q['y']) < float(q.get('radius', 25)) + 20 + m:
+                return True   # a hole: r89pj's ball for HouseLeftWing fell into the back door
+            elif q['type'] == 'ramp' and q.get('collidable', True) and min([q.get('height_bottom', 0), q.get('height_top', 0)]) < 60:
+                ps = q['points']
+                if any(seg_dist(x, y, *ps[i][:2], *ps[i + 1][:2]) < max(q.get('width_bottom', 80), q.get('width_top', 80)) / 2 + 25 + m for i in range(len(ps) - 1)):
+                    return True
+        return False
+
+    def clear(others, cx, cy, nx, ny, d0):
+        # how far back from the contact (up to 60 units) every ball centre is in open space and on the table
+        if touches_part(others, cx + nx * d0, cy + ny * d0, 0):
+            return -1
+        for k in range(0, 61, 4):
+            x, y = cx + nx * (d0 + 4 + k), cy + ny * (d0 + 4 + k)
+            if not (30 < x < W - 30 and 30 < y < H - 30) or inside_any_wall(others, x, y, 27) or touches_part(others, x, y):
+                return k
+        return 60
+
+    for name in cfg.get('cor', []):
+        p = parts.get(name)
+        if not p:
+            raise SystemExit('test.physics.cor: no part %s' % name)
+        cls, phys = physics_class(p)
+        skip = {name, name[:-5] if name.endswith('_ring') else name}
+        others = dict(spec, parts=[q for q in spec['parts'] if q['name'] not in skip])
+        cands = []   # (centre x, y, normal x, y, distance from the centre to the ball centre at contact)
+        if p['type'] == 'rubber' and 'posts' not in p:   # a ring round a post: ball from above first (gravity speeds it up)
+            R = float(p['radius']) + float(p.get('thickness', 0)) + 25
+            for k in sorted(range(24), key=lambda k: min(abs(k - 12), 24 - abs(k - 12))):
+                a = math.radians(k * 15)
+                cands.append((p['x'], p['y'], math.sin(a), math.cos(a), R))
+        elif p['type'] == 'rubber':   # a band between two posts: the middle of its straight run
+            (ax, ay), (bx, by) = p['posts'][0], p['posts'][1]
+            L = math.hypot(bx - ax, by - ay)
+            R = float(p.get('post_r', 0)) + float(p.get('thickness', 0)) + 25
+            for s in (1, -1):
+                cands.append(((ax + bx) / 2, (ay + by) / 2, s * -(by - ay) / L, s * (bx - ax) / L, R))
+        elif p['type'] == 'wall':   # the middle of each long side, on its outer side, longest first
+            pts = guide_outline(p['guide'], float(p.get('thick', 8))) if 'guide' in p else p['points']
+            segs = []
+            for i in range(len(pts)):
+                (ax, ay), (bx, by) = pts[i - 1][:2], pts[i][:2]
+                L = math.hypot(bx - ax, by - ay)
+                if L >= 40:
+                    segs.append((L, (ax + bx) / 2, (ay + by) / 2, -(by - ay) / L, (bx - ax) / L))
+            for L, mx, my, nx, ny in sorted(segs, reverse=True):
+                for s in (1, -1):
+                    if not inside_any_wall(dict(spec, parts=[p]), mx + s * nx * 3, my + s * ny * 3, 0.1):
+                        cands.append((mx, my, s * nx, s * ny, 25))
+        else:   # a target: its face normal, as the switch sweep uses (gen_table BldSweep)
+            r = math.radians(p.get('rot', 0))
+            cands.append((p['x'], p['y'], -math.sin(r), math.cos(r), 30))
+        room = [clear(others, *c) for c in cands]
+        speeds = [v for v in cfg.get('speeds', [4, 6, 16, 30]) if min(60, 3 * v) <= max(room, default=0)]
+        if not speeds:
+            raise SystemExit('test.physics.cor: no clear approach to %s (give another part)' % name)
+        cx, cy, nx, ny, d0 = cands[room.index(max(room))]   # the first direction with the most room
+        meta[name] = {'class': cls, 'physics': phys, 'contact': [round(cx + nx * d0, 1), round(cy + ny * d0, 1)], 'normal': [round(nx, 4), round(ny, 4)]}
+        for v in speeds:   # a part with little room in front of it gets the slow speeds only
+            back = min(60, 3 * v)
+            sx, sy = cx + nx * (d0 + back), cy + ny * (d0 + back)
+            items += [('phys:cor:%s:%d' % (name, v), sx, sy, -nx * v, -ny * v)] * rep
+    rx, ry = park
+    for side in ('L', 'R'):
+        items += [('phys:swing:' + side, rx, ry, 0, 0)] * int(cfg.get('swing_repeat', 3))
+        items += [('phys:lat:' + side, rx, ry, 0, 0)] * int(cfg.get('lat_items', 2))   # 5 presses each
+        ix, iy = cfg['inlane'][side]
+        items += [('phys:inlane:' + side, ix, iy, 0, 2)] * rep
+        f = parts['LeftFlipper' if side == 'L' else 'RightFlipper']
+        # cradle and tap pass: the ball dropped onto the raised bat half way along it, from 70 units above its centreline (it
+        # touches at about 41). A ball down the inlane runs over the raised bat into the drain (r87ph: no cradle in 26
+        # tries), so that is its own item (phys:inlane)
+        hx, hy = bat_point(f, 0.5, 70)
+        for vy in cfg.get('cradle_vy', [2, 8]):
+            items += [('phys:cradle:%s:%d' % (side, vy), hx, hy, 0, vy)] * rep
+        for ms in cfg.get('tap_ms', [40, 60, 80, 100, 120]):
+            items += [('phys:tap:%s:%d' % (side, ms), hx, hy, 0, 0)] * rep
+        # live catch: the ball sent onto the raised bat 60 % along it, from 150 units above
+        cv = float(cfg.get('catch_speed', 15))
+        sx, sy = bat_point(f, 0.6, 150)
+        nx, ny = (sx - bat_point(f, 0.6, 0)[0]) / 150, (sy - bat_point(f, 0.6, 0)[1]) / 150
+        if inside_any_wall(spec, sx, sy, 27):
+            raise SystemExit('test.physics: the live-catch start %d,%d for %s is inside a wall' % (sx, sy, side))
+        for off in cfg.get('catch_offsets', [-8, -4, 0, 4, 8, 12, 16, 24]):
+            items += [('phys:catch:%s:%d' % (side, off), sx, sy, -nx * cv, -ny * cv)]
+    global PHYS_ITEMS
+    PHYS_ITEMS = {'cor': meta, 'curve': [[0, 1.1], [3.77, 0.97], [5.76, 0.967], [15.84, 0.874], [56, 0.64]], 'sleeve_coef': 0.85,
+                  'src': 'curve: VPW ROM Example Table 1.7 script.vbs 3242-3246 (RubbersD), sleeves 0.85x (SleevesD.CopyCoef)'}
+    return items
+
+
+def flip_drop_point(p):
+    """Where a flipper shot drops the ball: above the middle of the raised bat (it rolls down to the cradle). 50 above the
+    centreline: a ball touches the bat there at about 41. From 35 it started inside the bat and was thrown off it now and
+    then ("cradle L failed", r88ph)."""
+    return bat_point(p, 0.5, 50)
 
 
 def drop_points(spec):
@@ -1103,7 +1270,8 @@ def build_script(spec, autotest=False):
     for side, flip in (('L', 'LeftFlipper'), ('R', 'RightFlipper')):
         say('Sub BldSol%sFlipper(e)' % side)
         if autotest:   # a test flipper shot moves the bat itself; the game's coil callbacks would drop it (r27)
-            say('\tIf atFlip Then Exit Sub')
+            say('\tATPhysCoil "%s", e   \' the key-to-coil test item times the coil (templates/autotest-physics.vbs)' % side)
+            say('\tIf atFlip Or atPhysHold Then Exit Sub')
         say('\tIf e Then')
         if era:   # VPW: the coil fires the bat through FlipperPolarity, which records the balls on it [VPWS:730-746]
             say('\t\tIf BldVpwOn Then')
@@ -1181,12 +1349,14 @@ def build_script(spec, autotest=False):
                       for gy in range(y0, y1 + 1, grid['step']) for gx in range(x0, x1 + 1, grid['step'])
                       if not inside_any_wall(spec, gx, gy, 27)]
             items = gitems if test.get('only') == 'grid' else items + gitems
+        if spec.get('_physics'):   # a -Physics test build: the physics items and the flipper shots, nothing else
+            items = physics_items(spec) + [i for i in items if i[0].startswith('flip:')]
         only = test.get('only')
         if isinstance(only, list):   # a quick check while working: only the items whose name starts with one of these (Gary 2026-12-21: test what you change, at that moment)
             items = [i for i in items if any(i[0].startswith(p) for p in only)]
             if not items:
                 raise SystemExit('test.only %s matches no test item' % only)
-        items.sort(key=lambda i: (0 if i[0].startswith(('shot:', 'flip:', 'plunge:', 'dwell:')) else 2 if i[0] in vuks else 3 if i[0] in ('sw1', 'sw6') else 1))
+        items.sort(key=lambda i: (-1 if i[0].startswith('phys:') else 0 if i[0].startswith(('shot:', 'flip:', 'plunge:', 'dwell:')) else 2 if i[0] in vuks else 3 if i[0] in ('sw1', 'sw6') else 1))
         say(', _\n'.join('\t\tArray("%s", %d, %d, %g, %g)' % (n, x, y, vx, vy) for n, x, y, vx, vy in items) + ')')
         # one plain sentence per item, for the caption window over a running test (Show-TestCaption.ps1, Gary 2026-12-21)
         global TEST_ITEMS
@@ -1209,8 +1379,8 @@ def build_script(spec, autotest=False):
         # the skill shot: the first ball the game serves on the last copy is plunged and, as it leaves the lane, put above
         # this top lane, so the lane is its first switch (ehoh: the ROM strobes lamp 183 then, m6-rom-probe lp1/lp2)
         say("' the skill shot (spec test.skill_switch): Array(switch, x, y) above that lane, or Array(0, 0, 0): none")
-        sk = next((p for p in spec['parts'] if p['type'] == 'trigger' and p.get('switch') == test.get('skill_switch')), None) if test.get('skill_switch') else None
-        if test.get('skill_switch') and not sk:
+        sk = next((p for p in spec['parts'] if p['type'] == 'trigger' and p.get('switch') == test.get('skill_switch')), None) if test.get('skill_switch') and not spec.get('_physics') else None
+        if test.get('skill_switch') and not sk and not spec.get('_physics'):
             raise SystemExit('test.skill_switch %s: no trigger with that switch' % test['skill_switch'])
         say('Function BldSkillShot')
         say('\tBldSkillShot = Array(%s)' % ('%d, %d, %d' % (sk['switch'], sk['x'], sk['y'] - 45) if sk else '0, 0, 0'))
@@ -1240,6 +1410,29 @@ def build_script(spec, autotest=False):
         say('Function BldPivots')
         say('\tBldPivots = Array(%s)' % ', '.join('Array("%s", %d, %d, %.4f, %.4f, %.1f)' % ((k,) + v) for k, v in sorted(fl.items())))
         say('End Function')
+        say("' flipper start and end angles, pivot and length (templates/autotest-physics.vbs)")
+        say('Function BldFlipAngles')
+        say('\tBldFlipAngles = Array(%s)' % ', '.join('Array("%s", %g, %g, %g, %g, %g)' % ('L' if p['name'] == 'LeftFlipper' else 'R', float(p['start']), float(p['end']), p['x'], p['y'], float(p['length']))
+                                                     for p in spec['parts'] if p['name'] in ('LeftFlipper', 'RightFlipper')))
+        say('End Function')
+        say('Function BldVpwIsOn   \' the VPW physics switch, for the PHYS log lines')
+        say('\tBldVpwIsOn = %s' % ('BldVpwOn' if era else 'False'))
+        say('End Function')
+        say('Function BldEosTime(side)   \' VPW on: when FlipperTricks saw this bat reach its end (the start of the live-catch window), 0 = not yet; -1: no VPW')
+        say('\tBldEosTime = -1')
+        if era:
+            say('\tIf BldVpwOn Then')
+            say('\t\tIf side = "L" Then BldEosTime = LFCount Else BldEosTime = RFCount')
+            say('\tEnd If')
+        say('End Function')
+        say('Sub BldVpwForceSet(v)   \' Play-Test -Vpw on|off (AT_VPW): the F12 "VPW physics" option forced for this copy')
+        if era:
+            say('\tBldVpwForce = v')
+            say('\tIf (v = 1) <> BldVpwOn Then BldVpwOn = (v = 1) : BldVpwApply')
+            say('\tATLog "VPW physics forced " & IIf(v = 1, "on", "off") & " (AT_VPW)"')
+        else:
+            say('\tATLog "AT_VPW ignored: this table has no VPW physics"')
+        say('End Sub')
         say('Function BldRescue')
         say('\tBldRescue = Array(%d, %d)' % (rx, ry))
         say('End Function')
@@ -1295,6 +1488,8 @@ def build_script(spec, autotest=False):
                               '\tIf BldVpwOn Then   \' VPW physics (gen_table.py): FlipperActivate + LF.Fire, as the key and coil do\n'
                               '\t\tBldVpwBat side, up\n\tElseIf up Then\n\t\tf.RotateToEnd\n\tElse\n\t\tf.RotateToStart\n\tEnd If\n', 'autotest.vbs ATBat')
         g.append(at)
+        with open(os.path.join(SKILL, 'templates', 'autotest-physics.vbs'), encoding='utf-8') as f:   # the phys: items' runner
+            g.append(f.read())
     gen = '\n'.join(g)
     out = tpl.replace("'#GENERATED", gen)
     out = out.replace('%ROM%', tb['rom']).replace('%B2S%', tb.get('b2s_name', tb['rom']))
@@ -1318,8 +1513,12 @@ def vpw_hooks(spec, say, autotest):
     log = 'ATLog' if autotest else 'Debug.Print'
     say("' ---- VPW physics hooks (spec table.physics = \"vpw\"; the VPW code itself follows them) ----")
     say('Dim BldVpwOn : BldVpwOn = True   \' F12 option "VPW physics" (Table1_OptionEvent); the parts start with VPW values')
+    if autotest:
+        say('Dim BldVpwForce : BldVpwForce = -1   \' a test copy forced on (1) or off (0) by AT_VPW (BldVpwForceSet); -1: the option decides')
     say('Sub Table1_OptionEvent(ByVal eventId)')
     say('\tDim bldV : bldV = (Table1.Option("VPW physics", 0, 1, 1, 1, 0, Array("Off", "On")) = 1)')
+    if autotest:
+        say('\tIf BldVpwForce >= 0 Then bldV = (BldVpwForce = 1)')
     say('\tIf bldV <> BldVpwOn Then')
     say('\t\tBldVpwOn = bldV')
     say('\t\tBldVpwApply')
@@ -1377,6 +1576,8 @@ def vpw_hooks(spec, say, autotest):
         say('End Sub')
     for flip, side in VPW_FLIPPERS:   # [VPWS:785-795]
         say('Sub %s_Collide(parm)' % flip)
+        if autotest:
+            say('\tATPhysCollide "%s", parm   \' the live-catch item: the hit as CheckLiveCatch sees it (templates/autotest-physics.vbs)' % side[0])
         say('\tIf BldVpwOn Then')
         say('\t\tCheckLiveCatch ActiveBall, %s, %sCount, parm' % (flip, side))
         say('\t\t%s.ReProcessBalls ActiveBall' % side)
@@ -1394,16 +1595,23 @@ def vpw_hooks(spec, say, autotest):
         sub = {'zCol_RubberPosts': 'dPosts_Hit', 'zCol_RubberPegs': 'dPosts_Hit', 'zCol_Sleeves': 'dSleeves_Hit'}.get(phys)
         if sub:
             say('Sub %s_Hit' % p['name'])
-            say('\tIf BldVpwOn Then %s 0' % sub)
+            say('\tIf BldVpwOn Then %s 0%s' % (sub, ' : ATPhysDamp' if autotest else ''))   # a bounce item counts the calls: damp=
             say('End Sub')
     lengths = [float(p['length']) for p in spec['parts'] if p['name'] in dict(VPW_FLIPPERS)]
     with open(os.path.join(SKILL, 'templates', 'vpw-physics.vbs'), encoding='utf-8') as f:
-        say(f.read().replace('%VPW_LIVE_MAX%', str(int(min(lengths)) - 1)))
+        mode = spec['table'].get('coil_rampup', 0)   # FlipperTricks' coil ramp-up from rest: a feel choice (tap passes)
+        if mode not in (0, 1, 2):
+            raise SystemExit('table.coil_rampup %r: 0 (fast, VPW\'s default), 1 (medium) or 2 (slow)' % mode)
+        say(f.read().replace('%VPW_LIVE_MAX%', str(int(min(lengths)) - 1)).replace('%VPW_RAMPUP%', str(mode)))
 
 
 def main(spec_path, tpl_dir, out_dir, work_dir, *flags):
     spec = load(spec_path)
     autotest = '--autotest' in flags
+    if '--physics' in flags:   # a physics test build (Build-Table -Physics): phys: items + flipper shots only
+        if not autotest or not spec.get('test', {}).get('physics'):
+            raise SystemExit('--physics needs --autotest and a spec test.physics block')
+        spec['_physics'] = True
     if spec['table'].get('lights_file'):   # inserts, GI and flashers from a figure (titles/<set>/lights-*.json)
         spec['parts'] += lights_from_figure(os.path.join(os.path.dirname(spec_path), spec['table']['lights_file']))
     if autotest:   # test builds only: a timer that drives a game, see templates/autotest.vbs
@@ -1509,6 +1717,9 @@ def main(spec_path, tpl_dir, out_dir, work_dir, *flags):
     if TEST_ITEMS:   # beside the pack, not in it: the caption window over a running test reads it
         with open(os.path.join(os.path.dirname(os.path.abspath(out_dir)), 'test-items.json'), 'w', encoding='utf-8') as f:
             json.dump(TEST_ITEMS, f, indent=1)
+    if PHYS_ITEMS:   # what physics_report.py needs: each bounce item's part class, contact point and the VPW curve
+        with open(os.path.join(os.path.dirname(os.path.abspath(out_dir)), 'physics-items.json'), 'w', encoding='utf-8') as f:
+            json.dump(PHYS_ITEMS, f, indent=1)
     print('pack written:', out_dir, '-', len(names), 'parts')
 
 
