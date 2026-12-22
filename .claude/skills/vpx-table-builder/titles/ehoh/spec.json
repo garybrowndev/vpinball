@@ -1,10 +1,10 @@
 {
   "_about": "Elvira's House of Horrors (Stern 2019), milestone 1. Coordinates are VPX units on a 952 x 2107 playfield, read off the LE/Premium manual's Figure 3.3.1 (page 17, switch locations) rendered at 1 px per unit by scripts/render_figure.py. Switch and coil numbers are the manual's Switch / Driver Reference (pages 12-16). 'src' says where a value came from; 'approx' marks hand-read values to check on the overlay.",
   "table": {
-    "file_stem": "Elvira's House of Horrors (Stern 2019) Claude M6.8",
+    "file_stem": "Elvira's House of Horrors (Stern 2019) Claude M6.9",
     "table_name": "Elvira's House of Horrors (Claude build)",
     "author": "Claude (vpx-table-builder)",
-    "version": "0.6.8-m6",
+    "version": "0.6.9-m6",
     "rom": "ehoh_113h",
     "work_folder": "elvira",
     "b2s_name": "ehoh_113h",
@@ -59,7 +59,7 @@
     {"type": "kicker", "name": "RightOutDrain", "x": 818, "y": 1690, "role": "drain", "src": "mirror"},
     {"type": "kicker", "name": "BallRelease", "x": 898, "y": 1960, "role": "trough_exit", "kick_angle": 180, "kick_force": 1, "enabled": false, "milestone": "M6.8c", "src": "M6.8c: the trough feed, made in the shooter lane just above the plunger tip and dropped onto it, so it crosses swPlunger/sw22 (their Hit registers it with the auto plunger). Off (enabled false) so a weak plunge rolling back is not caught; a disabled kicker still makes and kicks balls (src/parts/kicker.cpp CreateSizedBallWithMass calls DoCollide directly). Was at 828,2000 kicking right through a lane-wall notch: r77q balls bounced off the elastic lane walls and rolled back out through the notch (and through TroughExitGate) to x 830-849"},
     {"type": "trigger", "name": "swPlunger", "x": 897, "y": 2015, "role": "impulse_plunger", "power": 55, "time": 0.4, "src": "Auto Plunger coil 2. M6: at the ball resting on the manual plunger tip (y ~2015)"},
-    {"type": "plunger", "name": "Plunger", "x": 898, "y": 2107, "stroke": 80, "milestone": "M6", "src": "M6: the manual shooter (manual 5.8 Shooter Assembly p43; the ROM fires control gate 19 after a manual plunge, m6-rom-probe.md; Gary: plunge strength picks the skill shot). VPX frame y-stroke..y with the tip at rest 0.1667 of the stroke down (src/parts/plunger.cpp:144, hitplunger.cpp:40): tip at y 2040, ball resting at ~2015. Replaces M1 ShooterStop. speed_fire 150: at 100 a full pull peaked at y 841 every time (r58), 1.3x short of the top; release speed is speed_fire/100 x stroke (hitplunger.cpp:258)", "speed_fire": 240, "speed_fire_src": "M6.8c (VPW physics on): at 150 a full pull left the lane at ~34 (VPU/10 ms) against the auto launch's ~54, crossed the top at ~8 and fell into the back door (r80lj, 8 of 8); at 240 the full pull crosses at 13-17 and 600g/450g reach the left orbit 32 (r80lk, 14 of 14)"},
+    {"type": "plunger", "name": "Plunger", "x": 898, "y": 2107, "stroke": 80, "milestone": "M6", "src": "M6: the manual shooter (manual 5.8 Shooter Assembly p43; the ROM fires control gate 19 after a manual plunge, m6-rom-probe.md; Gary: plunge strength picks the skill shot). VPX frame y-stroke..y with the tip at rest 0.1667 of the stroke down (src/parts/plunger.cpp:144, hitplunger.cpp:40): tip at y 2040, ball resting at ~2015. Replaces M1 ShooterStop. speed_fire 150: at 100 a full pull peaked at y 841 every time (r58), 1.3x short of the top; release speed is speed_fire/100 x stroke (hitplunger.cpp:258)", "speed_fire": 180, "speed_fire_src": "M6.8c (VPW physics on): at 150 a full pull left the lane at ~34 (VPU/10 ms) against the auto launch's ~54, crossed the top at ~8 and fell into the back door (r80lj, 8 of 8); at 240 the full pull crosses at 13-17 and 600g/450g reach the left orbit 32 (r80lk, 14 of 14); M6.9: 180. The rebuilt lanes lose far less speed, so at 240 a pull of 43 of the 67 units already went all the way round and the top-lane and back-door pulls were squeezed into 5 units (r90tb). It also scales a real plunger's hit (hitplunger.cpp:645), which the cabinet has"},
     {"type": "target", "name": "sw25", "x": 122, "y": 1170, "rot": -90, "switch": 25, "label": "Left 3-Bank Bot.", "src": "M2 fig p17 bank face x~130"},
     {"type": "target", "name": "sw26", "x": 122, "y": 1115, "rot": -90, "switch": 26, "label": "Left 3-Bank Mid.", "src": "M2 fig p17"},
     {"type": "target", "name": "sw27", "x": 122, "y": 1065, "rot": -90, "switch": 27, "label": "Left 3-Bank Top", "src": "M2 fig p17"},
@@ -93,12 +93,12 @@
     {"type": "wall", "name": "RightBankBlockTop", "points": [[797, 1027], [835, 943], [862, 879], [866, 880], [872, 906], [872, 1028], [797, 1028]], "height": 60, "visible": true, "material": "Metal", "milestone": "M6.9", "approx": true, "src": "p38 rubber figure (drawn without ramps; x 3.925, -170 / -578): the right side of the orbit's mouth, 785,1050 -> 835,943 (below the spinner's right bracket) -> 862,878, where ShooterFlap goes on; it ends at the crypt kicker hood's top (y 1028). Slopes down-left, so a ball coming down the lane runs out toward the flippers. Was a curve from 850,880 to 790,1006"},
     {"type": "wall", "name": "RightBankBlock", "points": [[803, 1100], [849, 1100], [849, 1207], [818, 1247], [806, 1130]], "height": 60, "visible": true, "material": "Plastic White", "milestone": "M3", "approx": true, "src": "the right 3-bank housing: face from fig p17 path 344 (788,1073-810,1247), moved 10 right so the targets stand in front; bottom from path 281. Top slopes down to the LEFT (849,990 -> 790,1030) so a ball coming down the right loop lane rolls out under the crypt box onto the playfield. r13: no block, ball stuck at 825,1088; r14: top sloped the other way (as path 281), ball stuck at 825,992. M6.7: its top (y 990-1100) cut away: the crypt kicker (828,1064) sat inside this block, so the crypt ball was made inside a wall and never came out (Gary on #47; caught by the new geometry check). Was [[790, 1030], [849, 990], [849, 1207], [818, 1247], [800, 1073]]"},
     {"type": "wall", "name": "RightOrbitGuide", "guide": [[812, 141], [849, 227], [849, 290], [845, 346], [828, 402], [825, 411]], "thick": 26, "height": 60, "visible": true, "material": "Metal", "milestone": "M6.9", "approx": true, "src": "the right orbit's inner wall beside the right pop. Right face = p38: 822,131 -> 861,222 -> 861,345, then along rubber band 2 (posts 845,346 and 828,402); p17 3534 has the same x 863.7. Until M6.8c its face was 5-15 further right (lane 55 at the bend) and it had a tail to 816,440 for the pocket gate; no figure draws the tail"},
-    {"type": "post", "name": "Post_TopLaneL_Top", "x": 617.6, "y": 127.5, "radius": 16.6, "milestone": "M3.2", "src": "m32-rubbers.json (p17 + p38), ring id 1, confidence medium. M6.9: p38 draws the rubber as the whole rounded end of the lane divider, so the ring has that radius and the divider wall stops at it (before, the ring sat inside the wall and no ball touched it: r89pj)", "ring": 4},
-    {"type": "post", "name": "Post_TopLaneL_Bot", "x": 617.6, "y": 183, "radius": 16.6, "milestone": "M3.2", "src": "m32-rubbers.json (p17 + p38), ring id 1, confidence medium. M6.9: p38 draws the rubber as the whole rounded end of the lane divider, so the ring has that radius and the divider wall stops at it (before, the ring sat inside the wall and no ball touched it: r89pj)", "ring": 4},
-    {"type": "post", "name": "Post_TopLaneM_Top", "x": 708.9, "y": 127.9, "radius": 16.8, "milestone": "M3.2", "src": "m32-rubbers.json (p17 + p38), ring id 1, confidence high. M6.9: p38 draws the rubber as the whole rounded end of the lane divider, so the ring has that radius and the divider wall stops at it (before, the ring sat inside the wall and no ball touched it: r89pj)", "ring": 4},
-    {"type": "post", "name": "Post_TopLaneM_Bot", "x": 708.9, "y": 184.3, "radius": 16.8, "milestone": "M3.2", "src": "m32-rubbers.json (p17 + p38), ring id 1, confidence high. M6.9: p38 draws the rubber as the whole rounded end of the lane divider, so the ring has that radius and the divider wall stops at it (before, the ring sat inside the wall and no ball touched it: r89pj)", "ring": 4},
-    {"type": "post", "name": "Post_TopLaneR_Top", "x": 799.8, "y": 125.5, "radius": 16.4, "milestone": "M3.2", "src": "m32-rubbers.json (p17 + p38), ring id 1, confidence high. M6.9: p38 draws the rubber as the whole rounded end of the lane divider, so the ring has that radius and the divider wall stops at it (before, the ring sat inside the wall and no ball touched it: r89pj)", "ring": 4},
-    {"type": "post", "name": "Post_TopLaneR_Bot", "x": 799.3, "y": 215, "radius": 11.9, "milestone": "M3.2", "src": "m32-rubbers.json (p17 + p38), ring id 1, confidence medium. M6.9: p38 draws the rubber as the whole rounded end of the lane divider, so the ring has that radius and the divider wall stops at it (before, the ring sat inside the wall and no ball touched it: r89pj)", "ring": 4},
+    {"type": "post", "name": "Post_TopLaneL_Top", "x": 617.6, "y": 127.5, "radius": 12.6, "milestone": "M3.2", "src": "m32-rubbers.json (p17 + p38), ring id 1, confidence medium. M6.9: p38 draws the rubber as the whole rounded end of the lane divider, so the ring has that radius and the divider wall stops at it (before, the ring sat inside the wall and no ball touched it: r89pj); radius = the drawn rubber's outer 16.6 less the ring's 4 (the ring goes round the outside of the post: at 16.6 a ball in lane 64 had 49.7 between the rubbers and nearly stopped, r90tb)", "ring": 4},
+    {"type": "post", "name": "Post_TopLaneL_Bot", "x": 617.6, "y": 183, "radius": 12.6, "milestone": "M3.2", "src": "m32-rubbers.json (p17 + p38), ring id 1, confidence medium. M6.9: p38 draws the rubber as the whole rounded end of the lane divider, so the ring has that radius and the divider wall stops at it (before, the ring sat inside the wall and no ball touched it: r89pj); radius = the drawn rubber's outer 16.6 less the ring's 4 (the ring goes round the outside of the post: at 16.6 a ball in lane 64 had 49.7 between the rubbers and nearly stopped, r90tb)", "ring": 4},
+    {"type": "post", "name": "Post_TopLaneM_Top", "x": 708.9, "y": 127.9, "radius": 12.8, "milestone": "M3.2", "src": "m32-rubbers.json (p17 + p38), ring id 1, confidence high. M6.9: p38 draws the rubber as the whole rounded end of the lane divider, so the ring has that radius and the divider wall stops at it (before, the ring sat inside the wall and no ball touched it: r89pj); radius = the drawn rubber's outer 16.8 less the ring's 4 (the ring goes round the outside of the post: at 16.8 a ball in lane 64 had 49.7 between the rubbers and nearly stopped, r90tb)", "ring": 4},
+    {"type": "post", "name": "Post_TopLaneM_Bot", "x": 708.9, "y": 184.3, "radius": 12.8, "milestone": "M3.2", "src": "m32-rubbers.json (p17 + p38), ring id 1, confidence high. M6.9: p38 draws the rubber as the whole rounded end of the lane divider, so the ring has that radius and the divider wall stops at it (before, the ring sat inside the wall and no ball touched it: r89pj); radius = the drawn rubber's outer 16.8 less the ring's 4 (the ring goes round the outside of the post: at 16.8 a ball in lane 64 had 49.7 between the rubbers and nearly stopped, r90tb)", "ring": 4},
+    {"type": "post", "name": "Post_TopLaneR_Top", "x": 799.8, "y": 125.5, "radius": 12.4, "milestone": "M3.2", "src": "m32-rubbers.json (p17 + p38), ring id 1, confidence high. M6.9: p38 draws the rubber as the whole rounded end of the lane divider, so the ring has that radius and the divider wall stops at it (before, the ring sat inside the wall and no ball touched it: r89pj); radius = the drawn rubber's outer 16.4 less the ring's 4 (the ring goes round the outside of the post: at 16.4 a ball in lane 64 had 49.7 between the rubbers and nearly stopped, r90tb)", "ring": 4},
+    {"type": "post", "name": "Post_TopLaneR_Bot", "x": 799.3, "y": 215, "radius": 7.9, "milestone": "M3.2", "src": "m32-rubbers.json (p17 + p38), ring id 1, confidence medium. M6.9: p38 draws the rubber as the whole rounded end of the lane divider, so the ring has that radius and the divider wall stops at it (before, the ring sat inside the wall and no ball touched it: r89pj); radius = the drawn rubber's outer 11.9 less the ring's 4 (the ring goes round the outside of the post: at 11.9 a ball in lane 64 had 49.7 between the rubbers and nearly stopped, r90tb)", "ring": 4},
     {"type": "post", "name": "Post_HouseRight_L", "x": 547.8, "y": 340.1, "radius": 8.9, "milestone": "M3.2", "src": "m32-rubbers.json (p17 + p38), ring id 1, confidence high. M6.9: behind the house in p38 too, out of any ball's reach", "ring": 4},
     {"type": "post", "name": "Post_HouseRight_R", "x": 567.3, "y": 345.8, "radius": 6.8, "milestone": "M3.2", "src": "m32-rubbers.json (p17 + p38), ring id 1, confidence high", "ring": 4},
     {"type": "post", "name": "Post_RightOrbitBand_Top", "x": 844.7, "y": 346.4, "radius": 9.4, "milestone": "M3.2", "src": "m32-rubbers.json (p17 + p38), ring id 2, confidence high"},
@@ -205,7 +205,7 @@
     "right": 12
   },
   "shots": [
-    {"name": "left orbit", "x": 100, "y": 850, "vx": -2, "vy": -35, "expect": [32], "expect_any": [63, 64], "src": "up the left orbit lane past 32 and over the top; the one-way gate at the top right turns it into the top lanes (rules.md D1). Not \"smooth\": the gate stops the ball on purpose; hits in the lane are checked on real shots (flipper_shots.checks)", "reach_y": 60},
+    {"name": "left orbit", "x": 158, "y": 870, "vx": -12.6, "vy": -33.5, "aim": "M6.9: on the line real right-flipper shots take at 74-78% down the bat (8 of r90te orbits, 2 of r111 all1): 129-173 at y 870, moving -13,-34. From 100,850 it hit the slanted lane wall and went to 45 (0 of 2 in r111)", "expect": [32], "expect_any": [63, 64], "src": "up the left orbit lane past 32 and over the top; the one-way gate at the top right turns it into the top lanes (rules.md D1). Not \"smooth\": the gate stops the ball on purpose; hits in the lane are checked on real shots (flipper_shots.checks)", "reach_y": 60},
     {"name": "right loop", "x": 440, "y": 1680, "vx": 17.4, "vy": -38.2, "roll": 0, "aim": "M6.9: starts on a left-flipper line 0.02 s after the bat (VPW flipper shots leave at 42-46 at 22-26 degrees for a ball 80-85 % down the bat, r84ph), so it slides, rolls and enters the lane as a real shot does. The old start (820,950, straight up, no spin) began inside the lane and never met its mouth", "expect": [81, 83], "src": "switch 81 (spinner) and switch 83 (right loop rollover, 888,346), then over the top arc (path reaches y < 60). Coming down the left orbit past 32 is measured, not required (r29: 4 of 6): open question to Gary whether a good right loop always completes", "reach_y": 60},
     {"name": "left ramp", "x": 225, "y": 860, "vx": -1, "vy": -38, "expect": [34, 35, 2], "src": "up the flap and chute, round the U-turn, down the clear return and into the left inlane (Gary: the left ramp returns to the left inlane)"},
     {"name": "house", "x": 424, "y": 800, "vx": 0, "vy": -42, "expect": [43], "src": "up the house stairs between the gargoyles past opto 43; with no diverter yet (M5) it rolls back down. r38: at vy -30 the ball reached only 42 up the 15 deg stairs (y 267) and came back without 43", "expect_any": [54, 32], "note": "M6.9 house: with the diverter UP (house lit: at game start) the ball goes on into the lock (54); with it DOWN (a haunt runs) the blade sends it left, down the left orbit over 32. Neither = it stopped at the top"},
@@ -220,14 +220,17 @@
     {"name": "right inlane roll", "x": 743, "y": 1500, "vx": 0, "vy": 2, "expect": [5], "src": "mirror"},
     {"name": "left fast inlane", "x": 125, "y": 1480, "vx": 0, "vy": 14, "expect": [2], "src": "a fast ball down the left inlane onto the resting flipper (Gary: hop at the rail-to-flipper transfer); slow rolls showed none"},
     {"name": "right fast inlane", "x": 743, "y": 1480, "vx": 0, "vy": 14, "expect": [5], "src": "mirror"},
-    {"name": "trunk t25", "x": 230, "y": 1170, "vx": -12, "vy": -1.5, "expect": [25], "note": "M6: the left 3-bank, bottom to top, then the left ramp: lights and opens the trunk (r54: coil 10 pulsed when 25-27 were complete)"},
-    {"name": "trunk t26", "x": 230, "y": 1115, "vx": -12, "vy": -1.5, "expect": [26]},
-    {"name": "trunk t27", "x": 230, "y": 1065, "vx": -12, "vy": -1.5, "expect": [27]},
-    {"name": "trunk ramp", "x": 225, "y": 860, "vx": -1, "vy": -38, "expect": [34], "src": "up the flap and chute, round the U-turn, down the clear return and into the left inlane (Gary: the left ramp returns to the left inlane)", "note": "M6: left ramp after the 3-bank; measured, not checked: does it drop into the trunk (28)?"},
+    {"name": "trunk t25", "group": "trunk", "x": 230, "y": 1170, "vx": -12, "vy": -1.5, "expect": [25], "note": "M6: the left 3-bank, bottom to top, then the left ramp: lights and opens the trunk (r54: coil 10 pulsed when 25-27 were complete)"},
+    {"name": "trunk t26", "group": "trunk", "x": 230, "y": 1115, "vx": -12, "vy": -1.5, "expect": [26]},
+    {"name": "trunk t27", "group": "trunk", "x": 230, "y": 1065, "vx": -12, "vy": -1.5, "expect": [27]},
+    {"name": "trunk ramp", "group": "trunk", "x": 225, "y": 860, "vx": -1, "vy": -38, "expect": [34], "src": "up the flap and chute, round the U-turn, down the clear return and into the left inlane (Gary: the left ramp returns to the left inlane)", "note": "M6: left ramp after the 3-bank; measured, not checked: does it drop into the trunk (28)?"},
     {"name": "trunk sneak-in", "x": 190, "y": 960, "vx": -8, "vy": 1, "expect": [28], "note": "M6.9 trunk: a lucky ball rolling into the mouth at the trunk's back end locks with the lid shut (rules.md D10)"},
     {"name": "backdoor", "x": 430, "y": 85, "vx": -4, "vy": 0, "expect": [48], "note": "M6b: a slow ball rolling left behind the house drops through the back door into the cellar (48; the lock pulses 47 itself). r62: from y 45 it rolled above the hole into the left orbit"}
   ],
   "test": {
+    "skill_switch": 63,
+    "lock_watch": {"name": "garage", "coil": 13, "balls": 3, "in": [120, 240, 192, 412], "out": [20, 560, 140, 700], "_note": "the garage lock behind the up-down post, and the left orbit lane its balls leave through: which shot locked each ball, and do all of them come out when the post drops"},
+    "_skill_note": "The first ball served on the last copy is plunged and dropped through top lane 63 first: the ROM strobes lamp 183 (pop bumper flash) on a skill shot, a top lane as the first lane after a plunge (m6-rom-probe lp1/lp2), not on pop hits.",
     "repeat": 3,
     "rescue": [
       434,
@@ -373,16 +376,116 @@
       "step": 70,
       "_note": "M6.4/M6.5: pocket hunt over the upper playfield (lesson 42); points inside walls are skipped"
     },
-    "launch_expect": [
-      32
+    "launch_ways": [
+      {
+        "name": "gate opened by the game",
+        "when": {
+          "coil 19": true
+        },
+        "made": [
+          [
+            32,
+            48
+          ]
+        ]
+      },
+      {
+        "name": "gate shut",
+        "when": {
+          "coil 19": false
+        },
+        "made": [
+          [
+            63,
+            64
+          ],
+          [
+            65,
+            66,
+            67
+          ]
+        ]
+      }
     ],
-    "_launch_note": "M6.7: a ball the game serves and launches gets the control gate (coil 19) and must go all the way round to the left orbit (32), as a full plunge does on the real game (Gary; #47 sent it into the house). Hand-placed plunges get no gate (r73), so they cannot test this"
+    "_launch_note": "rules.md D5: a ball the game serves and launches goes round (32) or into the back door (48) when the game opens the control gate (coil 19), else into a top lane and the pops",
+    "physics": {
+      "cor": [
+        "Post_HouseRight_R_ring",
+        "Post_LOutlaneAdj_ring",
+        "Post_LInlaneTop_ring",
+        "Post_ROutlaneAdj_ring",
+        "Post_RInlaneTop_ring",
+        "Band_RightLoopBand",
+        "Band_RightOrbitBand",
+        "LeftLaneGuide",
+        "RightLaneGuide",
+        "LeftOrbitRampWall",
+        "HouseBaseRight",
+        "sw25",
+        "sw89",
+        "sw45",
+        "sw74"
+      ],
+      "speeds": [
+        4,
+        6,
+        16,
+        30
+      ],
+      "repeat": 3,
+      "inlane": {
+        "L": [
+          125,
+          1500
+        ],
+        "R": [
+          743,
+          1500
+        ]
+      },
+      "cradle_vy": [
+        2,
+        8
+      ],
+      "catch_offsets": [
+        -4,
+        0,
+        2,
+        4,
+        5,
+        6,
+        7,
+        8,
+        10,
+        12,
+        14,
+        18,
+        24
+      ],
+      "tap_ms": [
+        40,
+        50,
+        60,
+        70,
+        80,
+        90,
+        100,
+        110,
+        120
+      ],
+      "lat_items": 4,
+      "swing_repeat": 3,
+      "src": "M7 step 5 (m7-physics-plan.md section 3): bounce per part class (the one post ring a ball can reach, 4 sleeves, 2 bands, 3 metal guides, a plastic wall, 4 standups; gen_table physics_items picks a clear approach; the other 7 post rings sit inside or right against a wall, so a ball never touches them, lesson 76), swing, key-to-coil, inlane onto a held bat, cradle, live catch, tap pass. inlane = the left/right inlane roll shots. Build-Table -Physics, Play-Test -Vpw on|off, physics_report.py",
+      "catch_speed": 15
+    }
   },
   "flipper_shots": {
-    "at_pct": [10, 20, 30, 40, 50, 55, 60, 65, 70, 72, 74, 75, 76, 78, 80, 82, 84, 90],
+    "at_pct": [10, 20, 30, 40, 50, 55, 60, 65, 70, 72, 74, 75, 76, 78, 80, 81, 82, 83, 84, 90],
     "checks": [
       {"name": "right orbit round", "side": "L", "at_pct": [80, 82, 84], "enters": [81, 83], "expect": [32],
        "max_step_loss": {"pct": 25, "y": [60, 880]}, "gate_open": 19, "src": "Gary: on the real machine a right orbit goes round and comes out of the left orbit lane above the left flipper. Real flipper shots with VPW physics; the ROM opens the control gate itself 0.03-0.07 s after switch 83 on some of them (14 of 39 in the r82-r90 logs) and lets the rest drop into the top lanes, so the test opens the gate for all of them"},
+      {"name": "right orbit, gate left to the game", "side": "L", "at_pct": [81, 83], "enters": [81, 83], "gate_by_rom": {"coil": 19, "after": 83, "open": [32], "shut_any": [63, 64]},
+       "max_step_loss": {"pct": 25, "y": [300, 880]}, "src": "rules.md D6: the game opens the control gate after 83 only sometimes. Open: round to 32. Shut: the ball drops into a top lane (63 or 64) and the pops. The test leaves the gate alone for these percents"},
       {"name": "left orbit", "side": "R", "at_pct": [72, 74, 75, 76, 78], "enters": [32], "expect_any": [63, 64], "max_step_loss": {"pct": 25, "y": [300, 880]},
        "src": "a right-flipper left orbit goes over the top, meets the one-way gate and drops into a top lane (63 or 64), then the pops (rules.md D1, video V1). r88 full1: 2 of 3 clipped the divider corner and dropped into the top lanes"}
     ]
@@ -562,10 +665,6 @@
     ],
     "_rest_note": "M6.8c: placed above the plunger and dropped onto it, so the ball crosses the swPlunger trigger's edge; a ball put straight on 898,2015 never fired swPlunger_Hit, so the auto launch (cvpmImpulseP kicks only balls its trigger reported) left it there (r77q)",
     "pull_ms": [
-      150,
-      250,
-      350,
-      450,
       600
     ],
     "_note": "M6: skill shots by plunge strength (Gary: soft back through the spinner, medium the top lanes, harder behind the house, full round to the left orbit)",
@@ -574,15 +673,20 @@
       "delay_ms": 80,
       "hold_ms": 3100,
       "pull_ms": [
-        375,
         450,
         600
       ],
       "_note": "M6.8: hand-placed balls get no gate from the ROM, so these plunges open it the way the ROM does after a real plunge"
     },
     "expect": {
-      "375g": [
+      "d47g": [
+        81
+      ],
+      "d54g": [
         48
+      ],
+      "d62g": [
+        32
       ],
       "450g": [
         32
@@ -591,17 +695,92 @@
         32
       ]
     },
-    "_expect_note": "M6.8c, speed_fire 240, VPW on, gate open: 375 ms -> back door 9/9 (r80lm), 400 ms 32 in 7/10, 450 and 600 ms -> left orbit 32 8/8 and 6/6 (r80lk); 350 ms back down through the spinner 81 (4/8)"
+    "_expect_note": "M6.9, speed_fire 180, VPW on, gate open, r90te on the cabinet: up to 50 back down through the spinner (81), 50.5-52 a top lane (63/64), 53-55 the back door (48), 57 and more round to the left orbit (32). Same order as Gary and the game's programmer (rules.md, Plunges). At speed_fire 240 no depth reached the top lanes",
+    "pull_to": [
+      47,
+      51,
+      54,
+      62
+    ],
+    "_pull_to_note": "M6.9: how far the ball goes back with the plunger (VPX units; the full pull is about 67), pulled slowly and let go with the control gate open. Launch speed follows this depth, a pull in ms does not repeat (lesson 70)",
+    "expect_any": {
+      "d51g": [
+        63,
+        64
+      ]
+    }
   },
   "suite": {
     "_about": "The pre-install suite (Suite-Test.ps1; Gary 2026-12-21: every shot hittable and feeding back to its expected place, and a ball dropped anywhere finds its way out). shots = the shot map: flipper, the switches that prove the shot in order (made; the first one is what a try must close first), where it must end (end: switches, or 'flippers' = back down at the flippers, not drained and not in the shooter lane), the aim point its search judges a miss against (the shot's entrance), and the first try (guess, % down the bat). Guesses from r73/r74 flip_contact.py",
     "repeat": 5,
     "shots": [
       {
+        "name": "house at game start",
+        "every_copy": true,
+        "flipper": "R",
+        "at": 48.5,
+        "made": [
+          43
+        ],
+        "aim": [
+          424,
+          800
+        ],
+        "ways": [
+          {
+            "name": "lit",
+            "when": {
+              "motor 1": "UP"
+            },
+            "made": [
+              43,
+              54,
+              [
+                63,
+                64
+              ],
+              [
+                65,
+                66,
+                67
+              ]
+            ],
+            "end": [
+              65,
+              66,
+              67
+            ]
+          },
+          {
+            "name": "not lit",
+            "when": {
+              "motor 1": "DOWN"
+            },
+            "made": [
+              43,
+              32
+            ],
+            "end": [
+              "flippers"
+            ]
+          }
+        ],
+        "_src": "the house is lit once per game, at its start, so every copy of the suite shoots it first: 6 copies, 6 lit tries. 48.5 % from rs11-back; take the middle of the house window"
+      },
+      {
         "name": "left orbit",
         "flipper": "R",
         "made": [
-          32
+          32,
+          [
+            63,
+            64
+          ],
+          [
+            65,
+            66,
+            67
+          ]
         ],
         "end": [
           "flippers"
@@ -611,7 +790,7 @@
           850
         ],
         "guess": 75,
-        "_end": "over the top to the one-way gate, then a top lane (63 or 64), the pops and down (rules.md D1); the suite cannot say 63-or-64, the flipper check does"
+        "_end": "rules.md D1 (video V1): a normal left orbit goes through a top lane into the pops. Before 2026-12-21 this was 32, 83, 81"
       },
       {
         "name": "left ramp",
@@ -628,7 +807,38 @@
           225,
           860
         ],
-        "guess": 62
+        "guess": 70,
+        "ways": [
+          {
+            "made": [
+              34,
+              35,
+              2
+            ],
+            "end": [
+              2
+            ]
+          },
+          {
+            "name": "trunk open",
+            "when": {
+              "coil 10": true
+            },
+            "made": [
+              34,
+              35,
+              [
+                28,
+                29
+              ]
+            ],
+            "end": [
+              28,
+              29
+            ]
+          }
+        ],
+        "_end": "rules.md: with the trunk lid held open (coil 10) the ball drops into the trunk"
       },
       {
         "name": "house",
@@ -644,7 +854,47 @@
           424,
           800
         ],
-        "guess": 20
+        "guess": 48,
+        "ways": [
+          {
+            "name": "lit",
+            "when": {
+              "motor 1": "UP"
+            },
+            "made": [
+              43,
+              54,
+              [
+                63,
+                64
+              ],
+              [
+                65,
+                66,
+                67
+              ]
+            ],
+            "end": [
+              65,
+              66,
+              67
+            ]
+          },
+          {
+            "name": "not lit",
+            "when": {
+              "motor 1": "DOWN"
+            },
+            "made": [
+              43,
+              32
+            ],
+            "end": [
+              "flippers"
+            ]
+          }
+        ],
+        "_end": "rules.md D7: lit = the diverter is UP and the lock keeps the ball (54), then coil 15 lets it out on the right. D3: not lit = off the top to the left, 32, down the left orbit to the left flipper; 43 alone = it stopped at the top"
       },
       {
         "name": "left 3-bank",
@@ -675,7 +925,7 @@
           612,
           760
         ],
-        "guess": 47
+        "guess": 65
       },
       {
         "name": "crypt",
@@ -688,19 +938,19 @@
           "flippers"
         ],
         "aim": [
-          717,
-          760
+          707,
+          790
         ],
         "guess": 71,
-        "_end": "86 = into the crypt; with the door shut (the ROM moves it) the ball comes back to the flippers (r76-suite-a: 2 of 2 repeats)"
+        "_end": "86 = into the crypt; with the door shut (the ROM moves it) the ball comes back to the flippers (r76-suite-a: 2 of 2 repeats)",
+        "_aim": "the middle of the alley between targets 74 and 75 at their new places, on the line to the opto"
       },
       {
         "name": "right loop",
         "flipper": "L",
         "made": [
           81,
-          83,
-          32
+          83
         ],
         "end": [
           "flippers"
@@ -710,10 +960,48 @@
           950
         ],
         "guess": 85,
-        "avoid": [
-          2
-        ],
-        "_end": "Gary 2026-12-21: round the other way it comes out of the left orbit lane onto the playfield above the left flipper, not into the inlane (2)"
+        "_end": "rules.md D6: round to 32 only when the game opens the control gate (coil 19), and then onto the playfield above the left flipper, not into the inlane (2, Gary); else a top lane and the pops",
+        "ways": [
+          {
+            "name": "gate opened by the game",
+            "when": {
+              "coil 19": true
+            },
+            "made": [
+              81,
+              83,
+              32
+            ],
+            "end": [
+              "flippers"
+            ],
+            "avoid": [
+              2
+            ]
+          },
+          {
+            "name": "gate shut",
+            "when": {
+              "coil 19": false
+            },
+            "made": [
+              81,
+              83,
+              [
+                63,
+                64
+              ],
+              [
+                65,
+                66,
+                67
+              ]
+            ],
+            "end": [
+              "flippers"
+            ]
+          }
+        ]
       },
       {
         "name": "right 3-bank",
@@ -729,6 +1017,238 @@
           1158
         ],
         "guess": 52
+      },
+      {
+        "name": "crypt backhand",
+        "flipper": "R",
+        "made": [
+          76
+        ],
+        "end": [
+          86,
+          "flippers"
+        ],
+        "aim": [
+          707,
+          790
+        ],
+        "guess": -4,
+        "range": [
+          -14,
+          30
+        ],
+        "_src": "rules.md D8: players backhand the crypt from the right flipper and call that the safe way"
+      },
+      {
+        "name": "for sale target",
+        "flipper": "L",
+        "made": [
+          68
+        ],
+        "end": [
+          "flippers"
+        ],
+        "aim": [
+          532,
+          408
+        ],
+        "guess": 38,
+        "_src": "rules.md D12: target 68, the last shot of the final mode"
+      },
+      {
+        "name": "left ramp backhand",
+        "flipper": "L",
+        "required": false,
+        "made": [
+          34,
+          35,
+          2
+        ],
+        "ways": [
+          {
+            "made": [
+              34,
+              35,
+              2
+            ],
+            "end": [
+              2
+            ]
+          },
+          {
+            "name": "trunk open",
+            "when": {
+              "coil 10": true
+            },
+            "made": [
+              34,
+              35,
+              [
+                28,
+                29
+              ]
+            ],
+            "end": [
+              28,
+              29
+            ]
+          }
+        ],
+        "aim": [
+          225,
+          860
+        ],
+        "guess": -8,
+        "range": [
+          -14,
+          30
+        ],
+        "_src": "rules.md D9: possible, not required"
+      },
+      {
+        "name": "right ramp backhand",
+        "flipper": "R",
+        "required": false,
+        "made": [
+          71,
+          5
+        ],
+        "end": [
+          5
+        ],
+        "aim": [
+          612,
+          760
+        ],
+        "guess": 5,
+        "range": [
+          -14,
+          40
+        ],
+        "_src": "rules.md D9: possible, not required (Gary: about 1 in 10)"
+      },
+      {
+        "name": "right orbit gate open",
+        "flipper": "L",
+        "at": 82,
+        "gate": true,
+        "made": [
+          81,
+          83,
+          32
+        ],
+        "end": [
+          "flippers"
+        ],
+        "aim": [
+          820,
+          950
+        ],
+        "_src": "rules.md D6: all the way round when the gate is open. The game opened it for 14 of 39 right orbits, so the test opens it (coil 19's own handler)"
+      },
+      {
+        "name": "garage target",
+        "flipper": "R",
+        "targets_up": [
+          "sw38"
+        ],
+        "made": [
+          38
+        ],
+        "end": [
+          "flippers"
+        ],
+        "aim": [
+          252,
+          412
+        ],
+        "guess": 60
+      },
+      {
+        "name": "garage lock",
+        "flipper": "R",
+        "at": 60,
+        "first": [
+          38
+        ],
+        "wait": 2,
+        "targets_down": [
+          "sw38"
+        ],
+        "made": [
+          41
+        ],
+        "end": [
+          39,
+          40,
+          41
+        ],
+        "avoid": [
+          32
+        ],
+        "aim": [
+          252,
+          412
+        ],
+        "_src": "target down: past 41, 40, 39 to the lock post. The third ball lets all three go (coil 13)"
+      },
+      {
+        "name": "trunk target 25",
+        "flipper": "R",
+        "made": [
+          25
+        ],
+        "end": [
+          "flippers"
+        ],
+        "aim": [
+          122,
+          1170
+        ],
+        "guess": 90
+      },
+      {
+        "name": "trunk target 27",
+        "flipper": "R",
+        "made": [
+          27
+        ],
+        "end": [
+          "flippers"
+        ],
+        "aim": [
+          122,
+          1065
+        ],
+        "guess": 86
+      },
+      {
+        "name": "trunk lock",
+        "flipper": "R",
+        "at": 70,
+        "first": [
+          25,
+          26,
+          27
+        ],
+        "wait": 4,
+        "made": [
+          34,
+          35,
+          [
+            28,
+            29
+          ]
+        ],
+        "end": [
+          28,
+          29
+        ],
+        "aim": [
+          225,
+          860
+        ],
+        "_src": "25, 26, 27 open the lid until a ball lands; the second ball lets both go (coil 11)"
       }
     ],
     "drop": {
@@ -745,6 +1265,170 @@
         1500
       ],
       "_note": "a ball let go at every grid point a ball can reach (flood fill from seed) must reach a drain, a kicker or lock, the shooter lane, or the bottom (y > 1450) within limit_s"
-    }
+    },
+    "_ways": "made = the switches in order, a list inside it = any one of them; ways = several right endings, each with `when` (what the game did); see scripts/shot_ways.py. range below 0 % = a backhand, the ball hit before it is level with the pivot. required false = shown, never a failure",
+    "plunges": [
+      {
+        "item": "plunge:d47g",
+        "label": "soft",
+        "made": [
+          81
+        ],
+        "avoid": [32, 48, 63, 64]
+      },
+      {
+        "item": "plunge:d51g",
+        "label": "to the top lanes",
+        "made": [
+          [
+            63,
+            64
+          ]
+        ]
+      },
+      {
+        "item": "plunge:d54g",
+        "label": "to the back door",
+        "made": [
+          48
+        ]
+      },
+      {
+        "item": "plunge:d62g",
+        "label": "full",
+        "made": [
+          32
+        ]
+      }
+    ],
+    "ready": [
+      {
+        "ask": "1",
+        "item": "Left orbit",
+        "shot": "left orbit"
+      },
+      {
+        "ask": "2",
+        "item": "Right orbit, gate open",
+        "shot": "right orbit gate open"
+      },
+      {
+        "ask": "2",
+        "item": "Right orbit, gate shut",
+        "shot": "right loop",
+        "way": "gate shut"
+      },
+      {
+        "ask": "3",
+        "item": "Plunge to the top lanes",
+        "play": "plunge:d51g"
+      },
+      {
+        "ask": "3",
+        "item": "Plunge to the back door",
+        "play": "plunge:d54g"
+      },
+      {
+        "ask": "4",
+        "item": "Soft plunge",
+        "play": "plunge:d47g"
+      },
+      {
+        "ask": "4",
+        "item": "Full plunge",
+        "play": "plunge:d62g"
+      },
+      {
+        "ask": "5",
+        "item": "House not lit: off the top to the left",
+        "shot": "house at game start",
+        "way": "not lit"
+      },
+      {
+        "ask": "6",
+        "item": "House lit: held, let go into the pops",
+        "shot": "house at game start",
+        "way": "lit"
+      },
+      {
+        "ask": "7",
+        "item": "Garage target",
+        "shot": "garage target"
+      },
+      {
+        "ask": "7",
+        "item": "Garage lock, target down",
+        "shot": "garage lock"
+      },
+      {
+        "ask": "8",
+        "item": "Garage lets three balls go",
+        "event": "coil 13",
+        "after": ["garage in", "garage in", "garage in"],
+        "made": ["coil 13", "garage out", "garage out", "garage out"],
+        "tries": 1
+      },
+      {
+        "ask": "9",
+        "item": "Crypt, left flipper",
+        "shot": "crypt"
+      },
+      {
+        "ask": "10",
+        "item": "Crypt, right flipper backhand",
+        "shot": "crypt backhand"
+      },
+      {
+        "ask": "11",
+        "item": "Trunk target 25",
+        "shot": "trunk target 25"
+      },
+      {
+        "ask": "11",
+        "item": "Trunk target 26",
+        "shot": "left 3-bank"
+      },
+      {
+        "ask": "11",
+        "item": "Trunk target 27",
+        "shot": "trunk target 27"
+      },
+      {
+        "ask": "11",
+        "item": "Trunk lock from the left ramp",
+        "shot": "trunk lock"
+      },
+      {
+        "ask": "12",
+        "item": "Trunk lets two balls go",
+        "event": "coil 11",
+        "after": [28, 29],
+        "made": [
+          "coil 11",
+          "coil 11"
+        ],
+        "tries": 1
+      },
+      {
+        "ask": "-",
+        "item": "Left ramp, back by the left inlane",
+        "shot": "left ramp"
+      },
+      {
+        "ask": "-",
+        "item": "Right ramp, back by the right inlane",
+        "shot": "right ramp"
+      },
+      {
+        "ask": "13-16",
+        "item": "Held flipper, tap pass, live catch, VPW on/off",
+        "missing": "only the physics build tests these (physics_report.py)"
+      },
+      {
+        "ask": "19",
+        "item": "Flashes: skill shot, trunk lid",
+        "missing": "needs a lamp scenario on this build"
+      }
+    ]
   }
 }

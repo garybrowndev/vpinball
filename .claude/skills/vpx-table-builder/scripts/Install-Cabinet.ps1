@@ -6,6 +6,8 @@
 #        -Tested 'r64 44/48' [-SkipLoadCheck]
 # Every check fails loudly: a check that cannot run stops the install (never -ErrorAction SilentlyContinue).
 # -SkipLoadCheck: Gary is at the cabinet; copy now and run the load check later (it launches VPX for -Wait seconds).
+# It waits for the cabinet by itself, up to -WaitMinutes: its request makes new play tests hold off, the running ones finish
+# (Cabinet-Lock.ps1). 0 = fail at once when the cabinet is busy.
 # Refuses a build without a passing pre-install suite (Suite-Test.ps1) on an AUTOTEST build of the same spec and generator
 # (build-info.json hashes); -SkipSuite -SkipSuiteReason '<why>' overrides, and the reason goes into the setup log.
 param(
@@ -22,6 +24,7 @@ param(
    [switch]$SkipSuite,          # install with no pre-install suite report (Suite-Test.ps1): needs -SkipSuiteReason
    [string]$SkipSuiteReason,
    [int]$Wait = 60,
+   [int]$WaitMinutes = 45,
    [string]$Work = 'F:\Spike2\builder',
    [string]$Cabinet = 'virtualpin',
    [string]$CabTables = 'D:\OneDrive\machine backups\virtualpin\Emulation\Visual Pinball\Tables',   # cabinet-local
@@ -53,7 +56,7 @@ if ($SkipSuite) {
    $suiteLine
 }
 
-& $lock -Acquire -Owner vpx-table-builder -Purpose "install $stem" -Minutes 15   # DCOM check: throws if VPX is running
+& $lock -Acquire -Owner vpx-table-builder -Purpose "install $stem" -Minutes 15 -WaitMinutes $WaitMinutes   # DCOM check: nobody's VPX is running once this returns
 try {
    foreach ($ext in 'vpx', 'ini', 'nix') {
       $s = Join-Path $src "$stem.$ext"; $d = Join-Path $tables "$stem.$ext"

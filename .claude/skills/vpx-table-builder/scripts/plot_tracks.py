@@ -15,10 +15,13 @@ closed the same switches (consistent) or not. RESCUE lines (balls caught before 
 Only the last run in the log counts: a log can hold several runs (each starts with 'AT 0.00s start').
 """
 import json, math
+import os
 import re
 import sys
 
 from PIL import Image, ImageDraw
+
+import shot_ways
 
 AT = re.compile(r"AT ([\d,]+\.\d+)s (.*?)'?\s*$")   # VBScript writes 1,033.52 past 999 s: [\d,] (r74: every line after 999 s was dropped)
 COLORS = [(230, 25, 75), (60, 180, 75), (0, 130, 200), (245, 130, 48), (145, 30, 180), (70, 240, 240),
@@ -33,9 +36,11 @@ ANY = {}       # shot -> switches of which at least one must close (expect_any)
 def parse(log):
     lines = open(log, encoding='utf-8', errors='replace').read().splitlines()
     start = max((i for i, l in enumerate(lines) if 'AT 0.00s start' in l or 'AT 0.0s start' in l), default=0)
+    state = {}
     tracks, cur, cradle = [], None, {}
     hops = []
     rescues = []
+    gates = {}
     for l in lines[start:]:
         for kind in ('Runtime error', 'Compile error'):   # a script error fails the run (lesson 54: BldExitCheck errored on every call, unseen; r81: a broken script stops the harness)
             if kind in l:
@@ -45,11 +50,23 @@ def parse(log):
         if not m:
             continue
         msg = m.group(2)
+        gm = re.match(r'coil (\d+) \S+ open (True|False)', msg)   # a gate the game opens (coil 19): its state while a ball is tracked
+        if gm:
+            gates[gm.group(1)] = gm.group(2) == 'True'
+            if cur is not None:
+                cur['gate'].append((float(m.group(1).replace(',', '')), gm.group(1), gates[gm.group(1)]))
         hm = re.match(r'HOP (\d+) at (-?\d+),(-?\d+) from (-?\d+),(-?\d+)', msg)
         if hm:
             hops.append(tuple(int(x) for x in hm.groups()))
+        sc = shot_ways.state_change(msg)
+        if sc:
+            state[sc[0]] = sc[1]
+            if cur is not None and sc[1] is True:
+                cur['on'].add(sc[0])
         if msg.startswith('track on '):
-            cur = {'name': msg[9:], 'pts': [], 'sw': [], 'cradle': cradle.pop('last', None)}
+            cur = {'name': msg[9:], 'pts': [], 'sw': [], 'cradle': cradle.pop('last', None), 'swt': {},
+                   'gate': [(0, k, v) for k, v in gates.items()],
+                   'on': {k for k, v in state.items() if v is True}}   # coils the game holds: a launch's right way depends on its gate
         elif msg.startswith('track off ') and cur:
             # a ball the game served at the end of the run and nobody launched is not a failed launch (r88 run2, 864.6 s)
             if cur['name'] == 'launch' and not cur.get('fired') and min((y for _, y in cur['pts']), default=0) > 1900:
@@ -81,8 +98,29 @@ def parse(log):
             else:
                 s = re.match(r'sw (\d+)', msg)
                 if s and s.group(1) not in cur['sw']:
-                    cur['sw'].append(s.group(1))
+                    cur['sw'].append(s.group(1)); cur['swt'][s.group(1)] = float(m.group(1).replace(',', ''))
     return tracks, hops, rescues
+
+
+def lock_releases(log, lw):
+    """Every time the post drops on locked balls (spec test.lock_watch): (balls locked and by which shot, how many came out, seconds)."""
+    locked, out = {}, []
+    for l in open(log, encoding='utf-8', errors='replace'):
+        m = AT.search(l)
+        if not m:
+            continue
+        t, msg = float(m.group(1).replace(',', '')), m.group(2)
+        k = re.match(r'LOCK %s in: ball (\d+) at \S+ after (.*) \(' % lw['name'], msg)
+        if k:
+            locked[k.group(1)] = k.group(2)
+        k = re.match(r'LOCK %s (out|left another way): ball (\d+)' % lw['name'], msg)
+        if k:
+            how = locked.pop(k.group(2), None)
+            if k.group(1) == 'out' and out and k.group(2) in out[-1]['balls'] and t - out[-1]['t'] < 5:
+                out[-1]['out'].append((k.group(2), round(t - out[-1]['t'], 2)))
+        if re.match(r'coil %d \S+ True' % lw['coil'], msg) and locked and not (out and t - out[-1]['t'] < 5):
+            out.append({'t': t, 'balls': dict(locked), 'out': []})
+    return out
 
 
 def path_speeds(t, limit=70):
@@ -120,7 +158,7 @@ def main(log, bg, stem, spec=None):
     for one in log.split(';'):   # several parallel runs: their logs joined with ';'
         t, h, r = parse(one)
         tracks += t; hops += h; rescues += r
-    expect, reach = {}, {}
+    expect, reach, launch = {}, {}, None
     if spec:
         expect = {'shot:' + s['name']: [str(x) for x in s['expect']] for s in json.load(open(spec, encoding='utf-8')).get('shots', []) if s.get('expect')}
         # expect_any: the shot passes if it closes at least one of these (the garage: the lock 39-41, or through to the orbit 32)
@@ -134,8 +172,16 @@ def main(log, bg, stem, spec=None):
         # plunges with required switches (a full plunge must reach the left orbit: #47)
         pexp = json.load(open(spec, encoding='utf-8')).get('plunge_tests', {}).get('expect', {})
         expect.update({'plunge:' + ms: [str(x) for x in sw] for ms, sw in pexp.items()})
+        for ms, sw in json.load(open(spec, encoding='utf-8')).get('plunge_tests', {}).get('expect_any', {}).items():   # the top lanes: 63 or 64
+            expect.setdefault('plunge:' + ms, []); ANY['plunge:' + ms] = [str(x) for x in sw]
+        sks = json.load(open(spec, encoding='utf-8')).get('test', {}).get('skill_switch')
+        if sks:   # the skill shot: the plunged ball's first switch is that top lane
+            expect['skill:%d' % sks] = [str(sks)]
         le = json.load(open(spec, encoding='utf-8')).get('test', {}).get('launch_expect')
-        if le:   # every ball the game launched itself must reach these (the skill-shot gate path)
+        launch = json.load(open(spec, encoding='utf-8')).get('test', {}).get('launch_ways')   # what is right depends on whether the game opened the gate (rules.md D5)
+        if launch:
+            expect['launch'] = []
+        elif le:   # every ball the game launched itself must reach these (the skill-shot gate path)
             expect['launch'] = [str(x) for x in le]
         cases = json.load(open(spec, encoding='utf-8')).get('scenario', {})   # Play-Test -Scenario: item name -> its switches ([] = just run it)
         expect.update({k: [str(x) for x in (v or [])] for k, v in cases.items()})
@@ -188,6 +234,12 @@ def main(log, bg, stem, spec=None):
     for h, x, y, fx, fy in sorted(hops, reverse=True)[:15]:
         print('  HOP %3d at %4d,%-4d from %4d,%d' % (h, x, y, fx, fy))
     fails = 0
+    listed, up = None, os.path.dirname(os.path.abspath(log.split(';')[0]))   # this build's items (gen_table's test-items.json, above the run folders)
+    for _ in range(4):
+        if os.path.exists(os.path.join(up, 'test-items.json')):
+            listed = set(json.load(open(os.path.join(up, 'test-items.json'), encoding='utf-8'))['items'])   # item name -> its sentence
+            break
+        up = os.path.dirname(up)
     # flipper_shots.checks: a flipper shot that gets into a lane must finish it. {"side": "L", "at_pct": [80, 82], "enters":
     # [81, 83], "expect": [32]}: every such shot whose first switches are 81 then 83 must close 32 without a hard bounce, and
     # at least one must get in. A shot that hits a target instead says nothing about the lane, so it is only counted.
@@ -198,11 +250,18 @@ def main(log, bg, stem, spec=None):
             print('NOT RUN flipper check %s' % c['name']); fails += 1; continue
         ent = [str(x) for x in c['enters']]
         inside = [t for t in runs if [w for i, w in enumerate(t['sw']) if w not in t['sw'][:i]][:len(ent)] == ent]
-        ok = 0
+        ok = shut_n = 0
         for t in inside:
-            miss = [str(w) for w in c.get('expect', []) if str(w) not in t['sw']]
-            if c.get('expect_any') and not any(str(w) in t['sw'] for w in c['expect_any']):
-                miss.append('any of ' + ' '.join(map(str, c['expect_any'])))
+            want, any_, state = c.get('expect', []), c.get('expect_any'), ''
+            gr = c.get('gate_by_rom')   # the game decides: was its gate open 0.2 s after `after`, when the ball gets there?
+            if gr:
+                at = t['swt'].get(str(gr['after']), 0) + 0.2
+                shut = not ([v for q, k, v in t['gate'] if k == str(gr['coil']) and q <= at] or [False])[-1]
+                state = ', gate %s' % ('shut' if shut else 'open'); shut_n += shut
+                want, any_ = ([], gr['shut_any']) if shut else (gr['open'], None)
+            miss = [str(w) for w in want if str(w) not in t['sw']]
+            if any_ and not any(str(w) in t['sw'] for w in any_):
+                miss.append('any of ' + ' '.join(map(str, any_)))
             ml = c.get('max_step_loss')   # no single 20 ms step on the way up the lane may lose more than this (a hit on a corner)
             if ml:
                 tp = t.get('tp', []); v = []
@@ -219,17 +278,27 @@ def main(log, bg, stem, spec=None):
                     if v0 > 8 and v1 < (1 - ml['pct'] / 100.0) * v0 and ml['y'][0] <= y <= ml['y'][1] and y0 <= ml['y'][1]:
                         miss.append('a hit at %d,%d (speed %.0f -> %.0f)' % (x, y, v0, v1)); break
             ok += not miss
-            print('%s %s (%s): %s' % ('FAIL' if miss else 'PASS', c['name'], t['name'], 'missing ' + ', '.join(miss) if miss else 'closed ' + ' '.join(w for i, w in enumerate(t['sw']) if w not in t['sw'][:i])))
+            print('%s %s (%s%s): %s' % ('FAIL' if miss else 'PASS', c['name'], t['name'], state, 'missing ' + ', '.join(miss) if miss else 'closed ' + ' '.join(w for i, w in enumerate(t['sw']) if w not in t['sw'][:i])))
         print('%s %s: %d of %d shots got in, %d of those went all the way' % ('PASS' if inside and ok == len(inside) else 'FAIL', c['name'], len(inside), len(runs), ok))
+        if c.get('gate_by_rom'):
+            print('     %s: the gate was shut for %d of the %d that got in' % (c['name'], shut_n, len(inside)))
         fails += max(1, len(inside) - ok) if not inside or ok < len(inside) else 0
     for name, want in expect.items():
         runs = [t for t in tracks if t['name'] == name]
         if not runs:
-            print('NOT RUN %s' % name); fails += 1; continue
+            physics = listed and any(n.startswith('phys:') for n in listed)   # a -Physics build has no skill shot either
+            if listed is None or name in listed or not name.startswith(('shot:', 'plunge:') + (('skill:',) if physics else ())):   # a build with only some items (test.only, -Physics)
+                print('NOT RUN %s' % name); fails += 1
+            continue
         for k, t in enumerate(runs):
-            miss = [w for w in want if w not in t['sw']]
+            miss, shown = [w for w in want if w not in t['sw']], ' '.join(want)
             if name in ANY and not any(w in t['sw'] for w in ANY[name]):
                 miss.append('none of ' + ' '.join(ANY[name]))
+            if name == 'launch' and launch:
+                way, _, _, gone = shot_ways.follow([int(x) for x in t['sw']], {'ways': launch}, {int(k[5:]) for k in t['on'] if k.startswith('coil ')})
+                shown = '%s: %s' % (way['name'], shot_ways.text(way['made']))
+                if gone is not None:
+                    miss.append(' or '.join(map(str, shot_ways.one_of(gone))))
             top = min((q[1] for q in t['pts']), default=99999)
             if name in reach and top > reach[name]:   # a shot can also require its path to get this far up the table
                 miss.append('path never above y %d (highest y %d)' % (reach[name], top))
@@ -243,9 +312,16 @@ def main(log, bg, stem, spec=None):
                     if v0 > 0.5 and v1 < 0.6 * v0 and y < SMOOTH[name]:
                         miss.append('hard bounce at %d,%d (speed %.1f -> %.1f)' % (x, y, v0, v1)); break
             bad = bool(miss) or 'stall' in t
-            print('%s %s run %d: expect %s%s%s' % ('FAIL' if bad else 'PASS', name, k + 1, ' '.join(want),
+            print('%s %s run %d: expect %s%s%s' % ('FAIL' if bad else 'PASS', name, k + 1, shown,
                   ('  missing ' + ' '.join(miss)) if miss else '', ('  ' + t['stall']) if 'stall' in t else ''))
             fails += bad
+    lw = json.load(open(spec, encoding='utf-8')).get('test', {}).get('lock_watch') if spec else None
+    for one in log.split(';') if lw else []:   # a full lock must empty: every ball out through its lane
+        for r in lock_releases(one, lw):
+            full, all_out = len(r['balls']) >= lw['balls'], len(r['out']) == len(r['balls'])
+            print('%s %s lock release at %.1f s: %d locked (by %s), %d out%s' % ('     ' if not full else 'PASS' if all_out else 'FAIL', lw['name'], r['t'],
+                  len(r['balls']), ', '.join(r['balls'].values()), len(r['out']), ' within %.1f s' % r['out'][-1][1] if r['out'] else ''))
+            fails += full and not all_out
     # repeats: did each item's runs do the same thing?
     by = {}
     for t in tracks:

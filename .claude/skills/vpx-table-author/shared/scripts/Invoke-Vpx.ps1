@@ -6,9 +6,10 @@
 #   pwsh -File Invoke-Vpx.ps1 -Command Convert -Source <pack folder|.vpx> -Dest <.vpx|existing empty folder>
 #   pwsh -File Invoke-Vpx.ps1 -Command Audit -Source <table.vpx> -TimeoutSec 120
 #   pwsh -File Invoke-Vpx.ps1 -Command Play -Source <table.vpx> -Ini <test.ini> -TimeoutSec 150   (stopped at the timeout: that is the normal end)
+#   pwsh -File Invoke-Vpx.ps1 -Command CaptureAttract -Source <capture spec.json> -Ini <test.ini>   (src/core/CaptureSpec.cpp: a still or video, off-screen)
 # Never point it at the cabinet's live Tables folder: a sidecar .vbs beside a source table is rewritten on save.
 param(
-   [Parameter(Mandatory)][ValidateSet('Convert', 'Audit', 'ExtractVBS', 'Play')][string]$Command,
+   [Parameter(Mandatory)][ValidateSet('Convert', 'Audit', 'ExtractVBS', 'Play', 'CaptureAttract')][string]$Command,
    [Parameter(Mandatory)][string]$Source,
    [string]$Dest,
    [string]$Ini,   # a settings file of its own (-Ini), e.g. F:\Spike2\builder\test\server-test.ini: never the shared ini
