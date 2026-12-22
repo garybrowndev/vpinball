@@ -244,9 +244,14 @@ pwsh -File scripts/Suite-Test.ps1 -Title ehoh -Rev r77                # run_in_b
 - **A known best aim**: `best` on a searched shot. The search still measures the window; the repeats go to `best`. For a shot whose
   path jumps between two lanes at the same % (Elvira's right orbit from 82.5 % up: 20 to 30 units apart, one goes in), one try per
   % can't find the solid spot.
-- **Bumped tries**: another ball on the table can knock the ball on the bat, so it is fired too early or too late. The stroke's time
-  gives it away (more than 25 ms off the middle of this flipper's tries within 4 %), whatever the shot did. Such a try is
-  logged as `bumped`, not judged, and shot again; the report counts them.
+- **Other balls** are held in the air over the shooter lane while a shot is aimed and followed (`ATKeepClear`), in every test build; a ball
+  sitting in the shooter lane is launched first. Measured on 930 tries of 2026-12-21 against one-ball tries of the same shot and %:
+  a loose second ball took the hits from 50 to 24 % (n 33), one in the shooter lane from 46 to 29 % (n 17); one locked in the
+  garage did no harm (n 55) and stays. After the shot the held balls go down the drain, where extra balls end anyway; with the
+  shot's own ball locked, one goes back into play. The try's log line ends with where the others were (`others held lock`).
+- **Bumped tries**, the safety net: a ball knocked on the bat is fired too early or too late. The stroke's time gives it away (more than
+  25 ms off the middle of this flipper's tries within 4 %), whatever the shot did. Such a try is logged as `bumped`, not judged,
+  and shot again; the report counts them.
 - **The drop sweep** (`drop:` items): a grid (`suite.drop`: `box`, `step` 70, `limit_s` 20) over every point a ball can
   reach (flood fill from `seed` through the walls, posts and bumpers, so pockets outside the outer walls are skipped;
   `skip` boxes for anything else). Each ball must reach a drain, a kicker or lock, the shooter lane, or the bottom
@@ -332,7 +337,7 @@ numbers and `Table1.Friction` play no part (lesson 83 has every number and what 
   more before and after, and compare which end points come up, not the average.
 - **A placed ball** (`shot:` items) skips the stroke and repeats best: five left orbits stayed within 1 unit for 0.5 s (from the
   lane to the top middle), were 6 apart at 0.7 s and went their own ways in the pops (rp8 g2).
-- **The suite keeps the natural roll**: it counts a hit rate over scattered repeats, which is what a player meets.
+- **The suite keeps the natural roll**: it counts a hit rate over scattered repeats, which is what a player meets. Other balls it holds in the air too.
 - **`Build-Table.ps1 -AutoTest -RealRandom`** keeps what Gary's build has: difficulty 0.2, the parts' scatter, `Randomize`, plunger
   random 0.3, natural roll. Use it for the last proof before an install. Real builds always have all of it (the switch refuses one).
 - **To find out what a value does to the spread**, one build, any number of settings in turn, about 1.5 s a shot:
