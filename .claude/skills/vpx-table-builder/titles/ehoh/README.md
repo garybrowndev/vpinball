@@ -652,7 +652,7 @@ Tested on its own before that:
   ball got in. The fix opens it to 80.9 units, with target 38 further in. On r125m69: target 8 of 10, lock 7 of 10.
   Pictures: `build\r111\colliders\garage` and `build\r112gr\colliders\garage`.
 
-## M6.10: left ramp entrance and garage mouth as drawn (2026-12-21, in test, build r130lh)
+## M6.10: left ramp entrance and garage mouth as drawn (2026-12-21, in test; builds r130lh with the raised flippers at 70, r134le with them at 74)
 
 The left ramp's entrance and the garage mouth are the same spot. Up to M6.9 three walls there were ours, not the machine's. Now both sides follow p38, p17 and the LE photo, which agree.
 
@@ -666,7 +666,7 @@ The "blue target near 120,630" of older notes is the left foam pad.
 
 **How sure:** the pads come from p17 vector lines (16671/16672 and 16674), good to about 2 units; the guides' edges from the p38 raster, about 2 units. The height (60) is an estimate. The bounce is the steel guide's (0.4); foam is not measured and probably softer.
 
-**Garage, real right-flipper shots.** Counted: shots that reached the mouth with the drop target down. Left out: the shot that dropped the target, and shots knocked off line in mid-table.
+**Garage, real right-flipper shots, raised flippers at 70 as in M6.9.** Counted: shots that reached the mouth with the drop target down. Left out: the shot that dropped the target, and shots knocked off line in mid-table.
 
 | Down the bat | M6.9 (r125m69: `garageA`-`C`, `suite1`) | M6.10 (r130lh: `garage1`-`3`) |
 |:--|:--|:--|
@@ -675,10 +675,27 @@ The "blue target near 120,630" of older notes is the left foam pad.
 | 60.5 % | 3 of 3 | 2 of 6 |
 | 61 % | **20 of 24** | 2 of 6 |
 
-- At its best aim the drawn mouth locks as often as M6.9's. The best aim moved from 61 to 60 %, so the suite's garage shots start there.
+- At its best aim the drawn mouth locks as often as M6.9's. The best aim moved from 61 to 60 %.
 - The opening is still narrower: 96 units across the path for a ball of 50, 1.9 degrees of aim, against 111 and 2.9 (computed on straight paths). Shots at 60.5 and 61 % that cross y 800 at x 317-325 hit the right pad; M6.9 let those in.
 - The first try of the drawn right side (r122gm, target 45 still 43 wide) locked 5 of 8 at 60 %. Target 45 at its drawn width lets in the shots that cross at x 363-368.
 - Three-ball release: 3 of 3 games, all three balls out in 5.0, 6.5 and 6.6 s.
+
+**The same with the raised flippers at 74** (`62a672587`). r132e74 has M6.9's mouth and the 74 bats, r134le the drawn mouth and the 74 bats. The first two rows are the same shot lists on both builds, run at the same time on SERVER.
+
+| Shots that reached the mouth, target down | M6.9 mouth (r132e74) | Drawn mouth (r134le) |
+|:--|:--|:--|
+| Shot list 58-61 % (`mouthctl1`, `mouthnew1`) | 11 of 16 | 15 of 20 |
+| 60.5 % x18 (`mouthctl2`, `mouthnew2`) | 10 of 13 | 6 of 11 |
+| Both lists | 21 of 29 | 21 of 31 |
+| 59 %, all runs | 3 of 4 | 8 of 9 |
+| 60.5 %, all runs | 10 of 13 | 6 of 11 |
+| 61 %, all runs | 4 of 6 | 15 of 21 |
+
+- Both mouths lock less often at 74 than at 70, by about the same amount. So the bats cause the drop, not the drawn mouth.
+- The drawn mouth is the tighter one on the left, as drawn: M6.9's still locks balls that cross y 800 at x 321-332; on the drawn one most of those hit the right pad.
+- Three-ball release at 74: 5 of 5 games on r134le, all balls out in 3.6-6.5 s.
+- Left ramp at 74: 66-68 % (21 of 24 shots that closed 34 went over the top, all positions). Left orbit: 75-78 %. Trunk at 67 %: 5 of 7 games; in the other two the ball left the bat 2.5 degrees further right and hit the right pad, with the lid open.
+- The suite's aims are not changed: the raised angle is still being chosen (72-74), and every aim moves with it.
 
 **The other shots past this spot (r130lh):**
 
@@ -687,3 +704,5 @@ The "blue target near 120,630" of older notes is the left foam pad.
 - Pads: 13 placed balls (10 at the left pad and the plate, 3 down the orbit lane) and, on r122gm, 19 at the right pad. None stuck. The highest hop off a pad or the plate's edge was 25, by a weak flip (`trunk1`).
 
 **Still open:** measure again after the bat's scatter and flipper angle work (M7): one setting spreads shots over about 40 units at the mouth, as wide as the opening. A softer pad would change where a missed ball goes, not the width.
+
+**Question for Gary:** the garage opening is tight on purpose: about 1.9 degrees of aim as the manual draws it (2.9 in M6.9). Does that match the real machine?
