@@ -935,11 +935,14 @@ A ball that left the pops on the right, past switch 81, ran between the bats eve
 
 All on the cabinet at full game speed (`ln157c`, `ln152c`), no script errors. Right orbits up the same lane, left flipper 82 %: 5 of 5 (81, 83, 32).
 
-- **It is a chance to save the ball, not a safe return.** The raised right bat's tip reaches about 480,1740. The ball now passes right at it; before, it passed about
-  50 to 65 away. A ball nobody flips at rolls off the tip and drains.
+- **It reaches the right bat, as on the real machine.** Counted by the suite report (where a ball first meets the bats after 81): 17 of 17 to the right flipper on r157ln,
+  1 of 38 on r155m610. On video 9 of 9 (R18, `launch-and-right-orbit.md` in the shared notes folder). If nobody flips, ours rolls off the bat's tip and drains.
 - **How many balls come this way:** 36 of 104 on r125m69 and 41 of 95 on r155m610 (35 and 43 %), the others right of the house. On video 6 of the 11 followed
   house balls went down the right side (rules.md V5). So the pops are not the problem.
-- **Open:** where a real ball from this lane reaches the bats. The records session has been asked to look on video.
+- **Still a little too far left:** the real ball crosses y 1000 / 1200 / 1400 / 1600 at 762 / 696 / 624 / 569 (536 to 593 at y 1600), ours at 770-776 / 680-686 / 603-606 /
+  531-540. The real one is also about 17 % slower from y 1200 to 1600 (middle 1,190 against 1,429 units per s). The cause is not known.
+- **Tried and dropped:** an edge of 1.4, 2.1 or 3.2 units at the flap's hinge (y 675, where p38 draws a crosspiece; r161f2, r161f3, r161f45). It turned only the balls that
+  rolled right against the wall, and with 1.4 and 2.1 some no longer reached the right bat. VPX's spinner does not slow a ball (`HitSpinner::Collide`), so it is not the brake either.
 - **Other steps of this kind:** `check_wall_steps.py` finds 7 more on the table. In the logs of r125m69 and r155m610 real balls turn at three of them. The garage lane (249,425; 1.3
   units) turned 17 of 44, but the six fast balls that came with target 38 down on r155m610 all locked, so it stays. The other two (292,167 and 85,840) turned 3 balls between them.
 
