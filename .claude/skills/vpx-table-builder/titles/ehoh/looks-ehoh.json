@@ -267,6 +267,13 @@
       }
     ],
     "copies": [
+      {"insert": "hands of fate, up to the right bank's slot", "why": "the photo shows the print right up to the slot; the filled-in art had a second face there and a strip of bare wood", "from": [776.5, 1162.0], "to": [776.5, 1162.0], "r": 103, "all": true, "outline": [[748, 1062], [793, 1062], [790, 1080], [787, 1090], [794, 1150], [800, 1200], [805, 1240], [803, 1262], [748, 1262]]},
+      {"insert": "beside the trunk's targets", "why": "the same on the left: OPEN THE TRUNK was cut, with purple smears below it", "from": [151.75, 1109.0], "to": [151.75, 1109.0], "r": 100, "all": true, "outline": [[135.5, 1012], [168, 1012], [168, 1196], [150, 1196], [138, 1206], [135.5, 1206]]},
+      {"insert": "round the right lane guide", "why": "the photo as it is, clear guide and all: in place of stripes of bare wood", "from": [767.5, 1549.0], "to": [767.5, 1549.0], "r": 96, "all": true, "outline": [[756, 1456], [790, 1456], [790, 1590], [772, 1622], [752, 1642], [745, 1634], [757, 1600]]},
+      {"insert": "round the left lane guide, upper half", "why": "the same on the left", "from": [85.5, 1502.5], "to": [85.5, 1502.5], "r": 65, "all": true, "outline": [[68, 1440], [103, 1440], [103.0, 1565.0], [69.2, 1565.0]]},
+      {"insert": "round the left lane guide, lower half", "why": "the same on the left", "from": [97.6, 1625.5], "to": [97.6, 1625.5], "r": 65, "all": true, "outline": [[103.0, 1563.0], [103, 1570], [110, 1608], [126, 1636], [112, 1650], [100, 1688], [84, 1680], [70, 1650], [69.2, 1563.0]]},
+      {"insert": "right edge of the right outlane, upper half", "why": "print and plastic up to the shooter lane, was bare wood", "from": [847.0, 1518.5], "to": [847.0, 1518.5], "r": 61, "all": true, "outline": [[834, 1460], [860, 1460], [860, 1577.0], [834.0, 1577.0]]},
+      {"insert": "right edge of the right outlane, lower half", "why": "print and plastic up to the shooter lane, was bare wood", "from": [847.0, 1633.5], "to": [847.0, 1633.5], "r": 61, "all": true, "outline": [[860, 1575.0], [860, 1692], [834, 1692], [834.0, 1575.0]]},
       {
         "insert": "four women on the garage road",
         "why": "printed on the playfield, and this photo shows them below the arch of the house (found by the models worker). The garage cover round them stays",
