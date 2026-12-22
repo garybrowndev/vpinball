@@ -180,7 +180,7 @@ def target_image(t, root, size=256):
 class Places:
     def __init__(self, J, folder):
         spec = load(os.path.join(folder, 'spec.json'))
-        self.spec, self.table = {p['name']: p for p in spec['parts']}, spec['table']
+        self.spec, self.table, self.mirror = {p['name']: p for p in spec['parts']}, spec['table'], 'mirror' in J
         f = os.path.join(folder, 'looks-plastics.json')
         self.plates = {p['name']: p for p in load(f)['plates']} if os.path.exists(f) else {}
 
@@ -249,6 +249,8 @@ class Places:
         s = dict(s)
         if 'rail' in s:
             s['slab'] = self.rail(s)
+            if self.mirror:
+                s['cell'] = 'mirror:' + s['rail'].partition(':')[2]
             for k in ('rail', 'from', 'to', 'thick'):
                 s.pop(k, None)
         if 'ring' in s:
@@ -269,7 +271,7 @@ class Places:
 
 
 def mirrors(J, folder):
-    """a picture for every rail: what the player sees mirrored in its face. In the JSON's cells, and named in the rail's shape"""
+    """a picture for every rail: what the player sees mirrored in its face. Into the JSON's cells; Places.shape gives the rail its name"""
     g, P = J['mirror'], Places(J, folder)
     ph = load(os.path.join(folder, 'looks-plastics.json'))['photos'][g['photo']]
     M, eye = np.array(ph['P'], float), np.array(g['eye'], float)
@@ -297,8 +299,7 @@ def mirrors(J, folder):
         c = np.stack([F[..., 0], F[..., 1], np.ones((h, w))], -1) @ M[:, :3].T
         i = np.clip((c[..., :2] / c[..., 2:]).round().astype(int), 0, [im.shape[1] - 1, im.shape[0] - 1])
         a = np.where(f < 0, base + g['strength'] * im[i[..., 1], i[..., 0]], plain) ** (1 / 2.2) * 255
-        s['cell'] = 'mirror:' + s['rail'].partition(':')[2]
-        J['cells'][s['cell']] = {'size': [w, h], 'picture': np.clip(a + rnd.normal(0, 3, (h, 1, 1)), 0, 255)}
+        J['cells']['mirror:' + s['rail'].partition(':')[2]] = {'size': [w, h], 'picture': np.clip(a + rnd.normal(0, 3, (h, 1, 1)), 0, 255)}
 
 
 def jobs(J, folder, cells):
