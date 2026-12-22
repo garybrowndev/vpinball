@@ -1,7 +1,7 @@
 # The pre-install suite, run before every cabinet install (Gary, 2026-12-21: "a basic test to ensure every shot is
 # hittable, and feeds back to expected places ... you also drop a ball everywhere on the playfield and let it go and make
 # sure it makes it to a drain or kicker or whatever. This is the test you do before install").
-#   pwsh -File Suite-Test.ps1 -Title ehoh -Rev r84 [-Copies 6] [-Tag suite1]
+#   pwsh -File Suite-Test.ps1 -Title ehoh -Rev r84 [-Copies 5] [-Tag suite1]
 # -Rev is an AUTOTEST build (Build-Table.ps1 -AutoTest) made with this harness (its script has BldSuite).
 # It runs, spread over every free test slot (Play-Test.ps1 -Copies N -Machine auto -Suite: free SERVER slots first, then
 # the cabinet; each copy takes whole shots, split by item name, and quits when its list is done):
@@ -16,7 +16,7 @@
 param(
    [Parameter(Mandatory)][string]$Title,
    [Parameter(Mandatory)][string]$Rev,
-   [int]$Copies = 6,              # 3 SERVER + 3 cabinet slots (2026-12-21); Play-Test takes what is free and waits for the rest
+   [int]$Copies = 5,              # 2 SERVER + 3 cabinet slots (2026-12-21); Play-Test takes what is free and waits for the rest
    [string]$Tag = "suite-$(Get-Date -Format HHmm)",
    [int]$Seconds = 1800,          # cap per copy; a copy quits as soon as its items are done
    [string]$Work = 'F:\Spike2\builder'
