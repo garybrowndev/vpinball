@@ -97,6 +97,16 @@ cabinet load check (#39); Gary's play pending. Details and receipts: `titles/eho
    5. When it passes, prove it with real flipper shots. The full suite runs only before an install.
    Each session does this on its own branch and commits every step that passes; the builder session merges the branches in
    the shared local git repo.
+   **Spec keys for lanes and flaps** (M6.9; `titles/ehoh/spec.json` has one of each):
+   - `flaps`: a spring flap a ball pushes past one way. `wall` = the flap, `trigger` (role `flap_in`) = just before it on
+     the push side, `zone` = the outline a ball must leave before the flap is solid again (its face minus a ball radius).
+     For an orbit ball the flap is the lane's wall; a gate part across the lane mouth is not.
+   - `flipper_shots.checks`: rules for real flipper shots. A shot that closes one of `enters` counts as in the lane, and
+     must then close all of `expect` (or one of `expect_any`) without losing more than `max_step_loss.pct` of its speed in
+     one step between the `y` limits. `gate_open: <coil>` opens that gate for the shot (the ROM opens it only sometimes).
+   - `roll` on a shot: 0 slides, 1 rolls. A real flipper ball slides just off the bat, half rolls at mid table and rolls
+     fully in the lanes; a placed ball without spin loses about three times as much speed there. Default 0.55 for fast
+     upward shots.
    **Read the log review after every test** (Gary, 2026-12-21: "you should be looking at the logs after you run a
    test"; lesson 58). Play-Test ends with `scripts/Review-RunLogs.ps1` over its runs: one row per distinct problem line
    (dialog, script error, missing file/ROM/setting, plugin, missing sound, other ERROR/WARN), with count, first time and
