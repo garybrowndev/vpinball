@@ -1,11 +1,11 @@
-# What every test slot is doing right now: the 3 SERVER slots and the 3 cabinet slots (Gary 2026-12-21: "there needs to
+# What every test slot is doing right now: the 2 SERVER slots and the 3 cabinet slots (Gary 2026-12-21: "there needs to
 # be a way to easily figure out what slots are running"). Read-only.
 #   pwsh -File Show-Slots.ps1            one table
 #   pwsh -File Show-Slots.ps1 -Watch 30  refresh every 30 s
 # Per copy: machine, slot, the run (build\<rev>\<tag>\run<k>), the item list it got (shard k of n, N items), the item it
 # is on (from its log), how long it has run, and an estimate of the time left from the run's item rate. Below it: who waits
 # in line, and who has asked for the cabinet alone.
-param([int]$Watch = 0, [string]$SlotDir = 'F:\Spike2\builder\slots', [int]$ServerCap = 3, [int]$CabinetCap = 3)
+param([int]$Watch = 0, [string]$SlotDir = 'F:\Spike2\builder\slots', [int]$ServerCap = 2, [int]$CabinetCap = 3)
 $ErrorActionPreference = 'Stop'
 . (Join-Path (Split-Path (Split-Path $PSScriptRoot)) 'vpx-table-author\shared\scripts\Test-Slots.ps1')
 Set-SlotConfig -Dir $SlotDir

@@ -7,7 +7,7 @@
 # Real-time check: each run's VPMU log says "N frames run (X s), ... Y s of wall-clock time"; the report prints the
 # emulated/wall ratio per run (1.0 = keeping up). Physics is 1000 Hz whatever the frame rate (src/physics/physconst.h).
 # Exit 1 if a shot FAILs, else 3 if the log review (Review-RunLogs.ps1, printed last) finds script errors or a modal
-# dialog (dialogs.log, from the window watch). At most 3 VPX at once on SERVER (-MaxServerCopies) and 3 on the cabinet
+# dialog (dialogs.log, from the window watch). At most 2 VPX at once on SERVER (-MaxServerCopies) and 3 on the cabinet
 # (-CabinetMax), all sessions counted. Every copy takes one slot, on whichever machine it may use; with none free it waits
 # in line, first come, first served (Test-Slots.ps1), looks again every 5 s, and the run's other copies play meanwhile.
 # Cabinet copies (Gary's OK 2026-12-21: the cabinet is a test machine whenever he isn't playing): Cabinet-PlayTest.ps1 (the
@@ -35,7 +35,7 @@ param(
    [Alias('Machine')][ValidateSet('auto', 'server', 'cabinet')][string]$On = 'auto',   # -Machine works too ($Host is reserved)
    [int]$CabinetMax = 3,         # cabinet slots, all sessions counted. Measured 2026-12-21 (SKILL.md "Cabinet test runs"): 3 copies hold real time, 4 don't
    [string]$SlotDir = 'F:\Spike2\builder\slots',
-   [int]$MaxServerCopies = 3,   # Gary, 2026-12-21: at most 3 VPX on SERVER at once, all sessions counted (4 froze his RDP)
+   [int]$MaxServerCopies = 2,   # Gary, 2026-12-21: 2, all sessions counted. 4 froze his RDP, and with 3 SERVER was still "too difficult to use"
    [string]$Work = 'F:\Spike2\builder',
    [string]$Ini = 'F:\Spike2\builder\test\server-test.ini',
    [string]$PinMameBase = 'F:\Spike2\builder\pinmame-test',   # roms junction + nvram the runs copy
@@ -61,7 +61,8 @@ function Remove-Slot([int]$i) {
 }
 
 # --- which host runs each copy. -Runs / -CabinetRuns given: as given. Otherwise -Copies N (default 1) and -On:
-# server | cabinet | auto (default): each copy takes the first slot that comes free on either machine, SERVER first.
+# server | cabinet | auto (default): each copy takes the first slot that comes free on either machine; with both free the
+# cabinet's, because Gary works on SERVER.
 $auto = 0
 if (-not ($PSBoundParameters.ContainsKey('Runs') -or $PSBoundParameters.ContainsKey('CabinetRuns'))) {
    if ($Copies -lt 1) { $Copies = 1 }
@@ -95,7 +96,7 @@ if ($Scenario) {
    if (-not $Tag) { throw '-Scenario needs a -Tag (a new folder per try, so paths can be compared)' }
 }
 if ($Tag) { $out = Join-Path $out $Tag }   # the runs, shots, load and plots of this play test; the build stays one up
-$autoHosts = 'server', 'cabinet'
+$autoHosts = 'cabinet', 'server'   # in this order
 $old = @(0..($total - 1) | Where-Object { Test-Path (Join-Path $out "run$_\at.log") })
 if ($old -and $CabinetRuns) { throw "run$($old[0])\at.log exists in $out (a new -Tag keeps tests apart)" }
 elseif ($old -and $auto) { $autoHosts = @('server'); "note: run$($old[0])\at.log exists in $out, so SERVER only (a new -Tag lets the cabinet help)" }
@@ -306,7 +307,7 @@ while ($true) {
    for ($i = 0; $i -lt 5; $i++) { Start-Sleep -Seconds 1; Step-Watch }   # stagger, and let this copy show up before the next count
    $new = @(Get-Process VPinballX* -ErrorAction SilentlyContinue | Where-Object { $_.Id -notin $before } | ForEach-Object Id)
    $script:myPids += $new
-   foreach ($id in $new) { $pidRun[$id] = $k }
+   foreach ($id in $new) { $pidRun[$id] = $k; try { (Get-Process -Id $id).PriorityClass = 'BelowNormal' } catch { } }   # Gary works on SERVER: his windows come first
 }
 while (@($jobs.Values | Where-Object State -eq 'Running').Count -or $cabLive) {
    Start-Sleep -Seconds 1

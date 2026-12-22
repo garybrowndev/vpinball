@@ -124,7 +124,7 @@ function Get-SlotAhead([long]$Number, [string]$On) { @(Get-SlotTickets $On | Whe
 # processes: a copy started outside Play-Test counts too)
 function Enter-ServerSlot([long]$Ticket, [string]$Run, [int]$Cap, [string[]]$VpxLines) {
    Invoke-SlotLocked {
-      $claims = @(Get-SlotClaims 'slot')
+      $claims = @(Get-SlotClaims 'slot' | Where-Object Slot -lt $Cap)   # a claim beyond the cap (a slot closed by hand) is not ours to read or remove; a copy running there counts below, as a VPX
       foreach ($c in @($claims | Where-Object { -not $_.Live })) { Remove-Item -LiteralPath $c.Path -ErrorAction SilentlyContinue }   # its Play-Test is gone
       $claims = @($claims | Where-Object Live)
       $dirs = @($claims | ForEach-Object { ($_.Claim.run -replace ' run(\d+)$', '\run$1') + '\' })
