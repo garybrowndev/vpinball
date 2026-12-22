@@ -512,7 +512,7 @@ copies per play test. Re-measure after a VPX, VPMU or table change that adds loa
 | `scripts/find_circles.py` | Find circles (posts, rings, inserts) in a vector playfield figure page; writes a JSON list |
 | `scripts/unfold_part.py` | Exact outlines of flat parts from an exploded view in the manual, laid flat; also from views that are not isometric (the holes' ellipses give the true shape). Needs `iso_face.py` and `trace_outline.py` |
 | `scripts/tint_art.py` | One piece of artwork from two photos: fine lines from a sharp photo of another edition, colours from a small one of the right edition. The result stays outside the repo |
-| `scripts/paint_wall.py` | Paints a brick wall with brush lettering for a side no usable photo shows. Tones, brick size and letter places are numbers in the looks JSON ("painted"), read off a reference; no pixel of it gets in |
+| `scripts/paint_wall.py` | Paints a brick wall with brush lettering, or prism film, for a side no usable photo shows. Tones, brick size and letter places are numbers in the looks JSON ("painted"), read off a reference; no pixel of it gets in |
 | `scripts/flip_contact.py` | Where the ball met the bat in each flipper shot of a run (% from pivot to tip) and what it then hit: the numbers for Gary's shot sheets |
 | `scripts/register_figure.py` | Align a raster manual figure (e.g. the rubber-location page) onto the reference figure: scale and offset from edge cross-correlation |
 | `scripts/Show-TestCaption.ps1` | The caption window Play-Test puts under each running copy: the current test item as a plain sentence (from `test-items.json`, which the build writes beside the pack), item number, time run and left, and any TRAPPED / NOT BACK / STALL as it happens |

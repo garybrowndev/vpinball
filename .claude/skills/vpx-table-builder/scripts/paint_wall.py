@@ -1,4 +1,4 @@
-"""Paints a brick wall with brush lettering, for a side of a toy that no photo we may use as artwork shows. Everything is drawn here:
+"""Paints a brick wall with brush lettering, or a sheet of prism film, for a side of a toy that no photo we may use as artwork shows. Everything is drawn here:
 sizes, tones and letter places are numbers read off a reference; no pixel of the reference gets in.
 
     python -X utf8 paint_wall.py <looks.json> [name]        writes <root>/<file> for one or all entries of "painted"
@@ -11,6 +11,7 @@ sizes, tones and letter places are numbers read off a reference; no pixel of the
      "brush": {"colour": "#..", "width": 2.4}, "letters": [["D", x0, y0, x1, y1], ...], "hearts": [[x0, y0, x1, y1, "#.."], ...],
      "screws": [[x, y], ...]}}      black screw heads
   Places are in units from the wall's top left corner, seen from outside.
+Prism film (dark foil with glints in all colours) instead of a wall: "film": {"base": "#..", "glints": number, "size": units}, with "file", "size", "ppu", "seed".
 Then name the picture in "photos" and tie it to the poly with "corners" (plates.py)."""
 import json
 import math
@@ -51,7 +52,27 @@ def cloud(rng, shape, cell):
     return (a - a.min()) / max(1e-6, a.max() - a.min())
 
 
+def film(d):
+    """dark foil: soft folds, a grain, and glints of pure colour, few of them bright"""
+    rng = np.random.default_rng(d.get('seed', 1))
+    k = d.get('ppu', 4)
+    w, h = (round(v * k) for v in d['size'])
+    q = d['film']
+    img = rgb(q['base']) * (.55 + .9 * cloud(rng, (h, w), 9 * k) * cloud(rng, (h, w), 2 * k))[..., None] * rng.uniform(.75, 1.25, (h, w, 1))
+    Y, X = np.mgrid[0:h, 0:w]
+    for _ in range(q['glints']):
+        x, y, r = rng.random() * w, rng.random() * h, q['size'] * k * rng.uniform(.5, 1.2)
+        a, b, c, e = max(0, int(x - 3 * r)), int(x + 3 * r) + 1, max(0, int(y - 3 * r)), int(y + 3 * r) + 1
+        t = 2 * math.pi * rng.random()
+        col = 127 + 128 * np.cos(t + np.array([0, 2.1, 4.2]))
+        g = np.exp(-((X[c:e, a:b] - x) ** 2 + (Y[c:e, a:b] - y) ** 2) / (r * r))[..., None] * rng.random() ** 1.6
+        img[c:e, a:b] += (col - img[c:e, a:b]) * g
+    return Image.fromarray(np.clip(img, 0, 255).astype(np.uint8))
+
+
 def paint(d):
+    if 'film' in d:
+        return film(d)
     rng = np.random.default_rng(d.get('seed', 1))
     k = d.get('ppu', 4)
     w, h = (round(v * k) for v in d['size'])

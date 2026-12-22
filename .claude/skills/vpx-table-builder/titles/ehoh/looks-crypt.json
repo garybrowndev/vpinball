@@ -4,8 +4,8 @@
   "1. For each toy run `plates.py build <this file> <toy>` (or take what is there). <root>/<out>/<toy>-parts.json then lists every part: mesh, image, position, prim_rot2_z, follows.",
   "2. One primitive per part: use_mesh true, mesh meshes/<part>.glb, image = the toy's one picture (<toy>.png), position as listed, size 1, prim_rot2_z as listed, collidable false, toy true, hitEvent false, backfaces_enabled false, an opaque material. static_rendering true only where 'follows' is empty.",
   "3. 'replaces' names the old parts that must no longer be drawn. Keep their collision: play must not change.",
-  "4. 'states' gives RotX for the parts that move. CryptScoop: straight lines between the three motor positions (0: 21.4, 500: 0, 1000: -12.3). TrunkLid: coil 10. BeastBoosterPlate: RotX = -sw81.CurrentAngle in the frame timer.",
-  "5. The skull (claude/elvira-models) goes on the scoop: see toys.crypt.skull.",
+  "4. 'states' and 'skull.move' say what turns with what, as lists of [motor position, value] (straight between, flat outside): CryptScoop RotX; the skull RotX, TransY and TransZ (three axes on one part). TrunkLid: coil 10. BeastBoosterPlate: RotX = -sw81.CurrentAngle in the frame timer.",
+  "5. The skull (mesh from claude/elvira-models) has the scoop's position and turn: see toys.crypt.skull. It never needs to be hidden.",
   "Checked: all 8 meshes went through VPX's own -Convert to .vpx and back (example table's frame, exe pinned on SERVER), 0 errors, same triangles, 0.0000 units off."
  ],
  "root": "F:/Spike2/builder/elvira",
@@ -384,6 +384,12 @@
    "cam": [1000.0, -1.022535, -1.462503, -1.462503, -293.095603, 90.0, 1138.394318, -90000.0, 0.0],
    "hide": [],
    "why": "drawn by paint_wall.py, placed by its corners only (no real camera)"
+  },
+  "crypt-film-art": {
+   "file": "models/crypt/crypt-film-art.png",
+   "cam": [1000.0, -1.144894, -0.2027, -0.310294, -932.605682, -96.002959, 2458.723511, -90000.0, 0.0],
+   "hide": [],
+   "why": "drawn by paint_wall.py, placed by its corners only (no real camera)"
   }
  },
  "painted": {
@@ -480,6 +486,14 @@
     ["!", 138.4, 46.8, 161.9, 87.5]
    ],
    "screws": [[19.1, 53.9], [52.2, 53.9], [40.0, 75.1], [55.7, 75.1], [178.4, 94.6], [132.3, 14.1], [38.3, 140.5], [55.7, 140.5], [117.5, 159.1]]
+  },
+  "crypt-film-art": {
+   "file": "models/crypt/crypt-film-art.png",
+   "size": [82.2, 142.5],
+   "ppu": 4,
+   "seed": 8441,
+   "film": {"base": "#4a4c5e", "glints": 1500, "size": 0.75},
+   "src": "prism film 820-8441-01 to -04: tones and density by eye from cf9b4a57, cfec19ed and 8188e163, where the skull hides the middle"
   }
  },
  "toys": {
@@ -539,18 +553,28 @@
    "states": {
     "CryptScoop": {
      "follows": "crypt motor, mech 0",
-     "rest": "as drawn = closed = motor at 500 (switch 78)",
-     "RotX": {"500 (78, closed)": 0, "1000 (79, skull)": -12.3, "0 (77, open)": 21.4},
-     "src": "closed and skull: solved from photos d0617d71, c635fa5a and cf9b4a57, cfec19ed, 8188e163, +-0.5 deg. Open: the plate goes all the way UP (video frames in web-ref/skull and web-ref/crypt, references only: plate out of sight, its lower bar level with the lower edge of the gate); the angle is worked out from that, +-2 deg. Order on the machine: open (up), closed (middle), skull (down)"
+     "rest": "as drawn = closed",
+     "axis": "RotX",
+     "at": [[45, 22.4], [455, 0], [545, 0], [955, -12.3]],
+     "at_src": "motor position, degrees; straight between, flat outside. The ROM stops at about 40, 460 to 540 and 960 (manual/m6-rom-probe.md), hence the flat stretches",
+     "src": "closed and skull: solved from photos d0617d71, c635fa5a and cf9b4a57, cfec19ed, 8188e163, +-0.5; the upper edge of the green print sits on the model line in all three skull photos. Open: lower edge of the plate level with the lower edge of the fixed gate (web-ref/skull/plate1), +-2. Order: up = open, middle = shut, down = skull (plate1 to plate6)",
+     "pivot_src": "hole at the rear tip of the side plates: -180.8,19.8 and -179.4,22.8 in the two part pictures, drawn at -180.3,19.4 (p56 and 5 photos)"
     }
    },
    "skull": {
-    "why": "free place for the models worker (claude/elvira-models). The skull stands on a slide on the scoop, so it turns with the door: same position, same turn, same RotX as CryptScoop",
+    "who": "mesh: claude/elvira-models. Place and motion: here",
     "position": [804.3, 517.4, 19.4],
     "turn": 20.08,
-    "measured_with_the_door_at_1000": {"chin": [741.2, 690.4, 3.9], "teeth": [740.9, 693.1, 12.3], "nose hole": [740.2, 694.9, 24.7], "pupils": [[733.8, 686.2, 35.0], [750.6, 692.5, 35.6]]},
-    "measured_by": "claude/elvira-models, cams5.json, +-1.5",
-    "note": "with the door closed the nose comes to t 2.9 at height 65, just level with the front wall (t -0.4 to 2.9): set the skull 4 further back or it can poke through the gate"
+    "why": "the skull stands on a slide of its own (manual p56: skull slide 545-1207-00, slide lock 545-1209-00, compression spring), so it turns with the scoop and moves front to back on it",
+    "mesh": "as measured in the doorway (742.2, 689.3, 0, turn 20), taken back by the scoop: crypt frame, turned +12.3 about the pivot, minus the pivot. Then the part has the position, turn and RotX of CryptScoop",
+    "move": [
+     {"mech": 0, "axis": "RotX", "at": [[45, 22.4], [455, 0], [545, 0], [955, -12.3]]},
+     {"mech": 0, "axis": "TransY", "at": [[812, -17.9], [955, 0]]},
+     {"mech": 0, "axis": "TransZ", "at": [[812, 4.0], [955, 0]]}
+    ],
+    "move_src": "VPX applies TransY and TransZ before RotX, so they are the slide along the scoop. Two seats measured: forward in the doorway (three photos of Stern's, two camera sets: nose t 8 to 9, h 24 to 25) and 17.9 back, 4.0 higher on the loose part (two pictures, rays miss 0.2 to 1.0). When it slides is chosen: from RotX -8 on. The head then stays at least 10 behind the front plate until it is under the gate's edge",
+    "shown": {"chin": [741.2, 690.4, 3.9], "teeth": [740.9, 693.1, 12.3], "nose hole": [740.2, 694.9, 24.7], "pupils": [[733.8, 686.2, 35.0], [750.6, 692.5, 35.6]]},
+    "back_seat_closed": {"pupils": [[61.3, -22.8, 77.3], [79.6, -22.4, 77.5]], "nose": [70.4, -13.5, 68.6], "teeth": [70.4, -16.3, 57.6], "in": "crypt frame s, t, h"}
    },
    "meshes": {
     "CryptBody": {
@@ -903,16 +927,26 @@
        "src": "decal 820-8439-25 (5.33 item 11), corners from p56"
       },
       {
+       "name": "panel0",
+       "poly": [[29.3, -4.3, 38.2], [29.3, -5.4, -8.0], [113.5, -5.4, -8.0], [113.5, -4.3, 38.2]],
+       "out": [0, 1, 0],
+       "both": true,
+       "tex": "#101012",
+       "ppu": 0.5,
+       "src": "flat gate plate, lower edge at -8.0: read in two pictures of the spare part whose cameras are solved from 13 corners of this scoop (mean miss 1.4 and 1.8 units; web-ref/skull, reference only)"
+      },
+      {
        "name": "lip0",
-       "poly": [[29.3, -4.3, 38.2], [29.3, -3.3, 40.5], [113.5, -3.3, 40.5], [113.5, -4.3, 38.2]],
+       "poly": [[29.3, -4.3, 38.2], [29.3, -3.7, 42.0], [113.5, -3.7, 42.0], [113.5, -4.3, 38.2]],
        "out": [0, 1, 1],
        "both": true,
        "tex": "#1b1b1e",
-       "ppu": 0.5
+       "ppu": 0.5,
+       "src": "rolled edge, top at 45.0 (was 47.7 from p56): read in two pictures of the spare part whose cameras are solved from 13 corners of this scoop (mean miss 1.4 and 1.8 units; web-ref/skull, reference only). The black strip over the green print in cf9b4a57 and 8188e163 agrees"
       },
       {
        "name": "lip1",
-       "poly": [[29.3, -3.3, 40.5], [29.3, -3.2, 44.0], [113.5, -3.2, 44.0], [113.5, -3.3, 40.5]],
+       "poly": [[29.3, -3.7, 42.0], [29.3, -4.6, 44.2], [113.5, -4.6, 44.2], [113.5, -3.7, 42.0]],
        "out": [0, 1, 1],
        "both": true,
        "tex": "#1b1b1e",
@@ -920,7 +954,7 @@
       },
       {
        "name": "lip2",
-       "poly": [[29.3, -3.2, 44.0], [29.3, -4.5, 46.9], [113.5, -4.5, 46.9], [113.5, -3.2, 44.0]],
+       "poly": [[29.3, -4.6, 44.2], [29.3, -6.5, 45.0], [113.5, -6.5, 45.0], [113.5, -4.6, 44.2]],
        "out": [0, 1, 1],
        "both": true,
        "tex": "#1b1b1e",
@@ -928,107 +962,102 @@
       },
       {
        "name": "lip3",
-       "poly": [[29.3, -4.5, 46.9], [29.3, -7.3, 47.7], [113.5, -7.3, 47.7], [113.5, -4.5, 46.9]],
+       "poly": [[29.3, -6.5, 45.0], [29.3, -9.0, 42.8], [113.5, -9.0, 42.8], [113.5, -6.5, 45.0]],
        "out": [0, 1, 1],
        "both": true,
        "tex": "#1b1b1e",
-       "ppu": 0.5
-      },
-      {
-       "name": "lip4",
-       "poly": [[29.3, -7.3, 47.7], [29.3, -11.8, 41.9], [113.5, -11.8, 41.9], [113.5, -7.3, 47.7]],
-       "out": [0, 1, 1],
-       "both": true,
-       "tex": "#1b1b1e",
-       "ppu": 0.5
-      },
-      {
-       "name": "panel0",
-       "poly": [[29.3, -4.3, 38.2], [29.3, -5.8, -6.0], [113.5, -5.8, -6.0], [113.5, -4.3, 38.2]],
-       "out": [0, 1, 0],
-       "both": true,
-       "tex": "#101012",
        "ppu": 0.5
       },
       {
        "name": "tray0",
-       "poly": [[30.3, -11.8, 41.9], [30.3, -65.1, 33.7], [112.5, -65.1, 33.7], [112.5, -11.8, 41.9]],
+       "poly": [[30.3, -9.0, 42.8], [30.3, -91.3, 17.9], [112.5, -91.3, 17.9], [112.5, -9.0, 42.8]],
        "out": [0, 1, 1],
        "both": true,
-       "tex": {"photos": ["cf9b4a57", "cfec19ed"], "fill": "#3a3c4a"},
-       "ppu": 3,
-       "src": "tray under the skull: slot of the side plate and item 15 on p56; prism film (8441-01 to -04) seen in both skull photos"
+       "tex": {"photos": ["crypt-film-art"], "fill": "#3a3c4a", "corners": {"crypt-film-art": [[0, 568.0], [0, 226.0], [328, 226.0], [328, 568.0]]}},
+       "ppu": 4,
+       "src": "floor under the skull: the slot in the side plates runs from -6,43.7 to -65.3,25.8 (17 degrees), the floor goes on along it to the rear wall; prism film drawn. read in two pictures of the spare part whose cameras are solved from 13 corners of this scoop (mean miss 1.4 and 1.8 units; web-ref/skull, reference only)"
       },
       {
        "name": "wall0",
-       "poly": [[30.3, -65.1, 33.7], [30.3, -68.5, 76.2], [112.5, -68.5, 76.2], [112.5, -65.1, 33.7]],
+       "poly": [[30.3, -91.3, 17.9], [30.3, -107.5, 72.0], [112.5, -107.5, 72.0], [112.5, -91.3, 17.9]],
        "out": [0, 1, 0],
        "both": true,
-       "tex": {"photos": ["cf9b4a57", "cfec19ed"], "fill": "#3a3c4a"},
-       "ppu": 3
+       "tex": {"photos": ["crypt-film-art"], "fill": "#3a3c4a", "corners": {"crypt-film-art": [[0, 226.0], [0, 2.0], [328, 2.0], [328, 226.0]]}},
+       "ppu": 4,
+       "src": "rear wall through its weld marks on the side plate, -92.4,21.6 and -106.8,69.8. read in two pictures of the spare part whose cameras are solved from 13 corners of this scoop (mean miss 1.4 and 1.8 units; web-ref/skull, reference only)"
       },
       {
        "name": "horn0",
-       "poly": [[30.3, -9.9, -5.6], [30.3, -40.1, 6.0], [112.5, -40.1, 6.0], [112.5, -9.9, -5.6]],
+       "poly": [[30.3, -12.0, 18.0], [30.3, -30.0, 12.0], [112.5, -30.0, 12.0], [112.5, -12.0, 18.0]],
        "out": [0, 1, 0],
        "both": true,
-       "tex": "#4a4b50",
+       "tex": "#1c1c20",
        "ppu": 0.5,
-       "src": "crypt horn 515-2078: runs through the side plates two rear slots (p56) and ends in the lip under them; the curve between is estimated. Only seen with the door open"
+       "src": "crypt horn 515-2078, black: weld -12,18, rear slots -71.7,-32 to -80,-54.5 and -79.8,-108 to -69.3,-125.2; between them a smooth curve. read in two pictures of the spare part whose cameras are solved from 13 corners of this scoop (mean miss 1.4 and 1.8 units; web-ref/skull, reference only)"
       },
       {
        "name": "horn1",
-       "poly": [[30.3, -40.1, 6.0], [30.3, -66.6, -8.0], [112.5, -66.6, -8.0], [112.5, -40.1, 6.0]],
+       "poly": [[30.3, -30.0, 12.0], [30.3, -48.0, 1.0], [112.5, -48.0, 1.0], [112.5, -30.0, 12.0]],
        "out": [0, 1, 0],
        "both": true,
-       "tex": "#4a4b50",
-       "ppu": 0.5,
-       "src": "crypt horn 515-2078: runs through the side plates two rear slots (p56) and ends in the lip under them; the curve between is estimated. Only seen with the door open"
+       "tex": "#1c1c20",
+       "ppu": 0.5
       },
       {
        "name": "horn2",
-       "poly": [[30.3, -66.6, -8.0], [30.3, -81.4, -32.2], [112.5, -81.4, -32.2], [112.5, -66.6, -8.0]],
+       "poly": [[30.3, -48.0, 1.0], [30.3, -62.0, -14.0], [112.5, -62.0, -14.0], [112.5, -48.0, 1.0]],
        "out": [0, 1, 0],
        "both": true,
-       "tex": "#4a4b50",
-       "ppu": 0.5,
-       "src": "crypt horn 515-2078: runs through the side plates two rear slots (p56) and ends in the lip under them; the curve between is estimated. Only seen with the door open"
+       "tex": "#1c1c20",
+       "ppu": 0.5
       },
       {
        "name": "horn3",
-       "poly": [[30.3, -81.4, -32.2], [30.3, -89.5, -60.0], [112.5, -89.5, -60.0], [112.5, -81.4, -32.2]],
+       "poly": [[30.3, -62.0, -14.0], [30.3, -71.7, -32.0], [112.5, -71.7, -32.0], [112.5, -62.0, -14.0]],
        "out": [0, 1, 0],
        "both": true,
-       "tex": "#4a4b50",
-       "ppu": 0.5,
-       "src": "crypt horn 515-2078: runs through the side plates two rear slots (p56) and ends in the lip under them; the curve between is estimated. Only seen with the door open"
+       "tex": "#1c1c20",
+       "ppu": 0.5
       },
       {
        "name": "horn4",
-       "poly": [[30.3, -89.5, -60.0], [30.3, -90.0, -89.6], [112.5, -90.0, -89.6], [112.5, -89.5, -60.0]],
+       "poly": [[30.3, -71.7, -32.0], [30.3, -80.0, -54.5], [112.5, -80.0, -54.5], [112.5, -71.7, -32.0]],
        "out": [0, 1, 0],
        "both": true,
-       "tex": "#4a4b50",
-       "ppu": 0.5,
-       "src": "crypt horn 515-2078: runs through the side plates two rear slots (p56) and ends in the lip under them; the curve between is estimated. Only seen with the door open"
+       "tex": "#1c1c20",
+       "ppu": 0.5
       },
       {
        "name": "horn5",
-       "poly": [[30.3, -90.0, -89.6], [30.3, -76.8, -117.4], [112.5, -76.8, -117.4], [112.5, -90.0, -89.6]],
+       "poly": [[30.3, -80.0, -54.5], [30.3, -83.5, -80.0], [112.5, -83.5, -80.0], [112.5, -80.0, -54.5]],
        "out": [0, 1, 0],
        "both": true,
-       "tex": "#4a4b50",
-       "ppu": 0.5,
-       "src": "crypt horn 515-2078: runs through the side plates two rear slots (p56) and ends in the lip under them; the curve between is estimated. Only seen with the door open"
+       "tex": "#1c1c20",
+       "ppu": 0.5
       },
       {
        "name": "horn6",
-       "poly": [[30.3, -76.8, -117.4], [30.3, -68.0, -142.7], [112.5, -68.0, -142.7], [112.5, -76.8, -117.4]],
+       "poly": [[30.3, -83.5, -80.0], [30.3, -79.8, -108.0], [112.5, -79.8, -108.0], [112.5, -83.5, -80.0]],
        "out": [0, 1, 0],
        "both": true,
-       "tex": "#4a4b50",
-       "ppu": 0.5,
-       "src": "crypt horn 515-2078: runs through the side plates two rear slots (p56) and ends in the lip under them; the curve between is estimated. Only seen with the door open"
+       "tex": "#1c1c20",
+       "ppu": 0.5
+      },
+      {
+       "name": "horn7",
+       "poly": [[30.3, -79.8, -108.0], [30.3, -69.3, -125.2], [112.5, -69.3, -125.2], [112.5, -79.8, -108.0]],
+       "out": [0, 1, 0],
+       "both": true,
+       "tex": "#1c1c20",
+       "ppu": 0.5
+      },
+      {
+       "name": "horn8",
+       "poly": [[30.3, -69.3, -125.2], [30.3, -62.6, -137.0], [112.5, -62.6, -137.0], [112.5, -69.3, -125.2]],
+       "out": [0, 1, 0],
+       "both": true,
+       "tex": "#1c1c20",
+       "ppu": 0.5
       }
      ]
     }
