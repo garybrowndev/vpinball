@@ -114,7 +114,7 @@ elseif ($old -and $auto) { $autoHosts = @('server'); "note: run$($old[0])\at.log
 $shots = Join-Path $out 'shots'
 New-Item -ItemType Directory -Force $shots | Out-Null
 $checks = $spec
-if ($cases.Count) {   # the report checks only these situations; the table's parts stay (ramps, for the hop filter)
+if ($Scenario) {   # the report checks only these situations (a phys: item has none: its own report judges it); the table's parts stay (ramps, for the hop filter)
    $checks = Join-Path $out 'scenario.json'
    [ordered]@{ scenario = $cases; parts = $s.parts } | ConvertTo-Json -Depth 30 | Set-Content -LiteralPath $checks -Encoding utf8
 }

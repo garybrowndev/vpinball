@@ -976,7 +976,7 @@ def suite_items(spec, say, flippers):
         TEST_ITEMS['suite_count'] = len(items)
 
 
-def build_script(spec, autotest=False):
+def build_script(spec, autotest=False, real_random=False):
     def L(m):   # a log line in test builds only
         return (' : ATLog "%s"' % m) if autotest else ''
     with open(os.path.join(SKILL, 'templates', 'spike2-native.vbs'), encoding='utf-8') as f:
@@ -1013,7 +1013,7 @@ def build_script(spec, autotest=False):
     imp = next(p for p in spec['parts'] if p.get('role') == 'impulse_plunger')
     say('\tSet plungerIM = New cvpmImpulseP')
     say('\tplungerIM.InitImpulseP %s, %s, %s' % (imp['name'], imp.get('power', 50), imp.get('time', 0.5)))
-    say('\tplungerIM.Random %s' % ('0   \' test build: every launch the same' if autotest else '0.3'))
+    say('\tplungerIM.Random %s' % ('0   \' test build: every launch the same' if autotest and not real_random else '0.3'))
     say('\tplungerIM.InitEntrySnd ""')
     say('\tplungerIM.InitExitSnd "", ""   \' AutoFire plays these: unset, it fails with "Wrong number of arguments"')
     say('\tplungerIM.CreateEvents "plungerIM"')
@@ -1470,6 +1470,7 @@ def build_script(spec, autotest=False):
         else:
             say('\tATLog "AT_VPW ignored: this table has no VPW physics"')
         say('End Sub')
+        say('Const BldRealRandom = %s   \' True: a -RealRandom test build, which keeps the real table\'s randomness' % real_random)
         say('Function BldRescue')
         say('\tBldRescue = Array(%d, %d)' % (rx, ry))
         say('End Function')
@@ -1540,8 +1541,12 @@ def build_script(spec, autotest=False):
         g.append(at)
         with open(os.path.join(SKILL, 'templates', 'autotest-physics.vbs'), encoding='utf-8') as f:   # the phys: items' runner
             g.append(f.read())
+        with open(os.path.join(SKILL, 'templates', 'autotest-repeat.vbs'), encoding='utf-8') as f:   # phys:repeat: the same shot many times
+            g.append(f.read())
     gen = '\n'.join(g)
     out = tpl.replace("'#GENERATED", gen)
+    if autotest and not real_random:   # the same Rnd sequence in every run (autotest.vbs ATSeed starts it again at every item)
+        out = replace_once(out, 'Option Explicit\nRandomize\n', 'Option Explicit\nRnd -1 : Randomize 0   \' test build: the same random numbers every run\n', 'spike2-native.vbs')
     out = out.replace('%ROM%', tb['rom']).replace('%B2S%', tb.get('b2s_name', tb['rom']))
     if era:   # the flipper buttons tell FlipperTricks the button is held [VPWS:581-612], before core.vbs sees the key
         out = replace_once(out, '\tIf vpmKeyDown(KeyCode) Then Exit Sub\n', '\tBldVpwKey KeyCode, True   \' VPW physics: FlipperActivate\n'
@@ -1553,7 +1558,7 @@ def build_script(spec, autotest=False):
 
 def replace_once(text, old, new, where):
     if text.count(old) != 1:
-        raise SystemExit('VPW physics: the hook point in %s is not there exactly once (template changed?)' % where)
+        raise SystemExit('the hook point in %s is not there exactly once (template changed?)' % where)
     return text.replace(old, new)
 
 
@@ -1658,6 +1663,10 @@ def vpw_hooks(spec, say, autotest):
 def main(spec_path, tpl_dir, out_dir, work_dir, *flags):
     spec = load(spec_path)
     autotest = '--autotest' in flags
+    # a test build that keeps the real table's randomness (difficulty, scatter, Randomize): the proof before an install
+    real_random = '--real-random' in flags
+    if real_random and not autotest:
+        raise SystemExit('--real-random is for test builds (--autotest): a real build always has it')
     if '--physics' in flags:   # a physics test build (Build-Table -Physics): phys: items + flipper shots only
         if not autotest or not spec.get('test', {}).get('physics'):
             raise SystemExit('--physics needs --autotest and a spec test.physics block')
@@ -1706,7 +1715,7 @@ def main(spec_path, tpl_dir, out_dir, work_dir, *flags):
             if p['name'] == 'RightFlipper':   # its timer runs FlipperTricks every 1 ms (the script sets it too) [VPWS:2959-2960]
                 part['timer_interval'] = 1
                 part['timer_enabled'] = True
-        if autotest and 'scatter' in part:
+        if autotest and not real_random and 'scatter' in part:
             part['scatter'] = 0.0   # no random deflection in test builds (template walls 0.5, targets 5)
         save(os.path.join(out_dir, 'parts', p['name'] + '.json'), part)
 
@@ -1747,7 +1756,7 @@ def main(spec_path, tpl_dir, out_dir, work_dir, *flags):
         t['friction'] = float(tb.get('friction', VPW_TABLE['friction']))
         t['default_scatter'] = float(tb.get('default_scatter', VPW_TABLE['default_scatter']))
         t['angle_tilt_min'] = t['angle_tilt_max'] = float(tb.get('slope', VPW_TABLE['slope']))
-    if autotest:   # test builds play the same shot the same way every time (Gary, 2026-12-20): no difficulty spread
+    if autotest and not real_random:   # test builds play the same shot the same way every time (Gary, 2026-12-20): no difficulty spread
         t['difficulty'] = 0.0
         t['scatter'] = 0.0
         t['default_scatter'] = 0.0
@@ -1760,7 +1769,7 @@ def main(spec_path, tpl_dir, out_dir, work_dir, *flags):
     m['description'] = ''
     save(os.path.join(out_dir, 'manifest.json'), m)
 
-    script = build_script(spec, autotest)
+    script = build_script(spec, autotest, real_random)
     bad = check_callbacks(script)
     if bad:
         raise SystemExit('callback argument mismatch (core.vbs would raise "Wrong number of arguments" at run time):\n  ' + '\n  '.join(bad))

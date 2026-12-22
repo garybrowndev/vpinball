@@ -10,6 +10,7 @@
 '   phys:cradle:<L|R>:<vy>     a ball dropped onto the held bat, half way along it: bounces off it and ms until it is still
 '   phys:catch:<L|R>:<ms>      a ball sent onto the bat, the bat fired so it is up <ms> before the ball arrives
 '   phys:tap:<L|R>:<ms>        a cradled ball, the bat let down for <ms> and raised again: does it pass to the other bat
+'   phys:repeat:...            the same flipper shot many times, one script value changed at a time (autotest-repeat.vbs)
 ' Flipper shots (flip:<side>:<pct>) also log "PHYS flipexit": the ball's speed and direction as it leaves the bat.
 Dim atPhys : atPhys = ""             ' the physics item running ("" = none)
 Dim atPhysSkip : atPhysSkip = False  ' the item finished: the next item may take the ball at once (no ATBack wait)
@@ -143,6 +144,8 @@ Sub ATPhysBegin(tg, bl, s)
 			ATBat atPhysSide, True
 		Case "tap"
 			ATBat "L", True : ATBat "R", True
+		Case "repeat"
+			ATRepeatBegin tg
 	End Select
 End Sub
 
@@ -191,6 +194,7 @@ Sub ATPhysTick
 		Case "cradle" : ATPhysCradle bl, t
 		Case "catch" : ATPhysCatch bl, t
 		Case "tap" : ATPhysTap bl, t
+		Case "repeat" : ATPhysRepeat bl, t
 	End Select
 End Sub
 

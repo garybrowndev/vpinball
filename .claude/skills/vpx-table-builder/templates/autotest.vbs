@@ -95,6 +95,8 @@ Sub ATScenarioList(txt)
 					hit = Array(f(0), all(k)(1), all(k)(2), 0, 0)
 				ElseIf IsEmpty(hit) And Left(f(0), 5) = "flip:" And Left(all(k)(0), 7) = Left(f(0), 7) Then
 					hit = Array(f(0), all(k)(1), all(k)(2), 0, 0)
+				ElseIf IsEmpty(hit) And Left(f(0), 12) = "phys:repeat:" And Left(all(k)(0), 7) = "flip:" & Mid(f(0), 13, 1) & ":" Then
+					hit = Array(f(0), all(k)(1), all(k)(2), 0, 0)   ' where the flip: items drop the ball onto that bat
 				End If
 			Next
 		End If
@@ -162,7 +164,14 @@ Sub AutoTestStart
 	FlipTimer.Interval = 1   ' timers fire inside the 1 ms physics loop (ACCURATETIMERS, src/core/stdafx.h)
 	FlipTimer.Enabled = True
 	If atVpwEnv = "0" Or atVpwEnv = "1" Then BldVpwForceSet CInt(atVpwEnv)   ' the F12 "VPW physics" option forced for this copy
+	ATLog "LIVE " & ATLive() & " random=" & IIf(BldRealRandom, "real", "fixed")   ' what the engine really plays with
 	ATLog "start (shard " & atShard & " of " & atShards & ", " & (UBound(atTargets) + 1) & " items)"
+End Sub
+
+' the script's random numbers start again at every item, so an item gets the same ones wherever it stands in the list; Rnd with a
+' negative number first is what makes Randomize 0 repeat. A -RealRandom build keeps them as in the real table
+Sub ATSeed
+	If Not BldRealRandom Then Rnd -1 : Randomize 0
 End Sub
 
 Sub ATLog(m)
@@ -867,6 +876,7 @@ Sub AutoTestTimer_Timer
 					End If
 				End If
 				If IsArray(tg) Then   ' place the ball for this item
+					ATSeed
 					atLastItem = tg(0) : atItemT0 = s
 					If Left(tg(0), 5) = "phys:" Then   ' a physics test item (templates/autotest-physics.vbs): it places the ball itself
 						ATPhysBegin tg, b(a), s
