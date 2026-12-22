@@ -264,7 +264,12 @@
         "name": "apron",
         "put": "#33363b",
         "outline": [[0, 1684], [290, 1890], [302, 1904], [385, 1938], [480, 1938], [566, 1898], [580, 1884], [850, 1682], [886, 1680], [888, 2107], [0, 2107]]
-      }
+      },
+      {"name": "slots the gargoyle brackets stand in", "put": "#1b1820", "outline": [[341, 424], [380, 424], [380, 455], [374, 462], [350, 462], [343, 453]]},
+      {"name": "the same, right of the stairs", "put": "#1b1820", "outline": [[476, 415], [516, 415], [519, 436], [511, 446], [484, 446], [477, 438]]},
+      {"name": "the same, left of the crypt", "put": "#1b1820", "outline": [[610, 792], [656, 795], [652, 815], [645, 828], [618, 824], [608, 813]]},
+      {"name": "the same, right of the crypt", "put": "#1b1820", "outline": [[732, 828], [768, 832], [766, 852], [760, 870], [737, 864], [728, 850]]},
+      {"name": "thin line of the clear ramp's lip over the right lane (the Premium's photo has it elsewhere)", "put": "near", "outline": [[868.8, 545], [873, 545], [873, 800], [868.8, 800]]}
     ],
     "copies": [
       {
