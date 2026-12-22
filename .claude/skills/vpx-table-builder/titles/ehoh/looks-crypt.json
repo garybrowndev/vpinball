@@ -332,6 +332,154 @@
     [[1770.0, 1851.4], [1785.7, 1847.1], [1800.0, 1857.1], [1799.3, 1874.3], [1790.0, 1880.7], [1775.7, 1878.6], [1770.0, 1872.9]]
    ],
    "why": "the overhead photo, fitted again near the hood (7 inserts, the Beast Booster); the camera made for the crypt is 4 units off here"
+  },
+  "crypt-right-art": {
+   "file": "models/crypt/crypt-right-art.png",
+   "cam": [1000.0, -1.35486, 0.947274, 0.947274, 325.095603, 90.0, 2961.605682, -90000.0, 0.0],
+   "hide": [],
+   "why": "drawn by paint_wall.py, placed by its corners only (no real camera)"
+  },
+  "crypt-back-art": {
+   "file": "models/crypt/crypt-back-art.png",
+   "cam": [1000.0, -0.359548, 2.030809, 2.030809, 932.605682, 110.0, 1809.904397, -90000.0, 0.0],
+   "hide": [],
+   "why": "drawn by paint_wall.py, placed by its corners only (no real camera)"
+  },
+  "roof-on-R": {
+   "file": "source/stern-site/cf9b4a57*",
+   "cam": [1000.0, -0.539004, 0.376854, 1.179161, 290.095603, -671.454557, 3301.310544, -90000.0, 0.0],
+   "hide": [
+    [[1652.7, 1323.3], [1713.3, 1339.3], [1710.7, 1364.7], [1692.0, 1376.7], [1680.0, 1386.0], [1666.7, 1383.3], [1660.0, 1364.7], [1650.0, 1347.3]],
+    [[1600.0, 1312.7], [1614.7, 1315.3], [1608.0, 1347.3], [1600.0, 1364.7]],
+    [[1744.0, 1358.0], [1760.0, 1362.0], [1760.0, 1400.0], [1728.0, 1400.0]],
+    [[1770.9, 1159.5], [1811.8, 1159.5], [1815.5, 1199.1], [1770.9, 1201.4]]
+   ],
+   "why": "the photo cf9b4a57/crypt through the corners of the roof moved 70 back: gives the strip behind the front wall its shingles"
+  },
+  "roof-on-L": {
+   "file": "source/stern-site/cfec19ed*",
+   "cam": [1000.0, -0.437418, -0.625626, -1.842706, -290.095603, 833.035238, 2133.916493, -90000.0, 0.0],
+   "hide": [
+    [[1476, 914], [1601, 864], [1659, 939], [1686, 961], [1720, 911], [1782, 917], [1814, 1000], [1840, 1130], [1400, 1130]],
+    [[1852.5, 745.6], [1926.2, 706.2], [1980.0, 739.4], [1980.0, 1000.0], [1851.2, 961.2], [1838.8, 880.0], [1845.0, 805.0]],
+    [[1120.0, 480.0], [1270.0, 480.0], [1266.9, 493.8], [1213.8, 517.5], [1535.6, 973.8], [1470.0, 1000.0], [1120.0, 1000.0]],
+    [[1120.0, 300.0], [1273.1, 465.6], [1263.8, 490.6], [1182.5, 520.0], [1120.0, 520.0]],
+    [
+     [1647.6, 834.3],
+     [1661.7, 820.2],
+     [1742.2, 785.4],
+     [1761.7, 784.3],
+     [1771.5, 806.1],
+     [1771.5, 860.4],
+     [1756.3, 880.0],
+     [1756.3, 917.0],
+     [1711.7, 947.4],
+     [1655.2, 882.2]
+    ]
+   ],
+   "why": "the photo cfec19ed/crypt through the corners of the roof moved 70 back: gives the strip behind the front wall its shingles"
+  },
+  "crypt-left-art": {
+   "file": "models/crypt/crypt-left-art.png",
+   "cam": [1000.0, -1.022535, -1.462503, -1.462503, -293.095603, 90.0, 1138.394318, -90000.0, 0.0],
+   "hide": [],
+   "why": "drawn by paint_wall.py, placed by its corners only (no real camera)"
+  }
+ },
+ "painted": {
+  "crypt-right-art": {
+   "file": "models/crypt/crypt-right-art.png",
+   "size": [130.9, 174.8],
+   "ppu": 5,
+   "seed": 43,
+   "tones": [
+    [0.0, "#22173a", "#30254b", "#483d64"],
+    [0.25, "#2b2045", "#413360", "#4c3f6f"],
+    [0.55, "#2c2042", "#3e3058", "#493d63"],
+    [0.75, "#211f26", "#322c3e", "#413b4f"],
+    [1.0, "#1c1d19", "#2b2d25", "#3a3b38"]
+   ],
+   "brick": [11, 5],
+   "moss": 0.62,
+   "src": "read on a flat picture of the plastic (web-ref/backpanel/PLASTICS-SET_whole-sheet.png, reference only), +-2 units",
+   "band": {"colour": "#121018", "lines": [[[-5, 5.5], [135.9, 5.5]]], "width": 12},
+   "brush": {"colour": "#a01226", "width": 3.4},
+   "letters": [
+    ["D", 42.5, 29.6, 53.1, 52.9],
+    ["O", 57.5, 29.6, 67.2, 51.1],
+    ["N", 42.5, 65.4, 54.0, 83.4],
+    ["O", 57.5, 57.4, 68.1, 82.5],
+    ["T", 72.5, 50.2, 84.9, 80.7],
+    ["E", 31.8, 97.7, 40.7, 118.3],
+    ["N", 44.2, 96.8, 55.7, 117.4],
+    ["T", 60.1, 92.3, 70.8, 112.9],
+    ["E", 72.5, 91.4, 80.5, 112.9],
+    ["R", 84.0, 87.0, 92.9, 110.3],
+    ["!", 94.6, 83.4, 102.6, 112.1],
+    ["!", 104.4, 80.7, 112.3, 112.1]
+   ],
+   "screws": [[15.9, 95.9], [75.2, 167.6]]
+  },
+  "crypt-back-art": {
+   "file": "models/crypt/crypt-back-art.png",
+   "size": [122.1, 219.8],
+   "ppu": 4,
+   "seed": 44,
+   "tones": [
+    [0.0, "#22173a", "#30254b", "#483d64"],
+    [0.25, "#2b2045", "#413360", "#4c3f6f"],
+    [0.55, "#2c2042", "#3e3058", "#493d63"],
+    [0.75, "#211f26", "#322c3e", "#413b4f"],
+    [1.0, "#1c1d19", "#2b2d25", "#3a3b38"]
+   ],
+   "brick": [11, 5],
+   "moss": 0.62,
+   "src": "read on a flat picture of the plastic (web-ref/backpanel/PLASTICS-SET_whole-sheet.png, reference only), +-2 units",
+   "band": {"colour": "#121018", "lines": [[[-3, 45.6], [61.3, 0], [125.1, 45.6]]], "width": 11},
+   "brush": {"colour": "#a01226", "width": 3.2},
+   "letters": [
+    ["W", 50.0, 52.0, 67.0, 73.0],
+    ["E", 71.3, 51.1, 84.6, 69.3],
+    ["E", 40.6, 122.2, 50.4, 142.3],
+    ["L", 52.9, 118.6, 62.7, 138.6],
+    ["V", 65.5, 120.4, 75.1, 136.8],
+    ["I", 76.9, 117.7, 84.8, 133.2],
+    ["R", 86.5, 112.2, 93.6, 131.3],
+    ["A", 95.5, 113.1, 105.3, 133.2]
+   ],
+   "hearts": [[48.2, 71.1, 89.2, 112.2, "#4a1a1c"]],
+   "screws": [[35.8, 33.7], [85.0, 36.5], [103.8, 101.2], [89.8, 207.9]]
+  },
+  "crypt-left-art": {
+   "file": "models/crypt/crypt-left-art.png",
+   "size": [194.1, 174.1],
+   "ppu": 4,
+   "seed": 42,
+   "tones": [
+    [0.0, "#22173a", "#30254b", "#483d64"],
+    [0.25, "#2b2045", "#413360", "#4c3f6f"],
+    [0.55, "#2c2042", "#3e3058", "#493d63"],
+    [0.75, "#211f26", "#322c3e", "#413b4f"],
+    [1.0, "#1c1d19", "#2b2d25", "#3a3b38"]
+   ],
+   "brick": [11, 5],
+   "moss": 0.66,
+   "src": "read on a flat picture of the plastic (web-ref/backpanel/PLASTICS-SET_whole-sheet.png, reference only), +-2 units",
+   "band": {"colour": "#121018", "lines": [[[-5, 6], [199.1, 6]]], "width": 14},
+   "brush": {"colour": "#a01226", "width": 4.2},
+   "letters": [
+    ["S", 66.2, 14.1, 74.9, 44.2],
+    ["T", 80.1, 17.7, 95.7, 46.8],
+    ["A", 96.6, 21.2, 107.9, 41.5],
+    ["Y", 114.9, 20.3, 129.7, 46.0],
+    ["A", 62.7, 54.8, 72.2, 79.5],
+    ["W", 79.2, 61.0, 101.0, 83.1],
+    ["A", 101.0, 57.4, 111.4, 81.3],
+    ["Y", 116.6, 58.3, 133.2, 87.5],
+    ["!", 128.8, 46.0, 149.7, 87.5],
+    ["!", 138.4, 46.8, 161.9, 87.5]
+   ],
+   "screws": [[19.1, 53.9], [52.2, 53.9], [40.0, 75.1], [55.7, 75.1], [178.4, 94.6], [132.3, 14.1], [38.3, 140.5], [55.7, 140.5], [117.5, 159.1]]
   }
  },
  "toys": {
@@ -561,9 +709,15 @@
        "thick": 3.3,
        "edge": "#2a2742",
        "back": "#141220",
-       "tex": {"photos": ["0109e8ae", "cfec19ed/crypt"], "fill": "#1d1838"},
-       "ppu": 2.5,
-       "src": "outline: p55 item 3 (-42); s: the roof hangs over both side walls alike (p55 back wall width), estimated +-2"
+       "tex": {
+        "photos": ["crypt-left-art"],
+        "fill": "#1d1838",
+        "corners": {
+         "crypt-left-art": [[0.0, 0.0], [776.4, 0.0], [776.4, 696.4], [623.6, 696.4], [623.6, 602.8], [530.0, 602.8], [530.0, 696.4], [96.0, 696.4], [95.2, 379.2], [0.0, 379.2]]
+        }
+       },
+       "ppu": 3,
+       "src": "outline: p55 item 3 (-42); s: the roof hangs over both side walls alike (p55 back wall width), estimated +-2; a flat picture of the plastic (reference) agrees within 1 unit. Print STAY AWAY!! drawn from it: in Stern's photos a third of the wall is hidden or has reflections"
       },
       {
        "name": "right",
@@ -581,9 +735,13 @@
        "thick": 3.3,
        "edge": "#2a2742",
        "back": "#141220",
-       "tex": {"like": "left"},
-       "ppu": 1.5,
-       "src": "outline: p55 item 4 (-43). No photo shows it whole; the overhead Premium photo shows the same red writing on dark, so it carries a copy of the left wall"
+       "tex": {
+        "photos": ["crypt-right-art"],
+        "fill": "#1d1838",
+        "corners": {"crypt-right-art": [[654.5, 0.0], [0.0, 0.0], [0.0, 874.0], [161.0, 874.0], [161.0, 757.0], [277.5, 757.0], [277.5, 874.0], [654.5, 874.0]]}
+       },
+       "ppu": 3,
+       "src": "outline: p55 item 4 (-43); a flat picture of the plastic (reference) agrees within 2.3 units. Print DO NOT ENTER!! drawn from it"
       },
       {
        "name": "back",
@@ -602,9 +760,13 @@
        "thick": 3.3,
        "edge": "#2a2742",
        "back": "#141220",
-       "tex": "#1d1838",
-       "ppu": 1,
-       "src": "outline: p55 item 5 (-44). No photo shows its face: plain dark purple"
+       "tex": {
+        "photos": ["crypt-back-art"],
+        "fill": "#1d1838",
+        "corners": {"crypt-back-art": [[245.2, 0.0], [488.4, 172.4], [487.2, 564.8], [405.6, 564.8], [405.6, 879.2], [101.6, 879.2], [103.2, 207.6], [0.0, 207.6], [0.0, 170.4]]}
+       },
+       "ppu": 2,
+       "src": "outline: p55 item 5 (-44); a flat picture of the plastic (reference) agrees within 5 units. Print WE (heart) ELVIRA drawn from it"
       },
       {
        "name": "roofL",
@@ -613,7 +775,10 @@
        "thick": 3.3,
        "edge": "#3a3e58",
        "back": "#141220",
-       "tex": {"photos": ["0109e8ae", "cfec19ed/crypt", "cf9b4a57/crypt"]},
+       "tex": {
+        "photos": ["0109e8ae", "cfec19ed/crypt", "cf9b4a57/crypt", "roof-on-L"],
+        "corners": {"roof-on-L": [[1338.4, 448.1], [1548.5, 190.5], [1202.0, -125.5], [1025.7, 106.8]]}
+       },
        "ppu": 2.5,
        "src": "p55 item 10 (-46); slope 37.4 deg and size from the drawing, height 172 +-1 from 4 photos"
       },
@@ -624,7 +789,7 @@
        "thick": 3.3,
        "edge": "#3a3e58",
        "back": "#141220",
-       "tex": {"photos": ["cf9b4a57/crypt", "cfec19ed/crypt"]},
+       "tex": {"photos": ["cf9b4a57/crypt", "roof-on-R"], "corners": {"roof-on-R": [[1836.5, 1155.5], [1930.9, 897.8], [1833.8, 818.3], [1735.3, 1077.6]]}},
        "ppu": 2.5,
        "src": "p55 item 9 (-45), its size from the drawing (82.9 up the slope). p17 has its lower edge at s 142.9 and a gap of 8 at the ridge; both overhead photos show the ridge shut and the edge about 5 further in, so it lies as in the photos, on top of the right wall"
       },
