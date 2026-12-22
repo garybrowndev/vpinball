@@ -101,7 +101,7 @@ def main():
     found = cards(words)
     for u in found:
         print('  %s   %s' % (u, show(size(u))))
-    print('' if found else '  none with these words')
+    print('' if found else '  none with these words: try fewer (a Pro\'s card can be named without "pro")')
 
     if a.game:
         photos, features = game_page(a.game)

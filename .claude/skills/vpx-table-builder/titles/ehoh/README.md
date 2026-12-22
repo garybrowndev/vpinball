@@ -935,11 +935,14 @@ A ball that left the pops on the right, past switch 81, ran between the bats eve
 
 All on the cabinet at full game speed (`ln157c`, `ln152c`), no script errors. Right orbits up the same lane, left flipper 82 %: 5 of 5 (81, 83, 32).
 
-- **It is a chance to save the ball, not a safe return.** The raised right bat's tip reaches about 480,1740. The ball now passes right at it; before, it passed about
-  50 to 65 away. A ball nobody flips at rolls off the tip and drains.
+- **It reaches the right bat, as on the real machine.** Counted by the suite report (where a ball first meets the bats after 81): 17 of 17 to the right flipper on r157ln,
+  1 of 38 on r155m610. On video 9 of 9 (R18, `launch-and-right-orbit.md` in the shared notes folder). If nobody flips, ours rolls off the bat's tip and drains.
 - **How many balls come this way:** 36 of 104 on r125m69 and 41 of 95 on r155m610 (35 and 43 %), the others right of the house. On video 6 of the 11 followed
   house balls went down the right side (rules.md V5). So the pops are not the problem.
-- **Open:** where a real ball from this lane reaches the bats. The records session has been asked to look on video.
+- **Still a little too far left:** the real ball crosses y 1000 / 1200 / 1400 / 1600 at 762 / 696 / 624 / 569 (536 to 593 at y 1600), ours at 770-776 / 680-686 / 603-606 /
+  531-540. The real one is also about 17 % slower from y 1200 to 1600 (middle 1,190 against 1,429 units per s). The cause is not known.
+- **Tried and dropped:** an edge of 1.4, 2.1 or 3.2 units at the flap's hinge (y 675, where p38 draws a crosspiece; r161f2, r161f3, r161f45). It turned only the balls that
+  rolled right against the wall, and with 1.4 and 2.1 some no longer reached the right bat. VPX's spinner does not slow a ball (`HitSpinner::Collide`), so it is not the brake either.
 - **Other steps of this kind:** `check_wall_steps.py` finds 7 more on the table. In the logs of r125m69 and r155m610 real balls turn at three of them. The garage lane (249,425; 1.3
   units) turned 17 of 44, but the six fast balls that came with target 38 down on r155m610 all locked, so it stays. The other two (292,167 and 85,840) turned 3 balls between them.
 
@@ -966,3 +969,30 @@ The crypt kicker's hood was a guess in height. It is now as two photos show it (
 - So the ball lands about 50 further out and rolls the last 330 to the trunk targets, as rules.md says (coil 17, then one of 25, 26, 27).
 - **Every kick is the same**, because the lock has no spread. The real kicker is not exact (rules.md, section 3), but no source says by how much.
 - Not measured: the kick's speed (35, chosen in M6.8) and the direction inside the hood. No collision picture was taken of this build.
+
+## After M6.10: the trunk's lucky bounce (2026-12-22, test builds ck2 to ck4)
+
+**The opening was already right (M6.9).** Checked against three sources; the build follows all three:
+- p38 (drawn without ramps) shows it: the steel guide from 104,913 back to 54,1012, the lip with its peak at 100,1010, the sleeve post at 118,1029.
+- p17 has the same lip and post as vector lines.
+- Stern's photo 89847500 (lid shut): the build's outline, drawn into it with the camera worked out from the inserts, falls on the plate's foot, the eject slot and the post.
+- It is 97 wide, from the guide's end to the lip, at the trunk's back end. A ball stays only if it lies left of the lip's peak; right of it the lip slopes back to the playfield.
+
+**What was wrong: the lock also took balls that were on their way out.** It locked anything slower than 6 in the pocket. Now only a ball that comes to rest there locks
+(`max_speed` 1, `catch_still`), as on the real table, where the ball has to lie on micro switch 28.
+
+| | Before | After |
+|:--|:--|:--|
+| Balls at a launch's speed (11.1 to 11.9) in the mouth | 20 of 58 locked, each at 4.6 to 4.8 after its bounce (303 logs, M6.9 and M6.10) | 0 of 14 locked (ck2 to ck4) |
+| Lucky balls that roll in (three starts) | Counted up to 125 times each (lesson 93) | 24 of 24 locked, each counted once (ck3, ck4) |
+| Trunk balls kicked out by coil 11 | 60 of 60 (twelve builds) | 44 of 44, 35 of them lucky or set down in the mouth (ck3, ck4) |
+| Real strokes at the trunk targets (R 85.5, 82.5, 81 %) | 0 of 80 in the mouth (the shots at 25 and 27) | 0 of 15 (ck4) |
+| Real strokes at the left ramp and trunk lock (R 68 %) | 0 of 73 in the mouth | 0 of 13; 9 balls went through the open lid, all 9 kicked out (ck4) |
+| Balls left lying in or at the mouth | One (ck1) | None |
+
+- **How rare it is:** of 2,249 real strokes in twelve M6.9 and M6.10 builds, 2 ended in the mouth. Of 185 launches that came round, 7 did, 6 of them by way of the right slingshot.
+  On video, 0 of 22 real full launches did (`launch-and-right-orbit.md`, shared notes); there the player had the left bat up.
+- A slow ball (3.7) that comes down right of the lip's peak rolls out again (5 of 5 on ck3 and ck4). That follows from the drawn lip; no source shows such a ball.
+- Not tested: a launch round the orbit onto a raised left bat, and the pre-install suite.
+- The list, to run again: `'lucky a: 190,960 -8,1 roll 1 x4','lucky b: 190,940 -7,1.5 roll 1 x4','lucky c: 170,930 -4,2 roll 1 x4'` must lock (28, then 29);
+  `'mouth a: 342,1197 -9.1,-10.6 roll 1 x4','mouth c: 338,1197 -9.1,-10.6 roll 1 x4'` must not.

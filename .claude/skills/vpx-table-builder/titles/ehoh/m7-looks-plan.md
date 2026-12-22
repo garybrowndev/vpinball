@@ -66,7 +66,7 @@ lasts 6.9 ms; Black Pyramid was fine at 6.1 and "at the edge" at 6.7 (settings a
 | L6 | Back panel, cabinet sides | Lamps 175, 193, 194 lit by the ROM and in place |
 | L7 | Gargoyles, skull | Outline against two photos; Gary's eye |
 | L8 | Light: brightness, shadows, reflections | Speed still passes; Gary's eye |
-| L9 | Mechanical sounds: flippers, pops, slings, ball rolling, ramps, drop target, kickers, each positioned at the part that makes it. The table has none yet. **Source open:** `craft.md` 1.10 points to Fleep's sound set; read its licence before using any of it | Every part in the list is heard, from its own place on the table; no missing-sound line in the log review; Gary's ear |
+| L9 | Mechanical sounds: flippers, pops, slings, ball rolling, ramps, drop target, kickers, each positioned at the part that makes it. A first set is in the build since 2026-12-22 (`sounds.json`, made from the example table's own files). **Better source open:** `craft.md` 1.10 points to Fleep's sound set; read its licence before using any of it (`references/sound-sources.md`) | Every part in the list is heard, from its own place on the table; no missing-sound line in the log review; Gary's ear |
 
 L1 alone changes the most. L4 needs the camera from L0. If a step fails on speed, it goes back before the next one starts.
 The limits are my proposal: 6 units is how well the photo itself fits (5.8 at worst), raised parts get 8.
