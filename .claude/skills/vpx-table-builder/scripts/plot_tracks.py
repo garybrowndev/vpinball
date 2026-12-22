@@ -50,7 +50,11 @@ def parse(log):
         if msg.startswith('track on '):
             cur = {'name': msg[9:], 'pts': [], 'sw': [], 'cradle': cradle.pop('last', None)}
         elif msg.startswith('track off ') and cur:
-            tracks.append(cur)
+            # a ball the game served at the end of the run and nobody launched is not a failed launch (r88 run2, 864.6 s)
+            if cur['name'] == 'launch' and not cur.get('fired') and min((y for _, y in cur['pts']), default=0) > 1900:
+                print('launch: a ball was served and never launched (no launch button, no plunger coil): not counted')
+            else:
+                tracks.append(cur)
             cur = None
         elif msg.startswith('cradle '):
             cradle['last'] = msg[7:]
@@ -63,6 +67,8 @@ def parse(log):
             if cur is not None:
                 cur['rescued'] = True
         elif cur is not None:
+            if msg.startswith(('Launch (', 'coil 2 auto plunger')) or 'lunger pulled' in msg:
+                cur['fired'] = True
             t = re.match(r'TR (-?\d+),(-?\d+)(?:,(-?[\d.]+))?', msg)
             if t:
                 cur['pts'].append((int(t.group(1)), int(t.group(2))))
