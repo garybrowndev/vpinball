@@ -24,7 +24,7 @@ Everything in `manual-read` shows Stern's drawings: it stays in the work folder.
 | Stand-up target | The face, a thin double line; its direction gives `rot`. On a picture: a straight dark edge with bare wood before it, drop targets too | 0.9; on a picture 0.7 at most |
 | Pop bumper | The round cap, also when half hidden; on a drawing of the bare playfield the bumper's holes and screws | 0.95; 0.6 when less than half of it shows |
 | Insert | Round, triangle, arrow or square outline on the switch figure, seen again in the wood on the rubber figure | 0.95; 0.8 when only one figure shows it |
-| Flipper | The bat's outline: pivot, length, rest angle | 0.9 |
+| Flipper | The bat's outline: pivot, length, rest angle | 0.9 when the lower two are a pair, 0.3 otherwise |
 | Post, band | The far end of each leader line of the rubber figure, then the circle there; bands: two circles as far apart as that ring allows, with the band between them. On a line drawing the posts are the only filled round things | 0.9 circle on the drawing, 0.8 on the picture; a band on a line drawing 0.7 at most |
 | Wall | A ball is rolled over the rubber figure (no ramps, no plastics on it), under a pop's cap up to its body. What it can't cover is solid. The outline then moves onto the switch figure's lines | 0.45 to 0.85: how much of it lies on a drawn line |
 | Light beam, hole, spinner, drop target, lock, coil | Only where the number stands | 0.35; 0.2 when one box holds several numbers |
@@ -84,10 +84,15 @@ up with the switch figure by themselves (Elvira: median miss 0.4 to 0.5 units on
 | Batman, The Dark Knight (S.A.M. system, 2008), after the repairs on both | 0 of 2 | 0 of 50 | 2 of 79 | none: it stops |
 
 Avengers' and Batman's rows are with pages, frame and device list given by hand: untouched, the chain stopped at its first step. The two Spike manuals are
-laid out alike: what was learned on one helped on the next. **Batman's is an older layout and the tool can't read it.** Its headings
+laid out alike: what was learned on one helped on the next. All three titles' drafts with places (Elvira, Avengers, Ghostbusters) now pass `check_floor.py`
+and `gen_table.py`'s geometry check and give a table pack; none of the two new ones was loaded in VPX or played. **Batman's is an older layout and the tool can't read it.** Its headings
 and numbers are no text, so `manual_index.py` finds nothing by itself. The numbers
 are white on black in another typeface and the figures 75 dpi; the driver figure shows the playfield from below; its device tables are grids. Since
 then a page can be given with `--page`, and a figure that no other one lies over is no longer taken for the reference. The number boxes are not read yet.
+
+**Its ratings held there:** of the few inserts it reads on Batman two were rated sure on the first run and one of them was wrong; with the rules above
+again two, both right, and all wrong ones are marked. What it then took for two flippers were none: now a flipper is only sure when the lower
+two are each other's mirror image (all seven real ones are), and the draft leaves the others out.
 
 ## The two Spike manuals
 

@@ -798,6 +798,8 @@ def coils(rows, labels, sw):
     out = []
     for l in labels:
         for n in l['numbers']:
+            if n not in names:             # inside a range, but the game has no such coil
+                continue
             e = {'coil': n, 'name': names[n], 'part': rule(names[n], COIL_RULES)[0], 'label': [round(l['x'], 1), round(l['y'], 1)], 'read': l['score']}
             s = by.get(flat(names[n]))
             if s and s['conf'] >= 0.5:
@@ -1235,7 +1237,7 @@ def read(a):
     res = {
         '_about': 'Places read from %s by read_figures.py, in VPX units. conf: 0 to 1; below %.2f it needs a look. how: "label" = only the number\'s own place.' % (os.path.basename(a.pdf), LOOK),
         'size': [man.width, man.height], 'pages': report['pages'],
-        'flippers': [{**{k: round(v, 1) for k, v in f.items() if k != 'w'}, 'conf': 0.9, 'how': 'outline, tapered with two round ends'} for f in flips],
+        'flippers': bats(flips, low),
         'switches': sorted(sw, key=lambda s: s['switch']), 'lamps': sorted(la, key=lambda l: l['lamps'][0]), 'coils': sorted(co, key=lambda c: c['coil']),
         'posts': posts, 'bands': bands, 'slings': sl,
         'lane': None if ln is None else {'left': round(ln[0], 1), 'right': round(ln[1], 1), 'top': round(ln[2], 1), 'conf': 0.8, 'how': 'the long upright lines beside the shooter lane switch'},
@@ -1248,6 +1250,18 @@ def read(a):
         json.dump(res, f, indent=1, ensure_ascii=False)
     summary(res)
     return res
+
+
+def bats(flips, low):
+    """The flippers with how sure they are: the lower two are each other's mirror image, and any other is about as long as they are."""
+    a, b = (low[0], low[-1]) if len(low) >= 2 else (None, None)
+    pair_ = a is not None and abs(a['y'] - b['y']) < 8 and abs(a['angle'] + b['angle']) < 5 and abs(a['length'] - b['length']) < 6
+    out = []
+    for f in flips:
+        ok = pair_ and abs(f['length'] - a['length']) < 0.35 * a['length']
+        out.append({**{k: round(v, 1) for k, v in f.items() if k != 'w'}, 'conf': 0.9 if ok else 0.3,
+                    'how': 'outline, tapered with two round ends' + ('' if ok else ', but not one of a pair at the lower end: hardly a flipper')})
+    return out
 
 
 def summary(res):

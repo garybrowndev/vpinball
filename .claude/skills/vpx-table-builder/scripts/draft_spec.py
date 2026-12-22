@@ -29,6 +29,7 @@ from PIL import Image, ImageDraw                      # noqa: E402
 import check_floor                                    # noqa: E402
 import new_title                                      # noqa: E402
 import read_figures as RF                             # noqa: E402
+from gen_table import inside_any_wall                 # noqa: E402
 from spec_fmt import dump_spec                        # noqa: E402
 
 from read_figures import BUILD, REST                  # noqa: E402
@@ -53,7 +54,7 @@ def fill(spec, pl):
             part['approx'] = True
         parts.append(part)
     # flippers: the lower pair, then any other
-    fl = pl['flippers']
+    fl = [f for f in pl['flippers'] if f['conf'] >= BUILD]
     low = sorted([f for f in fl if f['y'] > 0.7 * H], key=lambda f: f['x'])
     names = {}
     if len(low) >= 2:
@@ -149,10 +150,19 @@ def mend(spec):
     try:
         check_floor.mend(check_floor.Floor(spec))
         spec['opened'] = spec.get('opened', []) + spec.pop('mended')
-        shut = check_floor.Floor(spec).no_way()
+        f = check_floor.Floor(spec)
+        shut = f.no_way()
     except SystemExit as e:           # no two flippers, or no room above them: nothing to roll a ball on
         print('the floor was not looked at: %s' % e)
         return set()
+    for p in [p for p in spec['parts'] if p.get('role') == 'drain' and not p.get('fit_ok')]:         # gen_table.py builds no hole a ball can't lie in
+        rest = dict(spec, parts=[q for q in spec['parts'] if q is not p])
+        if inside_any_wall(rest, p['x'], p['y'], 25.5):
+            near = sorted((math.hypot(dx, dy), p['x'] + dx, p['y'] + dy) for dx in range(-60, 61, 3) for dy in range(-60, 61, 3))
+            at = next((q[1:] for q in near if f.lab[int(q[2]), int(q[1])] == f.main and not inside_any_wall(rest, *q[1:], 26.5)), None)
+            if at:
+                p.update(x=at[0], y=at[1])
+                p['src'] += '; moved to the nearest place with room for a ball'
     for p in shut:
         p['approx'] = True
         p['src'] += '; no ball gets to it: a wall too many, or the wrong place'
