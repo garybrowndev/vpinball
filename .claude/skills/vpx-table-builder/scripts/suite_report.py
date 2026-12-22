@@ -85,6 +85,9 @@ def parse(log, R):
             stream.append((at, 'coil ' + out.group(1) if out else sc[0]))
         elif sw:
             stream.append((at, int(sw.group(1))))
+        lk = re.match(r'LOCK (\S+) (in|out): ball', msg)   # the lock watch (spec test.lock_watch): 'garage in', 'garage out'
+        if lk:
+            stream.append((at, '%s %s' % lk.groups()))
         if msg.startswith('track on '):
             cur = {'name': msg[9:], 'pts': [], 'sw': [], 'ev': [], 'state0': dict(state), 'rescued': False, 'vpw': vpw, 'log': log}
             R['plays'].append(cur)

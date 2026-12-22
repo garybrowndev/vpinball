@@ -228,6 +228,7 @@
   ],
   "test": {
     "skill_switch": 63,
+    "lock_watch": {"name": "garage", "coil": 13, "balls": 3, "in": [120, 240, 192, 412], "out": [20, 560, 140, 700], "_note": "the garage lock behind the up-down post, and the left orbit lane its balls leave through: which shot locked each ball, and do all of them come out when the post drops"},
     "_skill_note": "The first ball served on the last copy is plunged and dropped through top lane 63 first: the ROM strobes lamp 183 (pop bumper flash) on a skill shot, a top lane as the first lane after a plunge (m6-rom-probe lp1/lp2), not on pop hits.",
     "repeat": 3,
     "rescue": [
@@ -478,10 +479,12 @@
     }
   },
   "flipper_shots": {
-    "at_pct": [10, 20, 30, 40, 50, 55, 60, 65, 70, 72, 74, 75, 76, 78, 80, 82, 84, 90],
+    "at_pct": [10, 20, 30, 40, 50, 55, 60, 65, 70, 72, 74, 75, 76, 78, 80, 81, 82, 83, 84, 90],
     "checks": [
       {"name": "right orbit round", "side": "L", "at_pct": [80, 82, 84], "enters": [81, 83], "expect": [32],
        "max_step_loss": {"pct": 25, "y": [60, 880]}, "gate_open": 19, "src": "Gary: on the real machine a right orbit goes round and comes out of the left orbit lane above the left flipper. Real flipper shots with VPW physics; the ROM opens the control gate itself 0.03-0.07 s after switch 83 on some of them (14 of 39 in the r82-r90 logs) and lets the rest drop into the top lanes, so the test opens the gate for all of them"},
+      {"name": "right orbit, gate left to the game", "side": "L", "at_pct": [81, 83], "enters": [81, 83], "gate_by_rom": {"coil": 19, "after": 83, "open": [32], "shut_any": [63, 64]},
+       "max_step_loss": {"pct": 25, "y": [300, 880]}, "src": "rules.md D6: the game opens the control gate after 83 only sometimes. Open: round to 32. Shut: the ball drops into a top lane (63 or 64) and the pops. The test leaves the gate alone for these percents"},
       {"name": "left orbit", "side": "R", "at_pct": [72, 74, 75, 76, 78], "enters": [32], "expect_any": [63, 64], "max_step_loss": {"pct": 25, "y": [300, 880]},
        "src": "a right-flipper left orbit goes over the top, meets the one-way gate and drops into a top lane (63 or 64), then the pops (rules.md D1, video V1). r88 full1: 2 of 3 clipped the divider corner and dropped into the top lanes"}
     ]
@@ -1360,13 +1363,8 @@
         "ask": "8",
         "item": "Garage lets three balls go",
         "event": "coil 13",
-        "after": [41, 41, 41],
-        "made": [
-          "coil 13",
-          39,
-          39,
-          39
-        ],
+        "after": ["garage in", "garage in", "garage in"],
+        "made": ["coil 13", "garage out", "garage out", "garage out"],
         "tries": 1
       },
       {

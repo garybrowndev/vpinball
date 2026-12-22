@@ -116,7 +116,7 @@ New-Item -ItemType Directory -Force $shots | Out-Null
 $checks = $spec
 if ($cases.Count) {   # the report checks only these situations; the table's parts stay (ramps, for the hop filter)
    $checks = Join-Path $out 'scenario.json'
-   [ordered]@{ scenario = $cases; parts = $s.parts } | ConvertTo-Json -Depth 30 | Set-Content -LiteralPath $checks -Encoding utf8
+   [ordered]@{ scenario = $cases; parts = $s.parts; test = @{ lock_watch = $s.test.lock_watch } } | ConvertTo-Json -Depth 30 | Set-Content -LiteralPath $checks -Encoding utf8
 }
 $invoke = Join-Path $skill '..\vpx-table-author\shared\scripts\Invoke-Vpx.ps1'
 $baseIni = Get-Content $Ini -Raw
