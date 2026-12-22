@@ -137,6 +137,7 @@ Sub ATShardSplit
 	Dim all, k, cnt, grp, g, mine : all = atTargets : cnt = 0 : Set grp = CreateObject("Scripting.Dictionary")
 	For k = 0 To UBound(all)
 		If Not grp.Exists(BldSweepGroup(all(k)(0))) Then grp.Add BldSweepGroup(all(k)(0)), grp.Count Mod atShards
+		If atSuite And Left(all(k)(0), 7) = "plunge:" Then grp(BldSweepGroup(all(k)(0))) = 0   ' copy 0 always runs on the cabinet (Play-Test.ps1): SERVER runs the game's CPU too slowly for the plunger's timing
 		If grp(BldSweepGroup(all(k)(0))) = atShard Or (atSuite And BldEveryCopy(all(k)(0))) Then cnt = cnt + 1   ' every copy: what a game offers once (the lit house)
 	Next
 	If cnt = 0 Then cnt = 1
