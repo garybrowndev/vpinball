@@ -1188,6 +1188,19 @@ photo and photo 0109e8ae, the drawn right wall lies along the real one. The old 
 - **Backhand (left flipper, 6.5, 8 and 9 %): the bat decides, not the chute.** Balls that leave the bat at 40 or more per 10 ms went over 17 of 17 times on the old chute and 19 of 19 on
   the new one. Slower balls that got into the chute: 4 of 8 and 3 of 10. The rest, 5 and 11, were slow too and missed the ramp. The plain totals (21 of 30 old, 22 of 40 new) only count
   how many strong flips a run happened to have.
+- **Real shots on the M7.1 table (r189m71, both returns and the chute in it) on the cabinet, no script errors:**
+
+| Shot | Result |
+|:--|:--|
+| Left ramp, right flipper 68 % | 10 of 10 to switch 2 |
+| Left ramp backhand, left flipper 9 % | 7 of 10; the other 3 passed right of the ramp |
+| Trunk lock, lid open, right flipper 68.1 % | 5 of 5 |
+| Right ramp, left flipper 66 % | 5 got onto the ramp and all 5 reached switch 5; the other 7 hit target 74 first |
+| Left orbit under the return, 76.5 % | 5 of 5 |
+| Garage, 60.5 % | 4 of 5 went in, and all 3 locked balls came out |
+| Cup to switch 2, forehand (real 0.44 to 0.75 s) and backhand | 0.41 to 0.47 s, 0.36 to 0.40 s: quick |
+| Cup to switch 5 (real 0.37 to 0.65 s) | 0.34 to 0.49 s |
+
 - **The test's garage lock box has no height:** a backhand that stopped on the ramp at 147,272 (107 high) was logged as "LOCK garage in". It was never in the lock.
 
 ## M7.1: the left return at its measured height (2026-12-22, test build r183lr)
