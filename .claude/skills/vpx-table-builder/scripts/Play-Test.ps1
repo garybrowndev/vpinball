@@ -7,10 +7,12 @@
 # Real-time check: each run's VPMU log says "N frames run (X s), ... Y s of wall-clock time"; the report prints the
 # emulated/wall ratio per run (1.0 = keeping up). Physics is 1000 Hz whatever the frame rate (src/physics/physconst.h).
 # Exit 1 if a shot FAILs, else 3 if the log review (Review-RunLogs.ps1, printed last) finds script errors or a modal
-# dialog (dialogs.log, from the window watch). SERVER cap: at most -MaxServerCopies (3) VPX at once across all sessions; a copy waits for a slot.
-# Cabinet copies (Gary's OK 2026-12-21: the cabinet is a test machine whenever he isn't playing): -CabinetRuns N runs N more
-# copies on the VPM cabinet (Cabinet-PlayTest.ps1: lock, DCOM checks, NVRAM backup + hash check, stop at once if Gary starts
-# a table). They are numbered after the SERVER runs and share the sweep (AT_SHARDS = Runs + CabinetRuns); their logs land in
+# dialog (dialogs.log, from the window watch). At most 3 VPX at once on SERVER (-MaxServerCopies) and 3 on the cabinet
+# (-CabinetMax), all sessions counted. Every copy takes one slot, on whichever machine it may use; with none free it waits
+# in line, first come, first served (Test-Slots.ps1), looks again every 5 s, and the run's other copies play meanwhile.
+# Cabinet copies (Gary's OK 2026-12-21: the cabinet is a test machine whenever he isn't playing): Cabinet-PlayTest.ps1 (the
+# lock all play tests share, DCOM checks, NVRAM backup + hash check, stop at once if Gary starts a table). -CabinetRuns N runs
+# N more copies there, numbered after the SERVER runs; all share the sweep (AT_SHARDS = all copies), and their logs land in
 # the same run<k>\at.log layout, so one plot_tracks call reads both machines. -Runs 0 -CabinetRuns N = cabinet only.
 #   pwsh -File Play-Test.ps1 -Title ehoh -Rev r76 -Runs 2 -CabinetRuns 3 -Tag both1
 # -Scenario runs only the situations you name, without a rebuild (Gary, 2026-12-21: put the ball in the right place, run just
@@ -31,7 +33,7 @@ param(
    [string[]]$Scenario = @(),    # only these situations: 'name: x,y vx,vy [roll 0..1] [xN] [gate] [after 25 26 27 [wait 2]] [expect 32 83]' or '<item> [xN] [after ...] [expect ...]'
    [int]$Copies = 0,             # with -On: how many copies in all (instead of -Runs / -CabinetRuns)
    [Alias('Machine')][ValidateSet('auto', 'server', 'cabinet')][string]$On = 'auto',   # -Machine works too ($Host is reserved)
-   [int]$CabinetMax = 3,         # measured 2026-12-21 (SKILL.md "Cabinet test runs"): 3 copies hold real time, 4 don't
+   [int]$CabinetMax = 3,         # cabinet slots, all sessions counted. Measured 2026-12-21 (SKILL.md "Cabinet test runs"): 3 copies hold real time, 4 don't
    [string]$SlotDir = 'F:\Spike2\builder\slots',
    [int]$MaxServerCopies = 3,   # Gary, 2026-12-21: at most 3 VPX on SERVER at once, all sessions counted (4 froze his RDP)
    [string]$Work = 'F:\Spike2\builder',
@@ -46,61 +48,29 @@ $s = Get-Content $spec -Raw | ConvertFrom-Json
 $out = Join-Path $Work "$($s.table.work_folder)\build\$Rev"
 $vpx = Get-ChildItem $out -Filter '*AUTOTEST.vpx' | Select-Object -First 1
 if (-not $vpx) { throw "no AUTOTEST .vpx in $out (build with -AutoTest)" }
-# --- SERVER slots: one claim file per slot 0..cap-1 under $SlotDir, shared by every session. A claim names the Play-Test
-# process (PID + start time); a claim whose process is gone is stale. The slot places the copy's windows and caption, so
-# copies from different sessions tile side by side (Gary, 2026-12-21: three sessions' copy 0 stacked on one spot).
-$me = Get-Process -Id $PID
+# --- slots: one claim file per running copy under $SlotDir, shared by every session, for both machines (Test-Slots.ps1,
+# loaded by Cabinet-PlayTest.ps1). A claim names the Play-Test process (PID + start time); a claim whose process is gone is
+# stale. The slot places the copy's windows and caption, so copies from different sessions tile side by side (Gary,
+# 2026-12-21: three sessions' copy 0 stacked on one spot).
+. (Join-Path $PSScriptRoot 'Cabinet-PlayTest.ps1')
 New-Item -ItemType Directory -Force $SlotDir | Out-Null
-function Test-SlotHeld([int]$i) {
-   $p = Join-Path $SlotDir "slot$i.json"
-   if (-not (Test-Path $p)) { return $false }
-   try { $c = Get-Content $p -Raw | ConvertFrom-Json } catch { return $true }   # being written right now
-   $h = Get-Process -Id $c.pid -ErrorAction SilentlyContinue
-   if ($h -and $h.StartTime.Ticks -eq [long]$c.start) { return $true }   # ticks: ConvertFrom-Json turns an ISO date string into a DateTime
-   Remove-Item $p -ErrorAction SilentlyContinue; $false   # stale: its Play-Test is gone
-}
-function Get-FreeSlots { $vpxN = @(Get-Process VPinballX* -ErrorAction SilentlyContinue).Count; [Math]::Max(0, [Math]::Min(@(0..($MaxServerCopies - 1) | Where-Object { -not (Test-SlotHeld $_) }).Count, $MaxServerCopies - $vpxN)) }
-function Request-Slot([int]$k) {
-   # also count VPX not started by Play-Test (another session's probe): the cap is on VPX processes
-   if (@(Get-Process VPinballX* -ErrorAction SilentlyContinue).Count -ge $MaxServerCopies) { return -1 }
-   foreach ($i in 0..($MaxServerCopies - 1)) {
-      if (Test-SlotHeld $i) { continue }
-      try {
-         $fs = [IO.File]::Open((Join-Path $SlotDir "slot$i.json"), 'CreateNew', 'Write', 'None')
-         $b = [Text.Encoding]::UTF8.GetBytes((@{ pid = $PID; start = $me.StartTime.Ticks; run = "$out run$k"; since = (Get-Date).ToString('s') } | ConvertTo-Json -Compress))
-         $fs.Write($b, 0, $b.Length); $fs.Close(); return $i
-      } catch [IO.IOException] { continue }   # another session took it first
-   }
-   -1
-}
+Set-SlotConfig -Dir $SlotDir
 function Remove-Slot([int]$i) {
    $p = Join-Path $SlotDir "slot$i.json"
    try { if ((Get-Content $p -Raw | ConvertFrom-Json).pid -eq $PID) { Remove-Item $p } } catch { }
 }
 
 # --- which host runs each copy. -Runs / -CabinetRuns given: as given. Otherwise -Copies N (default 1) and -On:
-# server | cabinet | auto (default): free SERVER slots first, then the cabinet if it is free (no VPX there, no lock) up
-# to -CabinetMax (measured 3), and any rest waits for a SERVER slot. The cabinet is checked once, at the start.
+# server | cabinet | auto (default): each copy takes the first slot that comes free on either machine, SERVER first.
+$auto = 0
 if (-not ($PSBoundParameters.ContainsKey('Runs') -or $PSBoundParameters.ContainsKey('CabinetRuns'))) {
    if ($Copies -lt 1) { $Copies = 1 }
-   . (Join-Path $PSScriptRoot 'Cabinet-PlayTest.ps1')
-   switch ($On) {
-      'server' { $Runs = $Copies; $CabinetRuns = 0 }
-      'cabinet' { $Runs = 0; $CabinetRuns = [Math]::Min($Copies, $CabinetMax) }
-      'auto' {
-         $free = Get-FreeSlots
-         $Runs = [Math]::Min($Copies, $free); $CabinetRuns = 0
-         $cabFree = if ($Copies -gt $Runs) { Test-CabFree } else { $false }
-         if ($cabFree) { $CabinetRuns = [Math]::Min($Copies - $Runs, $CabinetMax) }
-         $Runs = $Copies - $CabinetRuns
-         "host choice: $free SERVER slot(s) free, cabinet $(if ($Copies -le $free) { 'not needed' } elseif ($cabFree) { 'free' } else { 'busy or in use' })"
-      }
-   }
-   if ($On -eq 'cabinet' -and $Copies -gt $CabinetMax) { "note: the cabinet takes at most $CabinetMax copies; running $CabinetMax" }
+   $Runs = 0; $CabinetRuns = 0
+   switch ($On) { 'server' { $Runs = $Copies }  'cabinet' { $CabinetRuns = $Copies }  'auto' { $auto = $Copies } }
 }
-"hosts: $Runs copy(ies) on SERVER (run0..run$($Runs - 1), each waits for a slot), $CabinetRuns on the cabinet"
-$total = $Runs + $CabinetRuns
+$total = $Runs + $CabinetRuns + $auto
 if ($total -lt 1) { throw 'nothing to run' }
+"hosts: $(@($(if ($Runs) { "$Runs copy(ies) on SERVER" }), $(if ($CabinetRuns) { "$CabinetRuns on the cabinet" }), $(if ($auto) { "$auto copy(ies), each on the first free slot of either machine" })) -ne $null -join ', ')"
 $items = Join-Path $out 'test-items.json'
 $buildDir = $out   # build-info.json, test-items.json, spec.json
 $env:AT_SCENARIO = ''
@@ -125,7 +95,10 @@ if ($Scenario) {
    if (-not $Tag) { throw '-Scenario needs a -Tag (a new folder per try, so paths can be compared)' }
 }
 if ($Tag) { $out = Join-Path $out $Tag }   # the runs, shots, load and plots of this play test; the build stays one up
-foreach ($k in 0..($total - 1)) { if (($k -ge $Runs -or $CabinetRuns) -and (Test-Path (Join-Path $out "run$k\at.log"))) { throw "run$k\at.log exists in $out (a new -Tag keeps tests apart)" } }
+$autoHosts = 'server', 'cabinet'
+$old = @(0..($total - 1) | Where-Object { Test-Path (Join-Path $out "run$_\at.log") })
+if ($old -and $CabinetRuns) { throw "run$($old[0])\at.log exists in $out (a new -Tag keeps tests apart)" }
+elseif ($old -and $auto) { $autoHosts = @('server'); "note: run$($old[0])\at.log exists in $out, so SERVER only (a new -Tag lets the cabinet help)" }
 $shots = Join-Path $out 'shots'
 New-Item -ItemType Directory -Force $shots | Out-Null
 $checks = $spec
@@ -215,8 +188,7 @@ function Step-Watch {
    if ($script:cabLive -and ((Get-Date) - $t0).TotalSeconds -ge $script:nextCab) {
       $script:nextCab = ((Get-Date) - $t0).TotalSeconds + 2
       $script:cabLive = Watch-CabRuns
-      if ($script:Cab.Aborted) { "cabinet: $($script:Cab.Aborted)" }
-      if (-not $script:cabLive) { Stop-CabRuns }   # free the cabinet as soon as its copies are done
+      if ($script:Cab.Aborted) { "cabinet: $($script:Cab.Aborted)"; $script:Cab.Aborted = $null }   # (each copy frees its slot as soon as it is done)
    }
    $el = [int]((Get-Date) - $t0).TotalSeconds
    $procs = @(Get-Process VPinballX* -ErrorAction SilentlyContinue | Where-Object { $_.StartTime -gt $t0 -and $_.Id -in $script:myPids })
@@ -233,27 +205,62 @@ function Step-Watch {
    }
 }
 $cabOn = $false; $cabLive = $false
-try {
-# cabinet first: its copies start now, and the SERVER loop below keeps watching them while it waits for slots
-if ($CabinetRuns) {
-   . (Join-Path $PSScriptRoot 'Cabinet-PlayTest.ps1')
-   $started = $false
-   try {
-      Start-CabRuns -Indices ($Runs..($total - 1)) -Shards $total -RunRoot $out -Vpx $vpx -BaseIni $baseIni -Seconds $Seconds -Fps $Fps `
-         -Rom $s.table.rom -PinMameBase $PinMameBase -Items $items -Label "$($s.table.work_folder)-$Rev$(if ($Tag) { "-$Tag" })"
-      $started = $true
-   } catch {
-      "cabinet: not started: $_"
-      $script:Cab.Report | ForEach-Object { "cabinet: $_" }
-      if (-not $Runs) { exit 2 }
-   }
-   if ($started) {
-      $cabOn = $true; $cabLive = $true
-      foreach ($r in $script:Cab.Runs) { New-Item -ItemType Directory -Force (Join-Path $out "run$($r.K)") | Out-Null; $logSrc[$r.K] = $r.Log }
-      "cabinet: started $CabinetRuns copy(ies) in $($script:Cab.Dir)"
+# --- the copies still to start, one line per set of machines they may use. Each line holds one ticket, for its next copy
+$lines = @(
+   if ($CabinetRuns) { @{ Hosts = @('cabinet'); Ks = [Collections.Generic.List[int]]@($Runs..($Runs + $CabinetRuns - 1)); Ticket = 0; Said = '' } }
+   if ($Runs) { @{ Hosts = @('server'); Ks = [Collections.Generic.List[int]]@(0..($Runs - 1)); Ticket = 0; Said = '' } }
+   if ($auto) { @{ Hosts = @($autoHosts); Ks = [Collections.Generic.List[int]]@(0..($auto - 1)); Ticket = 0; Said = '' } }
+)
+$label = "$($s.table.work_folder)-$Rev$(if ($Tag) { "-$Tag" })"
+function Get-NextCopy {
+   # one try: the first copy that gets a slot now (K, On, Slot, Line), or nothing. Says why it waits when the reason changes
+   foreach ($q in $lines) {
+      if (-not $q.Ks.Count) { continue }
+      $k = $q.Ks[0]; $run = "$out run$k"
+      if (-not $q.Ticket) { $q.Ticket = New-SlotTicket $q.Hosts $run }
+      Update-SlotTicket $q.Ticket
+      $why = @()
+      foreach ($h in $q.Hosts) {
+         $r = if ($h -eq 'server') { Enter-ServerSlot $q.Ticket $run $MaxServerCopies @(Get-CimInstance Win32_Process -Filter "Name LIKE 'VPinballX%'" | ForEach-Object { "$($_.CommandLine)" }) }
+              else { Request-CabSlot $q.Ticket $run $k $label $CabinetMax $Seconds }
+         if ($r.Slot -ge 0) {
+            Remove-SlotTicket $q.Ticket; $q.Ticket = 0; $q.Said = ''; $q.Ks.RemoveAt(0)
+            return [pscustomobject]@{ K = $k; On = $h; Slot = $r.Slot; Line = $q }
+         }
+         if ($r.Down -and $q.Hosts.Count -eq 1) { Write-Host "cabinet: no answer for 5 min, $($q.Ks.Count) copy(ies) not run: $($r.Why)"; $q.Ks.Clear(); Remove-SlotTicket $q.Ticket; $q.Ticket = 0 }
+         $why += $r.Why
+      }
+      $why = $why -join '; '
+      if ($q.Ks.Count -and $why -ne $q.Said) { Write-Host "$(Get-Date -Format HH:mm:ss) run$k waits for a slot (ticket $($q.Ticket)): $why"; $q.Said = $why }
    }
 }
-for ($k = 0; $k -lt $Runs; $k++) {
+$nextTry = Get-Date
+try {
+while ($true) {
+   # the next copy that gets a slot; until then the running ones are watched
+   $turn = $null
+   while (-not $turn -and @($lines | Where-Object { $_.Ks.Count }).Count) {
+      if ((Get-Date) -ge $nextTry) { $turn = Get-NextCopy; $nextTry = (Get-Date).AddSeconds(5) }
+      if (-not $turn) { Start-Sleep -Seconds 1; Step-Watch }
+   }
+   if (-not $turn) { break }
+   $k = $turn.K; $slot = $turn.Slot; $nextTry = Get-Date   # one more may fit right away
+   if ($turn.On -eq 'cabinet') {
+      try {
+         Start-CabRuns -Indices $k -Slots $slot -Shards $total -RunRoot $out -Vpx $vpx -BaseIni $baseIni -Seconds $Seconds -Fps $Fps `
+            -Rom $s.table.rom -PinMameBase $PinMameBase -Items $items -Label $label
+         $cabOn = $true; $cabLive = $true
+         New-Item -ItemType Directory -Force (Join-Path $out "run$k") | Out-Null
+         $logSrc[$k] = @($script:Cab.Runs | Where-Object K -eq $k)[-1].Log
+         "run${k}: cabinet slot $slot (x $(20 + 380 * $slot)) at $((Get-Date).ToString('HH:mm:ss')), in $($script:Cab.Dir)"
+      } catch {
+         "cabinet: run$k not started: $_"
+         if ("$_" -eq 'Gary is playing') { $turn.Line.Ks.Insert(0, $k) }   # back in line: it never ran
+         elseif ('server' -in $turn.Line.Hosts) { $turn.Line.Hosts = @('server'); $turn.Line.Ks.Insert(0, $k); "run${k}: waits for a SERVER slot instead" }
+      }
+      continue
+   }
+   $slotOf[$k] = $slot   # from here on it is given back, whatever happens
    $rd = Join-Path $out "run$k"
    $pm = Join-Path $rd 'pinmame'
    New-Item -ItemType Directory -Force (Join-Path $rd 'pref'), (Join-Path $pm 'nvram'), (Join-Path $pm 'cfg') | Out-Null
@@ -266,15 +273,7 @@ for ($k = 0; $k -lt $Runs; $k++) {
    foreach ($f in @($vpx) + @(Get-ChildItem -LiteralPath $vpx.DirectoryName -File | Where-Object { $_.BaseName -eq $vpx.BaseName -and $_.Extension -in '.ini', '.nix' })) {
       Copy-Item -LiteralPath $f.FullName -Destination (Join-Path $rd $f.Name) -Force
    }
-   # SERVER cap, counted across every session: wait for a free slot rather than fail
-   $slot = -1; $nextTry = Get-Date
-   while ($slot -lt 0) {
-      if ((Get-Date) -ge $nextTry) {
-         $slot = Request-Slot $k
-         if ($slot -lt 0) { "waiting for a VPX slot ($(@(Get-Process VPinballX* -ErrorAction SilentlyContinue).Count) running, cap $MaxServerCopies)"; $nextTry = (Get-Date).AddSeconds(15) }
-      }
-      if ($slot -lt 0) { Start-Sleep -Seconds 1; Step-Watch }
-   }
+
    $x = 20 + 380 * $slot
    # this run's settings: own VPMU folder, frame cap, windows at its slot
    $txt = $baseIni -replace '(?m)^PinMAMEPath = .*$', "PinMAMEPath = $pm\" `
@@ -314,9 +313,12 @@ while (@($jobs.Values | Where-Object State -eq 'Running').Count -or $cabLive) {
    Step-Watch
 }
 } finally {
-   if ($cabOn) { Stop-CabRuns }
+   Stop-CabRuns
+   foreach ($q in $lines) { Remove-SlotTicket $q.Ticket }
    foreach ($i in @($slotOf.Values)) { Remove-Slot $i }
 }
+if (-not $logSrc.Count) { 'no copy ran'; if ($script:Cab) { $script:Cab.Report | ForEach-Object { "cabinet: $_" } }; exit 2 }
+$Runs = $jobs.Count   # how many really ran on SERVER
 Save-NewLog   # the last lines
 $jobs.Values | ForEach-Object { Receive-Job $_ | Select-Object -Last 2 }
 $jobs.Values | Remove-Job
