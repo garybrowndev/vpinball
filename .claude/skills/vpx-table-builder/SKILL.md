@@ -91,7 +91,7 @@ three ramps, VPW physics, and the crypt, house, trunk and garage driven by the R
    close-up at 2 px per unit, up to 3 at once. About 20 s and one SERVER slot. Look for:
    - **red where the drawing has nothing:** a wall that runs past its drawn edge, or a gate's bracket plates (lessons 53, 57);
    - **gaps under 50 units** where a ball should pass: 50 px in the table picture, 100 px in a close-up;
-   - **two walls that meet with a step or a corner,** also a small one: a ball feels 0.4 units (lesson 73);
+   - **two walls that meet with a step or a corner,** also a small one: a step of 0.4 units already turned a ball aside;
    - **a wall in the drawing with no red on it.**
    A gate's big pale box is only its reach: the flap is the line inside, and bracket plates are short bars at its ends. Seen from
    above, red says nothing about height, and a ramp hides what is under it: an invisible wall under a ramp's end (lesson 35) does
@@ -141,7 +141,7 @@ three ramps, VPW physics, and the crypt, house, trunk and garage driven by the R
    check, setup-log entry. By hand after it: the spike-tables inventory row and the title README's section. First boot of a set with no NVRAM opens Stern's Guided Setup: copy
    the SERVER post-setup `.nv` instead (with Gary's OK) or let Gary do it once.
 8. **Hand-off to Gary: only what has passed.** Gary (2026-12-21): "there should really never be a time when you tell me to test
-   something and it doesn't work because you should have already tested it." Lesson 74.
+   something and it doesn't work because you should have already tested it." Lesson 78.
    - Write the list first: what to play, and the questions in groups of 4, only for what a player can judge.
    - **Each question has a proof line:** the run, the shot, how it was made, and the count ("suite final, left flipper 82%, 5 of 5").
      The run is on the exact build he gets (an AUTOTEST build with the same spec and generator hashes in `build-info.json`), with
@@ -239,7 +239,7 @@ python -X utf8 scripts/physics_report.py F:\Spike2\builder\elvira\build\<rN>ph p
 
 ## Rules
 
-- **Never ask Gary to test something that hasn't passed** (Gary, 2026-12-21; lesson 74). Everything on his list has passed on the exact
+- **Never ask Gary to test something that hasn't passed** (Gary, 2026-12-21; lesson 78). Everything on his list has passed on the exact
   build he gets, with VPW physics on. A failing item is fixed first, or named as not working and left out of the questions.
 - New file names only. Never overwrite a cabinet table, never edit the live Tables folder in place.
 - Never point `-Convert`/`-Audit`/`-Play` at the cabinet: `Invoke-Vpx.ps1` refuses `Z:\`, `\\virtualpin\` and the
