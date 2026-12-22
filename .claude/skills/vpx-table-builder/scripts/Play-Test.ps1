@@ -120,7 +120,7 @@ elseif ($old -and $auto) { $autoHosts = @('server'); "note: run$($old[0])\at.log
 $shots = Join-Path $out 'shots'
 New-Item -ItemType Directory -Force $shots | Out-Null
 $checks = $spec
-if ($cases.Count) {   # the report checks only these situations; the table's parts stay (ramps, for the hop filter)
+if ($Scenario) {   # the report checks only these situations (none when they are all physics items: physics_report.py judges those); the table's parts stay (ramps, for the hop filter)
    $checks = Join-Path $out 'scenario.json'
    [ordered]@{ scenario = $cases; parts = $s.parts; test = @{ lock_watch = $s.test.lock_watch } } | ConvertTo-Json -Depth 30 | Set-Content -LiteralPath $checks -Encoding utf8
 }
@@ -421,11 +421,16 @@ if ($Suite) {   # the pre-install suite's own report (shot windows, n/N made, en
    python -X utf8 (Join-Path $PSScriptRoot 'plot_tracks.py') ($logs -join ';') $bg (Join-Path $out 'tracks') $checks
 }
 $plotCode = $LASTEXITCODE
+if ($Scenario -match '^\s*phys:') {   # physics items named by the scenario: n of N good per item (physics_report.py VERDICTS)
+   ''
+   python -X utf8 (Join-Path $PSScriptRoot 'physics_report.py') --items $out
+   if ($LASTEXITCODE -and -not $plotCode) { $plotCode = $LASTEXITCODE }
+}
 # lamps: every playfield lamp lit by the ROM, at its drawn place, in its colours (check_lamps.py; the harness's lamp watch)
 $lampArgs = @(($logs -join ';'), $spec, '--out', (Join-Path $out 'lamps.txt'))
 $rt = Join-Path (Split-Path $vpx.FullName) 'roundtrip'   # the built .vpx converted back (Build-Table step 5): its light colours
 if (Test-Path $rt) { $lampArgs += @('--pack', $rt) }
-if ($Scenario -or (Test-Path (Join-Path (Split-Path $vpx.FullName) 'physics-items.json'))) { $lampArgs += @('--need', "$needLamps") }   # a scenario lights only what its shots light: only the lamps it names must be lit
+if ($Scenario -or ((Test-Path $items) -and (Get-Content $items -Raw | ConvertFrom-Json).physics)) { $lampArgs += @('--need', "$needLamps") }   # a scenario lights only what its shots light: only the lamps it names must be lit
 python -X utf8 (Join-Path $PSScriptRoot 'check_lamps.py') @lampArgs
 $lampCode = $LASTEXITCODE
 if ($lampCode -eq 2) { $lampCode = 0 }   # a build from before the lamp watch: nothing to check

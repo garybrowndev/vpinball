@@ -6,7 +6,10 @@
 '   phys:cor:<part>:<speed>    a ball fired along the part's normal; speed before and after the hit (bounce, COR)
 '   phys:swing:<L|R>           an empty bat fired: ms to half way and to the end angle
 '   phys:lat:<L|R>             the flipper key pressed 5 times through Table1_KeyDown: ms from key to the coil (ROM path)
-'   phys:inlane:<L|R>          a ball down the inlane onto the held bat: kept on it, or over it
+'   phys:inlane:<L|R>:<slow|ramp|gN>  a ball down the inlane (slow from its top, off the ramp, or let go N units before the bat) onto
+'                              the held bat: kept on it, or over it. Its path near the bat is logged every 5 ms (INPATH)
+' An item named in a scenario may end in options, for this item only: ":e66" = the raised bat at 66 degrees
+' (end angle), ":b60" = the bat's elasticity 0.60
 '   phys:cradle:<L|R>:<vy>     a ball dropped onto the held bat, half way along it: bounces off it and ms until it is still
 '   phys:catch:<L|R>:<ms>      a ball sent onto the bat, the bat fired so it is up <ms> before the ball arrives
 '   phys:tap:<L|R>:<ms>        a cradled ball, the bat let down for <ms> and raised again: does it pass to the other bat
@@ -122,7 +125,8 @@ Sub ATPhysBegin(tg, bl, s)
 	Dim p, v : p = Split(tg(0), ":")
 	atPhys = tg(0) : atPhysStage = 0 : atPhysT0 = GameTime : atPhysID = bl.ID : atPhysHold = True : atPhysSide = p(2)
 	atPhysX = tg(1) : atPhysY = tg(2) : atPhysVX = tg(3) : atPhysVY = tg(4) : atPhysArg = 0
-	If UBound(p) >= 3 Then atPhysArg = CInt(p(3))
+	If UBound(p) >= 3 Then If IsNumeric(p(3)) Then atPhysArg = CInt(p(3)) Else atPhysArg = p(3)
+	ATPhysOpt tg(0), True
 	atPhysD.RemoveAll
 	atTrackID = bl.ID
 	If atStill.Exists(bl.ID) Then atStill.Remove bl.ID
@@ -146,7 +150,41 @@ Sub ATPhysBegin(tg, bl, s)
 	End Select
 End Sub
 
+' the item's name without its scenario options
+Function ATPhysBase(n)
+	Dim p, k : p = Split(n, ":") : ATPhysBase = p(0)
+	For k = 1 To UBound(p)
+		If k < 3 Or Not ((Left(p(k), 1) = "e" Or Left(p(k), 1) = "b") And IsNumeric(Mid(p(k), 2))) Then ATPhysBase = ATPhysBase & ":" & p(k)
+	Next
+End Function
+
+' the scenario options of an item, on before it and back after it
+Dim atPhysOld : atPhysOld = Array(0, 0)
+Sub ATPhysOpt(n, setIt)
+	Dim p, k, f, fl : p = Split(n, ":")
+	If UBound(p) < 3 Then Exit Sub
+	Set f = ATFlObj(p(2)) : fl = ATFl(p(2))
+	If setIt Then atPhysOld = Array(f.EndAngle, f.Elasticity)
+	For k = 3 To UBound(p)
+		If Left(p(k), 1) = "e" And IsNumeric(Mid(p(k), 2)) Then
+			If setIt Then
+				f.EndAngle = Sgn(fl(1)) * CDbl(Mid(p(k), 2)) : BldVpwEndAngle p(2), f.EndAngle
+			Else
+				f.EndAngle = atPhysOld(0) : BldVpwEndAngle p(2), fl(1)   ' at rest FlipperTricks keeps the bat's own end 3 degrees further
+			End If
+		End If
+		If Left(p(k), 1) = "b" And IsNumeric(Mid(p(k), 2)) Then
+			If setIt Then
+				f.Elasticity = CDbl(Mid(p(k), 2)) / 100 : BldVpwElast f.Elasticity
+			Else
+				f.Elasticity = atPhysOld(1) : BldVpwElast -1
+			End If
+		End If
+	Next
+End Sub
+
 Sub ATPhysEnd
+	ATPhysOpt atPhys, False
 	atPhys = "" : atPhysHold = False : atPhysLat = "" : atPhysSkip = True : atTrackID = -1
 	ATBat "L", False : ATBat "R", False
 	atBallSince = (GameTime - atT0) / 1000 - 2.9
@@ -268,14 +306,25 @@ Sub ATPhysLatency(t)
 	End Select
 End Sub
 
-' inlane: the bat held up, a ball down the inlane onto it. Kept = still on the bat; over = below the flippers, or gone up the table
+' inlane: the bat held up, a ball down the inlane onto it. Kept = still on the bat; over = below the flippers, or gone up the
+' table. v_at_bat = its speed 60 units above the pivot; top = the furthest it got from the pivot (the tip is at the bat's length)
 Sub ATPhysInlane(bl, t)
-	Dim fl, r : fl = ATFl(atPhysSide) : r = ""
+	Dim fl, r, st : fl = ATFl(atPhysSide) : r = ""
 	If atPhysStage = 0 Then
-		If t >= 300 Then ATPlace bl, atPhysX, atPhysY, atPhysVX, atPhysVY : atPhysT0 = GameTime : atPhysStage = 1 : atPhysD("still") = -1 : atPhysD("v") = -1
+		If t >= 300 Then
+			st = BldPhysStart(ATPhysBase(atPhys))
+			ATPlace bl, atPhysX, atPhysY, atPhysVX, atPhysVY : bl.Z = st(0) : bl.VelZ = st(1) : ATSpin bl, st(2)
+			atPhysT0 = GameTime : atPhysStage = 1 : atPhysD("still") = -1 : atPhysD("v") = -1 : atPhysD("top") = 0 : atPhysD("p") = 0
+		End If
 		Exit Sub
 	End If
 	If atPhysD("v") < 0 And bl.Y > fl(3) - 60 Then atPhysD("v") = ATSpeed(bl)   ' its speed as it reaches the bat
+	If atPhysD("v") >= 0 And ATDist(bl, fl(2), fl(3)) > atPhysD("top") Then atPhysD("top") = ATDist(bl, fl(2), fl(3))
+	If bl.Y > 1500 And t >= atPhysD("p") Then
+		atPhysD("p") = t + 5
+		ATLog "INPATH " & t & " " & Round(bl.X, 1) & "," & Round(bl.Y, 1) & "," & Round(bl.Z, 1) & " v " & Round(bl.VelX, 2) & "," & Round(bl.VelY, 2) & "," & Round(bl.VelZ, 2) & _
+			" spin " & Round(bl.AngMomX, 1) & "," & Round(bl.AngMomY, 1) & "," & Round(bl.AngMomZ, 1) & " bat " & Round(ATFlObj(atPhysSide).CurrentAngle, 1)
+	End If
 	If ATSpeed(bl) < 0.2 And ATDist(bl, fl(2), fl(3)) < fl(4) Then
 		If atPhysD("still") < 0 Then atPhysD("still") = t
 		If t - atPhysD("still") >= 300 Then r = "kept"
@@ -283,9 +332,10 @@ Sub ATPhysInlane(bl, t)
 		atPhysD("still") = -1
 	End If
 	If bl.Y > fl(3) + 35 Then r = "over"
-	If r = "" And (t > 5000 Or bl.Y < 1300) Then r = "away"
+	If r = "" And (t > 8000 Or (atPhysD("v") >= 0 And bl.Y < 1300)) Then r = "away"
 	If r <> "" Then
-		ATPhysLog "inlane " & atPhysSide & " result=" & r & " v_at_bat=" & ATR(atPhysD("v")) & " ms=" & t & " at=" & CInt(bl.X) & "," & CInt(bl.Y)
+		ATPhysLog "inlane " & atPhysSide & " from=" & Mid(atPhys, 15) & " result=" & r & " v_at_bat=" & ATR(atPhysD("v")) & " top=" & CInt(atPhysD("top")) & _
+			" length=" & CInt(fl(4)) & " ms=" & t & " at=" & CInt(bl.X) & "," & CInt(bl.Y)
 		ATPhysEnd
 	End If
 End Sub
