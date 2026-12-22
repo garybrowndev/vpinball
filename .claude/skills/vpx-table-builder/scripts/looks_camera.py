@@ -246,6 +246,8 @@ def solve(ph, im, ins, here):
     xy = np.array([[*found[n][0], 0.] for n in keep])
     uv = np.array([found[n][1] for n in keep])
     levels, raised = ph['levels'], ph['raised']
+    if not raised:
+        raise SystemExit('looks_camera.py: %s has no "raised" points: height and distance could not be told apart. Six points on two levels were enough once' % ph['file'])
     lk = list(levels)
     ruv = np.array([p[1] for p in raised], float)
 

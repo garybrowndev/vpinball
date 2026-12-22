@@ -328,7 +328,10 @@ pwsh -File scripts/Suite-Test.ps1 -Title ehoh -Rev r77                # run_in_b
 - Copies: `Suite-Test.ps1 -Copies 6` (default) runs `Play-Test.ps1 -Copies N -Machine auto -Suite`: free cabinet slots
   first, then SERVER's (3 each, all sessions counted), with the global slot claims, so windows never stack.
   Copy 0 only runs on the cabinet and has all the plunges: the plunger's timing needs the game's CPU at full speed.
-  Copies split the items by name (a shot and all its tries on one copy) and quit when their list is done ("suite done").
+  Copies split the items by name (a shot and all its tries on one copy) and quit when their list is done ("suite done"). Each name goes to
+  the copy with the least work so far, by measured seconds (searched shot 250, fixed 95, plunge depth 80, drop 1.4): with 4 copies the longest
+  then needs about 22 min; round robin took 26 (r170m611).
+  `-Cabinet 3 -Server 1` instead of `-Copies` sets exactly how many run where; copy 0 is then always one of the cabinet's.
   Trials: `suite.only` and a lower `repeat`, a few minutes on 2-3 copies.
 - **Start spots**: for every failed shot, kicker that kept a ball and trap, the report gives the ball's place and speed just
   before it went wrong as `x,y vx,vy`, with the last switches, so the next fix is tested on exactly that scenario (Gary,
@@ -347,7 +350,7 @@ pwsh -File scripts/Suite-Test.ps1 -Title ehoh -Rev r77                # run_in_b
 ### A build that should only look different: the short proof
 
 Looks must not change play. So a looks build (new pictures, plates, ramps' faces) needs no full suite, but proof that nothing a ball
-can meet has changed since the build that passed it. About 12 minutes: `scripts/Test-SamePlay.ps1`.
+can meet has changed since the build that passed it. About 25 minutes (12 when no ball needs the second round): `scripts/Test-SamePlay.ps1`.
 
 1. `Build-Table.ps1 -Rev <ref> -SpecOf <tested> -AutoTest` builds the tested build's own spec with today's test script and fixed
    randomness; `Build-Table.ps1 -Rev <new> -AutoTest` the new one the same way (both without `-RealRandom`).
@@ -355,12 +358,23 @@ can meet has changed since the build that passed it. About 12 minutes: `scripts/
    - **Offline** (`check_play_same.py --against <tested>`): every part, the table's own script and its settings are the same but for looks.
      This is the proof. A difference stops the test: then the full suite is due.
    - **Live** (`same_play.py`): real shots, plunges and drops of the tested build, each as a ball placed where it had left the bat, run on
-     the reference twice and on the new build once, side by side. The balls the new build leaves first run again, three times in both.
+     the reference twice and on the new build once, side by side. The balls the new build leaves first then run in three more runs of each
+     build, and each ball is judged by itself: every way to deal the runs into two groups is tried, and the real one must be the most divided.
 3. The collision picture of both builds (`Collider-Picture.ps1`), the frame times (`Measure-Speed.ps1`), and the load check of the install.
 
 **Don't compare hit rates for this.** Ten shots a side can't tell 80 % from 60 %, and two runs of one table differ as much as two repeats in
 one run: the flipper picks one of a few end points at random (r132e74: median 14 units apart at y 1050). A placed ball runs the same path
-every time in a build with fixed randomness, 0 to 1 unit apart after half a second.
+every time in a build with fixed randomness, 0 to 1 unit apart after half a second, when no other ball is loose (the names start with "solo").
+**What it can see** (trials of 2026-12-22, M6.11 as the reference, 5 runs against 3 or 4, 29 balls in the second round):
+
+| Build | Total of the first round | Ball by ball |
+|:--|:--|:--|
+| M6.11 built a second time (rs48-ref2) | same | same, 0 balls |
+| M6.11 with one old wall corner, 2.2 units (rs48-bad) | same, p 0.17: missed | different, 3 balls, one of them at that corner |
+| M7.1's spec with new points on the right orbit's plate (rs48-art) | - | different, 3 balls; the offline half names the part (`RightBankBlockTop`) |
+
+So the ball by ball round is the one that counts. One ball alone can still be chance: with 5 against 4 runs a ball that is the same comes out
+as most divided once in 126 times. Look at where it parts, and run that ball again before you call it a fault.
 **The full suite is due anyway** when the offline half finds a difference, when the generator or a template changed what the real table's
 script does, or when a new part can touch a ball.
 
@@ -572,6 +586,8 @@ copies per play test. Re-measure after a VPX, VPMU or table change that adds loa
 | `scripts/Collider-Picture.ps1` (+ `collider_picture.py`) | The collision picture of a build: every collider VPX has, in red, over the manual's drawing, whole table or close-ups (step 4) |
 | `scripts/looks_build.py` | **The way into the build for everything that is only looks.** The title's looks file (`table.looks_file`, e.g. `looks-ehoh.json`) lists what to add (plates, ramps, toys, figures, hardware), what a motor, coil, spinner or lamp moves or lights, which old blocks are hidden, raised or drawn as thin steel. None of it can touch a ball, and none is in the geometry checks |
 | `scripts/check_play_same.py` | After every looks step: makes the table again without its looks and compares part by part, the script and the player's view. Exit 1 when play or the view would change. Offline, 20 s |
+| `scripts/Looks-Step.ps1` | **One looks step in one command**: build, the three offline checks (play the same, inserts, known faults), a still with all lamps in the player's view, and how much it changed against an earlier step; one line per check. `references/looks-runbook.md` says when |
+| `scripts/looks_lint.py` | The looks faults we have had, found in a build without VPX: blank prints, missing files, zero normals, wires for light beams, steel over prints, clear parts that hide lamps (exit 1), and things to look at (mirror metal, template white, parts drawn again every frame) |
 | `scripts/player_picture.py` | A build as the player sees it, drawn offline with its pictures. `--box` one spot, `--lit` the lamp faces, `--turn` moving parts |
 | `scripts/looks_camera.py` | One photo's camera from the inserts, whose places the manual draws: turn, distance and lens, with the error per insert. `--write` puts it into the looks file |
 | `scripts/playfield_image.py` (+ `continue_art.py`) | The playfield image from a photo laid flat: raised parts cut out by part, filled from a second photo, from the art beside them, or from "ground", the print's real layout drawn by outline and colour. Kept in the work folder until something it is made of changes |
@@ -646,6 +662,7 @@ copies per play test. Re-measure after a VPX, VPMU or table change that adds loa
 |:--|:--|
 | `references/next-titles.md` | Choosing a title: the candidates with code, manual, tables on the cabinet and how hard each playfield is |
 | `references/assets.md` | Starting a title: every asset, its source, how to get it, where it goes, the one question |
+| `references/looks-runbook.md` | **Starting the looks of a title (M7)**: what must be there, what to measure first, the steps with script, result and check, what runs at the same time, the traps, how long each step took |
 | `references/toys-3d.md` | Making a 3D figure: what VPX takes, the way that worked, traps, which pictures show Elvira's gargoyles and skull, their measured sizes |
 | `references/spec-format.md` | Writing a spec: what each part needs, the smallest table that plays, a third flipper, a magnet, what the tests work out from the spec |
 | `references/how-pinball-plays.md` | **A ball does something wrong** (symptom table at the top), or before building or testing an element: what a real orbit, ramp, gate, pop, scoop does, real speeds and sizes in VPX units, a test per element, how to find the cause |

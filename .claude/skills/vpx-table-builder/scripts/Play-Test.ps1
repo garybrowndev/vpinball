@@ -274,8 +274,9 @@ function Step-Watch {
 $cabOn = $false; $cabLive = $false
 # --- the copies still to start, one line per set of machines they may use. Each line holds one ticket, for its next copy
 $lines = @(
-   if ($CabinetRuns) { @{ Hosts = @('cabinet'); Ks = [Collections.Generic.List[int]]@($Runs..($Runs + $CabinetRuns - 1)); Ticket = 0; Said = ''; Next = [datetime]::MinValue } }
-   if ($Runs) { @{ Hosts = @('server'); Ks = [Collections.Generic.List[int]]@(0..($Runs - 1)); Ticket = 0; Said = ''; Next = [datetime]::MinValue } }
+   # in the suite the cabinet's copies come first in number: copy 0 has the plunges
+   if ($CabinetRuns) { $c0 = $Suite ? 0 : $Runs; @{ Hosts = @('cabinet'); Ks = [Collections.Generic.List[int]]@($c0..($c0 + $CabinetRuns - 1)); Ticket = 0; Said = ''; Next = [datetime]::MinValue } }
+   if ($Runs) { $c0 = $Suite ? $CabinetRuns : 0; @{ Hosts = @('server'); Ks = [Collections.Generic.List[int]]@($c0..($c0 + $Runs - 1)); Ticket = 0; Said = ''; Next = [datetime]::MinValue } }
    # the suite's copy 0 has the plunges: cabinet only (SERVER with three copies runs the game's CPU at 0.86-0.92 of real time)
    $pin = $Suite -and $auto -and 'cabinet' -in $autoHosts
    if ($pin) { @{ Hosts = @('cabinet'); Ks = [Collections.Generic.List[int]]@(0); Ticket = 0; Said = ''; Next = [datetime]::MinValue } }

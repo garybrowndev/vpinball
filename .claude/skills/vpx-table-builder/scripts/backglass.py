@@ -11,7 +11,7 @@ hexagon grille, in the colours the ROM gives them. The game's LCD is not on it: 
 backglass.json (titles/<set>/): "root" (outside the repo), "out", "name", "screen" [w, h],
   "translite": {"file": picture, "box": [x, y, w, h]}                          where the picture lies on the screen
   "strips": [{"box": [x, y, w, h], "lamps": [first channel of each RGB LED, top to bottom]}, ...]
-  "first_id": 101 (B2S data ids), "every_ms": 100
+  "first_id": 101 (B2S data ids), "every_ms": 100, "lights": true (gen_table.py puts the script in; false: the picture alone)
 
 How the lights work. core.vbs stores each lamp's level (0..1) in Lights(n).State, and Lights() ends at 260: a small object per channel takes
 it, so nothing is polled. core.vbs calls LampCallback after every batch of lamp changes; there each LED becomes one number (hue and
@@ -26,6 +26,7 @@ import io
 import json
 import math
 import os
+import re
 import sys
 import xml.etree.ElementTree as E
 
@@ -195,9 +196,12 @@ Class BldBglLamp   ' takes a lamp's level from core.vbs, as a light would
 	Private Sub Class_Initialize : State = 0 : End Sub
 End Class
 Dim BldBglL(%(span)d), BldBglWas(%(last)d), BldBglFirst, BldBglNext, BldBglTurn
-Sub BldBglInit   ' call it at the end of the table's init: B2S Server runs by then
-	Dim i
-	If Not B2SOnALT Then Exit Sub   ' no B2S Server on this machine
+Sub BldBglInit   ' at the end of BuilderInit: B2S Server runs by then
+	Dim i, on1 : on1 = False
+	On Error Resume Next
+	on1 = CBool(B2SOnALT)   ' False: no B2S Server on this machine, or it is switched off
+	On Error Goto 0
+	If Not on1 Then Exit Sub
 	BldBglFirst = Array(%(first)s)   ' the red channel of each LED shown
 	For i = 0 To %(span)d
 		Set BldBglL(i) = New BldBglLamp
@@ -246,6 +250,21 @@ Sub BldBglShow   ' core.vbs calls it after each batch of lamp changes
 End Sub
 ''' % dict(span=hi - lo, last=n - 1, first=', '.join(str(z['lamp']) for z in g.zones), lo=lo, every=g.d.get('every_ms', 100) // PASSES, passes=PASSES, per_pass=n // PASSES, l0=LEVELS[0], l1=LEVELS[1], l2=LEVELS[2],
            white=WHITE, wn=HUES * 3 + 1, per=HUES / 6, hues=HUES, id=g.zones[0]['id'])
+
+
+def wire(path, text):
+    """the table's script with the lights in it: the block above behind BuilderInit, its start as BuilderInit's last line"""
+    g = Glass(path)
+    if not g.d.get('lights', True) or not g.zones:
+        return text
+    if 'LampCallback' in text:
+        raise SystemExit('backglass: the script uses LampCallback already, and there is only one')
+    m = re.search(r'(?ms)^Sub BuilderInit\n.*?(?=^End Sub\n)', text)
+    if not m:
+        raise SystemExit('backglass: no Sub BuilderInit in the script')
+    end = m.end() + len('End Sub\n')
+    print('backglass: the speaker lights are in the script (%d LEDs from lamp %d)' % (len(g.zones), g.zones[0]['lamp']))
+    return text[:m.end()] + '\tBldBglInit\nEnd Sub\n' + script(g).rstrip('\n') + '\n' + text[end:]
 
 
 def group(turn, n):
