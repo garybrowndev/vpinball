@@ -4,7 +4,8 @@ per toy. Toys never touch play: no collision, no hit events, `toy` on.
     python -I place_models.py <looks-models.json> <pack folder> <work folder> [--group Layout]
 
 gen_table.py can call place(pack, looks, work_dir) right after it has written table.json; it returns the part names added. The meshes and
-images stay in the work folder on SERVER ("mesh"/"image" are paths inside it): they are models of someone's toys, not for the repo.
+images stay in the work folder on SERVER ("mesh"/"image" are paths inside it): they are models of someone's toys, not for the repo. They come out
+of Blender by hand, so each has its content in its name (ready.py keep): a new one gets a new name, and older builds keep theirs.
 A model's "lit" (0..1) is how much of its own colour shows without light, as at the plates (looks_build.py, LIT).
 A toy that swings with a moving part ("hinge") is not static: its mesh is written in that part's frame, and script_lines(looks) gives the
 VBScript that turns and slides it with the motor.
@@ -17,6 +18,7 @@ import sys
 import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import ready
 import toy_cam
 import toy_mesh
 
@@ -56,8 +58,8 @@ def place(pack, looks, work_dir, group='Layout'):
     used, names = {p['model'] for p in looks['parts']}, []
     for name in sorted(used):
         m = looks['models'][name]
-        toy_mesh.read_glb(os.path.join(work_dir, m['mesh']))        # stops on a file VPX could not read
-        src = os.path.join(work_dir, m['image'])
+        toy_mesh.read_glb(ready.check(work_dir, m['mesh']))        # stops on a file VPX could not read
+        src = ready.check(work_dir, m['image'])
         image, mat = m.get('image_name', 'Toy_' + name), m.get('material_name', 'Toy ' + name)
         ext = os.path.splitext(src)[1]
         os.makedirs(os.path.join(pack, 'images'), exist_ok=True)

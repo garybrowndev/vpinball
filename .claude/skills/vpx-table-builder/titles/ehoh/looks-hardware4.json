@@ -2,7 +2,7 @@
  "_about": "Elvira's small hardware, fourth part: the spring flap between shooter lane and right orbit, which moves. Numbers only: results stay under 'root', never in git. VPX units (47.06 = 1 inch), h = height above the playfield.",
  "_gen_table": [
   "looks-ehoh.json, 'add': {\"file\": \"looks-hardware4.json\", \"by\": \"hardware\"} and 'hide' ShooterFlap: this mesh takes the place of the wall's own drawing.",
-  "After a change here: hardware_look.py build <this file>."
+  "After a change here a build makes the files anew by itself."
  ],
  "root": "F:/Spike2/builder/elvira",
  "out": "models/hardware4",

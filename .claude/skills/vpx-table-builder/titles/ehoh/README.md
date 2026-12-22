@@ -759,7 +759,7 @@ Tested on its own before that:
 
 ## M7.1 results: installed as #53 (2026-12-22, 5:55 AM)
 
-The first build with artwork. **`[__]`** = the backglass on the cabinet's own screen, still being checked.
+The first build with artwork.
 
 - **Installed:** r195m71, commit `9da585b45`, sha256 `6DE634D4...2EBE`; all four files on the cabinet have the build's hashes. Load check: no script errors, NVRAM restored.
 - **Tested:** r194m71, the same table with the test harness (spec, generator, looks and backglass hashes equal), with real randomness. VPW physics on, no script errors.
@@ -775,7 +775,7 @@ The first build with artwork. **`[__]`** = the backglass on the cabinet's own sc
 | Light | One plan for the whole table (`looks-light.md`): five large fills, weaker reflection and bloom, no colour table. Inserts at 0.5 | `check_light.py`: 19 of 19 inside their limits, on SERVER and on the cabinet (r187m71, inserts still at 1.0). Not run again on this build |
 | Speed at 4K on the cabinet | Screen-space reflections off, ambient occlusion for still parts only | r194m71: 99 % of the frames within **3.98 ms** in a game (12,283 frames, highest 5.06) and 4.91 in the lamp show while booting; limit 6.1, none late. Between the two, with the lamps off and no game yet, one frame of 830 was late (7.89). #51 without art 4.85 |
 | Lamps | 164 light parts on 123 lamps (156 on 120): back panel 175, 193, 194 are new | 164 of 164 lit (`suite1`), none out of place against this build's own `lights-p22.json`. `suite1\lamps.txt` says 5 are: the test ran with an older lights file, from before `0da9ba1ec` moved 144 to 148 |
-| Backglass | The LE's translite, a still picture, `<table>.directb2s`. The 12 speaker lights are off: they cost 0.26 ms a frame, the limit was 0.1 (`backglass.json`) | Shown in a copy of the cabinet's own B2S program on SERVER (`b2s_check.py`). On the cabinet's third screen with this table: [__] |
+| Backglass | The LE's translite, a still picture, `<table>.directb2s`. The 12 speaker lights are off: they cost 0.26 ms a frame, the limit was 0.1 (`backglass.json`) | Shown in a copy of the cabinet's own B2S program on SERVER (`b2s_check.py`). On the cabinet with this table: all three screens seen (2026-12-22) |
 | Right ramp's return | Rises from 96 to 105.5 (fell from 91 to 82) | Section below: the timings match the real ones, at most 0.01 s outside |
 | Left ramp's return | 120 to 124, then 104 at the cup (118 to 102) | Section below |
 | Left ramp's chute | As p17 draws its walls: 126 wide at the flap, 86 at y 402, 64 at y 283 (was 110 to 79) | Section below: 65 of 65 rolling balls clean |
@@ -1329,6 +1329,46 @@ a 24 V gear motor, a 5 V mini gear motor (each: start, run, stop) and a lid's cl
 - Not measured: the frame time with them. In cscript a tick of 10 ms costs about 0.08 ms with one ball and all motors turning, 0.056 before.
 - Evidence: `build\motsnd1q\mech1\run0\at.log` (`SNDT` lines), `build\motsnd1q\proof`. To listen without the table: `build\motsnd1\motors-demo.wav`, the motors 20 dB louder than on the table, the lid 10. Never install motsnd1q.
 
+## After M7.1: softer flippers at 73, a shorter bat, the waiting ball in its place (2026-12-22, for the next version; test builds r175se88, r175se6, r190fp, r198fp)
+
+| | M7.1 | Now | Why |
+|:--|:--|:--|:--|
+| Bounce while the bat swings (`table.stroke_elasticity`) | 0.88 | 0.6 | Five equal shots leave 0.3 degrees apart instead of 1.5 (middle of 19 aims) |
+| Raised angle | 72 | 73 | Nearer to the video (72.8 to 75.8, error about 2); possible only with the softer swing |
+| Bat length | 118 | 116.5 | Three real bats end 127.3, 127.6 and 128.8 from the pivot; ours 128.3, the manual's drawing 129.6 |
+| Waiting ball, y | 2015 | 1895 (+-5) | The plunger's tip ends at y 1920 (photos and manual p43); the ball had been waiting under the cover |
+| Plunger `speed_fire` | 180 | 174 | 120 units less way up; at 180 the top-lane pull went to the back door |
+
+**The angle.** Left ramp backhand, left flipper at 5 to 11 % of the bat, over the top, real randomness, on the cabinet:
+
+| Raised angle | 0.88 | 0.6 | 0.6, by aim: 5, 6, 7, 8, 9, 10, 11 % (of 7) |
+|--:|--:|--:|:--|
+| 72 | 28 of 49 | 39 of 49 | 7 7 7 7 7 0 4 |
+| **73** | 17 of 47 | **32 of 49** | 6 7 6 7 5 1 0 |
+| 74 | 16 of 49 | 27 of 49 | 2 7 6 7 5 0 0 |
+
+- By the old rule (nearest to the video with the backhand at about half) 74 would just pass. The video can't tell 73 from 74, so 73 was taken (agreed with the coordinator).
+- 5 % is an edge: on the combined table (r198fp, 73) it made 0 of 5, 5.5 to 7 % 17 of 19, 9 and 10 % 16 of 17. So "73 keeps the 5 % aim" did not hold there.
+- At all three angles a ramp ball crosses the held bat (10 of 10) and the tap passes work (72: 9 of 9, 73 and 74: 6 of 6). Live catch and cradle with 0.6 were tested at 72 only; the proof run `pfon1` does them at 73.
+
+**The aims** are in `aims-next.json`, each with the stretch that works and its counts. Every aim was measured again on r198fp:
+what 118 / 116.5 predicted was up to 2.5 % off, because the angle moved them too (house 49.5, not 52). For Sale now has a good aim: 10 of 10 at 57.5 and 58 % (M7.1's suite: 2 of 10).
+Narrow ones: garage 62.5 % (5 of 5; 62 and 63 5 of 8), target 27 at 83 %.
+
+**Right ramp backhand: 22.5 %** (22 to 23 % made 8 of 10 in r206m72's suite with real randomness; 21.5 and 23.5 none). The spec's start of 5 % was wrong for every build since M6.9.
+- **It hangs on the direction alone.** The ball goes up when it leaves the right bat between about 2.6 and 3.6 degrees to the right: 21 of 29 tries there, 0 of 72 outside (M6.11, M7.1, M7.2, aims
+  of 10 to 40 %, speed 44 and more). To the left of that it passes the ramp, to the right it hits target 74.
+- The window is about 8 ms long, as long as the right loop's and the normal right ramp's (8 and 7). So by timing it is no harder than those. Gary says about 1 in 10 on the real one, and on video
+  9 of 9 made right ramps came from the left bat (rules.md V12). It stays "not required"; if he makes it too often, that is the thing to look at.
+
+**Plunges** (r198fp, 4 each): 47 back through the spinner, 49 and 50 the same, 51 and 52 top lanes, 54 and 56 back door, 62 all the way round. Speeds at y 900: 12.9, 15.9, 17.7 and
+22.4 for 47, 51, 54 and 62 (M7.1: 12.8, 15.9, 18.0, 23.0). Skill shot: 4 of 4 first balls into a top lane, lamp 183 each time.
+
+**The gap between the bats** grows from 91.2 to 93.8 (1.4 mm). One degree of rest angle moves it by 2.2, and the two bats of one real machine differ by 1 degree.
+
+The drawn bats (`looks-hardware.json`, kit `bat`) must have the length of the solid ones; the generator stops if not. Their meshes are in `models/hardware1b-bat1165`.
+Evidence: `F:\Spike2\builder\elvira\build\` r175se88 and r175se6 (`cmain`, `ctrunk`), r161se6rr\cfeel, r162se6e73\cbk, r162se6e74\cbk74, r190fp\plunge, r198fp (all tags); every run at game speed 1.00, no script errors.
+
 ## After M7.1: the outlanes as measured (2026-12-22, test builds r195a, g, t, m, b and r196ol)
 
 **The fault:** the dividers between inlane and outlane started at y 1485, 64 below the inlane posts. A ball is 50 wide. In 535 test logs 231 different balls went down an outlane, and
@@ -1395,3 +1435,31 @@ round wall off its middle, ran round it and left through the open side at up to 
 
 A ball that stopped on the left ramp over the lock's box was logged as "LOCK garage in". The box has a height limit now (`lock_watch.max_height`, default 30). Twelve balls that stop there: the old
 script logged 11 of them, the new one none. All 7 real garage locks of the same test were still seen and let go (r195k, r198old, r198new).
+
+## After M7.2: the openings between the parts (2026-12-22, on paper; nothing changed yet)
+
+**Left orbit entrance: it is right.** The missed shots touch the foam pad on the end of `LeftOrbitLowerGuide`, at 130, 648. The pad lies where p17, p38 and both overhead photos have it, and so does the
+outer wall opposite (p38 and photos; p17 doesn't show it). The opening is 80 wide, on the machine too.
+
+- **What decides is how far the ball passes from the pad.** 162 logged shots at 76.5 %, flippers up to M7.1: all 150 that cleared the pad or overlapped it by less than 10 went round, all 11 that
+  overlapped it by more missed (one more went far wide). They passed 15 from the pad and 47 from the trunk's corner on average, so the aim was right of the middle.
+- **The four misses of r202, r203 and the control r203k are one and the same shot**, 11 to 15 into the pad. 15 of 18 against 11 of 12 is chance (Fisher's test: p = 0.63).
+- **With the new flippers the aim is in the middle:** at 77.5 to 79.5 % 15 of 15 went round (r198fp), 38 from the pad and 29 from the corner on average.
+
+**The whole table, `check_gaps.py`** (79 openings up to 110 wide that a ball gets to):
+
+- **No way through that the machine doesn't have is left.** Control: on M7.1's spec the script lists both outlane gaps, 64 and 63 wide. What it still lists as "not drawn" are five places where the figure
+  is covered or misread: three in the garage loop (p38's own lines agree with the spec there) and two under the bottom pop's cap.
+- **No opening is narrower than drawn where it matters.** Under the bats the apron's edge is straight and the drawn one is curved, 8 lower at most; a ball there is lost anyway.
+- **The slingshots are too thin.** `LeftSlingShot` and `RightSlingShot` run through the middles of their posts. The rubber stands 14.7 outside them (p17, both photos at height 25, `looks-hardware.json`).
+
+| | Today | With the measured rubber |
+|:--|:--|:--|
+| Inlane mouth, inlane post to sling, left and right | 76.5 and 75.1 | 63.2 and 60.2 |
+| Inlane beside the sling | 70.6 and 72.6 | 58.9 and 59.4 |
+| Sling's lower end to the lane guide | 84.5 | 68.4 and 67.6 |
+
+- In 21 test logs 1,711 balls came within the rubber's reach on the kicking sides. **314 of them (18 %) went through the place where the rubber is** without turning, 43 of those on their way up.
+- **Proposal for the next version**, both walls with 17 points, the kicking edge is point 6 to 7: `review/openings/sling-proposal.json` in the work folder. To test: sling hits and their strength, the
+  way through both inlanes, and both ramps' cups. The left cup drops its ball 27 from the new wall, and a ball needs 25.
+- **Not settled:** a small bracket behind the crypt at 735 to 790, 435 to 465 (p38). It is drawn over the pop's cap, so it is probably above the ball; the crypt's roof hides it in both photos.

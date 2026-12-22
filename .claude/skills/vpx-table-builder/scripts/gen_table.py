@@ -604,6 +604,30 @@ def inside_any_wall(spec, x, y, margin):
     return False
 
 
+def pop_start(spec, p):
+    """Where the switch sweep lets a ball at a pop go, and how fast: from straight below when there is floor, else from the nearest side that has some
+    (the draft of 2026-12-22 had a wall under two of its three pops: the ball lay in it and never touched them)."""
+    for a in (0, 30, -30, 60, -60, 90, -90, 120, -120, 150, -150, 180):
+        u, v = math.sin(math.radians(a)), math.cos(math.radians(a))
+        if not any(inside_any_wall(spec, p['x'] + d * u, p['y'] + d * v, 24) for d in (70, 70 - (70 - 25 - p.get('radius', 45)) / 2)):
+            return (p['x'] + round(70 * u), p['y'] + round(70 * v), round(-5 * u, 1) + 0.0, round(-5 * v, 1) + 0.0) if a else (p['x'], p['y'] + 70, 0, -5)
+    return p['x'], p['y'] + 70, 0, -5
+
+
+def lane_start(spec, p):
+    """Where the switch sweep lets a ball at a rollover go, and how fast: 45 above it, nearer when a wall is there, else from the first side that has floor,
+    toward the switch. A ball that starts in a wall is pushed through it (left loop of the draft, 2026-12-22). A ramp's switch and a hole's are left as they were."""
+    x, y = p['x'], p['y']
+    if p['type'] == 'trigger' and not p.get('surface') and inside_any_wall(spec, x, y - 45, 20):
+        for d in (35, 28):
+            if not inside_any_wall(spec, x, y - d, 20):
+                return x, y - d, 0, 3
+        for a in (s * k for k in range(15, 181, 15) for s in (1, -1)):
+            u, v = math.sin(math.radians(a)), -math.cos(math.radians(a))
+            if not any(inside_any_wall(spec, x + d * u, y + d * v, 22) for d in (45, 25)):
+                return x + round(45 * u), y + round(45 * v), round(-5 * u, 1) + 0.0, round(-5 * v, 1) + 0.0
+    return x, y - 45, 0, 3
+
 def covered(spec, x, y, top=112):
     """Is a raised wall or a ramp over a ball at x,y, lower than `top`? (a ball lifted 60 reaches 110)"""
     for p in spec['parts']:
@@ -1482,11 +1506,11 @@ def build_script(spec, autotest=False, real_random=False):
                 r = math.radians(p.get('rot', 0)); nx, ny = -math.sin(r), math.cos(r)
                 items.append((p['name'], p['x'] + nx * 50, p['y'] + ny * 50, -nx * 6, -ny * 6))
             elif t == 'trigger' or p.get('role') == 'vuk':
-                items.append((p['name'], p['x'], p['y'] - 45, 0, 3))
+                items.append((p['name'], *lane_start(spec, p)))
             elif t == 'spinner':
                 items.append((p['name'], p['x'], p['y'] + 45, 0, -10))
             elif t == 'bumper':
-                items.append((p['name'], p['x'], p['y'] + 70, 0, -5))
+                items.append((p['name'], *pop_start(spec, p)))
             elif t == 'wall' and p.get('sling'):
                 a, b = (p['points'][i] for i in p['sling'])
                 mx, my = (a[0] + b[0]) / 2, (a[1] + b[1]) / 2
@@ -2209,6 +2233,9 @@ def main(spec_path, tpl_dir, out_dir, work_dir, *flags):
         log, n = apply_light.apply(out_dir, os.path.join(os.path.dirname(os.path.abspath(spec_path)), looks['light']),
                                    os.path.join(os.path.dirname(os.path.abspath(spec_path)), tb['lights_file']))
         print('light plan: %d values changed, lights: %s' % (len(log), n))
+    if looks:   # which ready-made sets this build is made of (ready.py list)
+        import ready
+        ready.note(work_dir, os.path.join(os.path.dirname(os.path.abspath(out_dir)), 'ready.txt'))
     if TEST_ITEMS:   # beside the pack, not in it: the caption window over a running test reads it
         with open(os.path.join(os.path.dirname(os.path.abspath(out_dir)), 'test-items.json'), 'w', encoding='utf-8') as f:
             json.dump(TEST_ITEMS, f, indent=1)
