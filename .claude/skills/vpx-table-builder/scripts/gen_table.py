@@ -49,6 +49,7 @@ ZCOL = {
     'zCol_Metal': (0.4, 0, 0.2, 0),
     'zCol_Plastics': (0.42, 0, 0.3, 0),
     'zCol_Wood': (0.4, 0.1, 0.3, 0),
+    'SpringSteel': (0.1, 0, 0.2, 0),   # ours, not VPW's: a thin guide or diverter blade that gives, so the ball hugs it
 }
 # Opt-in VPW physics: spec "table": {"physics": "vpw"} (absent: none of this, the pack is what it was without it).
 # m7-physics-plan.md steps 2-3. [VPWS:n] = the VPW ROM Example Table 1.7 script.vbs line n
@@ -250,7 +251,9 @@ def make_part(tpl_dir, p):
         h = float(p.get('height', 50))
         part['height_top'] = h
         part['droppable'] = bool(p.get('mech'))   # a wall a coil raises or drops (a post): spec 'mechs'
-        part['height_bottom'] = 0.0
+        # 'height_bottom': a raised part (a landing, a guide on it): balls on the playfield pass under it from 50 up
+        part['height_bottom'] = float(p.get('height_bottom', 0))
+        part['is_bottom_solid'] = bool(p.get('bottom_solid', False))   # a ceiling: a ball under it bounces off its underside
         part['visible'] = bool(p.get('visible', True))
         part['side_visible'] = part['visible']
         m = p.get('material', 'Plastic White') if part['visible'] else ''
@@ -558,7 +561,7 @@ def inside_any_wall(spec, x, y, margin):
                 return True
         return False
     for p in spec['parts']:
-        if p['type'] == 'wall':
+        if p['type'] == 'wall' and p.get('height_bottom', 0) < 50:   # a raised wall is over a ball on the playfield
             poly = guide_outline(p['guide'], float(p.get('thick', 8))) if 'guide' in p else p['points']
             if inside(poly) or near(poly):
                 return True
@@ -710,7 +713,7 @@ def reachable(spec, seed, cell=12, margin=20):
     W, H = spec['table']['width'], spec['table']['height']
     shapes = []   # (bbox, polygon or None, post x, y, r)
     for p in spec['parts']:
-        if p['type'] == 'wall' and p.get('collidable', True):
+        if p['type'] == 'wall' and p.get('collidable', True) and p.get('height_bottom', 0) < 50:
             poly = [q[:2] for q in (guide_outline(p['guide'], float(p.get('thick', 8))) if 'guide' in p else p['points'])]
             xs, ys = [q[0] for q in poly], [q[1] for q in poly]
             shapes.append(((min(xs) - margin, min(ys) - margin, max(xs) + margin, max(ys) + margin), poly))

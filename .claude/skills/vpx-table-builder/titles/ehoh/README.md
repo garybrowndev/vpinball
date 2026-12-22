@@ -385,6 +385,16 @@ small ball model) and the manual's drawings (`m6-mechs-notes.md`), not from gues
 - **Plunges:** plunger `speed_fire` 180 (was 240). By how far the ball goes back with the plunger (full is about 67): up to 50 it falls back through the spinner, 50.5-52 a top lane, 53-55 the back door, 57 and more round to the left orbit (r90te on the cabinet). At 240 no pull reached the top lanes. The setting also scales the cabinet's real plunger, whose feel only Gary can judge.
 - **Test harness:** real flipper shots are checked for getting in, going round and hits on the way (`flipper_shots.checks`); placed balls carry spin; plunges pull to a depth (lessons 69, 70).
 
+### House and trunk (M6.9, from rules.md D2, D3, D7, D10, D11)
+
+- **Stairs:** their line comes from the drawn rails (p17, p38) and leans left at the top. The old line was the house roof's.
+- **Landing and diverter:** the stairs end on a raised steel landing (p38), 75 high; orbit balls pass under it. Diverter DOWN: a curved blade turns the ball left, it drops off the landing's left edge into the left orbit, over 32, and comes down to the left flipper. Diverter UP: the ball runs on through the back panel into the lock (54).
+- **Released ball (coil 15):** the lock ramp (5.36 item 26) runs right behind the back panel and ends at x ~590. The ball comes out there, rolls off the closed control gate into top lane 63 and the pops. Gary remembered the left orbit; the manual and two video times (rules.md V2, V3) say right.
+- **Trunk mouth:** at floor level the trunk's back end is open to the playfield, between the end of the left orbit's wall and the sleeve post by target 27 (p38; Stern photos da023d5c, 89847500, b03fc639). A lucky ball that rolls in and stays locks there with the lid shut.
+- **Trunk eject (coil 11):** out of that mouth, up and right along the drawn slot, toward the pops. The designers say the same on the reveal stream (R4, 22:13).
+- **Estimates:** landing 75 high (5.30 side view), roof 140, eject speed 30. No source gives the last two.
+- **Proof (r105hs, three separate games, placed balls at real flipper speeds 33-48):** lit house 43, 54, coil 15, 63 and the pops 3 of 3. Unlit house 43, 32 in 9 of 9 (3 per game: from the left flipper, the right flipper, and a slower one). A weak shot (18) back down the stairs 3 of 3. Two lucky trunk balls 28 then 29, lid shut, 3 of 3 games; coil 11 then fired once per ball.
+
 ## Lamps and LEDs (2026-12-21), in test (not installed)
 
 Every playfield lamp is placed, coloured and lit by the ROM: 120 lamp numbers. `lights-p22.json` holds the data.
