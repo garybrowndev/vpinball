@@ -49,7 +49,7 @@ Switches are in the order the ball should close them. `→` is "then". Return = 
 | Hand of Fate targets (`right 3-bank`) | Left | 89, 90, 91 | - | Back to the playfield | B [R6, R7] |
 | House gargoyles | Either | 45, 46 | - | Fast and hard to control, often toward the middle | B [R6] |
 | Crypt gargoyles | Left | 74, 75 | - | same | B [R6] |
-| For Sale target (no spec shot) | Left | 68, then often the pops | - | Into the pops' entrance, right of the house | B [R5, R6] |
+| For Sale target (`for sale target`; the game and players call it **Wild Market Value**) | Left | 68, then often the pops | - | Into the pops' entrance, right of the house. A narrow shot: see the README, "For Sale target, measured" | B [R5, R6]; [R5, 4:30]: a little wider than a normal standup, at 45 degrees, hit from the left flipper, matters little before the final mode |
 | Trunk sneak-in (no spec shot) | none: a lucky bounce | 28 without 34 or 35 | - | Ball locked, counts as a trunk lock | A [R2 v0.95, v1.00], B [R1, R4-R7] |
 
 ### Plunges (the ROM opens the control gate, coil 19, on every plunge)
@@ -201,7 +201,7 @@ Compared with `spec.json` on `claude/builder-m69` at `4678f51db` and the `suite`
 | **D9** | Left ramp only from the right, right ramp only from the left | Both can be backhanded | Add as "possible", not required |
 | **D10** | The trunk takes a ball only from the ramp, with coil 10 on | A lucky bounce from the playfield also locks, with the lid shut. Stern has rules for it | Add an opening at playfield level that reaches 28 |
 | **D11** | Trunk eject (coil 11) puts the ball on the ramp return, then the left inlane | On the stream someone says it kicks out toward the pop bumpers [R4, 22:13]. Video V7: 5 of 5 across the playfield toward the pops | **Settled 2026-12-21.** Kick about 50 degrees right of straight up, 30 to 40 units per 10 ms, nothing solid in the way |
-| **D12** | No shot tests target 68 | It is the last shot of the game's final mode, and is hit from the left flipper [R5] | Add a left-flipper shot at 68 |
+| **D12** | No shot tests target 68 | It opens and ends the game's final mode (a 30 s hurry-up on it first, the last jackpot at the end) [R2 v1.11.0; A], and is hit from the left flipper [R5]. One player with only this shot left had it within about 40 s [R18, 71:32 to 72:13; C] | Done: suite shot `for sale target`. The gap to it is as narrow as drawn (README, "For Sale target, measured") |
 | **D13** | The ROM probe says the gate always stays open 3.117 s | It shuts early when 32 closes; the probe never closed 32. In 105 cases the gate shut within 0.15 s of 32 | Correct the note in `m6-rom-probe.md` |
 
 ## 5. Sources
