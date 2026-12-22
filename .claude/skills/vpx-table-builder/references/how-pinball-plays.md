@@ -403,6 +403,7 @@ there for a reason.
 1. **The game's readme.** Stern's SPIKE 2 sets carry it: `data/*README*.TXT` inside the ROM zip (all 15 zips in
    `F:\Spike2\roms-*`, 13 titles, 2026-12-21; the three Chicago Gaming remakes have none). Search it for: gate, loop, orbit, ramp, lock, diverter, drop target,
    stuck, search, kick, plunge.
+   Its attract mode can show Stern's own tutorials, with arrows on the playfield (The Munsters does): `vpmu_view --frames` saves them.
 2. A community rulesheet, two tutorials that show the playfield, and the maker's feature list. Captions are enough for the rules; for
    paths use "Settle it on video" (section 7).
 3. **One row per shot:** flipper, switches in order, what must be hit first, where it returns, source and trust. Add a row for weak, normal

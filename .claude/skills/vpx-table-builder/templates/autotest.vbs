@@ -81,7 +81,7 @@ Dim atLastSw : atLastSw = 0
 Dim atAimOdd, atAimSkips, atAimTries, atAimCentre, atTrackRescued, atDropOn, atDropT0, atDropWhere, atDropY0, atDropSkipBack, atSuiteDone, atAimNear, atAimMoved, atAimSet, atAimReady : atAimSet = False : atAimReady = False
 ' for the second series: every judged try as Array(%, how far right of the aim point it passed, whole path made, first switch made)
 Dim atAimShots, atAimSeq, atAimWhole, atAimRepWhole, atAimSecond : atAimSeq = "" : atAimWhole = False : atAimRepWhole = 0 : atAimSecond = 0
-Dim atAimMsSeen : Set atAimMsSeen = CreateObject("Scripting.Dictionary")   ' Array(flipper, %, ms from the bat's drop to the stroke) of every try of this copy that was not bumped
+Dim atAimMsSeen : Set atAimMsSeen = CreateObject("Scripting.Dictionary")   ' Array(flipper, %, ms from the bat's drop to the stroke) of every try of this copy
 Dim atCoilOn : Set atCoilOn = CreateObject("Scripting.Dictionary")   ' coil number (text) -> on: what the game last did with each coil it holds
 Dim atAimAsk, atAimCoilOk : atAimAsk = 0 : atAimCoilOk = True   ' a shot with a ready coil: how often its first switches were closed for this try; was the coil on at the stroke
 ' A ball coming off a ramp drops through the cup at its end and rolls on to its switch: back only after 1 s on the playfield (r146nx: taken away 0.23 s
@@ -209,8 +209,10 @@ Sub ATSeed
 	If Not BldRealRandom Then Rnd -1 : Randomize 0
 End Sub
 
+Dim atByTest : atByTest = False   ' a coil handler the test itself runs (ATPost): its log line must not count as the game's coil
 Sub ATLog(m)
-	Debug.Print "AT " & FormatNumber((GameTime - atT0) / 1000, 2) & "s " & m
+	Debug.Print "AT " & FormatNumber((GameTime - atT0) / 1000, 2) & "s " & IIf(atByTest, "test: ", "") & m
+	If atByTest Then Exit Sub
 	If Left(m, 5) = "coil " And (Right(m, 5) = " True" Or Right(m, 6) = " False") Then atCoilOn(Split(m, " ")(1)) = (Right(m, 5) = " True")
 	If Left(m, 3) = "sw " And InStr(m, " off") = 0 Then atSwAt(Split(m, " ")(1)) = (GameTime - atT0) / 1000
 	If Left(m, 3) = "sw " Then   ' the suite listens to switch closures: an aim try's first switch, a drop that ends in a lock
@@ -226,11 +228,12 @@ Sub ATLog(m)
 End Sub
 
 ' ---- suite: the shot-window search (see the top of this block) ----
+Dim atAimRenew : atAimRenew = 0   ' new games started for this shot because its ready coil stayed off
 Sub AimBegin(n, am)
 	atAimName = n : atAimPhase = 0 : atAimTry = 0 : atAimPct = am(4) : atAimTries = 0 : atAimNear = 0
 	atAimMissLo = am(5) - 0.5 : atAimMissHi = am(6) + 0.5 : atAimHitMin = -999 : atAimHitMax = -999
 	atAimRep = 0 : atAimRepHits = 0 : atAimFired = False : atAimSkips = 0 : atAimOdd = 0 : atAimMsLo = 0 : atAimMsHi = 0
-	atAimMoved = 0
+	atAimMoved = 0 : atAimRenew = 0
 	Set atAimShots = CreateObject("Scripting.Dictionary") : atAimRepWhole = 0 : atAimSecond = 0
 	Set atAimRes = CreateObject("Scripting.Dictionary")   ' 2 x pct -> "H" / "M": every judged try, for the window's holes
 	If am(8) <> -999 Then atAimPhase = 4 : atAimCentre = am(8) : ATLog "AIM " & Mid(n, 5) & " fixed at " & am(8) & " %: no search, only repeats"   ' a shot that changes the game (a lock, an open lid): a search would use it up
@@ -310,7 +313,8 @@ End Function
 
 ' Another ball on the table can knock the ball while it rolls down the bat: it reaches its % too early or too late (r125m69: 97 ms
 ' for 259, 1445 ms for 615; 7 of 483 tries, each with two or three balls). Such a try says nothing about the shot, hit or miss, and is shot again. Known by
-' its time alone: more than 25 ms off the middle of this flipper's tries within 4 % (5 ms per %). Returns that middle, 0 = not bumped
+' its time alone: more than 25 ms off the middle of this flipper's tries within 4 % (5 ms per %). Returns that middle, 0 = not bumped. Thrown out tries
+' count for the middle too: with SERVER short of time, two of the first three strokes were 60 ms late, and then 48 of 67 good ones were thrown out (rs42-post)
 Function AimBumped(side)
 	Dim v, w(), n, i, t : n = 0 : AimBumped = 0
 	For Each v In atAimMsSeen.Items
@@ -326,7 +330,7 @@ Function AimBumped(side)
 	If n >= 3 Then
 		If Abs(atAimMs - w(n \ 2)) > 25 Then AimBumped = CLng(w(n \ 2))
 	End If
-	If AimBumped = 0 Then atAimMsSeen(atAimMsSeen.Count) = Array(side, atAimPct, atAimMs)
+	atAimMsSeen(atAimMsSeen.Count) = Array(side, atAimPct, atAimMs)
 End Function
 
 ' a better aim from the tries so far (lesson 84), for a first round under half and for the second series: where the shots that made the whole path passed the aim point, against where the shots at
@@ -615,6 +619,22 @@ Sub ATFreeBall(bl)
 	bl.X = atRescue(0) : bl.Y = atRescue(1) : bl.Z = bl.Radius : bl.VelX = 0 : bl.VelY = 0 : bl.VelZ = 0
 	atFreed = True
 End Sub
+' a ball the garage's post has held for 10 s and nothing else in play: the post opens for as long as the game opens it for one ball (0.38 s), and the ball
+' rolls out over its switches. Never moved by hand: VPX keeps a ball that is lifted off a switch on that switch's list, so when the same ball came back
+' switch 39 stayed open, the game missed a ball and stayed in a multiball (r155m610 suite1 run4). False = no such post, or it didn't help twice
+Dim atLet : atLet = 0
+Function ATLetOut(bl)
+	Dim w : w = BldLockWatch : ATLetOut = False
+	If UBound(w) < 10 Or atLet >= 2 Then Exit Function
+	If SolCallback(w(10)) = "" Then Exit Function
+	If atTrackUntil > 0 Then atTrackUntil = 0 : ATLog "track off " & atTrackName
+	atLet = atLet + 1 : ATLetOut = True
+	ATLog "HELD " & CInt(bl.X) & "," & CInt(bl.Y) & " after " & atLastItem & ": the test opens the post (coil " & w(10) & ")"
+	vpmTimer.AddTimer 1, "ATPost True'" : vpmTimer.AddTimer 400, "ATPost False'"
+End Function
+Sub ATPost(e)
+	atByTest = True : Execute SolCallback(BldLockWatch()(10)) & " " & CStr(CBool(e)) : atByTest = False
+End Sub
 ' A scenario's last item, or the last one before a new game: while a lock still holds a ball, its way out belongs to that item. With a
 ' second ball in play the list ended (or the slam tilt came) 0.4 s after the house caught the ball (house-final2). Up to 40 s; the house held
 ' one 28.7 s. No flips meanwhile: both flippers together skip the haunt's intro. Not in the suite: a drop is judged as soon as a lock has it
@@ -637,6 +657,9 @@ Function ATHeldWait(bl, s)
 			If atLocked.Count >= BldLockWatch()(9) Then lim = 40
 		End If
 		If s - atHeldSince < lim Then ATHeldWait = True : Exit Function
+		If atSuite And ATInLock(bl) Then
+			If ATLetOut(bl) Then atHeldSince = s - lim + 5 : ATHeldWait = True : Exit Function   ' looks again in 5 s
+		End If
 		If atSuite Then ATFreeBall bl   ' the game never let it go: report it, free it, carry on (rs4-trial: one stuck crypt ball stopped the whole run)
 	End If
 	atHeldSince = 0
@@ -759,7 +782,7 @@ Sub ATLockWatch(bl, s)
 		End If
 	ElseIf atLocked.Exists(bl.ID) Then
 		If bl.X > w(5) And bl.Y > w(6) And bl.X < w(7) And bl.Y < w(8) Then
-			atLocked.Remove bl.ID : atOutAt = s : ATLog "LOCK " & w(0) & " out: ball " & bl.ID & " at " & CInt(bl.X) & "," & CInt(bl.Y) & " (" & atLocked.Count & " locked)"
+			atLocked.Remove bl.ID : atOutAt = s : atLet = 0 : ATLog "LOCK " & w(0) & " out: ball " & bl.ID & " at " & CInt(bl.X) & "," & CInt(bl.Y) & " (" & atLocked.Count & " locked)"
 		ElseIf bl.Y > w(8) Then
 			atLocked.Remove bl.ID : ATLog "LOCK " & w(0) & " left another way: ball " & bl.ID & " at " & CInt(bl.X) & "," & CInt(bl.Y) & " (" & atLocked.Count & " locked)"
 		End If
@@ -1403,6 +1426,15 @@ Sub AutoTestTimer_Timer
 						If atAimSet And Not AimCoilOn(am(12)) And atAimAsk < 8 Then   ' the game has not answered (the trunk's lid stays shut after some sets of targets): close them again
 							AimAsk am, s : Exit Sub
 						ElseIf atAimSet Then   ' the switches that qualify this try are closed: now the ball
+							' in a multiball the game never opens the trunk: a new game, twice at most, instead of shots that can't be judged (r155m610 run4: 5 of 5)
+							If Not AimCoilOn(am(12)) And atAimRenew < 2 And BldSlamSwitch > 0 Then
+								atAimRenew = atAimRenew + 1 : atAimAsk = 0
+								ATLog "AIM " & Mid(atAimName, 5) & " coil " & am(12) & " stays off: a new game"
+								ATLog "newgame: slam tilt (" & BldSlamSwitch & ") ends this game" : vpmTimer.PulseSw BldSlamSwitch
+								Controller.Switch(swLLFlip) = False : Controller.Switch(swLRFlip) = False
+								atEnding = s : atEmptySince = 0
+								Exit Sub
+							End If
 							If Not AimCoilOn(am(12)) Then ATLog "AIM " & Mid(atAimName, 5) & " coil " & am(12) & " did not come on after " & atAimAsk & " sets of switches"
 							atAimSet = False : np = atAimPct
 						ElseIf atAimName <> tg(0) Then

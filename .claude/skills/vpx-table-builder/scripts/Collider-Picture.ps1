@@ -15,7 +15,7 @@ param(
    [Parameter(Mandatory)][string]$Rev,
    [string[]]$Area = @(),          # 'x0,y0,x1,y1' in VPX units
    [string]$Tag = '',              # folder name under build\<Rev>\colliders (default: table, or area-<time>)
-   [string]$Drawing = '',          # 1 px per unit; default: the title's manual\p38_vpx.png (drawn without ramps)
+   [string]$Drawing = '',          # 1 px per unit; default: the title's manual\pf_rubbers.png, else p38_vpx.png (Elvira's name for it): the rubber figure, drawn without ramps
    [int]$IdleSeconds = 60,
    [int]$MaxServerCopies = 3,
    [string]$Work = 'F:\Spike2\builder',
@@ -38,7 +38,7 @@ if ($build -match '^Z:|virtualpin|OneDrive') { throw "never on the cabinet's fil
 if (-not $Tag) { $Tag = if ($Area) { "area-$(Get-Date -Format HHmmss)" } else { 'table' } }
 $out = Join-Path $build "colliders\$Tag"
 if (Test-Path -LiteralPath $out) { throw "$out exists: pick another -Tag" }
-if (-not $Drawing) { $d = Join-Path $home0 'manual\p38_vpx.png'; if (Test-Path $d) { $Drawing = $d } }
+if (-not $Drawing) { $Drawing = @('manual\pf_rubbers.png', 'manual\p38_vpx.png' | ForEach-Object { Join-Path $home0 $_ } | Where-Object { Test-Path $_ })[0] }
 $spec = Join-Path $build 'spec.json'; if (-not (Test-Path $spec)) { $spec = Join-Path $skill "titles\$Title\spec.json" }
 
 Add-Type -AssemblyName System.Drawing
