@@ -16,12 +16,15 @@ The title's looks file (spec table.looks_file) names them:
   "material": {"Apron": "ApronSide"}   another material for a part of the spec (looks only: its physics stay)
 "follow": what moves or lights a part. Axis: a primitive's script property (RotX, RotZ, TransZ ...).
   {"mech": 3, "axis": "RotZ", "at": [[position, value], ...]}     a motor of the game, straight lines between the points
-  {"mech": 3, "axis": "RotZ", "stops": [[position, value], ...], "speed": 140}     a motor that only turns one way and stops at switches, where the
-      library passes them in another order than the machine does (its places are a guess): the value in degrees belongs to the stop, not to the
-      way there. "stops" starts with home, where the motor rests. The part turns upward at "speed" degrees a second: to the next value as soon as
-      the motor runs, and on from there if the game stops it at another one. A run past its first place from home, or past home, is a spin: the
-      part turns steadily, and where the game stops the spin, it turns on to that value and stays half a second before it follows what came
-      after. Several parts with the same "stops" turn as one. A library with other places one day: change the positions here
+  {"mech": 3, "axis": "RotZ", "stops": [[position, value], ...], "speed": 140, "turn_s": 4}     a motor that only turns one way and stops at
+      switches, where the library passes them in another order than the machine does (its places are a guess): the value in degrees belongs to
+      the stop, not to the way there. "stops" starts with home, where the motor rests; "turn_s" is the library's time for one turn. The part
+      turns upward, and its own next value is in front when the motor gets to the next stop. In a spin (it starts after a rest of 2 s, or runs
+      past a stop) it turns steadily in a fixed ratio to the motor, with as many whole turns on the way as come nearest to "speed" degrees a
+      second; on the first way from home in a faster ratio with which every stop is right, because the game may make for any of them first. After
+      a shorter stand it turns only to the next value and waits for the motor. If the game stops the motor at another one, it
+      turns on to that one's value and shows it for half a second at least. Several parts with the same "stops" turn as one. A library with
+      other places one day: change the positions and the time here
   {"coil": 10, "axis": "RotX", "off": 0, "on": -21.2, "ms": 100}  a coil the game holds, "ms" for the way
   {"spinner": "sw81", "axis": "RotX", "times": -1}                the angle of a spinner
   {"lamp": 138}                                                   a face that glows with a lamp: add_blend + lightmap on its light part, so VPX
@@ -306,24 +309,30 @@ class Looks:
         """a motor that only turns one way ("stops"): the Sub that keeps the angle of its parts in BldTurnA<i>"""
         home, q = w['stops'][0], sorted(w['stops'])
         up = sorted({float(b) % 360 for _, b in q})
-        step, still, long, stay = w['speed'] * EVERY / 1000., 240 // EVERY, 2000 // EVERY, 500 // EVERY           # gen_table reads the motors every 50 ms
-        gap = lambda a, b: (b - a) % 360 or 360
+        still, long, stay = 240 // EVERY, 2000 // EVERY, 500 // EVERY           # gen_table reads the motors every 50 ms
+        at = {float(b) % 360: a for a, b in q}
+        leg = {((at[y] - at[x]) % 360 or 360, (y - x) % 360 or 360) for x, y in zip(up, up[1:] + up[:1])}      # one stop on: the motor's way, the part's way
+        if len(leg) != 1:
+            raise SystemExit('looks: "stops" must lie evenly: from one value to the next up the motor always has the same way to go')
+        run, turn = leg.pop()
+        gear = min(((turn + 360 * n) / run for n in range(9)), key=lambda g: abs(g * 360. / w['turn_s'] - w['speed']))      # whole turns on top, as near to "speed" as they come
+        step = gear * 360. / w['turn_s'] * EVERY / 1000.
 
         def pick(rows, last, tab, var='v'):
             out = ['%s%s %s < %g Then\n%s\t%s' % (tab, 'If' if j == 0 else 'ElseIf', var, a, tab, do) for j, (a, do) in enumerate(rows)]
             return out + ['%sElse' % tab, '%s\t%s' % (tab, last), '%sEnd If' % tab]
-        there = []                                             # at each stop: the value, and how far a run from there may go before it is a spin
-        for a, b in q:
-            far = min(gap(a, c) for c, _ in q if c != a) if a == home[0] else gap(a, home[0])
-            there.append('BldTurnG% = {:g} : BldTurnQ% = {:g}'.format(b, far + 20).replace('%', str(i)))
-        near = [((a + c) / 2., there[k]) for k, ((a, _), (c, _)) in enumerate(zip(q, q[1:] + [[q[0][0] + 360, 0]]))]
-        nxt = [(b + .5, 'BldTurnG%d = %g' % (i, up[(j + 1) % len(up)])) for j, b in enumerate(up)]
+        near = [((a + c) / 2., 'BldTurnB%d = %g' % (i, q[k][1])) for k, ((a, _), (c, _)) in enumerate(zip(q, q[1:] + [[q[0][0] + 360, 0]]))]
+        # after a rest the game may make for any stop first: until then a ratio with which every stop gets its value, counted from home
+        sure = next(g for g in ((turn + 360 * n) / run for n in range(99)) if all(abs((b - home[1] - g * (a - home[0]) + 180) % 360 - 180) < .01 for a, b in q))
+        tick = 360. / w['turn_s'] * EVERY / 1000.
+        first = '' if sure == gear else '\t\tIf BldTurnF%d And BldTurnT%d < %g Then g = BldTurnB%d + BldTurnT%d * %.6g : w = %.6g   \' the first way from home: right at any stop\n' % (i, i, run, i, i, sure, sure * tick)
         say = """' looks: a motor that turns one way and stops at switches (looks_build.py, "stops")
-Dim BldTurnA%, BldTurnG%, BldTurnP%, BldTurnN%, BldTurnW%   ' the angle, the angle it turns to, where the motor was, for how many ticks, is it on its way
-Dim BldTurnT%, BldTurnQ%, BldTurnS%, BldTurnH%, BldTurnC%   ' how far it ran, from where on that is a spin, a spin, the angle a spin stopped at, stayed there
-BldTurnA% = @a : BldTurnG% = @a : BldTurnP% = @p : BldTurnN% = @l : BldTurnW% = False : BldTurnT% = 0 : BldTurnQ% = @q : BldTurnS% = False : BldTurnH% = -1 : BldTurnC% = 0
+Dim BldTurnA%, BldTurnB%, BldTurnT%, BldTurnP%, BldTurnN%   ' the angle, the angle at the motor's last stop, how far it ran since, where it was, for how many ticks
+Dim BldTurnW%, BldTurnS%, BldTurnH%, BldTurnC%   ' is it on its way, in a spin, the angle of a stop that is still to be shown, shown for so many ticks
+Dim BldTurnF% : BldTurnF% = False   ' standing: it was sent straight home from a stop, not one stop on; running: a spin that began at home
+BldTurnA% = @a : BldTurnB% = @a : BldTurnT% = 0 : BldTurnP% = @p : BldTurnN% = @l : BldTurnW% = False : BldTurnS% = False : BldTurnH% = @a : BldTurnC% = 0
 Sub BldTurn%
-	Dim v, g
+	Dim v, g, w
 	v = BldMechPos(@m)
 	If IsEmpty(v) Then v = @p
 	If v = BldTurnP% Then
@@ -332,38 +341,45 @@ Sub BldTurn%
 			' it stands: at a stop (the library stops a little short of it), or for 2 s anywhere. A shorter stand elsewhere is the PC, not the game
 			If BldTurnW% And ((BldTurnN% >= @n And (@here)) Or BldTurnN% = @l) Then
 @near
-				BldTurnW% = False : BldTurnT% = 0
-				If BldTurnS% Then BldTurnS% = False : BldTurnH% = BldTurnG% : BldTurnC% = 0
+				BldTurnF% = (BldTurnB% = @a And BldTurnT% < @near1) : BldTurnW% = False : BldTurnT% = 0 : BldTurnH% = BldTurnB% : BldTurnC% = 0
 			End If
 		End If
 	Else
-		If Not BldTurnW% Then   ' it starts: on to the next one
-			BldTurnW% = True : g = BldTurnG%
-@next
-		End If
+		' it starts. After a rest of 2 s, or sent home before: a spin. After a shorter stand: only on to the next stop, unless it runs past that one
+		If Not BldTurnW% Then BldTurnW% = True : BldTurnS% = (BldTurnN% >= @l Or BldTurnF%) : BldTurnF% = (BldTurnS% And BldTurnB% = @a)
 		g = v - BldTurnP% : If g < 0 Then g = g + 360
 		If g < 300 Then BldTurnT% = BldTurnT% + g
-		If BldTurnT% > BldTurnQ% Then BldTurnS% = True
+		If BldTurnT% > @far Then BldTurnS% = True
 		BldTurnP% = v : BldTurnN% = 0
 	End If
-	g = BldTurnG% : If BldTurnH% >= 0 Then g = BldTurnH%
-	v = g - BldTurnA% : If v < 0 Then v = v + 360
-	If BldTurnS% And BldTurnH% < 0 Then
-		BldTurnA% = BldTurnA% + @s
-	ElseIf v > @s Then
-		BldTurnA% = BldTurnA% + @s
+	If BldTurnH% >= 0 Then
+		g = BldTurnH%
+	ElseIf BldTurnS% Then
+		g = BldTurnB% + BldTurnT% * @gear : w = @s   ' in step with the motor: at each stop its own value is in front
+@first	Else
+		g = BldTurnB% + @next
+	End If
+	v = g - BldTurnA% : v = v - 360 * Int(v / 360)   ' how far on to there
+	If BldTurnS% And BldTurnN% < 3 And BldTurnH% < 0 Then
+		If v > 180 Then v = v - 360
+		v = v / 60 : If v > 0.7 Then v = 0.7
+		If v < -0.7 Then v = -0.7
+		BldTurnA% = BldTurnA% + w * (1 + v)
+	ElseIf v > 330 Then   ' a little too far: back, once the motor stands
+		If Not BldTurnW% Then BldTurnA% = BldTurnA% - 1 : If v > 359 Then BldTurnA% = g
+	ElseIf v > @q Then
+		BldTurnA% = BldTurnA% + @q
 	Else
 		BldTurnA% = g
-		If BldTurnH% >= 0 Then BldTurnC% = BldTurnC% + 1 : If BldTurnC% >= @c Then BldTurnH% = -1
 	End If
-	If BldTurnA% >= 360 Then BldTurnA% = BldTurnA% - 360
+	If BldTurnH% >= 0 And v <= @q Then BldTurnC% = BldTurnC% + 1 : If BldTurnC% >= @c Then BldTurnH% = -1 : If Not BldTurnW% Then BldTurnH% = BldTurnB%
+	BldTurnA% = BldTurnA% - 360 * Int(BldTurnA% / 360)
 End Sub"""
-        for a, b in (('@near', '\n'.join(pick(near, there[0], '\t\t\t\t'))), ('@next', '\n'.join(pick(nxt[:-1], nxt[-1][1], '\t\t\t', 'g'))), ('@a', '%g' % home[1]),
-                     ('@p', '%g' % home[0]), ('@here', ' Or '.join('Abs(v - %g) <= 14' % a for a in [a for a, _ in q] + [q[0][0] + 360])), ('@n', str(still)), ('@l', str(long)), ('@q', '%g' % (min(gap(home[0], c) for c, _ in q if c != home[0]) + 20)), ('@m', str(w['mech'])),
-                     ('@s', '%g' % step), ('@c', str(stay)), ('%', str(i))):
+        for a, b in (('@near\n', '\n'.join(pick(near, 'BldTurnB%d = %g' % (i, home[1]), '\t\t\t\t')) + '\n'), ('@first', first), ('@next', '%g' % turn), ('@gear', '%.6g' % gear), ('@far', '%g' % (run + 20)), ('@near1', '%g' % (run - 20)), ('@a', '%g' % home[1]),
+                     ('@p', '%g' % home[0]), ('@here', ' Or '.join('Abs(v - %g) <= 14' % a for a in [a for a, _ in q] + [q[0][0] + 360])), ('@n', str(still)), ('@l', str(long)), ('@m', str(w['mech'])),
+                     ('@s', '%.6g' % step), ('@q', '%.6g' % (1.6 * step)), ('@c', str(stay)), ('%', str(i))):
             say = say.replace(a, b)
         return say.split('\n')
-
     def script(self, text):
         for n in self.doc.get('hide', []):                 # a part that comes and goes with a motor: still solid or not as before, never drawn
             text = re.sub(r' : %s\.Visible = [^:\n]*?(?= :|\n)' % re.escape(n), '', text)

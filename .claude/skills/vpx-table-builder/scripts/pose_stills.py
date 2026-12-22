@@ -53,7 +53,9 @@ Function ATPoseMech(n)
 	If atPoseAct And n = 0 And atPose.Exists("again") Then Execute atPose("again")
 	If Not atPoseSaid And GameTime > 5000 Then atPoseSaid = True : ATPoseSay
 	If atPose.Exists("trace") And GameTime >= atPoseNext Then atPoseNext = GameTime + 100 : ATPoseTrace : If atPose.Exists("drain") Then ATPoseDrain
+	If atPose.Exists("bot") And GameTime >= atBotTick Then atBotTick = GameTime + 100 : ATBot
 	If atPose.Exists("mech" & n) Then ATPoseMech = CDbl(atPose("mech" & n)) Else ATPoseMech = Controller.GetMech(n)
+	If n = 3 And atPose.Exists("bot") Then If ATPoseMech <> atBotRaw Then atBotRaw = ATPoseMech : ATLog "M3 " & atBotRaw & " drawn " & Round(HouseTurret.RotZ, 1)   ' every 50 ms
 End Function
 ' "drain" (with a trace, in a real game): 45 s after each of the first <drain> multiballs began, its balls but one go down the drain, so the game can
 ' have the next one. A multiball begins with three balls in play; a ball the game saves and serves again is drained too
@@ -80,6 +82,76 @@ Sub ATPoseDrain
 	If n < 2 Or atPoseMulti > CInt(atPose("drain")) Or GameTime < atPoseSince + 45000 Or atPoseShut > 0 Or k < 0 Then Exit Sub
 	atDrains = Array() : atPoseShut = GameTime + 2500
 	ATLog "TRACE one of " & n & " balls drains" : ATPlace b(k), atPoseSpot(0), atPoseSpot(1) - 60, 0, 12
+End Sub
+' "bot" (with a trace, in a real game): plays toward one mode with real balls, each put in front of a shot at a shot's speed, so the game sees only
+' switches that balls close. "party": the house until three haunts were played and House Party begins (three balls or more), then the other shots;
+' the house again once the turret has run for 22 s. "attic": takes over at the third multiball (with drain=2): all shots, and the house every
+' 1.6 s while the turret turns. The motor's stands are written down (TURRET stood), and the copy quits when it has seen enough of them
+Dim atBotRaw : atBotRaw = -1
+Dim atBotTick, atBotShot, atBotK, atBotM, atBotMoved, atBotRun, atBotOn, atBotLane, atBotHouse, atBotStood, atBotSaid, atBotMulti, atBotEnd
+atBotTick = 0 : atBotShot = 0 : atBotK = 0 : atBotM = -1 : atBotMoved = -99 : atBotRun = 0 : atBotOn = False : atBotLane = 0 : atBotHouse = 0 : atBotSaid = True : atBotMulti = 0 : atBotEnd = 0
+Set atBotStood = CreateObject("Scripting.Dictionary")
+Function ATBotRow(n)
+	Dim r : ATBotRow = Empty
+	For Each r In atTargets
+		If r(0) = "shot:" & n Then ATBotRow = r
+	Next
+End Function
+Sub ATBot
+	Dim s, b, i, n, k, m, r, w, o, names : s = (GameTime - atT0) / 1000
+	If atStep < 3 Or atEnding > 0 Then Exit Sub
+	m = BldMechPos(3) : If IsEmpty(m) Then m = 0
+	If m <> atBotM Then
+		If s - atBotMoved > 4 Then atBotRun = s : ATLog "BOT the turret starts from " & atBotM
+		atBotM = m : atBotMoved = s : atBotSaid = False
+	ElseIf Not atBotSaid And s - atBotMoved > 0.6 Then
+		o = 60 - (CInt(m / 90) Mod 4) : atBotSaid = True : atBotStood(o) = atBotStood(o) + 1
+		ATLog "TURRET stood at " & m & " = switch " & o & " (" & atBotStood(o) & "), drawn at " & Round(HouseTurret.RotZ, 1)
+	End If
+	b = GetBalls : n = 0 : k = -1
+	For i = 0 To UBound(b)
+		If b(i).X >= 850 And b(i).Y > 1700 Then
+			If Abs(b(i).VelY) < 0.5 And s > atBotLane + 4 Then atBotLane = s : Controller.Switch(swLaunch) = True : vpmTimer.AddTimer 200, "Controller.Switch(swLaunch) = False'"
+		ElseIf Not ATInLock(b(i)) Then
+			n = n + 1
+			If Not ATRestSpot(b(i)) And b(i).Y > 600 And b(i).Z < 60 Then
+				If k < 0 Then
+					k = i
+				ElseIf b(i).Y > b(k).Y Then
+					k = i
+				End If
+			End If
+		End If
+	Next
+	If atPose("bot") = "attic" And atPoseMulti < 3 Then Exit Sub
+	If n >= 3 And atBotMulti = 0 Then atBotMulti = s : ATLog "BOT " & atPose("bot") & " began: " & n & " balls"
+	If UBound(b) < 0 Or atBallSince < 0 Then Exit Sub
+	atBallSince = s : atNextFlip = s + 3   ' the test script's own list waits
+	If atBotEnd > 0 Then
+		If s > atBotEnd Then atBotEnd = s + 99 : ATLog "BOT done" : QuitPlayer 2
+		Exit Sub
+	End If
+	o = IIf(atPose("bot") = "attic", 1, 2)
+	If atBotMulti > 0 And atBotStood(57) >= o And atBotStood(58) >= o And atBotStood(59) >= o And atBotHouse >= 6 And s > atBotMoved + 8 Then atBotEnd = s + 6 : Exit Sub
+	If k < 0 Then Exit Sub
+	w = (s - atBotMoved < 2)   ' the turret is turning, or stands for a moment on its way
+	If atBotMulti = 0 Then
+		If s < atBotShot + 6 Then Exit Sub
+		names = Array("house")
+	ElseIf w And (atPose("bot") = "attic" Or s > atBotRun + 22) Then
+		If s < atBotShot + IIf(atPose("bot") = "attic", 1.6, 2.4) Then Exit Sub
+		names = Array("house") : atBotHouse = atBotHouse + 1
+	Else
+		If s < atBotShot + 1.6 Then Exit Sub
+		names = Array("left orbit", "left ramp", "right ramp", "right loop", "gar", "crypt") : If Not w Then names = Array("left orbit", "left ramp", "right ramp", "house", "right loop", "gar", "crypt")
+	End If
+	atBotK = atBotK + 1 : r = ATBotRow(names(atBotK Mod (UBound(names) + 1)))
+	If IsEmpty(r) Then Exit Sub
+	For i = 0 To UBound(b)
+		If i <> k And (b(i).X - r(1)) ^ 2 + (b(i).Y - r(2)) ^ 2 < 3600 Then Exit Sub   ' another ball lies there
+	Next
+	atBotShot = s : ATLog "BOT ball " & b(k).ID & " to " & r(0) & ", " & n & " in play, turret " & m & ", drawn " & Round(HouseTurret.RotZ, 1)
+	ATPlace b(k), r(1), r(2), r(3), r(4)
 End Sub
 Dim atPoseSpot : atPoseSpot = BldDrainSpots()(0)
 Sub ATPoseDo
