@@ -129,6 +129,11 @@ Function ATTrackedBack(s)
 		If b(i).ID = atTrackID And b(i).Y < 1450 Then ATTrackedBack = ATRestSpot(b(i)) And Sqr(b(i).VelX ^ 2 + b(i).VelY ^ 2) < 0.3
 	Next
 End Function
+' the spin of a ball rolling at a fraction f of its speed (0 = none). Rolling: spin = speed / radius about the axis across the
+' path; angular momentum = 0.4 x mass 1 x radius 25 ^ 2 x that = 10 x speed
+Sub ATSpin(bl, f)
+	bl.AngMomX = -10 * bl.VelY * f : bl.AngMomY = 10 * bl.VelX * f : bl.AngMomZ = 0
+End Sub
 Function ATActive(b)
 	Dim i, best, bestT, t, s : best = 0 : bestT = 1E9 : s = (GameTime - atT0) / 1000
 	For i = 0 To UBound(b)
@@ -287,6 +292,7 @@ Sub FlipTimer_Timer
 				End If
 				If frac * 100 >= atFlipDelay Or s >= atFlipT + 2 Then
 					ATBat atFlipSide, True : atFlipStage = 2 : atFlipT = s : atItemT0 = s
+					If BldShotGate("flip:" & atFlipSide & ":" & atFlipDelay) Then BldTestGate True : vpmTimer.AddTimer 3000, "BldTestGate False'"
 					ATLog "fire " & atFlipSide & " with the ball " & Round(frac * 100) & "% down the bat (wanted " & atFlipDelay & "%)"
 				End If
 			Case 2
@@ -362,7 +368,7 @@ Sub AutoTestTimer_Timer
 						atFlipSide = Mid(tg(0), 6, 1) : atFlipDelay = CInt(Mid(tg(0), 8)) : atFlipX = tg(1) : atFlipY = tg(2)
 						ATBat atFlipSide, True : atFlip = True : atFlipStage = -1 : atFlipT = s
 					Else
-						b(a).X = tg(1) : b(a).Y = tg(2) : b(a).VelX = tg(3) : b(a).VelY = tg(4) : b(a).VelZ = 0 : b(a).Z = 25   ' on the playfield: a ball taken off a ramp kept its height and flew over the next switch (r51)
+						b(a).X = tg(1) : b(a).Y = tg(2) : b(a).VelX = tg(3) : b(a).VelY = tg(4) : b(a).VelZ = 0 : b(a).Z = 25 : ATSpin b(a), BldShotRoll(tg(0))   ' on the playfield: a ball taken off a ramp kept its height and flew over the next switch (r51)
 						atTrackID = b(a).ID
 					End If
 					If atStill.Exists(b(a).ID) Then atStill.Remove b(a).ID
@@ -375,7 +381,7 @@ Sub AutoTestTimer_Timer
 						atPlungeMs = CLng(pg) : atTrackID = -1 : atManualUntil = s + 3 + atPlungeMs / 1000
 					End If
 					' a right orbit the ROM would open the control gate for (0.06 s after switch 83): open it for the shot
-					If BldShotGate(tg(0)) Then BldTestGate True : vpmTimer.AddTimer 4000, "BldTestGate False'"
+					If BldShotGate(tg(0)) And Not atFlip Then BldTestGate True : vpmTimer.AddTimer 4000, "BldTestGate False'"
 					BldShotPrep tg(0)   ' drop targets the shot needs down (spec shots targets_down)
 					If Left(tg(0), 6) = "dwell:" Then ATTrackStart tg(0), 20 : atBallSince = s + 17   ' left alone 20 s: does it ever leave (TRAPPED check)
 					If Not atFlip Then atProbe = s + 1.5

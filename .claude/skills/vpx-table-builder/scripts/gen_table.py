@@ -1029,7 +1029,8 @@ def build_script(spec, autotest=False):
         say('End Function')
         # the gate the ROM opens (plunge_tests.rom_gate, shots with gate_open): hand-placed test balls never get it from
         # the ROM (r73), so the harness opens it the way the ROM does after a real plunge / a right orbit (M6.8)
-        gcoils = {spec.get('plunge_tests', {}).get('rom_gate', {}).get('coil')} | {s.get('gate_open') for s in spec.get('shots', [])}
+        checks = spec.get('flipper_shots', {}).get('checks', [])
+        gcoils = {spec.get('plunge_tests', {}).get('rom_gate', {}).get('coil')} | {s.get('gate_open') for s in spec.get('shots', []) + checks}
         gcoils.discard(None)
         if len(gcoils) > 1:
             raise SystemExit('test gate: one coil only, got %s' % sorted(gcoils))
@@ -1044,6 +1045,18 @@ def build_script(spec, autotest=False):
         for s in spec.get('shots', []):
             if s.get('gate_open'):
                 say('\tIf n = "shot:%s" Then BldShotGate = True' % s['name'])
+        for c in checks:
+            for q in c['at_pct'] if c.get('gate_open') else []:
+                say('\tIf n = "flip:%s:%d" Then BldShotGate = True' % (c['side'], q))
+        say('End Function')
+        # how much a placed ball already rolls (0 = slides, 1 = rolls): a real shot is about 55% rolling by the time it is where
+        # a shot starts. With friction 0.22 a ball without spin loses twice the speed (r88: the left orbit test shot)
+        say('Function BldShotRoll(n)')
+        say('\tBldShotRoll = 0')
+        for s in spec.get('shots', []):
+            roll = s.get('roll', 0.55 if s['vy'] <= -20 else 0)
+            if roll:
+                say('\tIf n = "shot:%s" Then BldShotRoll = %g' % (s['name'], roll))
         say('End Function')
         # shots with targets_down: knock those drop targets down as the ball is fired, as a first hit would. The ROM keeps a
         # hit target down (r50), so without this a shot's first run tests the raised target, later runs the open lane (r82ga)

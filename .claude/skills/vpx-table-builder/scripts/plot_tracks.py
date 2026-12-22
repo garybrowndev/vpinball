@@ -177,9 +177,22 @@ def main(log, bg, stem, spec=None):
         inside = [t for t in runs if [w for i, w in enumerate(t['sw']) if w not in t['sw'][:i]][:len(ent)] == ent]
         ok = 0
         for t in inside:
-            miss = [str(w) for w in c['expect'] if str(w) not in t['sw']]
+            miss = [str(w) for w in c.get('expect', []) if str(w) not in t['sw']]
+            if c.get('expect_any') and not any(str(w) in t['sw'] for w in c['expect_any']):
+                miss.append('any of ' + ' '.join(map(str, c['expect_any'])))
+            ml = c.get('max_step_loss')   # no single 20 ms step on the way up the lane may lose more than this (a hit on a corner)
+            if ml:
+                tp = t.get('tp', []); v = []
+                for a, b in zip(tp, tp[1:]):
+                    if 0 < b[0] - a[0] <= 0.05:
+                        v.append((math.hypot(b[1] - a[1], b[2] - a[2]) / (b[0] - a[0]) / 100, b[1], b[2]))
+                    if v and b[2] < ml['y'][0]:
+                        break   # only the way up
+                for (v0, _, y0), (v1, x, y) in zip(v, v[1:]):
+                    if v0 > 8 and v1 < (1 - ml['pct'] / 100.0) * v0 and ml['y'][0] <= y <= ml['y'][1] and y0 <= ml['y'][1]:
+                        miss.append('a hit at %d,%d (speed %.0f -> %.0f)' % (x, y, v0, v1)); break
             ok += not miss
-            print('%s %s (%s): %s' % ('FAIL' if miss else 'PASS', c['name'], t['name'], 'missing ' + ' '.join(miss) if miss else 'closed ' + ' '.join(map(str, c['expect']))))
+            print('%s %s (%s): %s' % ('FAIL' if miss else 'PASS', c['name'], t['name'], 'missing ' + ', '.join(miss) if miss else 'closed ' + ' '.join(w for i, w in enumerate(t['sw']) if w not in t['sw'][:i])))
         print('%s %s: %d of %d shots got in, %d of those went all the way' % ('PASS' if inside and ok == len(inside) else 'FAIL', c['name'], len(inside), len(runs), ok))
         fails += max(1, len(inside) - ok) if not inside or ok < len(inside) else 0
     for name, want in expect.items():
