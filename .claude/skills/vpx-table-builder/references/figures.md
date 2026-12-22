@@ -1,16 +1,19 @@
 # Reading part places from the manual's figures
 
 Until 2026-12-22 every position was read by eye off gridded crops. `scripts/read_figures.py` reads them, `scripts/draft_spec.py` makes the
-first draft of the spec and a page with a small picture of everything that still needs a look.
+first draft of the spec and a page with a small picture of everything that still needs a look. `scripts/Start-Title.ps1` runs these steps and the
+ones round them, up to a build that has been played (`new-title-runbook.md`); this page is what they can read, and how well.
 
 ```
 python -I -X utf8 scripts/manual_index.py <pdf> <work>\manual --devices <set>.csv
 python -I -X utf8 scripts/read_figures.py --pdf <pdf> --index <work>\manual\index.json --devices <set>.csv --out <work>\manual-read
 python -I -X utf8 scripts/draft_spec.py --places <work>\manual-read\places.json --pdf <pdf> --index <work>\manual\index.json ^
        --devices <set>.csv --work <work_folder> --title "<Game> (Stern <year>)" --out <work>\manual-read\spec-draft.json
+python -I -X utf8 scripts/check_floor.py <work>\manual-read\spec-draft.json --mend <work>\title\spec.json ^
+       --picture <work>\manual\pf_switches.png --out <work>\start\floor.png
 ```
 
-Then open `<work>\manual-read\look.html` and `walls.png`, correct the draft, copy it and its `-lights.json` to `titles/<set>/`.
+Then open `floor.png`, `<work>\manual-read\look.html` and `walls.png` and correct `<work>\title\spec.json` (its `-lights.json` lies beside it).
 Everything in `manual-read` shows Stern's drawings: it stays in the work folder.
 
 ## What it reads, and how sure it is
@@ -60,8 +63,7 @@ up with the switch figure by themselves (Elvira: median miss 0.4 to 0.5 units on
 - **It is one manual, and the tool was made on it.** The inserts' places in the spec came from the same drawing, so 0.1 means "the same circle", not
   a second measurement. Expect worse on the next manual, and run `check_figures.py` again once its spec is done.
 - The draft itself: all 17 lines of milestone 1 filled in and 13 of the 19 devices of milestone 2; script check and `-Convert` pass without a
-  change by hand. The draft before this one was played on SERVER on 2026-12-22: it served, both flippers worked, all 10 basic checks passed
-  (`F:\Spike2\builder\ehoh-draft\run1`). **The one with the opened floors has not been played yet.**
+  change by hand. Played on SERVER the same day (`new-title-runbook.md`, last section).
 
 ## With less to go on
 
@@ -73,10 +75,12 @@ up with the switch figure by themselves (Elvira: median miss 0.4 to 0.5 units on
 ## Known gaps
 
 - **Heights, ramps, toys, gates, holes** are not on these figures. Assembly pages and photos: `assets.md`.
-- A ramp's flap or a toy drawn across a way closes it. The page lists every floor a ball could lie on and doesn't get to.
+- A ramp's flap or a toy drawn across a way closes it. The page lists every floor a ball could lie on and doesn't get to. What else was drawn over a
+  floor (a pop's cap, a line, a plate, the wall before a target) `figure_floor.py` opens while reading; `check_floor.py` looks once more at the finished
+  draft, with the ball's real size, and `--mend` clears what is left. Each opening is a guess with its reason in `src`.
 - Under a pop's cap the figure shows nothing: a wall that runs on under it is missing in the draft.
 - The slings' corners sit at screws near the plastic's corners, which are not always the rubber's posts: on Elvira 9 to 23 units from the spec's.
-  Most of that was the spec: its slings ran through the posts' middles (lesson 108).
+  Most of that was the spec: its slings ran through the posts' middles (lesson 110).
 - Walls are named `Solid_01` and up, one outline for everything that hangs together, 50 high. The guides that hand the ball to a flipper still have to be
   computed from the bat (retro M3), not taken from here.
 - The shooter lane's switch goes to the ball's resting place, not to its drawn slot.

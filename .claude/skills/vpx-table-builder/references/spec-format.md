@@ -23,6 +23,7 @@ aspect makes it (`manual_index.py` prints both).
 | `flipper_eos` | yes | `left`, `right`, for the lower pair |
 | `unplaced` | no | devices without a position (`new_title.py`); not built, counted as MISSING |
 | `opened` | no | what `read_figures.py` took out of the read walls, and where; a record, nothing reads it |
+| `mended` | no | what `check_floor.py --mend` opened in a draft's walls, and where: each one is a guess to look at |
 | `shots`, `test`, `flipper_shots`, `suite`, `plunge_tests` | no | tests: SKILL.md. Without `suite.shots` the suite starts with the basic check |
 | `mechs`, `locks`, `motors`, `flaps` | no | from M5 on. `mechs` kinds: `post`, `drop_reset`, `gate`, `magnet` |
 
@@ -46,7 +47,10 @@ A table plays a whole game with these. Names in **bold** are fixed: the generato
 | BallRelease | `kicker` | `role: trough_exit`, `enabled: false`, about 55 above the ball's resting spot, `kick_angle` 180, `kick_force` 1: the ball has to roll onto swPlunger (lesson 55) |
 | Drain | `kicker` | `role: drain` in the tip of the apron, with `fit_ok: "<why>"`: it lies between the apron's walls and the geometry check stops there otherwise |
 | LeftOutDrain, RightOutDrain | `kicker` | `role: drain`, under the outlanes |
+| one-way gates | `gate` | `x`, `y` (middle), `rotation`, `length` (80), `two_way: true` for a gate that swings both ways, `bracket: false` when its posts would stand in the ball's way (lesson 57). VPX blocks on only about half of the length. Not needed for M1: a draft leaves the way open and lists the gate under `unplaced` |
 | **PinMAMETimer**, **PulseTimer** | `timer` | `interval` 1, `enabled` false. Without them the game stops or gets no switch (VPMU README) |
+
+`scripts/check_floor.py <spec.json>` tells in half a minute, without a build, which of these parts no ball gets to and where one would rest.
 
 Before the first build: every wall that hands the ball to a flipper ends where the flipper's own top edge starts (computed, not traced:
 retro M3), and no pocket is narrower than a ball.

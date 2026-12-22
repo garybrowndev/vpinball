@@ -8,7 +8,7 @@
 #   8. -AutoTest: load check, a short run (Play-Test -Tag loadcheck); a script Runtime error in its log fails the build
 #   Step 2 also fails on a script-level name that hides a VBScript built-in (atN = Atn: names ignore case)
 param(
-   [Parameter(Mandatory)][string]$Title,            # folder under titles/, e.g. ehoh
+   [Parameter(Mandatory)][string]$Title,            # folder under titles/, e.g. ehoh; or the full path of a title folder anywhere (a draft outside git)
    [Parameter(Mandatory)][string]$Rev,              # r1, r2 ... never reused
    [switch]$AutoTest,                               # test build: the AUTOTEST harness, " AUTOTEST" in the file name
    [switch]$Physics,                                # with -AutoTest: only the physics test items (spec test.physics) + flipper shots
@@ -17,16 +17,17 @@ param(
    [string]$SpecOf = '',                            # an earlier build's revision: build ITS spec with today's generator and test script (the reference of Test-SamePlay.ps1)
    [int]$LoadSeconds = 45,                          # step 8's run: load errors show in the first seconds
    [string]$Work = 'F:\Spike2\builder',             # SERVER work root, outside the repo (manual art, builds)
-   [string]$Template = (Join-Path (git rev-parse --show-toplevel) 'src\assets\exampleTable.vpz')
+   [string]$Template = (Join-Path (git -C $PSScriptRoot rev-parse --show-toplevel) 'src\assets\exampleTable.vpz')
 )
 $ErrorActionPreference = 'Stop'
 $skill = Split-Path $PSScriptRoot
-$spec = Join-Path $skill "titles\$Title\spec.json"
+$titleDir = if ([IO.Path]::IsPathRooted($Title)) { $Title } else { Join-Path $skill "titles\$Title" }
+$spec = Join-Path $titleDir 'spec.json'
 $s = Get-Content $spec -Raw | ConvertFrom-Json
 if ($SpecOf) {   # in a copy of the title's folder: the generator reads the files beside the spec (lights, sounds, looks)
    $old = Join-Path $Work "$($s.table.work_folder)\build\$SpecOf\spec.json"; if (-not (Test-Path -LiteralPath $old)) { throw "no spec.json in build $SpecOf" }
-   $tmpTitle = Join-Path ([IO.Path]::GetTempPath()) "spec-of-$Rev-$PID\$Title"; New-Item -ItemType Directory -Force (Split-Path $tmpTitle) | Out-Null
-   Copy-Item -LiteralPath (Join-Path $skill "titles\$Title") -Destination $tmpTitle -Recurse; Copy-Item -LiteralPath $old -Destination (Join-Path $tmpTitle 'spec.json') -Force
+   $tmpTitle = Join-Path ([IO.Path]::GetTempPath()) "spec-of-$Rev-$PID\$(Split-Path $titleDir -Leaf)"; New-Item -ItemType Directory -Force (Split-Path $tmpTitle) | Out-Null
+   Copy-Item -LiteralPath $titleDir -Destination $tmpTitle -Recurse; Copy-Item -LiteralPath $old -Destination (Join-Path $tmpTitle 'spec.json') -Force
    $spec = Join-Path $tmpTitle 'spec.json'; $s = Get-Content $spec -Raw | ConvertFrom-Json; "spec of $SpecOf"
 }
 $workTitle = Join-Path $Work $s.table.work_folder
@@ -145,3 +146,4 @@ if ($AutoTest -and -not $SkipLoadCheck) {
    "load check: no script errors in $lg"
 }
 "built: $vpx"
+exit 0   # else the last git call decides: 128 when the skill is a copy outside the repo

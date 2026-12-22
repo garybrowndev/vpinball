@@ -17,18 +17,18 @@
 # report.json, aim_<shot>.png, drops.png. Exit 1 on any failure (failures do not block an install: Install-Cabinet names
 # the report and lists them as known-bad). Run it with run_in_background.
 param(
-   [Parameter(Mandatory)][string]$Title,
+   [Parameter(Mandatory)][string]$Title,   # folder under titles/, or the full path of a title folder anywhere
    [Parameter(Mandatory)][string]$Rev,
    [int]$Copies = 6,              # 3 SERVER + 3 cabinet slots (2026-12-21); Play-Test takes what is free and waits for the rest
    [int]$Cabinet = 0,             # instead of -Copies: exactly this many on the cabinet (copy 0, with the plunges, is one of them)
-   [int]$Server = 0,              #   and this many on SERVER, e.g. -Cabinet 3 -Server 1 while SERVER is busy with other work
+   [int]$Server = 0,              #   and this many on SERVER, e.g. -Cabinet 3 -Server 1 while SERVER is busy with other work. -Server 1 alone: only for a spec without a shot list (its basic check needs no exact plunge: 10 of 10 there, 2026-12-22)
    [string]$Tag = "suite-$(Get-Date -Format HHmm)",
    [int]$Seconds = 1800,          # cap per copy; a copy quits as soon as its items are done
    [string]$Work = 'F:\Spike2\builder'
 )
 $ErrorActionPreference = 'Stop'
 $skill = Split-Path $PSScriptRoot -Parent
-$s = Get-Content (Join-Path $skill "titles\$Title\spec.json") -Raw | ConvertFrom-Json
+$s = Get-Content (Join-Path $([IO.Path]::IsPathRooted($Title) ? $Title : (Join-Path $skill "titles\$Title")) 'spec.json') -Raw | ConvertFrom-Json
 $out = Join-Path $Work "$($s.table.work_folder)\build\$Rev"
 $vpx = Get-ChildItem $out -Filter '*AUTOTEST.vpx' -ErrorAction Stop | Select-Object -First 1
 if (-not $vpx) { throw "no AUTOTEST .vpx in ${out}: build one with Build-Table.ps1 -AutoTest" }
@@ -41,7 +41,7 @@ if (-not $n) { throw "no suite items in $Rev (spec suite.shots / suite.drop)" }
 $Copies = [Math]::Min($Copies, $n)
 $where = @('-Copies', $Copies, '-Machine', 'auto')
 if ($Cabinet -or $Server) {
-   if (-not $Cabinet) { throw 'the plunges need the cabinet: -Cabinet 1 or more (SERVER runs the game too slowly for them)' }
+   if (-not $Cabinet -and -not $basic) { throw 'the plunges need the cabinet: -Cabinet 1 or more (SERVER runs the game too slowly for them)' }
    if ($Cabinet + $Server -gt $n) { throw "only $n items to share" }
    $Copies = $Cabinet + $Server; $where = @('-CabinetRuns', $Cabinet, '-Runs', $Server)
 }
