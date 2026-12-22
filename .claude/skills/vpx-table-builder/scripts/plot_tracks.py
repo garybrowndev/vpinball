@@ -76,7 +76,7 @@ def parse(log):
             cur = None
         elif msg.startswith('cradle '):
             cradle['last'] = msg[7:]
-        elif msg.startswith(('TRAPPED', 'NOT BACK', 'EXIT BLOCKED')):   # trapped balls, balls that never came back, lock exits that kept their ball   # a ball moving but confined to one spot for 8 s (autotest.vbs, lesson 39)
+        elif msg.startswith(('TRAPPED', 'NOT BACK', 'EXIT BLOCKED')):   # trapped balls, balls that never came back, lock exits that kept their ball   # a ball moving but confined to one spot for 8 s (autotest.vbs, lesson 42)
             TRAPPED.append(msg)
         elif msg.startswith('STALL') and cur is not None:
             cur['stall'] = msg
