@@ -480,8 +480,10 @@ Function AimNext(am, r)
 				If atAimHitMin > -999 Then
 					atAimPhase = 1
 				ElseIf atAimNear > 8 Then
-					ATLog "AIM " & nm & " NO WINDOW: no hit in " & atAimTry & " tries (early up to " & atAimMissLo & "%, late from " & atAimMissHi & "%)"
-					Exit Function
+					' the search can miss a narrow shot: one miss judged to the wrong side sends it away for good (r170m611: target 26, 1.5 % wide at 83.5 %, never
+					' tried between 82.5 and 85 %). So the shot is judged at the aim the spec knows: `best`, else `guess`
+					atAimCentre = IIf(am(13) <> -999, am(13), am(4)) : atAimPhase = 4
+					ATLog "AIM " & nm & " found no window: no hit in " & atAimTry & " tries (early up to " & atAimMissLo & "%, late from " & atAimMissHi & "%); repeats go to its known aim, " & atAimCentre & " %"
 				Else
 					AimNext = Array(0, 0.5, -0.5, 1, 0, 0.5, -1, 1.5, 0)(atAimNear) + atAimMissLo : atAimNear = atAimNear + 1
 					If AimNext < am(5) Then AimNext = am(5)
