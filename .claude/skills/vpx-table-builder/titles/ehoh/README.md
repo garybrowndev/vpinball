@@ -1540,6 +1540,47 @@ outer wall opposite (p38 and photos; p17 doesn't show it). The opening is 80 wid
 | Sling's lower end to the lane guide | 84.5 | 68.4 and 67.6 |
 
 - In 21 test logs 1,711 balls came within the rubber's reach on the kicking sides. **314 of them (18 %) went through the place where the rubber is** without turning, 43 of those on their way up.
-- **Proposal for the next version**, both walls with 17 points, the kicking edge is point 6 to 7: `review/openings/sling-proposal.json` in the work folder. To test: sling hits and their strength, the
-  way through both inlanes, and both ramps' cups. The left cup drops its ball 27 from the new wall, and a ball needs 25.
+- **Corrected after M7.2:** next section.
 - **Not settled:** a small bracket behind the crypt at 735 to 790, 435 to 465 (p38). It is drawn over the pop's cap, so it is probably above the ball; the crypt's roof hides it in both photos.
+
+## After M7.2: the slingshots round their rubber (2026-12-22, test builds r208sa3 and r208sb3, r209sa and r209sb, r211sa and r211sb, r212m and r212b)
+
+`LeftSlingShot` and `RightSlingShot` now follow the outside of the band round their three posts, 14.7 out, with round corners. The third post went from 171.5, 1583 to 173.9, 1581 (right 695.7, 1581), in the wall and in
+the drawn rubber: that is where p17's lane face (159.2 and 710.4) and lower face meet. The lane beside each sling is 61 wide, as drawn.
+
+**The same real balls on both tables**, SERVER, no script errors. Every ball starts in the state a suite log gave it (r192m71, r194m71, r206m72).
+
+| 750 balls that came near a sling | M7.2 | Now |
+|:--|:--|:--|
+| Speed out of the face, median, two sets | 21.9 and 21.6 | 22.5 and 22.0 |
+| Direction, degrees from straight up toward the middle | 71 and 73 | 73 and 75 |
+| Kicked, of the 388 the logs had kicked | 380 | 349 |
+| Kicked, of 362 that only passed near | 11 | 41 |
+| In an outlane, of the 388 | 32 | 35 |
+| In an outlane, of the 362 | 5 | 15 |
+
+- **The strength stays** (force 40 = 4 in the editor, threshold 3; VPW uses 3 to 5 and 2 to 3). The same ball leaves 0.1 to 0.2 faster and 1.7 degrees flatter, 16 to 18 ms earlier.
+- **Kicks in all: about 8 % more**, weighted back to how often each kind of ball came. 33 kicks are gone: about half met the round rubber at the upper post, which doesn't kick, and the others came in at 2.4 to 3.0, just under
+  the threshold.
+
+**What Gary would feel:** the inlane mouths are now as narrow as the real machine's, so more balls go down the outlanes than on Claude M7.2.
+If that is too hard for him, the outlane post's bottom hole brings it back to about M7.2, as an owner of the real machine would do it.
+
+**The outlanes take more balls.** The 391 lane balls of the outlane check:
+
+| | In an outlane | Share of all balls that come to a lane entrance |
+|:--|:--|:--|
+| M7.2 | 57 | 10.4 % |
+| **Now, post in the top hole** | **85** | **17.5 %** |
+| Now, middle hole | 83 | 17.1 % |
+| Now, bottom hole | 62 | 13.1 % |
+
+- 34 balls are new there and 6 are not there any more, which is not chance. The inlane's mouth is 63 and 60 wide now (76 and 75 before), a ball is 50. 30 of the 34 touched the rubber round the sling's upper post on their way.
+- That is the machine's own mouth: p17 and p38 give the inlane post, both photos the rubber.
+- **Which hole:** the post stays in the top one, as in every overhead photo that shows it. The middle one gives the same (20 balls only in the one, 18 only in the other). **The bottom one takes a quarter fewer balls** (35 only in
+  the top hole's outlanes, 12 only in the bottom one's; p = 0.001). It is one number for each side: `Post_LOutlaneAdj` and `Post_ROutlaneAdj`, y 1342 instead of 1318.2.
+- **Ramps:** 141 of 141 balls that came over a ramp fell through the cup and rolled down the inlane (111 real ones replayed, 30 placed at 3 to 24 per 10 ms). None touched a sling.
+- **Backhands**, 10 each: crypt 10 of 10 on both tables, 10 clear of the rubber; left ramp 9 and right ramp 9, M7.2 10 and 10. Both misses left the bat elsewhere and passed the rubber 32 and 53 clear.
+- **Still** r210lk: the rubbers run round their posts.
+- **Lane guides and apron:** the guides' undersides (up to 40 off) and the apron's edge (up to 8 off under the bats) as p17 draws them; the outlane drains moved 3 up, to y 1687, clear of the apron. No ball gets to the undersides: the
+  drains take it first.

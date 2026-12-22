@@ -429,6 +429,11 @@
     "T_bBR": [257.1, -116.3, 297.5, "HouseTurret"]
    },
    "paths": {},
+   "shade": {
+    "_src": "walls against the shingles beside them, linear light, measured: 0.61 in our still ip8 (127,120,131 against 152,153,156), 0.20 in Stern's LE photo (51,67,96), 0.19 in Pinball News' (72,90,125), 0.28 with the room light on (110,101,98), 0.08 with the game's own lamps only. The artwork comes from b8, taken with its light in front. These factors give 0.23 and the middle between the blue walls of the two game photos and the grey ones in room light: a choice",
+    "by": [0.58, 0.65, 0.72],
+    "faces": ["left_front", "left_side", "left_inner", "centre.f", "centre.l", "centre.r", "centre.b", "right_front", "right_low", "right_left", "right_right", "wing_front", "right_side", "back"]
+   },
    "windows": {
     "_src": "which lamp is where: light table p20 (138 to 142 on the House Left LED Board 520-8421, Lock 1 and 2 named; 143 to 145 on House Right 520-8422, an upright strip behind the right front, read from the top down like windows 1 to 3; 146 a single LED; 147 and 148 on House Center 520-8420, whose narrow tip with LED 1 = 148 stands up into the turret, seen in web-ref/house/house_turret-base_front_130s.jpg). In a stream (youtube q5ngZGecHmE, 690 to 693 s) the tower window blinks alone while the turret stays lit. The round wing window has no lamp",
     "prefix": "HouseWin",
@@ -1694,7 +1699,8 @@
        "edge": "#4a4a48",
        "back": "#3a3b3c",
        "ppu": 3,
-       "tex": ["b8", "cf"],
+       "tex": {"photos": ["b8", "cf"], "tint": [1.13, 1.28, 1.29]},
+       "tint_src": "VPX stills under GI: 63,63,70 without it, 73,85,95 with it; the LE photo 73,83,92 (table_view.py --still). The lit skull (192, \"through\") is light on this print, so it grows with it",
        "src": "floor 5.30 (9 at y 415, 83 at y 145), sides p17 16568 and photos cf, b8, measured; the steps are only printed"
       },
       {

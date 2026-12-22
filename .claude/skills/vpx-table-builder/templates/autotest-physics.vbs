@@ -14,6 +14,8 @@
 '   phys:cradle:<L|R>:<vy>     a ball dropped onto the held bat, half way along it: bounces off it and ms until it is still
 '   phys:catch:<L|R>:<ms>      a ball sent onto the bat, the bat fired so it is up <ms> before the ball arrives
 '   phys:tap:<L|R>:<ms>        a cradled ball, the bat let down for <ms> and raised again: does it pass to the other bat
+'   phys:path:<name>           a ball put down with a place, speed and roll of its own (spec test.physics.path, usually out of a log) and left
+'                              alone until it is in one of path_ends: every knock (speed changed by 2 or more in 1 ms) as HIT ms x,y,z before -> after
 '   phys:repeat:...            the same flipper shot many times, one script value changed at a time (autotest-repeat.vbs)
 ' Flipper shots (flip:<side>:<pct>) also log "PHYS flipexit": the ball's speed and direction as it leaves the bat.
 Dim atPhys : atPhys = ""             ' the physics item running ("" = none)
@@ -234,11 +236,42 @@ Sub ATPhysTick
 		Case "swing" : ATPhysSwing t
 		Case "lat" : ATPhysLatency t
 		Case "inlane" : ATPhysInlane bl, t
+		Case "path" : ATPhysPath bl, t
 		Case "cradle" : ATPhysCradle bl, t
 		Case "catch" : ATPhysCatch bl, t
 		Case "tap" : ATPhysTap bl, t
 		Case "repeat" : ATPhysRepeat bl, t
 	End Select
+End Sub
+
+' path: see the list above. The flippers stay down
+Sub ATPhysPath(bl, t)
+	Dim e, r : r = ""
+	If atPhysStage = 0 Then
+		If t >= 300 Then
+			e = BldPhysStart(ATPhysBase(atPhys))
+			ATPlace bl, atPhysX, atPhysY, atPhysVX, atPhysVY : bl.Z = e(0) : bl.VelZ = e(1) : ATSpin bl, e(2)
+			atPhysT0 = GameTime : atPhysStage = 1 : atPhysD("n") = 0
+			ATTrackStart atPhys, 60
+		End If
+		Exit Sub
+	End If
+	If t > 1 Then
+		If Sqr((bl.VelX - atPhysD("vx")) ^ 2 + (bl.VelY - atPhysD("vy")) ^ 2) >= 2 Then
+			atPhysD("n") = atPhysD("n") + 1
+			ATLog "HIT " & t & " " & Round(bl.X, 1) & "," & Round(bl.Y, 1) & "," & Round(bl.Z, 1) & " " & Round(atPhysD("vx"), 2) & "," & Round(atPhysD("vy"), 2) & " -> " & Round(bl.VelX, 2) & "," & Round(bl.VelY, 2)
+		End If
+	End If
+	atPhysD("vx") = bl.VelX : atPhysD("vy") = bl.VelY
+	For Each e In BldPathEnds
+		If r = "" And bl.X >= e(1) And bl.Y >= e(2) And bl.X < e(3) And bl.Y < e(4) Then r = e(0)
+	Next
+	If r = "" And t > BldPathMs Then r = "time"
+	If r <> "" Then
+		atTrackUntil = 0 : ATLog "track off " & atPhys
+		ATPhysLog "path " & Mid(atPhys, 11) & " result=" & Replace(r, " ", "_") & " ms=" & t & " hits=" & atPhysD("n") & " at=" & CInt(bl.X) & "," & CInt(bl.Y)
+		ATPhysEnd
+	End If
 End Sub
 
 ' bounce: the last speed toward the part before the hit, and the first after it: vout1 along the normal, sout1 in 3D. The hit

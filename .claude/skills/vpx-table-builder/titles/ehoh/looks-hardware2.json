@@ -20,43 +20,17 @@
  },
  "cells": {
   "_src": "own drawings; colours: the ramps' steel (102,99,100 on average) for what touches it, the rest read off 89847500 and 39774039 (purple post 25,2,77 to 64,34,121; rubber 30,31,40)",
-  "hoodHouse": {
-   "_src": "both overhead photos, along the middle of the hoods over sw45 and sw46: top 92,88,96, fold 222 to 235, the whole front 57 to 77,111 to 158,50 to 105: green. The top is given lighter and the front as it is: in VPX the top gets a third of the light the front gets (measured in the stills of hw2)",
-   "size": [32, 96],
-   "draw": "bands",
-   "color": "#a19da6",
-   "stops": [[0, "#8f8b94"], [0.55, "#a19da6"], [0.585, "#b4b2b8"], [0.6, "#ffffff"], [0.615, "#e8f0ee"], [0.63, "#6f8a8c"], [0.66, "#53786f"], [0.69, "#4b8f60"], [0.75, "#4b9661"], [1, "#458a55"]]
-  },
-  "hoodCrypt": {
-   "_src": "the same over sw74 and sw75: top 112,113,114, fold 230 to 246, a green line below it (65 to 87,103 to 126,49 to 104), then 40 to 63,59 to 82,82 to 105",
-   "size": [32, 96],
-   "draw": "bands",
-   "color": "#c6c7c9",
-   "stops": [
-    [0, "#b4b5b8"],
-    [0.52, "#c6c7c9"],
-    [0.555, "#d4d6d6"],
-    [0.57, "#ffffff"],
-    [0.585, "#eef4f0"],
-    [0.605, "#66806a"],
-    [0.63, "#51804f"],
-    [0.66, "#45635a"],
-    [0.72, "#50626e"],
-    [0.77, "#5a6a74"],
-    [0.84, "#3c5468"],
-    [1, "#2f4c6c"]
-   ]
-  },
-  "steelTop": {"_src": "the strap in both overhead photos: 86,84,94; lighter for the light a top gets in VPX (as hoodHouse)", "size": [32, 32], "draw": "brushed", "color": "#9e9ca6", "spread": 5},
+  "steelTop": {"_src": "the strap in both overhead photos: 86,84,94; lighter for the light a top gets in VPX", "size": [32, 32], "draw": "brushed", "color": "#9e9ca6", "spread": 5},
   "brushed": {"size": [128, 96], "draw": "brushed", "color": "#747276", "spread": 6},
   "steel": {"size": [32, 32], "draw": "brushed", "color": "#7f8286", "spread": 5},
   "edge": {"size": [16, 16], "color": "#a4a6aa"},
+  "rim": {"_src": "upper edge of the left arc in the LE photo at eight places: 73 to 100, 48 to 86, 63 to 93; lighter for the light a top gets in VPX", "size": [16, 16], "color": "#6b5561"},
   "shine": {"size": [16, 16], "color": "#f0f0ea"},
   "plateTop": {"_src": "LE 63,52,62 to 83,60,69 (it mirrors something red), Premium 88,102,105 to 107,122,123", "size": [64, 64], "draw": "brushed", "color": "#66656a", "spread": 8},
   "chrome": {"size": [32, 32], "color": "#a9afb6"},
   "alu": {"_src": "the spacers in both overhead photos: middle 90 to 110, 75 to 95, 105 to 125 with bright edges; they are clear plastic, not aluminium", "size": [48, 32], "draw": "round", "color": "#564f66", "color2": "#a9a5b8", "n": 3},
-  "_screw_src": "cf9b4a57 and d0617d71, 46 screws of this table side by side: washer 214,226,228 with white glints, dark groove, head with two white glints, cross 22,84,100. Drawn by ramp_look.py, which draws the ramps' screws too",
-  "screwTop": {"size": [64, 64], "draw": "screw", "map": "top", "washer": 0.26},
+  "_screw_src": "cf9b4a57 and d0617d71, 46 screws of this table side by side: a thin bright rim, dark groove, dark head with two white glints, cross 22,84,100. Drawn by ramp_look.py, which draws the ramps' screws too",
+  "screwTop": {"size": [64, 64], "draw": "screw", "map": "top", "washer": 0.16},
   "flatTop": {"size": [64, 64], "draw": "screw", "map": "top", "recess": 0.52},
   "nutTop": {"size": [64, 64], "draw": "screw", "map": "top", "washer": 0.2, "recess": 0},
   "rubber": {"size": [16, 16], "color": "#1c1d22"},
@@ -98,15 +72,8 @@
   "flat": [{"lathe": [[6.2, 0, "flatTop"], [6, 0.8], [0, 1.3]], "seg": 20}],
   "small": [{"lathe": [[6, 0, "screwTop"], [6, 1], [4.6, 1], [4.4, 2.2], [2.6, 3.2], [0, 3.5]], "seg": 16}],
   "nut": [{"lathe": [[8.9, 0, "nutTop"], [8.9, 1.3], [7.2, 1.3], [7.1, 6.6], [4.6, 7.4], [4.4, 8.6], [0, 9]], "seg": 18}],
-  "_cap_src": "six photos (0109e8ae, b81c37e7, cfec19ed, c635fa5a, cf9b4a57, 8188e163), cameras of looks-crypt.json and looks-plates.json: 31.5 wide, front from 20 to 66.7 high, measured; 24 corners in three photos: 2.4 off on average, worst 4.8. Top 66.7: looks-models.json. No print on them: the green in the photos is the lit insert mirrored in the steel. Hinge pin and side tabs seen in c635fa5a, cfec19ed",
+  "_cap_src": "six photos (0109e8ae, b81c37e7, cfec19ed, c635fa5a, cf9b4a57, 8188e163), cameras of looks-crypt.json and looks-plates.json: 31.5 wide, front from 20 to 66.7 high, measured; 24 corners in three photos: 2.4 off on average, worst 4.8. Top 66.7: looks-models.json. No print on them: the green in the photos is the lit insert mirrored in the steel. Hinge pin and side tabs seen in c635fa5a, cfec19ed: only these two are made here; the hood itself, whose look is what it mirrors, is LookSteelHoods (looks-steel.json)",
   "cap": [
-   {"sheet": [[-66, 64.7], [-1, 64.7], [1.8, 64.2], [3.6, 62.8], [4.5, 60.4], [4.5, 20]], "wide": 31.5, "thick": 2, "cell": "hoodHouse"},
-   {"slab": [[-16.9, -9], [-15.7, -9], [-15.7, 3], [-16.9, 3]], "h": [49, 62], "cell": "steel"},
-   {"slab": [[15.7, -9], [16.9, -9], [16.9, 3], [15.7, 3]], "h": [49, 62], "cell": "steel"},
-   {"tube": [[-20.5, -4, 56.5], [20.5, -4, 56.5]], "r": 2.2, "cell": "chrome", "seg": 8}
-  ],
-  "capShort": [
-   {"sheet": [[-58, 64.7], [-1, 64.7], [1.8, 64.2], [3.6, 62.8], [4.5, 60.4], [4.5, 20]], "wide": 31.5, "thick": 2, "cell": "hoodCrypt"},
    {"slab": [[-16.9, -9], [-15.7, -9], [-15.7, 3], [-16.9, 3]], "h": [49, 62], "cell": "steel"},
    {"slab": [[15.7, -9], [16.9, -9], [16.9, 3], [15.7, 3]], "h": [49, 62], "cell": "steel"},
    {"tube": [[-20.5, -4, 56.5], [20.5, -4, 56.5]], "r": 2.2, "cell": "chrome", "seg": 8}
@@ -123,12 +90,13 @@
    "smooth": 40,
    "items": [
     {
-     "shape": {"rail": "wall:TopLeftArc", "from": [430, 0], "to": [101, 914], "thick": 3, "h": [0, 52], "cell": "brushed", "top": "edge"},
-     "_h": "estimated: the same strip as TopRightArc; in both overhead photos the strongest edge on two of its four stretches is at 50 to 54"
+     "shape": {"rail": "wall:TopLeftArc", "from": [430, 0], "to": [113, 111.5], "thick": 2, "h": [0, 52], "cell": "brushed", "top": "rim"},
+     "_h": "looks-steel.json draws its middle, this only what the ramps cover: here, and below"
     },
+    {"shape": {"rail": "wall:TopLeftArc", "from": [50, 655], "to": [101, 914], "thick": 2, "h": [0, 52], "cell": "brushed", "top": "rim"}},
     {
-     "shape": {"rail": "wall:TopRightArc", "from": [925.7, 592], "to": [680, 0], "thick": 3, "h": [0, 53.5], "cell": "brushed", "top": "edge"},
-     "_h": "measured: its bright upper edge at seven places in both overhead photos, 51.5 to 56.5"
+     "shape": {"rail": "wall:TopRightArc", "from": [925.7, 592], "to": [925.7, 218.6], "thick": 2, "h": [0, 51], "cell": "brushed", "top": "rim"},
+     "_h": "measured: its bright upper edge at ten places in the LE photo, 51 to 52 at the seven at the top. The rest of it: looks-steel.json"
     },
     {"shape": {"rail": "wall:LeftOrbitDivider", "thick": 3, "h": [0, 45.5], "cell": "brushed", "top": "edge"}, "_h": "estimated: just under the plate that stands over it (InnerOrbit 50)"},
     {"shape": {"rail": "wall:GarageLoop", "thick": 3, "h": [0, 45.5], "cell": "brushed", "top": "edge"}, "_h": "estimated: just under the plate that stands over it (InnerOrbit 50)"},
@@ -158,12 +126,11 @@
      "_h": "measured: beside the sleeve in 39774039; both overhead photos 46 to 54"
     },
     {
-     "shape": {"rail": "wall:GargoyleBracketL", "from": [664, 663], "to": [645, 813], "thick": 3, "h": [0, 45], "cell": "brushed", "top": "edge"},
+     "shape": {"rail": "wall:GargoyleBracketL", "from": [664, 663], "to": [699, 676], "thick": 3, "h": [0, 45], "cell": "brushed", "top": "edge"},
      "_h": "spec; its left face is LookRampMetalParts' guide"
     },
-    {"shape": {"rail": "wall:GargoyleBracketR", "thick": 3, "h": [0, 45], "cell": "brushed", "top": "edge"}, "_h": "spec"},
-    {"kit": "cap", "at": "targets:sw45,sw46"},
-    {"kit": "capShort", "at": "targets:sw74,sw75"},
+    {"shape": {"rail": "wall:GargoyleBracketR", "from": [734, 846], "to": [806, 714], "thick": 3, "h": [0, 45], "cell": "brushed", "top": "edge"}, "_h": "spec"},
+    {"kit": "cap", "at": "targets:sw45,sw46,sw74,sw75"},
     {"kit": "spike", "fit": "Post_LOutlaneAdj,Post_LInlaneTop,Post_ROutlaneAdj,Post_RInlaneTop"},
     {"kit": "foot", "fit": "Post_TrunkTop,Post_RightBankTop"},
     {"shape": {"lathe": [[6, 46, "steel"], [6, 54.2]], "seg": 12}, "at": [[118.3, 1220.4, 0], [59, 1305, 0]]},
@@ -314,7 +281,7 @@
  },
  "parts": {
   "TopLeftArc,TopRightArc,LeftOrbitDivider,GarageLoop,GarageLockRight,LeftOrbitLowerGuide,LeftRampGuide,RightOrbitGuide,TopLaneGuideL,TopLaneGuideR,TrunkBackGuide,CryptRightWall,RightBankBlockTop": {"_why": "drawn as thin steel (Hw2Metal); a solid block hid the art", "visible": false, "side_visible": false},
-  "HouseBracketL,HouseBracketR,GargoyleBracketL,GargoyleBracketR": {"_why": "drawn as the steel caps (Hw2Metal)", "visible": false, "side_visible": false},
+  "HouseBracketL,HouseBracketR,GargoyleBracketL,GargoyleBracketR": {"_why": "drawn as the steel hoods (LookSteelHoods, looks-steel.json)", "visible": false, "side_visible": false},
   "TopLaneDivider,RightBankBlock,TrunkBlock": {
    "_why": "the hood, the plastics and the trunk over them are drawn; there is no block in the machine. TrunkBlock (60) covered the print TARGETS OPEN TRUNK (58)",
    "visible": false,
