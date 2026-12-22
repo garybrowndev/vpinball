@@ -1,5 +1,13 @@
 {
  "_about": "Elvira's crypt, trunk and signs (m7-looks-plan.md L5) for scripts/plates.py. Numbers only: photos and everything cut from them stay under 'root'. s = right along the toy's front, t = toward the player, h = up, VPX units (47.06 = 1 inch).",
+ "_gen_table": [
+  "1. For each toy run `plates.py build <this file> <toy>` (or take what is there). <root>/<out>/<toy>-parts.json then lists every part: mesh, image, position, prim_rot2_z, follows.",
+  "2. One primitive per part: use_mesh true, mesh meshes/<part>.glb, image = the toy's one picture (<toy>.png), position as listed, size 1, prim_rot2_z as listed, collidable false, toy true, hitEvent false, backfaces_enabled false, an opaque material. static_rendering true only where 'follows' is empty.",
+  "3. 'replaces' names the old parts that must no longer be drawn. Keep their collision: play must not change.",
+  "4. 'states' gives RotX for the parts that move. CryptScoop: straight lines between the three motor positions (0: 21.4, 500: 0, 1000: -12.3). TrunkLid: coil 10. BeastBoosterPlate: RotX = -sw81.CurrentAngle in the frame timer.",
+  "5. The skull (claude/elvira-models) goes on the scoop: see toys.crypt.skull.",
+  "Checked: all 7 meshes went through VPX's own -Convert to .vpx and back (example table's frame, exe pinned on SERVER), 0 errors, same triangles, 0.0000 units off."
+ ],
  "root": "F:/Spike2/builder/elvira",
  "photos": {
   "cfec19ed": {
@@ -16,7 +24,10 @@
     "mouR": [1842.0, 737.5],
     "shL": [1489.0, 630.0],
     "colL": [1510.0, 759.4],
-    "rLb": [1125.0, 215.6]
+    "rLb": [1125.0, 215.6],
+    "saleTL": [214.3, 646.4],
+    "saleTR": [430.4, 517.9],
+    "saleBR": [492.9, 666.1]
    },
    "hide": [
     [[1476, 914], [1601, 864], [1659, 939], [1686, 961], [1720, 911], [1782, 917], [1814, 1000], [1840, 1130], [1400, 1130]],
@@ -53,7 +64,15 @@
     "rL": [601.9, 801.4],
     "rR": [870.0, 724.3],
     "shL": [499.5, 581.0],
-    "rLb": [308.1, 365.2]
+    "rLb": [308.1, 365.2],
+    "bbTL": [1452.7, 909.3],
+    "bbTR": [1595.3, 864.0],
+    "bbBR": [1592.7, 1052.7],
+    "bbBL": [1452.0, 1102.7],
+    "bbFrameTL": [1425.3, 885.3],
+    "bbFrameTR": [1652.0, 817.3],
+    "bbFrameBL": [1402.0, 1072.0],
+    "bbFrameBR": [1645.0, 989.3]
    },
    "hide": [
     [[690.0, 770.0], [713.6, 780.9], [720.0, 806.4], [719.1, 848.2], [753.6, 850.0], [775.5, 860.9], [791.8, 915.5], [777.3, 970.0], [690.0, 970.0]],
@@ -63,7 +82,17 @@
   "cf9b4a57": {
    "file": "source/stern-site/cf9b4a57*",
    "cam": [3436.0168273, -0.3147523, -0.0030705, -0.0030685, -532.432172, -1176.1757687, 2463.1805747, 1348.3905488, 2178.3246863],
-   "see": {"mouL": [1621.8, 1314.1], "mouR": [1743.6, 1348.2], "tipR": [1819.5, 1221.0], "rLb": [1683.6, 933.2], "rGb": [1796.8, 908.2], "rRb": [1896.8, 986.4]},
+   "see": {
+    "mouL": [1621.8, 1314.1],
+    "mouR": [1743.6, 1348.2],
+    "tipR": [1819.5, 1221.0],
+    "rLb": [1683.6, 933.2],
+    "rGb": [1796.8, 908.2],
+    "rRb": [1896.8, 986.4],
+    "bbTL": [1745.8, 1616.2],
+    "bbBL": [1735.0, 1665.5],
+    "bbFrameTL": [1724.2, 1607.5]
+   },
    "hide": [
     [[1652.7, 1323.3], [1713.3, 1339.3], [1710.7, 1364.7], [1692.0, 1376.7], [1680.0, 1386.0], [1666.7, 1383.3], [1660.0, 1364.7], [1650.0, 1347.3]],
     [[1600.0, 1312.7], [1614.7, 1315.3], [1608.0, 1347.3], [1600.0, 1364.7]],
@@ -81,7 +110,7 @@
   "0109e8ae": {
    "file": "source/stern-site/0109e8ae*",
    "cam": [2522.8544165, -0.8628786, -0.0915485, -0.8040874, -507.0883865, 220.4957696, 1033.0173949, 1292.0377048, 844.1232965],
-   "see": {"rLb": [2121.1, 390.6], "rGb": [2285.0, 175.6]},
+   "see": {"rLb": [2121.1, 390.6], "rGb": [2285.0, 175.6], "saleTL": [1383.8, 792.0], "saleTR": [1535.5, 668.0], "saleBR": [1566.3, 787.5]},
    "hide": [
     [[1900, 480], [2146, 555], [2233, 648], [2500, 908], [2500, 1300], [1900, 1300]],
     [[2393.3, 725.6], [2443.3, 725.6], [2443.3, 792.2], [2393.3, 792.2]],
@@ -91,7 +120,17 @@
   "8188e163": {
    "file": "source/stern-site/8188e163*",
    "cam": [921.6632675, -1.2202107, -0.1502259, -0.2399092, -889.1307846, -106.9363214, 1452.339231, 301.3946439, 197.6026953],
-   "see": {"mouL": [271.0, 181.2]},
+   "see": {
+    "mouL": [271.0, 181.2],
+    "bbTL": [410.4, 221.9],
+    "bbTR": [464.0, 222.1],
+    "bbBR": [462.2, 286.5],
+    "bbBL": [409.5, 284.4],
+    "bbFrameTL": [395.6, 210.0],
+    "bbFrameTR": [480.0, 211.9],
+    "bbFrameBL": [392.5, 266.2],
+    "bbFrameBR": [479.4, 268.5]
+   },
    "hide": [],
    "pose": {"CryptScoop": {"lift": -12.34}}
   },
@@ -226,6 +265,21 @@
    "cam": [1000.0, -1.570796, 0.0, 0.0, -67.0, 85.0, 4000.0, -90000.0, 0.0],
    "hide": [],
    "why": "flat artwork, placed by its corners only (no real camera)"
+  },
+  "5948a617": {
+   "file": "source/stern-site/5948a617*",
+   "cam": [1000.0, -1.570796, 0.0, 0.0, -515.0, 100.0, 2500.0, -90000.0, 0.0],
+   "hide": [
+    [[728.6, 1078.6], [942.9, 1088.6], [945.7, 1214.3], [728.6, 1214.3]],
+    [[728.6, 1317.1], [985.7, 1235.7], [1735.7, 997.1], [2100.0, 882.9], [2100.0, 1400.0], [728.6, 1400.0]]
+   ],
+   "why": "backglass, corners of the white border: the same sign, drawn whole. On the playfield a gargoyle covers part of it in every photo"
+  },
+  "bb-art": {
+   "file": "models/signs/beast-booster-art.png",
+   "cam": [1000.0, -1.542289, -0.350138, -0.350138, -1110.37523, 66.0, 2566.095302, -90000.0, 0.0],
+   "hide": [],
+   "why": "made by scripts/tint_art.py: lines from c635fa5a (sharp, another edition), colours from 8188e163 (the LE, small)"
   }
  },
  "toys": {
@@ -973,6 +1027,206 @@
        "smooth": true,
        "ends": "to",
        "tex": {"to": {"photos": ["cf9b4a57/lid"], "fill": "#b0aca4"}, "*": "#8f8b84"}
+      }
+     ]
+    }
+   }
+  },
+  "forsale": {
+   "out": "models/signs",
+   "frame": {"at": [0, 0, 0], "turn": 0},
+   "frame_src": "the table's own axes: s = x, t = y",
+   "atlas": 700,
+   "ppu": 4,
+   "margin": 6,
+   "corners": {"saleTL": [472.5, 350.5, 128.0], "saleTR": [557.0, 352.5, 128.0], "saleBR": [557.0, 352.5, 63.0]},
+   "paths": {
+    "ball at target 68": {"pts": [[620, 500, 25], [551, 424, 25]]},
+    "up the house stairs": {"pts": [[405, 460, 25], [405, 415, 34], [405, 301, 65], [405, 145, 108], [405, 87, 120]]}
+   },
+   "meshes": {
+    "ForSaleSign": {
+     "pivot": [514.8, 352, 63.0],
+     "follows": "",
+     "shapes": [
+      {
+       "name": "sign",
+       "poly": [
+        [476.5, 350.6, 128.0],
+        [553.0, 352.4, 128.0],
+        [555.8, 352.5, 126.8],
+        [557.0, 352.5, 124.0],
+        [557.0, 352.5, 67.0],
+        [555.8, 352.5, 64.2],
+        [553.0, 352.4, 63.0],
+        [476.5, 350.6, 63.0],
+        [473.7, 350.5, 64.2],
+        [472.5, 350.5, 67.0],
+        [472.5, 350.5, 124.0],
+        [473.7, 350.5, 126.8]
+       ],
+       "out": [0, 1, 0],
+       "thick": 3.4,
+       "edge": "#4a1622",
+       "back": "#120e22",
+       "tex": {
+        "photos": ["5948a617"],
+        "fill": "#2a1660",
+        "corners": {
+         "5948a617": [
+          [614.1, 525.6],
+          [1584.8, 441.7],
+          [1619.7, 452.6],
+          [1639.4, 483.2],
+          [1749.8, 1076.2],
+          [1742.4, 1104.9],
+          [1715.5, 1120.8],
+          [851.5, 1255.1],
+          [813.0, 1248.2],
+          [788.6, 1221.9],
+          [574.8, 580.1],
+          [580.0, 543.9]
+         ]
+        }
+       },
+       "src": "place and width: p17 (472 to 557 at y 348 to 352); height 63 to 128: manual p54 (5.29 item 9) gives 65 tall by the 3/4 inch spacers in the same drawing, two photos read 66 +-4 to 128 +-4"
+      },
+      {
+       "name": "strip",
+       "poly": [[473.1, 350.8, 69.4], [556.4, 352.8, 69.4], [556.4, 352.8, 63.6], [473.1, 350.8, 63.6]],
+       "out": [0, 1, 0],
+       "tex": "#0b0b14",
+       "ppu": 1,
+       "src": "red border and dark strip below it: seen in a press photo of the sign (web-ref, pinballnews), used as a reference only; 7 points of the lettering put its border on the backglass border within 1.5 %"
+      },
+      {
+       "name": "lineT",
+       "poly": [[473.5, 350.8, 127.7], [556.0, 352.8, 127.7], [556.0, 352.8, 126.5], [473.5, 350.8, 126.5]],
+       "out": [0, 1, 0],
+       "tex": "#b4203c",
+       "ppu": 1
+      },
+      {"name": "lineB", "poly": [[473.5, 350.8, 70.0], [556.0, 352.8, 70.0], [556.0, 352.8, 68.8], [473.5, 350.8, 68.8]], "out": [0, 1, 0], "tex": "#b4203c", "ppu": 1},
+      {"name": "lineL", "poly": [[472.9, 350.8, 127.1], [474.1, 350.8, 127.1], [474.1, 350.8, 69.4], [472.9, 350.8, 69.4]], "out": [0, 1, 0], "tex": "#b4203c", "ppu": 1},
+      {"name": "lineR", "poly": [[555.4, 352.8, 127.1], [556.6, 352.8, 127.1], [556.6, 352.8, 69.4], [555.4, 352.8, 69.4]], "out": [0, 1, 0], "tex": "#b4203c", "ppu": 1},
+      {"name": "bracket", "loft": [[534, 548, 340, 349, 63], [534, 548, 340, 349, 64]], "tex": "#a8a49c", "src": "p17 and p54 item 8, simplified"},
+      {"name": "bracketup", "loft": [[534, 548, 347, 348.4, 63], [534, 548, 347, 348.4, 84]], "tex": "#a8a49c"}
+     ]
+    }
+   }
+  },
+  "beastbooster": {
+   "out": "models/signs",
+   "frame": {"at": [792.6, 915.8, 0], "turn": 25.5},
+   "frame_src": "middle and turn of the spinner bracket: p17 says 793.5,914, the photos 3 to 4 nearer the player; taken 2 nearer",
+   "atlas": 800,
+   "ppu": 4,
+   "margin": 6,
+   "corners": {
+    "bbTL": [-22.3, 4.0, 94.3],
+    "bbTR": [22.3, 4.0, 94.3],
+    "bbBR": [22.3, 4.0, 38.0],
+    "bbBL": [-22.3, 4.0, 38.0],
+    "bbFrameTL": [-35.5, 8.2, 106.5],
+    "bbFrameTR": [36, 8.2, 106.5],
+    "bbFrameBL": [-35.5, 8.2, 53],
+    "bbFrameBR": [36, 8.2, 56]
+   },
+   "paths": {"right loop lane": {"pts": [[841, 760, 25], [815, 860, 25], [790, 935, 25], [760, 1010, 25]]}},
+   "replaces": {"sw81": "hide the spinner's own plate and bracket (visible: false, show_bracket: false), keep the part: it still turns and counts"},
+   "states": {"BeastBoosterPlate": {"follows": "sw81", "RotX": "-sw81.CurrentAngle", "src": "spinner.cpp turns its own plate by MatrixRotateX(-angle)"}},
+   "meshes": {
+    "BeastBoosterPlate": {
+     "pivot": [0, 0, 68.5],
+     "follows": "spinner sw81: RotX = -sw81.CurrentAngle",
+     "shapes": [
+      {
+       "name": "face",
+       "poly": [
+        [-18.3, 4.0, 94.3],
+        [18.3, 4.0, 94.3],
+        [21.1, 4.0, 93.1],
+        [22.3, 4.0, 90.3],
+        [22.3, 4.0, 42.0],
+        [21.1, 4.0, 39.2],
+        [18.3, 4.0, 38.0],
+        [-18.3, 4.0, 38.0],
+        [-21.1, 4.0, 39.2],
+        [-22.3, 4.0, 42.0],
+        [-22.3, 4.0, 90.3],
+        [-21.1, 4.0, 93.1]
+       ],
+       "out": [0, 1, 0],
+       "thick": 7.0,
+       "edge": "#7f8078",
+       "back": {"like": "face"},
+       "tex": {
+        "photos": ["bb-art"],
+        "fill": "#0a4fb0",
+        "corners": {
+         "bb-art": [
+          [33.0, 1.0],
+          [326.0, 1.0],
+          [348.4, 10.7],
+          [358.0, 33.2],
+          [358.0, 421.8],
+          [348.4, 444.3],
+          [326.0, 454.0],
+          [33.0, 454.0],
+          [10.6, 444.3],
+          [1.0, 421.8],
+          [1.0, 33.2],
+          [10.6, 10.7]
+         ]
+        }
+       },
+       "src": "corners read in 3 photos and triangulated: 44.6 wide, 38 to 94 high, +-1.5; p17 gives the place. Back: no photo shows it, same print assumed. Rim: clear thick plastic (c635fa5a)"
+      },
+      {"name": "wireL0", "loft": [[-40.3, -27.7, -1.3, 1.3, 67.2], [-40.3, -27.7, -1.3, 1.3, 69.8]], "bottom": true, "tex": "#b9b6ae", "ppu": 1},
+      {"name": "wireL1", "loft": [[-30.3, -27.7, -1.3, 1.3, 57.5], [-30.3, -27.7, -1.3, 1.3, 69.8]], "bottom": true, "tex": "#b9b6ae", "ppu": 1},
+      {"name": "wireL2", "loft": [[-30.3, -21.0, -1.3, 1.3, 57.5], [-30.3, -21.0, -1.3, 1.3, 60.1]], "bottom": true, "tex": "#b9b6ae", "ppu": 1},
+      {"name": "wireR0", "loft": [[21.0, 31.3, -1.3, 1.3, 57.5], [21.0, 31.3, -1.3, 1.3, 60.1]], "bottom": true, "tex": "#b9b6ae", "ppu": 1},
+      {"name": "wireR1", "loft": [[28.7, 31.3, -1.3, 1.3, 57.5], [28.7, 31.3, -1.3, 1.3, 69.8]], "bottom": true, "tex": "#b9b6ae", "ppu": 1},
+      {
+       "name": "wireR2",
+       "loft": [[28.7, 40.3, -1.3, 1.3, 67.2], [28.7, 40.3, -1.3, 1.3, 69.8]],
+       "bottom": true,
+       "tex": "#b9b6ae",
+       "ppu": 1,
+       "src": "cranked axle: c635fa5a and 8188e163"
+      }
+     ]
+    },
+    "BeastBoosterFrame": {
+     "pivot": [0, 0, 106.5],
+     "follows": "",
+     "shapes": [
+      {
+       "name": "top",
+       "loft": [[-35.5, 36, -7.4, 8.2, 104.9], [-35.5, 36, -7.4, 8.2, 106.5]],
+       "bottom": true,
+       "tex": "#8e8b84",
+       "src": "p17 (plan), height 106.5 +-1 from 3 photos"
+      },
+      {
+       "name": "left",
+       "loft": [[-35.5, -34, -7.4, 8.2, 53], [-35.5, -34, -7.4, 8.2, 104.9]],
+       "bottom": true,
+       "top": false,
+       "tex": "#8e8b84",
+       "src": "53 +-1 high at its foot, 2 photos"
+      },
+      {"name": "right", "loft": [[34.5, 36, -7.4, 8.2, 56], [34.5, 36, -7.4, 8.2, 104.9]], "bottom": true, "top": false, "tex": "#8e8b84"},
+      {
+       "name": "cable",
+       "tube": [[-0.4, 109.3], [-1.2, 111.1], [-3.0, 111.9], [-4.8, 111.1], [-5.6, 109.3], [-4.8, 107.5], [-3.0, 106.7], [-1.2, 107.5]],
+       "axis": "s",
+       "from": -33,
+       "to": 37,
+       "smooth": true,
+       "ends": "both",
+       "tex": "#17171a",
+       "src": "black cable over the bracket, both overhead photos; its ends run on under the plastics and are left out"
       }
      ]
     }
