@@ -142,7 +142,7 @@
     {"shape": {"rail": "wall:TopLaneGuideL", "thick": 3, "h": [0, 46], "cell": "brushed", "top": "edge"}, "_h": "estimated: under the hood"},
     {"shape": {"rail": "wall:TopLaneGuideR", "thick": 3, "h": [0, 50], "cell": "brushed", "top": "edge"}, "_h": "spec"},
     {
-     "shape": {"rail": "wall:TrunkBackGuide", "from": [84, 838], "to": [99, 922], "thick": 3, "h": [0, 46.5], "cell": "brushed", "top": "edge"},
+     "shape": {"rail": "wall:TrunkBackGuide", "from": [84, 838], "to": [101, 924.5], "thick": 3, "h": [0, 46.5], "cell": "brushed", "top": "edge"},
      "_h": "estimated: just under the plate that stands over it (LeftStrip99 51)"
     },
     {
@@ -184,12 +184,12 @@
    "_what": "steel that shines in the photos: the plate above the trunk and the guide's end beside it. Hw2Steel's grey shine hides what a face mirrors (still pl1: 89,92,100 where the photo has 91,137,175)",
    "items": [
     {
-     "shape": {"rail": "wall:TrunkBackGuide", "from": [99, 922], "to": [90, 942], "thick": 3, "h": [11, 52.5], "base": "#5f7084", "strength": 0.5, "cell": "brushed", "top": "shine"},
+     "shape": {"rail": "wall:TrunkBackGuide", "from": [101, 924.5], "to": [78.6, 951], "thick": 3, "h": [11, 52.5], "base": "#5f7084", "strength": 0.5, "cell": "brushed", "top": "shine"},
      "_h": "measured: the plate's free end beside the sleeve post, top 52.2 and lower corner 10.8 (three to four photos together, 1 to 4 px off). Colours: LE photo 91,137,175 by the post, 120,149,182 in the middle, 85,87,96 by the trunk"
     },
     {
-     "shape": {"rail": "wall:TrunkBackGuide", "from": [90, 942], "to": [54, 1012], "thick": 3, "h": [0, 52.5], "base": "#7690b0", "strength": 0.12, "cell": "brushed", "top": "shine"},
-     "_h": "measured: from its notch on the plate stands on the wood. The real one runs flatter: (101,924.5), (78.6,951), (62,974) at its top, 5 to 9 left of the spec's wall in four photos; drawn on the wall, where the ball hits"
+     "shape": {"rail": "wall:TrunkBackGuide", "from": [78.6, 951], "to": [54, 1012], "thick": 3, "h": [0, 52.5], "base": "#7690b0", "strength": 0.12, "cell": "brushed", "top": "shine"},
+     "_h": "measured: from its notch on the plate stands on the wood. The real one runs flatter: (101,924.5), (78.6,951), (62,974) at its top, measured in four photos; the spec's wall has these points since then"
     },
     {
      "shape": {"sheet": [[-47.5, 115.4], [-4, 115.4], [-1.9, 114.7], [-0.6, 113.3], [0, 111], [0, 96]], "wide": 44, "thick": 2.4, "cell": "plateTop"},

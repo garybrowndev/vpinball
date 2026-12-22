@@ -106,6 +106,7 @@ Each was found by a failing run, not by reading. The fix is in the generator or 
 | 100 | "Two lamps are gone": 118 numbers in the log, 120 before | The log lists the lamps the ROM lit in that run. 183 and 187 need a skill shot and an open trunk | Compare the packs, not two runs |
 | 101 | A build came out with two blank signs and no error | It copied ready-made toys ("take") while their worker was building them again | Look at what a build took: the log prints a hash per toy. Build again after the worker says it is done |
 | 102 | Elvira's turret showed the eye where the game means the bats | The part copied the angle that VPMU's library reports. The library's places are a guess: right about which switch closes, not about the order the machine passes them | Tie a picture to its switch, not to an angle (`"stops"` in `looks_build.py`). What a stop shows is in the game's program: its awards carry names and numbers, and the number picks the switch |
+| 103 | More than a third of Elvira's outlane drains (86 of 231) came out of the inlane, up to and with M7.1. Nobody saw it: a drain looks like a drain | The divider between inlane and outlane started 64 below its post, a ball is 50 wide. Every part was near its drawn place; the hole was between two of them | After placing posts and guides, measure the openings between them, not only the parts. Between 50 and about 80 where the drawing shows none is a way through. In the logs, count which side a drained ball came from |
 
 ## Facts established (were UNVERIFIED in the plans)
 
