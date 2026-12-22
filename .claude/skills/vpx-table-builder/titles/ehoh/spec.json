@@ -545,10 +545,6 @@
     ],
     "_rest_note": "M6.8c: placed above the plunger and dropped onto it, so the ball crosses the swPlunger trigger's edge; a ball put straight on 898,2015 never fired swPlunger_Hit, so the auto launch (cvpmImpulseP kicks only balls its trigger reported) left it there (r77q)",
     "pull_ms": [
-      150,
-      250,
-      350,
-      450,
       600
     ],
     "_note": "M6: skill shots by plunge strength (Gary: soft back through the spinner, medium the top lanes, harder behind the house, full round to the left orbit)",
@@ -557,15 +553,20 @@
       "delay_ms": 80,
       "hold_ms": 3100,
       "pull_ms": [
-        375,
         450,
         600
       ],
       "_note": "M6.8: hand-placed balls get no gate from the ROM, so these plunges open it the way the ROM does after a real plunge"
     },
     "expect": {
-      "375g": [
+      "d47g": [
+        81
+      ],
+      "d54g": [
         48
+      ],
+      "d62g": [
+        32
       ],
       "450g": [
         32
@@ -574,7 +575,20 @@
         32
       ]
     },
-    "_expect_note": "M6.8c, speed_fire 240, VPW on, gate open: 375 ms -> back door 9/9 (r80lm), 400 ms 32 in 7/10, 450 and 600 ms -> left orbit 32 8/8 and 6/6 (r80lk); 350 ms back down through the spinner 81 (4/8)"
+    "_expect_note": "M6.9, speed_fire 180, VPW on, gate open, r90te on the cabinet: up to 50 back down through the spinner (81), 50.5-52 a top lane (63/64), 53-55 the back door (48), 57 and more round to the left orbit (32). Same order as Gary and the game's programmer (rules.md, Plunges). At speed_fire 240 no depth reached the top lanes",
+    "pull_to": [
+      47,
+      51,
+      54,
+      62
+    ],
+    "_pull_to_note": "M6.9: how far the ball goes back with the plunger (VPX units; the full pull is about 67), pulled slowly and let go with the control gate open. Launch speed follows this depth, a pull in ms does not repeat (lesson 69)",
+    "expect_any": {
+      "d51g": [
+        63,
+        64
+      ]
+    }
   },
   "suite": {
     "_about": "The pre-install suite (Suite-Test.ps1; Gary 2026-12-21: every shot hittable and feeding back to its expected place, and a ball dropped anywhere finds its way out). shots = the shot map: flipper, the switches that prove the shot in order (made; the first one is what a try must close first), where it must end (end: switches, or 'flippers' = back down at the flippers, not drained and not in the shooter lane), the aim point its search judges a miss against (the shot's entrance), and the first try (guess, % down the bat). Guesses from r73/r74 flip_contact.py",
