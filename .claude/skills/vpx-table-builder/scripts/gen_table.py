@@ -960,6 +960,10 @@ def suite_items(spec, say, flippers):
         lo, hi = s.get('range', [5, 95])
         if s.get('at') is not None and not lo <= s['at'] <= hi:
             raise SystemExit('suite shot %s: at %s is outside its range' % (s['name'], s['at']))
+        if s.get('ready_coil') and not s.get('first'):
+            raise SystemExit('suite shot %s: ready_coil needs `first`, the switches that bring that coil on' % s['name'])
+        if s.get('best') is not None and (s.get('at') is not None or not lo <= s['best'] <= hi):
+            raise SystemExit('suite shot %s: best is for a searched shot, inside its range' % s['name'])
         aims.append((s['name'], side, s['made'][0], s['aim'][0], s['aim'][1], s.get('guess', s.get('at', 50)), lo, hi, s))
     plunges = []
     for p in su.get('plunges', []):   # the real plunger: pulled to a depth and let go, `repeat` times each
@@ -983,12 +987,20 @@ def suite_items(spec, say, flippers):
     say(', _\n'.join('\t\tArray("%s", %d, %d, 0, 0)' % (n, x, y) for n, x, y, _, _ in items) + ')' if items else '\t\tArray("none", 0, 0, 0, 0))')
     say('End Function')
     say("' a suite shot: flipper, first switch that proves it, aim point, first try (% down the bat), search range, repeats, fixed % (-999: search),")
-    say("' switches to close before each try, seconds to wait after them, open the control gate")
+    say("' switches to close before each try, seconds to wait after them, open the control gate,")
+    say("' coil that must be on at the stroke (0: none), known best % for the repeats after a search (-999: the middle of the window)")
     say('Function BldAim(n)')
     say('\tBldAim = Empty')
     for name, side, sw0, ax, ay, g, lo, hi, s in aims:
-        say('\tIf n = "aim:%s" Then BldAim = Array("%s", %d, %d, %d, %g, %g, %g, %d, %g, "%s", %g, %s)' % (
-            name, side, sw0, ax, ay, g, lo, hi, int(su.get('repeat', 5)), s.get('at', -999), ','.join(map(str, s.get('first', []))), s.get('wait', 2), bool(s.get('gate'))))
+        say('\tIf n = "aim:%s" Then BldAim = Array("%s", %d, %d, %d, %g, %g, %g, %d, %g, "%s", %g, %s, %d, %g)' % (
+            name, side, sw0, ax, ay, g, lo, hi, int(su.get('repeat', 5)), s.get('at', -999), ','.join(map(str, s.get('first', []))), s.get('wait', 2), bool(s.get('gate')), s.get('ready_coil', 0), s.get('best', -999)))
+    say('End Function')
+    say("' the switches of a suite shot's whole path in order, those of one step separated by commas")
+    say('Function BldAimMade(n)')
+    say('\tBldAimMade = ""')
+    for name, *_, s in aims:   # what is no switch ('garage in', 'coil 11') is left to suite_report.py
+        steps = [[str(v) for v in (m if isinstance(m, list) else [m]) if isinstance(v, int)] for m in s['made']]
+        say('\tIf n = "aim:%s" Then BldAimMade = "%s"' % (name, ';'.join(','.join(g) for g in steps if g)))
     say('End Function')
     say("' suite shots every copy runs, whatever its share of the list: what a game offers once (the house is lit once per game)")
     say('Function BldEveryCopy(n)')

@@ -38,6 +38,9 @@ WIN = re.compile(r'AIM (.+?) window (-?[\d.]+)-(-?[\d.]+) % \((-?\d+)-(-?\d+) ms
 COIL_OUT = re.compile(r'coil (\d+) \S+ out, balls \d+')
 VPW = re.compile(r'(?:BLD )?VPW physics (?:forced )?(on|off)\b')
 MOVE = re.compile(r'AIM (.+?) recentre (-?[\d.]+) -> (-?[\d.]+) %')
+SECOND = re.compile(r'AIM (.+?) second series (-?[\d.]+) -> (-?[\d.]+) %')
+BUMP = re.compile(r'AIM (.+?) try (\d+) bumped: ')
+UNREADY = re.compile(r'AIM (.+?) try (\d+) not ready: coil (\d+)')
 REP = re.compile(r'AIM (.+?) repeats (\d+)/(\d+) at (-?[\d.]+) %')
 TR = re.compile(r'TR (-?\d+),(-?\d+)(?:,(-?[\d.]+))?(?:,(-?[\d.]+),(-?[\d.]+)(?:,(-?[\d.]+))?)?')
 STUCK = re.compile(r'STUCK (\w+) (-?\d+),(-?\d+) after (.+)')
@@ -131,6 +134,16 @@ def parse(log, R):
                     if x['phase'] == 'rep' and x['log'] == log:
                         x['phase'] = 'near'
                 R['moved'][r.group(1)] = float(r.group(3))
+            elif SECOND.match(msg):   # half or fewer made the whole path: a second series at another aim. The first one is kept, to be shown
+                r = SECOND.match(msg)
+                for x in R['tries'].get(r.group(1), []):
+                    if x['phase'] == 'rep' and x['log'] == log:
+                        x['phase'] = 'rep1'
+                R['second'][r.group(1)] = (float(r.group(2)), float(r.group(3)))
+            elif BUMP.match(msg):   # another ball knocked this one on the bat: shot again, not judged
+                R['bumped'][BUMP.match(msg).group(1)] = R['bumped'].get(BUMP.match(msg).group(1), 0) + 1
+            elif UNREADY.match(msg):   # the game was not ready for the shot (the trunk's lid was shut): shot again, not judged
+                R['unready'].setdefault(UNREADY.match(msg).group(1), []).append(UNREADY.match(msg).group(3))
             elif REP.match(msg):
                 r = REP.match(msg)
                 R['repeats'][r.group(1)] = (int(r.group(2)), int(r.group(3)), float(r.group(4)))
@@ -325,7 +338,7 @@ def end_ok(track, made_at, end):
 
 def new_run():
     return {'tracks': {}, 'tries': {}, 'window': {}, 'repeats': {}, 'bad': {}, 'drops': {}, 'done': 0, 'errors': {}, 'stuck': [],
-            'plays': [], 'stream': {}, 'logs_of': {}, 'moved': {}}
+            'plays': [], 'stream': {}, 'logs_of': {}, 'moved': {}, 'second': {}, 'bumped': {}, 'unready': {}, 'use': {}}
 
 
 def judged(tr, shot, way=None):
@@ -366,7 +379,7 @@ def ready_table(su, R, build, used):
             how += ', the test opens the gate' if s.get('gate') else ', switches %s closed first' % ' '.join(map(str, s['first'])) if s.get('first') else ''
             at = s.get('at')
             w = R['window'].get(s['name'])
-            tr = [R['tracks'].get((s['name'], t['try'])) for t in R['tries'].get(s['name'], []) if t['phase'] == 'rep']
+            tr = [R['tracks'].get((s['name'], t['try'])) for t in R['tries'].get(s['name'], []) if t['phase'] == R['use'].get(s['name'], 'rep')]
             band = (at - 1, at + 1) if at is not None else (w['lo'] - 0.5, w['hi'] + 0.5) if w else None
             series = {}   # (log, aim) -> its tries: a lane's -Scenario 'flip:R:48 x5' on this build
             for p in more['plays']:
@@ -449,6 +462,39 @@ def ready_table(su, R, build, used):
     return md, res
 
 
+def judge_reps(name, s, reps, R):
+    """One series of repeats of a shot: (made, made and ended right, what went wrong as text, (what, try) of each failed repeat)."""
+    made_ok = end_ok_n = 0
+    why, wrong = [], []
+    for t in reps:
+        tr = R['tracks'].get((name, t['try']))
+        if not tr:
+            why.append('try %d: no path logged' % t['try'])
+            continue
+        way, _, at, miss = follow(tr, s)
+        called = ' (%s)' % way['name'] if way.get('name') else ''
+        if t['result'] != 'HIT' and tr['sw']:   # a bounce into the shot is not the shot: the proof switch must come first
+            why.append('try %d: hit %s first, not %s' % (t['try'], t['first'], s['made'][0]))
+            wrong.append(('hit %s first' % t['first'], t))
+            continue
+        if miss is not None:
+            miss = ' or '.join(map(str, W.one_of(miss)))
+            why.append('try %d: switch %s never closed in order%s (closed %s)' % (t['try'], miss, called, ' '.join(map(str, tr['sw'])) or '-'))
+            wrong.append(('never closed %s' % miss, t))
+            continue
+        made_ok += 1
+        bad = [a for a in way.get('avoid', []) if a in tr['sw'][at + 1:]]   # switches that must not close after the shot (right loop: not the inlane)
+        if bad:
+            why.append('try %d: closed %s after the shot' % (t['try'], ' '.join(map(str, bad))))
+            wrong.append(('closed %s after the shot' % ' '.join(map(str, bad)), t))
+        elif end_ok(tr, at, way.get('end', ['flippers'])):
+            end_ok_n += 1
+        else:
+            why.append('try %d: ended %s, not %s' % (t['try'], end_where(tr), ' or '.join(map(str, way.get('end', ['flippers'])))))
+            wrong.append(('ended ' + end_where(tr).split(' at ')[0], t))
+    return made_ok, end_ok_n, why, wrong
+
+
 def main(logs, bg, out, spec_path, build):
     spec = json.load(open(spec_path, encoding='utf-8'))
     su = spec.get('suite', {})
@@ -473,41 +519,26 @@ def main(logs, bg, out, spec_path, build):
         L = blen['LeftFlipper' if side == 'L' else 'RightFlipper']
         w = R['window'].get(name)
         tries = R['tries'].get(name, [])
+        need = int(su.get('repeat', 5))
+        first = [t for t in tries if t['phase'] == 'rep1']   # a first series that made half or fewer; it still counts if that is enough
         reps = [t for t in tries if t['phase'] == 'rep']
-        made_ok = end_ok_n = 0
-        why, wrong = [], []   # wrong: (what went wrong, try) of each failed repeat
-        for t in reps:
-            tr = R['tracks'].get((name, t['try']))
-            if not tr:
-                why.append('try %d: no path logged' % t['try'])
-                continue
-            way, _, at, miss = follow(tr, s)
-            called = ' (%s)' % way['name'] if way.get('name') else ''
-            if t['result'] != 'HIT' and tr['sw']:   # a bounce into the shot is not the shot: the proof switch must come first
-                why.append('try %d: hit %s first, not %s' % (t['try'], t['first'], s['made'][0]))
-                wrong.append(('hit %s first' % t['first'], t))
-                continue
-            if miss is not None:
-                miss = ' or '.join(map(str, W.one_of(miss)))
-                why.append('try %d: switch %s never closed in order%s (closed %s)' % (t['try'], miss, called, ' '.join(map(str, tr['sw'])) or '-'))
-                wrong.append(('never closed %s' % miss, t))
-                continue
-            made_ok += 1
-            bad = [a for a in way.get('avoid', []) if a in tr['sw'][at + 1:]]   # switches that must not close after the shot (right loop: not the inlane)
-            if bad:
-                why.append('try %d: closed %s after the shot' % (t['try'], ' '.join(map(str, bad))))
-                wrong.append(('closed %s after the shot' % ' '.join(map(str, bad)), t))
-            elif end_ok(tr, at, way.get('end', ['flippers'])):
-                end_ok_n += 1
-            else:
-                why.append('try %d: ended %s, not %s' % (t['try'], end_where(tr), ' or '.join(map(str, way.get('end', ['flippers'])))))
-                wrong.append(('ended ' + end_where(tr).split(' at ')[0], t))
+        two = ''
+        if first:
+            res = [judge_reps(name, s, g, R) for g in (first, reps)]
+            use = 0 if len(first) >= need and res[0][1] >= min_rate * len(first) else 1
+            R['use'][name] = ('rep1', 'rep')[use]
+            at_ = (R['second'][name][0], R['repeats'].get(name, (0, 0, R['second'][name][1]))[2])   # % of the first and the second series
+            two = 'judged by the %s series, at %g %%; the %s series, at %g %%, made %d/%d' % (
+                ('first', 'second')[use], at_[use], ('second', 'first')[use], at_[1 - use], res[1 - use][1], len((first, reps)[1 - use]))
+            reps = (first, reps)[use]
+        made_ok, end_ok_n, why, wrong = judge_reps(name, s, reps, R)
+        if two:
+            why.insert(0, two)
         n = len(reps)
         # search tries that completed the whole shot, not only its first switch
         full = sorted({t['pct'] for t in tries if t['result'] == 'HIT' and (name, t['try']) in R['tracks'] and follow(R['tracks'][(name, t['try'])], s)[3] is None})
         if len(W.ways(s)[0]['made']) > 1:
             why.append('whole shot completed at %s' % (' '.join('%g' % p for p in full) + ' %' if full else 'no contact point tried'))
-        need = int(su.get('repeat', 5))
         if name in R['bad']:
             why.insert(0, R['bad'][name])
         elif not w and s.get('at') is None:
@@ -542,6 +573,10 @@ def main(logs, bg, out, spec_path, build):
         width = ('%g %% = %.1f units' % (w['width'], w['width'] * L / 100)) if w else '-'
         if name in R['moved']:
             why.append('repeats moved to %g %%' % R['moved'][name])
+        if name in R['bumped']:
+            why.append('%d tries bumped by another ball and shot again' % R['bumped'][name])
+        if name in R['unready']:
+            why.append('%d tries with coil %s off, shot again' % (len(R['unready'][name]), R['unready'][name][0]))
         if w and w['note']:
             why.append(w['note'])
         if w and w['holes'] not in ('', 'none'):
@@ -551,7 +586,7 @@ def main(logs, bg, out, spec_path, build):
         rows.append('| %s | %s | %s | %s | %d/%d | %d/%d | %s | %s |' % (
             name, 'left' if side == 'L' else 'right', win, width, made_ok, n, end_ok_n, n, word, '; '.join(why) or '-'))
         shot_res.append({'name': name, 'flipper': side, 'pass': ok, 'required': need_it, 'window': w, 'made': made_ok, 'ended': end_ok_n, 'repeats': n, 'rate': round(rate, 2),
-                         'tries': len(tries), 'why': why, 'start': start})
+                         'tries': len(tries), 'why': why, 'start': start, 'second': R['second'].get(name)})
         draw_aim(bg, os.path.join(out, 'aim_%s.png' % re.sub(r'\W+', '_', name)), s, tries, R['tracks'], name)
     # drops
     dfail, dmiss = [], []
@@ -590,7 +625,7 @@ def main(logs, bg, out, spec_path, build):
         md += ['**RUN BROKEN: %d script errors** (listed at the end). The shot and drop results do not mean what they say.' % sum(R['errors'].values()), '']
     md += [
           '**%s**%s' % ('PASS' if not fails else 'FAIL', (': ' + ', '.join(fails)) if fails else ''), '',
-          '## Shots (window = %% down the bat, pivot 0 %%, and ms after the bat dropped; then %d shots at its centre and 0.5 %% either side, twice as many if one misses; PASS = at least %g %% of them made and ended right)' % (int(su.get('repeat', 5)), 100 * min_rate), '',
+          '## Shots (window = %% down the bat, pivot 0 %%, and ms after the bat dropped; then %d shots at its centre and 0.5 %% either side, twice as many if one misses, and once more at the best other aim if half or fewer were made; PASS = at least %g %% of them made and ended right)' % (int(su.get('repeat', 5)), 100 * min_rate), '',
           '| Shot | Flipper | Window | Width | Made | Ends where expected | Result | Fails |', '|:--|:--|:--|:--|:--|:--|:--|:--|'] + rows
     if starts:
         md += ['', '## Start spots: replay just the part that went wrong', '',
