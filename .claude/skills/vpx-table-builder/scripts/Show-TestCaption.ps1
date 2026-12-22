@@ -15,7 +15,7 @@ Add-Type -AssemblyName System.Windows.Forms, System.Drawing
 $desc = @{}; $total = 0
 if (Test-Path $Items) {
    $j = Get-Content $Items -Raw | ConvertFrom-Json
-   foreach ($p in $j.items.PSObject.Properties) { $desc[$p.Name] = $p.Value }
+   foreach ($l in $j.scenario_items, $j.items) { if ($l) { foreach ($p in $l.PSObject.Properties) { $desc[$p.Name] = $p.Value } } }
    $total = [math]::Ceiling($(if ($Suite -and $j.suite_count) { $j.suite_count } else { $j.count }) / [math]::Max(1, $Runs))   # each copy runs every Runs-th item (AT_SHARD)
 }
 $t0 = Get-Date

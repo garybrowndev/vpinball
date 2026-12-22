@@ -209,7 +209,7 @@
     {"name": "right loop", "x": 440, "y": 1680, "vx": 17.4, "vy": -38.2, "roll": 0, "aim": "M6.9: starts on a left-flipper line 0.02 s after the bat (VPW flipper shots leave at 42-46 at 22-26 degrees for a ball 80-85 % down the bat, r84ph), so it slides, rolls and enters the lane as a real shot does. The old start (820,950, straight up, no spin) began inside the lane and never met its mouth", "expect": [81, 83], "src": "switch 81 (spinner) and switch 83 (right loop rollover, 888,346), then over the top arc (path reaches y < 60). Coming down the left orbit past 32 is measured, not required (r29: 4 of 6): open question to Gary whether a good right loop always completes", "reach_y": 60},
     {"name": "left ramp", "x": 225, "y": 860, "vx": -1, "vy": -38, "expect": [34, 35, 2], "src": "up the flap and chute, round the U-turn, down the clear return and into the left inlane (Gary: the left ramp returns to the left inlane)"},
     {"name": "house", "x": 424, "y": 800, "vx": 0, "vy": -42, "expect": [43], "src": "up the house stairs between the gargoyles past opto 43; with no diverter yet (M5) it rolls back down. r38: at vy -30 the ball reached only 42 up the 15 deg stairs (y 267) and came back without 43", "expect_any": [54, 32], "note": "M6.9 house: with the diverter UP (house lit: at game start) the ball goes on into the lock (54); with it DOWN (a haunt runs) the blade sends it left, down the left orbit over 32. Neither = it stopped at the top"},
-    {"name": "right ramp", "x": 612, "y": 760, "vx": 0.5, "vy": -38, "expect": [71, 5], "src": "up the right ramp's steel plate left of the crypt, round the U over the pops, down the clear return above the shooter lane, into the right inlane"},
+    {"name": "right ramp", "x": 612, "y": 720, "vx": 0.5, "vy": -38, "expect": [71, 5], "aim": "M6.9: starts at y 720, just past the left gargoyle bracket; 612,760 is inside that bracket since it stands at its drawn place (0/4 from 760, 5/5 from 720, r101ps rramp1)", "src": "up the right ramp's steel plate left of the crypt, round the U over the pops, down the clear return above the shooter lane, into the right inlane"},
     {"name": "crypt", "x": 611, "y": 1067, "vx": 9.2, "vy": -28.4, "expect": [76], "src": "up the alley between the gargoyle brackets (x ~670-764 at y 760) into the crypt mouth: opto 76 then the crypt hole (86). Door always open until the crypt scoop mech. x 706 (r46: from x 718 the ball clipped target 75 on the right bracket 6 of 9)", "note": "M6: the ROM drives the crypt door, so the ball goes in (86) only when it is open", "aim": "M6.9: along the line a left-flipper shot at 71-72% takes (18 deg right of straight up, down the middle of the slanted alley between targets 74 and 75). The old aim, straight up from 706,960, met target 75 once it stood at its drawn place (r95gt g1 0/3; this line 7/7, r95gt g2t3)"},
     {"name": "garage", "x": 358, "y": 800, "vx": -6.8, "vy": -40, "expect": [], "targets_down": ["sw38"], "aim": "M6.9: as a real right-flipper shot at 61.5 % down the bat comes (376,1000 -> 347,800 -> 318,600, speed 40; r112gl), at the middle of the target at 279,336. The old one was 29 fast at the mouth and hid a corner that stopped real shots", "src": "right of the left ramp entrance, up the garage passage into drop target 38; with it down, on into the lock (39-41). r49: from 286 the ball clipped the left ramp flap's side wall (262,652) and went right into the pops. Measured, not required: r50 3/9 dropped 38 (the first), then the ROM leaves 38 down and the lock fills (39-41), so later garage shots find it open or full", "expect_any": [39, 40, 41, 32], "note": "M6.8: must reach the lock (39-41) or pass through to the left orbit (32, when the game drops the post); measured only before, so the wall at the passage mouth never failed (Gary on M6.7)", "roll": 0.45},
     {"name": "orbit down", "x": 900, "y": 300, "vx": 0, "vy": 6, "expect": [], "src": "a ball coming down the right channel must not fall into the shooter lane (gate). Start moved up from 900,380 in M4: that spot is under the right ramp U-turn, and the placed ball never moved there (r40 7/9)"},
@@ -434,14 +434,8 @@
       ],
       "repeat": 3,
       "inlane": {
-        "L": [
-          125,
-          1500
-        ],
-        "R": [
-          743,
-          1500
-        ]
+        "L": {"slow": [125, 1500, 25, 0, 2, 0, 0], "ramp": [63, 1267, 160.1, 0, 19.5, -0.5, 1]},
+        "R": {"slow": [743, 1500, 25, 0, 2, 0, 0], "ramp": [890, 1203, 140.1, 1, 17, -0.8, 1]}
       },
       "cradle_vy": [
         2,
@@ -1420,9 +1414,29 @@
         "shot": "right ramp"
       },
       {
-        "ask": "13-16",
-        "item": "Held flipper, tap pass, live catch, VPW on/off",
-        "missing": "only the physics build tests these (physics_report.py)"
+        "ask": "13",
+        "item": "Inlane ball onto a held flipper",
+        "missing": "a slow inlane ball runs over the held bat (README, VPW physics measured); waiting for video of the real one"
+      },
+      {
+        "ask": "14",
+        "item": "Tap pass, both ways",
+        "phys": ["phys:tap:L:70", "phys:tap:R:70"],
+        "tries": 10
+      },
+      {
+        "ask": "15",
+        "item": "Live catch, both flippers",
+        "phys": ["phys:catch:L:6", "phys:catch:R:6"],
+        "tries": 10
+      },
+      {
+        "ask": "16",
+        "item": "VPW physics off: no live catch",
+        "phys": ["phys:catch:L:6", "phys:catch:R:6"],
+        "vpw": "off",
+        "must_fail": true,
+        "tries": 5
       },
       {
         "ask": "19",
