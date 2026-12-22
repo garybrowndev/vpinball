@@ -47,6 +47,7 @@ CUP_MAX = {'s': 2.0}   # spec test.cup_max_s, set by main
 REP = re.compile(r'AIM (.+?) repeats (\d+)/(\d+) at (-?[\d.]+) %')
 TR = re.compile(r'TR (-?\d+),(-?\d+)(?:,(-?[\d.]+))?(?:,(-?[\d.]+),(-?[\d.]+)(?:,(-?[\d.]+))?)?')
 STUCK = re.compile(r'STUCK (\w+) (-?\d+),(-?\d+) after (.+)')
+NOWIN = re.compile(r'AIM (.+?) (found no window: .*)')
 BAD = re.compile(r'AIM (.+?) (NO WINDOW|ABORTED)(.*)')
 DROP_OK = re.compile(r'DROP OK (\d+),(\d+) -> (.+?)(?: at (-?\d+),(-?\d+))? in ([\d.,]+) s')
 DROP_FAIL = re.compile(r'DROP FAIL (\d+),(\d+) last (-?\d+),(-?\d+) after (\d+) s')
@@ -191,6 +192,8 @@ def parse(log, R):
             elif REP.match(msg):
                 r = REP.match(msg)
                 R['repeats'][r.group(1)] = (int(r.group(2)), int(r.group(3)), float(r.group(4)))
+            elif NOWIN.match(msg):   # judged at the spec's own aim instead
+                R['nowin'][NOWIN.match(msg).group(1)] = NOWIN.match(msg).group(2)
             elif BAD.match(msg):
                 b = BAD.match(msg)
                 R['bad'][b.group(1)] = b.group(2) + b.group(3)
@@ -416,7 +419,7 @@ def end_ok(track, made_at, end):
 
 def new_run():
     return {'tracks': {}, 'tries': {}, 'window': {}, 'repeats': {}, 'bad': {}, 'drops': {}, 'done': 0, 'errors': {}, 'stuck': [],
-            'plays': [], 'stream': {}, 'lamps': {}, 'holes': [], 'lost': [], 'logs_of': {}, 'moved': {}, 'second': {}, 'bumped': {}, 'unready': {}, 'use': {}, 'cups': [], 'hangs': []}
+            'plays': [], 'stream': {}, 'lamps': {}, 'holes': [], 'lost': [], 'nowin': {}, 'logs_of': {}, 'moved': {}, 'second': {}, 'bumped': {}, 'unready': {}, 'use': {}, 'cups': [], 'hangs': []}
 
 
 def judged(tr, shot, way=None):
@@ -530,7 +533,7 @@ def ready_table(su, R, build, more):
             off = sum(1 for x in tr if x and not x['vpw'])
             got = [g for g in (judged(x, s, it.get('way')) for x in tr if x and x['vpw']) if g]
             note = '%d tries without VPW physics left out' % off if off else ''
-            if not w and at is None:
+            if not w and at is None and s['name'] not in R['nowin']:
                 note = 'its window was not found'
             if len(got) < need or sum(g[1] for g in got) < rate_min * len(got):
                 # the suite aimed badly: the newest series at one aim, long enough to be a proof by itself, counts instead; the note keeps the suite's own result
@@ -703,12 +706,14 @@ def main(logs, bg, out, spec_path, build):
             why.append('whole shot completed at %s' % (' '.join('%g' % p for p in full) + ' %' if full else 'no contact point tried'))
         if name in R['bad']:
             why.insert(0, R['bad'][name])
+        elif name in R['nowin']:
+            why.insert(0, R['nowin'][name])
         elif not w and s.get('at') is None:
             why.insert(0, 'search did not finish (%d tries logged)' % len(tries))
         elif n < need:
             why.insert(0, 'only %d of %d repeats ran' % (n, need))
         rate = end_ok_n / n if n else 0.0   # made AND ended right
-        fixed = s.get('at') is not None   # no search: repeats at a given % (shots that change the game)
+        fixed = s.get('at') is not None or name in R['nowin']   # no search: repeats at a given % (shots that change the game)
         ok = (bool(w) or fixed) and n >= need and rate >= min_rate and name not in R['bad']
         word = 'PASS' if ok and rate == 1 else 'PASS, scatters' if ok else 'FAIL' if s.get('required', True) else 'not made (not required)'
         start = None
