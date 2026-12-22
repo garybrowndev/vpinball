@@ -232,3 +232,21 @@ not change (3.58 both times). In the still they are hard to find side by side, s
 the same two (0.88 and 7.2). Fills 15 % stronger bring 0.89 and a colour error of 7.3 there, so more lamp light is not the answer. No sheen, no bloom or a lower `edge` on the playfield changes the colour error by 0.1 at most.
 
 Pictures (SERVER only, they show Stern's photo): `review\looks\veil-*.jpg`. Copies and stills: `build\veil-*`, each with `changes.txt`.
+
+## 8. What the spare time could buy: smoother edges, contact shadows (2026-12-22)
+
+**Pick: neither. M7.1's settings stay.** Frame times: looks-speed.md. Stills in Gary's own view at 4K (`msr194m71\speed-edges2\still *`), all lamps lit, three balls lying still:
+
+| | Seen in the picture | Cost, mean | Fits under 6.1 |
+|:--|:--|--:|:--|
+| Smoother edges (MSAA 4x) | One place: the thin lines of the clear right ramp are solid instead of dashed (21 % weaker as spots). Flippers, balls and targets look the same, FXAA already smooths them | 1.1 to 1.2 | not in the lamp show (6.29) |
+| Contact shadows (`DynamicAO = 1`) | Nothing: the art round the three balls gets 0.0, 0.3 and 1.2 of 100 darker | 0.8 | yes (5.85) |
+| Both | as smoother edges | 2.0 to 2.1 | no (7.22) |
+
+- **Why MSAA does so little:** VPX draws everything that stands still 128 times with tiny offsets and averages it (`bluenoise.h` STATIC_PRERENDER_ITERATIONS, `RenderView.cpp` RenderStatics). MSAA only reaches
+  what is drawn every frame: moving and clear parts.
+- **The dashed lines can be mended in the parts, at no cost per frame.** Hidden one at a time on SERVER: one line is `LookRampRightCoverEdge`, the other `LookRampRightClear` (looks-ramps.json). They are clear walls
+  seen end-on, thinner than a pixel, and VPX makes clear material opaque there (`material.sh` GeometricOpacity). To try: leave out the faces that are only seen end-on, or make the rim a solid still part, which
+  VPX then smooths 128 times. A lower `edge_alpha` (0.5, 0.2) is not enough: about 10 % weaker.
+- On SERVER at 1080 x 1920 the same lines are rows of black dots. They may be the "black speckles" of looks-review.md; not proven, those sat higher up at the sign.
+- Seen in passing: a tiny black spot low on the ball on the open playfield, in some stills of every setting. Cause not looked for.

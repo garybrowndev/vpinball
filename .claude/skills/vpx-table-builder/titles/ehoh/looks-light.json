@@ -232,6 +232,7 @@
     "saves": "0.10 ms (measured)"
    }
   ],
+  "spare_time": "Tried with M7.1 (r194m71): MSAA 4x (6.29 ms at 99 % in the lamp show, too much), contact shadows (DynamicAO 1: 5.85, not visible), both (7.22). Neither is taken: looks-light.md, section 8.",
   "not_worth_it": "GI ball shadows (all 64 bulbs: 0.01 ms), the light from below (0.04), the inserts (0.05). Measured.",
   "not_ours": "Gary's own settings (FXAA 7, Sharpen 2, the LCD) stay as they are. 60 times a second VPMU draws the machine's LCD picture on the graphics card (0.8 to 1.3 ms on that frame); no table value changes that.",
   "gary_question": "m7-looks-plan.md question 4 asks what should go first. Until he answers, this is the order."
