@@ -960,7 +960,7 @@
           790,
           950
         ],
-        "guess": 82,
+        "guess": 82, "best": 82,
         "_end": "rules.md D6: round to 32 only when the game opens the control gate (coil 19), and then onto the playfield above the left flipper, not into the inlane (2, Gary); else a top lane and the pops",
         "ways": [
           {
@@ -1223,7 +1223,7 @@
           26,
           27
         ],
-        "wait": 4,
+        "wait": 1, "ready_coil": 10,
         "made": [
           34,
           35,

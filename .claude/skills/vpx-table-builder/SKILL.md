@@ -229,6 +229,24 @@ pwsh -File scripts/Suite-Test.ps1 -Title ehoh -Rev r77                # run_in_b
   not land in the same place each time, so one try at each % can step over a shot. Window in % and in ms after the
   bat dropped. A try is judged once its ball has been back for 1.5 s (a ramp ball on its return rail is not back until
   its inlane switch). Tries off the early/late pattern are counted: many mean the aim point is wrong.
+- **The better aim** (lesson 84): a first round under half moves the aim (twice at most) and counts anew. When half of the repeats
+  or fewer then close the whole path, the harness shoots a second series at the best other aim (it may move once more) before
+  anything is called a fail. The aim: where the shots that made the path passed `aim`, against where the shots pass it now, over
+  how far the pass moves per % (fitted to this shot's tries), and 10 units further when every miss is on one side. So it still
+  works when the spec's `aim` point is off. Either series can pass the shot; the report judges by one and names the other
+  ("first series at 70 %: 2/10"). No second series: when the best aim is the one just used ("no better aim"), when no window was
+  found, and for `every_copy` shots. A bad aim is saved this way, a bad shot is not: against simulated shots a fixed aim 1.5 %
+  late passes 100 % of the time (85 % with the r125m69 suite), a shot that is not there 0 %.
+- **A shot the game must be ready for**: `first` switches are closed before each try, and with `ready_coil` the ball is only placed
+  once that coil is on (closed again up to 8 times; a try whose coil was off at the stroke is shot again). Elvira's trunk lid
+  (coil 10) opens for 8 to 13 s, and not after every set of targets: with a fixed 4 s wait, 13 of 31 good ramp shots rolled past
+  a shut lid and counted as misses of the trunk (rs26-second, rs27-second). Keep `wait` short (1).
+- **A known best aim**: `best` on a searched shot. The search still measures the window; the repeats go to `best`. For a shot whose
+  path jumps between two lanes at the same % (Elvira's right orbit from 82.5 % up: 20 to 30 units apart, one goes in), one try per
+  % can't find the solid spot.
+- **Bumped tries**: another ball on the table can knock the ball on the bat, so it is fired too early or too late. The stroke's time
+  gives it away (more than 25 ms off the middle of this flipper's tries within 4 %), whatever the shot did. Such a try is
+  logged as `bumped`, not judged, and shot again; the report counts them.
 - **The drop sweep** (`drop:` items): a grid (`suite.drop`: `box`, `step` 70, `limit_s` 20) over every point a ball can
   reach (flood fill from `seed` through the walls, posts and bumpers, so pockets outside the outer walls are skipped;
   `skip` boxes for anything else). Each ball must reach a drain, a kicker or lock, the shooter lane, or the bottom
