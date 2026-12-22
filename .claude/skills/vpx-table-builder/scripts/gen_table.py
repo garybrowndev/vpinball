@@ -1767,6 +1767,9 @@ def build_script(spec, autotest=False, real_random=False):
                            '\tIf vpmKeyDown(KeyCode) Then Exit Sub\n', 'Table1_KeyDown')
         out = replace_once(out, '\tIf vpmKeyUp(KeyCode) Then Exit Sub\n', '\tBldVpwKey KeyCode, False   \' VPW physics: FlipperDeActivate\n'
                            '\tIf vpmKeyUp(KeyCode) Then Exit Sub\n', 'Table1_KeyUp')
+    twice = double_coils(out)
+    if twice:
+        raise SystemExit('\n'.join(twice))
     return out
 
 
@@ -2160,9 +2163,6 @@ def main(spec_path, tpl_dir, out_dir, work_dir, *flags):
     script = build_script(spec, autotest, real_random)
     if snd:
         script = gen_sounds.script(spec, snd, script)
-    bad = double_coils(script)
-    if bad:
-        raise SystemExit('\n'.join(bad))
     bad = check_callbacks(script)
     if bad:
         raise SystemExit('callback argument mismatch (core.vbs would raise "Wrong number of arguments" at run time):\n  ' + '\n  '.join(bad))
