@@ -142,7 +142,8 @@ passes 17 of 17. Without the fills, with the old colour table, and with undimmed
 - Twelve GI bulbs stand inside steel walls and will show once those walls' tops are gone. The plan has room for them (model): 1.01 to 1.53 of the art's own colour at the bulb, only L172_2 (864, 1546) reaches
   1.68 beside it; the limit is 1.6.
 - Black speckles at the FOR SALE sign (looks-review.md): in the cabinet stills of l1b (6 pixels), l5a and l6a (about 760) with all lamps lit. None in 20 SERVER stills of an M7.1 build with all lamps lit, and none in
-  l1b with the light plan. They look like the sample pattern of screen-space reflections or ambient occlusion. Stills of l6a with each one off are planned.
+  l1b with the light plan. With the lamps off l6a has none, so a lit lamp makes them;
+  the scattered pattern looks as if screen-space reflections or ambient occlusion spread them. The next stills take l6a with GI alone, with the flashers alone and with each effect off.
 - The insert colours in the model are examples, not read from the photo.
 - The colour limit (4) comes from invented art. If the real art misses it narrowly, look at the picture before changing a value.
 - The lamp show runs only while the game boots, and booting alone costs 0.5 ms at 99 %. A show later in the game would give a cleaner worst case; that needs a change in `templates/autotest.vbs`.
