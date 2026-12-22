@@ -36,17 +36,17 @@ lamps (`review\looks\round2\k4-ip5-*.webp`); **`third-list.png` has the numbers 
 |:--|:--|:--|:--|
 | 1 | The gargoyles' brackets are flat grey; the machine has bright chrome with a green gleam | the four brackets | A chrome picture with the photo's light |
 | 2 | The outer arcs are wide flat dark grey bands; in the photo a narrow wood-brown rim with a dark edge | top left x 20-60, y 80-300; top right x 760-930, y 0-130 (h 60) | A picture for these walls' tops, read off the photo |
-| 3 | Cream cones under the pop caps, bright beside the dark art. The photo looks from straight above and can't show them | the pops at the back | Owners' photos of the pops from the player's side, then the colour of the bodies |
-| 4 | The pool is right now (tiles, whirl, hooks, WILD MARKET VALUE), but its white lines shine through between the film frames; in the photo the clear plastic dims them | x 640-800, y 230-330 | "whirl" in looks-ehoh.json: its white darker, a number |
+| 3 | Cream cones under the pop caps, bright beside the dark art | the pops at the back | **No photo needed.** Two of Stern's own show the left pop from the side: 0109e8ae (Premium, over the right ramp to the house) and cfec19ed (LE, over the pops to the crypt). Body and skirt are white, as the manual says (p46), but they mirror the pool: 127,204,195 on the skirt in both. VPX has no light that bounces, so ours stay cream: a turquoise white of their own for "popBody" (now cell "white", #e4e4de) in looks-hardware.json; the build draws it by itself |
+| 4 | The pool's white lines shone through between the film frames | x 640-800, y 230-330 | **Done** for the version after M7.2: "whirl" with a greyer white and lighter darks. Under the tinted cover the brightest tenth is at 0.32 (was 0.41, the photo 0.24) |
 | 5 | Too dark: the stairs 0.54, the end of the left ramp 0.39 | (420,300); (105,1290) | Their pictures brighter |
-| 6 | Too bright: right lane guide 2.2 (was 2.8), the clear plate at the FOR SALE sign 2.0, coloured posts 1.9, the lock's floor 3.1 (small) | | Posts: their colours are in a ready-made picture (Hw2Atlas), so new colours in looks-hardware2.json need hardware_mesh.py too; less sheen alone does next to nothing (1.84, tried in ip4). Lock floor: a darker steel |
+| 6 | Too bright: right lane guide 2.2, clear plate at the FOR SALE sign 2.0, coloured posts 1.9, the lock's floor 3.1 | | **Done** for the version after M7.2 (build ip8, `review\looks\round2\points-4-6-8.png`): guide 1.3, posts 0.8, floor 1.2. The cause was the same for posts, guide and the white lines at the plates' edges: "edge" 1.0, the default. An upright face seen from above then mirrors the sky like a wet road. With 0.1 to 0.3 the colours come through (Hw2Gloss, Hw2Clear, PlasticEdge, PlasticClearEdge). The posts' colours are deeper too. The plate at the sign is not to blame: through it one sees the house's wall, as bright there as beside it |
 | 7 | The crypt's mouth is black until its motor has run once | (820,650) | Only before the first game |
-| 8 | A pale smear on the print under the right return | (745,1360) | A "not" area for the photo it comes from (looks-views.json) |
+| 8 | A pale smear on the print under the right return | (745,1360) | **Done** for the version after M7.2: the two pots are mirror images (872 - x, same y), so the brew comes from the left one; ring and DOUBLE TROUBLE likewise ("copies" with "ours" in looks-ehoh.json) |
 
 **Fixed in this round, all numbers in looks files:**
 - **The beige strip left of the right bank, and a second Elvira face beside it.** The filled-in art came further out than the bank does. The photo shows the real print there, so it is taken as it
   is ("copies" in looks-ehoh.json, "all"). The same for OPEN THE TRUNK beside the left bank (it read "N THE TRUNK"), for the stripes of bare wood round both lane guides, and for the bare strip at the right outlane's edge.
-- **Hard white lines at the garage cover and other clear plates:** their edges fainter and greyer (PlasticClearEdge in looks-plastics.json). They still show a little more than in the photo.
+- **Hard white lines at the garage cover and other clear plates:** their edges fainter and greyer (PlasticClearEdge in looks-plastics.json). Gone only with point 6.
 - **The joined branches did not build:** the flat photos in `models\playfield-views` had been made anew with numbers that were not in the files yet. The merged numbers have a folder of their own
   now, `models\playfield-print` ("out" in looks-views.json). Whoever tries new numbers takes another folder.
 
@@ -86,6 +86,8 @@ built since, only the dark plate is missing (3). Dark lines over the pops: right
 logs) and the green door shows; at 955 the skull looks out as in Stern's photo (both seen in stills, `r189-crypt-500.webp`, `-955.webp`). The house is greyer than in Stern's blue-lit photo; owners' photos show it grey-white. The back panel and the cabinet
 sides were too bright: corrected in looks-backpanel.json ("tint") and built into models/backpanel. In a VPX still the panel went from 1.59 to 1.02, the left side from 1.23 to 0.98,
 the right one from 1.61 to 1.28.
+
+**Before `table_view.py --still`:** it uses the masks of the last `--only pictures` run in the "out" folder, whoever made them. Run that first with the pack of the still, in an "out" folder of your own.
 
 **How to take such stills.** VPX draws a still at the size of its window, and the window is never larger than the screen: upright 675 x 1200 on SERVER, then enlarged. `AAFactor = 2.0` in the ini
 doubles that. **The cabinet's real 3840 x 2160**: the window lying down, `PlayfieldWidth = 1920`, `PlayfieldHeight = 1080`, `AAFactor = 2.0`, Gary's own view values (rotation 270, FOV 30, scales 1.05 and 1.2), width 3840 and
