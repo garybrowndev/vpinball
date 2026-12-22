@@ -449,3 +449,6 @@ Known bad in #49: both orbits, as above. Also open from rules.md section 4: no p
 Already on `claude/builder-m69` and tested on its own:
 - Gargoyle targets 74 and 75 at their drawn fronts (p38, LE photo). r95gt: head on 4 of 4, down the crypt alley 7 of 7, real
   left-flipper shots 71-72% down the bat reach the crypt 3 of 3 (`7f4f02cf1`).
+- No more "sound was not found" at the first trough kick: core.vbs gives every ball stack placeholder sound names, and the
+  generator now clears them (the table has no sounds yet). r98snd `snd1`, 90 s on SERVER: 2 trough kicks, 0 such lines; r95gt
+  `g1`: 2 kicks, 1 line.
