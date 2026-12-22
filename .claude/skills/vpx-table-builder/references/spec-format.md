@@ -25,7 +25,7 @@ aspect makes it (`manual_index.py` prints both).
 | `opened` | no | what `read_figures.py` and `draft_spec.py` changed on the read walls, and where: each one is a guess to look at |
 | `mended` | no | what `check_floor.py --mend` opened in a draft's walls, and where: each one is a guess to look at |
 | `shots`, `test`, `flipper_shots`, `suite`, `plunge_tests` | no | tests: SKILL.md. Without `suite.shots` the suite starts with the basic check |
-| `mechs`, `locks`, `motors`, `flaps` | no | from M5 on. `mechs` kinds: `post`, `drop_reset`, `gate`, `magnet` |
+| `mechs`, `locks`, `motors`, `flaps` | no | from M5 on. `mechs` kinds: `post`, `drop_reset`, `drop_trip`, `gate`, `magnet` (below: "Parts a coil moves") |
 
 One coil moves one thing: the build stops when a coil number appears twice in `mechs`, `locks`, the flippers and `log_coils`.
 
@@ -54,6 +54,17 @@ A table plays a whole game with these. Names in **bold** are fixed: the generato
 
 Before the first build: every wall that hands the ball to a flipper ends where the flipper's own top edge starts (computed, not traced:
 retro M3), and no pocket is narrower than a ball.
+
+## Parts a coil moves, and spinners
+
+`draft_spec.py` puts these in by itself where the figures show them (`figures.md`). By hand they need:
+
+| Part | Type | Keys |
+|:--|:--|:--|
+| A hole that holds the ball | `kicker` | `role: "vuk"`, `switch` (closed while a ball lies in it), `coil`, `kick_angle` (VPX: 0 up the table, clockwise), `kick_force` (the speed it leaves with; 22 crosses the table). A ball has to fit in it: 25.5 round its middle, or the build stops |
+| Spinner | `spinner` | `x`, `y` (middle), `rotation` (its axle, 0 = level, clockwise), `length`, `switch` |
+| Drop target | `droptarget` | as a `target`, plus a mech that raises it: `{"coil": 24, "kind": "drop_reset", "targets": ["sw65"]}`. Its switch is on while it is down. A second coil that drops it: `"kind": "drop_trip"` |
+| Post | `wall` with `mech: true` | `{"coil": 12, "kind": "post", "part": "UpPostLeft", "down_when_on": false}`: up while the coil is on, down at the start. Without `down_when_on` it goes down while the coil is on |
 
 ## A third flipper
 

@@ -49,7 +49,7 @@ SWITCH_RULES = [
 COIL_RULES = [
     (r'\bflip(per)?\b', 'flipper', 'M5', 'an upper or lower extra flipper: its part takes this number as "coil" and its end-of-stroke switch as "eos"'),
     (r'eject|vuk|kicker|scoop', 'kicker (vuk)', 'M2', 'kicks the ball out of its hole'),
-    (r'reset|trip', 'mech (drop_reset)', 'M5', ''),
+    (r'reset|trip|\bdrop\b', 'mech (drop_reset)', 'M5', 'raises its drop targets; DOWN or TRIP drops them (mech drop_trip)'),
     (r'gate', 'mech (gate)', 'M5', ''),
     (r'post', 'mech (post)', 'M5', ''),
     (r'magnet', 'mech (magnet)', 'M5', 'a trigger with role "magnet" and a mech of kind "magnet"'),

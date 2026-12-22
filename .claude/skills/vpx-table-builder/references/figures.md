@@ -27,7 +27,13 @@ Everything in `manual-read` shows Stern's drawings: it stays in the work folder.
 | Flipper | The bat's outline: pivot, length, rest angle | 0.9 when the lower two are a pair, 0.3 otherwise |
 | Post, band | The far end of each leader line of the rubber figure, then the circle there; bands: two circles as far apart as that ring allows, with the band between them. On a line drawing the posts are the only filled round things | 0.9 circle on the drawing, 0.8 on the picture; a band on a line drawing 0.7 at most |
 | Wall | A ball is rolled over the rubber figure (no ramps, no plastics on it), under a pop's cap up to its body. What it can't cover is solid. The outline then moves onto the switch figure's lines | 0.45 to 0.85: how much of it lies on a drawn line |
-| Light beam, hole, spinner, drop target, lock, coil | Only where the number stands | 0.35; 0.2 when one box holds several numbers |
+| Spinner | Its blade, a bar 56 to 80 long and 15 wide, at the end of the line that the "Playfield Assemblies, Top" page draws to it. Not drawn: the narrowest way across the lane by its number | 0.85; 0.6 by its number only; 0.5 when it isn't drawn |
+| Hole that kicks the ball out | A ring or a box a little larger than a ball between the numbers of a switch and a coil of the same name. It has to be on the rubber figure too: a dome over the playfield isn't | 0.75; 0.55 for half a ring |
+| Drop target | Its slot in the wood, 49 x 23 | 0.85; 0.7 when only half the slot shows |
+| Gate | The frame, 40 to 91 long, by the same page's line or box. Without either: where a plate closed a lane | 0.85 by a line, 0.65 by a box, 0.75 across a closed lane |
+| Up-post | A bold empty ring 24 across by the coil's number | 0.75 |
+| Entry of a ramp | A steel plate with two rivets level with each other near its upper edge | 0.8; listed in `unplaced`, not built |
+| Light beam, lock, magnet, motor | Only where the number stands | 0.35; 0.2 when one box holds several numbers |
 
 One nearly as good second choice takes off 0.1 or 0.2, a hard to read number 0.15. Below 0.75 a part is on the page to look at; below 0.5 it isn't
 built and stays in `unplaced` with `near`.
@@ -42,10 +48,35 @@ An insert is doubted for three more reasons (2026-12-22, from five on two manual
 **What is only a drawn line is opened** (2026-12-22), in two steps. `figure_floor.py` lays a ball on the finished walls together with the posts, bands,
 slings, targets and pops, and opens the ways that can't be meant to be shut: a line between two floors; the upper end of an outlane or a return lane
 (a wire ramp's lower end is often drawn just there, and its ring reads as a wall); a plate across the end of a rollover lane (usually a one-way
-gate: it is open both ways in the draft, and `unplaced` has it with its place). Then `draft_spec.py` has `check_floor.py` mend the draft: pockets, level
+gate: with its frame found it is a `gate` in the draft, else it is open both ways, and `unplaced` has it with its place). Then `draft_spec.py` has `check_floor.py` mend the draft: pockets, level
 floors, walls just before a target. So there is one set of rules for where a ball lies still, for a draft and for a finished spec. The spec's `opened`
 lists all of it, and every wall's `src` says what was done to it. **A part no ball gets to after that is on the page to look at, however sure its place
 looked:** of the five on two manuals two are at the wrong place; the other three look closed in by walls read off ramps and plates.
+
+## Spinners, holes, drop targets, gates, posts, ramp entries (since 2026-12-22, `figure_devices.py`)
+
+What the figures say and what is a guess. The guesses are marked `approx`, with the reason in `src`:
+
+- **Place, size and angle** are read off the drawing.
+- **Which way a gate opens** comes from its wire flap. It can only swing away from the frame, so a ball leaves on the side it is drawn on. On Elvira's
+  gate, the only one with a known direction, that is right. Seen on both sides or on none: the gate swings both ways in the draft. So it does when a ball behind it would have no way back.
+- **Which way a hole kicks** is the longest free roll from it that doesn't go straight between the flippers. On Elvira 272 degrees, her spec has 268. How hard (22) is a guess.
+- **The open side of a hole** is where the wall round it is thinnest, never toward the shooter lane.
+- **What a coil does to a post** comes from its name: UP POST comes up while the coil is on, any other goes down.
+- The list's part numbers lead to the assembly's page. A gate that belongs to a ramp or to the back panel isn't on the playfield and stays in `unplaced`.
+
+| On the playfield | Elvira | Avengers Pro | Ghostbusters Pro |
+|:--|:--|:--|:--|
+| Spinners placed | 1 of 1: 10.8 units off, 2 degrees | 2 of 2 | 1 of 1, not drawn: about 20 from the line between its brackets |
+| Holes with a switch and a coil | 1 of 2: 7.0 off (after mending 5.4). The cellar's is under the house | none in this game | 2 of 2, one by half a ring |
+| Drop targets, with their coils | 0 of 1: under a plastic | 3 of 3 | 2 of 2 |
+| Gates | 1 of 2: 6.0 off, 4 degrees, right way. The control gate isn't drawn | 1 of 3 | 2 of 6. Three of the others are on the ramp or the back panel, one has no floor round it in the draft |
+| Up-posts | 0 of 1 | 1 of 1 | 1 of 2 |
+| Ramp entries, place only | 3 of 3: 7.5, 14.3 and 0.9 off, width within 1.4, direction within 3 degrees | 2 of 2 | 2 of 2 |
+
+Elvira's distances are against her finished spec (`check_figures.py`, "DEVICES"; the ramps by hand). The other two were judged by eye on the figures: what is counted as placed lies on
+its drawn part, except two on Ghostbusters. Its spinner isn't drawn, and the half ring of its subway hole may be only the lip a ball rolls out over. The directions of the
+gates and kicks there are unproven. All sizes in the tool were measured on these three manuals, so the next one is the real test.
 
 The numbers are read from the pixels against the device list: a number the game doesn't have can't be read. Pages that are pictures are lined
 up with the switch figure by themselves (Elvira: median miss 0.4 to 0.5 units on all of them, where the map made by hand was up to 28 off).
@@ -57,7 +88,7 @@ up with the switch figure by themselves (Elvira: median miss 0.4 to 0.5 units on
 | | Found by the outline | Off (median, worst) | Not found |
 |:--|:--|:--|:--|
 | Flippers | 2 of 2 | pivot 1.0 and 1.5, length 1.4, angle 0.9 degrees | |
-| Switches with a place in the spec (34) | 22, one of them (left loop) marked to look at; and the shooter lane's slot | 1.6, 34 | 11: the ramp, lock and crypt light beams, spinner, drop target, crypt hole. Their number is 10 to 82 units from the part, median 34 |
+| Switches with a place in the spec (34) | 22, one of them (left loop) marked to look at; and the shooter lane's slot | 1.6, 34 | 11, now 9: the ramp, lock and crypt light beams and the drop target. Their number is 10 to 82 units from the part, median 34 |
 | Inserts (71) | 70 within 5 units; 65 of them sure enough not to look | 0.1, 2.2 for the sure ones | the FOR SALE sign, which isn't an insert |
 | Posts (22) | 20, 18 of them within 5.1 | 1.7, 30 | 2 that the rubber figure doesn't number (they came from photos) |
 | Walls: outline a ball touches (14,554 units) | 49 % within 4 units, 65 % within 8, 77 % within 15; lower two thirds of the table 53, 76 and 90 % | | the walls in the house and the garage, and what lies under the bottom pop's cap: the figure shows ramps, brackets and plates there |
@@ -147,7 +178,7 @@ What the manuals do differently, and what the reader does now:
 - Names: `LEFT SLING`, `LEFT RETURN OUTER`, `LEFT 3 BANK-TOP`, `(P)KE`; colours as `-RED`, `-GRN`, `-BLU` or cut off by a narrow column.
 - Lanes may lie side by side, 32 apart. A third flipper gets its coil and its end-of-stroke switch when only one of each is left over.
 
-**What a person still has to do there:** light beams, spinners, holes, locks, ramp switches and star rollovers (only their number's place is known);
+**What a person still has to do there:** light beams, locks, ramp switches and star rollovers (only their number's place is known);
 targets half under a plate; lamps in toys and flashers; one box for several lamps; three posts in one band (only two are read), and the bands on
 a line drawing (five of Ghostbusters' ten join the wrong posts, all marked); and everything the page to look at lists.
 
@@ -160,7 +191,7 @@ a line drawing (five of Ghostbusters' ten join the wrong posts, all marked); and
 
 ## Known gaps
 
-- **Heights, ramps, toys, gates, holes** are not on these figures. Assembly pages and photos: `assets.md`.
+- **Heights, the ramps behind their entries, toys** are not on these figures. Assembly pages and photos: `assets.md`.
 - A ramp's flap or a toy drawn across a way closes it. The page lists every floor a ball could lie on and doesn't get to. What else was drawn over a
   floor (a pop's cap, a line, a plate, the wall before a target) is opened while reading and drafting. Each opening is a guess with its reason in `src`.
 - Under a pop's cap the figure shows nothing: a wall that runs on under it is missing in the draft.

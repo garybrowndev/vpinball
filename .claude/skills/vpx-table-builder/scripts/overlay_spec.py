@@ -3,7 +3,8 @@
     python -I overlay_spec.py <spec.json> <work folder> <out.png>
 
 Walls are filled (orange, sling faces red), flippers drawn at rest (blue) and raised (light blue), switches as
-green circles with their number, kickers purple, pops yellow. Parts marked "approx" get a dashed magenta box.
+green circles with their number, kickers purple (a line shows which way a hole kicks), pops yellow, drop targets red,
+spinners blue, gates dark green (a one-way gate has an arrow the way a ball gets through). Parts marked "approx" get a dashed magenta box.
 """
 import json, math, os, sys
 from PIL import Image, ImageDraw
@@ -48,10 +49,21 @@ def main(spec_path, work_dir, out_png):
             r = 25
             d.ellipse([p['x'] - r, p['y'] - r, p['x'] + r, p['y'] + r], fill=(150, 0, 200, 110), outline=(120, 0, 160, 255), width=3)
             d.text((p['x'] - 20, p['y'] + 27), p['name'], fill=(120, 0, 160, 255))
-        elif t == 'target':
+            if p.get('role') == 'vuk':
+                r = math.radians(p.get('kick_angle', 180))
+                d.line([(p['x'], p['y']), (p['x'] + 90 * math.sin(r), p['y'] - 90 * math.cos(r))], fill=(120, 0, 160, 255), width=4)
+        elif t == 'gate':
+            r = math.radians(p.get('rotation', 0)); L = p.get('length', 80) / 2; c = (0, 90, 40, 255)
+            d.line([(p['x'] - math.cos(r) * L, p['y'] - math.sin(r) * L), (p['x'] + math.cos(r) * L, p['y'] + math.sin(r) * L)], fill=c, width=6)
+            if not p.get('two_way'):
+                x, y = p['x'] + 40 * math.sin(r), p['y'] - 40 * math.cos(r)
+                d.line([(p['x'], p['y']), (x, y)], fill=c, width=3)
+                d.polygon([(x + 14 * math.sin(r + a), y - 14 * math.cos(r + a)) for a in (0, 2.4, -2.4)], fill=c)
+        elif t in ('target', 'droptarget'):
             r = math.radians(p.get('rot', 0)); nx, ny = -math.sin(r), math.cos(r); tx, ty = ny, -nx
-            a = (p['x'] + tx * 16, p['y'] + ty * 16); b = (p['x'] - tx * 16, p['y'] - ty * 16)
-            d.line([a, b], fill=(220, 0, 120, 255), width=8)
+            k = 16 if t == 'target' else p.get('size_x', 32) * 0.55
+            a = (p['x'] + tx * k, p['y'] + ty * k); b = (p['x'] - tx * k, p['y'] - ty * k)
+            d.line([a, b], fill=(220, 0, 120, 255) if t == 'target' else (220, 0, 0, 255), width=8)
             d.line([(p['x'], p['y']), (p['x'] + nx * 22, p['y'] + ny * 22)], fill=(220, 0, 120, 255), width=2)
             d.text((p['x'] + 18, p['y'] + 10), str(p['switch']), fill=(220, 0, 120, 255))
         elif t == 'spinner':

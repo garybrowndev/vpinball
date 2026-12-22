@@ -616,9 +616,10 @@ def pop_start(spec, p):
 
 def lane_start(spec, p):
     """Where the switch sweep lets a ball at a rollover go, and how fast: 45 above it, nearer when a wall is there, else from the first side that has floor,
-    toward the switch. A ball that starts in a wall is pushed through it (left loop of the draft, 2026-12-22). A ramp's switch and a hole's are left as they were."""
+    toward the switch. A ball that starts in a wall is pushed through it (left loop of the draft, 2026-12-22), or lies in it for ever (the draft's hole under a hood,
+    the same day). A ramp's switch is left as it was."""
     x, y = p['x'], p['y']
-    if p['type'] == 'trigger' and not p.get('surface') and inside_any_wall(spec, x, y - 45, 20):
+    if (p['type'] == 'trigger' or p.get('role') == 'vuk') and not p.get('surface') and inside_any_wall(spec, x, y - 45, 20):
         for d in (35, 28):
             if not inside_any_wall(spec, x, y - d, 20):
                 return x, y - d, 0, 3
@@ -1165,6 +1166,9 @@ def build_script(spec, autotest=False, real_random=False):
             say('\tRandomize')
             say('\tbsLock%s.KickAngleVar = %g : bsLock%s.KickForceVar = %g' % (lk['name'], 2 * lk.get('kick_angle_spread', 0), lk['name'], 2 * lk.get('kick_force_spread', 0)))
         say(quiet_stack('bsLock' + lk['name']))
+    for m in spec.get('mechs', []):   # a post its coil raises starts down: the coil's callback only comes when the coil changes
+        if m['kind'] == 'post' and not m.get('down_when_on', True) and not m.get('min_down_ms'):
+            say('\t%s.IsDropped = True' % m['part'])
     magnet_init(spec, say)
     lamps = {}
     for p in spec['parts']:
@@ -1266,6 +1270,15 @@ def build_script(spec, autotest=False, real_random=False):
                 say('\t\t%s.IsDropped = False' % tn)
             say('\tEnd If')
             say('End Sub')
+        elif m['kind'] == 'drop_trip':   # a coil that lets its targets fall (Ghostbusters: 1-BANK DROP DOWN)
+            say('Sub %s(e)' % cb)
+            say('\tIf e Then')
+            if autotest:
+                say('\t\tATLog "coil %d drops %s"' % (m['coil'], ' '.join(m['targets'])))
+            for tn in m['targets']:
+                say('\t\t%s.IsDropped = True' % tn)
+            say('\tEnd If')
+            say('End Sub')
         elif m['kind'] == 'gate':   # a one-way gate the coil holds out of the way (the real flap lifts clear)
             # Open alone swings the flap to its open angle, where it still deflects a passing ball (#47: every full plunge
             # was turned down into the house at the control gate, r70 path 546,33 -> 467,121): not collidable while open
@@ -1274,7 +1287,7 @@ def build_script(spec, autotest=False, real_random=False):
         elif m['kind'] == 'magnet':
             magnet_subs(spec, m, say, L, autotest)
         else:
-            raise SystemExit('mech kind %r: post, drop_reset, gate or magnet' % m['kind'])
+            raise SystemExit('mech kind %r: post, drop_reset, drop_trip, gate or magnet' % m['kind'])
     # flaps (spec "flaps"): a long spring-steel strip that is the orbit lane's wall for a ball on its left and that a launched
     # ball pushes past from the shooter lane. VPX's one-way gate can't be that (10.9 blocks on only ~0.47 of its length and
     # a glancing ball loses speed swinging it), so it is a wall that stops colliding when a ball crosses the trigger below

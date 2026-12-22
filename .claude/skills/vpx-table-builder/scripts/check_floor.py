@@ -17,7 +17,7 @@ those walls, and writes what it did into their "src" and into the spec's "mended
   plate      the closed end of a rollover lane with another floor behind a narrow plate (PLATE units or less): usually a one-way gate drawn from
              above. It is opened both ways, and "unplaced" gets the gate to look at: which way it lets a ball through is on the assembly page
   lane       an outlane or return lane closed from above by LANE units of wall or less, often under its own number box
-  drain      a drain a unit or two inside a wall: moved to where a ball has room
+  drain      a drain or a hole that kicks, a unit or two inside a wall: moved to where a ball has room
   face       a target with FACE units of wall or less before it: the target is read off a line, the wall off a rougher picture. The ball has to touch the target,
              so the wall goes back to the target's own line
   filled     a pocket up to SHALLOW units deep, or one with nothing below it: filled up to its lip, so the ball rolls over it
@@ -469,7 +469,7 @@ def mend(f):
                 continue
             other = f.lab == n
             sw = [p for p, r in f.switches() if f.near(other, p['x'], p['y'], r)]
-            if not sw and a < 2000:
+            if not sw and a < 2000 or sw and all(p.get('role') == 'vuk' for p in sw):       # a hole alone: the thinnest wall beside it can be the shooter lane's
                 continue
             got = f.way(f.lab == f.main, other, TOUCH)
             if got and got[1] <= TOUCH:
@@ -508,6 +508,9 @@ def mend(f):
                 f.carve(p, 'opened at %d, %d' % (x, y))
                 names = ', '.join('%s (%s)' % (q['switch'], q.get('label', '')) for q in lanes)
                 note('plate', x, y, 'closed end of %s: a plate %.0f wide with a floor behind it' % (names, wall))
+                if any(q['type'] == 'gate' and math.hypot(q['x'] - x, q['y'] - y) < 70 for q in f.spec['parts']):
+                    again = True
+                    break
                 f.spec.setdefault('unplaced', []).append({'what': 'a one-way gate? A plate is drawn across the way at the closed end of %s; the draft leaves it open both ways' % names,
                                                           'near': [x, y], 'milestone': 'M3'})
                 again = True
@@ -532,7 +535,7 @@ def mend(f):
     f.finish()
     room = distance(np.pad(~(Floor(f.spec).solid | f.hard), 1), 30)[1:-1, 1:-1]
     for p in f.spec['parts']:                # a kicker needs a whole ball's room, or the build stops
-        if p.get('role') == 'drain' and 'fit_ok' not in p and room[int(p['y']), int(p['x'])] < BALL + 1:
+        if p.get('role') in ('drain', 'vuk') and 'fit_ok' not in p and room[int(p['y']), int(p['x'])] < BALL + 1:
             yy, xx = np.nonzero(room[int(p['y']) - 30:int(p['y']) + 31, int(p['x']) - 15:int(p['x']) + 16] >= BALL + 1)
             if len(xx):
                 k = int(np.argmin((xx - 15) ** 2 + (yy - 30) ** 2))

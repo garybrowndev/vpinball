@@ -42,7 +42,7 @@ Run it with `run_in_background`. It prints one line per step and writes `<work_f
 | Check | It proves | It can't see |
 |:--|:--|:--|
 | manual: numbers | the switch, coil and lamp tables of the manual have the game's numbers. Exit 1 lists the ones that differ: the game is right | whether the number on the figure points at the right thing |
-| read: confidence | how clearly an outline was found near the number. Under 0.75 it is on `look.html`; under 0.5 it isn't built | anything with a height: ramps, toys, holes, one-way gates, which way a hole kicks |
+| read: confidence | how clearly an outline was found near the number. Under 0.75 it is on `look.html`; under 0.5 it isn't built | anything with a height: ramps, toys. Which way a gate opens and a hole kicks are guesses (`figures.md`), and how hard it kicks |
 | mend: the floor | every switch of milestones 1 and 2 can be reached by a ball (exit 1 only for milestone 1), it touches every target, comes into the outlanes and return lanes from above, and rests nowhere. It named the places where balls lay in VPX to within 2 units | heights: a ramp is a wall to it, and a way under a toy is closed. Speed: a ball can get there, not that a shot does |
 | build | script syntax, no lost keys, no part VPX can't load, none that stands in the ball | whether anything is in the right place |
 | basic, 10 items | the game serves, both flippers answer their buttons, every drain drains, the next ball comes, none is lost | shots |
@@ -60,9 +60,11 @@ ball before the drain: no fault.
 2. **Settle every opened place from the manual's assembly pages** (the spec's `opened` = while reading, `mended` = afterwards):
    - `cap`: always right. The ball rolls under a pop's cap.
    - `joined`: only a line of the drawing closed the way. Is it a flap, a ramp's front edge, a plastic's rim? Then the way is open at the wood.
-   - `plate`: most likely a one-way gate drawn from above. Find the gate on the assembly page, put in a `gate` part (`spec-format.md`) and test
-     it with a ball from each side. Until then the way is open both ways, and `unplaced` has a note.
+   - `plate`: most likely a one-way gate drawn from above. Where its frame was found the draft has a `gate` part, one-way when its flap shows which way.
+     Test it with a ball from each side. Without a frame the way is open both ways, and `unplaced` has a note.
+   - Every part with "a guess" in its `src`: a gate's direction, a hole's kick, what a post's coil does. The rules or a video settle them.
    - `pocket`: often a number box hides the way out. The rubber figure and the overhead photo show it.
+   - `hole`: the open side of a hole that kicks, where the wall round it is thinnest. The assembly page or a photo shows the real one.
    - `filled`: a shallow pocket was filled up to its lip. Between a pop and a wall this keeps the ball moving, where the real pop would kick it out.
    - `face`: the target's face was read off a line, the wall before it off a coarser picture. The wall goes back to the target's line.
    - `lane`: an outlane or return lane has to be open from above; its number box or an insert beside it often looks like a wall.
@@ -83,10 +85,10 @@ The draft puts in what a flat table can have. All other devices are in `unplaced
 
 | What | Why the draft leaves it out | Where to get it |
 |:--|:--|:--|
-| Spinners, holes, VUKs, drop targets | the figure shows a number, not the part | the assembly page, the overhead photo |
-| Ramps with their switches | no heights on a figure from above | the ramp's assembly drawing, to scale (lessons 88, 89) |
+| Spinners, holes, drop targets, gates that the reader didn't find | under a plastic or a toy, or on the back panel (since 2026-12-22 the others are in the draft) | the assembly page, the overhead photo |
+| Holes a ball enters elsewhere (a subway, a crypt) | the draft's hole only takes a ball that rolls into it | `locks` in the spec, with the entry as its own part |
+| Ramps with their switches | no heights on a figure from above, and the path runs under plastics. `unplaced` has each entry: place, width, direction (`up`), the plate's corners | photos for the path, the ramp's assembly drawing for the heights, to scale (lessons 88, 89) |
 | Locks, motors, toys | which switch belongs to which position | the device list's motor rows, the ROM's own readme |
-| One-way gates | drawn as a plate | the assembly pages; direction by a ball from each side |
 | Guides that hand the ball to a flipper | traced walls miss the bat's edge by a few degrees: the ball hops | computed from the bat (retro M3) |
 
 ## When a step stops
@@ -143,6 +145,13 @@ lanes are still walled in (33, 40, 50, 52). So expect some work by hand where th
 | Lamps | none | 156 light parts | 151 light parts, 112 lamps |
 | Holes that kick the ball out | none | 2 | none |
 
-The draft is M2 without holes and spinner, on walls that were first drawn in M3. What it can't do: the left loop 32 is a dead end at the house, and the right
-loop 83 leads into the top lanes both ways, where a gate was drawn. No ramps, locks, drop target, motors; ground under a
+**Since the afternoon of the same day spinners, holes, drop targets, gates and up-posts come in too** (`figures.md` has the count for all three manuals). For Elvira that is the
+spinner, the crypt hole and the top right gate, again from the manual alone. Played on SERVER (`F:\Spike2\builder\draft-devices\ehoh\build\d1`): basic check 10 of 10, 126 of 126
+drops came back, log clean. A ball rolled into the hole three times: the game saw 86, fired coil 17 about 1.5 s later, and the ball crossed to the left bank each time. The spinner
+closed 81 three of three. The gate let three balls through to the top lanes and stopped three from behind.
+The longer play test (`build\d2`): all 27 switches in the draft closed, no ball trapped, only the skill shot's lamp 183 never lit. Of its flipper shots, every 10 % of the bats three times, one reached
+the spinner and none the hole. The other two drafts build, but can't be played here: their ROM sets aren't on SERVER.
+
+The table above is the draft before that: M2 without holes and spinner, on walls that were first drawn in M3. What it can't do: the left loop 32 is a dead end at the house, and the right
+loop 83 leads into the top lanes both ways, where a gate was drawn (one-way since then). No ramps, locks, drop target, motors; ground under a
 ramp or a big plastic counts as wall, so the way out of the pops is narrower than on the real table.

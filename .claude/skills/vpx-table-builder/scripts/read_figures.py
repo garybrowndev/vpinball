@@ -30,6 +30,7 @@ import numpy as np                                                              
 from PIL import Image, ImageDraw                                                       # noqa: E402
 
 import figure_align as FA                                                              # noqa: E402
+import figure_devices as FD                                                            # noqa: E402
 import figure_floor as FF                                                              # noqa: E402
 import figure_labels as FL                                                             # noqa: E402
 import figure_lines as FI                                                              # noqa: E402
@@ -1007,7 +1008,7 @@ def lane(man, shapes, sheet, x, y):
     return None if None in sides else (sides[0][1], sides[1][1], max(sides[0][2], sides[1][2]))
 
 
-def walls(man, rub, solid, inner, shapes, sheet, slots, lit, seeds, flips, posts, bands, lanes, pops):
+def walls(man, rub, solid, inner, shapes, sheet, slots, lit, seeds, flips, posts, bands, lanes, pops, devices=()):
     """Closed outlines of everything a ball can't cover, from the rubber figure, moved onto the switch figure's lines."""
     clear = []
     for s in lit:
@@ -1016,6 +1017,7 @@ def walls(man, rub, solid, inner, shapes, sheet, slots, lit, seeds, flips, posts
             v = p - c
             clear.append([tuple(q) for q in c + v * (1 + 3.5 / np.maximum(np.hypot(*v.T), 1))[:, None]])
     clear += [[tuple(q) for q in FI.hull(stadium(s['x'], s['y'], s['rot'], FP.SLOT + 11, 20))] for s in slots]
+    clear += devices                   # spinners, holes, drop targets, gates: a ball gets through, in or on them
     way = lambda f: np.array([math.sin(math.radians(f['angle'])), -math.cos(math.radians(f['angle']))])
     for f in flips:                     # a part of its own, not a wall
         c, u = np.array([f['x'], f['y']]), way(f)
@@ -1049,26 +1051,26 @@ BUILD = 0.5       # from this confidence on draft_spec.py builds a part
 
 def floor(man, outl, sw, posts, bands, sl, flips, ln, drains):
     """figure_floor.Floor with everything draft_spec.py will build round the read walls, so that both see the same table."""
-    sw = [s for s in sw if s['conf'] >= BUILD and s['part'] in ('trigger', 'target', 'bumper') and not (ln and re.fullmatch('shooter lane', s['name'], re.I))]
+    sw = [s for s in sw if s['conf'] >= BUILD and s['part'] in ('trigger', 'target', 'droptarget', 'bumper', 'spinner', 'kicker') and not (ln and re.fullmatch('shooter lane', s['name'], re.I))]
     name = lambda s: '%d (%s)' % (s['switch'], s['name'])
     hard = [('poly', s['points']) for s in sl]
     hard += [('bar', (p['x'], p['y']), (p['x'], p['y']), p['radius'] + (0 if 'band' in p['how'] else 4)) for p in posts]
     hard += [('bar', *b['posts'], 13) for b in bands]
     for s in sw:
-        if s['part'] == 'target':
+        if s['part'] in ('target', 'droptarget'):
             a, w = math.radians(s['rot']), (s['face'] + (2.9 if s['face'] > 40 else 0)) / 2
             hard.append(('bar', (s['x'] - w * math.cos(a), s['y'] - w * math.sin(a)), (s['x'] + w * math.cos(a), s['y'] + w * math.sin(a)), 3))
-    near = {'trigger': lambda s: 18, 'target': lambda s: 39, 'bumper': lambda s: 33 + s.get('radius', 28.5)}
+    near = {'trigger': lambda s: 18, 'spinner': lambda s: 30, 'kicker': lambda s: 20, 'target': lambda s: 39, 'droptarget': lambda s: 39, 'bumper': lambda s: 33 + s.get('radius', 28.5)}
     marks = [(s['x'], s['y'], near[s['part']](s), name(s)) for s in sw]
-    exits = [tuple(p) for p in [drains.get('drain')] + drains.get('out', []) if p]
+    exits = [tuple(p) for p in [drains.get('drain')] + drains.get('out', []) if p] + [(s['x'], s['y']) for s in sw if s['part'] == 'kicker']
     if ln:
         x, y = (ln[0] + ln[1]) / 2, man.height - REST
         marks.append((x, y, 18, 'the shooter lane'))
         exits += [(x, y), (x, y - 55)]
     a, b = flips[0], flips[-1]
     return FF.Floor(man.width, man.height, outl, hard, marks, [(s['x'], s['y'], name(s)) for s in sw if s['part'] == 'trigger'],
-                    [(s['x'], s['y']) for s in sw if s['part'] == 'target'], [(s['x'], s['y'], s.get('radius', 28.5)) for s in sw if s['part'] == 'bumper'],
-                    exits, ((a['x'] + b['x']) / 2, a['y'] - 276))
+                    [(s['x'], s['y']) for s in sw if s['part'] in ('target', 'droptarget')], [(s['x'], s['y'], s.get('radius', 28.5)) for s in sw if s['part'] == 'bumper'],
+                    exits, ((a['x'] + b['x']) / 2, a['y'] - 276), [(s['x'], s['y'], name(s)) for s in sw if s['part'] == 'kicker'], ln[0] if ln else None)
 
 
 def plate_at(sheet, l):
@@ -1196,6 +1198,7 @@ def read(a):
     for p in la:
         p.pop('doubt', None)
     co, lost_co = coils(of('coil'), lab['drivers'], sw)
+    dev = FD.Devices(man, rows, sw, co, la, slots, rub, callouts)
     posts, bands, lost_po, outl, sl, cut, drains, opened, gates = [], [], [], [], [], [], {}, [], []
     if rub.ok:
         if rub.style == 'lines' and sheet.ok and len(low) >= 2:
@@ -1206,7 +1209,7 @@ def read(a):
         # a long tapered outline without a number can be a lane guide as well: it stays a wall
         lit = [s for s in ins if s['on'] and s['base'] > 0.7 and s['form'] != 'bat' or any(dist((s['x'], s['y']), (p['x'], p['y'])) < 1 for p in la if p['part'] == 'insert' and p['conf'] >= 0.5)]
         outl, w = walls(man, rub, solid, inner, shapes, sheet, [s for s in sw if s['how'].startswith('slot') and s['conf'] >= 0.6], lit, seeds, low, posts, bands, [] if ln is None else [(ln[0], ln[1], ln[3])],
-                        [(p['x'], p['y'], p['radius'], 2 * p['radius']) for p in sw if p['part'] == 'bumper' and p['conf'] >= BUILD and 'radius' in p])
+                        [(p['x'], p['y'], p['radius'], 2 * p['radius']) for p in sw if p['part'] == 'bumper' and p['conf'] >= BUILD and 'radius' in p], dev.clear)
         sl = slings(man, outl, sw, low, [q for q in FP.posts(shapes) if min(q['r']) < 9], sheet)
         for s in sl:         # a part of its own, not a wall
             for o in outl:
@@ -1220,8 +1223,13 @@ def read(a):
             fl.mend()
             if fl.main:
                 outl = [o for o in outl if o['what']] + fl.walls
-                cut, opened, gates = fl.closed(), fl.notes, fl.gates
+                cut, opened, gates = fl.closed(), fl.notes, dev.plates(fl.gates)
                 reach = np.pad(fl.reach(), -rub.off)[:reach.shape[0], :reach.shape[1]]
+            for s in sw:                     # nobody drew it, but the lane it hangs across is there
+                if FD.rule(s['name'], SWITCH_RULES)[0] == 'spinner' and s['conf'] < BUILD:
+                    q = FD.across(fl.reach(), *s['label'])
+                    if q:
+                        s.update(part='spinner', x=round(q[0], 1), y=round(q[1], 1), rot=float(q[2]), length=float(q[3]), conf=0.5, how='not drawn: across the lane beside its number, where that is narrowest')
             for n in fl.notes:
                 print('  floor: %s at %d, %d: %s' % (n['kind'], n['x'], n['y'], n['what']))
         cut = [[round(float(x), 1), round(float(y), 1), a] for x, y, a in cut]
@@ -1241,7 +1249,7 @@ def read(a):
         'switches': sorted(sw, key=lambda s: s['switch']), 'lamps': sorted(la, key=lambda l: l['lamps'][0]), 'coils': sorted(co, key=lambda c: c['coil']),
         'posts': posts, 'bands': bands, 'slings': sl,
         'lane': None if ln is None else {'left': round(ln[0], 1), 'right': round(ln[1], 1), 'top': round(ln[2], 1), 'conf': 0.8, 'how': 'the long upright lines beside the shooter lane switch'},
-        'drains': drains, 'cut_off': cut, 'opened': opened, 'gates': gates,
+        'drains': drains, 'cut_off': cut, 'opened': opened, 'gates': gates, 'gates_drawn': dev.gates, 'ramps': dev.ramps,
         'walls': [{'points': [[round(float(v), 1) for v in q] for q in o['pts']], 'what': o['what'], 'area': o['area'], 'conf': o.get('conf', 0.7), 'how': o['how']} for o in outl],
         'not_found': {'switches': [[r['number'], r['name']] for r in lost_sw], 'lamps': [[r['number'], r['name']] for r in lost_la], 'coils': [[r['number'], r['name']] for r in lost_co],
                       'rubbers': [[l['text'], [round(float(v), 1) for v in l['end']]] for l in lost_po]},
