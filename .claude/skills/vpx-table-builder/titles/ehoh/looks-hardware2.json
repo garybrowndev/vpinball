@@ -8,7 +8,7 @@
  ],
  "_rule": "What is seen stands where the ball hits: a rail's face is the wall's own outline, a post has the spec's radius, a rubber's outside is the spec's radius + thickness, a bracket's front is the front of VPX's target. Where the real part differs it is said below.",
  "root": "F:/Spike2/builder/elvira",
- "out": "models/hardware2b",
+ "out": "models/hardware2c",
  "blender": "F:/Spike2/builder/tools/blender-5.3.1/Blender Foundation/Blender 5.3/blender.exe",
  "image": "Hw2Atlas",
  "mirror": {
@@ -20,6 +20,34 @@
  },
  "cells": {
   "_src": "own drawings; colours: the ramps' steel (102,99,100 on average) for what touches it, the rest read off 89847500 and 39774039 (purple post 25,2,77 to 64,34,121; rubber 30,31,40)",
+  "hoodHouse": {
+   "_src": "both overhead photos, along the middle of the hoods over sw45 and sw46: top 92,88,96, fold 222 to 235, the whole front 57 to 77,111 to 158,50 to 105: green. The top is given lighter and the front as it is: in VPX the top gets a third of the light the front gets (measured in the stills of hw2)",
+   "size": [32, 96],
+   "draw": "bands",
+   "color": "#a19da6",
+   "stops": [[0, "#8f8b94"], [0.55, "#a19da6"], [0.585, "#b4b2b8"], [0.6, "#ffffff"], [0.615, "#e8f0ee"], [0.63, "#6f8a8c"], [0.66, "#53786f"], [0.69, "#4b8f60"], [0.75, "#4b9661"], [1, "#458a55"]]
+  },
+  "hoodCrypt": {
+   "_src": "the same over sw74 and sw75: top 112,113,114, fold 230 to 246, a green line below it (65 to 87,103 to 126,49 to 104), then 40 to 63,59 to 82,82 to 105",
+   "size": [32, 96],
+   "draw": "bands",
+   "color": "#c6c7c9",
+   "stops": [
+    [0, "#b4b5b8"],
+    [0.52, "#c6c7c9"],
+    [0.555, "#d4d6d6"],
+    [0.57, "#ffffff"],
+    [0.585, "#eef4f0"],
+    [0.605, "#66806a"],
+    [0.63, "#51804f"],
+    [0.66, "#45635a"],
+    [0.72, "#50626e"],
+    [0.77, "#5a6a74"],
+    [0.84, "#3c5468"],
+    [1, "#2f4c6c"]
+   ]
+  },
+  "steelTop": {"_src": "the strap in both overhead photos: 86,84,94; lighter for the light a top gets in VPX (as hoodHouse)", "size": [32, 32], "draw": "brushed", "color": "#9e9ca6", "spread": 5},
   "brushed": {"size": [128, 96], "draw": "brushed", "color": "#747276", "spread": 6},
   "steel": {"size": [32, 32], "draw": "brushed", "color": "#7f8286", "spread": 5},
   "edge": {"size": [16, 16], "color": "#a4a6aa"},
@@ -70,13 +98,13 @@
   ],
   "_cap_src": "six photos (0109e8ae, b81c37e7, cfec19ed, c635fa5a, cf9b4a57, 8188e163), cameras of looks-crypt.json and looks-plates.json: 31.5 wide, front from 20 to 66.7 high, measured; 24 corners in three photos: 2.4 off on average, worst 4.8. Top 66.7: looks-models.json. No print on them: the green in the photos is the lit insert mirrored in the steel. Hinge pin and side tabs seen in c635fa5a, cfec19ed",
   "cap": [
-   {"sheet": [[-66, 64.7], [-1, 64.7], [1.8, 64.2], [3.6, 62.8], [4.5, 60.4], [4.5, 20]], "wide": 31.5, "thick": 2, "cell": "brushed"},
+   {"sheet": [[-66, 64.7], [-1, 64.7], [1.8, 64.2], [3.6, 62.8], [4.5, 60.4], [4.5, 20]], "wide": 31.5, "thick": 2, "cell": "hoodHouse"},
    {"slab": [[-16.9, -9], [-15.7, -9], [-15.7, 3], [-16.9, 3]], "h": [49, 62], "cell": "steel"},
    {"slab": [[15.7, -9], [16.9, -9], [16.9, 3], [15.7, 3]], "h": [49, 62], "cell": "steel"},
    {"tube": [[-20.5, -4, 56.5], [20.5, -4, 56.5]], "r": 2.2, "cell": "chrome", "seg": 8}
   ],
   "capShort": [
-   {"sheet": [[-58, 64.7], [-1, 64.7], [1.8, 64.2], [3.6, 62.8], [4.5, 60.4], [4.5, 20]], "wide": 31.5, "thick": 2, "cell": "brushed"},
+   {"sheet": [[-58, 64.7], [-1, 64.7], [1.8, 64.2], [3.6, 62.8], [4.5, 60.4], [4.5, 20]], "wide": 31.5, "thick": 2, "cell": "hoodCrypt"},
    {"slab": [[-16.9, -9], [-15.7, -9], [-15.7, 3], [-16.9, 3]], "h": [49, 62], "cell": "steel"},
    {"slab": [[15.7, -9], [16.9, -9], [16.9, 3], [15.7, 3]], "h": [49, 62], "cell": "steel"},
    {"tube": [[-20.5, -4, 56.5], [20.5, -4, 56.5]], "r": 2.2, "cell": "chrome", "seg": 8}
@@ -153,7 +181,7 @@
      "_src": "printed in the plastics' picture (looks-plastics.json), moved to where a head 4.5 over the plate stands: within 1.2 of the spec's posts where there is one, measured; 813.8,1291 from 39774039"
     },
     {
-     "shape": {"sheet": [[-70, 53], [-31.5, 53], [-27.5, 59], [-25, 60], [25, 60], [27.5, 59.2], [30.5, 56.2], [59, 56]], "wide": 21, "thick": 2, "cell": "steel"},
+     "shape": {"sheet": [[-70, 53], [-31.5, 53], [-27.5, 59], [-25, 60], [25, 60], [27.5, 59.2], [30.5, 56.2], [59, 56]], "wide": 21, "thick": 2, "cell": "steelTop"},
      "at": [[830.6, 81.5, 0, 42.6]],
      "_what": "the steel strap over the right orbit that carries the one-way gate (TopRightGate, p17 rod 800,125 -> 867,55)",
      "_src": "its four corners and two screws in both overhead photos: 21 wide, 52.5 long, measured; height 62: best fit of both photos (58 to 66 fit nearly as well), a ball passes below it"

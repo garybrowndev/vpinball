@@ -81,6 +81,10 @@ def cell(c, rnd):
     r, an = np.hypot(u - .5, v - .5) * 2, np.arctan2(v - .5, u - .5)
     if k == 'brushed':                                   # brushed steel: fine lines along u
         a = a + (rnd.normal(0, c.get('spread', 7), (h, 1)) + rnd.normal(0, 2, (h, w)))[..., None]
+    elif k == 'bands':                                   # bent steel and what it mirrors: "stops" [place from the top 0..1, colour], fine lines along u
+        t = c['stops']
+        a = np.stack([np.interp(v[:, 0], [q[0] for q in t], [rgb(q[1])[i] for q in t]) for i in range(3)], -1)[:, None].repeat(w, 1)
+        a = a + (rnd.normal(0, c.get('spread', 5), (h, 1)) + rnd.normal(0, 2, (h, w)))[..., None]
     elif k == 'round':                                   # a turned part of glass or plastic: light and dark streaks round it
         s = .5 + .5 * np.cos(2 * np.pi * (u * c.get('n', 3)))
         a = a * (1 - s ** 3)[..., None] + rgb(c['color2']) * (s ** 3)[..., None]
