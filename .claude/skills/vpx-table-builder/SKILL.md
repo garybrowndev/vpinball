@@ -399,6 +399,9 @@ sleeve dampeners, TargetBouncer; VPW's code verbatim from a pinned commit, chang
 option **VPW physics** (On/Off, starts On) is the A/B lever: Off restores EOS torque 0.75/6 and skips all the script corrections.
 `"coil_rampup": 0|1|2` in the same block picks VPW's coil ramp-up (0 fast, the default; 2 slow, which VPW's comment ties to
 tap passes): a feel choice for Gary, one line to compare.
+`"stroke_elasticity": 0.6` there is the bat's bounce while it swings up; left out = VPW's own 0.88, at which it knocks the ball about 11 times on the way
+and each knock throws it a little elsewhere. At 0.6 five equal shots leave 0.3 degrees apart instead of 1.5 (lessons 83, 90). It moves every aim
+(measure them again: `suite_aims.py`) and lets the raised bat stand steeper before backhands fail.
 Test flipper shots (`ATBat`) go through the same path as a player's press. Not yet in it: SlingshotCorrection, inlane
 speed limits, dampener collections (each ring's own `_Hit` calls VPW's `dPosts_Hit` / `dSleeves_Hit`).
 

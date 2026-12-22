@@ -7,7 +7,7 @@
   "Lamps under a dome or bumper cap: looks-plastics.json 'lamps' says where the light parts go. The lit faces here follow the light by its name (lightmap), wherever it stands."
  ],
  "root": "F:/Spike2/builder/elvira",
- "out": "models/hardware1b",
+ "out": "models/hardware1b-bat1165",
  "blender": "F:/Spike2/builder/tools/blender-5.3.1/Blender Foundation/Blender 5.3/blender.exe",
  "image": "HwAtlas",
  "cells": {
@@ -50,7 +50,7 @@
   "popRing": [{"seg": 28, "lathe": [[32, 46, "steel"], [34, 46.2], [45, 54.6], [45.6, 55.4], [44.6, 55.6], [32, 47.4]]}],
   "popGlow": [{"seg": 24, "lathe": [[42.6, 8.2, "whiteLit"], [30, 10.4], [27.9, 11.9], [27.9, 57.4]]}],
   "_bat_src": "outline: VPX's own flipper (base_radius, end_radius, flipper_radius_max of the pack), so what is seen is what the ball hits; put() checks it. Heights in both close-ups, +-2: rubber 20.5 to 43, top 50, bevelled edge. Colour in the LE photo 223,196,31",
-  "bat": [{"bat": [20.589, 11.765, 118], "rings": [[7, 5, "batLow"], [6.2, 6], [6.2, 20.5, "batRubber"], [0.8, 20.5], [0, 21.4], [0, 42.1], [0.8, 43], [6.2, 43, "bat"], [6.2, 48.4, "batEdge"], [7.6, 50, "bat"], [7.7, 50]]}],
+  "bat": [{"bat": [20.589, 11.765, 116.5], "rings": [[7, 5, "batLow"], [6.2, 6], [6.2, 20.5, "batRubber"], [0.8, 20.5], [0, 21.4], [0, 42.1], [0.8, 43], [6.2, 43, "bat"], [6.2, 48.4, "batEdge"], [7.6, 50, "bat"], [7.7, 50]]}],
   "_slingPost_src": "seen from the side in Stern's close-ups 69aa712f and 6210d175; their cameras come from about 320 places of the print each (views, below). Measured there: washer on top at 86, steel disc under the plate at 48 to 50 with r 20, foot r 9.5, purple; rubber's middle at 25.5",
   "slingPost": [
     {"seg": 16, "lathe": [[9.5, 0, "purple"], [9.5, 1.6], [8.6, 2.4], [8.6, 19, "rubber"], [8, 46]]},
@@ -210,7 +210,7 @@
   "sw38": {"image": "@HwTarget38", "material": "HwPrint"},
   "LeftPop,RightPop,BottomPop": {"_why": "VPX's body and skirt are too thin or blue, its ring sticks up through the caps: HwStill and HwPopRing stand in", "base_visible": false, "skirt_visible": false, "ring_visible": false, "cap_visible": false},
   "LeftFlipper,RightFlipper": {
-   "_why": "HwBat1 and HwBat2 stand in, in the same outline and turned by the flipper's own angle; hidden, it still flips. Plain yellow, no logo, in every Stern photo. The outline against the yellow top in four photos: 0 to 2 units at the pivot end, 1 to 2.5 across, but the real bats end 3 to 7 units sooner at the tip",
+   "_why": "HwBat1 and HwBat2 stand in, in the same outline and turned by the flipper's own angle; hidden, it still flips. Plain yellow, no logo, in every Stern photo. Length 116.5 (was 118): the rubber of three real bats ends 127.3 to 128.8 from the pivot in the overhead photos, fitted with their own pivots and the yellow top at height 45; ours 128.3. An earlier reading here said 3 to 7 too long: it had the bats at our pivots and the top at 50",
    "visible": false
   },
   "ShooterLaneWall,ShooterLaneRight": {"_why": "plain blocks 60 high: the left one lay over the red strip (50). HwLane stands in, its faces are the walls' own", "visible": false, "side_visible": false},
