@@ -28,6 +28,10 @@ the draws): attract 4.86 to 4.94, game 4.83 to 4.87, all lit 5.07 to 5.83. "All 
 
 So the LCD decides which frames are slow, and lights cost little. 4.92 in play plus 0.3 for all lamps gives the 5.2 behind the 0.9 ms above.
 
+**The LCD costs when its picture changes, not when it is drawn.** In attract mode 85 to 91 % of the LCD frames cost 0.7 to 1.5 ms more than the others, the rest nothing. In the game
+they switch back and forth, as a 30 fps film on a 60 Hz screen would. In the first 3 s, with little on the LCD yet, 69 % cost nothing extra. Likely cause (read, not proven): each new
+picture is uploaded and all its smaller copies are made anew, on Direct3D 12 with passes of VPX's own (`src/renderer/Sampler.cpp:379-397`). That is engine code, so not ours to change.
+
 **The card ran at full clock all the time** (P0, 1905 MHz, memory 9501 MHz, 47 to 48 % load, 250 W): these are full-speed milliseconds. The
 load agrees with the recording: a mean of 3.42 ms in 6.94 ms is 49 %.
 

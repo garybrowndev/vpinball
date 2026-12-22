@@ -73,8 +73,8 @@ If the worst scene goes over 6.1 ms: one step, measure, stop when it passes. Det
 7. Five fills down to three
 8. Bloom
 
-Gary's own settings are not on the list. **The LCD is the biggest single item:** +1.3 ms on 42 % of the frames. Its shader reads the picture once per pixel, so
-drawing it is not the reason; I found no cause in the source.
+Gary's own settings are not on the list. **The LCD is the biggest single item:** +1.3 ms on 42 % of the frames. It comes from new pictures on it, not from
+drawing it, and sits in the engine (looks-speed.md).
 
 ## 5. The test, for the day the art is in
 
@@ -106,7 +106,7 @@ passes 17 of 17. Without the fills, with the old colour table, and with undimmed
 
 ## 6. Not known
 
-- The cost of every effect marked "not measured", and why the LCD costs 1.3 ms.
+- The cost of every effect marked "not measured". The cause of the LCD's cost is read from the source, not proven.
 - Whether the photo's own shadows plus ambient occlusion are too much. The model leaves out ambient occlusion, reflections and everything standing on the playfield.
 - The insert colours in the model are examples, not read from the photo.
 - The colour limit (4) comes from invented art. If the real art misses it narrowly, look at the picture before changing a value.
