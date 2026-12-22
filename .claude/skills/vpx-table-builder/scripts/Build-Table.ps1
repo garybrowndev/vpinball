@@ -14,6 +14,7 @@ param(
    [switch]$Physics,                                # with -AutoTest: only the physics test items (spec test.physics) + flipper shots
    [switch]$RealRandom,                             # with -AutoTest: keep the real table's randomness (difficulty 0.2, scatter, Randomize): the final proof before an install; without it a test build repeats
    [switch]$SkipLoadCheck,                          # test build without step 8 (the short VPX run)
+   [string]$SpecOf = '',                            # an earlier build's revision: build ITS spec with today's generator and test script (the reference of Test-SamePlay.ps1)
    [int]$LoadSeconds = 45,                          # step 8's run: load errors show in the first seconds
    [string]$Work = 'F:\Spike2\builder',             # SERVER work root, outside the repo (manual art, builds)
    [string]$Template = (Join-Path (git rev-parse --show-toplevel) 'src\assets\exampleTable.vpz')
@@ -22,6 +23,12 @@ $ErrorActionPreference = 'Stop'
 $skill = Split-Path $PSScriptRoot
 $spec = Join-Path $skill "titles\$Title\spec.json"
 $s = Get-Content $spec -Raw | ConvertFrom-Json
+if ($SpecOf) {   # in a copy of the title's folder: the generator reads the files beside the spec (lights, sounds, looks)
+   $old = Join-Path $Work "$($s.table.work_folder)\build\$SpecOf\spec.json"; if (-not (Test-Path -LiteralPath $old)) { throw "no spec.json in build $SpecOf" }
+   $tmpTitle = Join-Path ([IO.Path]::GetTempPath()) "spec-of-$Rev-$PID\$Title"; New-Item -ItemType Directory -Force (Split-Path $tmpTitle) | Out-Null
+   Copy-Item -LiteralPath (Join-Path $skill "titles\$Title") -Destination $tmpTitle -Recurse; Copy-Item -LiteralPath $old -Destination (Join-Path $tmpTitle 'spec.json') -Force
+   $spec = Join-Path $tmpTitle 'spec.json'; $s = Get-Content $spec -Raw | ConvertFrom-Json; "spec of $SpecOf"
+}
 $workTitle = Join-Path $Work $s.table.work_folder
 $out = Join-Path $workTitle "build\$Rev"
 if (Test-Path $out) { throw "$out exists: pick a new revision name" }
@@ -74,6 +81,16 @@ if ($inBall) { $inBall; throw "audit: $($inBall.Count) part(s) reach into the ba
 Step 7 'sidecars'
 $tp = Join-Path $skill 'templates'
 Copy-Item (Join-Path $tp 'spike2-table.ini') (Join-Path $out "$stem.ini")
+$light = if ($s.table.looks_file) { (Get-Content (Join-Path (Split-Path $spec) $s.table.looks_file) -Raw | ConvertFrom-Json).light }
+if ($light) {   # the light plan's lines: "ini": {"Player": {"DynamicAO": {"value": 0}}}. A section is added to the one that is there
+   $ini = [Collections.Generic.List[string]](Get-Content (Join-Path $out "$stem.ini"))
+   $plan = (Get-Content (Join-Path (Split-Path $spec) $light) -Raw | ConvertFrom-Json).ini
+   foreach ($sec in $plan.PSObject.Properties | Where-Object Name -notlike '_*') {
+      if (-not $ini.Contains("[$($sec.Name)]")) { $ini.Add(''); $ini.Add("[$($sec.Name)]") }
+      foreach ($v in $sec.Value.PSObject.Properties) { $ini.Insert($ini.IndexOf("[$($sec.Name)]") + 1, "$($v.Name) = $($v.Value.value)") }
+   }
+   $ini | Set-Content (Join-Path $out "$stem.ini") -Encoding utf8
+}
 $dw, $dh = $s.table.display ?? (1360, 768)   # the game's own display in pixels: 1360 x 768 on most, 800 x 480 on Bond 60th and the Home Editions
 (Get-Content (Join-Path $tp 'spike2-lcd.nix') -Raw).Replace('%TITLE%', $s.table.table_name).Replace('%W%', $dw).Replace('%H%', $dh) | Set-Content (Join-Path $out "$stem.nix") -NoNewline -Encoding utf8
 Step 8 'build info'
@@ -88,8 +105,8 @@ if ($s.table.sounds) {   # the sounds are part of the build too: their script, t
 }
 if ($s.table.looks_file) {   # and the looks: every script that draws, the title's looks file and the files it adds
    $lj = Join-Path (Split-Path $spec) $s.table.looks_file
-   $genFiles += @('looks_build.py', 'playfield_image.py', 'continue_art.py', 'looks_camera.py', 'plastics_image.py', 'plates.py', 'ramp_look.py' | ForEach-Object { Get-Item (Join-Path $PSScriptRoot $_) }) + @(Get-Item $lj)
-   $genFiles += @((Get-Content $lj -Raw | ConvertFrom-Json).add.file | Sort-Object -Unique | ForEach-Object { Get-Item (Join-Path (Split-Path $spec) $_) })
+   $genFiles += @('looks_build.py', 'playfield_image.py', 'continue_art.py', 'looks_camera.py', 'plastics_image.py', 'plates.py', 'ramp_look.py', 'place_models.py', 'toy_mesh.py', 'toy_cam.py', 'hardware_look.py', 'pack_view.py', 'hardware_mesh.py', 'apply_light.py' | ForEach-Object { Get-Item (Join-Path $PSScriptRoot $_) }) + @(Get-Item $lj)
+   $genFiles += @(@((Get-Content $lj -Raw | ConvertFrom-Json).add.file) + (Get-Content $lj -Raw | ConvertFrom-Json).light | Where-Object { $_ } | Sort-Object -Unique | ForEach-Object { Get-Item (Join-Path (Split-Path $spec) $_) })
 }
 $genHash = (Get-FileHash -InputStream ([IO.MemoryStream]::new([Text.Encoding]::UTF8.GetBytes((($genFiles | ForEach-Object { "$($_.Name) $((Get-FileHash $_.FullName).Hash)" }) -join "`n"))))).Hash
 [ordered]@{ rev = $Rev; autotest = [bool]$AutoTest; real_random = [bool]$RealRandom; spec_sha256 = (Get-FileHash $spec).Hash; generator_sha256 = $genHash

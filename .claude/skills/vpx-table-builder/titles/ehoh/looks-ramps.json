@@ -53,33 +53,35 @@
   },
   "materials": {
     "RampClear": {
-      "_why": "measured across the cover edges in the LE photo: the sheet lets 79 to 112 % of the light through and adds 0.001 to 0.008 of white, so the plain sheet gets opacity 0.07 and a dark colour (in the image's alpha and colour: RampClear). fs_basic.sc multiplies the image's alpha with the opacity and GeometricOpacity (material.sh) then raises it where the sheet is seen edge-on (edge_alpha 1, thickness 0.05: x1.7 at 60 degrees). Not a metal, unlike Opacity80 (type 1, grey 200 at 0.25: a milky haze of about 0.15). White clearcoat = the shine; no glossy, no diffuse white",
+      "_why": "measured across the cover edges in the LE photo: the sheet lets 79 to 112 % of the light through and adds 0.001 to 0.008 of white, so the plain sheet gets opacity 0.07 and a dark colour (in the image's alpha and colour: RampClear). fs_basic.sc multiplies the image's alpha with the opacity and GeometricOpacity (material.sh) then raises it where the sheet is seen edge-on (edge_alpha 1, thickness 0.05: x1.7 at 60 degrees). Not a metal, unlike Opacity80 (type 1, grey 200 at 0.25: a milky haze of about 0.15). The clearcoat is the shine: white with edge 1 laid 1.0 to 2.4 % of white over what is behind (measured in VPX stills with and without the clear parts, light plan on), grey 96 with edge 0.4 lays 0.0 to 1.5 %. No glossy, no diffuse white",
       "opacity": 1.0,
       "is_opacity_active": true,
-      "edge": 1.0,
+      "edge": 0.4,
       "edge_alpha": 1.0,
       "thickness": 0.05,
       "roughness": 0.9,
       "base_color": 16777215,
       "glossy_color": 0,
-      "clearcoat_color": 16777215
+      "clearcoat_color": 6316128
     },
     "RampPrintClear": {
-      "_why": "a print on a clear cover: the playfield's own base grey (180), so photo art has the same brightness everywhere; the image's alpha says where it is print",
+      "_why": "a print on a clear cover: white, so the photo's colours come through as they are, like the playfield's material in the light plan; the image's alpha says where it is print. The part gets disable_lighting_top 0.25 (looks-light.json, parts)",
       "opacity": 1.0,
       "is_opacity_active": true,
+      "edge": 0.4,
       "edge_alpha": 1.0,
       "thickness": 0.05,
       "roughness": 0.9,
-      "base_color": 11842740,
-      "clearcoat_color": 6316128
+      "base_color": 16777215,
+      "clearcoat_color": 3158064
     },
     "RampSteel": {
-      "_why": "VPX metal: the colour comes from the brushed image and the reflected surroundings; rougher than the template's Metal, brushed steel shows no clear mirror image",
-      "type": 1,
+      "_why": "brushed steel. Not a VPX metal (type 1): that shows only what it mirrors, and here that is a dark sky, so it came out 3 times darker than in the photo (looks-review.md 4). A plain surface with the brushed picture in the photo's own grey, a wide soft shine, and disable_lighting_top 0.25 on the part (looks-light.json, parts)",
+      "type": 0,
       "roughness": 0.45,
-      "edge": 1.0,
+      "edge": 0.5,
       "base_color": 16777215,
+      "glossy_color": 8421504,
       "clearcoat_color": 0,
       "glossy_image_lerp": 1.0
     },
@@ -93,11 +95,11 @@
       "roughness": 0.8,
       "base_color": 131226,
       "glossy_color": 1052704,
-      "clearcoat_color": 6316128
+      "clearcoat_color": 3158064
     },
     "RampFoam": {
-      "_why": "blue foam pad: median colour in the two photos #0276be and #028fda, times the playfield's base grey (180) in linear light, as the photo art has it",
-      "base_color": 8869888,
+      "_why": "blue foam pad: median colour in the two photos #0276be and #028fda, in linear light over 0.95 (the part's share of light: looks-light.json, parts.disable_lighting_top), so it shows as in the photo",
+      "base_color": 12733442,
       "roughness": 0.05,
       "edge": 0.0
     },
@@ -108,8 +110,10 @@
       "_src": "edge colour: lin. mean over a light and a dark ground in the LE photo (58, 72, 104); bend: the light streaks along rims and bends, by eye",
       "clear": {"sheet": [70, 74, 92, 0.07], "bend": [214, 212, 232, 0.4], "edge": [66, 78, 124, 0.8]}
     },
-    "RampSteel": {"brushed": {"size": 256, "grey": [102, 99, 100], "spread": 5, "seed": 3}},
-    "RampScrew": {"screw": {"steel": [140, 144, 150]}},
+    "RampSteel": {"_src": "LE photo, middle of the steel sides of the left ramp: 93 100 101 (looks-review, colours.txt)", "brushed": {"size": 256, "grey": [100, 104, 106], "spread": 5, "seed": 3}},
+    "RampSteelFlap": {"_src": "LE photo, entry flaps: left 80 74 81, right 49 64 74", "brushed": {"size": 256, "grey": [78, 80, 86], "spread": 5, "seed": 4}},
+    "RampSteelLight": {"_src": "LE photo, brackets and hooks: 176 182 183", "brushed": {"size": 256, "grey": [178, 183, 184], "spread": 6, "seed": 5}},
+    "RampScrew": {"screw": {"steel": [152, 153, 161]}},
     "RampStripLeft": {
       "strip": {
         "left": "leftStripL",
@@ -274,6 +278,7 @@
     {
       "name": "LookRampLeftSteel",
       "material": "RampSteel",
+      "part": {"disable_lighting_top": 0.25},
       "image": "RampSteel",
       "items": [
         {"kind": "between", "left": "leftWall", "right": "leftWallR", "h": {"chain": "left", "plus": 0}, "lift": -0.7, "tile": 60, "n": 60},
@@ -313,7 +318,8 @@
     {
       "name": "LookRampLeftFlap",
       "material": "RampSteel",
-      "image": "RampSteel",
+      "part": {"disable_lighting_top": 0.25},
+      "image": "RampSteelFlap",
       "items": [
         {
           "kind": "plate",
@@ -346,6 +352,7 @@
     {
       "name": "LookRampLeftStrip",
       "material": "Playfield",
+      "part": {"disable_lighting_top": 0.25},
       "image": "RampStripLeft",
       "items": [{"kind": "between", "left": "leftStripL", "right": "leftStripR", "h": {"chain": "left", "plus": 0}, "lift": 0.1, "n": 60}]
     },
@@ -481,13 +488,15 @@
     {
       "name": "LookRampRightStrip",
       "material": "Playfield",
+      "part": {"disable_lighting_top": 0.25},
       "image": "RampStripRight",
       "items": [{"kind": "between", "left": "rightStripL", "right": "rightStripR", "h": {"chain": "right", "plus": 0}, "lift": -0.4, "n": 60}]
     },
     {
       "name": "LookRampRightFlap",
       "material": "RampSteel",
-      "image": "RampSteel",
+      "part": {"disable_lighting_top": 0.25},
+      "image": "RampSteelFlap",
       "items": [
         {
           "kind": "plate",
@@ -616,6 +625,7 @@
     {
       "name": "LookRampRightCover",
       "material": "RampPrintClear",
+      "part": {"disable_lighting_top": 0.25},
       "image": "RampCoverRight",
       "items": [
         {
@@ -715,6 +725,7 @@
     {
       "name": "LookRampDecal34",
       "material": "Playfield",
+      "part": {"disable_lighting_top": 0.25},
       "image": "RampDecal34",
       "items": [
         {
@@ -741,6 +752,7 @@
     {
       "name": "LookRampDecal35",
       "material": "Playfield",
+      "part": {"disable_lighting_top": 0.25},
       "image": "RampDecal35",
       "items": [
         {
@@ -772,6 +784,7 @@
     {
       "name": "LookRampDecal36",
       "material": "Playfield",
+      "part": {"disable_lighting_top": 0.25},
       "image": "RampDecal36",
       "items": [
         {
@@ -798,6 +811,7 @@
     {
       "name": "LookRampDecal37",
       "material": "Playfield",
+      "part": {"disable_lighting_top": 0.25},
       "image": "RampDecal37",
       "items": [
         {
@@ -835,6 +849,7 @@
     {
       "name": "LookRampScrews",
       "material": "RampSteel",
+      "part": {"disable_lighting_top": 0.25},
       "image": "RampScrew",
       "items": [
         {"kind": "screw", "what": "cover -11", "at": [[64.5, 37], [144.9, 37]], "h": 178.5, "washer": 8.9},
@@ -860,7 +875,8 @@
     {
       "name": "LookRampMetalParts",
       "material": "RampSteel",
-      "image": "RampSteel",
+      "part": {"disable_lighting_top": 0.25},
+      "image": "RampSteelLight",
       "items": [
         {
           "kind": "plate",
@@ -904,6 +920,7 @@
     {
       "name": "LookRampFoam",
       "material": "RampFoam",
+      "part": {"disable_lighting_top": 0.25},
       "items": [
         {
           "kind": "box",

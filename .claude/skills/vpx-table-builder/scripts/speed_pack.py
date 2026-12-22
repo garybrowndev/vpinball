@@ -16,9 +16,9 @@ import argparse, json, os, re, shutil, sys
 
 GROUPS = {   # name -> what it switches; the steps below use them
     'inserts': 'lamps under the playfield (classic lights)', 'bulbs': 'bulbs with halos', 'clear': 'clear ramps, clear walls, pop bumpers',
-    'small': 'targets, triggers, flippers, gates, spinner, plunger, walls that drop'}
+    'faces': 'lamp faces (windows, dome tops: drawn on top while their lamp is lit)', 'small': 'moving toys, targets, triggers, flippers, gates, spinner, plunger, walls that drop'}
 STEPS = ['base', 'ao off', 'ssr off', 'base', 'bloom off', 'reflection off', 'base', 'inserts off', 'bulbs off', 'base', 'fill lights off', 'transmission off', 'base',
-         'clear parts off', 'small parts off', 'base', 'small parts not reflected', 'ball shadows on', 'ball shadows off', 'base', 'ao+ssr off', 'ao+reflection off', 'base',
+         'clear parts off', 'small parts off', 'base', 'lamp faces off', 'small parts not reflected', 'ball shadows on', 'ball shadows off', 'base', 'ao+ssr off', 'ao+reflection off', 'base',
          'ssr+reflection off', 'ao+ssr+reflection off', 'base', 'ball off', 'everything off', 'base']
 # steps that would change nothing in this pack are left out (no fill lights, shadows on nowhere, or already on everywhere)
 
@@ -31,7 +31,7 @@ def read(pack):
     for f in os.listdir(os.path.join(pack, 'materials')):
         mats[f[:-5]] = json.load(open(os.path.join(pack, 'materials', f), encoding='utf-8'))
     clear = lambda m: bool(mats.get(m, {}).get('is_opacity_active')) and mats[m].get('opacity', 1) < 0.9999
-    g = {k: [] for k in ('inserts', 'bulbs', 'clear', 'clearwall', 'bumper', 'small', 'smallwall')}
+    g = {k: [] for k in ('inserts', 'bulbs', 'clear', 'clearwall', 'bumper', 'small', 'smallwall', 'faces')}
     for f in sorted(os.listdir(os.path.join(pack, 'parts'))):
         j = json.load(open(os.path.join(pack, 'parts', f), encoding='utf-8')); t = j['$type']; n = j.get('name') or f[:-5]
         if not re.fullmatch(r'[A-Za-z]\w*', n):
@@ -43,6 +43,10 @@ def read(pack):
             if clear(j['top_material']) or clear(j['side_material']): g['clearwall'].append(n)
             elif j.get('is_droppable') or j.get('droppable'): g['smallwall'].append(n)
         elif t == 'bumper': g['bumper'].append(n)
+        elif t == 'primitive' and j.get('visible') and not j.get('use_as_playfield') and n.lower() != 'playfield_mesh':
+            if j.get('add_blend') or j.get('lightmap'): g['faces'].append(n)      # a face that glows with its lamp
+            elif clear(j.get('material')): g['clear'].append(n)
+            elif not j.get('static_rendering'): g['small'].append(n)              # a toy that moves
         elif t in ('hittarget', 'trigger', 'flipper', 'gate', 'spinner', 'plunger') and j.get('visible'): g['small'].append(n)
     return g
 
@@ -127,6 +131,7 @@ Sub SpdOff(s, off)   ' off = True: take it away; False: put it back
 			Else
 {bumper}
 			End If
+		Case "lamp faces off" : SpdProp spd_faces, "Visible", v
 		Case "small parts off" : SpdProp spd_small, "Visible", v : SpdProp spd_smallwall, "Visible", v : SpdProp spd_smallwall, "SideVisible", v
 		Case "small parts not reflected"
 			If off Then
@@ -148,7 +153,7 @@ Sub SpdOff(s, off)   ' off = True: take it away; False: put it back
 		Case "ao+ssr+reflection off" : SpdOff "ao+ssr off", off : SpdOff "reflection off", off
 		Case "everything off"
 			SpdOff "ao+ssr+reflection off", off : SpdOff "bloom off", off : SpdOff "inserts off", off : SpdOff "bulbs off", off
-			SpdOff "clear parts off", off : SpdOff "small parts off", off : SpdOff "ball off", off
+			SpdOff "clear parts off", off : SpdOff "small parts off", off : SpdOff "ball off", off : SpdOff "lamp faces off", off
 	End Select
 End Sub
 Function SpdYes(off) : SpdYes = 1 : If off Then SpdYes = 0
@@ -176,7 +181,7 @@ def main():
     g = read(a.pack); t = json.load(open(os.path.join(a.pack, 'table.json'), encoding='utf-8'))
     a.bloom, a.refl = round(t['bloom_strength'], 4), int(t['playfield_reflection_strength'])
     sh = {json.load(open(os.path.join(a.pack, 'parts', n + '.json'), encoding='utf-8'))['shadows'] for n in g['bulbs']}
-    a.steps = [x for x in STEPS if not (x == 'fill lights off' and not any(FILL.match(n) for n in g['bulbs']) or x == 'ball shadows on' and sh == {1} or x == 'ball shadows off' and sh <= {0})]
+    a.steps = [x for x in STEPS if not (x == 'fill lights off' and not any(FILL.match(n) for n in g['bulbs']) or x == 'lamp faces off' and not g['faces'] or x == 'ball shadows on' and sh == {1} or x == 'ball shadows off' and sh <= {0})]
     if a.hold: a.steps = []
     src = open(os.path.join(a.pack, 'script.vbs'), encoding='utf-8', newline='').read()
     for need in ('BallRelease', 'L11'):
