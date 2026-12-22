@@ -723,7 +723,14 @@
        "name": "right_front",
        "poly": [[281.5, -6.8, 217], [281.5, -6.8, 78], [364.8, -6.8, 78], [364.8, -6.8, 217]],
        "out": [0, 1, 0],
-       "tex": {"photos": ["b8"], "rest": [{"boards": [0, 0, 84, 140], "high": 8, "fill": "#8f8690", "seed": 12}]},
+       "tex": {
+        "photos": ["b8"],
+        "rest": [
+         {"boards": [0, 0, 84, 140], "high": 8, "fill": "#8f8690", "seed": 12},
+         {"poly": [[24.5, 116], [54, 116], [54, 131], [27.3, 131]], "fill": "#c98a2c"},
+         {"rect": [39.6, 116, 41.4, 131], "fill": "#2e2220"}
+        ]
+       },
        "src": "5.24: 85.8 wide, left part 190.7 high, right 24.4 wide part 141.7; corners from b8, cf and 01 +-2, measured"
       },
       {
@@ -965,7 +972,7 @@
          ]
         },
         "in": "#4a4c4b",
-        "*": ["01", "b8", "cf"]
+        "*": {"photos": ["01", "b8", "cf"], "tint": [0.8, 0.8, 0.8]}
        },
        "src": "plan p17 10456-10470, heights from 01, cf, b8, measured; arch shape estimated; the pane drawn after an online reference"
       },
@@ -1015,7 +1022,7 @@
          ]
         },
         "in": "#4a4c4b",
-        "*": ["01", "b8", "cf"]
+        "*": {"photos": ["01", "b8", "cf"], "tint": [0.8, 0.8, 0.8]}
        },
        "src": "plan p17 10456-10470, heights from 01, cf, b8, measured; arch shape estimated; the pane drawn after an online reference"
       },
