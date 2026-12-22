@@ -13,6 +13,8 @@ import argparse, copy, glob, json, os, re, shutil, sys
 
 FIELDS = {'falloff': 'radius', 'falloff_factor': None, 'art_dim_linear': None, 'light_radius': None, 'drawn': None, 'radius': None}   # plan name -> key in the pack (None: not a plain key)
 
+RAISED = 100   # a glow hanging higher than this was put on a toy's face by a looks step: it stays there
+
 
 def main():
     p = argparse.ArgumentParser(); p.add_argument('--pack', required=True); p.add_argument('--looks', required=True); p.add_argument('--lights', required=True)
@@ -46,7 +48,7 @@ def apply(pack, looks, lights, skip=()):
     for m, items in k['materials'].items():
         if not m.startswith('_'): section('materials', os.path.join(a.out, 'materials', m + '.json'), items)
 
-    seen, n = {}, {}
+    seen, n, raised = {}, {}, []
     for e in read(a.lights)['lamps']:
         x = e[4] if len(e) > 4 else {}
         lamp = e[0].split('-')[0]; i = seen.get(lamp, 0); seen[lamp] = i + 1
@@ -54,6 +56,7 @@ def apply(pack, looks, lights, skip=()):
         if kind == 'window' or f'lights.{kind}' in a.skip: continue
         f = os.path.join(a.out, 'parts', f'L{lamp}' + (f'_{i}' if i else '') + '.json'); d = read(f); before = copy.deepcopy(d)
         for key, v in k['lights'][kind].items():
+            if key == 'bulb_halo_height' and before['bulb_halo_height'] > RAISED: raised.append(f'L{lamp}'); continue
             if isinstance(v, dict) and FIELDS.get(key, key): put(d, FIELDS.get(key, key), v['value'], kind)
         if d != before: write(f, d); n[kind] = n.get(kind, 0) + 1
 
@@ -71,6 +74,7 @@ def apply(pack, looks, lights, skip=()):
             if c != 1: sys.exit(f'script.vbs: {c} lines for Lights({z["lamp"]})')
             n['gi_fill'] = n.get('gi_fill', 0) + 1
         write(tf, t); open(sf, 'w', encoding='utf-8', newline='').write(s)
+    if raised: log.append(f'kept at the height of their toy: {", ".join(sorted(set(raised)))}')
     return sorted(set(log)), n
 
 
