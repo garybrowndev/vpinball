@@ -2,6 +2,10 @@
 
     python -X utf8 speed_report.py <build>/<rev>/speed-<tag> [--limit 6.1]
     python -X utf8 speed_report.py --csv <presentmon.csv>          one table over a whole PresentMon file (no scenes)
+    python -X utf8 speed_report.py <folder> --phases               runs of Measure-Speed.ps1 -Plan: what each part of the picture costs
+
+--phases: every "SPD phase" of a speed_pack.py copy against the base phases before and after it (drawn as a line between them,
+so a drift is taken out). Frames without the LCD and frames with it apart: their medians hold still to about 0.02 ms.
 
 GPU ms per frame = PresentMon's MsGPUBusy of the playfield's present PLUS that of the LCD window's present in the same frame.
 On a frame where the LCD is drawn too (60 of 144), Windows books the whole frame's GPU work under the LCD's present and
@@ -116,11 +120,71 @@ def gpu_clock(path, t0, t1):
     return dict(pstate=max({x[1] for x in v}, key=[x[1] for x in v].count), clock_mhz=mid(2), mem_mhz=mid(3), load_pct=mid(4), watt=mid(5), temp_c=mid(6))
 
 
+def split(f):
+    """medians of the frames without and with the LCD, and the 99 % of all"""
+    a = [x['gpu'] for x in f if x['lcd'] <= 0.5]; b = [x['gpu'] for x in f if x['lcd'] > 0.5]
+    return dict(n=len(f), n_lcd=len(b), mean=sum(x['gpu'] for x in f) / len(f), alone=pct(a, .5) if len(a) > 30 else None, lcd=pct(b, .5) if len(b) > 30 else None, p99=pct([x['gpu'] for x in f], .99))
+
+
+def phases(root, settle=0.6):
+    """one table per run with phases, and one that compares the runs over their first base"""
+    first, out, js = [], [], {}
+    for run in sorted(os.listdir(root), key=lambda d: os.path.getmtime(os.path.join(root, d))):
+        d = os.path.join(root, run); p = os.path.join(d, 'presentmon.csv')
+        if not os.path.exists(p): continue
+        rows, dated = load(p); f, n = frames(rows); lg = os.path.join(d, 'vpinball.log'); m = marks(lg)
+        for x in f: x['t'] += round((m['last'] - f[-1]['t']) / 3600) * 3600
+        ph, err = [], []
+        for line in open(lg, encoding='utf-8', errors='replace'):
+            g = LOG.match(line)
+            if g and 'SPD ' in g.group(8):
+                t = dt.datetime(*map(int, g.groups()[:6])).timestamp() + int(g.group(7)) / 1000
+                q = g.group(8).split('SPD phase ')
+                if len(q) > 1: ph.append((q[1].strip(' \'"'), t))
+                elif 'SPD error' in line: err.append(g.group(8).strip())
+        ph.append(('', f[-1]['t'] - 0.2))
+        if len(ph) < 2 and 'game' in m:
+            ph = [('all lamps lit', m.get('lamps_on', 0)), ('boot', m.get('lamps_off', 0)), ('game', m['game']), ('', f[-1]['t'])]
+        seg = []
+        for (a, t0), (_, t1) in zip(ph, ph[1:]):
+            w = [x for x in f if t0 + settle <= x['t'] <= t1 - 0.05]
+            if a and a != 'end' and len(w) > 60: seg.append((a, (t0 + t1) / 2, split(w), w))
+        js[run] = dict(errors=err, windows=n, gpu=gpu_clock(os.path.join(d, 'gpu.csv'), ph[0][1], ph[-1][1]), late=sum((x['disp'] or 0) > 10.4 for s in seg for x in s[3]), phases=[(a, z) for a, _, z, _ in seg])
+        if err: out.append(f'**{run}: {len(err)} script errors**, first: {err[0]}')
+        if m.get('script_error'): out.append(f'**{run}: {m["script_error"]}**')
+        if seg: first.append((run, seg[0][0], seg[0][2]))
+        base = [s for s in seg if s[0].endswith('base')]
+        if len(base) < 2: continue
+        def line_at(t, k):
+            lo = [b for b in base if b[1] <= t]; hi = [b for b in base if b[1] > t]
+            if not lo or not hi: return (lo or hi)[-1 if lo else 0][2][k]
+            (ta, va), (tb, vb) = (lo[-1][1], lo[-1][2][k]), (hi[0][1], hi[0][2][k])
+            return None if va is None or vb is None else va + (vb - va) * (t - ta) / (tb - ta)
+        out += [f'\n**{run}** ({js[run]["gpu"] and js[run]["gpu"]["clock_mhz"]} MHz, {js[run]["late"]} late frames)', '',
+                '| Step | Median, frames without the LCD | Change | Median, frames with it | Change | Mean of all | Change | 99 % | Frames |', '|:--|--:|--:|--:|--:|--:|--:|--:|--:|']
+        s2 = lambda v, sign=False: '-' if v is None else f'{v:+.2f}' if sign else f'{v:.2f}'
+        for a, t, z, _ in seg:
+            c = [None if a.endswith('base') or z[k] is None or line_at(t, k) is None else z[k] - line_at(t, k) for k in ('alone', 'lcd', 'mean')]
+            out.append(f'| {a} | {s2(z["alone"])} | {s2(c[0], True)} | {s2(z["lcd"])} | {s2(c[1], True)} | {s2(z["mean"])} | {s2(c[2], True)} | {s2(z["p99"])} | {z["n"]} |')
+        for k in ('alone', 'lcd'):
+            v = [b[2][k] for b in base if b[2][k] is not None]
+            if v: out.append(f'\nbase, {"without" if k == "alone" else "with"} the LCD: {min(v):.2f} to {max(v):.2f} over {len(v)} base phases')
+    out += ['\n**First scene of every run**', '', '| Run | Scene | Median without the LCD | Median with it | Mean | 99 % | Frames | with LCD |', '|:--|:--|--:|--:|--:|--:|--:|--:|']
+    for run, a, z in first:
+        out.append('| ' + ' | '.join([run, a] + ['-' if z[k] is None else f'{z[k]:.2f}' for k in ('alone', 'lcd', 'mean', 'p99')] + [str(z['n']), str(z['n_lcd'])]) + ' |')
+    txt = '\n'.join(out); print(txt)
+    open(os.path.join(root, 'phases.md'), 'w', encoding='utf-8').write(txt + '\n')
+    json.dump(js, open(os.path.join(root, 'phases.json'), 'w', encoding='utf-8'), indent=1)
+    return int(any(x['errors'] for x in js.values()))
+
+
 def main():
-    ap = argparse.ArgumentParser(); ap.add_argument('dir', nargs='?'); ap.add_argument('--csv'); ap.add_argument('--limit', type=float, default=6.1)
+    ap = argparse.ArgumentParser(); ap.add_argument('dir', nargs='?'); ap.add_argument('--csv'); ap.add_argument('--limit', type=float, default=6.1); ap.add_argument('--phases', action='store_true')
     a = ap.parse_args()
     if a.csv:
         f, n = frames(load(a.csv)[0]); print(n, 'window(s)', json.dumps(summary(f))); return 0
+    if a.phases:
+        return phases(a.dir)
     res = {}
     for run in ('attract', 'play', 'uncapped'):
         d = os.path.join(a.dir, run); p = os.path.join(d, 'presentmon.csv')
