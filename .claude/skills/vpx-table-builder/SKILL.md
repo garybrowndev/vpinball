@@ -242,7 +242,8 @@ pwsh -File scripts/Suite-Test.ps1 -Title ehoh -Rev r77                # run_in_b
 - **A shot the game must be ready for**: `first` switches are closed before each try, and with `ready_coil` the ball is only placed
   once that coil is on (closed again up to 8 times; a try whose coil was off at the stroke is shot again). Elvira's trunk lid
   (coil 10) opens for 8 to 13 s, and not after every set of targets: with a fixed 4 s wait, 13 of 31 good ramp shots rolled past
-  a shut lid and counted as misses of the trunk (rs26-second, rs27-second). Keep `wait` short (1).
+  a shut lid and counted as misses of the trunk (rs26-second, rs27-second). Keep `wait` short (1). Still off after 8 sets = the game
+  won't open it now (a multiball): the suite starts a new game and asks again, twice at most per shot (r155m610: 5 of 5 tries wasted).
 - **A known best aim**: `best` on a searched shot. The search still measures the window; the repeats go to `best`. For a shot whose
   path jumps between two lanes at the same % (Elvira's right orbit from 82.5 % up: 20 to 30 units apart, one goes in), one try per
   % can't find the solid spot.
@@ -257,6 +258,10 @@ pwsh -File scripts/Suite-Test.ps1 -Title ehoh -Rev r77                # run_in_b
   comes from the real ball on video (Elvira: 0.44-0.75 s on three machines, limit 1.0).
 - **A full lock lets its balls go one by one** (the garage: 8 to 15 s after it is full, then 2.6 s apart). The next item waits until they are
   out (`ATReleasing`), and a ball still counted as locked is never parked (r146nx s2: two of three were lifted as they came free).
+- **Never move a ball by hand off a switch it rests on.** VPX keeps it on that trigger's list, so when the same ball comes back, no `_Hit`
+  fires and the game misses a ball (r155m610 run4: the garage's switch 39 stayed open for 220 s and the trunk never opened). A ball the
+  garage post has held for 10 s with nothing else in play is let out through the post (`ATLetOut`, 0.38 s, logged as `test: coil 13`, which
+  no report counts as the game's).
 - **Other balls** are held in the air over the shooter lane while a shot is aimed and followed (`ATKeepClear`), in every test build; a ball
   sitting in the shooter lane is launched first. Measured on 930 tries of 2026-12-21 against one-ball tries of the same shot and %:
   a loose second ball took the hits from 50 to 24 % (n 33), one in the shooter lane from 46 to 29 % (n 17); one locked in the

@@ -94,6 +94,9 @@ def parse(log, R):
             stream.append((at, 'coil ' + out.group(1) if out else sc[0]))
         elif sw:
             stream.append((at, int(sw.group(1))))
+        gone = re.match(r'LOCK (\S+) left another way', msg)   # taken out by hand (older harness) or fallen out: it is no longer in
+        if gone:
+            stream.append((at, '%s gone' % gone.group(1)))
         lk = re.match(r'LOCK (\S+) (in|out): ball', msg)   # the lock watch (spec test.lock_watch): 'garage in', 'garage out'
         if lk:
             stream.append((at, '%s %s' % lk.groups()))
@@ -457,7 +460,11 @@ def ready_table(su, R, build, used):
                     if isinstance(tok, tuple):
                         placed = placed or tok[1].startswith('shot:')
                     elif tok != it['event']:
-                        since.append(tok)
+                        m = re.match(r'(\S+) (out|gone)$', str(tok))
+                        if m and m.group(1) + ' in' in since:   # it left again before the game let the balls go
+                            since.remove(m.group(1) + ' in')
+                        else:
+                            since.append(tok)
                     if tok != it['event'] or (last is not None and 0 <= at - last < 12):
                         continue
                     last = at
