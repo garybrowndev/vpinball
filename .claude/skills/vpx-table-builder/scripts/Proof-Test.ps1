@@ -1,6 +1,6 @@
 # The runs after the pre-install suite, side by side in one go: what a suite can't ask (titles\<id>\proofs.json, each entry a -Scenario list of
 # Play-Test.ps1). A file of its own: a change there leaves the spec's hash alone, and with it the match of the tested build and the installed one.
-#   pwsh -File Proof-Test.ps1 -Title ehoh -Rev r200m71 -SuiteTag suite1            (run_in_background; about 7 minutes with 3 free slots)
+#   pwsh -File Proof-Test.ps1 -Title ehoh -Rev r200m71 -SuiteTag suite1            (run_in_background; about 12 minutes with 3 free slots: a new game per skill shot)
 # One entry: "tag", "scenario" (list), "seconds" (cap), "vpw" ("on" | "off", else as the table has it), "why".
 # Afterwards suite_report.py writes the suite's report again: its "Ready for" table counts the shots of these runs too.
 # The build must be the one the suite ran on (-AutoTest -RealRandom). Exit 0 = every run finished its list; how the shots went is in the report.
