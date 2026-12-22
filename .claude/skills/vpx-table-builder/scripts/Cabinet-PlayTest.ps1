@@ -269,6 +269,7 @@ function Start-CabRuns {
             Set-Content -LiteralPath (Join-Path $c.Dir 'owner.json') -Encoding utf8
          # the caption window, for the cabinet's Windows PowerShell 5.1: UTF-8 with BOM (its text has a "·")
          [IO.File]::WriteAllText((Join-Path $c.Dir 'Show-TestCaption.ps1'), (Get-Content (Join-Path $PSScriptRoot 'Show-TestCaption.ps1') -Raw), [Text.UTF8Encoding]::new($true))
+         if ($env:AT_GRAB) { Copy-Item (Join-Path $PSScriptRoot 'Grab-Windows.ps1') $c.Dir }   # pictures of the copy's windows, every AT_GRAB ms
          if ($Items -and (Test-Path -LiteralPath $Items)) { Copy-Item -LiteralPath $Items -Destination (Join-Path $c.Dir 'test-items.json') }
          $c.Ready = $true
       }
@@ -341,16 +342,19 @@ function Start-CabRuns {
                displays = @(@{ id = 'playfield'; width = $($land ? 3840 : 2160); height = $($land ? 2160 : 3840); file = "$crd\lamps_$LampShow.webp" }) } | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath (Join-Path $rd 'capture.json') -Encoding utf8
             $vpxArgs = "-PrefPath `"$crd\pref`" -Ini `"$crd\test.ini`" -CaptureAttract `"$crd\capture.json`""
          }
+         $grabArgs = "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$($c.CabDir)\Grab-Windows.ps1`" -Out `"$crd\grab`" -X $(20 + 380 * $j) -Every $env:AT_GRAB -Seconds $Seconds"
          $capArgs = "-NoProfile -STA -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$($c.CabDir)\Show-TestCaption.ps1`" -Log `"$crd\pref\vpinball.log`" -Items `"$($c.CabDir)\test-items.json`" -Run $k -Runs $Shards -Seconds $Seconds -X $(20 + 380 * $j) -Y 900 -Width 360"
          @(
             "`$env:AT_SHARD = '$k'; `$env:AT_SHARDS = '$Shards'; `$env:AT_VPW = '$Vpw'; `$env:AT_SUITE = '$(if ($Suite) { '1' })'; `$env:AT_LAMPSHOW = '$LampShow'"
             "Set-Location (Split-Path $(& $q $Exe))"
             "`$env:AT_SCENARIO = $(& $q "$env:AT_SCENARIO")"
+            "`$env:AT_POSE = $(& $q "$env:AT_POSE")"
             "`$p = Start-Process -FilePath $(& $q $Exe) -ArgumentList $(& $q $vpxArgs) -PassThru"
             "`"started pid `$(`$p.Id) `$(Get-Date -Format s)`" | Set-Content $(& $q "$crd\launcher.log")"
             # the caption window beside this copy (Gary: he couldn't tell what the cabinet copies were doing), same session
             "`$cp = Start-Process -FilePath powershell.exe -ArgumentList $(& $q $capArgs) -PassThru"
             "`"caption pid `$(`$cp.Id)`" | Add-Content $(& $q "$crd\launcher.log")"
+            $(if ($env:AT_GRAB) { "`$null = Start-Process -FilePath powershell.exe -ArgumentList $(& $q $grabArgs)" })
             "if (-not `$p.WaitForExit($(($Seconds + 60) * 1000))) { Stop-Process -Id `$p.Id -Force; `"watchdog closed it `$(Get-Date -Format s)`" | Add-Content $(& $q "$crd\launcher.log") }"
             "Stop-Process -Id `$cp.Id -Force -ErrorAction SilentlyContinue"
          ) | Set-Content -LiteralPath (Join-Path $rd 'launch.ps1') -Encoding utf8

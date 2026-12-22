@@ -777,7 +777,7 @@ New flippers, closed outlanes, and the first version whose suite passes complete
 | Outlanes | Dividers up to the inlane posts: the 64 wide gap beside each is closed. Posts, outer walls and four lane switches at their measured places | Section below. 391 real balls replayed: 54 into an outlane, 77 before. In this build's runs: see "Outlanes" under the shot table |
 | Rings at both ramps' ends | At their drawn places, the end pieces straight into them | Section below. Right ring: 0 of 57 replayed backhands came back out (23 of 57). In the suite 51 balls in the rings, none hung, none missed the switch |
 | Trunk | Back guide as measured in four photos; the mouth takes a ball that is nearly at rest (`catch_speed` 1.5) | 8 of 8 slow balls lock (`locks2`); three balls crossed the mouth at speed 12 to 22 in the suite, none was caught |
-| Moving parts | Turret shows the picture the game means and spins in Attic Attack; the lifted stairs stand at 75 and 82 (55 and 83); a skull in the stairs lights up with the CELLAR FLASH; the shooter flap gives way to the ball | Turret in a real Attic Attack (hw9): two spins, and the right picture where the motor stopped. Stairs: 8 of 8 balls under them into the cellar |
+| Moving parts | Turret shows the picture the game means and spins in Attic Attack; the lifted stairs stand at 75 and 82 (55 and 83); a skull in the stairs lights up with the CELLAR FLASH; the shooter flap gives way to the ball | Turret in a real Attic Attack (hw9): two spins, and the right picture where the motor stopped. In House Party, played later, the picture came late: "After M7.2: the turret" below, fixed for the next version. Stairs: 8 of 8 balls under them into the cellar |
 | Sounds | Crypt door, stairs, house diverter and turret hum as long as they move; the trunk lid clunks. Calculated sounds, no recordings (10 new files, the other 51 unchanged) | `replay_sounds.py --check` on this build: all cases pass. On the cabinet's level meter (motsnd1q, the same files): motors 23 dB and more under a flipper, the lid 10 and 17 |
 | Look | Lit inserts keep their letters; the playfield's real print from every photo; ramp steel with the photo's light and rivets; chrome screws; lit domes with a star; no beige strip at the right bank. 520 parts (442 in #53), 84 of them 3D meshes; the file is 32 MB (29) | Third review (`looks-review.md`, build ip5): side by side the two pictures read as the same table. Letters 21 to 1 against their plate (8; the photo 36), stills at 3840 x 2160 |
 | Light | Insert lights are drawn after the general lighting; the rest as in #53 | `check_light.py` on this build, on the cabinet (`light1`): 18 of 19 inside their limits. The art has 0.95 of its own colour. **Outside: lit inserts, see below** |
@@ -1584,3 +1584,52 @@ If that is too hard for him, the outlane post's bottom hole brings it back to ab
 - **Still** r210lk: the rubbers run round their posts.
 - **Lane guides and apron:** the guides' undersides (up to 40 off) and the apron's edge (up to 8 off under the bats) as p17 draws them; the outlane drains moved 3 up, to y 1687, clear of the apron. No ball gets to the undersides: the
   drains take it first.
+
+## After M7.2: the turret has its picture in front when the game stops it (2026-12-22, test builds tur2 to tur5)
+
+Asked: a real game in which the turret stops at the spider and the bats, and House Party, which no test had played. The answer was a fault.
+
+**What the game does** (its program, and the motor written down every 50 ms in real games)
+
+| | House Party | Attic Attack |
+|:--|:--|:--|
+| How it starts | The house, once three haunts were played | Third garage multiball |
+| When the turret turns | A super jackpot is lit | A super jackpot is lit |
+| How | To the next side, 1.2 s there, on to the next (0xd8070 to 0xd80a8, 72 ticks) | One side after another, 0.05 s at each: a spin |
+| Where it stops | At all four, in the order eye, spider, bats, Elvira | After a collected super jackpot at home (Elvira), sometimes at the eye. Never at spider or bats |
+| Where the next run begins | At the side the last one ended with, or the one after it. So after a rest any side can be the first | the same |
+
+- VPMU's library takes 3 s from one side to the next (three quarters of a turn at 4 s a turn), because it has the optos in the other order.
+- The number the game counts is the side the motor is on its way to, or stands at. It is also the award's number.
+
+**The fault (M7.1's motion, corrected order, in #54):** the drawn turret took each of House Party's runs for a spin, turned at 140 degrees a second and looked for the picture only
+after the stop. The same motor readings fed to that code: the bats were never in front at any stop, eye and spider came 0.6 to 0.7 s late.
+
+**The new motion** (`looks_build.py`, "stops" with "turn_s"): the drawn turret is geared to the motor.
+
+- In a spin 450 degrees on the 270 from one stop to the next: 150 degrees a second, a picture every 0.6 s (Stern's film 0.65).
+- On the first way from home 3 times the motor's angle, 270 degrees a second for 3 s at most. That ratio is right at every opto, whichever comes first.
+- After a stand only the quarter to the next picture, then it waits. So in House Party the eye is in front as long as the game counts the eye (a super jackpot then adds a ball).
+
+**What came out** (motor readings of real games; stills in `F:\Spike2\builder\elvira\review\turret`)
+
+| Game | Side | Stops | Right picture there | Same readings, old motion |
+|:--|:--|:--|:--|:--|
+| House Party, `tur5`, cabinet | eye (57) | 10 | at once, all | 0.6 to 0.7 s late |
+| | spider (58) | 17 | at once 16, 0.1 s once | late or not at all |
+| | bats (59) | 11 | at once 10, 0.1 s once | not at any stop |
+| | Elvira (60), one side on from the bats | 11 | at once, all | at once |
+| Attic Attack, `tur5`, cabinet: four spins, four super jackpots | eye (57) | 1, 2.4 s | at once | late |
+| | spider and bats | none, the game passes them | within 6 degrees as the motor passes the switch | |
+| Every game's start | bats (59), 1.2 s | 1 | 0.3 s | not at all |
+
+- The spin in Attic Attack: 270 degrees a second up to the first possible stop, then steadily 150.
+- Three Attic Attacks on the cabinet (two of `tur4`, one of `tur5`), twelve spins: never a stop at spider or bats. The program gives an award only for a side not yet collected (0x3c944), and after
+  the fourth no spin came, so all four sides were counted. The screen doesn't say which one.
+- `tur4` is the build before the last two small changes (overshoot, called again right after being sent home). Its House Party had two late stops, 0.65 and 0.95 s, both right after a short stand at home.
+- **Left as it is:** sent home after a super jackpot, Elvira comes 0.6 to 1.25 s after the motor stops, once not within a stand of 1.25 s. The game counts no side then.
+- Not proven here: how the real machine moves in House Party. We have only Stern's film of a spin.
+
+**How to play it again** (`pose_stills.py`, "bot"): `prepare ehoh <rev>`, then Play-Test.ps1 on `<rev>-pose` with `AT_POSE` "trace=HouseTurret;bot=party" or
+"trace=HouseTurret;drain=2;bot=attic", and `AT_GRAB` 200 for pictures of the cabinet copy's windows (`Grab-Windows.ps1`). The bot puts real balls in front of the shots. The test
+presses only the buttons (coin, START, launch, flippers); balls close every other switch, and the game moves the turret. Play-Test ends with exit 1: its shot check misses the ramp balls the bot takes away.
