@@ -1329,6 +1329,46 @@ a 24 V gear motor, a 5 V mini gear motor (each: start, run, stop) and a lid's cl
 - Not measured: the frame time with them. In cscript a tick of 10 ms costs about 0.08 ms with one ball and all motors turning, 0.056 before.
 - Evidence: `build\motsnd1q\mech1\run0\at.log` (`SNDT` lines), `build\motsnd1q\proof`. To listen without the table: `build\motsnd1\motors-demo.wav`, the motors 20 dB louder than on the table, the lid 10. Never install motsnd1q.
 
+## After M7.1: softer flippers at 73, a shorter bat, the waiting ball in its place (2026-12-22, for the next version; test builds r175se88, r175se6, r190fp, r198fp)
+
+| | M7.1 | Now | Why |
+|:--|:--|:--|:--|
+| Bounce while the bat swings (`table.stroke_elasticity`) | 0.88 | 0.6 | Five equal shots leave 0.3 degrees apart instead of 1.5 (middle of 19 aims) |
+| Raised angle | 72 | 73 | Nearer to the video (72.8 to 75.8, error about 2); possible only with the softer swing |
+| Bat length | 118 | 116.5 | Three real bats end 127.3, 127.6 and 128.8 from the pivot; ours 128.3, the manual's drawing 129.6 |
+| Waiting ball, y | 2015 | 1895 (+-5) | The plunger's tip ends at y 1920 (photos and manual p43); the ball had been waiting under the cover |
+| Plunger `speed_fire` | 180 | 174 | 120 units less way up; at 180 the top-lane pull went to the back door |
+
+**The angle.** Left ramp backhand, left flipper at 5 to 11 % of the bat, over the top, real randomness, on the cabinet:
+
+| Raised angle | 0.88 | 0.6 | 0.6, by aim: 5, 6, 7, 8, 9, 10, 11 % (of 7) |
+|--:|--:|--:|:--|
+| 72 | 28 of 49 | 39 of 49 | 7 7 7 7 7 0 4 |
+| **73** | 17 of 47 | **32 of 49** | 6 7 6 7 5 1 0 |
+| 74 | 16 of 49 | 27 of 49 | 2 7 6 7 5 0 0 |
+
+- By the old rule (nearest to the video with the backhand at about half) 74 would just pass. The video can't tell 73 from 74, so 73 was taken (agreed with the coordinator).
+- 5 % is an edge: on the combined table (r198fp, 73) it made 0 of 5, 5.5 to 7 % 17 of 19, 9 and 10 % 16 of 17. So "73 keeps the 5 % aim" did not hold there.
+- At all three angles a ramp ball crosses the held bat (10 of 10) and the tap passes work (72: 9 of 9, 73 and 74: 6 of 6). Live catch and cradle with 0.6 were tested at 72 only; the proof run `pfon1` does them at 73.
+
+**The aims** are in `aims-next.json`, each with the stretch that works and its counts. Every aim was measured again on r198fp:
+what 118 / 116.5 predicted was up to 2.5 % off, because the angle moved them too (house 49.5, not 52). For Sale now has a good aim: 10 of 10 at 57.5 and 58 % (M7.1's suite: 2 of 10).
+Narrow ones: garage 62.5 % (5 of 5; 62 and 63 5 of 8), target 27 at 83 %.
+
+**Right ramp backhand: 22.5 %** (22 to 23 % made 8 of 10 in r206m72's suite with real randomness; 21.5 and 23.5 none). The spec's start of 5 % was wrong for every build since M6.9.
+- **It hangs on the direction alone.** The ball goes up when it leaves the right bat between about 2.6 and 3.6 degrees to the right: 21 of 29 tries there, 0 of 72 outside (M6.11, M7.1, M7.2, aims
+  of 10 to 40 %, speed 44 and more). To the left of that it passes the ramp, to the right it hits target 74.
+- The window is about 8 ms long, as long as the right loop's and the normal right ramp's (8 and 7). So by timing it is no harder than those. Gary says about 1 in 10 on the real one, and on video
+  9 of 9 made right ramps came from the left bat (rules.md V12). It stays "not required"; if he makes it too often, that is the thing to look at.
+
+**Plunges** (r198fp, 4 each): 47 back through the spinner, 49 and 50 the same, 51 and 52 top lanes, 54 and 56 back door, 62 all the way round. Speeds at y 900: 12.9, 15.9, 17.7 and
+22.4 for 47, 51, 54 and 62 (M7.1: 12.8, 15.9, 18.0, 23.0). Skill shot: 4 of 4 first balls into a top lane, lamp 183 each time.
+
+**The gap between the bats** grows from 91.2 to 93.8 (1.4 mm). One degree of rest angle moves it by 2.2, and the two bats of one real machine differ by 1 degree.
+
+The drawn bats (`looks-hardware.json`, kit `bat`) must have the length of the solid ones; the generator stops if not. Their meshes are in `models/hardware1b-bat1165`.
+Evidence: `F:\Spike2\builder\elvira\build\` r175se88 and r175se6 (`cmain`, `ctrunk`), r161se6rr\cfeel, r162se6e73\cbk, r162se6e74\cbk74, r190fp\plunge, r198fp (all tags); every run at game speed 1.00, no script errors.
+
 ## After M7.1: the outlanes as measured (2026-12-22, test builds r195a, g, t, m, b and r196ol)
 
 **The fault:** the dividers between inlane and outlane started at y 1485, 64 below the inlane posts. A ball is 50 wide. In 535 test logs 231 different balls went down an outlane, and
