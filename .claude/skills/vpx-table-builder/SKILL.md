@@ -85,6 +85,20 @@ three ramps, VPW physics, and the crypt, house, trunk and garage driven by the R
    it). New folder per revision, never reused. The build fails when the audit says a part reaches into the ball,
    unless that spec part has `audit_ok: "<reason>"`; a gate whose bracket stands in a lane takes `bracket: false`
    (lesson 57).
+   **The collision picture, for every build that changes geometry:** look at what a ball can really hit before you test it.
+   `pwsh -File scripts/Collider-Picture.ps1 -Title <set> -Rev rN` makes VPX draw every collider in red, straight from above, over
+   the manual's p38 drawing (`build\rN\colliders\table\table-on-drawing.png`, 1 px per unit). `-Area 'x0,y0,x1,y1'` gives a
+   close-up at 2 px per unit, up to 3 at once. About 20 s and one SERVER slot. Look for:
+   - **red where the drawing has nothing:** a wall that runs past its drawn edge, or a gate's bracket plates (lessons 53, 57);
+   - **gaps under 50 units** where a ball should pass: 50 px in the table picture, 100 px in a close-up;
+   - **two walls that meet with a step or a corner,** also a small one: a ball feels 0.4 units (lesson 73);
+   - **a wall in the drawing with no red on it.**
+   A gate's big pale box is only its reach: the flap is the line inside, and bracket plates are short bars at its ends. Seen from
+   above, red says nothing about height, and a ramp hides what is under it: an invisible wall under a ramp's end (lesson 35) does
+   not show. Check those heights in the spec.
+   **Not drawn:** the playfield, the glass, the plunger, and any part hidden in the editor. **Drawn but not solid:** triggers and optos
+   (squares) and kickers. Parts the script moves (doors, an open gate) are shown as the table file has them, not as in play.
+   It needs the SERVER desktop: it clicks three times by itself, only if nobody has touched the machine for a minute.
 5. **Test on SERVER** (VPMU runs here: see `references/lessons.md`) - an `-AutoTest` build with
    `F:\Spike2\builder\test\server-test.ini` (`-Ini`, never the shared ini) and a PinMAME folder of its own
    (`F:\Spike2\builder\pinmame-test`: `roms` junction, `nvram` restored from the post-Guided-Setup copy before
@@ -353,6 +367,7 @@ copies per play test. Re-measure after a VPX, VPMU or table change that adds loa
 | `../vpx-table-author/shared/scripts/Invoke-Vpx.ps1` | (shared with the editor) One VPX command line (Convert / Audit / ExtractVBS / Play) with timeout, kill, stuck-dialog dump and log scan; `-PrefPath` gives a run its own log |
 | `../vpx-table-author/shared/scripts/Test-VbsSyntax.ps1` | (shared) cscript compile check without running + top-level name clashes with core.vbs / controller.vbs / spike2.vbs + script-level names that hide a VBScript built-in |
 | `scripts/overlay_spec.py` | Draw the spec over the playfield figure (review gate) |
+| `scripts/Collider-Picture.ps1` (+ `collider_picture.py`) | The collision picture of a build: every collider VPX has, in red, over the manual's drawing, whole table or close-ups (step 4) |
 | `scripts/rectify_photo.py` | Map an overhead playfield photo onto VPX units (homography from point pairs) and blend it with the figure |
 | `scripts/render_figure.py` | Render a manual figure at 1 px per VPX unit, plus a gridded copy for reading positions |
 | `scripts/Play-Test.ps1` | The play test: `-Copies N` placed automatically (the first free slot on either machine), or `-Runs` SERVER copies plus `-CabinetRuns N` on the cabinet, screenshots (SERVER), load, frame rate (cabinet), real-time ratio, then `plot_tracks.py`. **`-Scenario '<name>: x,y vx,vy ...'`** runs only the situations you name, with no rebuild, and prints each path (step 5) |
