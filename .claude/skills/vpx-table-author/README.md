@@ -4,7 +4,7 @@ This folder is not a skill. It holds what the two authoring skills share, plus t
 
 | Skill | Job | State (2026-12-20) |
 |:--|:--|:--|
-| `vpx-table-editor` | Change an existing table: add or move parts, rewire switches, stop leftover script that fights the ROM | Godzilla LE, 70th B&W and NBC Pro fixed and passed by Gary on the cabinet |
+| `vpx-table-editor` | Change an existing table: add or move parts, rewire switches, stop leftover script that fights the ROM | Godzilla LE, 70th B&W and NBC Pro edited and passed by Gary on the cabinet; NBC has a known script error (`vpx-table-editor/references/godzilla.md`) |
 | `vpx-table-builder` | Build a table from scratch from the manual and the real ROM | Elvira M1 played on the cabinet; M2 on SERVER |
 
 Gary's goal for both (2026-12-20): a skill does the whole job as close to one shot as possible. Gary checks the result;
@@ -27,6 +27,15 @@ only for the final load check and Gary's play.
 
 Each skill keeps its own trap list (`vpx-table-builder/references/lessons.md`, `vpx-table-editor/references/lessons.md`);
 a lesson that applies to both moves here.
+
+## Where to commit
+
+- Branch from `origin/integration` and open the PR against `integration`: it is the fork's default branch, new worktrees start
+  from it, and both skills are merged there (since the builder's PR #57, 2026-12-21; earlier ones went to `development`). Check
+  with `gh pr list --repo garybrowndev/vpinball --state merged` before you start.
+- A checkout can be old enough to lack these skills. If `vpx-table-editor` or `vpx-table-builder` isn't in your skill list, compare
+  with `git ls-tree --name-only origin/integration .claude/skills/` after a `git fetch`, and work in a new worktree.
+- The files under `shared/` belong to both skills: fetch first, and tell the other session which one you are changing.
 
 ## Planning record (`planning/`)
 

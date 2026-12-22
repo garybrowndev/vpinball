@@ -17,6 +17,11 @@ Every piece of the stack updates on its own. Find the row, do its steps (they po
 | 11 | **Cabinet software**: B2S Server, dmd-extensions, NVIDIA driver, Windows | Vendors | Load-check, and a gate-4 spot test. A driver update renumbered displays once (backglass on the playfield: `ScreenRes.txt` → `@3840`). B2S Server needs `TableName` (2.1.6) | Low, surprising |
 | 12 | **Another emulator becomes the better route** (UnSpike for TMNT, a VPMU-ready table) | GitHub releases | `references/platforms.md` | High |
 
+**Rows 1, 2 and 6, and any other re-patch: does the table have a `vpx-table-editor` recipe?** `inventory.md` says so in its Route
+column (Godzilla LE, 70th and NBC on 2026-12-22). A re-patch drops those fixes without a warning. Patch from the author's
+original, never from the live file; apply the script fixes; then apply the recipe
+(`../../vpx-table-editor/references/recipes/`) and test the result as that skill says. Read the recipe's `status` first if it has one.
+
 After any row: append setup-log, update TEST-GUIDE, update `references/inventory.md`.
 
 When several things changed at once, order: VPX (8) → VPMU (5) → patcher/maps (6) → game code (1) → tables (2-4) →

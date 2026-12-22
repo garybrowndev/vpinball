@@ -7,12 +7,15 @@ description: Change an existing Visual Pinball X table for Gary, as close to one
 
 Gary's goal (2026-12-20): one shot is the ideal, not the expectation. Planned checkpoints where his eye adds real
 confidence are welcome (below); questions a tool can answer are not. Batch what you ask. First run: Godzilla LE 2.6, 70th B&W and NBC Pro
-(`references/godzilla.md`): all fixed, passed by Gary, swapped in.
+(`references/godzilla.md`): passed by Gary and swapped in. **NBC's build has a script error on every tick, not repaired yet**
+(same file, "Known bug"): it is why the 0-errors gate below exists.
 
 Shared with vpx-table-builder (read `../vpx-table-author/README.md`): `Invoke-Vpx.ps1`, `Test-VbsSyntax.ps1`,
 `Cabinet-Lock.ps1`, `Get-ProcessWindows.ps1`, and `references/` `pack-format.md`, `vpx-source-map.md`, `testing.md`, `assets.md`,
-`gary-touchpoints.md` in `../vpx-table-author/shared/`. This skill's own trap list: `references/lessons.md`; the
-builder's (lessons 1-7 apply here too): `../vpx-table-builder/references/lessons.md`.
+`gary-touchpoints.md` in `../vpx-table-author/shared/`. This skill's own trap list: `references/lessons.md`. The
+builder's, `../vpx-table-builder/references/lessons.md`, is longer and mostly applies here too. Read at least: 3-5 (test ini,
+trigger outlines), 7 and 52 (script names that clash), 11 (light outlines), 15 and 32-33 (placing a ball), 36 (held coils),
+40 (safety checks that can't run), 58 (read the logs), 60 (light colours), 65 (test one situation), 69 and 81 (placed ball vs real shot).
 
 ## Hard rules
 
@@ -23,13 +26,21 @@ builder's (lessons 1-7 apply here too): `../vpx-table-builder/references/lessons
 - **Every VPX command line through `Invoke-Vpx.ps1`** (timeout, prints a stuck modal dialog, kills). Call scripts with
   `&`, never `pwsh -File` with an array (it becomes one string and VPX shows a modal error).
 - **Every SERVER run gets its own `-PrefPath` folder**: sessions share `%APPDATA%\VPinballX\10.9\vpinball.log` otherwise.
+- **SERVER's test slots are shared by all sessions.** `Invoke-Vpx.ps1 -Command Play` doesn't queue: look at
+  `../vpx-table-builder/scripts/Show-Slots.ps1` first and start only when a SERVER slot is free and nobody waits in line.
+- **0 script errors, for every build, script-only ones too**: in the SERVER run, in the cabinet load check, and in the log
+  after Gary's play. An fps run doesn't report errors, and Gary's "all fine" doesn't rule them out (lessons 20-21).
 - **Cabinet**: Gary's OK (one ask per job, covering the load check and his play), then `Cabinet-Lock.ps1 -Acquire`;
   `-Assert` right before **every** launch; `-Release` after. Inform the main session (`server-vpxbh-main`).
+  `smoke-tables.ps1` and `pm-audit.ps1` close every VPX on the cabinet when they end; in your own scripts close only the process you started.
 - **NVRAM**: back up `Tables\pinmame\nvram\<rom>.nv` before automated cabinet runs, restore after; Gary's own play
   keeps its result (say a backup exists).
 - **Plugin ports** (RemoteControl/Inspector) only in a separate test ini and only with Gary's OK (firewall off).
-- **Never run vpmu-patcher over an EDIT table**: the recipe re-applies the fixes to a new original.
-- Stern's manuals, art and ROMs stay on SERVER; never in the repo. No push or PR without Gary's OK.
+- **Never run vpmu-patcher over an edited table**: the recipe re-applies the fixes to a new original. After the swap the name
+  no longer says EDIT: look for `EDIT <date>` in the `.vbs` and the recipe note in spike-tables' `inventory.md`.
+- Stern's manuals, art and ROMs stay on SERVER; never in the repo. No push or PR without Gary's OK; say in the ask
+  what is in it (files, and whether VPX code or a live table changes). Branch from and merge into: see
+  `../vpx-table-author/README.md`, "Where to commit".
 
 ## Planned checkpoints with Gary
 
@@ -71,7 +82,8 @@ Run it end to end, stopping only at the checkpoints above.
 2. **Gather sources yourself** (`assets.md`): switch/driver/lamp tables, the manual's figures and mech drawings for
    any part you build (shield bank, captive ball, VUK...), the rules README in the ROM zip, and every other table of
    the same game on the cabinet as a wiring reference.
-3. **Copy and unpack**: all siblings to `src\` (SHA-256), the `.vpx` again as `work\orig.vpx` (no sidecar can match),
+3. **Copy and unpack** (every unpack into a new, empty folder: leftover part files load too): all siblings to `src\`
+   (SHA-256), the `.vpx` again as `work\orig.vpx` (no sidecar can match),
    `& Invoke-Vpx.ps1 -Command Convert -Source orig.vpx -Dest packA`, round trip to `packB` and diff (only save fields).
    Diff `packA\script.vbs` against the sidecar: the sidecar is what runs.
 4. **Diagnose from the pack and the script, not from memory.** `plot_pack.py` the area (invisible parts included),
@@ -79,22 +91,26 @@ Run it end to end, stopping only at the checkpoints above.
    For flashing lights or lost frames on a converted table, see "Converted tables carry their own game" below.
 5. **Write the recipe** (`references/recipes/<table>.json`, one entry per change, each with a `why`): clone a working
    part of the same table (keeps its look), set position/rotation/size; script edits as exact finds with counts.
-   A cloned trigger or light keeps its old drag-point outline: rebuild the outline around the new spot (builder lesson 4).
+   A cloned trigger or light keeps its old drag-point outline: rebuild the outline around the new spot (builder lessons 5, 11).
+   For script edits: never read a light's `.Color`/`.ColorFull`, and check what runs after a call you add to an old timer.
    **Checkpoint C1** if the recipe adds or moves geometry: show the plot and the change list, then continue offline while waiting.
 6. **Apply and rebuild**: `apply_recipe.py --dry-run`, then for real; `packEdit -> edited.vpx -> packCheck`, diff
    (every written key survives); `Test-VbsSyntax.ps1` on `EDIT.vbs`; plot `packCheck`.
-   Script-only recipes skip the pack: the EDIT `.vpx` is a byte copy.
+   Script-only recipes skip the pack: the EDIT `.vpx` is a byte copy. They do **not** skip steps 7-8.
 7. **Prove it on SERVER** (`testing.md` section 2): `references/recipes/<table>.tests.json` with one placement per
    change (ball position, height on its surface, velocity) and the handlers to trace; `make_edit_autotest.py` makes
-   the AUTOTEST copy; run with its own `-PrefPath`; check VPMU's counts with `Read-VpmuSwitches.ps1 -Log`. Iterate
-   steps 4-7 until every claim from step 1 holds. For frame time, measure before and after (`pm-audit.ps1` needs the
+   the AUTOTEST copy; run with its own `-PrefPath`; check VPMU's counts and `script errors: 0` with
+   `Read-VpmuSwitches.ps1 -Log`. Iterate steps 4-7 until every claim from step 1 holds. A placed ball proves the wiring, not
+   that the shot can be made (lesson 27). For frame time, measure before and after (`pm-audit.ps1` needs the
    cabinet: do it in step 8's window).
 8. **Ship the copy set and check it on the cabinet** (one window, one ask): copy `out\<Table> EDIT.*`, launcher,
    TEST-GUIDE row (re-read the guide, take max+1), setup-log entry with undo, inventory row; lock, NVRAM backup,
-   load check (`smoke-tables.ps1`), any `pm-audit` runs, restore NVRAM.
+   load check (`smoke-tables.ps1`) of **every** EDIT build, any `pm-audit` runs, restore NVRAM.
 9. **Gary plays**, in the same window: one `AskUserQuestion` set, a question per change plus "close VPX?". Read the
-   switch counts before closing VPX. Release the lock.
-10. **Swap on his yes** (ask with a recommendation, all tables at once): originals and their `.pre-*` siblings and the
+   switch counts and the script-error count before closing VPX, or right after if he quit it himself. Errors = not passed,
+   whatever the answers were. Release the lock.
+10. **Swap on his yes** (ask with a recommendation, all tables at once), holding the lock and with none of these tables
+    open on the cabinet: originals and their `.pre-*` siblings and the
     EDIT launchers to `Spike2\retired\`, rename `EDIT.*` to the original names (existing launchers, backglass and NVRAM
     keep working), hash-check, update TEST-GUIDE, setup-log, inventory. Never delete.
 
@@ -123,7 +139,9 @@ Many VPMU tables were original-rules tables that a map converted to the real ROM
 inserts flash (the old code writes light states between the ROM's updates; the converter re-asserts only every
 500 ms), lost frames (old per-tick work), animations reacting to nothing. Find every `*_Timer` the old init starts and
 every loop writing `.State`, colours, `UpdateMaterial` or `.image`; stop the writer, don't fight it; write on change
-instead of every tick. Measure: `pm-audit.ps1`, fps and GPU busy. NBC Godzilla: 136.5 -> 144.0 fps.
+instead of every tick. Measure: `pm-audit.ps1`, fps and GPU busy, on a build whose log has 0 errors.
+NBC Godzilla went from 136.5 to 144.0 fps, but with part of its timer dead from my own script error: measure it again after
+the repair.
 
 ## Scripts (this skill)
 
