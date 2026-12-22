@@ -168,11 +168,35 @@ End Sub
 ' shot on every copy at the same moment (Gary 2026-12-21). Each distinct name goes to one copy, round robin in list order,
 ' with all its repeats. Shots of one "group" (BldSweepGroup) count as one name: they only work in a row, on one copy. A Sub, so its names stay local: a script-level "Dim atN" was VBScript's Atn (names ignore case)
 ' and broke VPW's "PI = 4 * Atn(1)" with a Type mismatch at load (r81)
+' The suite gives each name to the copy with the least work so far (round robin left copy 0 with 26 min and copy 3 with 18, r170m611).
+' Seconds measured on r155m610 and r170m611: a searched shot about 250, one at a known % 95, a plunge depth 80, a drop 1.4
 Sub ATShardSplit
-	Dim all, k, cnt, grp, g, mine : all = atTargets : cnt = 0 : Set grp = CreateObject("Scripting.Dictionary")
+	Dim all, k, cnt, grp, g, mine, busy, c, least, q : all = atTargets : cnt = 0 : Set grp = CreateObject("Scripting.Dictionary")
+	ReDim busy(atShards - 1)
+	If atSuite Then
+		For k = 0 To UBound(all)
+			If Left(all(k)(0), 7) = "plunge:" And Not grp.Exists(BldSweepGroup(all(k)(0))) Then grp.Add BldSweepGroup(all(k)(0)), 0 : busy(0) = busy(0) + 80   ' copy 0 always runs on the cabinet (Play-Test.ps1): SERVER runs the game's CPU too slowly for the plunger's timing
+		Next
+	End If
 	For k = 0 To UBound(all)
-		If Not grp.Exists(BldSweepGroup(all(k)(0))) Then grp.Add BldSweepGroup(all(k)(0)), grp.Count Mod atShards
-		If atSuite And Left(all(k)(0), 7) = "plunge:" Then grp(BldSweepGroup(all(k)(0))) = 0   ' copy 0 always runs on the cabinet (Play-Test.ps1): SERVER runs the game's CPU too slowly for the plunger's timing
+		If Not grp.Exists(BldSweepGroup(all(k)(0))) Then
+			least = grp.Count Mod atShards
+			If atSuite And Not BldEveryCopy(all(k)(0)) Then
+				least = 0
+				For c = 1 To atShards - 1
+					If busy(c) < busy(least) Then least = c
+				Next
+				q = BldAim(all(k)(0))
+				If IsEmpty(q) Then
+					busy(least) = busy(least) + 1.4
+				ElseIf q(8) = -999 Then
+					busy(least) = busy(least) + 250
+				Else
+					busy(least) = busy(least) + 95
+				End If
+			End If
+			grp.Add BldSweepGroup(all(k)(0)), least
+		End If
 		If grp(BldSweepGroup(all(k)(0))) = atShard Or (atSuite And BldEveryCopy(all(k)(0))) Then cnt = cnt + 1   ' every copy: what a game offers once (the lit house)
 	Next
 	If cnt = 0 Then cnt = 1

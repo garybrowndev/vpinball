@@ -328,7 +328,10 @@ pwsh -File scripts/Suite-Test.ps1 -Title ehoh -Rev r77                # run_in_b
 - Copies: `Suite-Test.ps1 -Copies 6` (default) runs `Play-Test.ps1 -Copies N -Machine auto -Suite`: free cabinet slots
   first, then SERVER's (3 each, all sessions counted), with the global slot claims, so windows never stack.
   Copy 0 only runs on the cabinet and has all the plunges: the plunger's timing needs the game's CPU at full speed.
-  Copies split the items by name (a shot and all its tries on one copy) and quit when their list is done ("suite done").
+  Copies split the items by name (a shot and all its tries on one copy) and quit when their list is done ("suite done"). Each name goes to
+  the copy with the least work so far, by measured seconds (searched shot 250, fixed 95, plunge depth 80, drop 1.4): with 4 copies the longest
+  then needs about 22 min; round robin took 26 (r170m611).
+  `-Cabinet 3 -Server 1` instead of `-Copies` sets exactly how many run where; copy 0 is then always one of the cabinet's.
   Trials: `suite.only` and a lower `repeat`, a few minutes on 2-3 copies.
 - **Start spots**: for every failed shot, kicker that kept a ball and trap, the report gives the ball's place and speed just
   before it went wrong as `x,y vx,vy`, with the last switches, so the next fix is tested on exactly that scenario (Gary,
