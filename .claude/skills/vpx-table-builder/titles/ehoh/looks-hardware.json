@@ -1,6 +1,7 @@
 {
  "_about": "How Elvira's small hardware looks (m7-looks-plan.md, L10). Numbers only: photos and everything made from them stay under 'root', never in git. Read by scripts/hardware_look.py. VPX units (47.06 = 1 inch), h = height above the playfield.",
  "_gen_table": [
+  "text = hardware_look.script(path of this file, text) on the finished table script: the bumper rings and the sling rubbers follow play ('moves'). Without it they stand still at rest, nothing breaks.",
   "At the end, after parts, images, materials and the other looks steps: r = hardware_look.make(spec_path, work_dir, out_dir, GROUP); names += r['parts']. It copies the .glb files and images made by `hardware_look.py build` into the pack, writes the materials and changes 'parts' (material, image, visible only). r['missing'] must be empty.",
   "Lamps under a dome or bumper cap: looks-plastics.json 'lamps' says where the light parts go. The lit faces here follow the light by its name (lightmap), wherever it stands.",
   "Build-Table.ps1: hardware_look.py, pack_view.py, hardware_mesh.py and looks-hardware.json belong into the generator hash."
@@ -13,12 +14,36 @@
   "_src": "our own drawings; colours read off Stern's photos cf9b4a57 (LE), 89847500 and 39774039 with a median over a few pixels, then judged by eye",
   "dome": {"size": [128, 128], "draw": "ribs", "map": "top", "color": "#a40808", "color2": "#3c0204", "n": 40},
   "domeRim": {"size": [32, 8], "color": "#5e0507"},
-  "domeLit": {"size": [128, 128], "draw": "ribs", "map": "top", "color": "#e01404", "color2": "#7a0600", "color3": "#ffb020", "spot": 0.62, "n": 40}
+  "domeLit": {"size": [128, 128], "draw": "ribs", "map": "top", "color": "#e01404", "color2": "#7a0600", "color3": "#ffb020", "spot": 0.62, "n": 40},
+  "white": {"size": [16, 16], "color": "#e4e4de"},
+  "whiteLit": {"size": [16, 16], "color": "#fff2c8"},
+  "clearRim": {"size": [32, 16], "draw": "round", "color": "#a48d68", "color2": "#dccfb4", "n": 4},
+  "steel": {"size": [64, 16], "draw": "brushed", "color": "#848f97"},
+  "chrome": {"size": [64, 16], "draw": "round", "color": "#7d8790", "color2": "#f4f7f8", "n": 4},
+  "screw": {"size": [48, 48], "draw": "cross", "map": "top", "color": "#d3dbdf", "color2": "#35606e"},
+  "rubber": {"size": [16, 16], "color": "#2e3032"},
+  "purple": {"size": [64, 16], "draw": "round", "color": "#280a45", "color2": "#8a48c8", "n": 3}
  },
  "kit": {
   "_dome_src": "p17 draws every dome as a circle of r 23.5 to 24.7 (measured); the outline in both overhead photos fits r 23 to 25. Height 21: from the close-up 39774039, +-2 (estimated). Ribs inside: seen in 39774039 and da023d5c, about 40 (counted roughly)",
   "dome": [{"seg": 32, "lathe": [[24.5, 0, "domeRim"], [24.5, 1.7], [23.6, 2.3, "dome"], [23.1, 5.6], [21.6, 10], [18.8, 14.2], [14.8, 17.7], [10, 19.9], [5, 20.9], [0, 21.2]]}],
-  "domeLit": [{"seg": 32, "lathe": [[24.1, 2.2, "domeLit"], [23.5, 5.7], [21.95, 10.2], [19.1, 14.45], [15, 18], [10.1, 20.25], [5.1, 21.25], [0, 21.55]]}]
+  "domeLit": [{"seg": 32, "lathe": [[24.1, 2.2, "domeLit"], [23.5, 5.7], [21.95, 10.2], [19.1, 14.45], [15, 18], [10.1, 20.25], [5.1, 21.25], [0, 21.55]]}],
+  "_pop_src": "manual p46 (5.14): white body, white skirt, steel ring with its wide side up, rods. Radii from the drawing's widths against the cap's 57 on p17: ring 45, skirt 43, body 27.5 (estimated, +-3). The clear cap stands round its printed disc (r 54, p17 r 57 to 58) as a rim about 15 high, wood-coloured in the light: seen in web-ref house/house_right-edge_pops_pinballnews.jpg. Heights estimated under the disc at 73",
+  "popBody": [
+    {"seg": 28, "lathe": [[43, 4, "white"], [43, 5.5], [40, 8.5], [30, 10], [27.5, 11.5], [27.5, 58]]},
+    {"seg": 36, "lathe": [[31, 57.5, "white"], [55, 57.5, "clearRim"], [57.4, 59.5], [58, 66], [56.9, 70.8], [54, 72.6]]}
+  ],
+  "popRing": [{"seg": 28, "lathe": [[32, 46, "steel"], [34, 46.2], [45, 54.6], [45.6, 55.4], [44.6, 55.6], [32, 47.4]]}],
+  "popGlow": [{"seg": 24, "lathe": [[42.6, 8.2, "whiteLit"], [30, 10.4], [27.9, 11.9], [27.9, 57.4]]}],
+  "_slingPost_src": "seen from the side in Stern's close-ups 69aa712f and 6210d175; their cameras come from about 320 places of the print each (views, below). Measured there: washer on top at 86, steel disc under the plate at 48 to 50 with r 20, foot r 9.5, purple; rubber's middle at 25.5",
+  "slingPost": [
+    {"seg": 16, "lathe": [[9.5, 0, "purple"], [9.5, 1.6], [8.6, 2.4], [8.6, 19, "rubber"], [8, 46]]},
+    {"seg": 24, "lathe": [[8, 46.6, "steel"], [19.8, 47], [20, 48.6], [8, 49.2]]}
+  ],
+  "slingPillar": [
+    {"seg": 14, "lathe": [[8.2, 52.3, "chrome"], [8.2, 55], [7.2, 56], [7.2, 83], [9.6, 84.6], [9.6, 86.2], [8, 86.6]]},
+    {"seg": 14, "lathe": [[8, 86.6, "screw"], [7.6, 88.6], [5, 90.6], [0, 91.4]]}
+  ]
  },
  "meshes": [
   {
@@ -32,8 +57,79 @@
    "for": [[125, 473.1, "plate:LeftWing34"], [50.1, 1453.7, "plate:LeftWing35"], [823.9, 984.5, "plate:RightWing36"], [819.8, 1455.4, "plate:RightWing37"], [888.1, 346, "plate:RightSplat59"]],
    "lamp": [191, 188, 186, 195, 184],
    "items": [{"kit": "domeLit", "at": [[0, 0, 0]]}]
+  },
+  {
+   "name": "HwStill", "material": "HwPart", "static_rendering": true, "disable_lighting_top": 0.1, "smooth": 50,
+   "_what": "everything of bumpers and slingshots that never moves, in one mesh",
+   "items": [
+    {"kit": "popBody", "at": ["posts:LeftPop,RightPop,BottomPop"]},
+    {"kit": "slingPost", "at": [[175, 1432.6], [242.4, 1624], [694.6, 1432.7], [627.1, 1624]]},
+    {"kit": "slingPillar", "_not": "the fourth, at 175,1432.6, is LookRampPosts' (it carries the left return)", "at": [[242.4, 1624], [694.6, 1432.7], [627.1, 1624]]}
+   ]
+  },
+  {
+   "name": "HwPopRing", "material": "HwSteel", "static_rendering": false, "smooth": 50, "for": ["posts:LeftPop,RightPop,BottomPop"],
+   "_what": "the steel ring; the script lets it follow the bumper (moves)",
+   "items": [{"kit": "popRing", "at": [[0, 0, 0]]}]
+  },
+  {
+   "name": "HwPopGlow", "material": "HwPart", "static_rendering": false, "add_blend": true, "alpha": 45.0, "reflection_enabled": false, "smooth": 50,
+   "for": ["posts:LeftPop,RightPop,BottomPop"], "lamp": [180, 181, 182],
+   "items": [{"kit": "popGlow", "at": [[0, 0, 0]]}]
+  },
+  {
+   "name": "HwCapLitL", "image": "=Plastics", "material": "HwPrint", "static_rendering": false, "add_blend": true, "alpha": 90.0, "reflection_enabled": false, "lamp": 180, "disable_lighting_top": 1.0,
+   "_what": "the cap's own print once more, added on top while its lamp burns: the lamp stands in the cap",
+   "items": [{"shape": {"print": "plate:Cap13", "h": "plate:Cap13+0.4"}}]
+  },
+  {
+   "name": "HwCapLitR", "image": "=Plastics", "material": "HwPrint", "static_rendering": false, "add_blend": true, "alpha": 90.0, "reflection_enabled": false, "lamp": 181, "disable_lighting_top": 1.0,
+   "items": [{"shape": {"print": "plate:Cap14", "h": "plate:Cap14+0.4"}}]
+  },
+  {
+   "name": "HwCapLitB", "image": "=Plastics", "material": "HwPrint", "static_rendering": false, "add_blend": true, "alpha": 90.0, "reflection_enabled": false, "lamp": 182, "disable_lighting_top": 1.0,
+   "items": [{"shape": {"print": "plate:Cap15", "h": "plate:Cap15+0.4"}}]
+  },
+  {
+   "name": "HwSlingL", "material": "HwRubber", "static_rendering": false, "smooth": 60, "pivot": [205, 1545, 0],
+   "_what": "rubber round the three posts of p17/p38 (outer line 13.4 from their middles, measured), 5.9 thick (measured in the close-ups: 11.7 across), and the arm behind it. The arm is on no photo: the printed plates hide it, so its place behind the hole in the playfield is estimated",
+   "items": [
+    {"shape": {"band": [[175, 1432.6], [242.4, 1624], [171.5, 1583]], "R": 7.5, "tube": 5.9, "h": 25.5, "cell": "rubber"}},
+    {"shape": {"slab": [[-7, -4.5], [1, -4.5], [1, 4.5], [-7, 4.5]], "h": [2, 34], "bevel": 1, "cell": "steel"}, "at": [[211.8, 1537, 0, -19.4]]}
+   ]
+  },
+  {
+   "name": "HwSlingR", "material": "HwRubber", "static_rendering": false, "smooth": 60, "pivot": [664.5, 1545, 0],
+   "items": [
+    {"shape": {"band": [[694.6, 1432.7], [627.1, 1624], [698, 1583]], "R": 7.5, "tube": 5.9, "h": 25.5, "cell": "rubber"}},
+    {"shape": {"slab": [[-7, -4.5], [1, -4.5], [1, 4.5], [-7, 4.5]], "h": [2, 34], "bevel": 1, "cell": "steel"}, "at": [[657.8, 1537, 0, 199.4]]}
+   ]
+  },
+  {
+   "name": "HwSlingHitL", "material": "HwRubber", "static_rendering": false, "visible": false, "smooth": 60, "pivot": [205, 1545, 0],
+   "_what": "the same rubber pushed out 14 by the arm (estimated: the hole in the playfield reaches about 23 past the rubber)",
+   "items": [
+    {"shape": {"band": [[175, 1432.6], [242.4, 1624], [171.5, 1583], [225, 1532.4]], "R": 7.5, "tube": 5.9, "h": 25.5, "cell": "rubber"}},
+    {"shape": {"slab": [[-7, -4.5], [1, -4.5], [1, 4.5], [-7, 4.5]], "h": [2, 34], "bevel": 1, "cell": "steel"}, "at": [[225, 1532.4, 0, -19.4]]}
+   ]
+  },
+  {
+   "name": "HwSlingHitR", "material": "HwRubber", "static_rendering": false, "visible": false, "smooth": 60, "pivot": [664.5, 1545, 0],
+   "items": [
+    {"shape": {"band": [[694.6, 1432.7], [627.1, 1624], [698, 1583], [644.6, 1532.4]], "R": 7.5, "tube": 5.9, "h": 25.5, "cell": "rubber"}},
+    {"shape": {"slab": [[-7, -4.5], [1, -4.5], [1, 4.5], [-7, 4.5]], "h": [2, 34], "bevel": 1, "cell": "steel"}, "at": [[644.6, 1532.4, 0, 199.4]]}
+   ]
   }
  ],
+ "moves": [
+  {"bumper": "LeftPop", "ring": "HwPopRing1", "times": 0.36},
+  {"bumper": "RightPop", "ring": "HwPopRing2", "times": 0.36},
+  {"bumper": "BottomPop", "ring": "HwPopRing3", "times": 0.36},
+  {"sling": "LeftSlingShot", "rest": "HwSlingL", "hit": "HwSlingHitL", "ms": 70},
+  {"sling": "RightSlingShot", "rest": "HwSlingR", "hit": "HwSlingHitR", "ms": 70}
+ ],
+ "_check": "off the photos, in units on the part's own height: sling screws lower right 1.2 (LE) 1.0 (Premium) 0.9 (close-up), lower left 3.1, 2.7, 1.0, upper right 2.9, 3.1; the caps: looks-plastics.json",
+ "_moves_src": "VPX's own ring goes down ring_drop_offset + half of height_scale (bumper.cpp UpdateAnimation): 97 on the two upper pops, 90 on the lower one. Times 0.36 that is about 34: from under the cap to just over the skirt. The hidden ring keeps moving, only its drawing is off",
  "targets": {
   "_about": "begun here, handed to the house worker (looks-hardware2.json) on 2026-12-22. Corners are photo pixels: top left, top right, bottom right, bottom left of the printed face as seen from the front, read by eye on 3x to 12x zooms (+-1 px). Which face belongs to which switch: the labels in the photos (-10 to -12, -17 to -19) and p17. VPX's own meshes fit: standup type 4 has a square face 17 to 53 high (the real ones end at 43 to 49, estimated-heights.md) with a narrow tab above it, like the metal clip on the real ones; drop target type 2 shows its upper face",
   "_warning": "sw38 must stay visible in VPX: a hidden drop target never drops (hittarget.cpp UpdateAnimation), so only its image and material may change. Standups may be hidden, they only lose their little nod",
@@ -49,6 +145,9 @@
  },
  "materials": {
   "HwPrint": {"_why": "a printed face behind clear film", "roughness": 0.7, "glossy_color": 8421504},
+  "HwPart": {"_why": "white and purple plastic, chromed posts: the colours are in the picture", "roughness": 0.6, "glossy_color": "#606060", "clearcoat_color": "#303030"},
+  "HwSteel": {"_why": "bare steel", "type": 1, "wrap_lighting": 0.3, "roughness": 0.75, "glossy_color": "#000000", "clearcoat_color": "#808080"},
+  "HwRubber": {"_why": "black rubber: dull", "roughness": 0.3, "glossy_color": "#2a2a2a"},
   "HwDome": {"_why": "hard shiny plastic; the red is in the picture", "roughness": 0.85, "glossy_color": 9474192, "clearcoat_color": 4210752, "edge": 1.0}
  },
  "parts": {
@@ -59,12 +158,24 @@
   "sw90": {"image": "@HwTarget90", "material": "HwPrint"},
   "sw91": {"image": "@HwTarget91", "material": "HwPrint"},
   "sw68": {"image": "@HwTarget68", "material": "HwPrint"},
-  "sw38": {"image": "@HwTarget38", "material": "HwPrint"}
+  "sw38": {"image": "@HwTarget38", "material": "HwPrint"},
+  "LeftPop,RightPop,BottomPop": {"_why": "VPX's body and skirt are too thin or blue, its ring sticks up through the caps: HwStill and HwPopRing stand in", "base_visible": false, "skirt_visible": false, "ring_visible": false, "cap_visible": false},
+  "LeftSlingShot,RightSlingShot": {"_why": "the plain white walls: HwSlingL and HwSlingR stand in", "visible": false, "side_visible": false}
+ },
+ "photos": {
+  "_about": "two more cameras beside those of looks-plastics.json: px ~ P (x, y, 1, height). Stern's close-ups of the bottom left and bottom right, from about 45 degrees: they show heights and sides that the overhead photos can't",
+  "angled-left": {"file": "source/stern-site/69aa712f54398f45cb0d3f4d78891b64.webp", "P": [[1.63834987, 0.0488176304, 214.915218, -1.17960476], [-0.450497386, 1.51952641, -2228.28067, -1.09189259], [-8.17990095e-05, -0.000212385654, 1, -0.000746443833]], "fit": "322 places of the print against the Premium overhead photo: 0.31 px rms on the playfield; heights: lane guide screw 59.4, sling post 84.5 against 57 and 85.5 on the other side, so about +-3"},
+  "angled-right": {"file": "source/stern-site/6210d175ae24bb6d04dad9577f46a2c6.webp", "P": [[2.187977, -0.607280142, 516.47084, -0.878372708], [0.467049574, 1.86728491, -3181.61491, -1.19804558], [8.75751026e-05, -0.000210395004, 1, -0.000922992413]], "fit": "331 places: 0.41 px rms; heights from the picture's own perspective (square pixels, axis in its middle), 1.8 px"}
  },
  "views": {
   "_hide": "House*,CryptBox,CryptDoor,CryptKicker*,LeftRamp*,RightRamp*,CryptRight*",
   "domes-left": {"box": [0, 1380, 160, 1500], "scale": 2},
   "domes-right": {"box": [780, 1380, 880, 1500], "scale": 2},
-  "dome-186": {"box": [780, 900, 870, 1050], "scale": 2}
+  "dome-186": {"box": [780, 900, 870, 1050], "scale": 2},
+  "pops": {"box": [540, 200, 880, 520], "scale": 1.6},
+  "sling-left": {"box": [130, 1400, 290, 1670], "scale": 2},
+  "sling-right": {"box": [580, 1400, 740, 1670], "scale": 2},
+  "corner-left": {"box": [190, 1590, 420, 1860], "scale": 0.8, "photos": ["angled-left"]},
+  "corner-right": {"box": [450, 1590, 680, 1860], "scale": 0.8, "photos": ["angled-right"]}
  }
 }
