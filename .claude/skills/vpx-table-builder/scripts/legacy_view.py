@@ -11,6 +11,11 @@ prints each point's place on the screen as the player sees it (upright: 0,0 = to
 draws the player's picture: the playfield image, the spec's visible walls and ramps as plain grey blocks (they show what hides
 what), and the .glb parts plates.py made, with their textures. No light, no shine: only place, size and what is in front.
 
+  python -X utf8 legacy_view.py <spec.json> [--view-ini VPinballX.ini] --still-ini <base.ini> <out.ini>
+writes the settings file for stills in the player's view (Looks-Step.ps1 uses it). A still is taken upright, the player's screen lies on its
+side: upright VPX needs another lens and swapped scales (wrong lens: parts up to 307 px off, 2026-12-22). Stops if the two differ by 0.1 px.
+--view-ini reads the view from an ini's [TableOverride] and says where it differs from CABINET below: do this first for every title.
+
 Things to know (read in the source, 2026-12-22):
 - The Legacy view moves its camera until the whole table fits, up to the TALLEST WALL. Surface::GetBoundingVertices gives the
   table's full rectangle at every wall's top and bottom height, also for invisible walls. So one tall wall (a back panel or a
@@ -23,6 +28,7 @@ Things to know (read in the source, 2026-12-22):
 import argparse
 import json
 import math
+import re
 import struct
 
 import numpy as np
@@ -30,6 +36,67 @@ import numpy as np
 # Gary's cabinet: [TableOverride] and [Player] of the live VPinballX.ini, read 2026-12-22. Re-read it before relying on it.
 CABINET = {'rotation': 270.0, 'lookat': 3.0, 'fov': 30.0, 'layback': 50.0, 'scale': [1.05, 1.2, 1.0],
            'pos': [0.0, 0.0, 0.0], 'size': [3840, 2160]}
+
+
+INI = {'ViewCabRotation': 'rotation', 'ViewCabLookAt': 'lookat', 'ViewCabFOV': 'fov', 'ViewCabLayback': 'layback', 'ViewCabScaleX': ('scale', 0),
+       'ViewCabScaleY': ('scale', 1), 'ViewCabScaleZ': ('scale', 2), 'ViewCabPlayerX': ('pos', 0), 'ViewCabPlayerY': ('pos', 1), 'ViewCabPlayerZ': ('pos', 2)}
+
+
+def read_ini(path):
+    """the Legacy view in an ini's [TableOverride]; a blank value (the table's own counts then) is said and left as CABINET has it"""
+    with open(path, encoding='utf-8-sig', errors='replace') as f:
+        s = dict(re.findall(r'(?m)^(View\w+|CabinetAutofitMode|BGSet)[ \t]*=[ \t]*(\S*)', f.read()))
+    v = {k: list(x) if isinstance(x, list) else x for k, x in CABINET.items()}
+    for k, want in (('BGSet', '1'), ('CabinetAutofitMode', '0'), ('ViewCabMode', '0')):
+        if s.get(k) != want:
+            print('%s = %s, not %s: then it is not the Legacy view of the cabinet, and this script is wrong for it' % (k, s.get(k, ''), want))
+    for k, to in INI.items():
+        if not s.get(k):
+            print('%s is blank: the table\'s own value counts' % k)
+            continue
+        n, i = to if isinstance(to, tuple) else (to, None)
+        was = v[n] if i is None else v[n][i]
+        if abs(float(s[k]) - was) > 1e-4:
+            print('%s = %s, CABINET has %g' % (k, s[k], was))
+        if i is None:
+            v[n] = float(s[k])
+        else:
+            v[n][i] = float(s[k])
+    return v
+
+
+def upright(v):
+    """the same view for an upright still: rotation 0, the lens across the short side, screen x and y scales swapped"""
+    if int(round(v['rotation'] / 90)) % 2 == 0:
+        return dict(v)
+    w, h = v['size']
+    fov = 2 * math.degrees(math.atan(math.tan(math.radians(v['fov']) / 2) * w / h))
+    return dict(v, rotation=0., fov=fov, scale=[v['scale'][1], v['scale'][0], v['scale'][2]], size=[h, w])
+
+
+def still_ini(spec, view, base, out):
+    v = dict(CABINET, **view)
+    u = upright(v)
+    if abs(u['size'][1] / u['size'][0] - 16 / 9) > .01:
+        raise SystemExit('Play-Test takes 9:16 stills, this screen is %d x %d' % tuple(u['size']))
+    W, H = float(spec['table']['width']), float(spec['table']['height'])
+    q = [(x, y, z) for x in (0, W / 2, W) for y in (0, H / 2, H) for z in (0, 60, 300)]
+    a, b = View(spec, v), View(spec, u)
+    off = float(np.abs(a.project(q)[:, :2] / a.upright_size - b.project(q)[:, :2] / b.upright_size).max() * max(a.upright_size))
+    if off > .1:
+        raise SystemExit('the upright still would be %.1f px off the player\'s view' % off)
+    val = {'BGSet': 1, 'CabinetAutofitMode': 0, 'ViewCabMode': 0}
+    for k, to in INI.items():
+        val[k] = round(u[to[0]][to[1]] if isinstance(to, tuple) else u[to], 4)
+    with open(base, encoding='utf-8-sig') as f:
+        t = f.read()
+    for k, x in val.items():
+        t, n = re.subn(r'(?m)^%s[ \t]*=.*$' % k, '%s = %s' % (k, x), t)
+        if n != 1:
+            raise SystemExit('%s: %d lines "%s ="' % (base, n, k))
+    with open(out, 'w', encoding='utf-8') as f:
+        f.write(t)
+    print('wrote %s: the player\'s view upright, %.3f px off (rotation %g, lens %.3f, scales %g %g)' % (out, off, u['rotation'], u['fov'], *u['scale'][:2]))
 
 
 def rot_x(a):
@@ -275,13 +342,15 @@ def main():
     ap.add_argument('spec')
     ap.add_argument('points', nargs='*')
     ap.add_argument('--view')
+    ap.add_argument('--view-ini')
+    ap.add_argument('--still-ini', nargs=2, metavar=('BASE', 'OUT'))
     ap.add_argument('--size')
     ap.add_argument('--picture')
     ap.add_argument('--parts', action='append', default=[])
     ap.add_argument('--playfield')
     ap.add_argument('--scale', type=float, default=.25)
     a = ap.parse_args()
-    view = {}
+    view = read_ini(a.view_ini) if a.view_ini else {}
     if a.view:
         with open(a.view, encoding='utf-8') as f:
             view = json.load(f)
@@ -289,6 +358,8 @@ def main():
         view['size'] = [int(s) for s in a.size.split('x')]
     with open(a.spec, encoding='utf-8') as f:
         spec = json.load(f)
+    if a.still_ini:
+        return still_ini(spec, view, *a.still_ini)
     v = View(spec, view)
     w, h = v.upright_size
     print('the player\'s picture: %d x %d; the camera is fitted to parts up to %.0f high' % (w, h, v.bounds[:, 2].max()))
