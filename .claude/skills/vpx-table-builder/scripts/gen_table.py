@@ -313,6 +313,11 @@ def make_part(tpl_dir, p):
         part['rotation'] = float(p.get('rotation', 0))
         part['length'] = float(p.get('length', 80))
         part['two_way'] = bool(p.get('two_way', False))
+        # VPX 10.9 gives a visible gate's bracket plates their own colliders, at +-0.335..0.349 x length along the axis,
+        # and Collidable = False leaves them on (src/parts/gate.cpp AddBracketColliders, put_Collidable). A gate across an
+        # orbit lane can stand a bracket in the ball's path: "bracket": false drops them (r80le: the open ControlGate's
+        # bracket at 549,17 turned every full plunge down behind the house)
+        part['show_bracket'] = bool(p.get('bracket', True))
     elif t in ('target', 'droptarget'):
         # a standup: rot_z -90 faces +x (right), 90 faces -x, 0 faces the player (template's banks: -75 / 70)
         part['position'] = {'x': float(p['x']), 'y': float(p['y']), 'z': 0.0, 'w': 0.0}
@@ -809,6 +814,8 @@ def build_script(spec, autotest=False):
     say('Sub BldSolGameOn(e) : vpmNudge.SolGameOn e%s : End Sub' % L('GAME ON " & e & "'))
     say('SolCallback(%d) = "BldSolAutoPlunger"' % c['auto_plunger'])
     say('Sub BldSolAutoPlunger(e)')
+    if autotest:   # a manual plunge item holds the ball: the ROM's auto launch of a ball back in the lane would throw it first (r80la)
+        say('\tIf e And (GameTime - atT0) / 1000 < atManualUntil Then ATLog "coil %d ignored: a manual plunge test holds the ball" : Exit Sub' % c['auto_plunger'])
     say('\tIf e Then plungerIM.AutoFire%s' % L('coil %d auto plunger' % c['auto_plunger']))
     say('End Sub')
     for p in [q for q in spec['parts'] if q.get('role') == 'vuk']:
