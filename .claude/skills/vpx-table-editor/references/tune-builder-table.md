@@ -100,7 +100,7 @@ equal and the bats have one length. It only sets how much a bounce varies by cha
 ## Proven once (2026-12-22)
 
 Claude M7.2 with the swing at 0.75, by this page alone: `r207m72-se75` and its twin `r207m72-se75t`, SERVER, one slot. Made again with the finished script (`r207m72-se75d`, `-se75dt`):
-both printed commands end with exit 0.
+both printed commands end with exit 0. The folders of these trials were removed afterwards.
 - The finished file reads back 0.75, and nothing else changed in 877 files. The load check: script started, machine running, no script error.
 - In the running game the bat has 0.75 as it starts to swing (100 of 100 swings; 0.6 and 0.88 only in the shots that set them on purpose).
 - 20 of 20 real flipper shots at M7.2's aims reached their switch: left ramp, house, crypt, right ramp, 5 each. But one house shot brushed target 45 first, and two crypt shots target 75: **the aims

@@ -1,9 +1,12 @@
-# The Munsters Pro (Stern 2019): the second title, prepared (2026-12-22)
+# The Munsters Pro (Stern 2019): prepared, not chosen
 
-Milestone M8: this game reaches M1 (a flat table that plays a whole game) from a new spec. Picked by Claude, not yet confirmed by Gary;
-why, and the other candidates: [`../../references/next-titles.md`](../../references/next-titles.md).
+> **Not chosen, Gary 2026-12-22:** "I don't want the second table to be monsters". He picks the next title himself, from the list:
+> [`../../references/next-titles.md`](../../references/next-titles.md). **Don't download or build anything from this page.** It stays as an example of how a
+> title is prepared, and because the skill's examples and the dry run use its numbers.
 
-**State:** everything that needs no download is done. No part has a place yet: positions come from the manual's figures.
+It was prepared for milestone M8: a new game reaches M1 (a flat table that plays a whole game) from a new spec.
+
+**State when it stopped (2026-12-22):** everything that needs no download is done. No part has a place: positions come from the manual's figures.
 
 ## To download
 
@@ -127,7 +130,7 @@ timings in `New-TestRom.ps1` come from that.
 The attract mode also shows Stern's own **tutorials: pictures of the Pro playfield with arrows on the shots** (Herman, Raven, Kitty). For the
 rules and for which shot is where, read them before looking for videos (`vpmu_view ... --frames <folder>` saves the display).
 
-## Next steps
+## What the next steps would have been
 
 1. Get the manual (list above). Then `manual_index.py source\Munsters_Pro_web.pdf manual --devices devices\munsters_128.csv`.
 2. `read_figures.py`, then `draft_spec.py` with `--work munsters` (`references/figures.md`). Go through `look.html` and `walls.png`. The draft takes the

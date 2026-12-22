@@ -50,10 +50,11 @@ next table closer to one shot; mark a row **done** (with the commit) when the sk
 ## M8, preparation: The Munsters Pro (2026-12-22)
 
 The skill read step by step for a second game, before its manual was downloaded. "Elvira only" = the step as written worked for her alone.
+Gary did not choose this game (2026-12-22): he picks from the list, `next-titles.md`. The findings hold for any title.
 
 | Step | What stood in the way | Fix | State |
 |:--|:--|:--|:--|
-| 1 Gather: which title | No list of candidates, and nothing said how to compare them | `next-titles.md` | done |
+| 1 Gather: which title | No list of candidates, and nothing said how to compare them | `next-titles.md` | done twice: the first page held some candidates and a pick, with errors; now a checked list of the games, and Gary picks |
 | 1 Gather: Stern's files | Browser, one entry at a time; photos picked "by aspect ratio and look" after downloading | `stern_sources.py`: names, sizes and pixel sizes first | done, tried on 5 titles |
 | 1 Device list | A command by hand in an environment variable; Elvira's folder of ROM sets | `Get-DeviceList.ps1` | done, 9 games |
 | 1 Manual: figures | Elvira only: p17, p22, p38 all over the skill. Munsters: p16, p19, p34 | `manual_index.py` finds them; frame and table height too | done. On Elvira's manual: the same pages and the same frame as used. 2026-12-22 on two more (Avengers Pro, Ghostbusters Pro): all six top views found in both; every one is a picture, so the frame now comes from the picture too |
@@ -70,7 +71,7 @@ The skill read step by step for a second game, before its manual was downloaded.
 | 5 Test: magnet | No magnet part in the generator | A `mechs` kind `magnet` (VPX: `cvpmMagnet` in core.vbs) | done as code; its radius, strength and grab are guesses until M5 compares them with a video |
 | 6 Suite | Its shot list needs lanes and ramps; an M1 table has none, and the install gate asked for a report all the same | A basic check instead (`autotest-basic.vbs`): trough, plunger, flippers, drains, next ball, ball count. The gate demands all of it | done |
 | 7 Cabinet | Nothing Elvira only. The set's NVRAM on the cabinet is shared with the three Munsters tables there | Install-Cabinet backs it up as before | no change |
-| Questions to Gary | Title, licence tick, OK for SERVER runs | With a set that is here only the title is left | one question |
+| Questions to Gary | Title, licence tick, OK for SERVER runs | With a set that is here only the title is left | he answers the title himself, from the list |
 
 ## The start of a title, tried with Elvira as if she were new (2026-12-22)
 

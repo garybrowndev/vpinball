@@ -58,8 +58,17 @@ Use when a game can't go through VPMU: a new Stern era, TMNT, or another runner.
   Unknown whether it turns `turtles_pro.vpxmap.json` into a VPMU table.
 - Third option for TMNT: hand-write a `.shadow.json` map (vpmu-patcher `MAPS.md`).
 
-## Not available anywhere (2026-12-19)
+## SPIKE 3 (2025 on): we don't build on it (read 2026-12-22)
 
-SPIKE 3 (2025 on): the cards are encrypted with a key kept in the machine. No PC route for Jersey Jack, newer Spooky,
-American Pinball, Barrels of Fun, Pinball Brothers or Dutch Pinball code. Pinball FX/FX3/M, Zaccaria, Future Pinball and the
+The cards are encrypted with a key kept in the machine. One program, PAD (Pinball Asset Decryptor), has run SPIKE 3 games on a PC
+since 2026-11-11 and in Visual Pinball since 2026-11-25, by its author's own word, and only with the key of a machine the user
+owns. VPMU, UnSpike and PinMAME don't, and no announced plan was found. Stern's licence covers use on one machine and bars defeating its
+protection, and VPUniverse's rules forbid SPIKE 3 emulation content. So no SPIKE 3 table is added or built here.
+Sources and signs to watch: `F:\Spike2\builder\next-titles\spike3.md` on SERVER.
+
+## No PC route found (2026-12-19)
+
+Jersey Jack, Barrels of Fun, Pinball Brothers and Dutch Pinball code. Pinball FX/FX3/M, Zaccaria, Future Pinball and the
 FarSight games have no modern Stern tables: worth it only for their own libraries.
+Off this list since 2026-12-22: VPMU 1.3.0 runs four of Spooky Pinball's and two of American Pinball's games, on Windows
+([release notes](https://github.com/VPMUnleashed/vpmu/releases/tag/v1.3.0)). Not installed or tried here.

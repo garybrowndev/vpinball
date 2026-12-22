@@ -1,64 +1,92 @@
-# Which title next: the candidates (measured 2026-12-22)
+# Which title next: Gary picks from the list
 
-Everything in the tables is a dated reading. Read it again with: the ROM sets `Get-ChildItem F:\Spike2\roms-*\*.zip`; the games VPMU
-runs, the table in its README (`Z:\Visual Pinball\VPMU\README.md`); manuals, cards and photos with sizes
-`scripts/stern_sources.py "<title>" --game <slug>`; tables on the cabinet, the `.vpx` names in its Tables folder; devices
-`scripts/Get-DeviceList.ps1`.
+**No title is picked.** The Munsters, which Claude had proposed and prepared, is off: "I don't want the second table to be monsters" (Gary,
+2026-12-22). He chooses the next one himself. Until he names a game: no download, no spec, no title folder for one. Asked "which one?", show him
+the list and answer from it.
 
-**The wish was:** code already here, manual online, no table on the cabinet, simpler than Elvira. **No title has all four.** Every set
-that is here has at least one table on the cabinet, except Elvira. Every title without a table needs its card first, and with it
-Gary's tick on Stern's licence box.
+## The list
 
-Elvira for comparison: 3 ramps, 4 toys moved by motors, a 3-ball and a 2-ball lock, 22 coils in the device list.
+Stern's games on SPIKE 1, 2 and 3, all that the sources below name, made 2026-12-22 from pages read that day. It is on SERVER, not in the repo: `F:\Spike2\builder\next-titles\`.
 
-## A. The code is here (each has a table on the cabinet)
+| File | Holds |
+|:--|:--|
+| `games.md` | To read. Five groups: nobody has made one · tables exist, none with the real code · one with the real code exists · can't be built for another reason · SPIKE 3. Per game: which set runs, how hard the playfield is, tables by others, how many are on the cabinet, code, manual and photo with size and address |
+| `games.json` | The same with exact bytes and every address, for a script |
+| `spike3.md` | What runs SPIKE 3 and what stands against it. Short: we don't build on it (`spike-tables/references/platforms.md`) |
+| `page\` | A page for choosing: `build.py` makes `index.html` from `games.json` and `template.html` |
 
-VPMU knows every one. Every manual is on Stern's page. "Devices" is the game's own list where it was made, else VPMU's notes per title.
+**Everything in it is a reading of that day.** Cards, sets and tables change every week, so read the row again once he has named a game:
 
-| Set | Manual (bytes) | Tables of it | Devices: what makes the playfield easy or hard |
-|:--|:--|--:|:--|
-| **munsters_128** Munsters Pro | Munsters_Pro_web.pdf (7,643,528) | 3 | 2 ramps, 3 pops, 1 spinner, 1 eject, 1 kickback, 1 magnet, 1 up post, 1 trap door under the left ramp. No drop targets, no lock switches, no motors on the playfield |
-| swars_131 Star Wars Pro | StarWars_Pro_web.pdf (6,805,992) | 1 (beta), and an LE table | 5-bank drop, 3 posts, gates, inner loop, right eject; no magnet, no motors |
-| dpool_116 Deadpool Pro | Deadpool_Pro_web.pdf (6,882,152) | 9 | 3-bank drop, 4-ball lock on a post, 2 spinners, eject, gate; no motors |
-| godzilla_117 Godzilla Pro | Godzilla_Pro_web.pdf (7,791,177) | 1, and 4 LE | Upper left flipper, 3 spinners, magnet, scoop, 1 pop; no motors |
-| jb007_106 Bond Pro | JamesBond007_Pro_web.pdf (9,617,410) | 3 | Upper left flipper, 3-bank drop, VUK, eject, 3 ramp entrances, gate, up post |
-| aero_116 Aerosmith Pro | Aerosmith_Pro_web.pdf (7,642,452) | 2 | Toy box with lid, magnet and 4 motor channels; 2 scoops, eject, 2 ramps |
-| iron_118h Iron Maiden LE | IronMaiden_LE_Pre_web.pdf (8,487,613) | 1 | 4 flippers, moving ramp, motor lock and diverter, 3-bank drop, 2 up posts |
-| bksor_119h Black Knight LE | BlackKnight_LE_Pre_web.pdf (9,383,699) | 5 | Upper playfield with flipper and 3-ball lock, 2 VUKs, shield, flail motor, magnet, 4 drops |
-| gotg_115h, jpark_116h, rush_119h, jaws_102h, swars_131h, godzilla_117h | on the page | 1 to 6 each | LE models with several motor toys (VPMU's notes): harder than Elvira or about the same |
-| mmr_300, mbr_103, afmr_100 | not Stern | - | Chicago Gaming remakes: not SPIKE 2, outside this skill |
+| Fact | Where |
+|:--|:--|
+| Does VPMU run it? | the sets in its README, `Z:\Visual Pinball\VPMU\README.md`; a newer release: `gh release view --repo VPMUnleashed/vpmu` |
+| Is the set here? | `Get-ChildItem F:\Spike2\roms-*\*.zip` |
+| Card, manual, photos, with sizes | `scripts/stern_sources.py "<title>" --game <slug>`. A home model's photos are not on a game page: addresses in `games.json` |
+| Tables on the cabinet | the `.vpx` names in its Tables folder |
+| Devices | `scripts/Get-DeviceList.ps1` (needs the set) |
 
-Drop targets, locks and gates are parts the generator already builds; a magnet is not.
+## How it was checked for completeness
 
-## B. No table on the cabinet (each needs its card)
+Two kinds of source were held against each other: lists of what Stern made (its card, manual and game pages, PinWiki, IPDB, Wikipedia,
+Kineticist) and lists of code that exists (the sets of VPMU and of PinMAME's `spike1.c`). Every game in any of them had to become a row or be
+explained as an older system. A table by game and source, and where the sources disagree, are in `games.md`, section 7.
 
-VPMU knows every one (Star Wars and Jurassic Park Home Editions too). Card sizes from Stern's page, zip as downloaded.
+**What it can't promise:** "nobody has made one" means none was found in the places of section 6. Discord, where unfinished tables are handed
+round, was not searched. VPUniverse, VPForums and Pinside refuse automated reading; what the list says of them comes from the Virtual Pinball
+Spreadsheet and from search results.
 
-| Set | Card (bytes) | Manual (bytes) | Playfield, from VPMU's notes and Stern's page |
-|:--|--:|:--|:--|
-| **jb60_111h** Bond 60th | 1,087,942,245 | JamesBond007_60th_web.pdf (8,351,608) | One level, no ramps, 2 flippers ([Kineticist](https://www.kineticist.com/news/stern-pinball-announces-james-bond-007-60th-anniversary-pinball), read through a search only: sources disagree on the number of flippers and drop targets). 800 x 480 display. **No game page at Stern, so no straight-down photo found** |
-| lz_122 Led Zeppelin Pro | 4,332,866,239 | LedZeppelin_Pro_web.pdf (8,045,695) | Upper right flipper, 3 pops; no motors or magnet on the Pro; 3 ramps by a search of Stern's feature matrix. Photo 1476 x 2500 |
-| stp_113 Stranger Things Pro | 3,382,637,230 | StrangerThings_Pro_web.pdf (7,935,812) | 2 flippers, a centre ramp moved by a motor, drop targets, 2 pops. Photo 2500 x 4233 |
-| mando_145 Mandalorian Pro | 3,790,303,416 | Mandalorian_Pro_web.pdf (7,643,678) | Mini playfield with its own flipper and 6 targets, eject, 2 pops |
-| aiq_112 Avengers Pro | 1,541,753,223 | AvengersInfinity_Pro_web.pdf (7,986,560) | Upper flipper, magnet tower, spinning disc, captive ball, 3 pops |
-| jw_102 John Wick Pro | 8,134,312,487 | JohnWick_Pro_web.pdf (9,079,769) | 2 flippers, car hit by a coil; no motors on the Pro. Photo 2500 x 4262 |
-| venom_107 Venom Pro | 4,443,806,003 | Venom_Pro_web.pdf (10,877,372) | Carnage captive ball with 4 optos, vertical locks |
-| uxm_098 X-Men Pro | 3,315,756,444 | UncannyXMen_Pro_web.pdf (13,588,739) | Extra mini flipper, Sentinel jaw, magnet, diverter |
-| kkong_101 King Kong Pro | 3,911,534,113 | KingKong_Pro_web.pdf (11,723,254) | 4 flippers |
-| dnd_111 Dungeons & Dragons Pro | 6,539,349,504 | DungeonsAndDragons_Pro_web.pdf (12,567,955) | Upper right flipper; the rest not read |
-| mtlr_105h Metallica Remastered | 10,524,517,244 | MetallicaRemastered_LE_Pre_web.pdf (14,364,224) | LE only, 4 more toys than the 2013 game (which has tables) |
-| swars_110e, jpark_105e Home Editions | 3,142,099,555 and 1,030,585,123 | StarWars_Pin_web.pdf (1,984,263), JurassicPark_Pin_web.pdf (2,007,965) | One board, 9 coils: the simplest of all. But an 800 x 480 display, no coin switches, one coil for both slings, no page with photos, and a 2 MB manual that may lack the parts pages |
+## How to make it again
 
-Not listed: Foo Fighters, Turtles, The Beatles and Batman 66 have tables on the cabinet and no code here, so they lose on both counts.
+There is no script: workers read the sources, one part each, and wrote `games.json`.
 
-## The pick
+1. **The games.** Collect the names from the sources above into one table, game by source. A name in one source only is a question to answer, not a
+   row to drop. One row per playfield or program: Pro, Premium and LE together; home models, Bond 60th and the remastered games on their own.
+2. **What runs.** Hold the sets of VPMU's README and of `src/wpc/spike1.c` in vpinball/pinmame against the rows, both ways: every set needs a game,
+   every SPIKE 1 and 2 game a set or a reason. Compare the card's version with the set's: Stern can be ahead of VPMU.
+3. **Tables by others.** `db/vpsdb.json` in VirtualPinballSpreadsheet/vps-db on GitHub, then the project pages of the community maps, then a web
+   search. "Real code" only when the table runs Stern's own program; a table that only shares the theme doesn't count.
+4. **What it needs.** `stern_sources.py` per title. Open the photo before calling it straight down.
+5. **Difficulty** last, next to Elvira, from the device notes in VPMU's `src/spike2/README.md` and IPDB. It is a judgement; say so.
 
-1. **The Munsters Pro** (`munsters_128`). The only thing missing is a 7.6 MB manual: no card, no licence tick. It is the simplest playfield
-   whose code is here, its photo page has a straight-down Pro picture, and the whole contents list of its manual could be read
-   beforehand. Against it: three tables of it exist (all from one author's 2020 table). For a test of the skill that is a help, since our
-   finished table can be compared with them; for Gary it adds less than a new game. It also shares Elvira's trough, shooter lane and
-   main coil numbers, so it does not test the numbers fixed in the code (`spec-format.md`, last section).
-2. **James Bond 60th** (`jb60_111h`). No table on the cabinet, no ramps, the smallest SPIKE 2 card but one. (One table there, "BOND 4.3", is called "Bond 60th" on VPUniverse, but its community map is for the Bond Pro's code, so it has the Pro's playfield.) It needs Gary's tick for the
-   card, a display layout of another size, and photos from somewhere else.
+Write the date on top, keep the old folder beside the new one, and compare the two: what moved is what Gary wants to hear.
 
-If Gary would rather have a game he can't play yet: Bond 60th for the quickest, Led Zeppelin Pro or Stranger Things Pro for a full modern one.
+## What the list doesn't say: how far our own tools are
+
+Its "can build" means the code runs and there is something to measure from. For **this** skill add:
+
+| Case | What it means here (2026-12-22) |
+|:--|:--|
+| **SPIKE 2, set here** | The shortest way: only the manual is missing, no licence tick. `new-title-runbook.md` starts it with one command |
+| **SPIKE 2, set not here** | First the card: Gary's tick on Stern's licence box, then `spike-tables` builds the set |
+| **SPIKE 1** | Not ready. Script start, display and tests are written for VPMU. SPIKE 1 runs in VPX's PinMAME plugin and starts another way (`spike-tables/references/platforms.md`), so the templates, `Get-DeviceList.ps1` and the test harness need a second kind first |
+| **Home models, Bond 60th** | 800 x 480 display: `new_title.py` sets it, never played. The two Home Editions have no coin switches (the tests need free play) and one coil for both slings, not tried |
+| **A toy the generator knows** | Third flipper, drop targets, locks, up posts, gates, spring flaps, magnets, motor toys, wire ramps (`spec-format.md`). Tuned on Elvira only; the magnet and the third flipper ran on borrowed geometry |
+| **A toy it doesn't know** | A spinning disc and a captive ball have no part in `gen_table.py`. A second playfield with its own flippers was never tried |
+| **Premium or LE** | More motor toys than the Pro: about Elvira's size or harder. The Pro is the easier first table where the set is for the Pro |
+| **Chicago Gaming remakes** | `mmr_300`, `mbr_103` and `afmr_100` lie beside the Stern sets. Not SPIKE, outside this skill |
+
+**Manuals already on SERVER**, from trying the figure reader (`figures.md`): Avengers Pro (`F:\Spike2\builder\manual-test\aiq\source\aiq_pro.pdf`) and
+Ghostbusters Pro (`manual-test\gbpro\source\`). Any other game's manual is a download: file, source and size to Gary first.
+
+"BOND 4.3" on the cabinet is called "Bond 60th" on VPUniverse. Its map is for the Bond Pro's code, so it doesn't play the 60th's.
+
+## Once he has named one
+
+1. Read the row again (table above). Look for a table on the real code that came out since.
+2. One question to him with everything in it: the card's licence tick if the set isn't here, the manual and photos to download, the test runs on
+   SERVER (`assets.md`, "Order").
+3. `new-title-runbook.md`. [`../titles/munsters/README.md`](../titles/munsters/README.md) shows what a prepared title looks like: downloads, the game's numbers, every
+   page of the parts section with its milestone, what is missing for the looks.
+
+## Corrected 2026-12-22
+
+The candidates' page this one replaces was written from fewer sources. Wrong in it:
+
+| It said | It is |
+|:--|:--|
+| Bond 60th has no page and no photo at Stern | It has a page (`--game james-bond-007/anniversary-edition`) with `le_playfield.webp`, 1483 x 2500, slightly from the front |
+| Bond 60th: no table | Three by others, all with home-made rules |
+| The Home Editions have no photos | Both have one of the whole playfield: Jurassic Park's nearly straight down, Star Wars' at a slant |
+| Foo Fighters, Turtles, The Beatles and Batman '66 "lose on both counts" | VPMU has a set for each. The sets are not here, and tables on the real code exist |
+| Titles without a table on the cabinet are free | Seven of the thirteen named there have a table on the real code by others |
+| The generator has no magnet | It has one (`spec-format.md`) |
