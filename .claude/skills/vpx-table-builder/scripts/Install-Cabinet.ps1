@@ -19,7 +19,7 @@ param(
    [Parameter(Mandatory)][string]$Look,       # what Gary should try and look for
    [Parameter(Mandatory)][string]$Tested,     # e.g. 'r64 44/48 (misses: the test harness)'
    [switch]$SkipLoadCheck,
-   [switch]$SkipSuite,          # install without a passing pre-install suite report (Suite-Test.ps1): needs -SkipSuiteReason
+   [switch]$SkipSuite,          # install with no pre-install suite report (Suite-Test.ps1): needs -SkipSuiteReason
    [string]$SkipSuiteReason,
    [int]$Wait = 60,
    [string]$Work = 'F:\Spike2\builder',
@@ -48,7 +48,7 @@ if ($SkipSuite) {
    "WARNING: $suiteLine"
 } else {
    $suiteLine = & pwsh -NoProfile -File (Join-Path $PSScriptRoot 'Test-SuiteGate.ps1') -Title $Title -Rev $Rev -Work $Work 2>&1 | Out-String
-   if ($LASTEXITCODE) { throw "$($suiteLine.Trim()) (or -SkipSuite -SkipSuiteReason '<why>')" }
+   if ($LASTEXITCODE) { throw $suiteLine.Trim() }
    $suiteLine = $suiteLine.Trim()
    $suiteLine
 }
@@ -70,7 +70,8 @@ try {
    "launcher: $bat"
    $tg = Join-Path $Spike 'TEST-GUIDE.md'
    Copy-Item -LiteralPath $tg -Destination "$tg.pre-$($Label -replace '\W+','-')-$stamp"
-   Add-Content -LiteralPath $tg -Value "| $Row | Play $Label VPMU | $Game | $What | $Look |"
+   $known = if ($suiteLine -match 'known-bad: (.*)\. Report:') { " Known-bad (pre-install suite): $($Matches[1])." } else { '' }   # Gary sees what failed before he plays
+   Add-Content -LiteralPath $tg -Value "| $Row | Play $Label VPMU | $Game | $What | $Look$known |"
    "TEST-GUIDE row $Row"
    $check = 'load check skipped (-SkipLoadCheck): run it later'
    if (-not $SkipLoadCheck) {

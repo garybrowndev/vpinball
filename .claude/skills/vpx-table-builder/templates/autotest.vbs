@@ -660,10 +660,11 @@ Sub AutoTestTimer_Timer
 				' where the placed ball is 1.5 s later (shots: did it go round the orbit, or fall into the shooter lane)
 				If atProbe > 0 And s > atProbe Then atProbe = 0 : ATLog "probe: ball at " & CInt(b(a).X) & "," & CInt(b(a).Y)
 			Else
+				If atDropOn Then ATDropCheck b, s   ' a suite drop that fell into a lock leaves the table empty (rs1-trial: 520,100 -> back door, sw 48)
 				If atBallSince >= 0 Then ATLog "no ball on the table" : atBallSince = -1 : atNoBallSince = s
 				If atFlip Then atFlip = False : ATBat atFlipSide, False   ' drained during a flipper shot
 				' game over (no ball for 15 s): coin up and start another, so the sweep goes on where it stopped
-				If atNoBallSince > 0 And s - atNoBallSince > 15 Then ATLog "no ball for 15 s: new game" : atNoBallSince = 0 : atT0 = GameTime - 11500 : atStep = 0 : atNextLaunch = 0 : atNextFlip = 0 : atLastLog = 0
+				If atNoBallSince > 0 And s - atNoBallSince > 15 Then ATLog "no ball for 15 s: new game" : atNoBallSince = 0 : atBackSince = 0 : atCrowdSince = 0 : atT0 = GameTime - 11500 : atStep = 0 : atNextLaunch = 0 : atNextFlip = 0 : atLastLog = 0
 			End If
 			If s - atLastLog > 10 Then
 				atLastLog = s

@@ -1,8 +1,9 @@
-# The install gate (Gary, 2026-12-21: the pre-install suite is "the test you do before install"). Install-Cabinet.ps1
-# runs it first; it can also be run alone. Passes when a passing Suite-Test.ps1 report (build\*\suite\report.json) has
-# the same spec and generator hashes as the build to install (build-info.json, written by Build-Table.ps1): the suite
-# tested an AUTOTEST build of the same table. Prints one line for the setup log; throws otherwise.
-#   pwsh -File Test-SuiteGate.ps1 -Title ehoh -Rev r78
+# The install's suite check (Gary, 2026-12-21): every install goes out with a pre-install suite report (Suite-Test.ps1)
+# and names it; failures do NOT block the install, they are listed as known-bad. Install-Cabinet.ps1 runs it first.
+# Finds the newest suite report (build\*\<tag>\suite\report.json) with the same spec and generator hashes as the build to
+# install (build-info.json, written by Build-Table.ps1): the suite tested an AUTOTEST build of the same table.
+# Prints one line for the setup log: the report, PASS or the known-bad list. Throws only when there is no such report.
+#   pwsh -File Test-SuiteGate.ps1 -Title ehoh -Rev r84
 param(
    [Parameter(Mandatory)][string]$Title,
    [Parameter(Mandatory)][string]$Rev,
@@ -12,14 +13,16 @@ $ErrorActionPreference = 'Stop'
 $spec = Get-Content (Join-Path $PSScriptRoot "..\titles\$Title\spec.json") -Raw | ConvertFrom-Json
 $builds = Join-Path $Work "$($spec.table.work_folder)\build"
 $infoP = Join-Path $builds "$Rev\build-info.json"
-if (-not (Test-Path -LiteralPath $infoP)) { throw "suite gate: no build-info.json in $Rev (built before the gate): rebuild it" }
+if (-not (Test-Path -LiteralPath $infoP)) { throw "suite check: no build-info.json in $Rev (built before the suite): rebuild it" }
 $info = Get-Content -LiteralPath $infoP -Raw | ConvertFrom-Json
-$reports = @(Get-ChildItem $builds -Directory | ForEach-Object { Join-Path $_.FullName 'suite\report.json' } | Where-Object { Test-Path -LiteralPath $_ } |
-   ForEach-Object { Get-Content -LiteralPath $_ -Raw | ConvertFrom-Json } |
-   Where-Object { $_.spec_sha256 -eq $info.spec_sha256 -and $_.generator_sha256 -eq $info.generator_sha256 })
-$pass = @($reports | Where-Object pass)
-if (-not $pass) {
-   $why = if ($reports) { "the suite ran on this spec and generator and failed ($(($reports | ForEach-Object { "$($_.build): $($_.fails -join ', ')" }) -join '; '))" } else { 'no suite report for this spec and generator' }
-   throw "suite gate: $why. Run Suite-Test.ps1 on an AUTOTEST build of the same spec, or install with -SkipSuite -SkipSuiteReason '<why>'"
-}
-"suite PASS on $($pass[0].build) ($($pass[0].created))"
+$reports = @(Get-ChildItem $builds -Filter report.json -Recurse -Depth 3 | Where-Object { $_.Directory.Name -eq 'suite' } |
+   ForEach-Object { $r = Get-Content -LiteralPath $_.FullName -Raw | ConvertFrom-Json; $r | Add-Member -NotePropertyName path -NotePropertyValue $_.FullName -PassThru } |
+   Where-Object { $_.spec_sha256 -eq $info.spec_sha256 -and $_.generator_sha256 -eq $info.generator_sha256 } | Sort-Object created -Descending)
+if (-not $reports) { throw "suite check: no suite report for this spec and generator. Run Suite-Test.ps1 on an AUTOTEST build of the same spec, or install with -SkipSuite -SkipSuiteReason '<why>'" }
+$r = $reports[0]
+$md = Join-Path (Split-Path $r.path) 'report.md'
+if ($r.pass) { "suite PASS: $md"; return }
+$bad = @($r.shots | Where-Object { -not $_.pass } | ForEach-Object { "$($_.name) ($($_.made)/$($_.repeats) made$(if ($_.window) { ", window $($_.window.lo)-$($_.window.hi) %" } else { ', no window' }))" })
+$traps = @($r.drops.failed | ForEach-Object { "$($_.at -join ',')" })
+$other = @($r.fails | Where-Object { $_ -notmatch '^(shot |drops$)' })
+"suite FAIL, known-bad: shots $(if ($bad) { $bad -join '; ' } else { 'none' }); trap spots $(if ($traps) { $traps -join ' ' } else { 'none' })$(if ($other) { "; also $($other -join ', ')" }). Report: $md"

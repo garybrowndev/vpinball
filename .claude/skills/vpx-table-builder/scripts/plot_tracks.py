@@ -206,7 +206,7 @@ def main(log, bg, stem, spec=None):
         print('FAIL ' + msg)
     fails += len(TRAPPED)
     for msg, n in sorted(SCRIPT_ERRORS.items()):
-        print('FAIL script error x%d: Runtime error %s' % (n, msg))
+        print('FAIL script error x%d: %s' % (n, msg))
     fails += len(SCRIPT_ERRORS)
     print('%d balls caught before a drain (RESCUE)' % len(rescues))
     print('%d paths' % len(tracks))

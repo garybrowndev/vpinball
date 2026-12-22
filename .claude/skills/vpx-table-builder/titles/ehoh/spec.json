@@ -566,7 +566,8 @@
         "flipper": "R",
         "made": [
           32,
-          83
+          83,
+          81
         ],
         "end": [
           "flippers"
@@ -575,7 +576,8 @@
           100,
           850
         ],
-        "guess": 75
+        "guess": 75,
+        "_end": "Gary 2026-12-21: a left orbit that goes round comes out down the right loop, through spinner 81, out toward the left flipper"
       },
       {
         "name": "left ramp",
@@ -663,7 +665,8 @@
         "flipper": "L",
         "made": [
           81,
-          83
+          83,
+          32
         ],
         "end": [
           "flippers"
@@ -672,7 +675,11 @@
           820,
           950
         ],
-        "guess": 85
+        "guess": 85,
+        "avoid": [
+          2
+        ],
+        "_end": "Gary 2026-12-21: round the other way it comes out of the left orbit lane onto the playfield above the left flipper, not into the inlane (2)"
       },
       {
         "name": "right 3-bank",

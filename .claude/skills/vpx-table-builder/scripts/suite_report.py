@@ -38,11 +38,13 @@ COL = {'HIT': (40, 170, 60), 'EARLY': (30, 110, 230), 'LATE': (220, 40, 40), 'LO
 def parse(log, R):
     lines = open(log, encoding='utf-8', errors='replace').read().splitlines()
     start = max((i for i, l in enumerate(lines) if 'AT 0.00s start' in l), default=0)
+    for l in lines:   # script errors anywhere, load time included (a load-time error stops the harness before 'start'; r81)
+        for kind in ('Runtime error', 'Compile error'):
+            if kind in l:
+                e = (kind + l.split(kind, 1)[1]).strip()
+                R['errors'][e] = R['errors'].get(e, 0) + 1
     cur = None
     for l in lines[start:]:
-        if 'OnScriptError' in l:   # a script error: a check that errors is a check that never ran (lesson 48)
-            e = l.split('Runtime error', 1)[-1].strip()
-            R['errors'][e] = R['errors'].get(e, 0) + 1
         m = AT.search(l)
         if not m:
             continue
@@ -166,11 +168,18 @@ def main(logs, bg, out, spec_path, build):
                 why.append('try %d: switch %s never closed in order (closed %s)' % (t['try'], miss, ' '.join(map(str, tr['sw'])) or '-'))
                 continue
             made_ok += 1
-            if end_ok(tr, at, s.get('end', ['flippers'])):
+            bad = [a for a in s.get('avoid', []) if a in tr['sw'][at + 1:]]   # switches that must not close after the shot (right loop: not the inlane)
+            if bad:
+                why.append('try %d: closed %s after the shot' % (t['try'], ' '.join(map(str, bad))))
+            elif end_ok(tr, at, s.get('end', ['flippers'])):
                 end_ok_n += 1
             else:
                 why.append('try %d: ended %s, not %s' % (t['try'], end_where(tr), ' or '.join(map(str, s.get('end', ['flippers'])))))
         n = len(reps)
+        # search tries that completed the whole shot, not only its first switch
+        full = sorted({t['pct'] for t in tries if (name, t['try']) in R['tracks'] and in_order(R['tracks'][(name, t['try'])]['sw'], s['made'])[0] is not None})
+        if len(s['made']) > 1:
+            why.append('whole shot completed at %s' % (' '.join('%g' % p for p in full) + ' %' if full else 'no contact point tried'))
         need = int(su.get('repeat', 5))
         if name in R['bad']:
             why.insert(0, R['bad'][name])
@@ -216,7 +225,10 @@ def main(logs, bg, out, spec_path, build):
         fails.append('incomplete: %d of %d runs reached "suite done"' % (R['done'], nlogs))
     info_p = os.path.join(build, 'build-info.json')
     info = json.load(open(info_p, encoding='utf-8')) if os.path.exists(info_p) else {}
-    md = ['# Pre-install suite: %s %s' % (spec['table'].get('file_stem', ''), os.path.basename(build.rstrip('\\/'))), '',
+    md = ['# Pre-install suite: %s %s' % (spec['table'].get('file_stem', ''), os.path.basename(build.rstrip('\\/'))), '']
+    if R['errors']:   # loud: a broken script means the results below are not the table's (r81: the harness never started)
+        md += ['**RUN BROKEN: %d script errors** (listed at the end). The shot and drop results do not mean what they say.' % sum(R['errors'].values()), '']
+    md += [
           '**%s**%s' % ('PASS' if not fails else 'FAIL', (': ' + ', '.join(fails)) if fails else ''), '',
           '## Shots (window = %% down the bat, pivot 0 %%, and ms after the bat dropped; then %d shots at its centre)' % int(su.get('repeat', 5)), '',
           '| Shot | Flipper | Window | Width | Made | Ends where expected | Result | Fails |', '|:--|:--|:--|:--|:--|:--|:--|:--|'] + rows

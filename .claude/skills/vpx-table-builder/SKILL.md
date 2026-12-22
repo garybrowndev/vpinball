@@ -92,14 +92,14 @@ cabinet load check (#39); Gary's play pending. Details and receipts: `titles/eho
    `run<k>\dialogs.log` and `shots\dialog_*.png` (cabinet copies are not watched). Report every row to Gary, or fix it.
    Run it by hand on any folder: `pwsh -File scripts/Review-RunLogs.ps1 -RunDir <build\rN[\tag]>`. A new harmless line
    goes in its allowlist only with the reason.
-6. **Pre-install suite** (the gate: below) on an AUTOTEST build of the same spec. `Install-Cabinet.ps1` refuses a build
-   without a passing report.
+6. **Pre-install suite** (below) on an AUTOTEST build of the same spec. Every install names its report;
+   failures don't block it, they go out as known-bad.
 7. **Cabinet** (Gary's OK first, every time) - see "Cabinet rules". Copy set: `<stem>.vpx`, `.ini`, `.nix`
    (no `.vbs`: the pack's script is the only script source), launcher `Play <stem>.bat`, TEST-GUIDE row,
    setup-log entry, spike-tables inventory row. First boot of a set with no NVRAM opens Stern's Guided Setup: copy
    the SERVER post-setup `.nv` instead (with Gary's OK) or let Gary do it once.
 
-## Pre-install suite: the gate before every install
+## Pre-install suite: before every install
 
 Gary (2026-12-21): "a basic test to ensure every shot is hittable, and feeds back to expected places, like a list of
 tracks ... You put the ball on the flipper and hit each shot, find the shot every time using binary search ... you also
@@ -108,7 +108,7 @@ the test you do before install." Quick targeted checks while working stay `test.
 
 ```powershell
 pwsh -File scripts/Build-Table.ps1 -Title ehoh -Rev r77 -AutoTest    # the AUTOTEST build of the spec to install
-pwsh -File scripts/Suite-Test.ps1 -Title ehoh -Rev r77                # run_in_background: ~30-60 min
+pwsh -File scripts/Suite-Test.ps1 -Title ehoh -Rev r77                # run_in_background: Gary's budget is 30 min
 ```
 
 - **The shot map** is spec `suite.shots`, one per shot: `flipper` (L/R), `made` (the switches that prove it, in order;
@@ -133,13 +133,20 @@ pwsh -File scripts/Suite-Test.ps1 -Title ehoh -Rev r77                # run_in_b
   result | fails, then every drop that failed), `report.json`, `aim_<shot>.png` (every try's path: green hit, blue early,
   red late; thick = the repeats), `drops.png`. Exit 1 on any failure. A shot passes only if every repeat closed `made` in
   order and ended where `end` says.
-- **The gate**: `Build-Table.ps1` writes `build-info.json` (spec and generator hashes; the harness file is left out).
-  `Install-Cabinet.ps1` (through `scripts/Test-SuiteGate.ps1`) installs only when a passing suite report has the same two hashes, i.e. it tested an AUTOTEST
+- **The install** (Gary, 2026-12-21: failures do not block an install; the install names the report it went out with):
+  `Build-Table.ps1` writes `build-info.json` (spec and generator hashes; the harness file is left out).
+  `Install-Cabinet.ps1` (through `scripts/Test-SuiteGate.ps1`) finds the newest suite report with the same two hashes, puts it
+  and its known-bad list (failing shots, trap spots) in the setup log and the TEST-GUIDE row, and installs. It stops only
+  when there is no such report, i.e. it tested an AUTOTEST
   build of the same spec and generator. `-SkipSuite -SkipSuiteReason '<why>'` overrides and puts the reason in the
-  setup log. Report failures to Gary with the report, never install past them silently.
+  setup log. Tell Gary the known-bad list with every install.
 - `suite.only` (prefix list, like `test.only`) trims the suite for a quick check of one shot; never install on that.
-- VPX copies: Suite-Test waits until its `-Runs` copies fit under `-MaxVpx` (2, Gary's limit for now) with whatever
-  else runs on SERVER; each copy closes itself when it logs "suite done".
+- Copies: `Suite-Test.ps1 -Copies 6` (default) runs `Play-Test.ps1 -Copies N -Machine auto -Suite`: free SERVER slots
+  first (3 at most, all sessions counted), then the cabinet (3), with the global slot claims, so windows never stack.
+  Copies split the items by name (a shot and all its tries on one copy) and quit when their list is done ("suite done").
+  Trials: `suite.only` and a lower `repeat`, a few minutes on 2-3 copies.
+- `avoid` on a shot: switches that must not close after it (right loop: not the left inlane, 2).
+- Script errors anywhere in a run's log (load time too) head the report as RUN BROKEN and fail it.
 
 ## VPW physics (opt-in)
 
@@ -263,8 +270,8 @@ copies per play test. Re-measure after a VPX, VPMU or table change that adds loa
 | `scripts/rectify_photo.py` | Map an overhead playfield photo onto VPX units (homography from point pairs) and blend it with the figure |
 | `scripts/render_figure.py` | Render a manual figure at 1 px per VPX unit, plus a gridded copy for reading positions |
 | `scripts/Play-Test.ps1` | The play test: `-Copies N` placed automatically (SERVER slots, then the cabinet), or `-Runs` SERVER copies plus `-CabinetRuns N` on the cabinet, screenshots (SERVER), load, frame rate (cabinet), real-time ratio, then `plot_tracks.py` |
-| `scripts/Suite-Test.ps1` | **The pre-install suite** (gate before every install): shot-map window search + repeats, drop sweep; waits for free VPX slots, runs `Play-Test.ps1 -Suite`, writes `build\<Rev>\suite\report.md`; exit 1 on any failure |
-| `scripts/Test-SuiteGate.ps1` | The install gate alone: passes when a passing suite report has the build's spec and generator hashes (`Install-Cabinet.ps1` runs it first) |
+| `scripts/Suite-Test.ps1` | **The pre-install suite** (before every install): shot-map window search + repeats, drop sweep, over every free slot (`Play-Test.ps1 -Copies N -Machine auto -Suite`); writes `build\<Rev>\<Tag>\suite\report.md`; exit 1 on any failure |
+| `scripts/Test-SuiteGate.ps1` | The install's suite check alone: the newest suite report with the build's spec and generator hashes, PASS or its known-bad list (`Install-Cabinet.ps1` runs it first; stops only with no report) |
 | `scripts/suite_report.py` | The suite's report and images from its logs (shot windows, n/N made, ends, drop failures); `report.json` carries the build's hashes for the install gate |
 | `scripts/Review-RunLogs.ps1` | Every run log of a test (`at.log` / `pref\vpinball.log` + `dialogs.log`), grouped: one row per distinct problem with count, first time, class, runs; exit 1 on script errors or dialogs; small allowlist with reasons. Play-Test and Build-Table's load check call it |
 | `scripts/Get-GameSpeed.ps1` | Game speed of one copy from its log: `AT` game seconds per wall-clock second, per minute |
