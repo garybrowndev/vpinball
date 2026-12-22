@@ -89,7 +89,7 @@
     {"coil": 13, "label": "UP POST", "address": "9-DR-0", "guess": "mech (post)", "milestone": "M5"},
     {"coil": 14, "label": "GRANDPA EJECT", "address": "9-DR-1", "guess": "kicker (vuk)", "milestone": "M2", "note": "kicks the ball out of its hole"},
     {"coil": 15, "label": "TRAP DOOR-SPOT", "address": "9-DR-6", "guess": "mech", "milestone": "M5", "note": "read what it moves from its assembly page"},
-    {"coil": 16, "label": "MAGNET", "address": "9-DR-7", "guess": "magnet", "milestone": "M5", "note": "no magnet part in gen_table.py yet"},
+    {"coil": 16, "label": "MAGNET", "address": "9-DR-7", "guess": "mech (magnet)", "milestone": "M5", "note": "a trigger with role \"magnet\" and a mech of kind \"magnet\""},
     {"coil": 17, "label": "DRAGULA KICKER", "address": "8-DR-8", "guess": "kicker (vuk)", "milestone": "M2", "note": "kicks the ball out of its hole"}
   ]
 }

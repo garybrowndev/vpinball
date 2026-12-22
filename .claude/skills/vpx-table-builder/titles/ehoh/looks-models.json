@@ -1,5 +1,5 @@
 {
- "_about": "The gargoyles and the crypt skull (looks step L7): where the finished 3D models stand. Meshes and textures are models of Stern's toys: they stay on SERVER in the work folder (F:\\Spike2\\builder\\elvira), never in git. The build takes them through looks_build.py (looks file: \"add\": {\"file\": \"looks-models.json\", \"by\": \"place_models\"}). VPX units (47.06 = 1 inch), x right, y toward the player, z up. A model's own zero: the gargoyle's is under its soles, in the middle between its feet, facing the player; the skull's is on the playfield under the middle of its eyes. rot_z turns like a target's rot (positive = clockwise from above).",
+ "_about": "The gargoyles and the crypt skull (looks step L7): where the finished 3D models stand. Meshes and textures are models of Stern's toys: they stay on SERVER in the work folder (F:\\Spike2\\builder\\elvira), never in git. The build takes them through looks_build.py (looks file: \"add\": {\"file\": \"looks-models.json\", \"by\": \"models\"}). VPX units (47.06 = 1 inch), x right, y toward the player, z up. A model's own zero: the gargoyle's is under its soles, in the middle between its feet, facing the player; the skull's is on the playfield under the middle of its eyes. rot_z turns like a target's rot (positive = clockwise from above).",
  "_how": "measured = cameras of six pictures worked out together (Stern's cf9b4a57, 0109e8ae, cfec19ed, 8188e163, fececb95 and one straight front view of the real machine), from inserts whose place p17 draws, with one gargoyle shape shared by all four figures. Overall misfit 1.13 (1 = as far off as the reading error alone explains). The errors given are the solve's own, one sigma; the target faces drawn on p17 came out within 4 units as an independent check. See references/toys-3d.md.",
  "models": {
   "gargoyle": {
@@ -47,11 +47,5 @@
              "states_are": "motor, RotX, TransY, TransZ: the same table as CryptScoop's (looks-crypt.json, states). x, y, z, rot_z above are the shown pose (motor 955 and up)",
              "src": "pivot, turn, RotX and the slide: the crypt worker's (looks-crypt.json; the ROM's stops from m6-rom-probe.md). The skull stands on a slide: in two pictures of the single part it sits 17.9 further back and 4.0 higher on the scoop than when it is shown on the table (this worker's own reading of one of them: 14.5 and 5.2, +-3). That it slides between motor 812 and 955: estimated, chosen so that it never touches the crypt's front plate (smallest gap 3.7)"}}
  ],
- "caps": [
-  {"name": "HouseBracketL_Cap", "of": "HouseBracketL", "height": 66.7},
-  {"name": "HouseBracketR_Cap", "of": "HouseBracketR", "height": 66.7},
-  {"name": "GargoyleBracketL_Cap", "of": "GargoyleBracketL", "height": 66.7},
-  {"name": "GargoyleBracketR_Cap", "of": "GargoyleBracketR", "height": 66.7}
- ],
- "caps_src": "height measured: front edges of the four steel brackets, two or three pictures each: 64.1 to 69.3 (+- 1 to 4), and the soles 66.0 to 67.4. The spec's bracket walls are 60 (house) and 45 (crypt) high: these pieces, only to look at, close the gap so that the figures don't float. Outline: the spec wall's own. A real bracket model can replace them"
+ "bracket_top": {"z": 66.7, "src": "measured: front edges of the four steel brackets, two or three pictures each: 64.1 to 69.3 (+- 1 to 4), and the soles 66.0 to 67.4. The walls that play are 60 (house) and 45 (crypt) high, so what is drawn of a bracket has to reach 66.7: looks-hardware2.json draws them, or \"raise\" in looks-ehoh.json"}
 }

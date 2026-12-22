@@ -5,6 +5,10 @@ The title's looks file (spec table.looks_file) names them:
           {"file": "looks-ramps.json", "by": "ramp_look"},                                    clear ramps, strips, domes, screws (ramp_look.make)
           {"file": "looks-plates.json", "by": "plates", "toys": ["house"],                    .glb meshes with an atlas (plates.py build)
            "material": "PlasticPrint", "follow": {"HouseTurret": {"mech": 3, "axis": "RotZ", "at": [[0, 0], [360, 360]]}}}]
+          {"file": "looks-models.json", "by": "models"},                                      3D figures, on a hinge or standing (place_models.py)
+          {"file": "looks-hardware.json", "by": "hardware"}                                   domes, target faces, other small parts (hardware_look.py)
+          "skip" works for ramp_look too: parts another file draws better
+  "raise": {"HouseBracketL": 66.7}     a wall of the spec looks this high: a block without collision on top of it. [66.7, [[x, y], ...]]: only there
   "hide": ["RightBankBlock", ...]      parts of the spec that a plate covers: not drawn, still solid
   "material": {"Apron": "ApronSide"}   another material for a part of the spec (looks only: its physics stay)
 "follow": what moves or lights a part. Axis: a primitive's script property (RotX, RotZ, TransZ ...).
@@ -24,6 +28,7 @@ Looks never touch play, by construction:
 - the script part only reads what the game did (BldMechPos, BldCoil<n>, a spinner's angle), on a timer of its own, and only if something moves.
 """
 import copy
+import hashlib
 import importlib
 import json
 import os
@@ -51,13 +56,20 @@ class Looks:
         here = os.path.dirname(os.path.abspath(spec_path))
         name = load(spec_path)['table'].get('looks_file')
         self.doc = load(os.path.join(here, name)) if name else {}
-        self.walls, self.meshes, self.images, self.materials, self.late, self.more = [], [], {}, {}, [], []
+        self.walls, self.meshes, self.images, self.materials, self.late, self.more, self.last, self.group = [], [], {}, {}, [], [], [], 'Layout'
         self.spec_path, self.work = spec_path, work
         for a in self.doc.get('add', []):
             path = os.path.join(here, a['file'])
-            {'plastics_image': self.plastics, 'plates': self.plates, 'ramp_look': self.ramps}[a['by']](a, path, work, out)
+            {'plastics_image': self.plastics, 'plates': self.plates, 'ramp_look': self.ramps, 'models': self.at_end, 'hardware': self.at_end}[a['by']](a, path, work, out)
         if name:
-            self.low_enough(load(spec_path), out)
+            spec = load(spec_path)
+            for n, h in self.doc.get('raise', {}).items():
+                h, o = h if isinstance(h, list) else (h, None)
+                w = next((p for p in spec['parts'] if p['name'] == n and p['type'] == 'wall' and 'points' in p), None)
+                if not w or h <= w['height']:
+                    raise SystemExit('looks: "raise": %s is no wall with an outline that is lower than %g' % (n, h))
+                self.walls.append({'name': n + 'Top', 'points': o or w['points'], 'height_bottom': w['height'], 'height': h, 'material': w.get('material', 'Metal'), 'lit': 0})
+            self.low_enough(spec, out)
         names = [p['name'] for p in self.walls + self.meshes]
         if len(set(names)) != len(names):
             raise SystemExit('looks: two parts with one name: %s' % sorted({n for n in names if names.count(n) > 1}))
@@ -85,7 +97,11 @@ class Looks:
 
     def ramps(self, a, path, work, out):
         """ramp_look.py writes into the finished pack itself"""
-        self.late.append(os.path.basename(path))
+        self.late.append((os.path.basename(path), a.get('skip', [])))
+
+    def at_end(self, a, path, work, out):
+        """place_models.py and hardware_look.py want the finished table.json"""
+        self.last.append((a['by'], path))
 
     def plates(self, a, path, work, out):
         """toys of flat printed faces, drawn into this build's own folder: somebody may be working on the one the file names"""
@@ -102,9 +118,10 @@ class Looks:
                 r = subprocess.run([sys.executable, '-X', 'utf8', os.path.join(HERE, 'plates.py'), 'build', path, toy], capture_output=True, text=True, encoding='utf-8')
                 if r.returncode:
                     raise SystemExit('plates.py build %s failed:\n%s' % (toy, (r.stdout + r.stderr)[-1500:]))
-            image = 'Toy_' + toy
+            image, made = 'Toy_' + toy, hashlib.sha256()
             for name, p in load(os.path.join(d['root'], d['toys'][toy]['out'], toy + '-parts.json')).items():
                 self.images[image] = (p['image'], True)
+                made.update(open(p['mesh'], 'rb').read())
                 f = a.get('follow', {}).get(name)
                 lamp = re.match(r'(?:lamp |light part L)(\d+)\b', p.get('follows') or '')
                 if lamp and not f:
@@ -112,6 +129,8 @@ class Looks:
                 if p.get('follows') and not f:
                     raise SystemExit('looks: %s follows "%s", but %s gives it no "follow"' % (name, p['follows'], self.doc and 'the looks file'))
                 self.meshes.append(dict(name=name, mesh=p['mesh'], image=image, position=p['position'], turn=p['prim_rot2_z'], material=a.get('material', 'PlasticPrint'), follow=f))
+            made.update(open(self.images[image][0], 'rb').read())
+            print('looks: %s %s: %s' % (toy, 'taken ready-made' if a.get('take') else 'drawn', made.hexdigest()[:16]))
         unknown = set(a.get('follow', {})) - {m['name'] for m in self.meshes}
         if unknown:
             raise SystemExit('looks: "follow" names no mesh of %s: %s' % (', '.join(a['toys']), sorted(unknown)))
@@ -123,6 +142,8 @@ class Looks:
             part['visible'] = False
             if 'side_visible' in part:
                 part['side_visible'] = False
+            if 'show_bracket' in part:                     # a spinner's wire
+                part['show_bracket'] = False
         m = self.doc.get('material', {}).get(name)
         if m:
             for k in ('top_material', 'side_material', 'material'):
@@ -146,6 +167,7 @@ class Looks:
         from PIL import Image
         wall, prim = load(os.path.join(tpl, 'parts', 'LeftSlingShot.json')), load(os.path.join(tpl, 'parts', 'Apron.json'))
         for p in self.walls:
+            p['points'] = [q for i, q in enumerate(p['points']) if i == 0 or list(q) != list(p['points'][i - 1])]   # the same corner twice is a side without a direction
             w = copy.deepcopy(wall)
             w.update(part_group=group, named_layer=group, ui_locked=False, dragpoints=dragpoints(wall['dragpoints'][0], p['points']),
                      height_bottom=float(p['height_bottom']), height_top=float(p['height']), collidable=False, hitEvent=False, is_bottom_solid=False,
@@ -157,7 +179,7 @@ class Looks:
             x, y, z = p['position']
             w.update(part_group=group, named_layer=group, ui_locked=False, collidable=False, toy=True, hitEvent=False, image=p['image'], material=p['material'],
                      mesh='meshes/%s.glb' % p['name'], static_rendering=not p.get('follow'), prim_rot2_z=float(p['turn']), disable_lighting_top=float(p.get('lit', LIT)),
-                     position={'x': float(x), 'y': float(y), 'z': float(z), 'w': 0.0})
+                     disable_lighting_below=1.0, position={'x': float(x), 'y': float(y), 'z': float(z), 'w': 0.0})
             if 'lamp' in (p.get('follow') or {}):          # VPX scales it with the lamp's brightness (primitive.cpp, lightmap); it needs no script
                 light = 'L%d' % p['follow']['lamp']
                 if not os.path.exists(os.path.join(out, 'parts', light + '.json')):
@@ -174,22 +196,66 @@ class Looks:
             save(os.path.join(out, 'images', name + '.json'), {'$type': 'image', 'import_path': name + ext, 'width': w, 'height': h, 'alpha_test': -1.0, 'opaque': opaque})
         for name, m in self.materials.items():
             save(os.path.join(out, 'materials', name + '.json'), {'$type': 'material', **m})
-        for f in self.late:
+        self.group = group
+        for f, skip in self.late:
             spec = load(self.spec_path)
             spec['table']['ramps_file'] = f
             r = importlib.import_module('ramp_look').make(self.spec_path, self.work, out, group, spec)
             clash = set(r['parts']) & set(self.names())
             if clash:
                 raise SystemExit('looks: two parts with one name: %s' % sorted(clash))
-            self.more += r['parts']
+            for n in skip:                                 # drawn by another file
+                os.remove(os.path.join(out, 'parts', n + '.json'))
+                os.remove(os.path.join(out, 'meshes', n + '.glb'))
+            self.more += [n for n in r['parts'] if n not in skip]
+
+    def finish(self, save, out):
+        """what needs table.json: 3D figures and hardware. Returns how many parts they add"""
+        n = 0
+        for by, path in self.last:
+            if by == 'models':
+                n += len(importlib.import_module('place_models').place(out, load(path), self.work, self.group))
+                continue
+            hw = importlib.import_module('hardware_look')
+            J = load(path)
+            r = hw.put(J, os.path.dirname(path), out, self.group)
+            if r['missing']:
+                raise SystemExit('looks: %s: %s' % (os.path.basename(path), '; '.join(r['missing'])))
+            f = os.path.join(out, 'table.json')
+            t = load(f)
+            twice = set(r['parts']) & set(t['parts'])
+            if twice:
+                raise SystemExit('looks: %s: the pack has these already: %s' % (os.path.basename(path), sorted(twice)))
+            t['parts'] += r['parts']
+            t['materials'] = sorted(set(t['materials']) | {m for m in J['materials'] if not m.startswith('_')})
+            save(f, t)
+            n += len(r['parts'])
+        d = os.path.join(out, 'meshes')
+        mended = {f: k for f in (sorted(os.listdir(d)) if os.path.isdir(d) else []) for k in [mend_normals(os.path.join(d, f))] if k}
+        if mended:
+            print('looks: normals of length 0 mended (black dots on the screen): %s' % ', '.join('%s %d' % (f[:-4], k) for f, k in mended.items()))
+        return n
+
+    def figures(self):
+        """{motor: script lines} of the 3D figures on a hinge"""
+        out = {}
+        for by, path in self.last:
+            if by == 'models':
+                for m, lines in importlib.import_module('place_models').script_lines(load(path), 'v').items():
+                    out.setdefault(m, []).extend(lines)
+        return out
 
     def timers(self):
         """the timer part for gen_table's make_part, if something follows a motor"""
-        return [{'type': 'timer', 'name': TIMER, 'interval': EVERY, 'enabled': True}] if self.followers() else []
+        return [{'type': 'timer', 'name': TIMER, 'interval': EVERY, 'enabled': True}] if self.followers() or self.figures() else []
 
     def script(self, text):
-        f = self.followers()
-        if not f:
+        for n in self.doc.get('hide', []):                 # a part that comes and goes with a motor: still solid or not as before, never drawn
+            text = re.sub(r' : %s\.Visible = [^:\n]*?(?= :|\n)' % re.escape(n), '', text)
+            if re.search(r'\b%s\.Visible\s*=' % re.escape(n), text):
+                raise SystemExit('looks: the script shows %s, which is hidden' % n)
+        f, figures = self.followers(), self.figures()
+        if not f and not figures:
             return text
         say = ['', "' looks: parts that move with the game. Reads what the game did, changes nothing in play"]
         coils = [m for m in f if 'coil' in m['follow']]
@@ -223,6 +289,8 @@ class Looks:
                 say.append('\t%s.%s = %s.CurrentAngle * %g' % (n, w['axis'], w['spinner'], w.get('times', 1)))
             else:
                 raise SystemExit('looks: %s: follow what? %s' % (n, w))
+        for m, lines in figures.items():
+            say += ['\tv = BldMechPos(%d) : If IsEmpty(v) Then v = 0' % m] + ['\t' + l for l in lines]
         return text.rstrip('\n') + '\n' + '\n'.join(say + ['End Sub', ''])
 
 
@@ -250,6 +318,47 @@ def wall_mesh(p, path, width, height):
         add(np.array([[*o[i], lo], [*o[j], lo], [*o[j], hi], [*o[i], hi]]), [d[1] * turn, -d[0] * turn, 0], uv[[i, j, j, i]], np.array([[0, 1, 2], [0, 2, 3]]))
     os.makedirs(os.path.dirname(path), exist_ok=True)
     plates.write_glb(path, np.vstack(V), np.vstack(N), np.vstack(UV), np.vstack(F))
+
+
+def mend_normals(path):
+    """a normal of length 0 is a black dot in VPX: it gets the direction of the faces round its point. Returns how many there were"""
+    import struct
+    import numpy as np
+    d = bytearray(open(path, 'rb').read())
+    n = struct.unpack('<I', d[12:16])[0]
+    J, base = json.loads(d[20:20 + n]), 28 + n
+
+    def array(i):
+        a = J['accessors'][i]
+        v = J['bufferViews'][a['bufferView']]
+        k = {'SCALAR': 1, 'VEC2': 2, 'VEC3': 3}[a['type']]
+        if v.get('byteStride') not in (None, 4 * k):
+            raise SystemExit('%s: normals between other data: not read' % path)
+        at = base + v.get('byteOffset', 0) + a.get('byteOffset', 0)
+        return np.frombuffer(d, {5126: '<f4', 5123: '<u2', 5125: '<u4', 5121: 'u1'}[a['componentType']], a['count'] * k, at).reshape(-1, k), at
+    count = 0
+    for m in J['meshes']:
+        for q in m['primitives']:
+            if 'NORMAL' not in q['attributes'] or 'indices' not in q:
+                continue
+            (N, at), (V, _), (I, _) = array(q['attributes']['NORMAL']), array(q['attributes']['POSITION']), array(q['indices'])
+            bad = ~(np.linalg.norm(N, axis=1) > 1e-3)
+            if bad.any():
+                T, N = I.reshape(-1, 3).astype(int), np.where(bad[:, None], 0, N).astype(float)
+                f = np.cross(V[T[:, 1]] - V[T[:, 0]], V[T[:, 2]] - V[T[:, 0]]).astype(float)
+                f = f / np.maximum(np.linalg.norm(f, axis=1), 1e-30)[:, None]
+                g = np.zeros_like(N)
+                for i in range(3):
+                    np.add.at(g, T[:, i], f)
+                l = np.linalg.norm(g, axis=1)
+                N[bad] = np.where((l > 1e-6)[:, None], g / np.maximum(l, 1e-30)[:, None], [0, 1, 0])[bad]
+                b = N.astype('<f4').tobytes()
+                d[at:at + len(b)] = b
+                count += int(bad.sum())
+    if count:
+        with open(path, 'wb') as o:
+            o.write(d)
+    return count
 
 
 def moves(spec_path):

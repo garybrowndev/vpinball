@@ -10,6 +10,9 @@
 #      window's middle must each close the shot's switches in order and end where it says;
 #   2. the drop sweep (spec suite.drop): a ball let go at every reachable grid point must find a way out (drain, kicker or
 #      lock, shooter lane, inlanes or flippers) within limit_s.
+# A spec without suite.shots (a first playable, milestone 1) has no shot map: copy 0 starts with the basic check instead
+#   (templates/autotest-basic.vbs): the game serves a ball, plunger, every flipper from its button, every drain, the next ball,
+#   the auto plunger's coil, no ball lost. For an install all of it has to pass (Test-SuiteGate.ps1).
 # Gary's budget: the whole suite in 30 min (-Seconds caps each copy). Writes build\<Rev>\<Tag>\suite\report.md,
 # report.json, aim_<shot>.png, drops.png. Exit 1 on any failure (failures do not block an install: Install-Cabinet names
 # the report and lists them as known-bad). Run it with run_in_background.
@@ -30,6 +33,8 @@ if (-not $vpx) { throw "no AUTOTEST .vpx in ${out}: build one with Build-Table.p
 if (-not (Select-String -Path (Join-Path $out 'pack\script.vbs') -Pattern '^Function BldSuite' -Quiet)) { throw "$Rev was built without the suite harness (no BldSuite): rebuild it" }
 # no more copies than shots + drop points: each copy takes whole item names
 $n = @((Get-Content (Join-Path $out 'test-items.json') -Raw | ConvertFrom-Json).items.PSObject.Properties.Name | Where-Object { $_ -match '^(aim|drop):' }).Count
+$basic = @((Get-Content (Join-Path $out 'test-items.json') -Raw | ConvertFrom-Json).items.PSObject.Properties.Name | Where-Object { $_ -like 'basic:*' }).Count
+if ($basic) { "no shot list in this spec yet: copy 0 starts with the basic check ($basic items)"; $n = [Math]::Max($n, 1) }
 if (-not $n) { throw "no suite items in $Rev (spec suite.shots / suite.drop)" }
 $Copies = [Math]::Min($Copies, $n)
 "$(Get-Date -Format HH:mm:ss) suite on $Rev ($n items), up to $Copies copies, tag $Tag"
