@@ -1,6 +1,6 @@
 ---
 name: vpx-table-builder
-description: Build a new Visual Pinball X table from scratch for one of Gary's modern Stern SPIKE 2 games, running the machine's real code through VPMU - from the factory manual, its playfield drawings and the game's own device list, written as a spec, generated as a VPZ folder pack, packed with VPX's -Convert, and tested on SERVER with an automatic game before it goes near the cabinet. Use it when Gary asks Claude to "build a table", "make a VPX table for <game>", "author a table", "be a table author", "next milestone" of a Claude-built table (switches, ramps, mechs, physics, looks), or to change, rebuild or test the Elvira's House of Horrors build, or when Gary asks for the slides / presentation / story of the build so far (references/story-deck.md). Not for fixing or editing an existing community table (that is the vpx-table-editor work), not for adding a downloaded table to the cabinet (spike-tables), not for building VPX itself (sync-vpx / deploy-vpx).
+description: Build a new Visual Pinball X table from scratch for one of Gary's modern Stern SPIKE 2 games, running the machine's real code through VPMU - from the factory manual, its playfield drawings and the game's own device list, written as a spec, generated as a VPZ folder pack, packed with VPX's -Convert, and tested on SERVER with an automatic game before it goes near the cabinet. Use it when Gary asks Claude to "build a table", "make a VPX table for <game>", "author a table", "be a table author", "next milestone" of a Claude-built table (switches, ramps, mechs, physics, looks), or to change, rebuild or test the Elvira's House of Horrors or The Munsters Pro build, or asks which game to build next, or when Gary asks for the slides / presentation / story of the build so far (references/story-deck.md). Not for fixing or editing an existing community table (that is the vpx-table-editor work), not for adding a downloaded table to the cabinet (spike-tables), not for building VPX itself (sync-vpx / deploy-vpx).
 ---
 
 # vpx-table-builder: Claude as a table author
@@ -56,20 +56,30 @@ three ramps, VPW physics, and the crypt, house, trunk and garage driven by the R
 
 1. **Gather** - follow `references/assets.md` (what, where from, where it goes, the one batched question).
    - The ROM set: `spike-tables` card pipeline (`scripts/spike2-pipeline.ps1`), Gary ticks Stern's EULA per card.
-   - The manual: Stern's manuals page (`sternpinball.com/manuals/`). curl and PowerShell fail on its TLS; Python's
-     `urllib` works.
-   - Numbers: the manual's Switch / Driver / Light Reference tables (text-extractable with PyMuPDF), cross-checked
-     against VPMU's own device list: `PINMAME_DEVICES=<folder>` + `vpmu_view <set> --seconds 25 ...` writes
-     `<set>.csv` (the `--devices` flag in VPMU's README is not in 1.2.16's help; the variable works).
-   - Geometry: `scripts/render_figure.py`-style render of the manual's top-view switch figure at **1 px = 1 VPX unit**
-     (frame in PDF points goes in the spec), then read positions off zoomed, gridded crops.
+   - Which game: `references/next-titles.md` has the candidates and how to read each fact again.
+   - What Stern has for it, with sizes, before any download: `scripts/stern_sources.py "<title>" --game <slug>` (manual, card,
+     photos). curl and PowerShell fail on Stern's TLS; Python's `urllib` works.
+   - The game's own numbers: `scripts/Get-DeviceList.ps1 -Set <set> -Out F:\Spike2\builder\<work_folder>\devices` (needs the ROM set,
+     not the manual).
+   - The manual: `scripts/manual_index.py <pdf> <work_folder>\manual --devices <set>.csv` finds the switch, light, driver, rubber and
+     assembly figures with their pages and the switch figure's frame, lists the parts pages, and checks every number in the
+     reference tables against the game. **Page numbers differ per manual** (switch figure: Elvira p17, Munsters Pro p16): where
+     this file says p17, p22 or p38 it means Elvira's switch, light and rubber figure.
+   - Geometry: `scripts/render_figure.py` renders the switch figure at **1 px = 1 VPX unit** (`manual\pf_switches.png`; the frame goes in
+     the spec); `scripts/register_figure.py` lines the rubber figure up with it (`manual\pf_rubbers.png`; drawn without ramps, so
+     walls come from this one: lesson 68). Then read positions off zoomed, gridded crops.
+   - The test ROM folder with Guided Setup done: `scripts/New-TestRom.ps1 -Set <set> -WorkFolder <work_folder>`; look at its picture.
    **Rules first, before modelling** (Gary, 2026-12-21): write `titles/<set>/rules.md` like `titles/ehoh/rules.md`: every shot
    with its flipper, its switches in order, what must be hit first and where the ball returns; the same for each plunge
    strength; what qualifies each device; every gate, post and small rail on the manual's figures. Start with Stern's own
    readme inside the ROM zip (`data/*README*`), then a rulesheet and two videos. How: `references/how-pinball-plays.md`
    section 9. The spec, the shot `expect` lists and the suite's `made`/`end` come from this file, never from memory.
 2. **Spec** - `titles/<set>/spec.json`: parts in VPX units, `src` for where each value came from, `approx` for
-   hand-read ones. Switch/coil numbers only from the manual + device CSV, never from vpmu-patcher maps. Lamps come
+   hand-read ones. `scripts/new_title.py new` writes it with every number from the device list and puts each device without a position
+   under `unplaced`, with a guessed part type and milestone; `new_title.py left <spec>` shows what is left. What each part needs, and
+   the smallest set that plays: `references/spec-format.md`. Its last section lists the numbers in the generator and the test templates that
+   are still Elvira's: compare them with the title first. `<set>` in a path is the set's name up to the first `_` (`ehoh`, `munsters`).
+   Switch/coil numbers only from the manual + device CSV, never from vpmu-patcher maps. Lamps come
    from a figure file (`lights_file`: readings + the fit to VPX units).
    **A switch goes in only when the thing that reaches it exists:** ramp optos with their ramp, lock switches with
    their lock. On a flat table they would fake ramp shots or locked balls, and the game then searches for balls.
@@ -87,7 +97,7 @@ three ramps, VPW physics, and the crypt, house, trunk and garage driven by the R
    (lesson 57).
    **The collision picture, for every build that changes geometry:** look at what a ball can really hit before you test it.
    `pwsh -File scripts/Collider-Picture.ps1 -Title <set> -Rev rN` makes VPX draw every collider in red, straight from above, over
-   the manual's p38 drawing (`build\rN\colliders\table\table-on-drawing.png`, 1 px per unit). `-Area 'x0,y0,x1,y1'` gives a
+   the manual's rubber figure (`build\rN\colliders\table\table-on-drawing.png`, 1 px per unit). `-Area 'x0,y0,x1,y1'` gives a
    close-up at 2 px per unit, up to 3 at once. About 20 s and one SERVER slot. Look for:
    - **red where the drawing has nothing:** a wall that runs past its drawn edge, or a gate's bracket plates (lessons 53, 57);
    - **gaps under 50 units** where a ball should pass: 50 px in the table picture, 100 px in a close-up;
@@ -113,8 +123,8 @@ three ramps, VPW physics, and the crypt, house, trunk and garage driven by the R
    7. Never save (Ctrl+S). End the process by its id: closing the window ends in a "Visual Pinball Error" box. Delete the copy.
 5. **Test on SERVER** (VPMU runs here: see `references/lessons.md`) - an `-AutoTest` build with
    `F:\Spike2\builder\test\server-test.ini` (`-Ini`, never the shared ini) and a PinMAME folder of its own
-   (`F:\Spike2\builder\pinmame-test`: `roms` junction, `nvram` restored from the post-Guided-Setup copy before
-   every run). The harness coins up, starts, flips, launches and moves the ball onto targets, logging
+   (`<work_folder>\pinmame-test`, made by `New-TestRom.ps1`: `roms` junction, `nvram` restored from the post-Guided-Setup copy before
+   every run. Elvira still uses the shared `F:\Spike2\builder\pinmame-test`, which links her folder of sets only). The harness coins up, starts, flips, launches and moves the ball onto targets, logging
    `Script.Print 'AT ...'`; VPMU's `switch closures` / `solenoid pulses` lines are the game's side.
    `scripts/Save-ProcessWindows.ps1` saves the playfield and LCD windows by handle.
    More copies at once: `-Copies N` takes free SERVER slots first, then the cabinet (see "Cabinet test runs"). Slots are
@@ -490,6 +500,11 @@ copies per play test. Re-measure after a VPX, VPMU or table change that adds loa
 
 | Script | Does |
 |:--|:--|
+| `scripts/stern_sources.py` | A title's manuals, code cards and game-page photos at Stern, with bytes and pixel sizes; downloads nothing |
+| `scripts/Get-DeviceList.ps1` | VPMU's device list of a set (every switch, coil, motor, lamp) and its cabinet numbers, offline |
+| `scripts/manual_index.py` | A manual's figures by name with page and frame, its parts pages, and all its numbers checked against the device list; exit 1 on a difference |
+| `scripts/new_title.py` | `new`: a spec skeleton with every number from the device list; `left`: the devices without a place, per milestone |
+| `scripts/New-TestRom.ps1` | A title's own ROM folder for tests, with Stern's Guided Setup done, and a picture to check that |
 | `scripts/Build-Table.ps1` | The whole offline build for one revision, with receipts |
 | `scripts/gen_table.py` | spec.json -> VPZ folder pack (parts cloned from `src/assets/exampleTable.vpz`), script from `templates/` |
 | `scripts/gen_sounds.py` | The mechanical sounds (spec `table.sounds` -> `titles/<id>/sounds.json` -> a set in `sound-sets/`): files, collections, one call per coil and flipper sub. `--coverage <title folder>` lists every part with its sound and what has none; `--patch` puts them into a copy of a built pack |
@@ -544,7 +559,9 @@ copies per play test. Re-measure after a VPX, VPMU or table change that adds loa
 
 | File | Read when |
 |:--|:--|
+| `references/next-titles.md` | Choosing a title: the candidates with code, manual, tables on the cabinet and how hard each playfield is |
 | `references/assets.md` | Starting a title: every asset, its source, how to get it, where it goes, the one question |
+| `references/spec-format.md` | Writing a spec: what each part needs, the smallest table that plays, the numbers in the code that are Elvira's |
 | `references/how-pinball-plays.md` | **A ball does something wrong** (symptom table at the top), or before building or testing an element: what a real orbit, ramp, gate, pop, scoop does, real speeds and sizes in VPX units, a test per element, how to find the cause |
 | `references/sources.md` | The numbered sources behind `how-pinball-plays.md`, and what each one gave |
 | `references/sound-sources.md` | Before taking any sound file: where sounds come from, what each licence allows, and which set comes next |
@@ -555,6 +572,7 @@ copies per play test. Re-measure after a VPX, VPMU or table change that adds loa
 | `../vpx-table-author/shared/references/` | (shared) `pack-format.md`, `testing.md`, `gary-touchpoints.md`, `assets.md`; `scripts/Cabinet-Lock.ps1` for cabinet hand-off, `scripts/Test-Slots.ps1` for the test slots, tickets and the play tests' shared lock |
 | `references/lessons.md` | Before changing the generator or debugging a build: every trap hit so far, with the fix |
 | `titles/ehoh/README.md` | Working on Elvira: sources, results per build, what later proved wrong |
+| `titles/munsters/README.md` | Working on The Munsters Pro: downloads, numbers, coverage map, next steps |
 | `../vpx-table-author/planning/` | The original research, plan and critique (builder-plan, critic, research-*) |
 | `../spike-tables/` | Cards, ROM sets, cabinet plumbing, launchers, TEST-GUIDE |
 
@@ -570,8 +588,8 @@ copies per play test. Re-measure after a VPX, VPMU or table change that adds loa
 | M5 | Mechs: every coil- or motor-driven toy (crypt door, scoop and VUK; house diverter, house ramp lift, turret; trunk lock; garage up-down post; drop target; VUKs) | Elvira: M5.2 (garage lock, drop target, gargoyle targets, crypt opto; r51 86/90; cabinet #43), then the rest as the "M6" build (r59 46/49; cabinet #44): crypt door, crypt/trunk/house/cellar locks, stairs lift, manual plunger, every one driven by the ROM. Generator: `droptarget` parts; spec `mechs` (coil posts, drop resets), `locks`, `motors` (Controller.GetMech), held coils (`SolOnAboveZero`), `plunger` parts and `plunge_tests`. Control gate (coil 19) and back door (47) came in M6.1. Open: see `titles/ehoh/README.md` |
 | M6 | Physics: VPW standards (nFozzy flippers, rubber dampening, materials; craft.md), real bat size; Gary's feel verdicts | Elvira: started with build M6.8 (VPW walls and flippers, F12 switch to compare). **Build names run ahead of milestones here:** builds "Claude M6" to "M6.7" were the rest of M5 (mechs) plus geometry fixes; from M6.8 the build and milestone numbers agree again. M6.8 is on the cabinet as #49 (2026-12-21); both orbits still fail |
 | M7 | **Looks (required: Gary wants it as real and exact as possible)**: real playfield art, plastics, decals, toys (house, skull, For Sale sign), lighting | Elvira: art, plastics and toys not started (2026-12-21); lamp places and colours in test on their own branch |
-| M8 | Generalise: a second title reaches M1 from a new spec | Not started (2026-12-21) |
+| M8 | Generalise: a second title reaches M1 from a new spec | Prepared 2026-12-22: The Munsters Pro (`titles/munsters/README.md`), waiting for its manual. No part placed yet |
 
 **Coverage rule:** before a title starts, map every page of the manual's parts section (every location drawing and every
-playfield assembly) to a milestone, in ``titles/<set>/README.md``. Nothing on the real machine may be left without one
+playfield assembly; `manual_index.py` lists them) to a milestone, in ``titles/<set>/README.md``. Nothing on the real machine may be left without one
 (2026-12-20: posts and rubbers and the right ramp had none until Gary noticed).
