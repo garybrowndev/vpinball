@@ -35,6 +35,9 @@ parts of known height, from the manual's scale drawing (format: head of `looks_c
  "add": [], "hide": [], "no_top": []}
 ```
 
+Tried on the first title's data, 2026-12-22: this file alone gives the camera (within 1 % of the final one, 40 s) and a playfield image (10 minutes on a full SERVER). The open
+playfield is right at once. The 45 % of the area that lay under parts is a smear: that is what "ground" (section 2, point 9) and "covers" are for.
+
 ## 2. Measure first, so that nothing is done twice
 
 One person, before anybody draws. The first title skipped most of this, and points 1, 2, 6, 7 and 9 were each done again later.
