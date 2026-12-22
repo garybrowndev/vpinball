@@ -301,7 +301,8 @@ pwsh -File scripts/Suite-Test.ps1 -Title ehoh -Rev r77                # run_in_b
 since build M6.8. The plan is `F:\Spike2\builder\elvira\manual\m7-physics-plan.md`, steps 2-3 (physics is milestone M6
 here, whatever the file name says). It sets playfield friction 0.22, element scatter 2 (test builds keep 0) and slope 6.5
 (override with `table.friction` / `default_scatter` / `slope`); flipper values for `table.era` (only `"90s+"` so far,
-the default: strength 3250, ramp-up 2.5, EOS torque 0.375 over 6); adds `TriggerLF`/`TriggerRF` and `CorTimer`; and
+the default: strength 3250, ramp-up 2.5, EOS torque 0.375 over 6); adds `TriggerLF`/`TriggerRF` (27 units all round the
+bat, the pivot too: lesson 90) and `CorTimer`; and
 appends `templates/vpw-physics.vbs` (nFozzy FlipperPolarity, FlipperTricks/EOS, live catch, cradle collision, post and
 sleeve dampeners, TargetBouncer; VPW's code verbatim from a pinned commit, changes marked `ADAPTED`). In F12 the table
 option **VPW physics** (On/Off, starts On) is the A/B lever: Off restores EOS torque 0.75/6 and skips all the script corrections.
