@@ -33,14 +33,14 @@ A table plays a whole game with these. Names in **bold** are fixed: the generato
 
 | Part | Type | Keys, and what goes wrong without them |
 |:--|:--|:--|
-| **LeftFlipper**, **RightFlipper** | `flipper` | `x`, `y` (pivot), `length` (pivot to the centre of the end circle: the whole bat is about 32 longer), `start`, `end`. Raised angle 72 on Elvira, measured on video |
+| **LeftFlipper**, **RightFlipper** | `flipper` | `x`, `y` (pivot), `length` (pivot to the centre of the end circle: the whole bat is about 32 longer), `start`, `end`. Raised angle: measure it on video, then test the backhand (Elvira: README, "After M7.1: softer flippers") |
 | LeftSlingShot, RightSlingShot | `wall` | 3 `points`, `sling: [0,1]` = the two points of the rubber face, `switch` |
 | pops | `bumper` | `x`, `y`, `switch`, `radius` = drawn cap radius / 2. Never leave the radius out: the default is 45 (lesson 39) |
 | outer walls, top arch, lane guides, apron | `wall` | `points` (closed outline) or `guide` (a line) with `thick`; `height`, `material` ("Metal" bounces as metal) |
 | outlanes, return lanes, top lanes | `trigger` | `x`, `y`, `switch`, at the drawn slot and not at the label. The tests play the outlanes last. They know them by the word "outlane" in the `label`, or by the side drain within 300 below; `role: outlane` settles it by hand |
 | shooter lane switch | `trigger` | where the ball rests on the plunger tip, not where the figure draws it. The tests take the switch within 60 of swPlunger as the lane's (`suite.lane_switch` overrides) |
 | shooter lane walls | `wall` | 64 to 72 units apart. A wider lane lets the ball rest beside the plunger (lessons 6, 47) |
-| Plunger | `plunger` | `x`, `y` (its lower end, the table's edge), `stroke` 80, `speed_fire`. Without it the plunger key works as the Launch button |
+| Plunger | `plunger` | `x`, `y` (its lower end: the tip at rest stands 0.8333 x `stroke` above it, and the ball's middle 25 above the tip), `stroke` 80, `speed_fire`. Measure where the real tip ends (photo, manual): the ball waits in front of the cover, and 120 units of lane change every plunge. Without it the plunger key works as the Launch button |
 | swPlunger | `trigger` | `role: impulse_plunger`, same spot as the shooter lane switch; `power`, `time` |
 | BallRelease | `kicker` | `role: trough_exit`, `enabled: false`, about 55 above the ball's resting spot, `kick_angle` 180, `kick_force` 1: the ball has to roll onto swPlunger (lesson 55) |
 | Drain | `kicker` | `role: drain` in the tip of the apron, with `fit_ok: "<why>"`: it lies between the apron's walls and the geometry check stops there otherwise |
