@@ -160,7 +160,21 @@ Sub ATPhysCoil(side, e)
 	End If
 End Sub
 
+' a second ball in play (the ROM kicks one out of a lock) rolls onto the held bat and spoils the measurement (r89pi: a "catch"
+' hit at 69, no cradle): while an item runs, every other ball is held up the table, unless it is in a kicker or the shooter lane
+Sub ATPhysParkOthers
+	Dim b, i, r, held, n, pk : b = GetBalls : pk = BldRescue : n = 0
+	For i = 0 To UBound(b)
+		held = (b(i).ID = atPhysID) Or (b(i).X >= 850 And b(i).Y > 1900)
+		For Each r In atRest
+			If Abs(b(i).X - r(0)) < 40 And Abs(b(i).Y - r(1)) < 40 Then held = True
+		Next
+		If Not held Then n = n + 1 : ATPlace b(i), pk(0), pk(1) - 70 * n, 0, 0
+	Next
+End Sub
+
 Sub ATPhysTick
+	ATPhysParkOthers
 	Dim bl, t : Set bl = ATBallID(atPhysID) : t = GameTime - atPhysT0
 	If bl Is Nothing Then
 		ATPhysLog Replace(Mid(atPhys, 6), ":", " ") & " result=noball"
@@ -266,7 +280,7 @@ Sub ATPhysInlane(bl, t)
 	Else
 		atPhysD("still") = -1
 	End If
-	If bl.Y > fl(3) + 50 Then r = "over"
+	If bl.Y > fl(3) + 35 Then r = "over"
 	If r = "" And (t > 5000 Or bl.Y < 1300) Then r = "away"
 	If r <> "" Then
 		ATPhysLog "inlane " & atPhysSide & " result=" & r & " v_at_bat=" & ATR(atPhysD("v")) & " ms=" & t & " at=" & CInt(bl.X) & "," & CInt(bl.Y)
@@ -383,7 +397,7 @@ Sub ATPhysTap(bl, t)
 			r = ""
 			If ATDist(bl, fo(2), fo(3)) < fo(4) And bl.Y < fo(3) + 20 Then
 				r = "pass"
-			ElseIf bl.Y > fl(3) + 60 Then
+			ElseIf bl.Y > fl(3) + 35 Then   ' before the harness takes it off the drain (ATDrains, about 50 below the pivots)
 				r = "lost"
 			ElseIf t >= 3000 Then
 				If ATDist(bl, fl(2), fl(3)) < fl(4) + 20 Then r = "stay" Else r = "lost"
