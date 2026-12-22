@@ -757,6 +757,66 @@ Tested on its own before that:
   ball got in. The fix opens it to 80.9 units, with target 38 further in. On r125m69: target 8 of 10, lock 7 of 10.
   Pictures: `build\r111\colliders\garage` and `build\r112gr\colliders\garage`.
 
+## M7.1 results: installed as #53 ([__ date, time])
+
+**Draft: `[__]` = not known yet, waits for the full suite and the install.** The first build with artwork.
+
+- **Installed:** [__ rev], commit `[__]`, sha256 `[__]` (the cabinet's file has the same hash).
+- **Tested:** [__ rev], the same table with the test harness (spec, generator and looks hashes equal), with real randomness. VPW physics on, [__] script errors.
+- **Suite** (`build\[__]\suite1\suite\report.md`): [__] of the 17 required shots pass; fails: [__]. [__] of 24 plunges ended where they should, [__] of 161 dropped balls found a way out.
+
+**What is new against #52**
+
+| Part | What | Measured so far |
+|:--|:--|:--|
+| Artwork | Playfield, inserts with their text, plastics, apron, film strips and clear ramps, house, crypt with skull, trunk, signs, back panel, cabinet sides, gargoyles, pop bumpers, slingshots, flipper bats, steel guides, posts, rubbers, shooter lane. 443 parts (321 in #52), 79 of them 3D meshes; the file is 29 MB (4) | Review against Stern's LE photo: 18 points found (`looks-review.md`), each with a commit since; [__ still open after the last still] |
+| Toys that move | Crypt door with the skull, house stairs, turret and trunk lid follow the game; the BEAST BOOSTER plate turns with the spinner; the house windows glow with their lamps | Every position in its own still (`build\hw3-pose`) |
+| Light | One plan for the whole table (`looks-light.md`): five large fills, weaker reflection and bloom, no colour table | `check_light.py`: 19 of 19 inside their limits, on SERVER and on the cabinet (r187m71) |
+| Speed at 4K on the cabinet | Screen-space reflections off, ambient occlusion for still parts only | r187m71, a game of 87 s: 99 % of the frames within **4.10 ms**, highest 5.36, no late frame (limit 6.1; #51 without art 4.85). Lamp show while booting 5.02 |
+| Lamps | 164 light parts on 123 lamps (156 on 120): back panel 175, 193, 194 are new | 164 of 164 lit, none out of place (r185fp) |
+| Backglass | The LE's translite with 12 of the backbox speaker lights, `<table>.directb2s` | Shown in a copy of the cabinet's own B2S program on SERVER (`b2s_check.py`). With the table on the cabinet: [__], frame time with it: [__] |
+| Right ramp's return | Rises from 96 to 105.5 (fell from 91 to 82) | Section below: the timings match the real ones, at most 0.01 s outside |
+| Left ramp's return | 120 to 124, then 104 at the cup (118 to 102) | Section below |
+| Left ramp's chute | As p17 draws its walls: 126 wide at the flap, 86 at y 402, 64 at y 283 (was 110 to 79) | Right flips at 68 %: 12 of 12 over and back (r185fo). Backhand at 6.5, 8 and 9 %: 16 of 30 (r185fp); 21 of 30 before the change (r183lr) |
+| Lane under the spinner | The plate's edge point by point from p17 | M6.11 section below (r162pl) |
+| Sounds | "Mechanical sounds" in F12 really turns them down: half = 6 dB less, 0.05 = 26 (3 and 13 before) | `replay_sounds.py --check`. Heard on the cabinet by a level meter with M6.11's sounds: `sounds-heard.md`, shared notes folder |
+
+| Shot (real strokes) | Aim, down the bat | Suite | Later runs | #52 |
+|:--|:--|:--|:--|:--|
+| Left orbit: 32, top lane, pops, back at a flipper | Right, [__] % | [__] | [__] | 16 of 17 |
+| Right orbit, gate open: 81, 83, 32 | Left, [__] % | [__] | [__] | 8 of 10 |
+| Right orbit, gate shut: into the top lanes | Left, [__] % | [__] | [__] | 6 of 7 |
+| Left ramp | Right, [__] % | [__] | [__] | 8 of 10 |
+| Right ramp | Left, [__] % | [__] | [__] | 8 of 10 |
+| House, not lit: down the left orbit | Right, [__] % | [__] | [__] | 23 of 34 |
+| House, lit: held, then 63 and the pops | Right, [__] % | [__] | [__] | 6 of 6 |
+| Garage target 38 | Right, [__] % | [__] | [__] | 5 of 10 |
+| Garage lock, target down | Right, [__] % | [__] | [__] | 5 of 5, three balls out 3 of 3 |
+| Crypt | Left, [__] % | [__] | [__] | 7 of 10 |
+| Crypt backhand | Right, [__] % | [__] | [__] | 6 of 10 |
+| Trunk targets 25, 26, 27 | Right, [__] % | [__] | [__] | 4 of 5, 10 of 22 by hand, 7 of 10 |
+| Right bank, target 90 | Left, [__] % | [__] | [__] | 8 of 10 |
+| Trunk lock, lid open | Right, [__] % | [__] | [__] | 13 of 13 |
+| Plunges: soft, top lanes, back door, full | Pull to 47, 51, 54, 62 | [__] | [__] | 6 of 6 each |
+| For Sale target 68 | Left, [__] % | [__] | [__] | 0 of 10 |
+| Left ramp backhand (not required) | Left, [__] % | [__] | [__] | 6 of 10 |
+| Right ramp backhand (not required) | Right, [__] % | [__] | [__] | 0 of 10, 3 of 10 at 20 % |
+
+- **Out of the pops down the right lane:** [__] of [__] to the right flipper (31 of 32 in #52).
+- **Locks with a second ball in play:** crypt [__], trunk [__], back door [__] (8, 7, 5 in #52, each counted once).
+- **Feel items:** tap pass [__], live catch [__] with VPW on and [__] with it off, inlane ball over a held bat [__], trapped ball at rest [__].
+- **Cups, to the inlane switch:** left [__] s (real 0.44 to 0.75), right [__] s (real 0.37 to 0.65).
+- **Lights:** [__] of 164 parts lit. Flashes 183 [__], 187 [__].
+
+**Known bad or open in #53**
+- For Sale target: the gap is as small as the manual draws it (#52: 0 of 10). [__]
+- [__ shots that fail]
+- The top of the house is cut off in Gary's view (85 % of it shows, 75 % of the turret). Two other views are ready: `looks-review.md`, "Gary's choice".
+- When the general lighting goes off, the playfield falls to 0.45 of its brightness and the toys stay at 0.95 (calculated): a VPX light reaches the playfield only.
+- Guessed, because no source shows it: print on the trunk's player end and inside, back of the BEAST BOOSTER plate, which speaker light sits where on the backglass.
+- Three sound files are too quiet: flipper down, plunger pull, rolling. No sound for the motors.
+- No play by Gary on record: [__].
+
 ## M6.11 results: installed as #52 (2026-12-22)
 
 - **Installed:** r171m611, commit `c8ca407d6`, sha256 `4AB211EA...5411` (the cabinet's file has the same hash).
