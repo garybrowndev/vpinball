@@ -34,7 +34,8 @@ Shapes (all numbers in s, t, h; "src" says where they come from, "tex" what is o
 Artwork ("tex"): "photo" or ["photo", "photo2"] (first one that sees the spot wins), "#rrggbb", or
   {"photos": [..], "like": "shape.face" (copied to where no photo sees it), "flip": true, "fill": "#rrggbb",
    "crop": [x0,y0,x1,y1] (fractions of the "like" face: a clean piece, laid as tiles at its own size, every second one mirrored),
-   "shift": {"photo": [ds,dt,dh]} (that photo's machine has the same print sitting this much further along),
+   "shift": {"photo": [ds,dt,dh]} (that photo's machine has the same print sitting this much further along; [ds,dt,dh, h0,h1]:
+      nothing at height h0, growing to all of it at h1, so that an edge stays an edge),
    "paint": [{"rect": [x0,y0,x1,y1] | "circle": [x,y,r] | "poly": [[x,y],..] | "line": [[x,y],..], "wide": 1 | "boards":
       [x0,y0,x1,y1], "high": 8, "gap": "#rrggbb", "seed": 1 (wooden siding), "fill": "#rrggbb"}] (own drawing on top; units
       from the face's top left corner as you look at it: for prints that only a reference shows),
@@ -415,8 +416,11 @@ def bake(toy, m, f):
         if (ok | ~inside).all():
             break
         p = toy.photo(k)
-        d0 = np.array(tex.get('shift', {}).get(k, [0, 0, 0]), float)
-        X = toy.table(toy.posed(m, W.reshape(-1, 3) + d0, k))
+        d0, *grow = np.split(np.array(tex.get('shift', {}).get(k, [0, 0, 0]), float), [3])
+        X = W.reshape(-1, 3)
+        if len(grow[0]):
+            d0 = d0 * np.clip((X[:, 2:] - grow[0][0]) / (grow[0][1] - grow[0][0]), 0, 1)
+        X = toy.table(toy.posed(m, X + d0, k))
         N = toy.R @ (toy.posed(m, f.P[0] + f.N, k) - toy.posed(m, f.P[0], k))
         uv, d = pc.project(p['cam'], X, True)
         see = ((pc.eye(p['cam']) - X) @ N) / np.linalg.norm(pc.eye(p['cam']) - X, axis=1) > .17
@@ -432,7 +436,7 @@ def bake(toy, m, f):
         see &= ~p['hide'][i[:, 1], i[:, 0]]
         z = toy.depth(k)
         zy, zx = np.minimum(i[:, 1] // 2, z.shape[0] - 1), np.minimum(i[:, 0] // 2, z.shape[1] - 1)
-        see &= 1 / np.maximum(z[zy, zx], 1e-9) > d - toy.T.get('margin', 6) - np.abs(d0).sum()
+        see &= 1 / np.maximum(z[zy, zx], 1e-9) > d - toy.T.get('margin', 6) - np.abs(d0).sum(-1)
         for a, b in ((1, 0), (-1, 0), (0, 1), (0, -1)):        # not right at the toy's outline: the background would bleed in
             see &= z[np.clip(zy + a, 0, z.shape[0] - 1), np.clip(zx + b, 0, z.shape[1] - 1)] > 0
         see = see.reshape(h, w) & inside

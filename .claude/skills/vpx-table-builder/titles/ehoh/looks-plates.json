@@ -588,7 +588,7 @@
         [62.1, -6.8, 327]
        ],
        "out": [0, 1, 0],
-       "tex": {"photos": ["b8"], "shift": {"b8": [2.2, 0, -5.6]}},
+       "tex": {"photos": ["b8"], "shift": {"b8": [2.2, 0, -5.6, 52, 125]}},
        "src": "outline 5.24 item 20 (116.4 wide, 160.6 from eave to foot), arch from cf, plane from windows and corners in 01, cf, d0 +-3, measured"
       },
       {
@@ -730,7 +730,7 @@
        "name": "right_low",
        "poly": [[281.5, -6.8, 78], [281.5, -6.8, 26], [342, -6.8, 26], [342, -6.8, 78]],
        "out": [0, 1, 0],
-       "tex": {"fill": "#a59ca6", "paint": [{"boards": [0, 0, 61, 53], "high": 8, "fill": "#a59ca6", "seed": 11}]},
+       "tex": {"fill": "#a59ca6", "paint": [{"boards": [0, 0, 61, 53], "high": 8, "fill": "#6a636c", "seed": 11, "gap": "#1f1b21"}]},
        "src": "behind the For Sale sign and its clear plastic: not seen whole in any photo"
       },
       {
@@ -744,7 +744,7 @@
        "name": "right_left_low",
        "poly": [[281.5, -6.8, 78], [281.5, -44.6, 78], [281.5, -44.6, 26], [281.5, -6.8, 26]],
        "out": [-1, 0, 0],
-       "tex": {"fill": "#a59ca6", "paint": [{"boards": [0, 0, 38, 53], "high": 8, "fill": "#8d858f", "seed": 10}]},
+       "tex": {"fill": "#a59ca6", "paint": [{"boards": [0, 0, 38, 53], "high": 8, "fill": "#4f4950", "seed": 10, "gap": "#1a171c"}]},
        "src": "as right_low"
       },
       {
@@ -1256,18 +1256,36 @@
         "top": ["cf", "01", "b8"],
         "bottom": "#15181c",
         "f": ["b8", "cf"],
-        "r": ["01", "cf"],
-        "l": ["d0", "cf"],
-        "b0": {"photos": [], "like": "cap.f0"},
-        "b1": {"photos": [], "like": "cap.f1"},
-        "b2": {"photos": [], "like": "cap.f2"},
-        "b3": {"photos": [], "like": "cap.f3"},
-        "b4": {"photos": [], "like": "cap.f4"},
-        "b5": {"photos": [], "like": "cap.f5"},
-        "b6": {"photos": [], "like": "cap.f6"},
-        "b7": {"photos": [], "like": "cap.f7"},
-        "b8": {"photos": [], "like": "cap.f8"},
-        "b9": {"photos": [], "like": "cap.f9"}
+        "l0": {"photos": [], "like": "cap.f0", "flip": false},
+        "l1": {"photos": [], "like": "cap.f1", "flip": false},
+        "l2": {"photos": [], "like": "cap.f2", "flip": false},
+        "l3": {"photos": [], "like": "cap.f3", "flip": false},
+        "l4": {"photos": [], "like": "cap.f4", "flip": false},
+        "l5": {"photos": [], "like": "cap.f5", "flip": false},
+        "l6": {"photos": [], "like": "cap.f6", "flip": false},
+        "l7": {"photos": [], "like": "cap.f7", "flip": false},
+        "l8": {"photos": [], "like": "cap.f8", "flip": false},
+        "l9": {"photos": [], "like": "cap.f9", "flip": false},
+        "r0": {"photos": [], "like": "cap.f0", "flip": true},
+        "r1": {"photos": [], "like": "cap.f1", "flip": true},
+        "r2": {"photos": [], "like": "cap.f2", "flip": true},
+        "r3": {"photos": [], "like": "cap.f3", "flip": true},
+        "r4": {"photos": [], "like": "cap.f4", "flip": true},
+        "r5": {"photos": [], "like": "cap.f5", "flip": true},
+        "r6": {"photos": [], "like": "cap.f6", "flip": true},
+        "r7": {"photos": [], "like": "cap.f7", "flip": true},
+        "r8": {"photos": [], "like": "cap.f8", "flip": true},
+        "r9": {"photos": [], "like": "cap.f9", "flip": true},
+        "b0": {"photos": [], "like": "cap.f0", "flip": false},
+        "b1": {"photos": [], "like": "cap.f1", "flip": false},
+        "b2": {"photos": [], "like": "cap.f2", "flip": false},
+        "b3": {"photos": [], "like": "cap.f3", "flip": false},
+        "b4": {"photos": [], "like": "cap.f4", "flip": false},
+        "b5": {"photos": [], "like": "cap.f5", "flip": false},
+        "b6": {"photos": [], "like": "cap.f6", "flip": false},
+        "b7": {"photos": [], "like": "cap.f7", "flip": false},
+        "b8": {"photos": [], "like": "cap.f8", "flip": false},
+        "b9": {"photos": [], "like": "cap.f9", "flip": false}
        },
        "src": "plan p17 mesh (116.6 and 41.8 square about 198.8,-58), heights and flare from b8 and cf +-2, measured"
       },
@@ -1367,7 +1385,7 @@
        "smooth": true,
        "rim": 2.6,
        "deep": 2.5,
-       "tex": {"to": ["d0"], "in": "#55585a", "*": {"photos": ["cf", "b8", "d0"], "like": "eye_front.side3"}},
+       "tex": {"to": ["d0"], "in": "#55585a", "*": {"photos": ["b8", "cf"], "like": "eye_front.side3"}},
        "src": "centre 330.5 high, 37.6 across, 45.5 from the shaft (b8, cf, p17), measured; picture: bats (d0, the Premium: same picture assumed)"
       },
       {
@@ -1400,7 +1418,7 @@
        "smooth": true,
        "rim": 2.6,
        "deep": 2.5,
-       "tex": {"to": ["01"], "in": "#55585a", "*": {"photos": ["cf", "b8", "01"], "like": "eye_front.side3"}},
+       "tex": {"to": ["01"], "in": "#55585a", "*": {"photos": ["b8", "cf"], "like": "eye_front.side3"}},
        "src": "centre 330.5 high, 37.6 across, 45.5 from the shaft (b8, cf, p17), measured; picture: green eye (01)"
       }
      ]
