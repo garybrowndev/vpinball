@@ -266,7 +266,7 @@
       }
     },
     "RampDecal34": {"flat": {"box": [98, 374, 156, 535], "h": 154, "photo": "le", "px_per_unit": 4}},
-    "RampDecal35": {"flat": {"box": [12, 1286, 118, 1492], "h": 146, "photo": "le", "px_per_unit": 4, "moved": [-2, -10]}},
+    "RampDecal35": {"flat": {"box": [12, 1286, 118, 1492], "h": 155, "photo": "le", "px_per_unit": 4, "moved": [0.3, -8]}},
     "RampDecal36": {"flat": {"box": [791, 884, 852, 1050], "h": 132, "photo": "le", "px_per_unit": 4, "moved": [-0.7, -3.2]}},
     "RampDecal37": {"flat": {"box": [750, 1346, 888, 1494], "h": 135, "photo": "le", "px_per_unit": 4, "moved": [-0.7, -7.9]}}
   },
@@ -295,7 +295,7 @@
           "kind": "plate",
           "what": "the U's tongue under the return, screws 1 to 4",
           "outline": [[39.4, 108], [78.1, 108], [78.1, 150], [39.4, 150]],
-          "h": 118.4,
+          "h": 120.4,
           "thick": 2.4,
           "tile": 60
         },
@@ -307,7 +307,7 @@
           "tile": 60
         },
         {"kind": "plate", "what": "the U's exit lip", "outline": [[29.5, 97], [94.5, 97], [94.5, 118], [29.5, 118]], "h": 122.8, "thick": 2.4, "tile": 60},
-        {"kind": "plate", "what": "opto bracket under the return", "outline": [[30, 167], [88, 167], [88, 191], [30, 191]], "h": 118.3, "thick": 2.4, "tile": 60}
+        {"kind": "plate", "what": "opto bracket under the return", "outline": [[30, 167], [88, 167], [88, 191], [30, 191]], "h": 120.3, "thick": 2.4, "tile": 60}
       ]
     },
     {
@@ -384,7 +384,7 @@
             [99.3, 531]
           ],
           "holes": [[125.2, 473.1, 23.4]],
-          "h": 150,
+          "h": 154,
           "thick": 5.9
         }
       ]
@@ -400,9 +400,9 @@
           "h": {"chain": "leftEnd", "plus": 0.2},
           "n": 40,
           "cut": [1, 0],
-          "shape": [[0, 16.8, 28.9, 28.9, 32, 44, 12, 9], [[59.5, 1285], 16.8, 29, 29, 32, 44, 12, 9], [1, 15.7, 28.5, 28.5, 44, 42, 12, 9]]
+          "shape": [[0, 16.8, 28.9, 28.9, 32, 44, 12, 9], [[59.5, 1285], 16.8, 29, 29, 32, 44, 12, 9], [1, 15.7, 28.5, 28.5, 51, 42, 12, 9]]
         },
-        {"kind": "cup", "at": [137, 1445, 28.5], "arc": [-51, 129], "h": 102, "height": 44, "flange": 42, "hole": 25, "fillet": 3.5},
+        {"kind": "cup", "at": [137, 1445, 28.5], "arc": [-51, 129], "h": 104, "height": 51, "flange": 42, "hole": 25, "fillet": 3.5},
         {
           "kind": "plate",
           "what": "wing -35",
@@ -425,21 +425,21 @@
             [13.9, 1481.2]
           ],
           "holes": [[50, 1453.6, 24]],
-          "h": 146,
+          "h": 155,
           "thick": 5.9
         },
         {
           "kind": "plate",
           "what": "tab by the trunk",
           "outline": [[102.9, 1206], [125.6, 1206], [130.7, 1210.4], [133.6, 1216.9], [133.6, 1223.5], [131.4, 1229.3], [102.9, 1269.9]],
-          "h": 146,
+          "h": 154,
           "thick": 5.9
         },
         {
           "kind": "plate",
           "what": "tab at the cup",
           "outline": [[148.9, 1394.8], [164.3, 1410.1], [176, 1412.5], [184, 1422], [184, 1434], [173.8, 1461.6], [169, 1452], [168, 1440], [160, 1424]],
-          "h": 146,
+          "h": 155,
           "thick": 5.9
         }
       ]
@@ -733,7 +733,7 @@
             [99.3, 531]
           ],
           "holes": [[125.2, 473.1, 23]],
-          "h": 150.6,
+          "h": 154.6,
           "print": [98, 374, 156, 535]
         }
       ]
@@ -764,7 +764,7 @@
             [13.9, 1481.2]
           ],
           "holes": [[50, 1453.6, 23]],
-          "h": 146.6,
+          "h": 155.6,
           "print": [12, 1286, 118, 1492]
         }
       ]
@@ -825,8 +825,8 @@
       "material": "RampDome",
       "sort_h": 125,
       "items": [
-        {"kind": "dome", "lamp": "191", "at": [125.2, 473.1, 22.8], "h": 147},
-        {"kind": "dome", "lamp": "188", "at": [50, 1453.6, 22.8], "h": 143},
+        {"kind": "dome", "lamp": "191", "at": [125.2, 473.1, 22.8], "h": 151},
+        {"kind": "dome", "lamp": "188", "at": [50, 1453.6, 22.8], "h": 152},
         {"kind": "dome", "lamp": "186", "at": [823.9, 984.6, 22.8], "h": 128.6},
         {"kind": "dome", "lamp": "195", "at": [819.9, 1455.4, 22.8], "h": 131.6},
         {"kind": "dome", "lamp": "184", "at": [888.3, 346.2, 22.8], "h": 157}
@@ -838,9 +838,9 @@
       "image": "RampScrew",
       "items": [
         {"kind": "screw", "what": "cover -11", "at": [[64.5, 37], [144.9, 37]], "h": 178.5, "washer": 8.9},
-        {"kind": "screw", "what": "U plate and opto bracket", "at": [[43.8, 136.5], [69.7, 136.9], [46, 179], [71.9, 179]], "h": 118.4, "r": 4.4, "tall": 2},
-        {"kind": "screw", "what": "wing -34", "at": [[125.2, 435.3], [104.4, 502.5]], "h": 150.6, "washer": 8.9},
-        {"kind": "screw", "what": "left tabs", "at": [[118.3, 1220.6], [174.9, 1432.6]], "h": 146, "washer": 8.9},
+        {"kind": "screw", "what": "U plate and opto bracket", "at": [[43.8, 136.5], [69.7, 136.9], [46, 179], [71.9, 179]], "h": 120.4, "r": 4.4, "tall": 2},
+        {"kind": "screw", "what": "wing -34", "at": [[125.2, 435.3], [104.4, 502.5]], "h": 154.6, "washer": 8.9},
+        {"kind": "screw", "what": "left tabs", "at": [[118.3, 1220.6], [174.9, 1432.6]], "h": 155, "washer": 8.9},
         {"kind": "screw", "what": "cover -19", "at": [[654.1, 360.5], [793.9, 331.5], [844.7, 346.4], [915.1, 372.9], [835.2, 468.7]], "h": 160, "washer": 8.9},
         {"kind": "screw", "what": "return bracket", "at": [[880.4, 568.2], [906.4, 568.2]], "h": {"chain": "right", "plus": 0}, "r": 4.6, "tall": 2},
         {
@@ -895,9 +895,9 @@
           "h0": 0,
           "h1": [[537, 52], [600, 48]]
         },
-        {"kind": "post", "what": "posts under the left tabs and wing -34", "at": [[174.9, 1432.6]], "r": 6, "sides": 6, "h0": 0, "h1": 140},
-        {"kind": "post", "at": [[118.3, 1220.6]], "r": 6, "sides": 6, "h0": 50, "h1": 140},
-        {"kind": "post", "at": [[104.4, 502.5]], "r": 6, "sides": 6, "h0": 0, "h1": 144},
+        {"kind": "post", "what": "posts under the left tabs and wing -34", "at": [[174.9, 1432.6]], "r": 6, "sides": 6, "h0": 0, "h1": 149},
+        {"kind": "post", "at": [[118.3, 1220.6]], "r": 6, "sides": 6, "h0": 50, "h1": 148},
+        {"kind": "post", "at": [[104.4, 502.5]], "r": 6, "sides": 6, "h0": 0, "h1": 148},
         {"kind": "post", "what": "right tab", "at": [[819.9, 1251.8]], "r": 6, "sides": 6, "h0": 50, "h1": 128}
       ]
     },
@@ -952,8 +952,8 @@
   ],
   "lamps": {
     "_what": "the domes stand here: x, y and 2 above the top of the dome. VPX draws clear parts and lights by height, so a flash lamp at this height glows on its dome; lower, the dome would cover it",
-    "191": [125.2, 473.1, 167],
-    "188": [50, 1453.6, 163],
+    "191": [125.2, 473.1, 171],
+    "188": [50, 1453.6, 172],
     "186": [823.9, 984.6, 149],
     "195": [819.9, 1455.4, 151.6],
     "184": [888.3, 346.2, 177]
@@ -1081,6 +1081,6 @@
       "limit": 15,
       "points": [[852.7, 1474.7, 1939, 2498.5], [819.9, 1455.4, 1877.5, 2466]]
     },
-    {"what": "KNOWN: left end, about 10 further up", "photo": "le", "h": 146, "limit": 15, "points": [[174.9, 1432.6, 702.9, 2418.7]]}
+    {"what": "KNOWN: left end, about 8 further up in this camera (10 with the old height); the matrices in looks-plastics.json put it within 2 of p17", "photo": "le", "h": 155, "limit": 15, "points": [[174.9, 1432.6, 702.9, 2418.7]]}
   ]
 }
