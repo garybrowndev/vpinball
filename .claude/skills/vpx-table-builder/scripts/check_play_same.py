@@ -7,7 +7,8 @@
      collider in play, light.cpp PhysicSetup. An insert light may stand on another wall if it leaves a stand-in with its outline on the
      playfield, because VPX's Cupped Inserts look for lights there: insert_print.py);
    - a part only the looks build has must be a wall or mesh without collision and hit event, a light, or the looks timer;
-   - the scripts must be the same but for the looks block at the end, and that block may only move or light looks parts. One call more
+   - the scripts must be the same but for the looks block at the end, and that block may only move or light looks parts. Set aside: the lines
+     that play the sound of a moving looks part (MOVE_SOUNDS). One call more
      is allowed: "Sub X_Slingshot : HwSling_X :", which shows sling X's own rubber kicked (hardware_look.py script()). New lights may
      stand in the Lights(n) lists (the light plan's fills);
    So VPX gets the same colliders. Collider-Picture.ps1 shows it, this proves it.
@@ -127,6 +128,11 @@ def against(build, tested, bad, say):
     say.append('against %s: %d parts, %d script lines compared; %s' % (name, len(old & new), len(s2), 'only the build\'s randomness differs (%d parts, %d script lines)' % (len(chance), len(luck)) if chance or luck else 'no difference in randomness'))
 
 
+# what a sound of a moving part adds to the script (gen_sounds.py, sounds.json "moves"): its row, the size of the lists, where the part is now
+MOVE_SOUNDS = [re.compile(p) for p in (r'(?m)^\tBldSnd(?:Motor|Lid)At .*\n', r'(?m)^Dim BldSndMv.*\n', r'(?m)^Function BldSndMoveAt\(i\) : End Function.*\n',
+                                       r'(?ms)^Function BldSndMoveAt\(i\) .*?^End Function\n')]
+
+
 def main():
     a = [v for v in sys.argv[1:] if not v.startswith('--')]
     spec_path, work, build = a[:3]
@@ -142,6 +148,11 @@ def main():
         if s != gt.load(spec_path):
             bad.append('the spec changed since this build: build again')
         looks = s['table'].pop('looks_file', '')
+        snd = os.path.join(title, 'sounds.json')                  # a sound of a looks part that moves needs that part: not in this table
+        if os.path.exists(snd):
+            d = gt.load(snd)
+            d.pop('moves', None)
+            gt.save(snd, d)
         gt.save(os.path.join(title, 'spec.json'), s)
         flags = (['--autotest'] if info['autotest'] else []) + (['--real-random'] if info.get('real_random') else [])
         tpl = os.path.join(HERE, *['..'] * 4, 'src', 'assets', 'exampleTable.vpz')
@@ -177,6 +188,8 @@ def main():
         lamps = {f[:-5] for f in new - old if gt.load(os.path.join(B, f))['$type'] == 'light'}
         s2 = re.sub(r'(?m)^(\s*Set |\s*)?(Lights\(\d+\) = Array\()([^)]*)\)', lambda m: '%s%s%s)' % (m[1] or '', m[2], ', '.join(n for n in re.split(r',\s*', m[3]) if n not in lamps)), s2)
         s2 = re.sub(r'(?m)^(Sub (\w+)_Slingshot : )HwSling_\2 : ', r'\1', s2)      # hardware_look.py script(): a sling's own rubber shows the kick
+        for q in MOVE_SOUNDS:                                     # gen_sounds.py: sounds of moving looks parts
+            s1, s2 = q.sub('', s1), q.sub('', s2)
         shown = re.compile(r' : (\w+)\.Visible = [^:\n]*?(?= :|\n)')     # hidden parts: looks_build.py takes their Visible lines out
         gone = {m[1] for m in shown.finditer(s1)} - {m[1] for m in shown.finditer(s2)}
         s1 = shown.sub(lambda m: '' if m[1] in gone else m[0], s1)
