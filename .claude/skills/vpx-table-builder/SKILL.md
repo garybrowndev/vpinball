@@ -157,7 +157,7 @@ three ramps, VPW physics, and the crypt, house, trunk and garage driven by the R
      must then close all of `expect` (or one of `expect_any`) without losing more than `max_step_loss.pct` of its speed in
      one step between the `y` limits. `gate_open: <coil>` opens that gate for the shot (the ROM opens it only sometimes).
      `gate_by_rom` leaves the gate to the game and picks the expected path by whether it was open when the ball got there.
-   - `test.lock_watch`: a lock behind a post (its coil, optos, ball count, the box it fills and the box its balls leave
+   - `test.lock_watch`: a lock behind a post (its coil, optos, ball count, `max_height`: how high a ball in it can be, default 30, so that a ball stopping on a ramp above it is not "locked"; the box it fills and the box its balls leave
      through). The test logs `LOCK <name> in/out`, leaves locked balls alone and reports each release as PASS or FAIL.
    - `locks` entries: a trigger the ball rolls over. `enable` = only while a coil or motor says so; `max_speed` = a slower ball goes in at once, a faster one
      passes; `catch_still` = a ball that comes to rest in it goes in 0.1 s later. For a pocket whose walls stop the ball use `max_speed` 1, or balls that are

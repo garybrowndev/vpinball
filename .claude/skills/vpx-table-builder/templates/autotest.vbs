@@ -771,13 +771,13 @@ End Function
 Dim atLocked : Set atLocked = CreateObject("Scripting.Dictionary")
 Function ATInLock(bl)   ' in the lock's box, at rest or still rolling to the post: not the test's to move (r112gm: a ball was taken out 0.4 s after it locked)
 	Dim w : w = BldLockWatch : ATInLock = False
-	If UBound(w) >= 0 Then ATInLock = (bl.X > w(1) And bl.Y > w(2) And bl.X < w(3) And bl.Y < w(4))
+	If UBound(w) >= 0 Then ATInLock = (bl.X > w(1) And bl.Y > w(2) And bl.X < w(3) And bl.Y < w(4) And bl.Z - bl.Radius < w(11))   ' w(11): not a ball on a ramp above it
 End Function
 Sub ATLockWatch(bl, s)
 	Dim w : w = BldLockWatch
 	If UBound(w) < 0 Then Exit Sub
 	If atLocked.Count > 0 And AimCoilOn(w(10)) Then atReleaseAt = s
-	If bl.X > w(1) And bl.Y > w(2) And bl.X < w(3) And bl.Y < w(4) Then
+	If ATInLock(bl) Then
 		If Not atLocked.Exists(bl.ID) And Sqr(bl.VelX ^ 2 + bl.VelY ^ 2) < 0.5 Then
 			atLocked(bl.ID) = s : If atLocked.Count >= w(9) Then atFullAt = s
 			ATLog "LOCK " & w(0) & " in: ball " & bl.ID & " at " & CInt(bl.X) & "," & CInt(bl.Y) & " after " & atLastItem & " (" & atLocked.Count & " locked)"
