@@ -22,7 +22,7 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-          ref: ${{ github.event.pull_request.head.sha || (github.event_name == 'release' && github.event.repository.default_branch) || github.ref }}
+          ref: ${{ github.event.pull_request.head.sha || (github.event_name == 'release' && github.event.repository.default_branch) || github.sha }}
       - name: Fetch the original project (its commits are not checked)
         run: git fetch -q --no-tags https://github.com/vpinball/vpinball.git '+refs/heads/*:refs/remotes/upstream/*' '+refs/tags/*:refs/upstream-tags/*'
       - name: Check the text of the pull request or release
