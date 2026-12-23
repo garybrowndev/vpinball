@@ -17,7 +17,7 @@ Two settings stay outside the repository, in the clone:
 """
 import hashlib, os, pathlib, re, shutil, subprocess, sys
 
-VERSION = 1  # raise it with every change: install never replaces a newer copy by an older one
+VERSION = 2  # raise it with every change: install never replaces a newer copy by an older one
 
 # A new folder under .claude/skills is refused until the owner adds it here.
 SKILLS = {"release-vpx", "status-vpx", "sync-vpx"}
@@ -41,7 +41,7 @@ RULES = {
     "password or token": r"\bgh[pousr]_[A-Za-z0-9]{20,}|\bgithub_pat_\w{20,}|\bsk-[A-Za-z0-9-]{20,}|-----BEGIN [A-Z ]*PRIVATE KEY",
 }
 CREDIT = re.compile(r"(?i)copyright|\(c\)|licen[cs]e|\bauthors?\b|SPDX-")  # such a line may name an address
-MAIL_OK = re.compile(r"(?i)@users\.noreply\.github\.com$|^noreply@(?:github|anthropic)\.com$")
+MAIL_OK = re.compile(r"(?i)@users\.noreply\.github\.com$|^noreply@(?:github|anthropic)\.com$|@gmail\.com$")  # no work addresses
 START, END = "\x01public-guard-commit\x01", "\x01public-guard-diff\x01"
 
 
@@ -106,7 +106,7 @@ def check(revs):
         count += 1
         for who, mail in (("author", author), ("committer", committer)):
             if not MAIL_OK.search(mail):
-                found.add((commit, f"({who})", "mail address that is not GitHub's no-reply address"))
+                found.add((commit, f"({who})", "mail address that is neither GitHub's hidden one nor a private Gmail address"))
         found |= {(commit, "(message)", rule) for rule in broken(checks, message.split("\n"))}
         path, plus, header, deleted, added = "", 1, True, False, []
 
@@ -179,7 +179,7 @@ def hook(remote, url):
             quick |= {(local[:9], "(tag message)", rule) for rule in broken(checks, message.split("\n"))}
             tagger = re.search(r"^tagger .*<(.*)>", head, re.M)
             if tagger and not MAIL_OK.search(tagger.group(1)):
-                quick.add((local[:9], "(tagger)", "mail address that is not GitHub's no-reply address"))
+                quick.add((local[:9], "(tagger)", "mail address that is neither GitHub's hidden one nor a private Gmail address"))
         quick |= set(check_tree(local))
         if quick:  # no need to read all its history
             status |= report(1, sorted(quick), f" on the way to {remote_ref}")

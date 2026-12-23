@@ -1,7 +1,7 @@
 name: vpinball
 on:
   push:
-    # Fork-local: a push that changes only Claude files (skills, settings, notes) builds nothing.
+    # Fork-local: a push that changes only Claude files (skills, settings, notes) or the public guard builds nothing.
     # To build such a commit anyway, start this workflow by hand on its branch.
     paths-ignore:
       - '.claude/**'
@@ -11,6 +11,8 @@ on:
       - '**/CLAUDE.local.md'
       - '**/AGENTS.md'
       - '.mcp.json'
+      - '.github/scripts/public_guard.py'
+      - '.github/workflows/public-guard.yml'
   # pull_request:
   workflow_dispatch:
     inputs:
