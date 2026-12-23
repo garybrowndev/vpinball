@@ -127,6 +127,7 @@ The arm64 build path (`platforms/android-arm64-v8a/`) for the Samsung S21 is unt
 ### Build sequence (WSL Ubuntu — Windows is unsupported by the bash scripts)
 
 ```bash
+export WINUSER=yourname   # your Windows user name
 export ANDROID_NDK_HOME=/mnt/c/Users/$WINUSER/AppData/Local/Android/Sdk/ndk/28.2.13676358
 export ANDROID_NDK=$ANDROID_NDK_HOME
 export ANDROID_NDK_ROOT=$ANDROID_NDK_HOME
