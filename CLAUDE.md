@@ -2,6 +2,39 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
+## Hard rule: what never goes into this repository
+
+This repository is public, and a push can't be taken back: old commits stay readable. It is for the simulator and the
+Ball History feature, nothing else. By the owner's order (2026-12-22) the following never goes in here. Not in a file, a
+commit message, a branch name, a pull request or a release text, not "for now", and not on a side branch.
+
+1. **Material for commercial pinball tables**: table files, ROMs, game code, artwork, photos, sounds, manuals, and tools,
+   specs, notes or skills made for building, converting or running particular commercial tables. Naming a table as the
+   test case for a change to the simulator is fine.
+2. **Other people's work without a licence that allows it**: scripts, code from articles, pictures, sounds. Code from
+   elsewhere needs its licence and its source next to it.
+3. **Private details**: network addresses, computer names, shares, how to reach a machine, user names in paths, accounts,
+   mail addresses, serial numbers, employers, security settings, where private files lie.
+
+A branch that holds any of this is never pushed to `origin`, never gets a pull request here, and is never merged or
+cherry-picked into `master`, `integration` or `development`. A new folder under `.claude/skills/` needs the owner's yes
+first. The same goes for everything else that ends up in public: pull requests and issues at the original project, gists,
+release files. Not sure whether something is allowed? Don't push it. Ask the owner.
+
+**The automatic check** is `.github/scripts/public_guard.py`:
+- A pre-push hook refuses the push. Install it once per clone (it covers all its worktrees), and again after the script changes:
+  `python .github/scripts/public_guard.py install`
+- After a refusal, don't delete the file in a new commit: the old commit would still be published. Start a new branch from
+  `origin/integration` and bring over only what belongs here.
+- `python .github/scripts/public_guard.py text <file>` checks the text of a pull request, a release or an issue. Do that
+  before you send one.
+- `.github/workflows/public-guard.yml` looks again on GitHub: at every push to a branch that contains it, at pull requests
+  and releases, and once a day at all branches and tags. That is too late to stop anything, so treat a red run as an
+  emergency.
+
+Never use `--no-verify`, and never loosen a rule to get a push through: ask the owner. The check knows patterns, not
+meaning. The rule decides, also where the check is silent.
+
 ## Project Overview
 
 This is a fork of [Visual Pinball](https://github.com/vpinball/vpinball) (VPinballX) that adds the **Ball History** feature — a system for recording, replaying, and training with ball state history during gameplay. The fork is maintained at `garybrowndev/vpinball`. Only Windows x64 with DirectX is tested for Ball History development.
@@ -42,7 +75,7 @@ Upstream builds Windows via **CMake** (`cmake -G "Visual Studio …" && cmake --
      delete `build/` to change it.
    - Switch renderer by configuring a **separate build dir** with a different `-DRENDERER` (e.g.
      `-B buildgl -DRENDERER=GL`) — no file copy, no repo-root mutation.
-3. **Build** at full parallelism on the build PC (Gary, 2026-12-18). Read the core count rather than hard-coding it:
+3. **Build** at full parallelism. Read the core count rather than hard-coding it:
    ```powershell
    $n = (Get-CimInstance Win32_Processor | Measure-Object NumberOfLogicalProcessors -Sum).Sum
    cmake --build build --config Release -- /m:$n /p:CL_MPCount=$n                       # full: vpx + all plugins
@@ -60,7 +93,7 @@ Upstream builds Windows via **CMake** (`cmake -G "Visual Studio …" && cmake --
 - **Header changes rebuild automatically** — CMake/MSBuild tracks header dependencies, so the old VS-solution "delete all `.obj`" ritual isn't needed. For a fully clean build, delete the `build/` dir and re-run the configure step.
 - **Build just the exe** (faster; also dodges plugin post-build DLL-copy failures when deps are slightly stale): `cmake --build build --config Release --target vpinball -- /m:$n /p:CL_MPCount=$n`. The cabinet keeps its existing plugins.
 - **Parallelism**: `/m:$n` sets project-level and `/p:CL_MPCount=$n` file-level parallelism (`$n` from step 3). If a build hits `C1076` (compiler heap limit), drop one step and retry.
-- **GL/DX9 instead of BGFX**: configure a separate build dir with `-DRENDERER=GL` (or `DX9`), e.g. `cmake -G "Visual Studio 17 2022" -A x64 -B buildgl -DRENDERER=GL -DPLATFORM=windows -DARCH=x64`. Caveat: VS2022 builds **BGFX** cleanly, but **GL/DX9 may fail locally with DXGI header errors** — CI (VS2026 generator) builds them fine, so pull the GL/DX exes from a green CI run (see `deploy-vpx`) rather than fighting the local toolchain.
+- **GL/DX9 instead of BGFX**: configure a separate build dir with `-DRENDERER=GL` (or `DX9`), e.g. `cmake -G "Visual Studio 17 2022" -A x64 -B buildgl -DRENDERER=GL -DPLATFORM=windows -DARCH=x64`. Caveat: VS2022 builds **BGFX** cleanly, but **GL/DX9 may fail locally with DXGI header errors** — CI (VS2026 generator) builds them fine, so pull the GL/DX exes from a green CI run rather than fighting the local toolchain.
 - **Fork vs upstream deps**: on pure `master` the `dev-third-party` zips from `vpinball/vpinball` match; on `integration`/`development` (Ball History + upstream merged) only **our fork's** run for that commit has matching dep SHAs — pull from `garybrowndev/vpinball` (CMake build, step 1).
 - **gh account**: writes/artifact pulls on the fork need the personal account active — `gh auth switch --user garybrowndev`.
 
@@ -94,7 +127,7 @@ The arm64 build path (`platforms/android-arm64-v8a/`) for the Samsung S21 is unt
 ### Build sequence (WSL Ubuntu — Windows is unsupported by the bash scripts)
 
 ```bash
-export ANDROID_NDK_HOME=/mnt/c/Users/<you>/AppData/Local/Android/Sdk/ndk/28.2.13676358
+export ANDROID_NDK_HOME=/mnt/c/Users/$WINUSER/AppData/Local/Android/Sdk/ndk/28.2.13676358
 export ANDROID_NDK=$ANDROID_NDK_HOME
 export ANDROID_NDK_ROOT=$ANDROID_NDK_HOME
 
@@ -149,7 +182,7 @@ VulkanNativeSwapchain = on
 
 ```powershell
 # AVD launch
-$env:ANDROID_HOME = "C:\Users\<you>\AppData\Local\Android\Sdk"
+$env:ANDROID_HOME = "$env:LOCALAPPDATA\Android\Sdk"
 & "$env:ANDROID_HOME\emulator\emulator.exe" -avd VPinball_Pixel7_x86 -gpu host -no-snapshot
 
 # Install + run
@@ -183,7 +216,7 @@ Don't promote any of these to `platforms/android-x86_64/` — the rule is: **onl
 
 - `master` — tracks upstream `vpinball/vpinball` plus a short list of fork-local patches (see "Master's fork-local patches" below); check with `git log upstream/master..master --oneline --no-merges`.
 - `integration` — `master` + Ball History changes merged together. This is the build/test branch **and the canonical deploy-to-cabinet source**: the standing `_BH` builds on the VPM come from a green `integration` CI run. Finished WIP graduates here via the ship PR (below) before it becomes the cabinet's real build.
-- `development` — active Ball History development work. **Test/debug only** — development builds may be deployed to the cabinet during an iteration loop (play-test gate, debug-vpx), but development is never the standing cabinet build. Real gameplay runs `integration`.
+- `development` — active Ball History development work. **Test/debug only** — development builds may be deployed to the cabinet during an iteration loop (play-test gate), but development is never the standing cabinet build. Real gameplay runs `integration`.
 - Remotes: `origin` = `garybrowndev/vpinball`, `upstream` = `vpinball/vpinball`
 
 ### Master's fork-local patches
@@ -205,9 +238,9 @@ From 2026-12-08 to 2026-12-19 master carried no patches at all.
 rejected it, PR vpinball/vpinball#2529). After the cabinet moved to **B2S server 2.1.6** (2026-12-06), which
 takes the table from `ActiveTable.FileName` via COM, upstream's own stub-free exe (`ac00473ec`) showed the
 backglass on two B2S tables through PinUp-Popper (2026-12-08). The patch was dropped from
-master that day (force-push `<commit>` → `a3f854d6a`) and its code removed from `integration` in the
+master that day (force-push `1ddab32d0` → `a3f854d6a`) and its code removed from `integration` in the
 2026-12-18 merge. **If backglasses stop loading on tables launched from Popper**, check the B2S server version
-and registration first; `<commit>` is still in history.
+and registration first; `1ddab32d0` is still in history.
 
 ### Tilt patch landed upstream 2026-08-23 — no longer fork-local
 
@@ -283,7 +316,7 @@ When upstream changes conflict with Ball History integration points:
 **Not every fork patch deserves re-applying.** When upstream lands its own solution to the
 same problem a fork patch solves, take upstream's and drop ours — but say so in the merge
 commit, or the next session re-adds it. Precedent (2026-08-23): integration carried
-`<commit> "InGameUIPage: enforce min widget width on narrow viewports"`, which clamped
+`43772a7e1 "InGameUIPage: enforce min widget width on narrow viewports"`, which clamped
 `maxLabelWidth` so the widget column kept a floor of `max(40% of content, 12em)`. Upstream's
 "liveui: stack widgets below labels on narrow displays" solves it better — below a 12em gap
 it stacks the widget *under* the label at full row width — and its `stackFields` /
@@ -304,7 +337,7 @@ settings-menu row layout, nothing to do with autofit, POV, or `ViewSetup.cpp`.
 
 ### Cabinet ini recovery recipe (read from the live cabinet ini 2026-12-18)
 
-**The live file is the truth:** `%APPDATA%\VPinballX\10.9\VPinballX.ini` (the `10.8`
+**The live file is the truth:** the cabinet's own `%APPDATA%\VPinballX\10.9\VPinballX.ini` (the `10.8`
 folder stopped being used 2026-12-04). The block below is a dated snapshot of the settings that matter, for
 recovering a working cabinet from a blank ini; everything else can stay at code defaults. Re-read the live
 file before relying on any value here. Edit it only while VPX is closed, and back it up first.
@@ -359,9 +392,9 @@ Other quality knobs (`PFReflection`, `AlphaRampAccuracy`, `MaxTexDimension`, `Dy
 
 ### ~~`ViewCabWindowTopScale`~~ — REVERTED 2026-07-04, not in the source
 
-**This feature does not exist in any branch.** It was removed by `<commit> "Revert: Cabinet
+**This feature does not exist in any branch.** It was removed by `b06cb773a "Revert: Cabinet
 autofit: walk-down glass-height calibration + Scale/Cap knobs + Custom/Standard toggle"`
-(Gary, 2026-07-04), which reverted `<commit>`. Verified 2026-08-23: `ViewCabWindowTopScale`
+(Gary, 2026-07-04), which reverted `5073bb068`. Verified 2026-08-23: `ViewCabWindowTopScale`
 appears in **no** source file on `master`, `integration`, or `development` — only in this
 document. The prose below described it as live for seven weeks after it was gone.
 
@@ -369,7 +402,7 @@ document. The prose below described it as live for seven weeks after it was gone
 `WindowTopZOfs` in `ViewSetup.cpp` is upstream's own variable and is unrelated to the
 removed multiplier — do not mistake grep hits on it for this feature surviving.
 
-<details><summary>What it did, for anyone considering restoring it (<code><commit></code> is still in history)</summary>
+<details><summary>What it did, for anyone considering restoring it (<code>5073bb068</code> is still in history)</summary>
 
 Multiplier applied to autofit-computed `WindowTopZOfs` so the top-glass-plane bias on Gary's cabinet could be trimmed **proportionally across all tables**. Default `1.0` = no-op. `0.7` trimmed every table's top by 30%, preserving per-table variation (short tables get small trim, tall tables get large trim — what a flat offset can't do). Gary ran ~0.7.
 
@@ -379,7 +412,7 @@ Multiplier applied to autofit-computed `WindowTopZOfs` so the top-glass-plane bi
 - Page's `SaveMode` was upgraded from `Table` to `Both`.
 
 Line numbers from the original notes are not reproduced here — they refer to a tree that no
-longer matches. Read `<commit>` directly instead.
+longer matches. Read `5073bb068` directly instead.
 </details>
 
 ### Cabinet rotation: post-Vincent regime change (April 29, 2026)
@@ -484,7 +517,7 @@ When Ball History creates visual objects (balls, lines, circles):
 hasn't been `AddPart`'ed still has `m_ptable == nullptr`. Both `Rubber::Init` and
 `Light::Init`→`InitShape` **seed 8 default drag points**, so the loop always runs and the fault
 always fires. Upstream is safe here only because editor-created parts are always attached first.
-This bit us on 2026-09-20 — see `known-bugs.md` #6. The general rule: **a detached VPX part is a
+This bit us on 2026-09-20. The general rule: **a detached VPX part is a
 half-initialized part; attach it before calling anything that reaches for the table.**
 
 When destroying:

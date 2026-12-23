@@ -2,6 +2,8 @@
 
 A fork of [Visual Pinball](https://github.com/vpinball/vpinball) (VPinballX) that adds the **Ball History** feature — a system for recording, replaying, and training with ball state during gameplay. Useful for analysing what happened on a given shot, recreating tricky situations, and drilling specific shots over and over to improve pinball skill.
 
+**Unofficial.** This project is not made, sponsored or endorsed by any pinball manufacturer. The fork's own source files are licensed GPLv3+; everything else keeps the licence of the original project, see [`LICENSE`](LICENSE).
+
 The fork is maintained at [`garybrowndev/vpinball`](https://github.com/garybrowndev/vpinball). All three **Windows x64** rendering backends — DirectX, OpenGL, and BGFX — are regularly built and tested in both Debug and Release for Ball History development. Non-Windows platforms compile (the feature is `#ifdef`-guarded out) but are not actively exercised.
 
 > Looking for the upstream Visual Pinball README? [Jump to the original ↓](#visual-pinball)
@@ -98,26 +100,14 @@ Build and run the **`vpx-test`** project from the VS solution (`.build/vsproject
 
 ## Branch strategy
 
-- **`master`** — tracks upstream `vpinball/vpinball` **plus one cherry-picked patch** (the B2S compat stub — see below).
+- **`master`** — tracks upstream `vpinball/vpinball`, plus at most a short list of fork-local patches (see below).
 - **`integration`** — `master` merged with Ball History changes. Build / test branch.
 - **`development`** — active Ball History work. PRs land here first, then ship to `integration` after local verification.
 - **Remotes**: `origin` = `garybrowndev/vpinball`, `upstream` = `vpinball/vpinball`.
 
-### Master is not pure upstream — carries one patch
+### Fork-local patches on master
 
-`origin/master` intentionally carries the **B2S compat stub** (`Restore B2SBackglassServer discovery under modern -Play path`) cherry-picked on top of upstream. This is the one patch required for any stock (non-Ball-History) build to work with PinUp-Popper + B2SBackglassServer on a cabinet — upstream rejected the fix ([PR #2529](https://github.com/vpinball/vpinball/pull/2529)) but the cabinet still needs to boot tables.
-
-Consequence: `git merge --ff-only upstream/master` will fail on master after a fetch. Instead:
-
-```bash
-# Rebase (preferred — clean single-patch history)
-git fetch upstream
-git checkout master
-git rebase upstream/master
-git push --force-with-lease origin master
-```
-
-If the patch ever lands upstream or is replaced, drop the cherry-pick and restore `git merge --ff-only`.
+The current list, and how to update `master` with and without patches on it, is in [`CLAUDE.md`](CLAUDE.md), "Master's fork-local patches". `git log upstream/master..master --oneline --no-merges` shows the live set.
 
 ### Sync workflow (upstream → development)
 
@@ -138,11 +128,9 @@ When upstream changes conflict with Ball History integration points, the convent
 - **In-game settings UI**: press **F12** while playing (replaces the old Video Options dialog)
 - **Ball History debug log**: `<exe folder>/BallHistory/logs/ballhistory_debug.log` (Debug builds only)
 
-### Cabinet table-rotation universal fix
+### Cabinet rotation
 
-In a cabinet `VPinballX.ini` `[TableOverride]` section, `ViewCabRotation = 90.000000` is the universal cabinet-orientation fix on a landscape cabinet. Empirically verified across many tables — produces correct landscape orientation for both rotation regimes seen in the wild (legacy-mode tables with ROTF=270 baked in, and window-mode tables with the ROTF=0 author bug). Works because window mode auto-adds 270° before applying the user value, and legacy mode applies it through a Y/Z-flipped coordinate system; both paths converge on the same visual orientation.
-
-Per-table sidecar `.ini` files (`<table>.ini` next to `<table>.vpx`) are only needed for genuine outliers, not the routine ROTF=0 author bug.
+Which `ViewCabRotation` a landscape cabinet needs depends on the build. See [`CLAUDE.md`](CLAUDE.md), "Cabinet rotation".
 
 ## Source layout
 

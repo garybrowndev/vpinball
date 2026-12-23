@@ -18,8 +18,8 @@ git fetch --quiet --prune upstream 2>/dev/null || true
 
 GH=""
 for c in gh gh.exe \
-         "/c/Users/$USER/AppData/Local/Microsoft/WinGet/Links/gh.exe" \
-         "/mnt/c/Users/$USER/AppData/Local/Microsoft/WinGet/Links/gh.exe"; do
+         "/c/Users/${USER:-${USERNAME:-}}/AppData/Local/Microsoft/WinGet/Links/gh.exe" \
+         /mnt/c/Users/*/AppData/Local/Microsoft/WinGet/Links/gh.exe; do
   if command -v "$c" >/dev/null 2>&1 || [ -x "$c" ]; then GH="$c"; break; fi
 done
 
@@ -195,7 +195,7 @@ emit_flow() {
 emit_ci_status() {
   [ -z "$GH" ] && return
   local runs
-  runs=$("$GH" run list --repo garybrowndev/vpinball --limit 60 \
+  runs=$("$GH" run list --repo garybrowndev/vpinball --workflow vpinball.yml --limit 60 \
     --json status,conclusion,headBranch,headSha,name,displayTitle,createdAt 2>/dev/null || echo "")
   [ -z "$runs" ] || [ "$runs" = "[]" ] && return
   local branches_filter="master,integration,development"

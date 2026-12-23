@@ -75,10 +75,8 @@ patches to one). Enumerate the live set every time:
 git log upstream/master..master --oneline --no-merges
 ```
 
-Since 2026-12-08 that set is **empty**: the B2S compat stub was dropped after upstream's stub-free
-exe showed backglasses through PinUp-Popper on B2S server 2.1.6 (see CLAUDE.md "Master is pure
-upstream"). With no patches, Phase 1 is `git merge --ff-only upstream/master` and a **plain**
-`git push origin master` — no rebase, no force. The rebase steps below apply only if a patch returns.
+CLAUDE.md, "Master's fork-local patches", explains each one. With no patches, Phase 1 is `git merge --ff-only upstream/master` and a **plain**
+`git push origin master` — no rebase, no force. The rebase steps below apply only while there are patches.
 
 If `git rebase` reports `skipped previously applied commit <sha>`, that patch has landed
 upstream — confirm by diffing its body against upstream's version, then drop it from the
@@ -238,7 +236,7 @@ A build that compiles is not a build that works. Before anything flows into deve
 the merged integration must run on the cabinet and Gary must confirm it.
 
 - Hand the deploy/launch/iterate loop to the **`debug-vpx`** skill (it owns the cabinet
-  plumbing). At minimum: deploy
+  plumbing; it is the maintainer's own and not part of this repository). At minimum: deploy
   `build/Release/VPinballX_BGFX64.exe` → `VPinballX_BGFX64_BH.exe` in the cabinet's VPX folder
   (close VPX on the cabinet first or the copy fails "file in use"). Copy the `.pdb` beside it
   as `VPinballX_BGFX64_BH.pdb`.
@@ -325,7 +323,8 @@ build he just tested.
 
 ## Phase 8 - verify the cabinet as if deploy-vpx had run
 
-Close the round by checking the cabinet. This step is read-only: it copies nothing.
+Close the round by checking the cabinet. This step is read-only: it copies nothing. `deploy-vpx` is the maintainer's
+own skill and not part of this repository; without it, skip this phase.
 
 ```powershell
 pwsh .claude/skills/deploy-vpx/scripts/deploy-plan.ps1 -RunId <green integration run for the tip you shipped> -Verify
@@ -337,8 +336,8 @@ lines that failed. It does not check plugins, shaders, scripts or ini files.
 ## CI gating (wait for checks, handle failures)
 
 Every push in this round that changes code kicks off a GitHub Actions build on
-`garybrowndev/vpinball`. A push that changes only Claude files (`.claude/**`, `CLAUDE.md`) starts **no** run
-(`paths-ignore` in `vpinball.yml`), so don't wait for one: the run of the branch's last push
+`garybrowndev/vpinball`. A push that changes only Claude files (`.claude/**`, `CLAUDE.md`) starts **no** build
+(`paths-ignore` in `vpinball.yml`; only the short `public-guard` check runs), so don't wait for one: the run of the branch's last push
 that changed code still covers it. If you need a run for exactly that commit (a release does),
 start one: `gh workflow run vpinball.yml --repo garybrowndev/vpinball --ref <branch>`.
 
@@ -348,14 +347,15 @@ down). The pattern is the same each time — **don't passively wait; first poll 
 to register, then block on it to completion, then branch on the result.**
 
 **Step 1 — find the run for the commit you just pushed.** Skip this if the push held only
-skill files or `CLAUDE.md`: this loop would never end. The run takes a few seconds to
+skill files or `CLAUDE.md`: this loop would never end. Name the workflow: `public-guard` runs on every push and is green long
+before the build. The run takes a few seconds to
 appear, so poll until the run whose `headSha` matches your pushed commit shows up:
 
 ```powershell
 $sha = (git rev-parse HEAD)
 $run = $null
 while (-not $run) {
-  $run = gh run list --repo garybrowndev/vpinball --branch <branch> --limit 10 `
+  $run = gh run list --repo garybrowndev/vpinball --workflow vpinball.yml --branch <branch> --limit 10 `
     --json databaseId,headSha,status,conclusion,createdAt |
     ConvertFrom-Json | Where-Object { $_.headSha -eq $sha } | Select-Object -First 1
   if (-not $run) { Start-Sleep 10 }
