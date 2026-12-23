@@ -40,4 +40,8 @@ iOS. Ball History is developed and tested on **Windows x64** only — the other 
 code but are not actively tested. (A Direct3D 9 build exists in CI but, as upstream, is not
 attached here.)
 
+Unofficial: not made, sponsored or endorsed by any pinball manufacturer.
+Licence: see `LICENSE` in the source. The complete source of this build is the
+release's "Source code" archive and https://github.com/garybrowndev/vpinball/tree/{{TAG}}.
+
 Built from the `{{BRANCH}}` branch at commit `{{SHA}}`.

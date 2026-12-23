@@ -15,7 +15,8 @@ status-vpx  (read: where does the branch stack stand?)
 ```
 
 `deploy-vpx` and `release-vpx` are siblings, not a sequence — both consume the same green CI
-run. deploy-vpx puts it on Gary's cabinet; release-vpx puts it on the internet.
+run. deploy-vpx puts it on Gary's cabinet; release-vpx puts it on the internet. `deploy-vpx` is
+the maintainer's own skill and not part of this repository.
 
 ## This skill runs the existing workflow — it does not replace it
 
@@ -46,7 +47,7 @@ is nothing to build and nothing to commit.
 ## Phase 0 — Preflight
 
 ```powershell
-gh auth switch --user garybrowndev     # other account can't touch the fork
+gh auth switch --user garybrowndev     # the account that owns the fork
 git fetch origin --quiet
 $REPO   = 'garybrowndev/vpinball'
 $BRANCH = 'integration'                # override only with Phase 1's warning
@@ -93,7 +94,7 @@ gh release view $TAG --repo $REPO 2>$null   # must fail; a hit means this commit
 **Optional — binary Ball History check.** Guard A proves BH is in the *source*. It does not prove
 `__BALLHISTORY_WIN32__` survived the build (when upstream's build restructure once dropped that
 define, every exe compiled BH down to a silent no-op stub). If Gary hasn't already run `deploy-vpx`
-on this same run — which performs exactly this check — borrow it before publishing:
+on this same run — which performs exactly this check — borrow it before publishing (only where that skill is present):
 
 ```powershell
 pwsh .claude/skills/deploy-vpx/scripts/deploy-plan.ps1 -RunId $run.databaseId   # dry run, copies nothing

@@ -20,8 +20,8 @@ git fetch --quiet --prune upstream 2>/dev/null || true
 
 GH=""
 for c in gh gh.exe \
-         "/c/Users/$USER/AppData/Local/Microsoft/WinGet/Links/gh.exe" \
-         "/mnt/c/Users/$USER/AppData/Local/Microsoft/WinGet/Links/gh.exe"; do
+         "/c/Users/${USER:-${USERNAME:-}}/AppData/Local/Microsoft/WinGet/Links/gh.exe" \
+         /mnt/c/Users/*/AppData/Local/Microsoft/WinGet/Links/gh.exe; do
   if command -v "$c" >/dev/null 2>&1 || [ -x "$c" ]; then GH="$c"; break; fi
 done
 
