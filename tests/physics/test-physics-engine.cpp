@@ -7,6 +7,7 @@
 #include "parts/ball.h"
 #include "parts/pintable.h"
 #include "parts/spinner.h"
+#include "parts/surface.h"
 #include "parts/trigger.h"
 #include "physics/PhysicsEngine.h"
 #include "physics/collide.h"
@@ -698,5 +699,146 @@ TEST_CASE("PhysicsEngine: spinner edge hits follow the ball size")
          CHECK(maxAngle > 1.f);
       else
          CHECK(maxAngle == 0.f);
+   }
+}
+
+// ---------------------------------------------------------------------------
+// Difficulty 0 disables scattering, and the hit tests and contacts follow a fixed sequence of orders instead of random ones:
+// the same start gives exactly the same path
+// ---------------------------------------------------------------------------
+
+namespace
+{
+
+// Always in contact with the ball, records when its contact is handled
+class ContactRecorder final : public HitObject
+{
+public:
+   explicit ContactRecorder(vector<const HitObject *> &order)
+      : HitObject(nullptr)
+      , m_order(order)
+   {
+   }
+   float HitTest(const BallS &ball, const float dtime, CollisionEvent &coll) const override
+   {
+      coll.m_isContact = true;
+      return 0.f;
+   }
+   int GetType() const override { return eLineSeg; }
+   void Collide(const CollisionEvent &coll) override { }
+   void Contact(CollisionEvent &coll, const float dtime) override { m_order.push_back(this); }
+   void CalcHitBBox() override { m_hitBBox = FRect3D(495.f, 505.f, 995.f, 1005.f, 20.f, 30.f); } // center of the default harness table
+   void DrawUI(std::function<Vertex2D(Vertex3Ds)> project, ImDrawList *drawList, bool fill) const override { }
+
+private:
+   vector<const HitObject *> &m_order;
+};
+
+} // namespace
+
+TEST_CASE("PhysicsEngine: no contact is favored at difficulty 0")
+{
+   for (const PhysicProfile profile : { PhysicProfile::V10_8, PhysicProfile::V10_9 })
+   {
+      CAPTURE(static_cast<int>(profile));
+      vector<const HitObject *> order, objects;
+      PhysicsTestHarness harness;
+      harness.GetTable()->m_physicProfile = profile;
+      harness.GetTable()->m_globalDifficulty = 0.f;
+      harness.SetGravity(0.f, 0.f);
+      harness.SetPlayfieldFloorEnabled(false);
+      constexpr size_t n = 8; // more than the 4 objects the trees test at once
+      for (size_t i = 0; i < n; ++i)
+      {
+         auto object = std::make_unique<ContactRecorder>(order);
+         objects.push_back(object.get());
+         harness.AddHitObject(std::move(object));
+      }
+      harness.AddBall(500.f, 1000.f, 0.f);
+      harness.Start();
+
+      const uint64_t randomState = mwc64x_state;
+      constexpr int nSteps = 1000;
+      int before[n][n] = {}; // number of steps where a contact was handled before another one
+      for (int step = 0; step < nSteps; ++step)
+      {
+         order.clear();
+         harness.Step();
+         REQUIRE(order.size() == n);
+         if (step == 0)
+            CHECK((order == objects)); // a new ball starts forward
+         for (size_t i = 0; i < n; ++i)
+            for (size_t j = i + 1; j < n; ++j)
+               if (std::ranges::find(order, objects[i]) < std::ranges::find(order, objects[j]))
+                  ++before[i][j];
+      }
+      for (size_t i = 0; i < n; ++i)
+         for (size_t j = i + 1; j < n; ++j)
+         {
+            CHECK(before[i][j] > nSteps * 2 / 5);
+            CHECK(before[i][j] < nSteps * 3 / 5);
+         }
+      CHECK(mwc64x_state == randomState);
+   }
+}
+
+TEST_CASE("PhysicsEngine: the same start gives the same path at difficulty 0")
+{
+   for (const PhysicProfile profile : { PhysicProfile::V10_8, PhysicProfile::V10_9 })
+   {
+      CAPTURE(static_cast<int>(profile));
+      const auto run = [profile](const float difficulty, const uint32_t startMs, const uint32_t heldMs = 0, const uint32_t rolledMs = 0)
+      {
+         PhysicsTestHarness harness;
+         harness.GetTable()->m_physicProfile = profile;
+         harness.GetTable()->m_globalDifficulty = difficulty;
+         harness.SetGravity(6.5f, GRAVITYCONST); // slope toward the bottom of the table (+y)
+
+         // The ball bounces between scattering walls, then settles where they meet, touching both of them and the playfield
+         harness.AddWallSegment(200.f, 1200.f, 500.f, 1500.f)->m_d.m_scatter = 5.f;
+         harness.AddWallSegment(500.f, 1500.f, 800.f, 1200.f)->m_d.m_scatter = 5.f;
+         harness.Start();
+         harness.AdvanceMs(startMs);
+
+         Ball *const ball = harness.AddBall(450.f, 1000.f, 0.f, 10.f, 20.f, 0.f);
+         HitBall &hitBall = ball->m_hitBall;
+         if (heldMs > 0) // held by a kicker, then released
+         {
+            hitBall.m_d.m_lockedInKicker = true;
+            harness.AdvanceMs(heldMs);
+            hitBall.m_d.m_lockedInKicker = false;
+         }
+         if (rolledMs > 0) // already rolling, then placed by a script
+         {
+            harness.AdvanceMs(rolledMs);
+            ball->put_X(450.f);
+            ball->put_Y(1000.f);
+            ball->put_Z(hitBall.m_d.m_radius);
+            hitBall.m_d.m_vel = Vertex3Ds(10.f, 20.f, 0.f);
+            hitBall.m_angularmomentum.SetZero();
+         }
+
+         vector<Vertex3Ds> path;
+         for (int i = 0; i < 5000; ++i)
+         {
+            harness.Step();
+            path.push_back(hitBall.m_d.m_pos);
+         }
+         return path;
+      };
+
+      const uint64_t randomState = mwc64x_state;
+      const vector<Vertex3Ds> path = run(0.f, 100);
+      CHECK((run(0.f, 100) == path));
+      // At another time too, in 10ms steps: the V10_8 spin damping uses a position history with 10ms slots
+      CHECK((run(0.f, 110) == path));
+      CHECK((run(0.f, 100, 130) == path));
+      CHECK((run(0.f, 100, 0, 130) == path));
+      if (profile == PhysicProfile::V10_9)
+         CHECK((run(0.f, 103) == path));
+      CHECK(mwc64x_state == randomState); // no random number drawn
+
+      run(0.2f, 100);
+      CHECK(mwc64x_state != randomState); // still random above 0
    }
 }

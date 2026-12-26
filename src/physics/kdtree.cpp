@@ -474,7 +474,7 @@ void HitKDNode::HitTestBall(const HitKD* hitoct, const HitBall* const pball, Col
    const __m128 posz = _mm_set1_ps(pball->m_d.m_pos.z);
    const __m128 rsqr = _mm_set1_ps(pball->HitRadiusSqr());
 
-   const bool traversal_order = (rand_mt_01() < 0.5f); // swaps test order in leafs randomly
+   const bool traversal_order = pball->PickForwardOrder(); // swaps test order in leafs randomly
    const int dt = traversal_order ? 1 : -1;
 
    do

@@ -30,6 +30,7 @@ struct BallS
    float m_mass   = 1.f;
    vector<IFireEvents*>* m_vpVolObjs; // vector of triggers and kickers we are now inside (stored as IFireEvents* though, as HitObject.m_obj stores it like that!)
    bool m_lockedInKicker = false;
+   uint32_t m_order = 0; // At difficulty 0: this ball's place in a fixed sequence of test orders (0: random orders, see HitBall::PickForwardOrder)
 };
 
 class HitBall final : public HitObject
@@ -40,6 +41,11 @@ public:
 
    void UpdateDisplacements(const float dtime);
    void UpdateVelocities();
+
+   // Order of the hit tests (true: forward), swapped randomly to not always favor the same one of several simultaneous hits.
+   // At difficulty 0 it follows a fixed sequence that starts over with each new, kicked or script placed ball: the same shot repeats
+   bool PickForwardOrder() const { return m_d.m_order == 0 ? (rand_mt_01() < 0.5f) : ((m_d.m_order >> 31) == 0); }
+   void RestartOrder() { if (m_d.m_order != 0) m_d.m_order = 1; }
 
    // From HitObject
    float HitTest(const BallS& ball, const float dtime, CollisionEvent& coll) const override;

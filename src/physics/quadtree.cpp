@@ -502,7 +502,7 @@ void HitQuadtree::HitTestBall(const HitBall* const pball, CollisionEvent& coll) 
    #endif
    const __m128 rsqr = _mm_set1_ps(pball->HitRadiusSqr());
 
-   const bool traversal_order = (rand_mt_01() < 0.5f); // swaps test order in leafs randomly
+   const bool traversal_order = pball->PickForwardOrder(); // swaps test order in leafs randomly
    const int dt = traversal_order ? 1 : -1;
 
    do

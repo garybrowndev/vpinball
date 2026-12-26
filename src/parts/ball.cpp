@@ -710,6 +710,7 @@ STDMETHODIMP Ball::get_X(float *pVal)
 STDMETHODIMP Ball::put_X(float newVal)
 {
    m_hitBall.m_d.m_pos.x = newVal;
+   m_hitBall.RestartOrder();
    return S_OK;
 }
 
@@ -722,6 +723,7 @@ STDMETHODIMP Ball::get_Y(float *pVal)
 STDMETHODIMP Ball::put_Y(float newVal)
 {
    m_hitBall.m_d.m_pos.y = newVal;
+   m_hitBall.RestartOrder();
    return S_OK;
 }
 
@@ -734,6 +736,7 @@ STDMETHODIMP Ball::get_Z(float *pVal)
 STDMETHODIMP Ball::put_Z(float newVal)
 {
    m_hitBall.m_d.m_pos.z = newVal;
+   m_hitBall.RestartOrder();
    return S_OK;
 }
 

@@ -225,6 +225,7 @@ void PhysicsEngine::AddCollider(HitObject *collider, const bool isUI)
    collider->SetPhysics(this); // Also its mover
    collider->CalcHitBBox();
    HitBall *const hitBall = static_cast<HitBall *>(collider);
+   hitBall->m_d.m_order = m_table->m_globalDifficulty <= 0.f ? 1 : 0;
    m_vmover.push_back(&hitBall->m_mover); // balls are always added separately to this list!
    m_vballs.push_back(hitBall);
    m_hitoctree_dynamic.Insert(collider);
@@ -696,7 +697,7 @@ void PhysicsEngine::PhysicsSimulateCycle(float dtime) // move physics forward to
             DoHitTest(pball, &m_hitTopGlass, pball->m_coll);
 
             #ifndef USE_EMBREE
-               if (rand_mt_01() < 0.5f) // swap order of dynamic and static obj checks randomly
+               if (pball->PickForwardOrder()) // swap order of dynamic and static obj checks randomly
                {
                   m_hitoctree_dynamic.HitTestBall(pball, pball->m_coll); // dynamic objects
                   m_hitoctree.HitTestBall(pball, pball->m_coll);         // find the static hit objects hit times
@@ -707,6 +708,8 @@ void PhysicsEngine::PhysicsSimulateCycle(float dtime) // move physics forward to
                   m_hitoctree_dynamic.HitTestBall(pball, pball->m_coll); // dynamic objects
                }
             #endif
+            if ((pball->m_d.m_order >> 30) & 1) // the sequence also swaps the order of this ball's contacts
+               std::reverse(std::ranges::find(m_contacts, pball, &CollisionEvent::m_ball), m_contacts.end());
             const float htz = pball->m_coll.m_hittime; // this ball's hit time
             if (htz < 0.f) pball->m_coll.m_obj = nullptr; // no negative time allowed
 
@@ -836,7 +839,7 @@ void PhysicsEngine::PhysicsSimulateCycle(float dtime) // move physics forward to
             // (see HitBall::HandleStaticContact)
             for (HitBall *const pball : m_vballs)
                pball->m_contactDeltaV.SetZero();
-            const bool forward = rand_mt_01() < 0.5f; // swap order of contact handling randomly
+            const bool forward = m_table->m_globalDifficulty <= 0.f || rand_mt_01() < 0.5f; // swap order of contact handling randomly
             for (int pass = 0; pass < 2; ++pass)
                for (size_t i = 0; i < m_contacts.size(); ++i)
                {
@@ -848,7 +851,7 @@ void PhysicsEngine::PhysicsSimulateCycle(float dtime) // move physics forward to
       else
       {
          // V10_8: single unordered pass over the contacts, like VPX 10.8 (ball/ball contacts still resolve, inline with the others)
-         if (rand_mt_01() < 0.5f) // swap order of contact handling randomly
+         if (m_table->m_globalDifficulty <= 0.f || rand_mt_01() < 0.5f) // swap order of contact handling randomly
             for (size_t i = 0; i < m_contacts.size(); ++i)
                //if (m_contacts[i].m_hittime <= hittime) // does not happen often, and values then look sane, so do this check //!! why does this break some collisions (MM NZ&TT Reloaded Skitso, also CCC (Saloon))? maybe due to ball colliding with multiple things and then some sideeffect?
                m_contacts[i].m_obj->Contact(m_contacts[i], hittime);

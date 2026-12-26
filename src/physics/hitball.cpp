@@ -33,6 +33,10 @@ void HitBall::OnPhysicStepProcessed(uint64_t physicsTimeMs)
    // Store latest position every 10ms, in an array of 10 slots, so 100ms history
    const int pos = static_cast<int>((physicsTimeMs / 10) % static_cast<uint64_t>(MAX_BALL_TRAIL_POS)); // 10ms steps
    m_oldpos[pos] = m_d.m_pos;
+
+   m_d.m_order *= 69069u; // next one of the sequence (0 stays 0)
+   if (m_d.m_lockedInKicker)
+      RestartOrder();
 }
 
 const Vertex3Ds& HitBall::GetOldPosition(uint64_t physicsTimeMs) const
